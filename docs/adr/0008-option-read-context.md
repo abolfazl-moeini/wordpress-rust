@@ -61,3 +61,13 @@ size-filter results and hook observations. Explicit stored byte inputs exercise
 the 150000-byte threshold, UTF-8 byte lengths, PHP empty("0"), integer casts of
 filtered limits and callbacks before/after the core size policy. Future writes
 must pass their actual SPEC JSON bytes; no PHP serialization is introduced.
+
+## Cache priming follow-up
+
+Port wp_prime_option_caches/get_options using one bound IN query for the uncached
+names. Keep the original requested names/duplicates, cache raw values by returned
+DB names and set negative entries only for names absent from the returned rows.
+64 further WordPress programs cover empty/duplicate lists, installation paths,
+positive/negative caches, repeated reads and direct-edit/flush sequences. The
+live check also compares batch results, including MySQL's case-insensitive name
+matching followed by WordPress's case-sensitive negative-cache bookkeeping.

@@ -33,6 +33,7 @@ pub trait OptionsContext: HookContext {
     fn cache(&mut self) -> &mut ObjectCache;
     fn option_flags(&self) -> Flags;
     fn option_rows(&mut self, autoload: Option<&[Vec<u8>]>) -> Result<Rows, OptionError>;
+    fn option_rows_named(&mut self, names: &[Vec<u8>]) -> Result<Rows, OptionError>;
     fn option_value(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, OptionError>;
 }
 fn string(bytes: &[u8]) -> Value {
@@ -318,4 +319,72 @@ pub fn register_autoload_filter<C: HookContext + 'static>(registry: &mut wprs_ho
             }),
         },
     );
+}
+
+/// wp-includes/option.php::wp_prime_option_caches. Load uncached requested names
+/// in one query, keeping duplicate requests and negative-cache behavior intact.
+pub fn prime<C: OptionsContext>(ctx: &mut C, names: &[&str]) -> Result<(), OptionError> {
+    let all = load_all(ctx, false)?;
+    let keys: Vec<_> = names.iter().map(|name| string(name.as_bytes())).collect();
+    let cache = ctx
+        .cache()
+        .read_multiple(&keys, b"options", false)
+        .map_err(|_| OptionError::Unsupported("invalid cache-key diagnostic adapter"))?;
+    let cache = Value::Array(cache);
+    let mut not = cached(ctx, b"notoptions", false);
+    if !matches!(not, Value::Array(_)) {
+        not = Value::Array(PhpArray::new());
+    }
+    let requested: Vec<Vec<u8>> = names
+        .iter()
+        .filter(|name| {
+            let cached = lookup(&cache, name.as_bytes());
+            (cached.is_none() || cached == Some(Value::Bool(false)))
+                && lookup(&all, name.as_bytes()).is_none()
+                && lookup(&not, name.as_bytes()).is_none()
+        })
+        .map(|name| name.as_bytes().to_vec())
+        .collect();
+    if requested.is_empty() {
+        return Ok(());
+    }
+    let rows = ctx.option_rows_named(&requested)?;
+    let mut found = PhpArray::new();
+    for (name, value) in rows {
+        found.insert(Key::from_bytes(name), Value::String(value));
+    }
+    ctx.cache()
+        .write_multiple(&found, b"options", 0, false)
+        .map_err(|_| OptionError::Unsupported("invalid cache-key diagnostic adapter"))?;
+    if found.iter().count() == requested.len() {
+        return Ok(());
+    }
+    let found = Value::Array(found);
+    let mut update = false;
+    for name in requested {
+        if lookup(&found, &name).is_none() && lookup(&not, &name).is_none() {
+            if let Value::Array(array) = &mut not {
+                array.insert(Key::from_bytes(name), Value::Bool(true));
+            }
+            update = true;
+        }
+    }
+    if update {
+        cache_set(ctx, b"notoptions", not, false);
+    }
+    Ok(())
+}
+
+/// wp-includes/option.php::get_options. Result keys retain the original names,
+/// while individual get_option calls trim their lookup names as usual.
+pub fn get_many<C: OptionsContext>(ctx: &mut C, names: &[&str]) -> Result<PhpArray, OptionError> {
+    prime(ctx, names)?;
+    let mut result = PhpArray::new();
+    for name in names {
+        result.insert(
+            Key::from_bytes(name.as_bytes().to_vec()),
+            get(ctx, name, None)?,
+        );
+    }
+    Ok(result)
 }

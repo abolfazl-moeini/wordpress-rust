@@ -61,4 +61,19 @@ def programs():
         ops = [{'op': 'get', 'name': rng.choice(['subject', 'other', 'absent'])} for _ in range(6)]
         cases.append({'rows': rows, 'installing': bool(rng.randrange(2)), 'ops': ops})
     assert len(cases) == 192
+    for index in range(64):
+        rows = [{'name': name, 'value': rng.choice(values),
+                 'autoload': rng.choice(['yes', 'off', 'auto-off', 'auto'])}
+                for name in ['subject', 'other', 'anchor']]
+        names = rng.choice([[], ['subject'], ['subject', 'subject', 'absent'],
+                            ['absent', 'absent'], ['other', 'subject', 'anchor', 'absent']])
+        cases.append({'rows': rows, 'installing': bool(index % 3 == 0),
+                      'ops': [{'op': 'prime', 'names': names},
+                              {'op': 'get_many', 'names': names},
+                              {'op': 'get_many', 'names': names},
+                              {'op': 'row', 'name': 'absent', 'value': 'now-present', 'autoload': 'off'},
+                              {'op': 'get_many', 'names': ['absent', 'subject']},
+                              {'op': 'flush'},
+                              {'op': 'get_many', 'names': ['absent', 'subject']}]})
+    assert len(cases) == 256
     return cases

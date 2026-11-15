@@ -21,7 +21,8 @@ try {
         add_filter('query', static function ($sql) use (&$queries) {
             if (str_starts_with($sql, 'SELECT') && str_contains($sql, 'wprs_option_oracle')) {
                 $queries[] = str_contains($sql, 'WHERE autoload') ? 'autoload' :
-                    (str_contains($sql, 'WHERE option_name') ? 'value' : 'all');
+                    (str_contains($sql, 'WHERE option_name IN') ? 'batch' :
+                    (str_contains($sql, 'WHERE option_name') ? 'value' : 'all'));
             }
             return $sql;
         });
@@ -45,6 +46,8 @@ try {
         $results = [];
         foreach ($program['ops'] as $op) {
             switch ($op['op']) {
+                case 'prime': $results[] = wp_prime_option_caches($op['names']); break;
+                case 'get_many': $results[] = get_options($op['names']); break;
                 case 'get': $results[] = array_key_exists('default', $op) ? get_option($op['name'], $op['default']) : get_option($op['name']); break;
                 case 'load': $results[] = array_map('maybe_unserialize', wp_load_alloptions($op['force'] ?? false)); break;
                 case 'autoload_values': $results[] = wp_autoload_values_to_autoload(); break;

@@ -32,7 +32,8 @@ pinned WordPress sources. Keep this task list and STATUS current.
 - [ ] Cache diagnostic adapters and process-wide backend/invalidation.
 - [x] Option reads/autoload selection, with hook and live SQL/cache evidence.
 - [x] Option autoload write/size policy and its core default filter.
-- [ ] Option cache priming and write APIs.
+- [x] Option cache priming and batch reads.
+- [ ] Option write APIs and cache invalidation.
 - [ ] Transients, site/network options and invalidation state evidence.
 - [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.

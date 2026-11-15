@@ -366,5 +366,19 @@
     "cases": [
       "suite:autoload"
     ]
+  },
+  "function:wp-includes/option.php:wp_prime_option_caches": {
+    "rust": "wprs-options::prime",
+    "cases": [
+      "suite:options",
+      "options:live-reads"
+    ]
+  },
+  "function:wp-includes/option.php:get_options": {
+    "rust": "wprs-options::get_many",
+    "cases": [
+      "suite:options",
+      "options:live-reads"
+    ]
   }
 }

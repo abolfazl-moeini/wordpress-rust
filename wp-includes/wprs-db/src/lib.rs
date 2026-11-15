@@ -312,6 +312,29 @@ impl Database {
             .map_err(|_| DbError::Query("Could not read autoload option rows"))
     }
 
+    /// wp-includes/option.php::wp_prime_option_caches batch read. Empty requests
+    /// perform no SQL; every name is bound rather than interpolated.
+    pub fn option_rows_named(
+        &self,
+        connection: &mut Connection,
+        names: &[Vec<u8>],
+    ) -> Result<OptionRows, DbError> {
+        if names.is_empty() {
+            return Ok(Vec::new());
+        }
+        let query = format!(
+            "SELECT option_name, option_value FROM {} WHERE option_name IN ({})",
+            self.table("options")?,
+            vec!["?"; names.len()].join(",")
+        );
+        connection
+            .exec(
+                query,
+                mysql::Params::Positional(names.iter().cloned().map(mysql::Value::Bytes).collect()),
+            )
+            .map_err(|_| DbError::Query("Could not prime option rows"))
+    }
+
     pub fn session_info(connection: &mut PooledConn) -> Result<SessionInfo, DbError> {
         let (charset, connection_charset, results_charset, collate, modes, server_version):
             (String, String, String, String, String, String) = connection.query_first(

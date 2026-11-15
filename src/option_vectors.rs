@@ -46,6 +46,15 @@ impl OptionsContext for Context {
             .map(|(name, value, _)| (name.clone(), value.clone()))
             .collect())
     }
+    fn option_rows_named(&mut self, names: &[Vec<u8>]) -> Result<Rows, OptionError> {
+        self.queries.push(json!("batch"));
+        Ok(self
+            .rows
+            .iter()
+            .filter(|(name, _, _)| names.contains(name))
+            .map(|(name, value, _)| (name.clone(), value.clone()))
+            .collect())
+    }
     fn option_value(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
         self.queries.push(json!("value"));
         Ok(self
@@ -158,6 +167,19 @@ pub fn replay(program: Json) -> Result<Json, String> {
         .ok_or("Missing option operations")?
     {
         let value = match op["op"].as_str().ok_or("Missing operation")? {
+            "prime" | "get_many" => {
+                let names = op["names"]
+                    .as_array()
+                    .ok_or("Missing option names")?
+                    .iter()
+                    .map(|v| v.as_str().ok_or("Invalid option name"))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if op["op"] == "prime" {
+                    wprs_options::prime(&mut ctx, &names).map(|_| Value::Null)
+                } else {
+                    wprs_options::get_many(&mut ctx, &names).map(Value::Array)
+                }
+            }
             "get" => wprs_options::get(
                 &mut ctx,
                 op["name"].as_str().ok_or("Missing option name")?,
@@ -193,7 +215,7 @@ mod tests {
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(document["source"], "wp-includes/option.php");
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 192);
+        assert_eq!(cases.len(), 256);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("options:{i:04}"));
             assert_eq!(

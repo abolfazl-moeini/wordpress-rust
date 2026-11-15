@@ -385,7 +385,7 @@ def cache_cases(selected):
 def option_cases(selected):
     document = json.loads((ROOT / 'harness/golden/options.json').read_text())
     corpus = document['cases']
-    required_count = 192
+    required_count = 256
     if (document['reference_version'] != PIN['version']
             or document['source'] != 'wp-includes/option.php'
             or len(corpus) != required_count or {c['id'] for c in corpus} != {f'options:{i:04}' for i in range(required_count)}):
@@ -450,8 +450,10 @@ def option_live_cases(selected):
     if process.returncode:
         raise RuntimeError('Live option probe failed: ' + process.stderr)
     actual = json.loads(process.stdout)
-    observed = [{'name': row['name'], 'value': row['value']} for row in actual]
-    passed = (len(actual) == 6 and all(row['cached_matches'] and row['fresh_matches'] for row in actual)
+    reads = actual['reads']
+    observed = {'reads': [{'name': row['name'], 'value': row['value']} for row in reads],
+                'bulk': actual['bulk']}
+    passed = (len(reads) == 6 and all(row['cached_matches'] and row['fresh_matches'] for row in reads)
               and json.dumps(observed, sort_keys=True) == json.dumps(expected, sort_keys=True))
     return [{'id': case_id, 'kind': 'options-live', 'passed': passed,
              'expected': expected, 'actual': actual}]

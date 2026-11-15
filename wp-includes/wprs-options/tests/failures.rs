@@ -24,6 +24,9 @@ impl OptionsContext for Context {
         self.reads += 1;
         Err(OptionError::Database)
     }
+    fn option_rows_named(&mut self, _: &[Vec<u8>]) -> Result<Rows, OptionError> {
+        panic!("failed alloptions read must stop priming")
+    }
     fn option_value(&mut self, _: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
         panic!("failed alloptions read must stop retrieval")
     }

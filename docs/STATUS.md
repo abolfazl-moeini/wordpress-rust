@@ -141,7 +141,7 @@ live SQL/cache check. HTTP entry points remain unfinished.
   actual WordPress programs compare values, hook order/arguments and SQL-read
   categories. Six selected live fixture values match cached and fresh reads,
   including case-insensitive and quote-containing names. SQL failure tests pass.
-- Options write APIs, cache priming, transients,
+- Options write APIs, group-based priming, transients,
   site/network APIs, diagnostic adapters and persistent invalidation remain open.
   Only the implemented autoload-size default filter is registered at boot; HTTP
   dispatch remains disabled. ADR 0008 records scope.
@@ -149,6 +149,11 @@ live SQL/cache check. HTTP entry points remain unfinished.
 - Added write-time autoload choice and size policy. 192 further pinned WordPress
   programs pass, including the byte threshold, filtered limits and hook priority.
   The core size filter is registered at priority 5 in the boot registry.
+
+- Added wp_prime_option_caches/get_options with a single bound batch SQL query,
+  raw-value cache priming and negative-cache updates. The options corpus now has
+  256 passing programs. Live checks also compare batch results, including the
+  reference's case-insensitive SQL/case-sensitive cache-key interaction.
 
 ## Current running state
 
@@ -168,7 +173,7 @@ live SQL/cache check. HTTP entry points remain unfinished.
 
 ## Next three tasks
 
-1. Implement option cache priming, then write APIs and invalidation;
+1. Implement option write APIs and invalidation against source/oracle;
    use the owned hooks/database foundation and preserve state-diff checks.
 2. Expand M0 fixture coverage to the official unit-content, scale, multisite,
    permalink, locale and theme matrices; initial smoke evidence is not those tests.
@@ -182,13 +187,13 @@ live SQL/cache check. HTTP entry points remain unfinished.
 - Fixture transfer state: 1/1 passed.
 - Golden vectors: 4,096/4,096 passed; named function/method suites: 7/7 passed.
 - Autoload write-policy programs: 192/192 passed.
-- Option read programs: 192/192 passed; live fixture/cache check: 1/1 passed.
+- Option read/priming programs: 256/256 passed; live fixture/cache check: 1/1 passed.
 - Cache scenario programs: 256/256 passed; value/request-isolation tests pass.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Storage contract vectors: 2,048/2,048 passed.
 - Harness tests: 24 passed; Rust tests: 27 passed (including all vector suites).
-- Verified reference symbols: 61/17,036 (coverage limited to named suites).
+- Verified reference symbols: 63/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
 - Known failures: 31 HTTP entry point cases return explicit 501. Full M0 fixture
   families/settings and most reference functions remain gaps; no tests are skipped.

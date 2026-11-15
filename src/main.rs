@@ -92,6 +92,14 @@ impl wprs_options::OptionsContext for Ctx {
             .option_rows(&mut self.connection, autoload)
             .map_err(|_| wprs_options::OptionError::Database)
     }
+    fn option_rows_named(
+        &mut self,
+        names: &[Vec<u8>],
+    ) -> Result<wprs_options::Rows, wprs_options::OptionError> {
+        self.database
+            .option_rows_named(&mut self.connection, names)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
     fn option_value(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, wprs_options::OptionError> {
         self.database
             .option_value(&mut self.connection, name)
@@ -216,14 +224,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 cache: wprs_cache::ObjectCache::default(),
             };
             let mut results = Vec::new();
-            for name in [
+            let names = [
                 "wprs_db_version",
                 "wprs_fixture_ids",
                 "posts_per_page",
                 "wprs_missing_fixture_option",
                 "WPRS_DB_VERSION",
                 "wprs_missing_fixture_option' OR 1=1 --",
-            ] {
+            ];
+            for name in names {
                 let first = wprs_options::get(&mut ctx, name, None)?;
                 let repeated = wprs_options::get(&mut ctx, name, None)?;
                 ctx.cache.flush();
@@ -233,7 +242,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "cached_matches":first == repeated, "fresh_matches":first == fresh}),
                 );
             }
-            println!("{}", serde_json::to_string(&results)?);
+            ctx.cache.flush();
+            let bulk = wprs_options::get_many(&mut ctx, &names)?;
+            println!(
+                "{}",
+                serde_json::to_string(&json!({"reads":results,
+                "bulk":option_vectors::transport(&wprs_php::Value::Array(bulk))}))?
+            );
         }
         Command::Vectors { function } => {
             use std::io::{BufRead, Write};

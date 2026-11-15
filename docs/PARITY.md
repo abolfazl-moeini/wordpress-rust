@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 34 |
+| function | 4383 | 36 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -4950,7 +4950,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_all_user_settings | wp-includes/option.php | not started |  |
 | function | get_network_option | wp-includes/option.php | not started |  |
 | function | get_option | wp-includes/option.php | verified | wprs-options::get (string-name read API); suite:options, options:live-reads |
-| function | get_options | wp-includes/option.php | not started |  |
+| function | get_options | wp-includes/option.php | verified | wprs-options::get_many; suite:options, options:live-reads |
 | function | get_registered_settings | wp-includes/option.php | not started |  |
 | function | get_site_option | wp-includes/option.php | not started |  |
 | function | get_site_transient | wp-includes/option.php | not started |  |
@@ -4971,7 +4971,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_load_alloptions | wp-includes/option.php | verified | wprs-options::load_all; suite:options, options:live-reads |
 | function | wp_load_core_site_options | wp-includes/option.php | not started |  |
 | function | wp_prime_network_option_caches | wp-includes/option.php | not started |  |
-| function | wp_prime_option_caches | wp-includes/option.php | not started |  |
+| function | wp_prime_option_caches | wp-includes/option.php | verified | wprs-options::prime; suite:options, options:live-reads |
 | function | wp_prime_option_caches_by_group | wp-includes/option.php | not started |  |
 | function | wp_prime_site_option_caches | wp-includes/option.php | not started |  |
 | function | wp_protect_special_option | wp-includes/option.php | not started |  |
