@@ -90,7 +90,7 @@ impl fmt::Display for DbError {
             Self::Connection => "Could not connect to the configured MySQL database",
             Self::Query(operation) => operation,
             Self::UnsupportedServer => "Requires MySQL 8.0+ or MariaDB 10.6+",
-            Self::MissingMarker => "Database has no wprs_db_version marker. Databases made by PHP WordPress are not supported; move content using WXR export and import",
+            Self::MissingMarker => "Database has no wprs_db_version marker. Databases made by PHP WordPress are not supported. Create a fresh WordPress Rust database; WXR import/export is deferred",
             Self::MarkerVersion => "Unsupported wprs_db_version; no migration is available",
             Self::SchemaVersion => "Database db_version does not match the pinned WordPress schema; legacy upgrades are not supported",
         })

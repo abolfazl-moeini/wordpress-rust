@@ -17,6 +17,14 @@ Docker remains deferred. Use the native PHP/MySQL reference. Read
 `docs/STATUS.md` at the start of a resumed session, then the applicable spec and
 pinned WordPress sources. Keep this task list and STATUS current.
 
+## Current owner-approved scope
+
+Recorded 2026-11-16: continue single-site core first. Defer multisite,
+legacy/classic theme compatibility, XML-RPC and WXR import/export until the owner
+asks to resume them (SPEC §2.4; ADR 0011). Block themes and their shared core APIs,
+REST, auth/security, media, editor/admin and single-site CLI remain in scope.
+Do not expand multisite environments or classic-theme-only fixtures now.
+
 ## Active queue
 
 - [x] Native Rust/PHP/MySQL environment and pinned reference.
@@ -41,12 +49,22 @@ pinned WordPress sources. Keep this task list and STATUS current.
 - [x] Bulk/single option autoload setters and cache invalidation.
 - [ ] Group-based option priming and remaining adapters.
 - [x] Ordinary transient get/set/delete, observed-clock and live isolation evidence.
-- [ ] Expired-transient cleanup, site transients and deprecated diagnostics.
-- [ ] Site/network options with multisite fixture/state evidence.
+- [ ] Single-site site-option/site-transient aliases, expired cleanup and diagnostics.
 - [x] Preserve SQL NULL/empty-string fixture differences and verify corruption detection.
-- [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
+- [ ] Expand active single-site M0 fixtures/settings: unit content, scale, permalinks, locales and block themes.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.
-- [ ] Continue M2–M12 in SPEC.md milestone order, with source-backed evidence.
+- [ ] Continue active single-site M2–M12 work, prioritizing data/query and page serving.
+- [ ] Reject multisite activation before single-site HTTP handlers are enabled.
+
+## Deferred until owner reactivates
+
+- Multisite/network provisioning, routing, admin, network-only APIs and fixtures.
+- Legacy/classic-style theme integration, classic ports and compatibility samples.
+- XML-RPC and its legacy publishing/pingback integration.
+- Product WXR import/export and migration flows; direct PHP database opening stays unsupported.
+
+Unverified multisite scripts are archived under docs/deferred/multisite. Private
+partial resources are ignored and inactive; no extra HTTP listener is running.
 
 ## Working loop
 

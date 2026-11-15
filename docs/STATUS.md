@@ -6,6 +6,18 @@ Standing owner instruction: continue implementation across checkpoints and
 automatic continuations, including overnight while the environment is available.
 The active goal and `TASKS.md` record this; commit verified slices regularly.
 
+## Active scope
+
+Owner decision 2026-11-16 (SPEC §2.4; ADR 0011): single-site core first. Multisite,
+legacy/classic theme compatibility, XML-RPC and WXR import/export are deferred.
+Block themes, shared core APIs, REST/auth, media, editor/admin and single-site CLI
+remain active. Reserved multisite configuration must be rejected before active
+single-site handlers can mistake it for a normal site. No other suggested cuts
+were approved. The missing-marker refusal now states that WXR is deferred;
+both existing startup-refusal checks pass with that message. The unfinished multisite installer/fixture scripts are disabled
+under docs/deferred/multisite; partial private resources are preserved. Port 8082
+has no extra listener; the original reference remains on 8081.
+
 ## Current milestone
 
 M0 — Harness and reference, in progress. The native smoke differential baseline
@@ -238,12 +250,12 @@ checks. HTTP entry points remain unfinished.
 
 ## Next three tasks
 
-1. Implement site/network options and transients, expired-transient cleanup and remaining adapters;
-   use the owned hooks/database foundation and preserve state-diff checks.
-2. Expand M0 fixture coverage to the official unit-content, scale, multisite,
-   permalink, locale and theme matrices; initial smoke evidence is not those tests.
-3. Continue M1 hooks/cache/options/i18n and typed stored-value shapes. Read pinned
-   source and obtain oracle evidence per slice; preserve the failing HTTP baseline.
+1. Continue required single-site foundations/data/query work toward actual page serving;
+   complete fresh install, i18n and the active M1 gates with source-backed evidence.
+2. Expand the active single-site M0 unit-content/scale, permalink, locale and block-theme
+   matrix; keep cheap existing regressions and all genuine core failures.
+3. Complete single-site option aliases, expired cleanup and diagnostics as needed.
+   Keep the four approved deferrals out of the active implementation queue.
 
 ## Verification counts
 

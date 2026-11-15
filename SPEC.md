@@ -1,6 +1,6 @@
 # WordPress Rust — Implementation Specification
 
-Status: draft 1, 2026-11-15. Audience: the implementing agent (and its sub-agents).
+Status: draft 1, 2026-11-15; owner scope update 2026-11-16. Audience: the implementing agent (and its sub-agents).
 
 The project is named **WordPress Rust**. `wprs` is its short form: the command-line program, the crate prefix and the configuration file name. This document uses `wprs` for the software and "WordPress" for the original PHP software.
 
@@ -32,6 +32,8 @@ There is no PHP anywhere in the product: no interpreter, no PHP files read, pars
 
 ---
 
+**Current implementation phase:** single-site core first. The owner-approved deferrals in section 2.4 override broader descriptions of the eventual port below.
+
 ## 2. Fixed decisions
 
 These were decided by the project owner. Do not reopen them; raise a question instead if one proves unworkable.
@@ -42,9 +44,9 @@ These were decided by the project owner. Do not reopen them; raise a question in
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PHP plugins and classic PHP themes | Not supported. No PHP runtime.                                                                                                                                                                                                                                                                                   |
 | Plugins                            | Rust crates placed in the `wp-content/plugins/` folder and **compiled into the server binary**. Adding or updating one means a rebuild and restart. WordPress-style API: actions, filters, `register_post_type`, shortcodes, REST routes, admin pages.                                                                      |
-| Themes                             | Rust crates placed in the `wp-content/themes/` folder, compiled in. The Rust equivalent of how WordPress themes are written: both the classic style (template hierarchy, The Loop, template tags) and the block style (`theme.json`, HTML block templates and parts, patterns). Existing PHP themes are ported, not loaded. |
+| Themes | Rust crates in wp-content/themes, compiled in. Current phase supports block themes (theme.json, HTML block templates/parts and patterns). Legacy/classic-style theme compatibility is deferred under section 2.4; PHP themes are never loaded. |
 | Meaning of "1:1"                   | Same database, same HTTP surface, semantically equal HTML (DOM diff). Not byte-identical.                                                                                                                                                                                                                        |
-| Scope                              | Everything: front end, REST API and auth, wp-admin, and the long tail (multisite, XML-RPC, cron, CLI, import/export, Customizer, classic widgets, pingbacks).                                                                                                                                                    |
+| Scope | Single-site core first: front end, REST and auth, wp-admin, media, blocks, block themes and the single-site long tail. Multisite, legacy/classic theme compatibility, XML-RPC and WXR import/export are deferred (section 2.4). |
 | Licence                            | GPLv2-or-later. WordPress source may be read and translated. WordPress admin assets and Gutenberg bundles are shipped unchanged.                                                                                                                                                                                 |
 | Database                           | Same structure as WordPress. wprs creates its own database and is always the only application using it. Existing WordPress databases are never opened. Structured values are stored as JSON, not PHP serialization (section 5.3).                                                                                |
 | Outbound calls                     | The server makes **zero** requests to wordpress.org or any of its services (section 6.21).                                                                                                                                                                                                                       |
@@ -64,7 +66,7 @@ These were not put to the project owner. Each is a default; changing one needs a
 - **Database engines**: MySQL and MariaDB only. No SQLite, no PostgreSQL.
 - **Request execution model**: synchronous request handling on a worker thread pool behind an async HTTP front end (section 4.2). Hook callbacks are plain synchronous functions.
 - **Content import**: content from an existing WordPress site comes in through a WXR export file only (section 6.19). There is no database migration path.
-- **Bundled themes**: the default themes bundled with the pinned WordPress release are ported to Rust themes as first-party crates. They are the acceptance set for front-end parity.
+- **Bundled themes**: the bundled block themes are ported as first-party Rust crates and form the current front-end acceptance set. Classic-style theme ports and their compatibility fixtures are deferred under section 2.4.
 - **Core updates**: replaced by releasing a new wprs binary. The WordPress core updater is not ported.
 
 ### 2.3 Standing deviations from WordPress
@@ -79,6 +81,23 @@ These were not put to the project owner. Each is a default; changing one needs a
 - Response headers `X-Powered-By` and `Server` differ. The `generator` meta tag and feed generator match WordPress so that the DOM diff stays clean.
 
 Every further deviation goes into `docs/DEVIATIONS.md` with: what differs, why, user-visible effect, and the test that pins the new behaviour.
+
+### 2.4 Owner-approved phasing — single-site core first
+
+**Owner decision, 2026-11-16:** defer the following until after the single-site core phase. They remain future work and must not delay the current implementation or its release gates.
+
+| Deferred feature | Scope of the deferral | Core work that remains active |
+| --- | --- | --- |
+| Multisite | Network/site provisioning and resolution, subdomain/subdirectory networks, domain mapping, cross-blog switching, network-only options/transients, super admins, signup/activation and network admin. | Ordinary single-site users, permissions, options, transients and any site-option aliases used by single-site WordPress. |
+| Legacy/classic theme compatibility | Classic-style Rust theme rendering/integration, classic-only theme compatibility paths, bundled classic theme ports and their SDK/DOM samples (section 8.3). Existing PHP themes remain permanently unsupported. | Block themes, theme.json, HTML block templates, global styles, and shared query/Loop/template-tag APIs required by active core and block rendering. This does not defer all wp-admin, navigation, widgets or the plugin SDK. |
+| XML-RPC | xmlrpc.php server/method compatibility, legacy remote publishing and XML-RPC-based pingback integration (section 6.17). | REST, feeds, sitemaps, authentication and non-XML-RPC functionality. Trackbacks are not independently removed by this decision. |
+| WXR import/export | Product import/export commands, admin flows, attachment migration and PHP-serialized WXR conversion (section 6.19). | Fresh-site installation and ordinary content/media creation. Existing PHP WordPress databases still cannot be opened or migrated directly. |
+
+This is the complete approved deferral list for this scope update. The block editor, remaining single-site admin, media, security and single-site CLI remain planned; no other suggested feature has been removed.
+
+Keep the detailed deferred sections as requirements for a later phase. Their feature-specific fixtures and exit criteria are excluded from the current phase, while the inventory continues to show them honestly as deferred/unimplemented. Existing cheap regression cases may remain. Do not delete failures, weaken active parity tests or describe an unsupported feature as working. Unsupported/deferred routes must fail explicitly and must not silently act as successful single-site substitutes. Reject attempts to enable multisite before single-site HTTP dispatch can treat them as ordinary sites.
+
+Test-only tooling may still seed the reference with WXR or read PHP serialization for fixture comparison; it is not a shipped importer. Do not advertise WXR as an available migration path until its later implementation passes its acceptance tests. Record progress and future work in TASKS.md and docs/STATUS.md; resume deferred implementation only when the owner asks.
 
 ---
 
@@ -172,9 +191,9 @@ PHP WordPress is share-nothing: every request rebuilds all state. wprs is one lo
 
 Mirror the WordPress load order, because hook firing order is observable behaviour:
 
-1. Parse request, resolve site (multisite), load `Ctx`.
+1. Parse request, resolve the configured single site and load `Ctx`. Multisite resolution is deferred under section 2.4.
 2. Fire the equivalents of `muplugins_loaded`, `plugins_loaded`, `setup_theme`, `after_setup_theme`, `init`, `wp_loaded` (as overlay no-ops when nothing changes versus boot state, but the hooks still fire for callbacks that want them).
-3. Dispatch by entry point: front-end main query, `wp-login.php`, `wp-admin/*`, `admin-ajax.php`, `admin-post.php`, REST, XML-RPC, `wp-cron.php`, `wp-comments-post.php`, `wp-trackback.php`, `wp-signup.php`, `wp-activate.php`, `wp-links-opml.php`, feeds, sitemaps, `robots.txt`, favicon.
+3. Dispatch by entry point (deferred entries in section 2.4 remain explicitly unsupported): front-end main query, `wp-login.php`, `wp-admin/*`, `admin-ajax.php`, `admin-post.php`, REST, XML-RPC, `wp-cron.php`, `wp-comments-post.php`, `wp-trackback.php`, `wp-signup.php`, `wp-activate.php`, `wp-links-opml.php`, feeds, sitemaps, `robots.txt`, favicon.
 4. Front end: `parse_request` → `send_headers` → `query_posts` → `handle_404` → `wp` → `template_redirect` (canonical redirect lives here) → `template_include` → render → `shutdown`.
 
 Every action and filter that WordPress fires in these paths must fire in wprs, with the same name, in the same order, with equivalent arguments.
@@ -191,7 +210,7 @@ Runtime configuration lives in `wprs.toml`. A fresh install is configured by the
 
 Keys and salts are generated locally from the operating system's secure random source. WordPress's setup fetches them from a wordpress.org API; wprs does not.
 
-`wprs.toml` must have an equivalent for each of these WordPress constants: database credentials, charset and collate, table prefix, all eight keys and salts, `WP_HOME`, `WP_SITEURL`, `WP_DEBUG*`, `WP_CONTENT_DIR/URL`, `UPLOADS`, `FORCE_SSL_ADMIN`, cookie constants, `DISALLOW_*`, `WP_POST_REVISIONS`, `AUTOSAVE_INTERVAL`, `EMPTY_TRASH_DAYS`, `WP_MEMORY_LIMIT` (ignored, accepted), cron constants, and all multisite constants.
+`wprs.toml` must have an equivalent for each of these WordPress constants: database credentials, charset and collate, table prefix, all eight keys and salts, `WP_HOME`, `WP_SITEURL`, `WP_DEBUG*`, `WP_CONTENT_DIR/URL`, `UPLOADS`, `FORCE_SSL_ADMIN`, cookie constants, `DISALLOW_*`, `WP_POST_REVISIONS`, `AUTOSAVE_INTERVAL`, `EMPTY_TRASH_DAYS`, `WP_MEMORY_LIMIT` (ignored, accepted), cron constants, and reserved multisite constants. Accepting a reserved constant is not support for enabling multisite during the current phase (section 2.4).
 
 Salts stored in the database (`auth_salt` and similar options) are read as WordPress reads them.
 
@@ -201,13 +220,13 @@ Salts stored in the database (`auth_salt` and similar options) are read as WordP
 
 ### 5.1 Schema
 
-Use the WordPress schema exactly as created by the pinned version: the single-site tables (`posts`, `postmeta`, `terms`, `term_taxonomy`, `term_relationships`, `termmeta`, `comments`, `commentmeta`, `users`, `usermeta`, `options`, `links`) and the multisite tables (`blogs`, `blogmeta`, `site`, `sitemeta`, `signups`, `registration_log`), all with the configured prefix.
+Use the WordPress schema exactly as created by the pinned version: the single-site tables (`posts`, `postmeta`, `terms`, `term_taxonomy`, `term_relationships`, `termmeta`, `comments`, `commentmeta`, `users`, `usermeta`, `options`, `links`) and the multisite tables (`blogs`, `blogmeta`, `site`, `sitemeta`, `signups`, `registration_log`), all with the configured prefix. The current fresh installer and schema acceptance cover the single-site set; network tables and additional blog schemas belong to the deferred multisite phase (section 2.4).
 
 wprs **never** creates, alters, drops or re-indexes a core table, and never changes a column's meaning. Rust plugins may create their own prefixed tables, as PHP plugins do.
 
 wprs creates the schema itself on a fresh install, with DDL equal to the pinned version's `wp-admin/includes/schema.php` and the same default options, roles and first-run content.
 
-The `db_version` option is set to the pinned version's value. A separate `wprs_db_version` option marks databases created by wprs. At start, wprs refuses to serve a database that lacks it, with a message saying that databases made by PHP WordPress are not supported and that content moves by WXR export and import. WordPress's upgrade routines from older schema versions are not ported.
+The `db_version` option is set to the pinned version's value. A separate `wprs_db_version` option marks databases created by wprs. At start, wprs refuses to serve a database that lacks it, with a message saying that databases made by PHP WordPress are not supported. WXR export/import will be the later content-transfer path; it must not be advertised as currently available while section 2.4 defers it. WordPress's upgrade routines from older schema versions are not ported.
 
 ### 5.2 Connection behaviour
 
@@ -226,7 +245,7 @@ The table structure is WordPress's. The values inside it are too, with one delib
   - Arrays and objects are stored as JSON. A PHP list (keys 0..n-1 in order) is a JSON array. Any other PHP array is a JSON object with key order preserved; the decoder must keep insertion order and must restore integer-like keys as integers, as PHP does. The dynamic `Value` type in `wprs-php` is the in-memory form.
   - Reading mirrors `maybe_unserialize`: a stored value is decoded only if it begins with `{`, `[` or `"` and is one complete valid JSON document; otherwise it is the plain string. Writing mirrors `maybe_serialize`, including its guard: a plain string that the reader would decode is stored JSON-encoded as a JSON string, so that it comes back as the same string. This replaces WordPress's double-serialization quirk and must be covered by round-trip property tests.
   - Typed core values (attachment metadata, roles, cron, widgets, theme mods, rewrite rules, session tokens) have Rust structs with a fixed JSON shape documented next to the struct, mirroring the PHP array shape key for key.
-  - A reader for PHP's serialization format exists in exactly two places, both outside the server's normal paths: the WXR importer (export files contain serialized meta values) and the test harness (to compare against the reference). It only reads. It never instantiates objects; a serialized object becomes a plain map with a recorded class name.
+  - A reader for PHP's serialization format is allowed only outside normal server paths: the test harness (to compare against the reference) and the future WXR importer (deferred by section 2.4). It only reads. It never instantiates objects; a serialized object becomes a plain map with a recorded class name.
   - Places where WordPress pattern-matches serialized text in SQL (for example the `LIKE '%"administrator"%'` capability search in `WP_User_Query` role queries) are re-expressed against the JSON form with equal results. List each such place in `docs/DEVIATIONS.md`.
 - **Options autoload** values, including the newer `on`, `off`, `auto`, `auto-on`, `auto-off` alongside legacy `yes` and `no`.
 - **Password hashes**: the schemes the pinned version writes for user passwords and for application passwords and keys. Read them from the reference `wp-includes/pluggable.php` and `class-wp-application-passwords.php`; do not rely on memory. Verification of older legacy formats (MD5, phpass) is not needed, since no existing user table is ever opened.
@@ -309,6 +328,8 @@ Every core block with a PHP render callback needs a Rust renderer: at least navi
 
 ### 6.9 Themes and global styles — `theme.php`, `class-wp-theme.php`, `class-wp-theme-json*.php`, `global-styles-and-settings.php`, `block-template*.php`, `template.php`, `template-loader.php`, `theme-templates.php`
 
+Current phase: block themes and their shared core dependencies. Classic-style theme compatibility paths below are later work under section 2.4.
+
 Theme discovery and headers, child themes, `theme.json` parsing, schema migration between versions, merging of core, theme and user origins, CSS custom property and preset generation, per-block and per-element style output, style variations, font library and `@font-face` output, template hierarchy resolution for both classic-style and block-style themes, database templates overriding file templates, template parts, `wp_head`/`wp_footer` output order, body classes, post classes, title tag, admin bar.
 
 The generated global stylesheet is long and order-sensitive. It is compared as parsed CSS (rule order preserved, whitespace ignored).
@@ -353,13 +374,19 @@ HTTP client: `wp_remote_*` equivalents, `wp_safe_remote_*` with the same host an
 
 ### 6.17 XML-RPC, trackbacks, pingbacks — `class-wp-xmlrpc-server.php`, `class-IXR.php`, `wp-trackback.php`
 
+XML-RPC and XML-RPC-based pingbacks are deferred under section 2.4. The XML-RPC requirements below describe later work; unrelated REST, XML feeds/sitemaps and trackback scope are unchanged.
+
 All `wp.*`, `metaWeblog.*`, `blogger.*`, `mt.*`, `pingback.*`, `system.*` methods. Enabled and disabled states as in WordPress.
 
 ### 6.18 Multisite — `ms-*.php`, `class-wp-network*.php`, `class-wp-site*.php`, `wp-admin/network/`
 
+Deferred by the owner on 2026-11-16 (section 2.4). Do not implement or expand multisite environments during the current single-site core phase. The requirements below are retained for later.
+
 Subdomain and subdirectory installs, site resolution (the `ms-settings.php` logic), domain mapping fields, `switch_to_blog` with correct cache and table-prefix switching inside one request, network options, network-activated Rust plugins, super admins, signup and activation, per-site upload paths, network admin screens, site and user limits, `ms-files` legacy handling.
 
 ### 6.19 Import and export — `wp-admin/includes/export.php`, the WordPress Importer's WXR behaviour
+
+Deferred by the owner on 2026-11-16 (section 2.4). The following is the later product import/export contract; current installation creates fresh single-site databases.
 
 WXR import is the only way content from an existing WordPress site enters wprs. The importer is a plugin in WordPress; here it is built in, with author mapping and attachment fetching. Meta values in a WXR file that are PHP-serialized are converted to the JSON stored form on import (section 5.3). Imported users get no password and must use the reset flow.
 
@@ -469,6 +496,8 @@ fn hero(cx: &mut Ctx) -> String {
 A pattern with no dynamic parts may instead be a plain `.html` file in `patterns/` with its metadata in a leading HTML comment.
 
 ### 8.3 Classic-style themes
+
+Deferred by the owner on 2026-11-16 (section 2.4). The API sketches and compatibility requirements below are retained for the later classic-theme phase.
 
 A classic-style theme reads like a classic PHP theme. It has a `setup` function (the `functions.php` equivalent) and template functions registered under template hierarchy names (`index`, `single`, `single-{post_type}`, `page`, `archive`, `category-{slug}`, `404`, `search`, `header`, `footer`, `sidebar`, `comments`, named template parts, custom page templates). The hierarchy resolves a request to the most specific registered template exactly as `template-loader.php` does for files.
 
@@ -583,7 +612,7 @@ Semantic versioning of `wprs-sdk` is a compatibility promise to plugin authors. 
 2. A custom post type with taxonomy, meta boxes, REST fields, admin columns and a settings page.
 3. A dynamic block with `block.json`, editor script, and Rust render callback.
 4. A plugin with its own table, cron event, admin-ajax handler and CLI command.
-5. Rust ports of every default theme bundled with the pinned version (section 8.1), which between them cover block-style and classic-style themes. If the pinned version bundles no classic theme, also port the most recent classic default theme (Twenty Twenty-One) to prove the template tags by DOM diff.
+5. Rust ports of the bundled block themes (section 8.1) prove the current theme SDK by DOM diff. Bundled classic-theme ports and the extra Twenty Twenty-One compatibility sample are deferred with section 8.3; shared APIs needed by block themes remain required.
 
 ### 9.7 Deployment
 
@@ -625,13 +654,13 @@ Parity includes WordPress's security behaviour. A faster WordPress that is less 
 
 **Owner decision, 2026-11-15: no Docker for now.** Use native PHP 8.3 and MySQL for the development and differential-test harness. Docker and Compose are not prerequisites or blockers for the current implementation. Container-based harness setup and deployment artefacts are deferred; the pinned reference and separate databases remain required.
 
-Fixtures are built on the reference and transferred by a harness tool that copies every table row for row into the wprs database, converting PHP-serialized values to the JSON stored form on the way. The same tool, run in reverse on read, normalises both databases to one comparable form for state diffs. This converter is test tooling. It is not shipped and is not a supported migration path. Three snapshot families at minimum:
+Fixtures are built on the reference and transferred by a harness tool that copies every table row for row into the wprs database, converting PHP-serialized values to the JSON stored form on the way. The same tool, run in reverse on read, normalises both databases to one comparable form for state diffs. This converter is test tooling. It is not shipped and is not a supported migration path. The initial single-site phase requires the unit-content and scale families below. The multisite family is retained for the later phase (section 2.4):
 
 - **unit-test content**: the official theme unit test WXR, plus users of every role, threaded and paginated comments, sticky and password-protected and private and scheduled posts, every core block in multiple configurations, nav menus, widgets, custom templates and global style edits saved to the database, media of every supported type;
 - **scale**: 10,000 posts, 50,000 comments, 2,000 terms, 1,000 users, long meta tables;
-- **multisite**: subdirectory and subdomain networks.
+- **multisite — deferred**: subdirectory and subdomain networks. Not a current-phase M0 or release gate.
 
-Run each snapshot under several settings: each permalink structure, at least two non-English locales including one RTL, a non-UTC timezone, each bundled default theme (PHP original on the reference, Rust port on wprs).
+Run each snapshot under several settings: each permalink structure, at least two non-English locales including one RTL, a non-UTC timezone, each active bundled block theme (PHP original on the reference, Rust port on wprs). Classic-theme fixtures are deferred under section 2.4.
 
 ### 11.2 HTTP differential tests
 
@@ -695,11 +724,11 @@ Use a fixed load tool and settings recorded in `harness/bench/`, a warm-up perio
 
 ## 13. Milestones
 
-Each milestone ends with its exit criteria met and reported from the harness. Do not start a milestone's dependants on unverified work. The plan assumes one agent working alone, in sequence, over many sessions. Nothing depends on sub-agents or parallel work; if they are available, independent crates within a milestone may be split among them.
+Each milestone ends with its active-scope exit criteria met and reported from the harness. Section 2.4 deferrals override the broader eventual-port descriptions: they do not block the current single-site phase, and must not be reported as implemented. Do not start a milestone's dependants on unverified work. The plan assumes one agent working alone, in sequence, over many sessions. Nothing depends on sub-agents or parallel work; if they are available, independent crates within a milestone may be split among them.
 
 | #   | Milestone                    | Exit criteria                                                                                                                                                                                                                                                                                                   |
 | --- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M0  | Harness and reference        | Compose stack up; fixtures load; URL corpus generated; differential runner produces a report (all failing); golden-vector generator works for one function; parity ledger generator lists reference symbols.                                                                                                    |
+| M0 | Harness and reference | Native PHP 8.3 + OPcache/MySQL reference up; active single-site fixture matrix loads; URL corpus and differential report exist; golden generation and parity inventory work. Multisite fixtures are deferred under section 2.4; Docker remains deferred. |
 | M1  | Foundations                  | `wprs-php`, `wprs-db`, `wprs-hooks`, `wprs-cache`, `wprs-options`, `wprs-i18n`, configuration. PHP-semantics golden vectors 100%. Stored-value JSON codec round-trip property tests pass. Harness fixture converter works. Options state tests pass. Fresh install creates a schema identical to the reference. |
 | M2  | Data and queries             | Model, queries, rewrite, permalinks. Query result equality across the query-var matrix. Rewrite rule arrays equal to the reference for every permalink structure.                                                                                                                                               |
 | M3  | Front-end read path          | Formatting, HTML API, blocks, theme system, scripts, plugin and theme folder discovery and build. Bundled block-style default themes ported. DOM diff passes on 100% of the URL corpus for each, logged out. First benchmark recorded.                                                                          |
@@ -707,9 +736,9 @@ Each milestone ends with its exit criteria met and reported from the harness. Do
 | M5  | REST API                     | Every core route: read responses deep-equal; write state tests pass; permission matrix tests pass.                                                                                                                                                                                                              |
 | M6  | Block editor                 | Admin shell, script loader, editor bootstrap, media modal, Heartbeat. Gutenberg e2e pass rate at least 95%, with every failure triaged in writing.                                                                                                                                                              |
 | M7  | Classic admin                | Every remaining admin screen, list tables, settings, admin-ajax, Customizer, widgets, menus. Visual diff and state tests pass per screen.                                                                                                                                                                       |
-| M8  | SDK and classic-style themes | SDK declared beta; the samples in 9.6 built using only the public SDK; ported classic theme passes DOM diff against the PHP original; plugin and theme admin screens with rebuild flow.                                                                                                                         |
+| M8 | SDK and theme extensions | SDK beta; active samples in 9.6 use only the public SDK; block-theme and plugin/theme admin rebuild flows pass. Classic-style theme compatibility and samples are deferred under section 2.4. |
 | M9  | Media                        | Upload, sizes, metadata, editing, deletion. Metadata and filename equality; state tests.                                                                                                                                                                                                                        |
-| M10 | Long tail                    | Cron, mail, HTTP client and oEmbed, XML-RPC, pingbacks, import/export, multisite, CLI, privacy tools, Site Health. Each with differential tests.                                                                                                                                                                |
+| M10 | Active single-site long tail | Cron, mail, HTTP client/oEmbed, active non-XML-RPC interaction, single-site CLI, privacy tools and Site Health have differential tests. Multisite, XML-RPC and WXR import/export are deferred under section 2.4. |
 | M11 | Performance                  | All targets in 12.1 met and reproducible with `wprs bench`.                                                                                                                                                                                                                                                     |
 | M12 | Hardening and release        | Deployment artefacts of section 9.7, zero-wordpress.org traffic test, security test suite, fuzzing campaigns on parsers and kses, load test for cross-request leakage, soak test for memory growth, documentation for operators and plugin authors, SDK declared stable.                                        |
 
@@ -765,4 +794,4 @@ None blocking. Three defaults chosen by the spec author that the owner may want 
 2. **WXR import and export** (section 6.19) is kept as the one bridge to and from existing WordPress sites. It could be dropped entirely.
 3. **Trademark.** The name "WordPress Rust" was chosen by the owner; see the note at the top.
 
-Deferred by decision, not open: Rust equivalents of popular PHP plugins; following WordPress releases after the pinned one; multi-server operation.
+Deferred by decision, not open: multisite; legacy/classic theme compatibility; XML-RPC; WXR import/export (owner decision 2026-11-16, section 2.4); Rust equivalents of popular PHP plugins; following WordPress releases after the pinned one; multi-server operation. Full WP-CLI compatibility and the editor/admin were discussed as possible further cuts, but were not approved for deferral.

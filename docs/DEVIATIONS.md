@@ -20,6 +20,15 @@ only the stored payload passed to that function. The direct 192-program policy
 corpus remains unmodified. Native mismatches are never converted into passes or
 excluded from reports. Both corpora and their source/storage metadata are checked.
 
+## Initial single-site phase
+
+Owner decision 2026-11-16: multisite, legacy/classic theme compatibility, XML-RPC
+and WXR import/export are later work (SPEC §2.4; ADR 0011). Their detailed contracts
+are retained, with feature-specific acceptance deferred. They are not reported as
+working. Active core tests remain intact; shared single-site/block-theme behavior
+is still required. PHP database opening remains unsupported, and startup messages
+must not present deferred WXR as an available migration workflow.
+
 ## Unimplemented behavior
 
 Unimplemented functions and HTTP entry points remain gaps, returning HTTP 501;
