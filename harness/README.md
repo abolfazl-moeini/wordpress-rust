@@ -75,6 +75,7 @@ settings recorded; no performance or parity claim follows from this setup.
 ./harness/run golden            # Run Rust checks and golden vectors only.
 ./harness/run case http:home     # Reproduce one HTTP case with the full diff.
 ./harness/run case golden:absint:0000
+./harness/run case storage:0011
 ./harness/run case state:fixture-transfer
 cargo run -- parity            # Regenerate docs/PARITY.md from JSON inventory/evidence.
 ```
@@ -104,3 +105,10 @@ it deliberately does not reset the target, so a corrupted snapshot can be
 reproduced. The transfer test runs before HTTP requests because WordPress reads
 can write cache options. Future HTTP write-state tests require independent
 before/after snapshots; the transfer check does not claim write-path parity.
+
+The stored-value codec has a separate 2,048-case PHP-backed corpus for the JSON
+adaptation in SPEC §5.3. It checks scalar database text, string guards, array
+shapes, key order and nested values. `cargo test --workspace` also exercises
+string/ordered-array round-trip properties, depth boundaries, invalid UTF-8 and
+nonfinite numbers. These storage checks are not claims of unchanged WordPress
+serialization parity and do not mark additional functions verified in the ledger.

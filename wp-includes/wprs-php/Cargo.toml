@@ -5,5 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+serde.workspace = true
 indexmap = "2"
 serde_json.workspace = true
+serde_stacker = "0.1"
+stacker = "0.1"

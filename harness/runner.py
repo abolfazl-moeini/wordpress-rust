@@ -74,6 +74,21 @@ def prepare():
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
+    storage_values = [None, False, True, 0, 1, -1, 0.0, -0.0, 0.00001, 0.0001,
+                      1e13, 1e14, 1.2345678901234567, 1e100, -1e-100,
+                      '', '0', 'false', 'null', '[]', '{}', '"text"', '[1] trailing',
+                      ' [1]', '[1] ', '{"0":"zero","01":"leading"}', '"\\u0000"',
+                      'a:0:{}', 's:4:"text";', '[NaN]', '[1e400]', [], {}, [1, False, None],
+                      {'2': 'two', '0': 'zero', '01': 'leading', '-1': 'negative'},
+                      {'nested': {'z': 1, 'a': 2}, 'looks_json': '[1]'}]
+    while len(storage_values) < 2048:
+        n = rng.randint(-10**12, 10**12)
+        text = rng.choice(['[', '{', '"', '', '☃']) + str(n)
+        storage_values.append(rng.choice([text, n, n / 97, [text, n, False, None],
+                                         {str(n): text, 'nested': [True, n / 97]}]))
+    json_write(LOCAL / 'storage-inputs.json', storage_values)
+    print(native.wp('eval-file', str(ROOT / 'harness/php/storage-golden.php'),
+                    str(LOCAL / 'storage-inputs.json'), str(ROOT / 'harness/golden/storage.json')))
     print(execute([native.PHP, ROOT / 'harness/php/inventory.php', ROOT / 'reference/wordpress', LOCAL / 'inventory.json']).strip())
     print(native.wp('eval-file', str(ROOT / 'harness/php/runtime-inventory.php'), str(LOCAL / 'inventory.json')))
     commands = json.loads(native.wp('cli', 'cmd-dump'))
@@ -155,6 +170,43 @@ def golden_cases(selected):
     return results
 
 
+def storage_cases(selected):
+    document = json.loads((ROOT / 'harness/golden/storage.json').read_text())
+    corpus = document['cases']
+    if (document['reference_version'] != PIN['version'] or document['contract'] != 'SPEC.md §5.3'
+            or len(corpus) != 2048 or {c['id'] for c in corpus} != {f'storage:{i:04}' for i in range(2048)}):
+        raise RuntimeError('Incomplete or mismatched storage corpus')
+    cases = [c for c in corpus if selected is None or c['id'] == selected]
+    if not cases:
+        return []
+    process = subprocess.run([str(BINARY), 'vectors', 'stored_value'],
+                             input=''.join(json.dumps(c['input']) + '\n' for c in cases),
+                             text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Rust storage replayer failed: ' + process.stderr)
+    actuals = [json.loads(line) for line in process.stdout.splitlines()]
+    if len(actuals) != len(cases) or not all(isinstance(value, str) for value in actuals):
+        raise RuntimeError('Rust storage replayer returned invalid results')
+    def invalid_constant(value):
+        raise ValueError(f'Invalid JSON constant: {value}')
+    def decoded(value):
+        if value and value[0] in '{["':
+            try:
+                return json.loads(value, parse_constant=invalid_constant)
+            except ValueError:
+                pass
+        return value
+    # JSON representation is compared semantically, with order and scalar types
+    # retained. Plain scalar database strings must match byte for byte.
+    def canonical(value):
+        return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+    return [{'id': case['id'], 'kind': 'storage',
+             'passed': canonical(decoded(actual)) == canonical(case['decoded']),
+             'input': case['input'], 'expected': case['decoded'], 'actual': decoded(actual),
+             'reference_stored': case['stored'], 'wprs_stored': actual}
+            for case, actual in zip(cases, actuals)]
+
+
 def build_and_tests():
     execute(['cargo', 'fmt', '--all', '--check'])
     execute(['cargo', 'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'])
@@ -212,6 +264,7 @@ def run(command, selected=None):
                         server.kill()
                         server.wait()
     report['cases'].extend(golden_cases(selected))
+    report['cases'].extend(storage_cases(selected))
     if not report['cases']:
         raise RuntimeError('Unknown case ID: ' + str(selected))
     report['summary'] = {}

@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
 pub mod functions;
+pub mod storage;
 pub mod value;
 
 pub use functions::{absint, wp_validate_boolean};
+pub use storage::{StorageError, decode_stored, encode_stored};
 pub use value::{Key, PhpArray, Value};

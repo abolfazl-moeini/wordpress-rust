@@ -22,9 +22,20 @@ impl Key {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct PhpArray {
     entries: IndexMap<Key, Value>,
+}
+
+impl PartialEq for PhpArray {
+    fn eq(&self, other: &Self) -> bool {
+        self.entries.len() == other.entries.len()
+            && self
+                .entries
+                .iter()
+                .zip(other.entries.iter())
+                .all(|(left, right)| left == right)
+    }
 }
 
 impl PhpArray {
@@ -68,12 +79,20 @@ impl Value {
     /// JSON test transport with PHP json_decode(..., true) semantics. JSON objects
     /// become associative PHP arrays, not PHP class instances.
     pub fn from_json(value: serde_json::Value) -> Self {
+        stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || Self::from_json_inner(value))
+    }
+
+    fn from_json_inner(value: serde_json::Value) -> Self {
         match value {
             serde_json::Value::Null => Self::Null,
             serde_json::Value::Bool(value) => Self::Bool(value),
             serde_json::Value::Number(value) => match value.as_i64() {
                 Some(value) => Self::Int(value),
-                None => Self::Float(value.as_f64().expect("JSON numbers are finite")),
+                None => Self::Float(
+                    value
+                        .as_f64()
+                        .unwrap_or_else(|| value.to_string().parse().expect("valid JSON number")),
+                ),
             },
             serde_json::Value::String(value) => Self::String(value.into_bytes()),
             serde_json::Value::Array(values) => {

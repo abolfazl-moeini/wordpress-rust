@@ -121,6 +121,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             for line in std::io::stdin().lock().lines() {
                 let input = wprs_php::Value::from_json(serde_json::from_str(&line?)?);
                 let value = match function.as_str() {
+                    "stored_value" => {
+                        let bytes = wprs_php::encode_stored(&input)?;
+                        serde_json::json!(String::from_utf8(bytes)?)
+                    }
                     "absint" => match wprs_php::absint(&input) {
                         wprs_php::Value::Int(value) => serde_json::json!(value),
                         wprs_php::Value::Float(value) => serde_json::json!(value),

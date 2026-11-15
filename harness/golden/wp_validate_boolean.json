@@ -35,12 +35,12 @@
         },
         {
             "id": "golden:wp_validate_boolean:0006",
-            "input": 0,
+            "input": 0.0,
             "expected": false
         },
         {
             "id": "golden:wp_validate_boolean:0007",
-            "input": -0,
+            "input": -0.0,
             "expected": false
         },
         {
@@ -5585,7 +5585,7 @@
         },
         {
             "id": "golden:wp_validate_boolean:0986",
-            "input": -2220130175,
+            "input": -2220130175.0,
             "expected": true
         },
         {
@@ -7176,7 +7176,7 @@
         },
         {
             "id": "golden:wp_validate_boolean:1263",
-            "input": -4087053489,
+            "input": -4087053489.0,
             "expected": true
         },
         {
@@ -7702,7 +7702,7 @@
         },
         {
             "id": "golden:wp_validate_boolean:1357",
-            "input": 10069620578,
+            "input": 10069620578.0,
             "expected": true
         },
         {

@@ -39,22 +39,9 @@ $decode_reference = static function (string $value) use ($object_map) {
     if ($decoded === false && trim($value) !== 'b:0;') { throw new RuntimeException('Invalid serialized fixture value'); }
     return $object_map($decoded);
 };
-$decode_target = static function (string $value) {
-    if ($value !== '' && str_contains('{["', $value[0])) {
-        try { return json_decode($value, true, 512, JSON_THROW_ON_ERROR); }
-        catch (JsonException $e) { /* Not a whole valid JSON document: plain string. */ }
-    }
-    return $value;
-};
-$encode_target = static function ($value) use ($decode_target): string {
-    if (is_array($value) || is_object($value)) { return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION); }
-    if (is_string($value)) {
-        return $decode_target($value) !== $value ? json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE) : $value;
-    }
-    if ($value === false || $value === null) { return ''; }
-    if ($value === true) { return '1'; }
-    return (string)$value;
-};
+require_once __DIR__ . '/stored-values.php';
+$decode_target = 'wprs_decode_stored';
+$encode_target = 'wprs_encode_stored';
 if ($mode === 'transfer') {
     // Only the named disposable target database is ever changed.
     $existing = array_map(static fn($r) => $r[0], $target->query('SHOW TABLES')->fetch_all());
