@@ -1,0 +1,40 @@
+# Persistent implementation tasks
+
+## Standing owner instruction
+
+Recorded 2026-11-15: continue implementing SPEC.md continuously, including night
+and day while the execution environment is available. Do not stop merely because
+a slice is committed, a progress report is written, or a session is compacted.
+Carry the next task forward through automatic continuations until the spec's
+acceptance criteria are met. Commit verified slices regularly.
+
+This is an active implementation goal, not a claim that the app can run while
+closed or that the machine will remain awake. A genuine blocker may need owner
+input; continue any independent authorized work while that question is open.
+Never hide parity failures or claim unfinished milestones are complete.
+
+Docker remains deferred. Use the native PHP/MySQL reference. Read
+`docs/STATUS.md` at the start of a resumed session, then the applicable spec and
+pinned WordPress sources. Keep this task list and STATUS current.
+
+## Active queue
+
+- [x] Native Rust/PHP/MySQL environment and pinned reference.
+- [x] Smoke differential harness and symbol ledger (full M0 remains open).
+- [x] PHP Value conversions, absint and wp_validate_boolean oracle suites.
+- [x] SPEC §5.3 guarded JSON codec and round-trip coverage.
+- [ ] Database/configuration foundation: pooled blocking client, WordPress
+      connection settings, zero dates, database ownership/version checks.
+- [ ] Hooks and request-owned callback state, followed by cache and options.
+- [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
+- [ ] Finish M1: fresh install/schema parity, options state tests and i18n.
+- [ ] Continue M2–M12 in SPEC.md milestone order, with source-backed evidence.
+
+## Working loop
+
+1. Read pinned source and the relevant spec contract.
+2. Generate or extend independent oracle/contract cases and observe failures.
+3. Implement a small coherent slice.
+4. Run appropriate regression checks without suppressing unfinished failures.
+5. Update the ledger, STATUS and this queue; commit the verified slice.
+6. Start the next unblocked slice immediately.

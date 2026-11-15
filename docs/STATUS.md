@@ -2,6 +2,10 @@
 
 Updated: 2026-11-15.
 
+Standing owner instruction: continue implementation across checkpoints and
+automatic continuations, including overnight while the environment is available.
+The active goal and `TASKS.md` record this; commit verified slices regularly.
+
 ## Current milestone
 
 M0 — Harness and reference, in progress. The native smoke differential baseline
