@@ -29,6 +29,8 @@ enum Command {
         #[arg(long, default_value = "4", value_parser = clap::value_parser!(u16).range(1..=256))]
         workers: u16,
     },
+    /// Replay function vectors over JSON-lines stdin (development test tooling).
+    Vectors { function: String },
     /// Generate the development parity ledger from the harness's JSON inventory.
     Parity {
         #[arg(long, default_value = "harness/.local/inventory.json")]
@@ -112,6 +114,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             axum::serve(listener, app)
                 .with_graceful_shutdown(shutdown())
                 .await?;
+        }
+        Command::Vectors { function } => {
+            use std::io::{BufRead, Write};
+            let mut output = std::io::BufWriter::new(std::io::stdout().lock());
+            for line in std::io::stdin().lock().lines() {
+                let input = wprs_php::Value::from_json(serde_json::from_str(&line?)?);
+                let value = match function.as_str() {
+                    "absint" => match wprs_php::absint(&input) {
+                        wprs_php::Value::Int(value) => serde_json::json!(value),
+                        wprs_php::Value::Float(value) => serde_json::json!(value),
+                        _ => unreachable!("absint returns an int or float"),
+                    },
+                    "wp_validate_boolean" => {
+                        serde_json::json!(wprs_php::wp_validate_boolean(&input))
+                    }
+                    _ => return Err(format!("Function {function} is not implemented").into()),
+                };
+                serde_json::to_writer(&mut output, &value)?;
+                writeln!(output)?;
+            }
+            output.flush()?;
         }
         Command::Parity {
             inventory,

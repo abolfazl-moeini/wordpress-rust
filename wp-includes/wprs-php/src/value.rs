@@ -1,0 +1,189 @@
+//! PHP values use byte strings and insertion-ordered arrays. No request globals.
+
+use indexmap::IndexMap;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+    Int(i64),
+    String(Vec<u8>),
+}
+
+impl Key {
+    /// PHP array-key conversion: only canonical signed decimal integer strings
+    /// within the host's 64-bit integer range become integer keys.
+    pub fn from_bytes(bytes: Vec<u8>) -> Self {
+        if let Ok(text) = std::str::from_utf8(&bytes)
+            && let Ok(integer) = text.parse::<i64>()
+            && integer.to_string() == text
+        {
+            return Self::Int(integer);
+        }
+        Self::String(bytes)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PhpArray {
+    entries: IndexMap<Key, Value>,
+}
+
+impl PhpArray {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn insert(&mut self, key: Key, value: Value) {
+        let key = match key {
+            Key::String(bytes) => Key::from_bytes(bytes),
+            key => key,
+        };
+        self.entries.insert(key, value);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&Key, &Value)> {
+        self.entries.iter()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    String(Vec<u8>),
+    Array(PhpArray),
+    /// Objects are plain data here; class names never trigger constructors.
+    Object {
+        class: String,
+        properties: PhpArray,
+    },
+}
+
+impl Value {
+    /// JSON test transport with PHP json_decode(..., true) semantics. JSON objects
+    /// become associative PHP arrays, not PHP class instances.
+    pub fn from_json(value: serde_json::Value) -> Self {
+        match value {
+            serde_json::Value::Null => Self::Null,
+            serde_json::Value::Bool(value) => Self::Bool(value),
+            serde_json::Value::Number(value) => match value.as_i64() {
+                Some(value) => Self::Int(value),
+                None => Self::Float(value.as_f64().expect("JSON numbers are finite")),
+            },
+            serde_json::Value::String(value) => Self::String(value.into_bytes()),
+            serde_json::Value::Array(values) => {
+                let mut array = PhpArray::new();
+                for (index, value) in values.into_iter().enumerate() {
+                    array.insert(Key::Int(index as i64), Self::from_json(value));
+                }
+                Self::Array(array)
+            }
+            serde_json::Value::Object(values) => {
+                let mut array = PhpArray::new();
+                for (key, value) in values {
+                    array.insert(Key::from_bytes(key.into_bytes()), Self::from_json(value));
+                }
+                Self::Array(array)
+            }
+        }
+    }
+
+    /// PHP boolean conversion, exercised through WordPress wp_validate_boolean
+    /// (wp-includes/functions.php) and its oracle-generated vectors.
+    pub fn to_bool(&self) -> bool {
+        match self {
+            Self::Null => false,
+            Self::Bool(value) => *value,
+            Self::Int(value) => *value != 0,
+            Self::Float(value) => *value != 0.0,
+            Self::String(value) => !value.is_empty() && value != b"0",
+            Self::Array(value) => !value.is_empty(),
+            Self::Object { .. } => true,
+        }
+    }
+
+    /// PHP integer conversion, exercised through WordPress absint
+    /// (wp-includes/load.php), including numeric prefixes and overflow.
+    pub fn to_int(&self) -> i64 {
+        match self {
+            Self::Null => 0,
+            Self::Bool(value) => i64::from(*value),
+            Self::Int(value) => *value,
+            Self::Float(value) => float_to_int(*value),
+            Self::String(value) => numeric_string_to_int(value),
+            Self::Array(value) => i64::from(!value.is_empty()),
+            Self::Object { .. } => 1,
+        }
+    }
+}
+
+fn float_to_int(value: f64) -> i64 {
+    if !value.is_finite() {
+        return 0;
+    }
+    // PHP's float cast wraps at the integer width. Rust's native cast saturates.
+    const MODULUS: f64 = 18_446_744_073_709_551_616.0;
+    const SIGN: f64 = 9_223_372_036_854_775_808.0;
+    let value = value.trunc() % MODULUS;
+    if value >= SIGN {
+        (value - MODULUS) as i64
+    } else if value < -SIGN {
+        (value + MODULUS) as i64
+    } else {
+        value as i64
+    }
+}
+
+fn numeric_string_to_int(bytes: &[u8]) -> i64 {
+    let mut start = 0;
+    while bytes
+        .get(start)
+        .is_some_and(|b| b" \t\n\r\x0b\x0c".contains(b))
+    {
+        start += 1;
+    }
+    let mut end = start;
+    if matches!(bytes.get(end), Some(b'+' | b'-')) {
+        end += 1;
+    }
+    let mut digits = 0;
+    while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+        end += 1;
+        digits += 1;
+    }
+    if bytes.get(end) == Some(&b'.') {
+        end += 1;
+        while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+            end += 1;
+            digits += 1;
+        }
+    }
+    if digits == 0 {
+        return 0;
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let mut exponent_end = end + 1;
+        if matches!(bytes.get(exponent_end), Some(b'+' | b'-')) {
+            exponent_end += 1;
+        }
+        let exponent_start = exponent_end;
+        while bytes.get(exponent_end).is_some_and(u8::is_ascii_digit) {
+            exponent_end += 1;
+        }
+        if exponent_end > exponent_start {
+            end = exponent_end;
+        }
+    }
+    let numeric = std::str::from_utf8(&bytes[start..end]).expect("numeric prefix is ASCII");
+    if let Ok(value) = numeric.parse::<i64>() {
+        value
+    } else {
+        // Numeric *strings* saturate on overflow; direct floats wrap instead.
+        numeric.parse::<f64>().map(|v| v as i64).unwrap_or(0)
+    }
+}

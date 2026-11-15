@@ -858,6 +858,15 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "wprs-php",
+]
+
+[[package]]
+name = "wprs-php"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "serde_json",
 ]
 
 [[package]]

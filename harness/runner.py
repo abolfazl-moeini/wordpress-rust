@@ -24,7 +24,10 @@ native = importlib.util.module_from_spec(spec)
 loader.exec_module(native)
 PIN = json.loads((ROOT / 'reference/REFERENCE_VERSION').read_text())
 BINARY = ROOT / 'target/debug/wprs'
-GOLDEN = ROOT / 'harness/golden/absint.json'
+GOLDENS = {
+    'absint': ('wp-includes/load.php', 2048),
+    'wp_validate_boolean': ('wp-includes/functions.php', 2048),
+}
 
 
 def execute(args):
@@ -54,9 +57,23 @@ def prepare():
     while len(values) < 2048:
         n = rng.randint(-10**12, 10**12)
         values.append(rng.choice([n, n / 97, str(n), f'\t{n}suffix', f'{n}e2', f'x{n}', [n]]))
-    inputs = {'function': 'absint', 'cases': [{'id': f'golden:absint:{i:04}', 'input': value} for i, value in enumerate(values)]}
-    json_write(LOCAL / 'absint-inputs.json', inputs)
-    print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(LOCAL / 'absint-inputs.json'), str(GOLDEN)))
+    boolean_values = [None, False, True, 0, 1, -1, 0.0, -0.0, 0.5, '', '0', '00',
+                      'false', 'FALSE', 'FaLsE', ' false', 'false ', 'false\0', 'true',
+                      'null', 'off', 'no', [], {}, [False], {'value': False}, '\0', '０']
+    for mask in range(32):
+        boolean_values.append(''.join(c.upper() if mask & (1 << i) else c
+                                      for i, c in enumerate('false')))
+    while len(boolean_values) < 2048:
+        n = rng.randint(-10**12, 10**12)
+        boolean_values.append(rng.choice([n, n / 97, str(n), [n], {'value': n},
+                                         rng.choice(['false', 'FALSE', '0', '']) + str(n)]))
+    for function, corpus in [('absint', values), ('wp_validate_boolean', boolean_values)]:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value} for i, value in enumerate(corpus)]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
     print(execute([native.PHP, ROOT / 'harness/php/inventory.php', ROOT / 'reference/wordpress', LOCAL / 'inventory.json']).strip())
     print(native.wp('eval-file', str(ROOT / 'harness/php/runtime-inventory.php'), str(LOCAL / 'inventory.json')))
     commands = json.loads(native.wp('cli', 'cmd-dump'))
@@ -100,23 +117,42 @@ def http_case(case):
 
 
 def golden_cases(selected):
-    document = json.loads(GOLDEN.read_text())
-    cases = [c for c in document['cases'] if selected is None or c['id'] == selected]
     ports = json.loads((ROOT / 'harness/ports.json').read_text())
-    implemented = 'function:wp-includes/load.php:absint' in ports
-    if implemented:
-        # One JSON object per line, a distinct test-tool command (no PHP in Rust).
-        process = subprocess.run([str(BINARY), 'vectors', 'absint'], input=''.join(json.dumps(c['input']) + '\n' for c in cases), text=True, capture_output=True)
-        if process.returncode:
-            raise RuntimeError('Rust golden replayer failed: ' + process.stderr)
-        actuals = [json.loads(line) for line in process.stdout.splitlines()]
-        if len(actuals) != len(cases):
-            raise RuntimeError('Rust golden replayer returned the wrong vector count')
-    else:
-        actuals = [{'error': 'absint not implemented'} for _ in cases]
-    return [{'id': c['id'], 'kind': 'golden', 'passed': type(actual) is type(c['expected']) and actual == c['expected'],
-             'input': c['input'], 'expected': c['expected'], 'actual': actual}
-            for c, actual in zip(cases, actuals)]
+    results = []
+    for function, (source, required_count) in GOLDENS.items():
+        document = json.loads((ROOT / f'harness/golden/{function}.json').read_text())
+        corpus = document['cases']
+        expected_ids = {f'golden:{function}:{i:04}' for i in range(required_count)}
+        if (document['reference_version'] != PIN['version'] or document['function'] != function
+                or document['reference'] != f'{source}::{function}'
+                or len(corpus) != required_count or {c['id'] for c in corpus} != expected_ids):
+            raise RuntimeError(f'Incomplete or mismatched golden corpus: {function}')
+        cases = [c for c in corpus if selected is None or c['id'] == selected
+                 or selected == f'suite:{function}']
+        if not cases:
+            continue
+        if f'function:{source}:{function}' in ports:
+            # JSON-lines test transport; the Rust replayer never invokes PHP.
+            process = subprocess.run([str(BINARY), 'vectors', function],
+                                     input=''.join(json.dumps(c['input']) + '\n' for c in cases),
+                                     text=True, capture_output=True)
+            if process.returncode:
+                raise RuntimeError('Rust golden replayer failed: ' + process.stderr)
+            actuals = [json.loads(line) for line in process.stdout.splitlines()]
+            if len(actuals) != len(cases):
+                raise RuntimeError('Rust golden replayer returned the wrong vector count')
+        else:
+            actuals = [{'error': f'{function} not implemented'} for _ in cases]
+        vectors = [{'id': c['id'], 'kind': 'golden',
+                    'passed': type(actual) is type(c['expected']) and actual == c['expected'],
+                    'input': c['input'], 'expected': c['expected'], 'actual': actual}
+                   for c, actual in zip(cases, actuals)]
+        results.extend(vectors)
+        if selected is None or selected == f'suite:{function}':
+            results.append({'id': f'suite:{function}', 'kind': 'golden-suite',
+                            'vector_count': len(vectors),
+                            'passed': len(vectors) == required_count and all(v['passed'] for v in vectors)})
+    return results
 
 
 def build_and_tests():

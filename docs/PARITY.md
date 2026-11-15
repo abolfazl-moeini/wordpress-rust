@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 0 |
+| function | 4383 | 2 |
 | hook | 3110 | 0 |
 | method | 7528 | 0 |
 | rest-route | 257 | 0 |
@@ -4152,7 +4152,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_update_php_annotation | wp-includes/functions.php | not started |  |
 | function | wp_upload_bits | wp-includes/functions.php | not started |  |
 | function | wp_upload_dir | wp-includes/functions.php | not started |  |
-| function | wp_validate_boolean | wp-includes/functions.php | not started |  |
+| function | wp_validate_boolean | wp-includes/functions.php | verified | wprs-php::wp_validate_boolean; suite:wp_validate_boolean |
 | function | wp_verify_fast_hash | wp-includes/functions.php | not started |  |
 | function | wp_widgets_add_menu | wp-includes/functions.php | not started |  |
 | function | xmlrpc_getpostcategory | wp-includes/functions.php | not started |  |
@@ -4560,7 +4560,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_is_internal_link | wp-includes/link-template.php | not started |  |
 | function | wp_shortlink_header | wp-includes/link-template.php | not started |  |
 | function | wp_shortlink_wp_head | wp-includes/link-template.php | not started |  |
-| function | absint | wp-includes/load.php | not started |  |
+| function | absint | wp-includes/load.php | verified | wprs-php::absint; suite:absint |
 | function | get_current_blog_id | wp-includes/load.php | not started |  |
 | function | get_current_network_id | wp-includes/load.php | not started |  |
 | function | is_admin | wp-includes/load.php | not started |  |
