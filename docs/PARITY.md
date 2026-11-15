@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 2 |
 | hook | 3110 | 0 |
-| method | 7528 | 0 |
+| method | 7528 | 1 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -13520,7 +13520,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | wpdb::db_server_info | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::db_version | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::delete | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::determine_charset | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::determine_charset | wp-includes/class-wpdb.php | verified | wprs-db::determine_charset (supported server baseline); suite:wpdb-determine-charset |
 | method | wpdb::esc_like | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::escape | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::escape_by_ref | wp-includes/class-wpdb.php | not started |  |

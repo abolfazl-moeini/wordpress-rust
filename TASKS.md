@@ -23,7 +23,7 @@ pinned WordPress sources. Keep this task list and STATUS current.
 - [x] Smoke differential harness and symbol ledger (full M0 remains open).
 - [x] PHP Value conversions, absint and wp_validate_boolean oracle suites.
 - [x] SPEC §5.3 guarded JSON codec and round-trip coverage.
-- [ ] Database/configuration foundation: pooled blocking client, WordPress
+- [x] Database/configuration foundation: pooled blocking client, WordPress
       connection settings, zero dates, database ownership/version checks.
 - [ ] Hooks and request-owned callback state, followed by cache and options.
 - [ ] Expand M0 fixtures/settings to the full required acceptance matrix.

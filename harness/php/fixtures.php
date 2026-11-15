@@ -1,6 +1,9 @@
 <?php
 // Loaded only by WP-CLI against the disposable native reference site.
 // Smoke fixture: broader unit-content, scale and multisite families remain required.
+// Deliberate test-only marker: both oracle and copied target receive identical
+// fixture metadata. This does not create a supported PHP database migration.
+update_option('wprs_db_version', '1', false);
 $ensure_post = static function (string $slug, array $data): int {
     $existing_post = get_page_by_path($slug, OBJECT, $data['post_type'] ?? 'post');
     $found = $existing_post ? [$existing_post] : [];

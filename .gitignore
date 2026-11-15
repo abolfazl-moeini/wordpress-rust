@@ -6,3 +6,6 @@
 # Python harness bytecode.
 __pycache__/
 *.pyc
+
+# Runtime configuration contains database passwords and authentication salts.
+/wprs.toml

@@ -6,7 +6,7 @@ license.workspace = true
 description = "WordPress Rust"
 
 [workspace]
-members = [".", "wp-includes/wprs-php"]
+members = [".", "wp-includes/wprs-php", "wp-includes/wprs-db"]
 resolver = "3"
 
 [workspace.package]
@@ -19,6 +19,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "unbounded_depth", "float_roundtrip", "arbitrary_precision"] }
 
 [dependencies]
+toml = "1.2"
 axum = "0.8"
 clap = { version = "4", features = ["derive"] }
 rayon = "1"
@@ -29,3 +30,5 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 
 wprs-php = { path = "wp-includes/wprs-php" }
+
+wprs-db = { path = "wp-includes/wprs-db" }

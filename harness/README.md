@@ -112,3 +112,22 @@ shapes, key order and nested values. `cargo test --workspace` also exercises
 string/ordered-array round-trip properties, depth boundaries, invalid UTF-8 and
 nonfinite numbers. These storage checks are not claims of unchanged WordPress
 serialization parity and do not mark additional functions verified in the ledger.
+
+The database slice adds 1,072 pinned wpdb vectors and seven live checks. Prepare
+creates mode-0600 `harness/.local/wprs.toml` with target credentials and locally
+generated keys/salts. The fixture builder adds identical `wprs_db_version`
+metadata to both disposable databases before copying; this is not a migration
+feature. The production startup guard has no bypass. Run:
+
+```sh
+cargo run -- db-check --config harness/.local/wprs.toml
+cargo run -- serve --config harness/.local/wprs.toml
+./harness/run case database:reuse
+./harness/run case database:serve-refuses-unmarked
+./harness/run case db-vector:sql-mode:0064
+```
+
+Negative checks alter only target marker/version fields and restore exact values
+before HTTP comparisons. Connection reuse is tested with pool_max=1 after
+poisoning charset, modes and a session variable. No request/database errors print
+credentials. The full product installer and doctor command are still pending.

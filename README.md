@@ -7,7 +7,9 @@ Development uses native PHP 8.3 + OPcache and MySQL 8.0 as the reference oracle.
 Docker is deferred. Setup and service controls are in [harness/README.md](harness/README.md).
 
 ```sh
-cargo run -- serve
+./harness/run prepare
+cargo run -- db-check --config harness/.local/wprs.toml
+cargo run -- serve --config harness/.local/wprs.toml
 ./harness/run full
 ./harness/run quick
 ./harness/run case http:home
@@ -23,3 +25,11 @@ are versioned under `harness/baselines/`. Development health is available at
 The generated [parity ledger](docs/PARITY.md) and [status file](docs/STATUS.md)
 record actual test evidence and remaining work. Never infer compatibility from
 the presence of a crate or an endpoint.
+
+Runtime settings are TOML; see [wprs.toml.example](wprs.toml.example). `serve`
+requires a configured database with matching `db_version` and `wprs_db_version`;
+it refuses unmarked PHP WordPress databases. The harness constructs explicitly
+marked disposable fixtures. A product fresh installer and WXR import remain
+unfinished; fixture transfer is not a supported migration path.
+
+The standing implementation goal and active queue are in [TASKS.md](TASKS.md).

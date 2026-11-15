@@ -1,0 +1,36 @@
+{
+  "reference_version": "7.1.4",
+  "fixture_family": "smoke",
+  "summary": {
+    "state": {
+      "passed": 1,
+      "failed": 0
+    },
+    "database": {
+      "passed": 7,
+      "failed": 0
+    },
+    "http": {
+      "passed": 0,
+      "failed": 31
+    },
+    "golden": {
+      "passed": 4096,
+      "failed": 0
+    },
+    "golden-suite": {
+      "passed": 3,
+      "failed": 0
+    },
+    "storage": {
+      "passed": 2048,
+      "failed": 0
+    },
+    "db-vector": {
+      "passed": 1072,
+      "failed": 0
+    }
+  },
+  "verified_symbols": 3,
+  "note": "Blocking pool/configuration slice on MySQL 8.0.40. Full M0, fresh installer, hooks and HTTP implementation remain unfinished."
+}

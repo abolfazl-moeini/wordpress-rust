@@ -1,10 +1,20 @@
 {
   "function:wp-includes/load.php:absint": {
     "rust": "wprs-php::absint",
-    "cases": ["suite:absint"]
+    "cases": [
+      "suite:absint"
+    ]
   },
   "function:wp-includes/functions.php:wp_validate_boolean": {
     "rust": "wprs-php::wp_validate_boolean",
-    "cases": ["suite:wp_validate_boolean"]
+    "cases": [
+      "suite:wp_validate_boolean"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::determine_charset": {
+    "rust": "wprs-db::determine_charset (supported server baseline)",
+    "cases": [
+      "suite:wpdb-determine-charset"
+    ]
   }
 }

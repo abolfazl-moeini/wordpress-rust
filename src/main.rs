@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod config;
 mod parity;
 
 use axum::{
@@ -24,10 +25,17 @@ struct Args {
 enum Command {
     /// Start the HTTP front end. WordPress entry points are not implemented yet.
     Serve {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
         #[arg(long, default_value = "127.0.0.1:8080")]
         listen: SocketAddr,
         #[arg(long, default_value = "4", value_parser = clap::value_parser!(u16).range(1..=256))]
         workers: u16,
+    },
+    /// Check database ownership, schema, session settings and pooled isolation.
+    DbCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
     },
     /// Replay function vectors over JSON-lines stdin (development test tooling).
     Vectors { function: String },
@@ -48,18 +56,34 @@ enum Command {
 /// No request state is retained in the worker pool or immutable boot state.
 struct Ctx {
     method: String,
+    _database: wprs_db::Connection,
 }
 
 struct Boot {
     workers: rayon::ThreadPool,
+    database: wprs_db::Database,
 }
 
 async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
-    let ctx = Ctx {
-        method: request.method().to_string(),
-    };
+    let method = request.method().to_string();
     let (sender, receiver) = tokio::sync::oneshot::channel();
+    let state = Arc::clone(&boot);
     boot.workers.spawn(move || {
+        let connection = match state.database.connection() {
+            Ok(connection) => connection,
+            Err(error) => {
+                tracing::error!(%error, "Database checkout failed");
+                let _ = sender.send((
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({"code":"wprs_database_unavailable"})),
+                ));
+                return;
+            }
+        };
+        let ctx = Ctx {
+            method,
+            _database: connection,
+        };
         tracing::warn!(
             missing_function = "dispatch_entry_point",
             method = ctx.method,
@@ -83,7 +107,14 @@ async fn shutdown() {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() {
+    if let Err(error) = run().await {
+        eprintln!("wprs: {error}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .json()
         .with_env_filter(
@@ -92,8 +123,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
     match Args::parse().command {
-        Command::Serve { listen, workers } => {
+        Command::Serve {
+            config,
+            listen,
+            workers,
+        } => {
+            let config = config::Config::read(&config)?;
+            let database = wprs_db::Database::connect(&config.database)?;
             let boot = Arc::new(Boot {
+                database,
                 workers: rayon::ThreadPoolBuilder::new()
                     .num_threads(usize::from(workers))
                     .thread_name(|i| format!("wprs-request-{i}"))
@@ -115,12 +153,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .with_graceful_shutdown(shutdown())
                 .await?;
         }
+        Command::DbCheck { config } => {
+            let config = config::Config::read(&config)?;
+            let database = wprs_db::Database::connect(&config.database)?;
+            println!("{}", serde_json::to_string(&database.probe_pool()?)?);
+        }
         Command::Vectors { function } => {
             use std::io::{BufRead, Write};
             let mut output = std::io::BufWriter::new(std::io::stdout().lock());
             for line in std::io::stdin().lock().lines() {
                 let input = wprs_php::Value::from_json(serde_json::from_str(&line?)?);
                 let value = match function.as_str() {
+                    "db_determine_charset" => {
+                        let wprs_php::Value::Array(array) = &input else {
+                            return Err("Database charset vector must be an array".into());
+                        };
+                        let strings = array
+                            .iter()
+                            .map(|(_, value)| match value {
+                                wprs_php::Value::String(bytes) => std::str::from_utf8(bytes)
+                                    .map_err(|_| "Invalid UTF-8 in charset vector"),
+                                _ => Err("Charset vector values must be strings"),
+                            })
+                            .collect::<Result<Vec<_>, _>>()?;
+                        if strings.len() != 2 {
+                            return Err("Database charset vector needs charset/collate".into());
+                        }
+                        let (charset, collate) = wprs_db::determine_charset(strings[0], strings[1]);
+                        serde_json::json!({"charset":charset, "collate":collate})
+                    }
+                    "db_sql_modes" => {
+                        let wprs_php::Value::String(bytes) = &input else {
+                            return Err("SQL mode vector must be a string".into());
+                        };
+                        let mut modes = wprs_db::compatible_sql_modes(std::str::from_utf8(bytes)?);
+                        modes.sort();
+                        serde_json::json!(modes)
+                    }
                     "stored_value" => {
                         let bytes = wprs_php::encode_stored(&input)?;
                         serde_json::json!(String::from_utf8(bytes)?)

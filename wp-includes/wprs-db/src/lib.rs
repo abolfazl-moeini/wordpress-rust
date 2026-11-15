@@ -1,0 +1,372 @@
+#![forbid(unsafe_code)]
+
+pub mod date;
+pub mod session;
+
+use mysql::{OptsBuilder, Pool, PoolConstraints, PoolOpts, PooledConn, prelude::Queryable};
+use serde::{Deserialize, Serialize};
+use std::{error::Error, fmt, time::Duration};
+
+pub use date::WpDateTime;
+pub type Connection = PooledConn;
+pub use session::{compatible_sql_modes, determine_charset};
+
+/// Pinned wp-includes/version.php::$wp_db_version; no legacy schema upgrades.
+pub const DB_VERSION: &str = "61833";
+/// SPEC §5.1 marker for databases initialized for the Rust stored-value format.
+pub const WPRS_DB_VERSION: &str = "1";
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DatabaseConfig {
+    #[serde(default = "default_host")]
+    pub host: String,
+    #[serde(default = "default_port")]
+    pub port: u16,
+    pub socket: Option<String>,
+    pub name: String,
+    pub user: String,
+    pub password: String,
+    #[serde(default = "default_charset")]
+    pub charset: String,
+    #[serde(default)]
+    pub collate: String,
+    #[serde(default = "default_prefix")]
+    pub prefix: String,
+    #[serde(default = "default_pool_max")]
+    pub pool_max: usize,
+    #[serde(default = "default_timeout")]
+    pub timeout_seconds: u64,
+}
+
+fn default_host() -> String {
+    "localhost".into()
+}
+fn default_port() -> u16 {
+    3306
+}
+fn default_charset() -> String {
+    "utf8mb4".into()
+}
+fn default_prefix() -> String {
+    "wp_".into()
+}
+fn default_pool_max() -> usize {
+    16
+}
+fn default_timeout() -> u64 {
+    10
+}
+
+impl fmt::Debug for DatabaseConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("DatabaseConfig")
+            .field("connection", &"[redacted]")
+            .field("prefix", &self.prefix)
+            .field("charset", &self.charset)
+            .field("collate", &self.collate)
+            .field("pool_max", &self.pool_max)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug)]
+pub enum DbError {
+    Configuration(&'static str),
+    Connection,
+    Query(&'static str),
+    UnsupportedServer,
+    MissingMarker,
+    MarkerVersion,
+    SchemaVersion,
+}
+
+impl fmt::Display for DbError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Configuration(message) => message,
+            Self::Connection => "Could not connect to the configured MySQL database",
+            Self::Query(operation) => operation,
+            Self::UnsupportedServer => "Requires MySQL 8.0+ or MariaDB 10.6+",
+            Self::MissingMarker => "Database has no wprs_db_version marker. Databases made by PHP WordPress are not supported; move content using WXR export and import",
+            Self::MarkerVersion => "Unsupported wprs_db_version; no migration is available",
+            Self::SchemaVersion => "Database db_version does not match the pinned WordPress schema; legacy upgrades are not supported",
+        })
+    }
+}
+impl Error for DbError {}
+
+impl DatabaseConfig {
+    /// Validation follows wp-includes/class-wpdb.php::set_prefix. Charset names
+    /// are SQL identifiers, and SPEC §5.2 requires utf8mb4 throughout.
+    pub fn validate(&self) -> Result<(), DbError> {
+        if !self
+            .prefix
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        {
+            return Err(DbError::Configuration(
+                "Table prefix may contain only ASCII letters, digits and underscores",
+            ));
+        }
+        if !matches!(self.charset.as_str(), "utf8" | "utf8mb4") {
+            return Err(DbError::Configuration(
+                "Database charset must be utf8mb4 (legacy utf8 is upgraded)",
+            ));
+        }
+        if !self
+            .collate
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        {
+            return Err(DbError::Configuration(
+                "Invalid database collation identifier",
+            ));
+        }
+        if self.name.is_empty() || self.user.is_empty() || self.host.is_empty() || self.port == 0 {
+            return Err(DbError::Configuration(
+                "Database name, user, host and port must be configured",
+            ));
+        }
+        if !(1..=256).contains(&self.pool_max) || !(1..=300).contains(&self.timeout_seconds) {
+            return Err(DbError::Configuration(
+                "Database pool_max must be 1..256 and timeout_seconds 1..300",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Blocking pool shared by immutable boot state. Connections belong to individual
+/// requests and never hold user/request globals between checkouts.
+pub struct Database {
+    pool: Pool,
+    prefix: String,
+    charset: String,
+    collate: String,
+    timeout: Duration,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SessionInfo {
+    pub charset: String,
+    pub connection_charset: String,
+    pub results_charset: String,
+    pub collate: String,
+    pub sql_modes: Vec<String>,
+    pub server_version: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PoolProbe {
+    pub initial: SessionInfo,
+    pub reused: SessionInfo,
+    pub same_connection: bool,
+    pub request_variable_cleared: bool,
+    pub zero_date_roundtrip: bool,
+}
+
+impl Database {
+    /// Boot adaptation of wp-includes/class-wpdb.php::db_connect and SPEC §5.1.
+    /// This is read-only: never create, migrate or mark an existing database.
+    pub fn connect(config: &DatabaseConfig) -> Result<Self, DbError> {
+        config.validate()?;
+        let timeout = Duration::from_secs(config.timeout_seconds);
+        let constraints = PoolConstraints::new(0, config.pool_max)
+            .ok_or(DbError::Configuration("Invalid database pool bounds"))?;
+        let options = OptsBuilder::new()
+            .ip_or_hostname(Some(config.host.clone()))
+            .tcp_port(config.port)
+            .socket(config.socket.clone())
+            .prefer_socket(config.socket.is_some())
+            .db_name(Some(config.name.clone()))
+            .user(Some(config.user.clone()))
+            .pass(Some(config.password.clone()))
+            .tcp_connect_timeout(Some(timeout))
+            .read_timeout(Some(timeout))
+            .write_timeout(Some(timeout))
+            .pool_opts(PoolOpts::default().with_constraints(constraints));
+        let pool = Pool::new(options).map_err(|_| DbError::Connection)?;
+        let (charset, collate) = determine_charset(&config.charset, &config.collate);
+        let database = Self {
+            pool,
+            prefix: config.prefix.clone(),
+            charset,
+            collate,
+            timeout,
+        };
+        let mut connection = database.connection()?;
+        let version: String = connection
+            .query_first("SELECT VERSION()")
+            .map_err(|_| DbError::Query("Could not read database server version"))?
+            .ok_or(DbError::UnsupportedServer)?;
+        if !supported_server(&version) {
+            return Err(DbError::UnsupportedServer);
+        }
+        database.verify_schema(&mut connection)?;
+        drop(connection);
+        Ok(database)
+    }
+
+    /// wp-includes/class-wpdb.php::set_charset and set_sql_mode default behavior.
+    /// Apply on EVERY checkout, including reused/reset connections. The hooks
+    /// subsystem will supply incompatible_sql_modes overrides when ported.
+    pub fn connection(&self) -> Result<PooledConn, DbError> {
+        let mut connection = self
+            .pool
+            .try_get_conn(self.timeout)
+            .map_err(|_| DbError::Connection)?;
+        connection
+            .query_drop(format!(
+                "SET NAMES '{}' COLLATE '{}'",
+                self.charset, self.collate
+            ))
+            .map_err(|_| DbError::Query("Could not set database charset/collation"))?;
+        let modes: String = connection
+            .query_first("SELECT @@SESSION.sql_mode")
+            .map_err(|_| DbError::Query("Could not read database SQL modes"))?
+            .unwrap_or_default();
+        let modes = compatible_sql_modes(&modes).join(",");
+        connection
+            .exec_drop("SET SESSION sql_mode = ?", (modes,))
+            .map_err(|_| DbError::Query("Could not set compatible database SQL modes"))?;
+        Ok(connection)
+    }
+
+    /// SPEC §5.1, deliberately stricter than PHP's upgrade-capable bootstrap.
+    fn verify_schema(&self, connection: &mut PooledConn) -> Result<(), DbError> {
+        let table = self.table("options")?;
+        let option = |connection: &mut PooledConn, name: &str| -> Result<Option<String>, DbError> {
+            connection
+                .exec_first(
+                    format!("SELECT option_value FROM {table} WHERE option_name = ? LIMIT 1"),
+                    (name,),
+                )
+                .map_err(|_| {
+                    DbError::Query("Could not read options table; run the fresh installer")
+                })
+        };
+        let marker = option(connection, "wprs_db_version")?.ok_or(DbError::MissingMarker)?;
+        if marker != WPRS_DB_VERSION {
+            return Err(DbError::MarkerVersion);
+        }
+        if option(connection, "db_version")?.as_deref() != Some(DB_VERSION) {
+            return Err(DbError::SchemaVersion);
+        }
+        Ok(())
+    }
+
+    /// wp-includes/class-wpdb.php::tables table naming, validated identifiers only.
+    pub fn table(&self, name: &str) -> Result<String, DbError> {
+        if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+            return Err(DbError::Configuration("Invalid table identifier"));
+        }
+        Ok(format!("`{}{name}`", self.prefix))
+    }
+
+    pub fn session_info(connection: &mut PooledConn) -> Result<SessionInfo, DbError> {
+        let (charset, connection_charset, results_charset, collate, modes, server_version):
+            (String, String, String, String, String, String) = connection.query_first(
+                "SELECT @@character_set_client, @@character_set_connection, @@character_set_results, @@collation_connection, @@SESSION.sql_mode, VERSION()")
+            .map_err(|_| DbError::Query("Could not inspect database session"))?
+            .ok_or(DbError::Query("Database session inspection returned no row"))?;
+        let mut sql_modes: Vec<_> = modes
+            .split(',')
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        sql_modes.sort();
+        Ok(SessionInfo {
+            charset,
+            connection_charset,
+            results_charset,
+            collate,
+            sql_modes,
+            server_version,
+        })
+    }
+
+    /// Development probe for connection reuse. Only session state is changed;
+    /// persistent user tables and schema remain untouched.
+    pub fn probe_pool(&self) -> Result<PoolProbe, DbError> {
+        let mut first = self.connection()?;
+        let initial = Self::session_info(&mut first)?;
+        let first_id: Option<u64> = first
+            .query_first("SELECT CONNECTION_ID()")
+            .map_err(|_| DbError::Query("Could not inspect pooled connection"))?;
+        let zero_date_roundtrip = Self::zero_date_roundtrip(&mut first)?;
+        first
+            .query_drop("SET @wprs_request_probe = 1")
+            .and_then(|()| {
+                first.query_drop("SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_DATE'")
+            })
+            .and_then(|()| first.query_drop("SET NAMES latin1"))
+            .map_err(|_| DbError::Query("Could not set disposable session probe state"))?;
+        drop(first);
+        let mut next = self.connection()?;
+        let reused = Self::session_info(&mut next)?;
+        let next_id: Option<u64> = next
+            .query_first("SELECT CONNECTION_ID()")
+            .map_err(|_| DbError::Query("Could not inspect reused connection"))?;
+        let cleared: Option<bool> = next
+            .query_first("SELECT @wprs_request_probe IS NULL")
+            .map_err(|_| DbError::Query("Could not inspect request session isolation"))?;
+        Ok(PoolProbe {
+            initial,
+            reused,
+            same_connection: first_id == next_id,
+            request_variable_cleared: cleared == Some(true),
+            zero_date_roundtrip,
+        })
+    }
+
+    /// Development probe for zero DATETIME reads/writes using bound parameters.
+    /// Does not write persistent tables.
+    pub fn zero_date_roundtrip(connection: &mut PooledConn) -> Result<bool, DbError> {
+        let value = WpDateTime::ZERO;
+        let actual: Option<mysql::Value> = connection
+            .exec_first("SELECT CAST(? AS DATETIME)", (value.to_mysql(),))
+            .map_err(|_| DbError::Query("Could not round-trip a zero DATETIME"))?;
+        Ok(actual.as_ref().and_then(WpDateTime::from_mysql) == Some(value))
+    }
+}
+
+fn supported_server(version: &str) -> bool {
+    let mariadb = version.contains("MariaDB");
+    let version = version.strip_prefix("5.5.5-").unwrap_or(version);
+    let mut parts = version.split('.');
+    let major = parts
+        .next()
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or(0);
+    let minor = parts
+        .next()
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or(0);
+    if mariadb {
+        (major, minor) >= (10, 6)
+    } else {
+        major >= 8
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pinned_db_version_matches_reference() {
+        let pin: serde_json::Value =
+            serde_json::from_str(include_str!("../../../reference/REFERENCE_VERSION")).unwrap();
+        assert_eq!(DB_VERSION, pin["db_version"].to_string());
+    }
+    #[test]
+    fn server_floor_handles_mariadb_compatibility_prefix() {
+        for version in ["8.0.40", "9.3.0", "10.6.1-MariaDB", "5.5.5-10.11.0-MariaDB"] {
+            assert!(supported_server(version));
+        }
+        for version in ["5.7.44", "10.5.27-MariaDB", "garbage"] {
+            assert!(!supported_server(version));
+        }
+    }
+}

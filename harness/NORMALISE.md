@@ -34,3 +34,8 @@ The fixture transfer is harness tooling only, targets `wprs_test` exclusively,
 and cannot instantiate serialized PHP objects (`allowed_classes=false`). Object
 class names and properties are represented as plain maps. It is not a product
 migration API.
+
+Database fixtures carry `wprs_db_version=1` as explicit test metadata, inserted
+through the reference options API before transfer. Both snapshots contain the
+same row. There is no marker exclusion or schema-counter exception. Negative
+startup probes modify only the target, restoring the original fields afterward.

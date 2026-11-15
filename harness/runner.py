@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import random
+import secrets
 import subprocess
 import sys
 import time
@@ -41,10 +42,27 @@ def json_write(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
 
 
+def target_config():
+    credentials = json.loads((LOCAL / 'credentials.json').read_text())
+    path = LOCAL / 'wprs.toml'
+    if path.exists():
+        return path
+    lines = ['[database]', 'host = "127.0.0.1"', 'port = 3307', 'name = "wprs_test"',
+             'user = "wprs_test"', 'password = ' + json.dumps(credentials['wprs_password']),
+             'charset = "utf8mb4"', 'prefix = "wp_"', 'pool_max = 1', '[wordpress]']
+    for name in ['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
+                 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT']:
+        lines.append(name + ' = ' + json.dumps(secrets.token_urlsafe(64)))
+    native.private_file(path, '\n'.join(lines) + '\n')
+    return path
+
+
 def prepare():
     print('Preparing native oracle, fixtures, goldens and inventory...', flush=True)
     execute([ROOT / 'harness/native', 'start'])
     print(native.wp('eval-file', str(ROOT / 'harness/php/fixtures.php'), str(LOCAL / 'corpus.json')))
+    target_config()
+    print(native.wp('eval-file', str(ROOT / 'harness/php/database-golden.php'), str(ROOT / 'harness/golden/database.json')))
     print(native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json')))
     if not json.loads((LOCAL / 'snapshot.json').read_text())['passed']:
         raise RuntimeError('Fixture transfer differs; inspect snapshot.json')
@@ -207,6 +225,89 @@ def storage_cases(selected):
             for case, actual in zip(cases, actuals)]
 
 
+def database_vectors(selected):
+    document = json.loads((ROOT / 'harness/golden/database.json').read_text())
+    corpus = document['cases']
+    expected_ids = ({f'db-vector:charset:{i:04}' for i in range(48)}
+                    | {f'db-vector:sql-mode:{i:04}' for i in range(1024)})
+    if (document['reference_version'] != PIN['version'] or document['source'] != 'wp-includes/class-wpdb.php'
+            or len(corpus) != len(expected_ids) or {c['id'] for c in corpus} != expected_ids):
+        raise RuntimeError('Incomplete or mismatched database oracle corpus')
+    results = []
+    for function in ['db_determine_charset', 'db_sql_modes']:
+        cases = [case for case in corpus if case['function'] == function and
+                 (selected is None or case['id'] == selected or
+                  selected == 'suite:wpdb-determine-charset' and function == 'db_determine_charset')]
+        if not cases:
+            continue
+        process = subprocess.run([str(BINARY), 'vectors', function],
+                                 input=''.join(json.dumps(c['input']) + '\n' for c in cases),
+                                 text=True, capture_output=True)
+        if process.returncode:
+            raise RuntimeError('Rust database vector replayer failed: ' + process.stderr)
+        actuals = [json.loads(line) for line in process.stdout.splitlines()]
+        if len(actuals) != len(cases):
+            raise RuntimeError('Database replayer returned the wrong vector count')
+        vectors = [{'id': case['id'], 'kind': 'db-vector', 'passed': actual == case['expected'],
+                    'input': case['input'], 'expected': case['expected'], 'actual': actual}
+                   for case, actual in zip(cases, actuals)]
+        results.extend(vectors)
+        if function == 'db_determine_charset' and (selected is None or selected == 'suite:wpdb-determine-charset'):
+            results.append({'id': 'suite:wpdb-determine-charset', 'kind': 'golden-suite',
+                            'vector_count': len(vectors), 'passed': len(vectors) == 48 and all(c['passed'] for c in vectors)})
+    return results
+
+
+def database_cases(selected):
+    ids = ['database:session', 'database:reuse', 'database:zero-date',
+           'database:missing-marker', 'database:marker-version', 'database:schema-version',
+           'database:serve-refuses-unmarked']
+    wanted = [case for case in ids if selected is None or case == selected]
+    if not wanted:
+        return []
+    config = target_config()
+    process = subprocess.run([str(BINARY), 'db-check', '--config', str(config)], text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Database startup probe failed: ' + process.stderr)
+    actual = json.loads(process.stdout)
+    oracle = json.loads((ROOT / 'harness/golden/database.json').read_text())['session']
+    cases = [
+        {'id': 'database:session', 'passed': actual['initial'] == oracle, 'expected': oracle, 'actual': actual['initial']},
+        {'id': 'database:reuse', 'passed': actual['reused'] == oracle and actual['same_connection'] and actual['request_variable_cleared'], 'actual': actual},
+        {'id': 'database:zero-date', 'passed': actual['zero_date_roundtrip']},
+    ]
+    # Deliberately corrupt only the disposable target options; restore each exact
+    # value before proceeding. SQL text and credentials are never printed.
+    original = native.sql("SELECT option_name,HEX(option_value) FROM wprs_test.wp_options WHERE option_name IN ('wprs_db_version','db_version')")
+    saved = dict(line.split('\t', 1) for line in original.splitlines())
+    for case_id, option, replacement, message in [
+        ('database:missing-marker', 'wprs_db_version', None, 'Databases made by PHP WordPress are not supported'),
+        ('database:marker-version', 'wprs_db_version', '999', 'Unsupported wprs_db_version'),
+        ('database:schema-version', 'db_version', '1', 'does not match the pinned WordPress schema'),
+        ('database:serve-refuses-unmarked', 'wprs_db_version', None, 'Databases made by PHP WordPress are not supported'),
+    ]:
+        if case_id not in wanted:
+            continue
+        try:
+            # Renaming the marker models absence without changing option IDs,
+            # autoload flags, row counts or auto_increment metadata.
+            if replacement is None:
+                native.sql(f"UPDATE wprs_test.wp_options SET option_name='wprs_harness_hidden_marker' WHERE option_name='{option}'")
+            else:
+                native.sql(f"UPDATE wprs_test.wp_options SET option_value='{replacement}' WHERE option_name='{option}'")
+            command = 'serve' if case_id == 'database:serve-refuses-unmarked' else 'db-check'
+            probe = subprocess.run([str(BINARY), command, '--config', str(config)], text=True, capture_output=True, timeout=15)
+            cases.append({'id': case_id, 'passed': probe.returncode != 0 and message in probe.stderr,
+                          'exit_code': probe.returncode, 'expected_error': message,
+                          'actual_error': probe.stderr.strip()})
+        finally:
+            if replacement is None:
+                native.sql(f"UPDATE wprs_test.wp_options SET option_name='{option}' WHERE option_name='wprs_harness_hidden_marker'")
+            else:
+                native.sql(f"UPDATE wprs_test.wp_options SET option_value=UNHEX('{saved[option]}') WHERE option_name='{option}'")
+    return [{'kind': 'database', **case} for case in cases if case['id'] in wanted]
+
+
 def build_and_tests():
     execute(['cargo', 'fmt', '--all', '--check'])
     execute(['cargo', 'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'])
@@ -236,12 +337,13 @@ def run(command, selected=None):
             native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'snapshot.json'))
             snapshot = json.loads((LOCAL / 'snapshot.json').read_text())
             report['cases'].append({'id': 'state:fixture-transfer', 'kind': 'state', **snapshot})
+        report['cases'].extend(database_cases(selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.
             native.available(8080)
             with (LOCAL / 'wprs.log').open('w') as log:
-                server = subprocess.Popen([str(BINARY), 'serve'], cwd=ROOT, stdout=log, stderr=log)
+                server = subprocess.Popen([str(BINARY), 'serve', '--config', str(target_config())], cwd=ROOT, stdout=log, stderr=log)
                 try:
                     for _ in range(100):
                         if server.poll() is not None:
@@ -265,6 +367,7 @@ def run(command, selected=None):
                         server.wait()
     report['cases'].extend(golden_cases(selected))
     report['cases'].extend(storage_cases(selected))
+    report['cases'].extend(database_vectors(selected))
     if not report['cases']:
         raise RuntimeError('Unknown case ID: ' + str(selected))
     report['summary'] = {}

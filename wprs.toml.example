@@ -1,0 +1,70 @@
+# Runtime replacement for wp-config.php. Do not commit your actual wprs.toml.
+# The fresh installer is not implemented yet. For development, use the ignored
+# configuration produced by ./harness/run prepare.
+[database]
+host = "127.0.0.1"
+port = 3306
+# socket = "/path/to/mysql.sock"
+name = "wprs"
+user = "wprs"
+password = ""
+charset = "utf8mb4"
+collate = ""                 # wpdb selects utf8mb4_unicode_520_ci.
+prefix = "wp_"
+pool_max = 16
+timeout_seconds = 10
+
+# Original WordPress constant names. Absent values are left to the reference
+# defaults of their owning subsystem. These settings are parsed and retained;
+# their consumers are implemented as the relevant subsystems are ported.
+[wordpress]
+# Generate each key and salt independently from your operating system's secure
+# random source. Empty keys are rejected; setup will generate these automatically
+# once the fresh installer is implemented.
+AUTH_KEY = ""
+SECURE_AUTH_KEY = ""
+LOGGED_IN_KEY = ""
+NONCE_KEY = ""
+AUTH_SALT = ""
+SECURE_AUTH_SALT = ""
+LOGGED_IN_SALT = ""
+NONCE_SALT = ""
+# WP_HOME = "https://example.test"
+# WP_SITEURL = "https://example.test"
+# WP_DEBUG = false
+# WP_DEBUG_LOG = false              # Also accepts a log filename.
+# WP_DEBUG_DISPLAY = true
+# SCRIPT_DEBUG = false
+# WP_CONTENT_DIR = "/srv/wprs/wp-content"
+# WP_CONTENT_URL = "https://example.test/wp-content"
+# UPLOADS = "wp-content/uploads"
+# FORCE_SSL_ADMIN = true
+# COOKIEHASH = ""
+# AUTH_COOKIE = "wordpress_example"
+# SECURE_AUTH_COOKIE = "wordpress_sec_example"
+# LOGGED_IN_COOKIE = "wordpress_logged_in_example"
+# TEST_COOKIE = "wordpress_test_cookie"
+# COOKIEPATH = "/"
+# SITECOOKIEPATH = "/"
+# ADMIN_COOKIE_PATH = "/wp-admin"
+# PLUGINS_COOKIE_PATH = "/wp-content/plugins"
+# COOKIE_DOMAIN = ""
+# DISALLOW_FILE_EDIT = true
+# DISALLOW_FILE_MODS = true
+# DISALLOW_UNFILTERED_HTML = false
+# WP_POST_REVISIONS = true          # Or a revision count.
+# AUTOSAVE_INTERVAL = 60
+# EMPTY_TRASH_DAYS = 30
+# WP_MEMORY_LIMIT = "40M"           # Accepted; not applied to Rust memory.
+# DISABLE_WP_CRON = false
+# ALTERNATE_WP_CRON = false
+# WP_CRON_LOCK_TIMEOUT = 60
+# MULTISITE = false
+# WP_ALLOW_MULTISITE = false
+# SUBDOMAIN_INSTALL = false
+# DOMAIN_CURRENT_SITE = "example.test"
+# PATH_CURRENT_SITE = "/"
+# SITE_ID_CURRENT_SITE = 1
+# BLOG_ID_CURRENT_SITE = 1
+# SUNRISE = false
+# NOBLOGREDIRECT = "https://example.test"
