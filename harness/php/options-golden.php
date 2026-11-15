@@ -33,10 +33,11 @@ try {
         $calls = [];
         add_filter('query', static function ($sql) use (&$queries) {
             if (str_starts_with($sql, 'SELECT') && str_contains($sql, 'wprs_option_oracle')) {
-                $queries[] = str_contains($sql, 'WHERE autoload') ? 'autoload' :
+                $queries[] = str_starts_with($sql, 'SELECT option_name FROM') ? 'autoload_candidates' :
+                    (str_contains($sql, 'WHERE autoload') ? 'autoload' :
                     (str_contains($sql, 'WHERE option_name IN') ? 'batch' :
                     (str_contains($sql, 'SELECT autoload') ? 'autoload_value' :
-                    (str_contains($sql, 'WHERE option_name') ? 'value' : 'all')));
+                    (str_contains($sql, 'WHERE option_name') ? 'value' : 'all'))));
             } elseif (str_starts_with($sql, 'DELETE') && str_contains($sql, 'wprs_option_oracle')) {
                 $queries[] = 'delete';
             } elseif (str_starts_with($sql, 'INSERT') && str_contains($sql, 'wprs_option_oracle')) {
@@ -73,6 +74,9 @@ try {
         $results = [];
         foreach ($program['ops'] as $op) {
             switch ($op['op']) {
+                case 'autoload_set': $results[] = wp_set_option_autoload_values($op['values']); break;
+                case 'autoload_one': $results[] = wp_set_option_autoload($op['name'], $op['value']); break;
+                case 'autoload_many': $results[] = wp_set_options_autoload($op['names'], $op['value']); break;
                 case 'update': $results[] = update_option($op['name'], $op['value'], $op['autoload'] ?? null); break;
                 case 'add': $results[] = add_option($op['name'], $op['value'], '', $op['autoload'] ?? null); break;
                 case 'delete': $results[] = delete_option($op['name']); break;

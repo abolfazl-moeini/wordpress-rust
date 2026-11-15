@@ -30,6 +30,7 @@ native = importlib.util.module_from_spec(spec)
 loader.exec_module(native)
 PIN = json.loads((ROOT / 'reference/REFERENCE_VERSION').read_text())
 BINARY = ROOT / 'target/debug/wprs'
+OPTION_CASE_COUNT = 848
 GOLDENS = {
     'absint': ('wp-includes/load.php', 2057),
     'wp_validate_boolean': ('wp-includes/functions.php', 2048),
@@ -396,12 +397,18 @@ def option_cases(selected, native_storage=False):
     suite = 'suite:' + prefix
     document = json.loads((ROOT / 'harness/golden' / filename).read_text())
     corpus = document['cases']
-    required_count = 712
+    required_count = OPTION_CASE_COUNT
     if (document['reference_version'] != PIN['version']
             or document['source'] != 'wp-includes/option.php'
             or document['stored_format_contract'] != ('php' if native_storage else 'SPEC5.3')
             or len(corpus) != required_count or {c['id'] for c in corpus} != {f'options:{i:04}' for i in range(required_count)}):
         raise RuntimeError('Incomplete or mismatched options corpus')
+    if native_storage:
+        contract = json.loads((ROOT / 'harness/golden/options.json').read_text())['cases']
+        if len(contract) != len(corpus) or any(
+                left['id'] != right['id'] or json.dumps(left['input'], sort_keys=True) != json.dumps(right['input'], sort_keys=True)
+                for left, right in zip(corpus, contract)):
+            raise RuntimeError('Native and JSON option corpora must contain identical programs')
     cases = [c for c in corpus if selected is None or selected == suite or c['id'].replace('options:', prefix + ':', 1) == selected]
     if not cases:
         return []

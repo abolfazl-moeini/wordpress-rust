@@ -38,7 +38,8 @@ pinned WordPress sources. Keep this task list and STATUS current.
 - [ ] Remaining dependent core option sanitizers and diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.
 - [x] Option updates and request-cache invalidation with complete row/ID evidence.
-- [ ] Option autoload setters, group-based priming and remaining adapters.
+- [x] Bulk/single option autoload setters and cache invalidation.
+- [ ] Group-based option priming and remaining adapters.
 - [ ] Transients, site/network options and invalidation state evidence.
 - [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.

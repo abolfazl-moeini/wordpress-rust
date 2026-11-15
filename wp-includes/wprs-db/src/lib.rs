@@ -335,6 +335,25 @@ impl Database {
             .map_err(|_| DbError::Query("Could not prime option rows"))
     }
 
+    /// wp-includes/option.php::wp_set_option_autoload_values candidate selection.
+    pub fn autoload_candidates(
+        &self,
+        connection: &mut Connection,
+        on: &[Vec<u8>],
+        off: &[Vec<u8>],
+    ) -> Result<Vec<Vec<u8>>, DbError> {
+        autoload_candidates_sql(connection, &self.table("options")?, on, off)
+    }
+    /// wp-includes/option.php::wp_set_option_autoload_values grouped UPDATE.
+    pub fn set_autoload_rows(
+        &self,
+        connection: &mut Connection,
+        names: &[Vec<u8>],
+        mode: &[u8],
+    ) -> Result<bool, DbError> {
+        set_autoload_sql(connection, &self.table("options")?, names, mode)
+    }
+
     /// wp-includes/option.php::update_option / wpdb::update. Preserve unchanged
     /// row counts and only write autoload when requested by the owning layer.
     pub fn update_option_row(
@@ -423,7 +442,34 @@ impl Database {
                     ("new",),
                 )
                 .map_err(|_| DbError::Query("Could not inspect temporary option update"))?;
+            let mut candidates = autoload_candidates_sql(
+                connection,
+                TABLE,
+                &[b"KEEP".to_vec(), b"missing' OR 1=1 --".to_vec()],
+                &[b"new".to_vec()],
+            )?;
+            candidates.sort();
+            let candidates_match = candidates == vec![b"keep".to_vec(), b"new".to_vec()];
+            let group_on = set_autoload_sql(connection, TABLE, &[b"keep".to_vec()], b"on")?;
+            let group_unchanged = !set_autoload_sql(connection, TABLE, &[b"keep".to_vec()], b"on")?;
+            let group_off = set_autoload_sql(connection, TABLE, &[b"new".to_vec()], b"off")?;
+            type ProbeRow = (u64, Vec<u8>, Vec<u8>);
+            let after_groups: Option<ProbeRow> = connection
+                .exec_first(
+                    format!(
+                        "SELECT option_id,option_value,autoload FROM {TABLE} WHERE option_name=?"
+                    ),
+                    ("new",),
+                )
+                .map_err(|_| DbError::Query("Could not inspect temporary autoload updates"))?;
+            let group_rows_match =
+                after_groups == Some((3, changed_bytes.to_vec(), b"off".to_vec()));
             Ok(inserted
+                && candidates_match
+                && group_on
+                && group_unchanged
+                && group_off
+                && group_rows_match
                 && initial_mode.as_deref() == Some(b"off")
                 && no_change
                 && missing_update
@@ -434,14 +480,14 @@ impl Database {
                 && unchanged
                 && updated
                 && actual.as_deref() == Some(value)
-                && option_autoload_sql(connection, TABLE, b"new")? == Some(b"on".to_vec())
+                && option_autoload_sql(connection, TABLE, b"new")? == Some(b"off".to_vec())
                 && option_autoload_sql(connection, TABLE, b"drop")? == Some(b"off".to_vec())
                 && option_autoload_sql(connection, TABLE, b"missing")?.is_none()
                 && !delete_option_sql(connection, TABLE, b"drop' OR 1=1 --")?
                 && delete_option_sql(connection, TABLE, b"drop")?
                 && !delete_option_sql(connection, TABLE, b"drop")?
                 && option_autoload_sql(connection, TABLE, b"drop")?.is_none()
-                && option_autoload_sql(connection, TABLE, b"keep")? == Some(b"off".to_vec()))
+                && option_autoload_sql(connection, TABLE, b"keep")? == Some(b"on".to_vec()))
         })();
         let cleanup = connection
             .query_drop(format!("DROP TEMPORARY TABLE {TABLE}"))
@@ -516,6 +562,61 @@ impl Database {
             .map_err(|_| DbError::Query("Could not round-trip a zero DATETIME"))?;
         Ok(actual.as_ref().and_then(WpDateTime::from_mysql) == Some(value))
     }
+}
+
+fn autoload_candidates_sql(
+    connection: &mut Connection,
+    table: &str,
+    on: &[Vec<u8>],
+    off: &[Vec<u8>],
+) -> Result<Vec<Vec<u8>>, DbError> {
+    let mut clauses = Vec::new();
+    let mut values = Vec::new();
+    for (mode, names) in [(b"on".as_slice(), on), (b"off".as_slice(), off)] {
+        if names.is_empty() {
+            continue;
+        }
+        clauses.push(format!(
+            "(autoload != ? AND option_name IN ({}))",
+            vec!["?"; names.len()].join(",")
+        ));
+        values.push(mysql::Value::Bytes(mode.to_vec()));
+        values.extend(names.iter().cloned().map(mysql::Value::Bytes));
+    }
+    if clauses.is_empty() {
+        return Ok(Vec::new());
+    }
+    connection
+        .exec(
+            format!(
+                "SELECT option_name FROM {table} WHERE {}",
+                clauses.join(" OR ")
+            ),
+            mysql::Params::Positional(values),
+        )
+        .map_err(|_| DbError::Query("Could not select autoload updates"))
+}
+fn set_autoload_sql(
+    connection: &mut Connection,
+    table: &str,
+    names: &[Vec<u8>],
+    mode: &[u8],
+) -> Result<bool, DbError> {
+    if names.is_empty() {
+        return Ok(false);
+    }
+    let mut values = vec![mysql::Value::Bytes(mode.to_vec())];
+    values.extend(names.iter().cloned().map(mysql::Value::Bytes));
+    connection
+        .exec_drop(
+            format!(
+                "UPDATE {table} SET autoload=? WHERE option_name IN ({})",
+                vec!["?"; names.len()].join(",")
+            ),
+            mysql::Params::Positional(values),
+        )
+        .map_err(|_| DbError::Query("Could not set autoload values"))?;
+    Ok(connection.affected_rows() > 0)
 }
 
 fn update_option_sql(

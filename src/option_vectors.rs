@@ -67,6 +67,36 @@ impl OptionsContext for Context {
     }
 }
 impl wprs_options::OptionsWriteContext for Context {
+    fn autoload_candidates(
+        &mut self,
+        on: &[Vec<u8>],
+        off: &[Vec<u8>],
+    ) -> Result<Vec<Vec<u8>>, OptionError> {
+        self.queries.push(json!("autoload_candidates"));
+        Ok(self
+            .rows
+            .iter()
+            .filter(|(name, _, mode)| {
+                (on.iter().any(|v| v.eq_ignore_ascii_case(name))
+                    && !mode.eq_ignore_ascii_case(b"on"))
+                    || (off.iter().any(|v| v.eq_ignore_ascii_case(name))
+                        && !mode.eq_ignore_ascii_case(b"off"))
+            })
+            .map(|(name, _, _)| name.clone())
+            .collect())
+    }
+    fn set_autoload_rows(&mut self, names: &[Vec<u8>], mode: &[u8]) -> Result<bool, OptionError> {
+        self.queries.push(json!("update"));
+        let mut changed = false;
+        for (name, _, old) in &mut self.rows {
+            if names.contains(name) {
+                changed |= old != mode;
+                *old = mode.to_vec();
+            }
+        }
+        Ok(changed)
+    }
+
     fn update_option_row(
         &mut self,
         name: &[u8],
@@ -253,6 +283,32 @@ pub fn replay(program: Json) -> Result<Json, String> {
         .ok_or("Missing option operations")?
     {
         let value = match op["op"].as_str().ok_or("Missing operation")? {
+            "autoload_set" => {
+                let Value::Array(data) = Value::from_json(op["values"].clone()) else {
+                    return Err("Expected autoload map".into());
+                };
+                wprs_options::set_autoload_values(&mut ctx, &data).map(Value::Array)
+            }
+            "autoload_one" => wprs_options::set_option_autoload(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing option name")?,
+                &Value::from_json(op["value"].clone()),
+            )
+            .map(Value::Bool),
+            "autoload_many" => {
+                let names = op["names"]
+                    .as_array()
+                    .ok_or("Missing option names")?
+                    .iter()
+                    .map(|v| v.as_str().ok_or("Invalid option name"))
+                    .collect::<Result<Vec<_>, _>>()?;
+                wprs_options::set_options_autoload(
+                    &mut ctx,
+                    &names,
+                    &Value::from_json(op["value"].clone()),
+                )
+                .map(Value::Array)
+            }
             "update" => wprs_options::update(
                 &mut ctx,
                 op["name"].as_str().ok_or("Missing option name")?,
@@ -335,7 +391,7 @@ mod tests {
         assert_eq!(document["source"], "wp-includes/option.php");
         assert_eq!(document["stored_format_contract"], "SPEC5.3");
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 712);
+        assert_eq!(cases.len(), 848);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("options:{i:04}"));
             assert_eq!(

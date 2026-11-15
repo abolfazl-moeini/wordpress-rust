@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 40 |
+| function | 4383 | 43 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -4976,9 +4976,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_prime_site_option_caches | wp-includes/option.php | not started |  |
 | function | wp_protect_special_option | wp-includes/option.php | not started |  |
 | function | wp_set_all_user_settings | wp-includes/option.php | not started |  |
-| function | wp_set_option_autoload | wp-includes/option.php | not started |  |
-| function | wp_set_option_autoload_values | wp-includes/option.php | not started |  |
-| function | wp_set_options_autoload | wp-includes/option.php | not started |  |
+| function | wp_set_option_autoload | wp-includes/option.php | verified | wprs-options::set_option_autoload; suite:options, options:live-reads |
+| function | wp_set_option_autoload_values | wp-includes/option.php | verified | wprs-options::set_autoload_values; suite:options, options:live-reads |
+| function | wp_set_options_autoload | wp-includes/option.php | verified | wprs-options::set_options_autoload; suite:options, options:live-reads |
 | function | wp_user_settings | wp-includes/option.php | not started |  |
 | function | get_currentuserinfo | wp-includes/pluggable-deprecated.php | not started |  |
 | function | get_user_by_email | wp-includes/pluggable-deprecated.php | not started |  |

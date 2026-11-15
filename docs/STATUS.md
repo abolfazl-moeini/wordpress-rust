@@ -142,7 +142,7 @@ checks. HTTP entry points remain unfinished.
   actual WordPress programs compare values, hook order/arguments and SQL-read
   categories. Six selected live fixture values match cached and fresh reads,
   including case-insensitive and quote-containing names. SQL failure tests pass.
-- Group-based priming, autoload setters, transients,
+- Group-based priming, transients,
   site/network APIs, diagnostic adapters and persistent invalidation remain open.
   Only the implemented autoload-size default filter is registered at boot; HTTP
   dispatch remains disabled. ADR 0008 records scope.
@@ -183,13 +183,22 @@ checks. HTTP entry points remain unfinished.
   values, automatic/explicit autoload handling, ordered actions and request-cache
   moves. The contract corpus now passes 712 programs. Production SQL helpers pass
   temporary-table probes for unchanged/value-only/autoload-only updates.
-- Retained a separate unmodified native PHP-storage oracle: 710/712 pass. Cases
+- Retained a separate unmodified native PHP-storage oracle: 846/848 pass. Cases
   native-options:0525 and :0567 differ because PHP serialization and required JSON
   storage have different byte lengths at the filtered autoload-size boundary.
   DEVIATIONS.md documents this direct SPEC §5.3 consequence; raw failures and their
   failed suite aggregate remain in every comprehensive report. The JSON contract
   oracle adapts only the stored payload passed to WordPress's actual size filter.
   Four harness evidence tests guard metadata and separation of these corpora.
+
+- Added bulk/single autoload setters with grouped SQL updates, strict input
+  classification and source cache invalidation. 136 further programs bring the
+  JSON contract corpus to 848 passes; native storage remains at exactly two
+  recorded differences (846/848). The live probe verifies candidate collation,
+  bound names, grouped updates and unchanged option IDs/value bytes.
+  Protected-name validation runs before any SQL, and empty input is a no-op.
+  Native/contract program identity is checked with scalar types preserved; one
+  additional harness test covers this integrity invariant.
 
 ## Current running state
 
@@ -209,7 +218,7 @@ checks. HTTP entry points remain unfinished.
 
 ## Next three tasks
 
-1. Implement option autoload setters and transients, then site/network options;
+1. Implement transient operations with expiration/state evidence, then site/network options;
    use the owned hooks/database foundation and preserve state-diff checks.
 2. Expand M0 fixture coverage to the official unit-content, scale, multisite,
    permalink, locale and theme matrices; initial smoke evidence is not those tests.
@@ -224,15 +233,15 @@ checks. HTTP entry points remain unfinished.
 - Golden vectors: 4,105/4,105 passed; named function/method suites: 8/8 passed.
 - Supported option sanitizer programs: 2,048/2,048 passed.
 - Autoload write-policy programs: 192/192 passed.
-- Option JSON-contract programs: 712/712 passed; live fixture/cache check: 1/1 passed.
+- Option JSON-contract programs: 848/848 passed; live fixture/cache check: 1/1 passed.
 - Cache scenario programs: 256/256 passed; value/request-isolation tests pass.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 28 passed; Rust tests: 30 passed (including all vector suites).
-- Verified reference symbols: 67/17,036 (coverage limited to named suites).
+- Harness tests: 29 passed; Rust tests: 31 passed (including all vector suites).
+- Verified reference symbols: 70/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
-- Native PHP-storage comparison: 710/712 passed; 2 recorded JSON-size differences.
+- Native PHP-storage comparison: 846/848 passed; 2 recorded JSON-size differences.
 - Known failures: 31 HTTP entry point cases return explicit 501. Two raw native
   option cases and their aggregate retain the recorded size-contract differences. Full M0 fixture
   families/settings and most reference functions remain gaps; no tests are skipped.

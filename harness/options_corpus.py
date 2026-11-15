@@ -168,4 +168,25 @@ def programs():
                               {'op': 'update', 'name': 'subject', 'value': new, 'autoload': not bool(index % 2)},
                               {'op': 'flush'}, {'op': 'get', 'name': 'subject'}, {'op': 'load'}]})
     assert len(cases) == 712
+    setters = [False, True, None, 'on', 'off', 'yes', 'no', 0, 1, '', [], {}, 'OFF', 'auto', 'auto-off', '0']
+    for index in range(128):
+        mode = setters[index // 8]
+        cases.append({'rows': [{'name': 'subject', 'value': values[index % len(values)], 'autoload': old_modes[index % 8]},
+                               {'name': 'anchor', 'value': 'unchanged', 'autoload': 'yes'}],
+                      'snapshot': True, 'installing': bool(index % 5 == 0),
+                      'ops': [{'op': 'get_many', 'names': ['subject', 'anchor', 'missing']},
+                              {'op': 'autoload_set', 'values': {'subject': mode, 'anchor': bool(index % 2), 'missing': False, ' subject ': True}},
+                              {'op': 'get_many', 'names': ['subject', 'anchor', 'missing']},
+                              {'op': 'autoload_one', 'name': 'subject', 'value': mode},
+                              {'op': 'autoload_many', 'names': ['subject', 'anchor', 'subject', 'missing'], 'value': not bool(index % 2)},
+                              {'op': 'get_many', 'names': ['subject', 'anchor', 'missing']},
+                              {'op': 'load'}, {'op': 'flush'},
+                              {'op': 'get_many', 'names': ['subject', 'anchor', 'missing']}]})
+    assert len(cases) == 840
+    for mode in ['on', 'off', 'yes', 'no']:
+        for values_map in [{'SUBJECT': False}, {'subject': True, 'SUBJECT': False}]:
+            cases.append({'rows': [{'name': 'subject', 'value': 'existing', 'autoload': mode}], 'snapshot': True,
+                          'ops': [{'op': 'get', 'name': 'subject'}, {'op': 'autoload_set', 'values': values_map},
+                                  {'op': 'get', 'name': 'subject'}, {'op': 'load'}]})
+    assert len(cases) == 848
     return cases

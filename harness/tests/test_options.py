@@ -16,15 +16,18 @@ class OptionStorageEvidenceTests(unittest.TestCase):
         self.document = {'reference_version': runner.PIN['version'],
                          'source': 'wp-includes/option.php', 'stored_format_contract': 'SPEC5.3',
                          'cases': [{'id': f'options:{i:04}', 'input': {}, 'expected': {'value': 1}}
-                                   for i in range(712)]}
+                                   for i in range(2)]}
         self.native = json.loads(json.dumps(self.document))
         self.native['stored_format_contract'] = 'php'
         self.native['cases'][0]['expected'] = {'value': 2}
+        counter = patch.object(runner, 'OPTION_CASE_COUNT', 2)
+        counter.start()
+        self.addCleanup(counter.stop)
         patcher = patch.object(runner, 'ROOT', self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def replay(self, native=False, selected=None, count=712):
+    def replay(self, native=False, selected=None, count=2):
         (self.root / 'harness/golden/options.json').write_text(json.dumps(self.document))
         (self.root / 'harness/golden/options-php-storage.json').write_text(json.dumps(self.native))
         with patch.object(runner.subprocess, 'run') as process:
@@ -56,6 +59,12 @@ class OptionStorageEvidenceTests(unittest.TestCase):
         self.assertEqual(results[0]['id'], 'native-options:0000')
         self.assertFalse(results[0]['passed'])
 
+    def test_native_and_contract_inputs_must_match_with_scalar_types_intact(self):
+        self.document['cases'][0]['input'] = {'value': True}
+        self.native['cases'][0]['input'] = {'value': 1}
+        with self.assertRaises(RuntimeError):
+            self.replay(native=True)
+
     def test_truncated_native_output_is_an_error(self):
         with self.assertRaises(RuntimeError):
-            self.replay(native=True, count=711)
+            self.replay(native=True, count=1)

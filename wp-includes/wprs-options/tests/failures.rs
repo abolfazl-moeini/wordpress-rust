@@ -50,6 +50,17 @@ fn deprecated_option_adapter_is_explicitly_unimplemented() {
 }
 
 impl wprs_options::OptionsWriteContext for Context {
+    fn autoload_candidates(
+        &mut self,
+        _: &[Vec<u8>],
+        _: &[Vec<u8>],
+    ) -> Result<Vec<Vec<u8>>, OptionError> {
+        panic!("guarded writes must never reach SQL")
+    }
+    fn set_autoload_rows(&mut self, _: &[Vec<u8>], _: &[u8]) -> Result<bool, OptionError> {
+        panic!("guarded writes must never reach SQL")
+    }
+
     fn update_option_row(
         &mut self,
         _: &[u8],
@@ -104,5 +115,24 @@ fn writes_refuse_unported_core_sanitizers_before_touching_cache_or_sql() {
         ),
         Err(OptionError::Unsupported(_))
     ));
+    assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+}
+
+#[test]
+fn autoload_setters_validate_all_names_before_any_database_write() {
+    use wprs_php::{Key, PhpArray, Value};
+    let mut ctx = Context::default();
+    let mut data = PhpArray::new();
+    data.insert(Key::String(b"allowed".to_vec()), Value::Bool(true));
+    data.insert(Key::String(b"notoptions".to_vec()), Value::Bool(false));
+    assert_eq!(
+        wprs_options::set_autoload_values(&mut ctx, &data),
+        Err(OptionError::ProtectedOption)
+    );
+    assert!(
+        wprs_options::set_options_autoload(&mut ctx, &[], &Value::Null)
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
 }

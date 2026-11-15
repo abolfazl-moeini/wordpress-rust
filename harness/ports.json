@@ -407,5 +407,26 @@
       "suite:options",
       "options:live-reads"
     ]
+  },
+  "function:wp-includes/option.php:wp_set_option_autoload_values": {
+    "rust": "wprs-options::set_autoload_values",
+    "cases": [
+      "suite:options",
+      "options:live-reads"
+    ]
+  },
+  "function:wp-includes/option.php:wp_set_options_autoload": {
+    "rust": "wprs-options::set_options_autoload",
+    "cases": [
+      "suite:options",
+      "options:live-reads"
+    ]
+  },
+  "function:wp-includes/option.php:wp_set_option_autoload": {
+    "rust": "wprs-options::set_option_autoload",
+    "cases": [
+      "suite:options",
+      "options:live-reads"
+    ]
   }
 }

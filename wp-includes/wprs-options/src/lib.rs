@@ -416,6 +416,13 @@ pub fn get_many<C: OptionsContext>(ctx: &mut C, names: &[&str]) -> Result<PhpArr
 /// Write adapters extend read contexts with option metadata and affected-row
 /// semantics. Database errors remain explicit; zero rows is a successful miss.
 pub trait OptionsWriteContext: OptionsContext {
+    fn autoload_candidates(
+        &mut self,
+        on: &[Vec<u8>],
+        off: &[Vec<u8>],
+    ) -> Result<Vec<Vec<u8>>, OptionError>;
+    fn set_autoload_rows(&mut self, names: &[Vec<u8>], mode: &[u8]) -> Result<bool, OptionError>;
+
     fn update_option_row(
         &mut self,
         name: &[u8],
@@ -718,4 +725,100 @@ pub fn update<C: OptionsWriteContext>(
     );
     wprs_hooks::do_action(ctx, "updated_option", &[option, old, value]);
     Ok(true)
+}
+
+fn name_bytes(key: &Key) -> Vec<u8> {
+    match key {
+        Key::Int(number) => number.to_string().into_bytes(),
+        Key::String(bytes) => bytes.clone(),
+    }
+}
+/// wp-includes/option.php::wp_set_option_autoload_values. Group writes by their
+/// exact target mode and invalidate cache entries only for successful groups.
+pub fn set_autoload_values<C: OptionsWriteContext>(
+    ctx: &mut C,
+    options: &PhpArray,
+) -> Result<PhpArray, OptionError> {
+    let mut result = PhpArray::new();
+    if options.is_empty() {
+        return Ok(result);
+    }
+    let mut on = Vec::new();
+    let mut off = Vec::new();
+    for (key, value) in options.iter() {
+        let name = name_bytes(key);
+        if name == b"alloptions" || name == b"notoptions" {
+            return Err(OptionError::ProtectedOption);
+        }
+        if *value == Value::Bool(false)
+            || matches!(value,Value::String(bytes) if bytes == b"off" || bytes == b"no")
+        {
+            off.push(name);
+        } else {
+            on.push(name);
+        }
+        result.insert(key.clone(), Value::Bool(false));
+    }
+    let candidates = ctx.autoload_candidates(&on, &off)?;
+    if candidates.is_empty() {
+        return Ok(result);
+    }
+    on.retain(|name| candidates.contains(name));
+    off.retain(|name| candidates.contains(name));
+    for (names, mode) in [(&mut on, b"on".as_slice()), (&mut off, b"off".as_slice())] {
+        if names.is_empty() {
+            continue;
+        }
+        if !ctx.set_autoload_rows(names, mode)? {
+            names.clear();
+            continue;
+        }
+        for name in names.iter() {
+            result.insert(Key::from_bytes(name.clone()), Value::Bool(true));
+        }
+    }
+    if !on.is_empty() {
+        let keys: Vec<_> = on.iter().map(|name| string(name)).collect();
+        ctx.cache()
+            .read_multiple(&keys, b"options", true)
+            .map_err(|_| OptionError::Unsupported("invalid cache-key diagnostic adapter"))?;
+        ctx.cache()
+            .delete(&string(b"alloptions"), b"options")
+            .expect("internal nonempty cache key");
+    } else if !off.is_empty() {
+        let mut all = load_all(ctx, true)?;
+        for name in off {
+            if lookup(&all, &name).is_some()
+                && let Value::Array(array) = &mut all
+            {
+                array.remove(&Key::from_bytes(name));
+            }
+        }
+        cache_set(ctx, b"alloptions", all, false);
+    }
+    Ok(result)
+}
+/// wp-includes/option.php::wp_set_options_autoload, string-name list API.
+pub fn set_options_autoload<C: OptionsWriteContext>(
+    ctx: &mut C,
+    names: &[&str],
+    value: &Value,
+) -> Result<PhpArray, OptionError> {
+    let mut options = PhpArray::new();
+    for name in names {
+        options.insert(Key::from_bytes(name.as_bytes().to_vec()), value.clone());
+    }
+    set_autoload_values(ctx, &options)
+}
+/// wp-includes/option.php::wp_set_option_autoload, preserving untrimmed names.
+pub fn set_option_autoload<C: OptionsWriteContext>(
+    ctx: &mut C,
+    name: &str,
+    value: &Value,
+) -> Result<bool, OptionError> {
+    let result = set_options_autoload(ctx, &[name], value)?;
+    Ok(result
+        .iter()
+        .next()
+        .is_some_and(|(_, value)| value.to_bool()))
 }

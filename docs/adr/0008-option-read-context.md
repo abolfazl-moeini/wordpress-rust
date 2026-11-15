@@ -130,3 +130,18 @@ native-options IDs, retaining all mismatches. options.json is now explicitly the
 SPEC5.3 storage-contract corpus: only the stored payload supplied to the native
 WordPress size filter is adapted by the harness codec. See DEVIATIONS.md. The
 standalone size-policy corpus remains wholly native and unchanged.
+
+## Autoload setters follow-up
+
+Port all three wp_set_option(s)_autoload APIs. Preserve strict false/no/off input
+classification, source on/off query ordering, one candidate SELECT and at most two
+UPDATE statements, affected-row results and the distinct cache invalidation paths.
+Names remain untrimmed, and all protected names are checked before any SQL runs.
+136 additional programs bring each storage corpus to 848. The cases cover every
+legacy/current autoload value, duplicate names, missing names, installation mode,
+mixed groups, cache re-reads, full row/ID state and MySQL's case-insensitive name
+matching followed by PHP's case-sensitive array_intersect. The live temporary
+probe verifies candidate binding/collation, grouped updates, unchanged results,
+and preservation of option IDs/values. Empty/protected setters are guarded by a
+Rust test that refuses any database call. The same two native JSON-size differences
+remain recorded; the new setters add no storage-contract differences.

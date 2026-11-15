@@ -109,6 +109,25 @@ impl wprs_options::OptionsContext for Ctx {
 }
 
 impl wprs_options::OptionsWriteContext for Ctx {
+    fn autoload_candidates(
+        &mut self,
+        on: &[Vec<u8>],
+        off: &[Vec<u8>],
+    ) -> Result<Vec<Vec<u8>>, wprs_options::OptionError> {
+        self.database
+            .autoload_candidates(&mut self.connection, on, off)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
+    fn set_autoload_rows(
+        &mut self,
+        names: &[Vec<u8>],
+        mode: &[u8],
+    ) -> Result<bool, wprs_options::OptionError> {
+        self.database
+            .set_autoload_rows(&mut self.connection, names, mode)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
+
     fn update_option_row(
         &mut self,
         name: &[u8],
