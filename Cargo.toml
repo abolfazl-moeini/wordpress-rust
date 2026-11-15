@@ -6,7 +6,7 @@ license.workspace = true
 description = "WordPress Rust"
 
 [workspace]
-members = [".", "wp-includes/wprs-php", "wp-includes/wprs-db", "wp-includes/wprs-hooks", "wp-includes/wprs-cache"]
+members = [".", "wp-includes/wprs-php", "wp-includes/wprs-db", "wp-includes/wprs-hooks", "wp-includes/wprs-cache", "wp-includes/wprs-options"]
 resolver = "3"
 
 [workspace.package]
@@ -36,3 +36,5 @@ wprs-db = { path = "wp-includes/wprs-db" }
 wprs-hooks = { path = "wp-includes/wprs-hooks" }
 
 wprs-cache = { path = "wp-includes/wprs-cache" }
+
+wprs-options = { path = "wp-includes/wprs-options" }

@@ -3,6 +3,7 @@
 mod cache_vectors;
 pub mod config;
 mod hook_vectors;
+mod option_vectors;
 mod parity;
 
 use axum::{
@@ -39,6 +40,11 @@ enum Command {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
+    /// Read selected non-secret fixture options through cached and fresh contexts.
+    OptionsCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+    },
     /// Replay function vectors over JSON-lines stdin (development test tooling).
     Vectors { function: String },
     /// Generate the development parity ledger from the harness's JSON inventory.
@@ -58,9 +64,10 @@ enum Command {
 /// No request state is retained in the worker pool or immutable boot state.
 struct Ctx {
     method: String,
-    _database: wprs_db::Connection,
+    connection: wprs_db::Connection,
+    database: Arc<wprs_db::Database>,
     hooks: wprs_hooks::Hooks<Self>,
-    _cache: wprs_cache::ObjectCache,
+    cache: wprs_cache::ObjectCache,
 }
 
 impl wprs_hooks::HookContext for Ctx {
@@ -69,9 +76,31 @@ impl wprs_hooks::HookContext for Ctx {
     }
 }
 
+impl wprs_options::OptionsContext for Ctx {
+    fn cache(&mut self) -> &mut wprs_cache::ObjectCache {
+        &mut self.cache
+    }
+    fn option_flags(&self) -> wprs_options::Flags {
+        wprs_options::Flags::default()
+    }
+    fn option_rows(
+        &mut self,
+        autoload: Option<&[Vec<u8>]>,
+    ) -> Result<wprs_options::Rows, wprs_options::OptionError> {
+        self.database
+            .option_rows(&mut self.connection, autoload)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
+    fn option_value(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, wprs_options::OptionError> {
+        self.database
+            .option_value(&mut self.connection, name)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
+}
+
 struct Boot {
     workers: rayon::ThreadPool,
-    database: wprs_db::Database,
+    database: Arc<wprs_db::Database>,
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
 }
 
@@ -93,9 +122,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         };
         let ctx = Ctx {
             method,
-            _database: connection,
+            connection,
+            database: Arc::clone(&state.database),
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
-            _cache: wprs_cache::ObjectCache::new(false, 1),
+            cache: wprs_cache::ObjectCache::new(false, 1),
         };
         tracing::warn!(
             missing_function = "dispatch_entry_point",
@@ -144,7 +174,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let config = config::Config::read(&config)?;
             let database = wprs_db::Database::connect(&config.database)?;
             let boot = Arc::new(Boot {
-                database,
+                database: Arc::new(database),
                 hooks: Arc::new(wprs_hooks::Registry::default()),
                 workers: rayon::ThreadPoolBuilder::new()
                     .num_threads(usize::from(workers))
@@ -172,6 +202,36 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let database = wprs_db::Database::connect(&config.database)?;
             println!("{}", serde_json::to_string(&database.probe_pool()?)?);
         }
+        Command::OptionsCheck { config } => {
+            let config = config::Config::read(&config)?;
+            let database = Arc::new(wprs_db::Database::connect(&config.database)?);
+            let mut ctx = Ctx {
+                method: "OPTIONS_CHECK".into(),
+                connection: database.connection()?,
+                database,
+                hooks: wprs_hooks::Hooks::default(),
+                cache: wprs_cache::ObjectCache::default(),
+            };
+            let mut results = Vec::new();
+            for name in [
+                "wprs_db_version",
+                "wprs_fixture_ids",
+                "posts_per_page",
+                "wprs_missing_fixture_option",
+                "WPRS_DB_VERSION",
+                "wprs_missing_fixture_option' OR 1=1 --",
+            ] {
+                let first = wprs_options::get(&mut ctx, name, None)?;
+                let repeated = wprs_options::get(&mut ctx, name, None)?;
+                ctx.cache.flush();
+                let fresh = wprs_options::get(&mut ctx, name, None)?;
+                results.push(
+                    json!({"name":name, "value":option_vectors::transport(&first),
+                    "cached_matches":first == repeated, "fresh_matches":first == fresh}),
+                );
+            }
+            println!("{}", serde_json::to_string(&results)?);
+        }
         Command::Vectors { function } => {
             use std::io::{BufRead, Write};
             let mut output = std::io::BufWriter::new(std::io::stdout().lock());
@@ -181,6 +241,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let value = match function.as_str() {
                     "hooks" => hook_vectors::replay(input_json)?,
                     "cache" => cache_vectors::replay(input_json)?,
+                    "options" => option_vectors::replay(input_json)?,
                     "db_determine_charset" => {
                         let wprs_php::Value::Array(array) = &input else {
                             return Err("Database charset vector must be an array".into());

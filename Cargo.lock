@@ -1836,6 +1836,7 @@ dependencies = [
  "wprs-cache",
  "wprs-db",
  "wprs-hooks",
+ "wprs-options",
  "wprs-php",
 ]
 
@@ -1861,6 +1862,15 @@ version = "0.1.0"
 dependencies = [
  "indexmap",
  "serde_json",
+ "wprs-php",
+]
+
+[[package]]
+name = "wprs-options"
+version = "0.1.0"
+dependencies = [
+ "wprs-cache",
+ "wprs-hooks",
  "wprs-php",
 ]
 

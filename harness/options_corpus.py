@@ -1,0 +1,64 @@
+"""Option read/cache programs executed by the actual pinned WordPress oracle."""
+import random
+
+
+def programs():
+    cases = []
+    values = ['', '0', 'false', False, None, 0, 1, 1.5, [], [1, False],
+              {'nested': [1, 'x']}, 'with\\slash', 'é']
+    for autoload in ['yes', 'no', 'on', 'off', 'auto-on', 'auto-off', 'auto', 'unknown']:
+        for value in values:
+            cases.append({'rows': [{'name': 'subject', 'value': value, 'autoload': autoload},
+                                   {'name': 'anchor', 'value': 'autoloaded', 'autoload': 'yes'}],
+                          'ops': [{'op': 'get', 'name': 'subject'}, {'op': 'get', 'name': 'subject'},
+                                  {'op': 'get', 'name': 'absent'}, {'op': 'get', 'name': 'absent', 'default': False},
+                                  {'op': 'get', 'name': 'absent', 'default': ['fallback']},
+                                  {'op': 'load'}, {'op': 'load', 'force': True}]})
+    for autoload in ['yes', 'off', 'unknown', '']:
+        cases.append({'rows': [{'name': 'subject', 'value': 'only', 'autoload': autoload}],
+                      'ops': [{'op': 'load'}, {'op': 'get', 'name': 'subject'}]})
+    for name in ['', ' ', '0', '\t subject \0', '\fsubject\f', 'é']:
+        cases.append({'rows': [{'name': 'subject', 'value': 'found', 'autoload': 'on'}],
+                      'ops': [{'op': 'get', 'name': name, 'default': 'fallback'}]})
+    for value in ['', 'https://example.test/path///\\', 'https://example.test', '0']:
+        cases.append({'rows': [{'name': 'home', 'value': value, 'autoload': 'on'},
+                               {'name': 'siteurl', 'value': 'https://fallback.test///', 'autoload': 'on'},
+                               {'name': 'tag_base', 'value': 'tags/\\/', 'autoload': 'on'}],
+                      'ops': [{'op': 'get', 'name': 'home'}, {'op': 'get', 'name': 'tag_base'}]})
+    for hook in ['pre_option_subject', 'pre_option', 'default_option_subject', 'option_subject']:
+        for value in [False, None, '', 0, [], 'filtered', {'x': 1}]:
+            cases.append({'rows': [], 'hooks': [{'hook': hook, 'return': value}],
+                          'ops': [{'op': 'get', 'name': 'subject'},
+                                  {'op': 'get', 'name': 'subject', 'default': False}]})
+    cases += [
+        {'rows': [], 'hooks': [{'hook': 'pre_wp_load_alloptions', 'return': {'subject': 'pre'}}],
+         'ops': [{'op': 'load'}, {'op': 'get', 'name': 'subject'}]},
+        {'rows': [], 'hooks': [{'hook': 'pre_cache_alloptions', 'return': {'subject': 'cached'}}],
+         'ops': [{'op': 'get', 'name': 'subject'}, {'op': 'get', 'name': 'subject'}]},
+        {'rows': [], 'hooks': [{'hook': 'alloptions', 'return': {'subject': 'final'}}],
+         'ops': [{'op': 'get', 'name': 'subject'}, {'op': 'get', 'name': 'subject'}]},
+    ]
+    for filtered in [[], ['yes'], ['auto', 'off', 'on', 'on'],
+                     {'kept': 'yes', 'removed': 'no', 'third': 'auto-on'}]:
+        cases.append({'rows': [{'name': f'v{i}', 'value': str(i), 'autoload': autoload}
+                               for i, autoload in enumerate(['yes', 'on', 'auto-on', 'auto', 'off', ''])],
+                      'hooks': [{'hook': 'wp_autoload_values_to_autoload', 'return': filtered}],
+                      'ops': [{'op': 'autoload_values'}, {'op': 'load'}]})
+    cases += [
+        {'rows': [], 'ops': [{'op': 'get', 'name': 'subject'},
+          {'op': 'row', 'name': 'subject', 'value': 'new', 'autoload': 'off'},
+          {'op': 'get', 'name': 'subject'}, {'op': 'flush'}, {'op': 'get', 'name': 'subject'}]},
+        {'rows': [{'name': 'subject', 'value': 'old', 'autoload': 'on'}],
+         'ops': [{'op': 'get', 'name': 'subject'}, {'op': 'row', 'name': 'subject', 'value': 'new', 'autoload': 'off'},
+                 {'op': 'get', 'name': 'subject'}, {'op': 'flush'}, {'op': 'get', 'name': 'subject'}]},
+        {'rows': [], 'hooks': [{'hook': 'pre_option_subject', 'read': 'inner'}],
+         'ops': [{'op': 'get', 'name': 'subject'}]},
+    ]
+    rng = random.Random(20261116)
+    while len(cases) < 192:
+        rows = [{'name': name, 'value': rng.choice(values), 'autoload': rng.choice(['yes', 'off', 'auto'])}
+                for name in ['subject', 'other', 'anchor']]
+        ops = [{'op': 'get', 'name': rng.choice(['subject', 'other', 'absent'])} for _ in range(6)]
+        cases.append({'rows': rows, 'installing': bool(rng.randrange(2)), 'ops': ops})
+    assert len(cases) == 192
+    return cases

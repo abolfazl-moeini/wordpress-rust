@@ -1,0 +1,207 @@
+//! Development-only replay of option programs; production reads use SQL stores.
+use serde_json::{Value as Json, json};
+use std::sync::Arc;
+use wprs_cache::ObjectCache;
+use wprs_hooks::{Callback, HookContext, Hooks};
+use wprs_options::{Flags, OptionError, OptionsContext, Rows};
+use wprs_php::{Key, PhpArray, Value, decode_stored, encode_stored};
+
+type Row = (Vec<u8>, Vec<u8>, Vec<u8>);
+
+struct Context {
+    hooks: Hooks<Self>,
+    cache: ObjectCache,
+    rows: Vec<Row>,
+    flags: Flags,
+    calls: Vec<Json>,
+    queries: Vec<Json>,
+    error: Option<OptionError>,
+}
+impl HookContext for Context {
+    fn hooks(&mut self) -> &mut Hooks<Self> {
+        &mut self.hooks
+    }
+}
+impl OptionsContext for Context {
+    fn cache(&mut self) -> &mut ObjectCache {
+        &mut self.cache
+    }
+    fn option_flags(&self) -> Flags {
+        self.flags
+    }
+    fn option_rows(&mut self, autoload: Option<&[Vec<u8>]>) -> Result<Rows, OptionError> {
+        self.queries.push(json!(if autoload.is_some() {
+            "autoload"
+        } else {
+            "all"
+        }));
+        Ok(self
+            .rows
+            .iter()
+            .filter(|(_, _, mode)| {
+                autoload.is_none_or(|values| {
+                    values.contains(mode) || (values.is_empty() && mode.is_empty())
+                })
+            })
+            .map(|(name, value, _)| (name.clone(), value.clone()))
+            .collect())
+    }
+    fn option_value(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
+        self.queries.push(json!("value"));
+        Ok(self
+            .rows
+            .iter()
+            .find(|(key, _, _)| key == name)
+            .map(|(_, value, _)| value.clone()))
+    }
+}
+pub fn transport(value: &Value) -> Json {
+    let mut list = PhpArray::new();
+    list.insert(Key::Int(0), value.clone());
+    let bytes = encode_stored(&Value::Array(list)).expect("finite UTF-8 option corpus");
+    let result: Json = serde_json::from_slice(&bytes).unwrap();
+    result[0].clone()
+}
+fn decoded_array(value: Value) -> Value {
+    let Value::Array(array) = value else {
+        return value;
+    };
+    let mut decoded = PhpArray::new();
+    for (key, value) in array.iter() {
+        decoded.insert(
+            key.clone(),
+            if let Value::String(bytes) = value {
+                decode_stored(bytes)
+            } else {
+                value.clone()
+            },
+        );
+    }
+    Value::Array(decoded)
+}
+fn row(row: &Json) -> Result<Row, String> {
+    Ok((
+        row["name"]
+            .as_str()
+            .ok_or("Missing option name")?
+            .as_bytes()
+            .to_vec(),
+        encode_stored(&Value::from_json(row["value"].clone())).map_err(|e| e.to_string())?,
+        row["autoload"]
+            .as_str()
+            .ok_or("Missing autoload value")?
+            .as_bytes()
+            .to_vec(),
+    ))
+}
+pub fn replay(program: Json) -> Result<Json, String> {
+    let mut ctx = Context {
+        hooks: Hooks::default(),
+        cache: ObjectCache::default(),
+        rows: program["rows"]
+            .as_array()
+            .ok_or("Missing option rows")?
+            .iter()
+            .map(row)
+            .collect::<Result<_, _>>()?,
+        flags: Flags {
+            installing: program["installing"].as_bool().unwrap_or(false),
+            ..Flags::default()
+        },
+        calls: Vec::new(),
+        queries: Vec::new(),
+        error: None,
+    };
+    ctx.hooks.add("all", "observer", 10, Callback { accepted_args: i64::MAX, function:Arc::new(|ctx: &mut Context, args| {
+        let Some(Value::String(name)) = args.first() else { return Value::Null };
+        let name = std::str::from_utf8(name).unwrap();
+        if name.starts_with("pre_option") || name.starts_with("default_option_") || name.starts_with("option_") {
+            ctx.calls.push(json!({"hook":name,"args":args[1..].iter().map(transport).collect::<Vec<_>>()}));
+        } else if ["pre_wp_load_alloptions", "pre_cache_alloptions", "alloptions", "wp_autoload_values_to_autoload"].contains(&name) {
+            ctx.calls.push(json!({"hook":name}));
+        }
+        Value::Null
+    }) });
+    if let Some(hooks) = program["hooks"].as_array() {
+        for (i, definition) in hooks.iter().enumerate() {
+            let definition = definition.clone();
+            let name = definition["hook"]
+                .as_str()
+                .ok_or("Missing hook name")?
+                .to_owned();
+            ctx.hooks.add(
+                &name,
+                &format!("definition:{i}"),
+                10 + i as i64,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(move |ctx: &mut Context, _| {
+                        if let Some(name) = definition["read"].as_str() {
+                            match wprs_options::get(ctx, name, None) {
+                                Ok(value) => value,
+                                Err(error) => {
+                                    ctx.error = Some(error);
+                                    Value::Null
+                                }
+                            }
+                        } else {
+                            Value::from_json(definition["return"].clone())
+                        }
+                    }),
+                },
+            );
+        }
+    }
+    let mut results = Vec::new();
+    for op in program["ops"]
+        .as_array()
+        .ok_or("Missing option operations")?
+    {
+        let value = match op["op"].as_str().ok_or("Missing operation")? {
+            "get" => wprs_options::get(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing option name")?,
+                op.get("default").cloned().map(Value::from_json),
+            ),
+            "load" => wprs_options::load_all(&mut ctx, op["force"].as_bool().unwrap_or(false))
+                .map(decoded_array),
+            "autoload_values" => wprs_options::autoload_values(&mut ctx).map(Value::Array),
+            "flush" => Ok(Value::Bool(ctx.cache.flush())),
+            "row" => {
+                let new = row(op)?;
+                ctx.rows.retain(|(name, _, _)| *name != new.0);
+                ctx.rows.push(new);
+                Ok(Value::Null)
+            }
+            _ => return Err("Unknown option operation".into()),
+        }
+        .map_err(|e| e.to_string())?;
+        if let Some(error) = ctx.error.take() {
+            return Err(error.to_string());
+        }
+        results.push(transport(&value));
+    }
+    Ok(json!({"results":results,"calls":ctx.calls,"queries":ctx.queries}))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pinned_wordpress_option_read_programs() {
+        let document: Json =
+            serde_json::from_str(include_str!("../harness/golden/options.json")).unwrap();
+        assert_eq!(document["reference_version"], "7.1.4");
+        assert_eq!(document["source"], "wp-includes/option.php");
+        let cases = document["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 192);
+        for (i, case) in cases.iter().enumerate() {
+            assert_eq!(case["id"], format!("options:{i:04}"));
+            assert_eq!(
+                replay(case["input"].clone()).unwrap(),
+                case["expected"],
+                "{}",
+                case["id"]
+            );
+        }
+    }
+}

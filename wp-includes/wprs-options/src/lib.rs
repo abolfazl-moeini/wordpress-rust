@@ -1,0 +1,246 @@
+#![forbid(unsafe_code)]
+//! Owned option reads and autoload policy from pinned wp-includes/option.php.
+use std::{error::Error, fmt};
+use wprs_cache::ObjectCache;
+use wprs_hooks::{HookContext, apply_filters};
+use wprs_php::{Key, PhpArray, Value, decode_stored};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OptionError {
+    Database,
+    Unsupported(&'static str),
+}
+impl fmt::Display for OptionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Database => f.write_str("Could not read options database"),
+            Self::Unsupported(name) => write!(f, "Option behavior is not implemented: {name}"),
+        }
+    }
+}
+impl Error for OptionError {}
+
+#[derive(Default, Clone, Copy)]
+pub struct Flags {
+    pub installing: bool,
+    pub multisite: bool,
+    pub setup_config_defined: bool,
+}
+pub type Rows = Vec<(Vec<u8>, Vec<u8>)>;
+/// SQL implementations must return raw stored bytes, preserving row order.
+/// None selects all rows; Some selects rows matching the autoload values.
+pub trait OptionsContext: HookContext {
+    fn cache(&mut self) -> &mut ObjectCache;
+    fn option_flags(&self) -> Flags;
+    fn option_rows(&mut self, autoload: Option<&[Vec<u8>]>) -> Result<Rows, OptionError>;
+    fn option_value(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, OptionError>;
+}
+fn string(bytes: &[u8]) -> Value {
+    Value::String(bytes.to_vec())
+}
+fn lookup(array: &Value, name: &[u8]) -> Option<Value> {
+    let Value::Array(array) = array else {
+        return None;
+    };
+    let key = Key::from_bytes(name.to_vec());
+    array.iter().find(|(k, _)| **k == key).and_then(|(_, v)| {
+        if matches!(v, Value::Null) {
+            None
+        } else {
+            Some(v.clone())
+        }
+    })
+}
+fn cached<C: OptionsContext>(ctx: &mut C, name: &[u8], force: bool) -> Value {
+    ctx.cache()
+        .get(&string(name), b"options", force)
+        .expect("internal nonempty cache key")
+        .value
+}
+fn cache_set<C: OptionsContext>(ctx: &mut C, name: &[u8], value: Value, add: bool) {
+    if add {
+        ctx.cache().add(&string(name), value, b"options", 0)
+    } else {
+        ctx.cache().set(&string(name), value, b"options", 0)
+    }
+    .expect("internal nonempty cache key");
+}
+
+/// wp-includes/option.php::wp_autoload_values_to_autoload. PHP array_intersect
+/// preserves filtered keys, duplicates and order; callers can inspect the array.
+pub fn autoload_values<C: HookContext>(ctx: &mut C) -> Result<PhpArray, OptionError> {
+    let defaults = ["yes", "on", "auto-on", "auto"];
+    let mut values = PhpArray::new();
+    for (i, value) in defaults.iter().enumerate() {
+        values.insert(Key::Int(i as i64), string(value.as_bytes()));
+    }
+    let filtered = apply_filters(
+        ctx,
+        "wp_autoload_values_to_autoload",
+        Value::Array(values),
+        &[],
+    );
+    let Value::Array(filtered) = filtered else {
+        return Err(OptionError::Unsupported("non-array autoload filter result"));
+    };
+    let mut result = PhpArray::new();
+    for (key, value) in filtered.iter() {
+        // No other scalar PHP string conversion can equal these four names.
+        if let Value::String(bytes) = value
+            && defaults.iter().any(|v| v.as_bytes() == bytes)
+        {
+            result.insert(key.clone(), value.clone());
+        }
+    }
+    Ok(result)
+}
+
+/// wp-includes/option.php::wp_load_alloptions; empty autoload selection falls
+/// back to all rows, and pre_wp_load_alloptions bypasses the final filter.
+pub fn load_all<C: OptionsContext>(ctx: &mut C, force: bool) -> Result<Value, OptionError> {
+    let pre = apply_filters(
+        ctx,
+        "pre_wp_load_alloptions",
+        Value::Null,
+        &[Value::Bool(force)],
+    );
+    if matches!(pre, Value::Array(_)) {
+        return Ok(pre);
+    }
+    let flags = ctx.option_flags();
+    let use_cache = !flags.installing || !flags.multisite;
+    let mut all = if use_cache {
+        cached(ctx, b"alloptions", force)
+    } else {
+        Value::Bool(false)
+    };
+    if !all.to_bool() {
+        let values = autoload_values(ctx)?;
+        let values: Vec<_> = values
+            .iter()
+            .filter_map(|(_, value)| {
+                if let Value::String(bytes) = value {
+                    Some(bytes.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let mut rows = ctx.option_rows(Some(&values))?;
+        if rows.is_empty() {
+            rows = ctx.option_rows(None)?;
+        }
+        let mut data = PhpArray::new();
+        for (name, value) in rows {
+            data.insert(Key::from_bytes(name), Value::String(value));
+        }
+        all = Value::Array(data);
+        if use_cache {
+            all = apply_filters(ctx, "pre_cache_alloptions", all, &[]);
+            cache_set(ctx, b"alloptions", all.clone(), true);
+        }
+    }
+    Ok(apply_filters(ctx, "alloptions", all, &[]))
+}
+
+fn default<C: HookContext>(ctx: &mut C, name: &str, value: Value, passed: bool) -> Value {
+    apply_filters(
+        ctx,
+        &format!("default_option_{name}"),
+        value,
+        &[string(name.as_bytes()), Value::Bool(passed)],
+    )
+}
+/// wp-includes/option.php::get_option for string option names. None means the
+/// caller omitted the default argument; Some(false) preserves passed_default.
+/// Deprecated option diagnostics remain an explicit unsupported adapter.
+pub fn get<C: OptionsContext>(
+    ctx: &mut C,
+    name: &str,
+    fallback: Option<Value>,
+) -> Result<Value, OptionError> {
+    let name = name.trim_matches([' ', '\t', '\n', '\r', '\u{b}', '\0']);
+    if name.is_empty() || name == "0" {
+        return Ok(Value::Bool(false));
+    }
+    let flags = ctx.option_flags();
+    if !flags.installing && matches!(name, "blacklist_keys" | "comment_whitelist") {
+        return Err(OptionError::Unsupported(
+            "deprecated option diagnostic adapter",
+        ));
+    }
+    let passed = fallback.is_some();
+    let fallback = fallback.unwrap_or(Value::Bool(false));
+    let args = [string(name.as_bytes()), fallback.clone()];
+    let pre = apply_filters(
+        ctx,
+        &format!("pre_option_{name}"),
+        Value::Bool(false),
+        &args,
+    );
+    let pre = apply_filters(ctx, "pre_option", pre, &args);
+    if pre != Value::Bool(false) {
+        return Ok(pre);
+    }
+    if flags.setup_config_defined {
+        return Ok(Value::Bool(false));
+    }
+    let mut value;
+    if !flags.installing {
+        let all = load_all(ctx, false)?;
+        if let Some(found) = lookup(&all, name.as_bytes()) {
+            value = found;
+        } else {
+            let mut not = cached(ctx, b"notoptions", false);
+            if !matches!(not, Value::Array(_)) {
+                not = Value::Array(PhpArray::new());
+                cache_set(ctx, b"notoptions", not.clone(), false);
+            }
+            if lookup(&not, name.as_bytes()).is_some() {
+                return Ok(default(ctx, name, fallback, passed));
+            }
+            value = cached(ctx, name.as_bytes(), false);
+            if value == Value::Bool(false) {
+                if let Some(raw) = ctx.option_value(name.as_bytes())? {
+                    value = Value::String(raw);
+                    cache_set(ctx, name.as_bytes(), value.clone(), true);
+                } else {
+                    if let Value::Array(array) = &mut not {
+                        array.insert(Key::from_bytes(name.as_bytes().to_vec()), Value::Bool(true));
+                    }
+                    cache_set(ctx, b"notoptions", not, false);
+                    return Ok(default(ctx, name, fallback, passed));
+                }
+            }
+        }
+    } else {
+        let Some(raw) = ctx.option_value(name.as_bytes())? else {
+            return Ok(default(ctx, name, fallback, passed));
+        };
+        value = Value::String(raw);
+    }
+    if name == "home" && value == string(b"") {
+        return get(ctx, "siteurl", None);
+    }
+    if matches!(name, "home" | "siteurl" | "category_base" | "tag_base") {
+        let Value::String(bytes) = &mut value else {
+            return Err(OptionError::Unsupported(
+                "non-string URL option cache value",
+            ));
+        };
+        while matches!(bytes.last(), Some(b'/' | b'\\')) {
+            bytes.pop();
+        }
+    }
+    let decoded = if let Value::String(bytes) = value {
+        decode_stored(&bytes)
+    } else {
+        value
+    };
+    Ok(apply_filters(
+        ctx,
+        &format!("option_{name}"),
+        decoded,
+        &[string(name.as_bytes())],
+    ))
+}

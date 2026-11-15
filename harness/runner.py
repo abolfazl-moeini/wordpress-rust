@@ -18,6 +18,7 @@ import urllib.request
 from compare import differences, normalized
 from hook_corpus import programs as hook_programs
 from cache_corpus import programs as cache_programs
+from options_corpus import programs as option_programs
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / 'harness/.local'
@@ -70,6 +71,9 @@ def prepare():
     json_write(LOCAL / 'cache-inputs.json', cache_programs())
     print(native.wp('eval-file', str(ROOT / 'harness/php/cache-golden.php'),
                     str(LOCAL / 'cache-inputs.json'), str(ROOT / 'harness/golden/cache.json')))
+    json_write(LOCAL / 'option-inputs.json', option_programs())
+    print(native.wp('eval-file', str(ROOT / 'harness/php/options-golden.php'),
+                    str(LOCAL / 'option-inputs.json'), str(ROOT / 'harness/golden/options.json')))
     print(native.wp('eval-file', str(ROOT / 'harness/php/database-golden.php'), str(ROOT / 'harness/golden/database.json')))
     print(native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json')))
     if not json.loads((LOCAL / 'snapshot.json').read_text())['passed']:
@@ -374,6 +378,52 @@ def cache_cases(selected):
     return results
 
 
+def option_cases(selected):
+    document = json.loads((ROOT / 'harness/golden/options.json').read_text())
+    corpus = document['cases']
+    required_count = 192
+    if (document['reference_version'] != PIN['version']
+            or document['source'] != 'wp-includes/option.php'
+            or len(corpus) != required_count or {c['id'] for c in corpus} != {f'options:{i:04}' for i in range(required_count)}):
+        raise RuntimeError('Incomplete or mismatched options corpus')
+    cases = [c for c in corpus if selected is None or selected == 'suite:options' or c['id'] == selected]
+    if not cases:
+        return []
+    process = subprocess.run([str(BINARY), 'vectors', 'options'],
+                             input=''.join(json.dumps(c['input']) + '\n' for c in cases),
+                             text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Rust options replayer failed: ' + process.stderr)
+    actuals = [json.loads(line) for line in process.stdout.splitlines()]
+    if len(actuals) != len(cases):
+        raise RuntimeError('Rust options replayer returned the wrong program count')
+    results = [{'id': case['id'], 'kind': 'options',
+                'passed': json.dumps(actual, sort_keys=True) == json.dumps(case['expected'], sort_keys=True),
+                'input': case['input'], 'expected': case['expected'], 'actual': actual}
+               for case, actual in zip(cases, actuals)]
+    if selected is None or selected == 'suite:options':
+        results.append({'id': 'suite:options', 'kind': 'golden-suite', 'program_count': len(results),
+                        'passed': len(results) == required_count and all(c['passed'] for c in results)})
+    return results
+
+
+def option_live_cases(selected):
+    case_id = 'options:live-reads'
+    if selected is not None and selected != case_id:
+        return []
+    expected = json.loads(native.wp('eval-file', str(ROOT / 'harness/php/options-check.php')))
+    process = subprocess.run([str(BINARY), 'options-check', '--config', str(target_config())],
+                             text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Live option probe failed: ' + process.stderr)
+    actual = json.loads(process.stdout)
+    observed = [{'name': row['name'], 'value': row['value']} for row in actual]
+    passed = (len(actual) == 6 and all(row['cached_matches'] and row['fresh_matches'] for row in actual)
+              and json.dumps(observed, sort_keys=True) == json.dumps(expected, sort_keys=True))
+    return [{'id': case_id, 'kind': 'options-live', 'passed': passed,
+             'expected': expected, 'actual': actual}]
+
+
 def build_and_tests():
     execute(['cargo', 'fmt', '--all', '--check'])
     execute(['cargo', 'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'])
@@ -404,6 +454,7 @@ def run(command, selected=None):
             snapshot = json.loads((LOCAL / 'snapshot.json').read_text())
             report['cases'].append({'id': 'state:fixture-transfer', 'kind': 'state', **snapshot})
         report['cases'].extend(database_cases(selected))
+        report['cases'].extend(option_live_cases(selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.
@@ -436,6 +487,7 @@ def run(command, selected=None):
     report['cases'].extend(database_vectors(selected))
     report['cases'].extend(hook_cases(selected))
     report['cases'].extend(cache_cases(selected))
+    report['cases'].extend(option_cases(selected))
     if not report['cases']:
         raise RuntimeError('Unknown case ID: ' + str(selected))
     report['summary'] = {}

@@ -30,7 +30,9 @@ pinned WordPress sources. Keep this task list and STATUS current.
       default registration as their callback functions are ported.
 - [x] Default request-local object cache, with 256 reference programs.
 - [ ] Cache diagnostic adapters and process-wide backend/invalidation.
-- [ ] Options, with state comparisons and hook sequence evidence.
+- [x] Option reads/autoload selection, with hook and live SQL/cache evidence.
+- [ ] Option autoload write policy, cache priming and write APIs.
+- [ ] Transients, site/network options and invalidation state evidence.
 - [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.
 - [ ] Continue M2–M12 in SPEC.md milestone order, with source-backed evidence.

@@ -15,8 +15,8 @@ families/settings remain required before claiming the full M0 acceptance matrix.
 Two Rust functions pass their oracle suites, and the SPEC §5.3 stored-value
 codec passes its separate contract corpus. Database-backed startup, ownership
 guards and session initialization are verified on native MySQL. Request-owned
-hook dispatch passes its value/callback scenario suite. HTTP entry points remain
-unfinished.
+hook dispatch passes its value/callback scenario suite. Option reads and autoload-list selection now pass reference scenarios and a
+live SQL/cache check. HTTP entry points remain unfinished.
 
 ## Completed
 
@@ -136,6 +136,15 @@ unfinished.
   fixture transfer and comparison. Re-transfer and repeat passed all 12 tables;
   the state comparison remains strict and no transient masks were introduced.
 
+- Added wprs-options string-name get_option, wp_load_alloptions and autoload
+  list filtering through request-owned hooks/cache and bound SQL reads. 192
+  actual WordPress programs compare values, hook order/arguments and SQL-read
+  categories. Six selected live fixture values match cached and fresh reads,
+  including case-insensitive and quote-containing names. SQL failure tests pass.
+- Options write APIs, autoload write/size policy, cache priming, transients,
+  site/network APIs, diagnostic adapters and persistent invalidation remain open.
+  No default option hooks or HTTP dispatch are enabled. ADR 0008 records scope.
+
 ## Current running state
 
 - Reference HTTP: 127.0.0.1:8081 (PHP development server + OPcache).
@@ -154,7 +163,7 @@ unfinished.
 
 ## Next three tasks
 
-1. Implement options consumers against pinned source and oracle cases;
+1. Implement option autoload write policy and cache priming, then write APIs;
    use the owned hooks/database foundation and preserve state-diff checks.
 2. Expand M0 fixture coverage to the official unit-content, scale, multisite,
    permalink, locale and theme matrices; initial smoke evidence is not those tests.
@@ -166,13 +175,14 @@ unfinished.
 - Native environment and official WordPress core checksum checks: passed.
 - Differential HTTP: 0/31 passed.
 - Fixture transfer state: 1/1 passed.
-- Golden vectors: 4,096/4,096 passed; named function/method suites: 5/5 passed.
+- Golden vectors: 4,096/4,096 passed; named function/method suites: 6/6 passed.
+- Option read programs: 192/192 passed; live fixture/cache check: 1/1 passed.
 - Cache scenario programs: 256/256 passed; value/request-isolation tests pass.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 24 passed; Rust tests: 23 passed (including all vector suites).
-- Verified reference symbols: 56/17,036 (coverage limited to named suites).
+- Harness tests: 24 passed; Rust tests: 26 passed (including all vector suites).
+- Verified reference symbols: 59/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
 - Known failures: 31 HTTP entry point cases return explicit 501. Full M0 fixture
   families/settings and most reference functions remain gaps; no tests are skipped.

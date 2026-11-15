@@ -9,6 +9,7 @@ use std::{error::Error, fmt, time::Duration};
 
 pub use date::WpDateTime;
 pub type Connection = PooledConn;
+pub type OptionRows = Vec<(Vec<u8>, Vec<u8>)>;
 pub use session::{compatible_sql_modes, determine_charset};
 
 /// Pinned wp-includes/version.php::$wp_db_version; no legacy schema upgrades.
@@ -263,6 +264,52 @@ impl Database {
             return Err(DbError::Configuration("Invalid table identifier"));
         }
         Ok(format!("`{}{name}`", self.prefix))
+    }
+
+    /// wp-includes/option.php::get_option SQL, using bound name bytes and
+    /// get_row semantics: an empty value remains an existing row.
+    pub fn option_value(
+        &self,
+        connection: &mut Connection,
+        name: &[u8],
+    ) -> Result<Option<Vec<u8>>, DbError> {
+        connection
+            .exec_first(
+                format!(
+                    "SELECT option_value FROM {} WHERE option_name = ? LIMIT 1",
+                    self.table("options")?
+                ),
+                (name,),
+            )
+            .map_err(|_| DbError::Query("Could not read option row"))
+    }
+
+    /// wp-includes/option.php::wp_load_alloptions SQL. An empty autoload list
+    /// becomes IN ('') in the reference, so it selects the empty autoload value.
+    pub fn option_rows(
+        &self,
+        connection: &mut Connection,
+        autoload: Option<&[Vec<u8>]>,
+    ) -> Result<OptionRows, DbError> {
+        let mut query = format!(
+            "SELECT option_name, option_value FROM {}",
+            self.table("options")?
+        );
+        let mut parameters = Vec::new();
+        if let Some(values) = autoload {
+            let count = values.len().max(1);
+            query.push_str(" WHERE autoload IN (");
+            query.push_str(&vec!["?"; count].join(","));
+            query.push(')');
+            parameters = if values.is_empty() {
+                vec![mysql::Value::Bytes(Vec::new())]
+            } else {
+                values.iter().cloned().map(mysql::Value::Bytes).collect()
+            };
+        }
+        connection
+            .exec(query, mysql::Params::Positional(parameters))
+            .map_err(|_| DbError::Query("Could not read autoload option rows"))
     }
 
     pub fn session_info(connection: &mut PooledConn) -> Result<SessionInfo, DbError> {

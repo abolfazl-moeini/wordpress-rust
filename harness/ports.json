@@ -334,5 +334,25 @@
     "cases": [
       "suite:cache"
     ]
+  },
+  "function:wp-includes/option.php:get_option": {
+    "rust": "wprs-options::get (string-name read API)",
+    "cases": [
+      "suite:options",
+      "options:live-reads"
+    ]
+  },
+  "function:wp-includes/option.php:wp_load_alloptions": {
+    "rust": "wprs-options::load_all",
+    "cases": [
+      "suite:options",
+      "options:live-reads"
+    ]
+  },
+  "function:wp-includes/option.php:wp_autoload_values_to_autoload": {
+    "rust": "wprs-options::autoload_values",
+    "cases": [
+      "suite:options"
+    ]
   }
 }

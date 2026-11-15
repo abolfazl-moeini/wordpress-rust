@@ -1,0 +1,47 @@
+use wprs_cache::ObjectCache;
+use wprs_hooks::{HookContext, Hooks};
+use wprs_options::{Flags, OptionError, OptionsContext, Rows, get};
+
+#[derive(Default)]
+struct Context {
+    hooks: Hooks<Self>,
+    cache: ObjectCache,
+    reads: usize,
+}
+impl HookContext for Context {
+    fn hooks(&mut self) -> &mut Hooks<Self> {
+        &mut self.hooks
+    }
+}
+impl OptionsContext for Context {
+    fn cache(&mut self) -> &mut ObjectCache {
+        &mut self.cache
+    }
+    fn option_flags(&self) -> Flags {
+        Flags::default()
+    }
+    fn option_rows(&mut self, _: Option<&[Vec<u8>]>) -> Result<Rows, OptionError> {
+        self.reads += 1;
+        Err(OptionError::Database)
+    }
+    fn option_value(&mut self, _: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
+        panic!("failed alloptions read must stop retrieval")
+    }
+}
+#[test]
+fn database_failure_is_explicit_and_does_not_cache_a_missing_option() {
+    let mut ctx = Context::default();
+    for _ in 0..2 {
+        assert_eq!(get(&mut ctx, "subject", None), Err(OptionError::Database));
+    }
+    assert_eq!(ctx.reads, 2);
+}
+#[test]
+fn deprecated_option_adapter_is_explicitly_unimplemented() {
+    let mut ctx = Context::default();
+    assert!(matches!(
+        get(&mut ctx, "blacklist_keys", None),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert_eq!(ctx.reads, 0);
+}

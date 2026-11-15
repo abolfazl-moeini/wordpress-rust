@@ -1,0 +1,53 @@
+# ADR 0008: Option reads through an owned context
+
+Date: 2026-11-15
+
+## Context
+
+Pinned option.php reads through alloptions, notoptions, individual cache entries
+and finally wpdb. Filters can reenter option retrieval and distinguish an omitted
+default from an explicitly passed false. SPEC replaces PHP serialization with
+its guarded JSON storage contract, while retaining these retrieval semantics.
+
+## Decision
+
+Use a generic OptionsContext extending HookContext. Each request supplies its
+ObjectCache, flags and synchronous database reads. Drop all mutable field borrows
+before invoking hooks. The server Ctx implements this trait with its owned SQL
+connection and shared database pool configuration. Bind option names/autoload
+values as bytes and validate table identifiers through Database::table.
+
+Port get_option's string-name path, wp_load_alloptions and autoload-list filtering.
+Preserve negative caching, cache false sentinels, missing/default filter arguments,
+short circuits, installation cache bypass and empty autoload fallback to all rows.
+The empty autoload filter list retains the reference's IN ('') semantics.
+Read raw DB text into the cache; decode only when returning an option. Preserve
+home-to-siteurl recursion and URL trailing slash removal.
+
+SQL failures return explicit errors; error-diagnostic/suppression parity remains
+unfinished. Deprecated-name diagnostic redirects return Unsupported rather than
+silently omitting diagnostic hooks. Non-string caller coercion, arbitrary filter
+objects, multisite bootstrap/configuration and default core registrations remain
+future adapters. Write APIs, cache priming, transients, site/network options and
+persistent backend invalidation are still unimplemented. HTTP remains 501.
+
+## Evidence
+
+192 programs run actual pinned WordPress option functions on a temporary MySQL
+table cloned from the real options schema. Compare returned values, ordered hook
+observations and database-read categories with a separate Rust interpreter. For
+alloptions hooks, record hook names; raw stored bytes deliberately differ under
+SPEC §5.3. Returned load arrays are decoded by the respective storage codec for
+semantic comparison. Option/default hooks compare full arguments.
+
+Cases cover legacy/current/empty autoload modes, empty autoload filter selection,
+filtered lists and duplicate keys, pre/cache/final hook paths, false/null values,
+structured arrays, missing/default semantics, URL cleanup, installation reads,
+reentrant reads and cache behavior after direct SQL edits. Direct SQL edits are
+test-only probes of cache semantics and do not represent a product write API.
+
+A separate live check runs the production SQL adapter against six selected
+fixture names, compares actual WordPress values, and compares repeated cached
+reads with cache-flushed reads. It includes a case-insensitive name and an SQL
+quote/injection-shaped missing name. No arbitrary options or secrets are emitted.
+Rust error tests verify failed database reads never become cached misses.
