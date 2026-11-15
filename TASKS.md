@@ -28,7 +28,9 @@ pinned WordPress sources. Keep this task list and STATUS current.
 - [x] Hook value/callback dispatch, reentrancy, mutation and request isolation.
 - [ ] Finish hook reference-array APIs, deprecated wrappers, typed SDK and core
       default registration as their callback functions are ported.
-- [ ] Cache and options, with state comparisons and hook sequence evidence.
+- [x] Default request-local object cache, with 256 reference programs.
+- [ ] Cache diagnostic adapters and process-wide backend/invalidation.
+- [ ] Options, with state comparisons and hook sequence evidence.
 - [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.
 - [ ] Continue M2–M12 in SPEC.md milestone order, with source-backed evidence.

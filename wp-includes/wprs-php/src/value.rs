@@ -126,6 +126,28 @@ impl Value {
         }
     }
 
+    /// PHP is_numeric / numeric arithmetic conversion, exercised by
+    /// wp-includes/class-wp-object-cache.php::incr and decr oracle vectors.
+    /// Unlike integer casts, a numeric string must be numeric in its entirety.
+    pub fn numeric_value(&self) -> Option<Self> {
+        match self {
+            Self::Int(_) | Self::Float(_) => Some(self.clone()),
+            Self::String(bytes) => {
+                let (start, end) = numeric_prefix(bytes)?;
+                if !bytes[end..].iter().all(|b| b" \t\n\r\x0b\x0c".contains(b)) {
+                    return None;
+                }
+                let numeric = std::str::from_utf8(&bytes[start..end]).ok()?;
+                numeric
+                    .parse::<i64>()
+                    .map(Self::Int)
+                    .ok()
+                    .or_else(|| numeric.parse::<f64>().map(Self::Float).ok())
+            }
+            _ => None,
+        }
+    }
+
     /// PHP integer conversion, exercised through WordPress absint
     /// (wp-includes/load.php), including numeric prefixes and overflow.
     pub fn to_int(&self) -> i64 {
@@ -158,7 +180,7 @@ fn float_to_int(value: f64) -> i64 {
     }
 }
 
-fn numeric_string_to_int(bytes: &[u8]) -> i64 {
+fn numeric_prefix(bytes: &[u8]) -> Option<(usize, usize)> {
     let mut start = 0;
     while bytes
         .get(start)
@@ -183,7 +205,7 @@ fn numeric_string_to_int(bytes: &[u8]) -> i64 {
         }
     }
     if digits == 0 {
-        return 0;
+        return None;
     }
     if matches!(bytes.get(end), Some(b'e' | b'E')) {
         let mut exponent_end = end + 1;
@@ -198,6 +220,13 @@ fn numeric_string_to_int(bytes: &[u8]) -> i64 {
             end = exponent_end;
         }
     }
+    Some((start, end))
+}
+
+fn numeric_string_to_int(bytes: &[u8]) -> i64 {
+    let Some((start, end)) = numeric_prefix(bytes) else {
+        return 0;
+    };
     let numeric = std::str::from_utf8(&bytes[start..end]).expect("numeric prefix is ASCII");
     if let Ok(value) = numeric.parse::<i64>() {
         value

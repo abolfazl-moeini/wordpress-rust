@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 12 |
+| function | 4383 | 29 |
 | hook | 3110 | 0 |
-| method | 7528 | 11 |
+| method | 7528 | 27 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -3194,27 +3194,27 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_cache_set_salted | wp-includes/cache-compat.php | not started |  |
 | function | wp_cache_supports | wp-includes/cache-compat.php | not started |  |
 | function | wp_cache_switch_to_blog | wp-includes/cache-compat.php | not started |  |
-| function | wp_cache_add | wp-includes/cache.php | not started |  |
-| function | wp_cache_add_global_groups | wp-includes/cache.php | not started |  |
-| function | wp_cache_add_multiple | wp-includes/cache.php | not started |  |
+| function | wp_cache_add | wp-includes/cache.php | verified | wprs-cache::ObjectCache::add (valid-key default backend suite); suite:cache |
+| function | wp_cache_add_global_groups | wp-includes/cache.php | verified | wprs-cache::ObjectCache::add_global_groups (valid-key default backend suite); suite:cache |
+| function | wp_cache_add_multiple | wp-includes/cache.php | verified | wprs-cache::ObjectCache::write_multiple (valid-key default backend suite); suite:cache |
 | function | wp_cache_add_non_persistent_groups | wp-includes/cache.php | not started |  |
 | function | wp_cache_close | wp-includes/cache.php | not started |  |
-| function | wp_cache_decr | wp-includes/cache.php | not started |  |
-| function | wp_cache_delete | wp-includes/cache.php | not started |  |
-| function | wp_cache_delete_multiple | wp-includes/cache.php | not started |  |
-| function | wp_cache_flush | wp-includes/cache.php | not started |  |
-| function | wp_cache_flush_group | wp-includes/cache.php | not started |  |
+| function | wp_cache_decr | wp-includes/cache.php | verified | wprs-cache::ObjectCache::adjust (valid-key default backend suite); suite:cache |
+| function | wp_cache_delete | wp-includes/cache.php | verified | wprs-cache::ObjectCache::delete (valid-key default backend suite); suite:cache |
+| function | wp_cache_delete_multiple | wp-includes/cache.php | verified | wprs-cache::ObjectCache::read_multiple (valid-key default backend suite); suite:cache |
+| function | wp_cache_flush | wp-includes/cache.php | verified | wprs-cache::ObjectCache::flush (valid-key default backend suite); suite:cache |
+| function | wp_cache_flush_group | wp-includes/cache.php | verified | wprs-cache::ObjectCache::flush_group (valid-key default backend suite); suite:cache |
 | function | wp_cache_flush_runtime | wp-includes/cache.php | not started |  |
-| function | wp_cache_get | wp-includes/cache.php | not started |  |
-| function | wp_cache_get_multiple | wp-includes/cache.php | not started |  |
-| function | wp_cache_incr | wp-includes/cache.php | not started |  |
+| function | wp_cache_get | wp-includes/cache.php | verified | wprs-cache::ObjectCache::get (valid-key default backend suite); suite:cache |
+| function | wp_cache_get_multiple | wp-includes/cache.php | verified | wprs-cache::ObjectCache::read_multiple (valid-key default backend suite); suite:cache |
+| function | wp_cache_incr | wp-includes/cache.php | verified | wprs-cache::ObjectCache::adjust (valid-key default backend suite); suite:cache |
 | function | wp_cache_init | wp-includes/cache.php | not started |  |
-| function | wp_cache_replace | wp-includes/cache.php | not started |  |
+| function | wp_cache_replace | wp-includes/cache.php | verified | wprs-cache::ObjectCache::replace (valid-key default backend suite); suite:cache |
 | function | wp_cache_reset | wp-includes/cache.php | not started |  |
-| function | wp_cache_set | wp-includes/cache.php | not started |  |
-| function | wp_cache_set_multiple | wp-includes/cache.php | not started |  |
-| function | wp_cache_supports | wp-includes/cache.php | not started |  |
-| function | wp_cache_switch_to_blog | wp-includes/cache.php | not started |  |
+| function | wp_cache_set | wp-includes/cache.php | verified | wprs-cache::ObjectCache::set (valid-key default backend suite); suite:cache |
+| function | wp_cache_set_multiple | wp-includes/cache.php | verified | wprs-cache::ObjectCache::write_multiple (valid-key default backend suite); suite:cache |
+| function | wp_cache_supports | wp-includes/cache.php | verified | wprs-cache::ObjectCache::supports (valid-key default backend suite); suite:cache |
+| function | wp_cache_switch_to_blog | wp-includes/cache.php | verified | wprs-cache::ObjectCache::switch_to_blog (valid-key default backend suite); suite:cache |
 | function | _remove_qs_args_if_not_in_url | wp-includes/canonical.php | not started |  |
 | function | lowercase_octets | wp-includes/canonical.php | not started |  |
 | function | redirect_canonical | wp-includes/canonical.php | not started |  |
@@ -4138,7 +4138,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_send_json_error | wp-includes/functions.php | not started |  |
 | function | wp_send_json_success | wp-includes/functions.php | not started |  |
 | function | wp_site_admin_email_change_notification | wp-includes/functions.php | not started |  |
-| function | wp_suspend_cache_addition | wp-includes/functions.php | not started |  |
+| function | wp_suspend_cache_addition | wp-includes/functions.php | verified | wprs-cache::ObjectCache::suspend_additions; suite:cache |
 | function | wp_suspend_cache_invalidation | wp-includes/functions.php | not started |  |
 | function | wp_timezone | wp-includes/functions.php | not started |  |
 | function | wp_timezone_choice | wp-includes/functions.php | not started |  |
@@ -12653,30 +12653,30 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Network::get_by_path | wp-includes/class-wp-network.php | not started |  |
 | method | WP_Network::get_instance | wp-includes/class-wp-network.php | not started |  |
 | method | WP_Network::get_main_site_id | wp-includes/class-wp-network.php | not started |  |
-| method | WP_Object_Cache::__construct | wp-includes/class-wp-object-cache.php | not started |  |
+| method | WP_Object_Cache::__construct | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::new (valid-key default backend suite); suite:cache |
 | method | WP_Object_Cache::__get | wp-includes/class-wp-object-cache.php | not started |  |
 | method | WP_Object_Cache::__isset | wp-includes/class-wp-object-cache.php | not started |  |
 | method | WP_Object_Cache::__set | wp-includes/class-wp-object-cache.php | not started |  |
 | method | WP_Object_Cache::__unset | wp-includes/class-wp-object-cache.php | not started |  |
 | method | WP_Object_Cache::_exists | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::add | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::add_global_groups | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::add_multiple | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::decr | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::delete | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::delete_multiple | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::flush | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::flush_group | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::get | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::get_multiple | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::incr | wp-includes/class-wp-object-cache.php | not started |  |
+| method | WP_Object_Cache::add | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::add (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::add_global_groups | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::add_global_groups (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::add_multiple | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::write_multiple (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::decr | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::adjust (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::delete | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::delete (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::delete_multiple | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::read_multiple (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::flush | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::flush (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::flush_group | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::flush_group (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::get | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::get (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::get_multiple | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::read_multiple (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::incr | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::adjust (valid-key default backend suite); suite:cache |
 | method | WP_Object_Cache::is_valid_key | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::replace | wp-includes/class-wp-object-cache.php | not started |  |
+| method | WP_Object_Cache::replace | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::replace (valid-key default backend suite); suite:cache |
 | method | WP_Object_Cache::reset | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::set | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::set_multiple | wp-includes/class-wp-object-cache.php | not started |  |
+| method | WP_Object_Cache::set | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::set (valid-key default backend suite); suite:cache |
+| method | WP_Object_Cache::set_multiple | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::write_multiple (valid-key default backend suite); suite:cache |
 | method | WP_Object_Cache::stats | wp-includes/class-wp-object-cache.php | not started |  |
-| method | WP_Object_Cache::switch_to_blog | wp-includes/class-wp-object-cache.php | not started |  |
+| method | WP_Object_Cache::switch_to_blog | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::switch_to_blog (valid-key default backend suite); suite:cache |
 | method | WP_oEmbed_Controller::get_item | wp-includes/class-wp-oembed-controller.php | not started |  |
 | method | WP_oEmbed_Controller::get_proxy_item | wp-includes/class-wp-oembed-controller.php | not started |  |
 | method | WP_oEmbed_Controller::get_proxy_item_permissions_check | wp-includes/class-wp-oembed-controller.php | not started |  |

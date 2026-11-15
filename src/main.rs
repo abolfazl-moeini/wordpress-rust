@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod cache_vectors;
 pub mod config;
 mod hook_vectors;
 mod parity;
@@ -59,6 +60,7 @@ struct Ctx {
     method: String,
     _database: wprs_db::Connection,
     hooks: wprs_hooks::Hooks<Self>,
+    _cache: wprs_cache::ObjectCache,
 }
 
 impl wprs_hooks::HookContext for Ctx {
@@ -93,6 +95,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             method,
             _database: connection,
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
+            _cache: wprs_cache::ObjectCache::new(false, 1),
         };
         tracing::warn!(
             missing_function = "dispatch_entry_point",
@@ -177,6 +180,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let input = wprs_php::Value::from_json(input_json.clone());
                 let value = match function.as_str() {
                     "hooks" => hook_vectors::replay(input_json)?,
+                    "cache" => cache_vectors::replay(input_json)?,
                     "db_determine_charset" => {
                         let wprs_php::Value::Array(array) = &input else {
                             return Err("Database charset vector must be an array".into());

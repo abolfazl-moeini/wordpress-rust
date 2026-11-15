@@ -127,6 +127,15 @@ unfinished.
   typed-hook macros/SDK and empty-slot performance optimization remain gaps.
   ADR 0006 records the design. Full hook subsystem/M1 is not marked complete.
 
+- Added request-owned wprs-cache with default backend CRUD, bulk operations,
+  null/false hit flags, arithmetic, global groups/blog switching and suspension.
+  256 pinned WordPress scenario programs pass, plus owned-value/request-isolation
+  and explicit invalid-key tests. Invalid-key diagnostic hooks, deprecated reset,
+  process-wide backend/invalidation and multisite bootstrap remain open (ADR 0007).
+- A first quick run detected expired theme-pattern transient changes between
+  fixture transfer and comparison. Re-transfer and repeat passed all 12 tables;
+  the state comparison remains strict and no transient masks were introduced.
+
 ## Current running state
 
 - Reference HTTP: 127.0.0.1:8081 (PHP development server + OPcache).
@@ -145,7 +154,7 @@ unfinished.
 
 ## Next three tasks
 
-1. Implement cache and options consumers against pinned source and oracle cases;
+1. Implement options consumers against pinned source and oracle cases;
    use the owned hooks/database foundation and preserve state-diff checks.
 2. Expand M0 fixture coverage to the official unit-content, scale, multisite,
    permalink, locale and theme matrices; initial smoke evidence is not those tests.
@@ -157,12 +166,13 @@ unfinished.
 - Native environment and official WordPress core checksum checks: passed.
 - Differential HTTP: 0/31 passed.
 - Fixture transfer state: 1/1 passed.
-- Golden vectors: 4,096/4,096 passed; named function/method suites: 4/4 passed.
+- Golden vectors: 4,096/4,096 passed; named function/method suites: 5/5 passed.
+- Cache scenario programs: 256/256 passed; value/request-isolation tests pass.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 24 passed; Rust tests: 20 passed (including all vector suites).
-- Verified reference symbols: 23/17,036 (coverage limited to named suites).
+- Harness tests: 24 passed; Rust tests: 23 passed (including all vector suites).
+- Verified reference symbols: 56/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
 - Known failures: 31 HTTP entry point cases return explicit 501. Full M0 fixture
   families/settings and most reference functions remain gaps; no tests are skipped.

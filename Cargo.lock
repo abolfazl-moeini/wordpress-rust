@@ -1833,8 +1833,16 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "wprs-cache",
  "wprs-db",
  "wprs-hooks",
+ "wprs-php",
+]
+
+[[package]]
+name = "wprs-cache"
+version = "0.1.0"
+dependencies = [
  "wprs-php",
 ]
 
