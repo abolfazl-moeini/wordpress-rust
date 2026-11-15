@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Native reference environment only; this is not the differential runner."""
+import argparse
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCAL = ROOT / 'harness/.local'
+MYSQL = Path(os.environ.get('WPRS_MYSQL_HOME', str(LOCAL / 'tools/mysql-8.0.40-macos14-arm64')))
+PHP = os.environ.get('WPRS_PHP', str(Path.home() / 'Library/Application Support/Herd/bin/php83'))
+WP = os.environ.get('WPRS_WP_CLI', '/opt/homebrew/bin/wp')
+SOCKET = LOCAL / 'mysql.sock'
+URL = 'http://127.0.0.1:8081'
+SITE = LOCAL / 'wordpress'
+CLIENT = LOCAL / 'root.cnf'
+
+
+def run(args, **kwargs):
+    return subprocess.run([str(x) for x in args], check=True, text=True,
+                          capture_output=True, **kwargs).stdout.strip()
+
+
+def sql(statement):
+    return run([MYSQL / 'bin/mysql', f'--defaults-file={CLIENT}', '--batch',
+                '--skip-column-names'], input=statement)
+
+
+def ping():
+    if not CLIENT.exists():
+        return False
+    return subprocess.run([str(MYSQL / 'bin/mysqladmin'), f'--defaults-file={CLIENT}',
+                           'ping'], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+
+def private_file(path, contents):
+    # Create with restricted permissions before writing credentials.
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
+        f.write(contents)
+
+
+def require_tools():
+    version = run([PHP, '-r', 'echo PHP_MAJOR_VERSION,".",PHP_MINOR_VERSION;'])
+    if version != '8.3':
+        raise RuntimeError(f'Reference requires PHP 8.3; found {version}')
+    extensions = json.loads(run([PHP, '-r', 'echo json_encode(get_loaded_extensions());']))
+    for ext in ['mysqli', 'mbstring', 'dom', 'json', 'Zend OPcache']:
+        if ext not in extensions:
+            raise RuntimeError(f'PHP extension missing: {ext}')
+    version = run([MYSQL / 'bin/mysqld', '--no-defaults', '--version'])
+    if 'Ver 8.0.' not in version:
+        raise RuntimeError('Reference requires MySQL 8.0')
+    if not Path(WP).is_file():
+        raise RuntimeError('WP-CLI is missing; set WPRS_WP_CLI to its phar path')
+
+
+def available(port):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', port))
+
+
+def start_mysql():
+    if ping():
+        return
+    available(3307)
+    args = [MYSQL / 'bin/mysqld', '--no-defaults', f'--basedir={MYSQL}',
+            f'--datadir={LOCAL / "mysql"}', f'--socket={SOCKET}', '--port=3307',
+            '--bind-address=127.0.0.1', '--mysqlx=OFF',
+            f'--pid-file={LOCAL / "mysql.pid"}', f'--log-error={LOCAL / "mysql.log"}',
+            '--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci']
+    with (LOCAL / 'mysql-start.log').open('a') as log:
+        child = subprocess.Popen([str(a) for a in args], stdin=subprocess.DEVNULL,
+                                 stdout=log, stderr=log, start_new_session=True)
+    for _ in range(300):
+        if ping():
+            return
+        if child.poll() is not None:
+            raise RuntimeError('MySQL failed to start; inspect harness/.local/mysql.log')
+        time.sleep(0.1)
+    raise RuntimeError('MySQL readiness timed out; inspect harness/.local/mysql.log')
+
+
+def wp(*args, **kwargs):
+    return run([PHP, '-d', 'opcache.enable_cli=1', WP, f'--path={SITE}', *args], **kwargs)
+
+
+def start_http():
+    # Probe the unique environment health file before deciding it is our server.
+    marker = json.loads((LOCAL / 'credentials.json').read_text())['http_marker']
+    try:
+        with urllib.request.urlopen(URL + '/wprs-native-health.txt', timeout=2) as response:
+            if response.read().decode() == marker:
+                return
+    except OSError:
+        pass
+    available(8081)
+    with (LOCAL / 'php.log').open('a') as log:
+        child = subprocess.Popen([PHP, '-d', 'opcache.enable_cli=1', '-S',
+                                  '127.0.0.1:8081', '-t', str(SITE),
+                                  str(ROOT / 'harness/native-router.php')],
+                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                 start_new_session=True)
+    (LOCAL / 'php.pid').write_text(str(child.pid))
+    for _ in range(100):
+        try:
+            with urllib.request.urlopen(URL + '/wprs-native-health.txt', timeout=1) as response:
+                if response.read().decode() == marker:
+                    return
+        except OSError:
+            pass
+        if child.poll() is not None:
+            raise RuntimeError('PHP failed to start; inspect harness/.local/php.log')
+        time.sleep(0.1)
+    raise RuntimeError('PHP readiness timed out')
+
+
+def setup():
+    require_tools()
+    LOCAL.mkdir(parents=True, exist_ok=True)
+    credentials = LOCAL / 'credentials.json'
+    if not credentials.exists():
+        private_file(credentials, json.dumps({
+            'reference_password': secrets.token_hex(24),
+            'wprs_password': secrets.token_hex(24),
+            'admin_password': secrets.token_urlsafe(24),
+            'http_marker': secrets.token_hex(24),
+            'salts': {k: secrets.token_hex(32) for k in [
+                'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
+                'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT']}
+        }, indent=2) + '\n')
+    c = json.loads(credentials.read_text())
+    # This root account exists only in this disposable, isolated test instance.
+    private_file(CLIENT, f'[client]\nuser=root\nprotocol=socket\nsocket={SOCKET}\n')
+    if not (LOCAL / 'mysql').exists():
+        run([MYSQL / 'bin/mysqld', '--no-defaults', f'--basedir={MYSQL}',
+             f'--datadir={LOCAL / "mysql"}', '--initialize-insecure'])
+    start_mysql()
+    for database, user, password in [
+        ('wprs_reference', 'wprs_reference', c['reference_password']),
+        ('wprs_test', 'wprs_test', c['wprs_password'])
+    ]:
+        # Names are fixed, passwords are locally generated hexadecimal strings.
+        sql(f"CREATE DATABASE IF NOT EXISTS {database} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
+            f"CREATE USER IF NOT EXISTS '{user}'@'127.0.0.1' IDENTIFIED BY '{password}';\n"
+            f"GRANT ALL ON {database}.* TO '{user}'@'127.0.0.1';")
+        private_file(LOCAL / f'{user}.cnf',
+                     f'[client]\nuser={user}\npassword={password}\n'
+                     'host=127.0.0.1\nport=3307\nprotocol=tcp\n')
+    if not SITE.exists():
+        shutil.copytree(ROOT / 'reference/wordpress', SITE)
+    defines = {
+        'DB_NAME': 'wprs_reference', 'DB_USER': 'wprs_reference',
+        'DB_PASSWORD': c['reference_password'], 'DB_HOST': '127.0.0.1:3307',
+        'DB_CHARSET': 'utf8mb4', 'DB_COLLATE': '', 'WP_HOME': URL, 'WP_SITEURL': URL,
+        'DISABLE_WP_CRON': True, 'AUTOMATIC_UPDATER_DISABLED': True,
+        'WP_AUTO_UPDATE_CORE': False, **c['salts']
+    }
+    def literal(value):
+        return ('true' if value else 'false') if isinstance(value, bool) else "'" + value.replace("'", "\\'") + "'"
+    private_file(SITE / 'wp-config.php', '<?php\n' + '\n'.join(
+        f"define('{key}', {literal(value)});" for key, value in defines.items()) +
+        "\n$table_prefix = 'wp_';\nif (!defined('ABSPATH')) { define('ABSPATH', __DIR__ . '/'); }\nrequire_once ABSPATH . 'wp-settings.php';\n")
+    (SITE / 'wprs-native-health.txt').write_text(c['http_marker'])
+    installed = subprocess.run([PHP, WP, f'--path={SITE}', 'core', 'is-installed'],
+                               capture_output=True).returncode == 0
+    if not installed:
+        wp('core', 'install', f'--url={URL}', '--title=WordPress Rust Reference',
+           '--admin_user=wprs_admin', '--admin_email=reference@example.test',
+           '--skip-email', '--prompt=admin_password', input=c['admin_password'] + '\n')
+    start_http()
+    check()
+
+
+def check():
+    require_tools()
+    if not ping():
+        raise RuntimeError('Reference MySQL is stopped; run ./harness/native start')
+    print('PHP:', run([PHP, '-r', 'echo PHP_VERSION;']))
+    print('MySQL:', sql('SELECT VERSION();'))
+    print('Databases:', sql("SHOW DATABASES LIKE 'wprs_%';").replace('\n', ', '))
+    # Verify both restricted users connect and cannot access the other database.
+    for user, own, other in [('wprs_reference', 'wprs_reference', 'wprs_test'),
+                             ('wprs_test', 'wprs_test', 'wprs_reference')]:
+        client = [MYSQL / 'bin/mysql', f'--defaults-file={LOCAL / (user + ".cnf")}', '--batch']
+        run(client, input=f'USE {own}; SELECT DATABASE();')
+        refused = subprocess.run([str(x) for x in client], input=f'USE {other};', text=True,
+                                 capture_output=True)
+        if refused.returncode == 0 or '1044' not in refused.stderr:
+            raise RuntimeError(f'Database isolation failed for {user}')
+    print('Database isolation: both users denied access to the other database')
+    pinned = json.loads((ROOT / 'reference/REFERENCE_VERSION').read_text())
+    if wp('core', 'version') != pinned['version']:
+        raise RuntimeError('Installed WordPress version differs from pin')
+    if wp('option', 'get', 'db_version') != str(pinned['db_version']):
+        raise RuntimeError('Installed WordPress db_version differs from pin')
+    print('WordPress:', pinned['version'], 'db_version:', pinned['db_version'])
+    for path, expected_type in [('/', 'text/html'), ('/?rest_route=/wp/v2/posts', 'application/json')]:
+        with urllib.request.urlopen(URL + path, timeout=30) as response:
+            body = response.read()
+            if response.status != 200 or expected_type not in response.headers.get('Content-Type', ''):
+                raise RuntimeError(f'HTTP verification failed: {path}')
+            if path.endswith('/posts') and not isinstance(json.loads(body), list):
+                raise RuntimeError('REST posts response is not an array')
+            print(f'HTTP {response.status} {path} ({len(body)} bytes)')
+    # Validate OPcache in the HTTP SAPI, not only the CLI module list.
+    probe = SITE / 'wprs-opcache-check.php'
+    probe.write_text('<?php header("Content-Type: application/json"); echo json_encode([PHP_VERSION, opcache_get_status(false)["opcache_enabled"] ?? false]);')
+    try:
+        with urllib.request.urlopen(URL + '/' + probe.name, timeout=10) as response:
+            version, enabled = json.load(response)
+            if not version.startswith('8.3.') or not enabled:
+                raise RuntimeError('HTTP PHP 8.3 + OPcache verification failed')
+    finally:
+        probe.unlink()
+    print('HTTP PHP 8.3 + OPcache: enabled')
+    print('Native reference environment ready:', URL)
+
+
+def stop():
+    # MySQL shutdown authenticates to our socket; never touch the global service.
+    if ping():
+        run([MYSQL / 'bin/mysqladmin', f'--defaults-file={CLIENT}', 'shutdown'])
+    pidfile = LOCAL / 'php.pid'
+    if pidfile.exists():
+        pid = int(pidfile.read_text())
+        command = subprocess.run(['ps', '-p', str(pid), '-o', 'command='],
+                                 text=True, capture_output=True).stdout
+        if str(ROOT / 'harness/native-router.php') in command:
+            os.kill(pid, 15)
+        pidfile.unlink()
+    print('Native harness services stopped; databases preserved.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=['setup', 'start', 'stop', 'check'])
+    args = parser.parse_args()
+    if args.command == 'setup':
+        setup()
+    elif args.command == 'start':
+        require_tools()
+        start_mysql()
+        start_http()
+        check()
+    elif args.command == 'check':
+        check()
+    else:
+        stop()
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        # Subprocess command lines/output may include secrets: don't echo them.
+        if isinstance(error, subprocess.CalledProcessError):
+            print('Native environment command failed; inspect the local service logs.', file=sys.stderr)
+        else:
+            print(str(error), file=sys.stderr)
+        sys.exit(1)

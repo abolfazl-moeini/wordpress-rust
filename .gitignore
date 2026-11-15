@@ -1,0 +1,4 @@
+# Native harness tools, databases, credentials, logs and disposable reference site.
+/harness/.local/
+/reference/wordpress/
+/target/

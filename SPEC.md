@@ -621,7 +621,9 @@ Parity includes WordPress's security behaviour. A faster WordPress that is less 
 
 ### 11.1 Harness layout
 
-`harness/` brings up, with Docker Compose: the reference WordPress (PHP 8.3 + OPcache, pinned version, no plugins) and wprs, each with its **own** MySQL database. The two systems never share a database.
+`harness/` runs the reference WordPress (PHP 8.3 + OPcache, pinned version, no plugins) and wprs, each with its **own** MySQL database. The two systems never share a database.
+
+**Owner decision, 2026-11-15: no Docker for now.** Use native PHP 8.3 and MySQL for the development and differential-test harness. Docker and Compose are not prerequisites or blockers for the current implementation. Container-based harness setup and deployment artefacts are deferred; the pinned reference and separate databases remain required.
 
 Fixtures are built on the reference and transferred by a harness tool that copies every table row for row into the wprs database, converting PHP-serialized values to the JSON stored form on the way. The same tool, run in reverse on read, normalises both databases to one comparable form for state diffs. This converter is test tooling. It is not shipped and is not a supported migration path. Three snapshot families at minimum:
 
@@ -733,12 +735,12 @@ Scale warning: WordPress core is several hundred thousand lines of PHP plus the 
 Check these before anything else and stop with a clear report if one is missing, because without them nothing can be verified:
 
 - a Rust toolchain and permission to run long builds;
-- Docker with Compose, able to run MySQL and a PHP WordPress container (the reference oracle);
-- network access to fetch the WordPress source at the pinned tag, container images and crates;
+- native PHP 8.3 + OPcache and MySQL, able to run the pinned WordPress reference oracle with a database separate from wprs; Docker is deferred by the owner decision in section 11.1;
+- network access to fetch the WordPress source at the pinned tag and crates;
 - a headless browser for the Playwright suites (needed from M6);
 - commands allowed to run for at least 30 minutes, and several GB of disk.
 
-If Docker is unavailable, the fallback is a natively installed PHP 8.3 and MySQL running the reference. There is no fallback for having no reference at all: do not proceed on unit tests alone.
+For now, use the native PHP 8.3 and MySQL setup; do not install or require Docker. There is no fallback for having no reference at all: do not proceed on unit tests alone.
 
 ### 14.2 Working across sessions
 

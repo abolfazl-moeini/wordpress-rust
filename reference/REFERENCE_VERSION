@@ -1,0 +1,11 @@
+{
+  "version": "7.1.4",
+  "git_tag": "7.1.4",
+  "git_commit": "db96f5eaa77a8d3e8eec8923a518fa2326f0d46a",
+  "git_repository": "https://github.com/WordPress/WordPress.git",
+  "db_version": 61833,
+  "checked_on": "2026-11-15",
+  "version_endpoint": "https://api.wordpress.org/core/version-check/1.7/",
+  "archive_url": "https://downloads.wordpress.org/release/wordpress-7.1.4.tar.gz",
+  "archive_sha256": "881e53a4681ff2cd911651b11cccdede5ae477ddf0765af5d6a1a8b219a1d835"
+}
