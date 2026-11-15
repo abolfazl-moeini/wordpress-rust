@@ -137,4 +137,35 @@ def programs():
                               {'op': 'get', 'name': 'subject'}, {'op': 'flush'},
                               {'op': 'get', 'name': 'subject'}]})
     assert len(cases) == 456
+    old_modes = ['yes', 'no', 'on', 'off', 'auto', 'auto-on', 'auto-off', '']
+    requested_modes = [None, True, False, 'yes', 'no', 'auto', 'on', 'off']
+    update_values = values + ['[1]', '{"x":1}', 'a:0:{}', -0.0]
+    for index in range(256):
+        old = update_values[(index // 8) % len(update_values)]
+        new = update_values[(index * 7 + 3) % len(update_values)]
+        rows = [{'name': 'anchor', 'value': 'unchanged', 'autoload': 'yes'}]
+        if (index // 8) % 4:
+            rows.append({'name': 'subject', 'value': old, 'autoload': old_modes[index % 8]})
+        hooks = []
+        if index % 5 == 0:
+            hooks.append({'hook': 'pre_update_option_subject', 'return': ['filtered', new]})
+        if index % 7 == 0:
+            hooks.append({'hook': 'pre_update_option', 'return': False})
+        if index % 9 == 0:
+            hooks += [{'hook': 'update_option', 'read': 'subject'},
+                      {'hook': 'updated_option', 'read': 'subject'}]
+        if index % 11 == 0:
+            hooks.append({'hook': 'update_option', 'remove_row': 'subject'})
+        if index % 3 == 0:
+            hooks.append({'hook': 'wp_max_autoloaded_option_size', 'return': index % 8})
+        cases.append({'rows': rows, 'installing': bool(index % 6 == 0), 'snapshot': True, 'hooks': hooks,
+                      'ops': [{'op': 'get', 'name': 'subject'},
+                              {'op': 'update', 'name': ' subject ', 'value': old, 'autoload': None},
+                              {'op': 'get', 'name': 'subject'},
+                              {'op': 'update', 'name': 'subject', 'value': new, 'autoload': requested_modes[(index // 8) % 8]},
+                              {'op': 'get', 'name': 'subject'},
+                              {'op': 'get_many', 'names': ['subject', 'anchor']},
+                              {'op': 'update', 'name': 'subject', 'value': new, 'autoload': not bool(index % 2)},
+                              {'op': 'flush'}, {'op': 'get', 'name': 'subject'}, {'op': 'load'}]})
+    assert len(cases) == 712
     return cases

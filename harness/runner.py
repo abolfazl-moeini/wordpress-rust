@@ -75,7 +75,9 @@ def prepare():
                     str(LOCAL / 'cache-inputs.json'), str(ROOT / 'harness/golden/cache.json')))
     json_write(LOCAL / 'option-inputs.json', option_programs())
     print(native.wp('eval-file', str(ROOT / 'harness/php/options-golden.php'),
-                    str(LOCAL / 'option-inputs.json'), str(ROOT / 'harness/golden/options.json')))
+                    str(LOCAL / 'option-inputs.json'), str(ROOT / 'harness/golden/options-php-storage.json'), 'php'))
+    print(native.wp('eval-file', str(ROOT / 'harness/php/options-golden.php'),
+                    str(LOCAL / 'option-inputs.json'), str(ROOT / 'harness/golden/options.json'), 'SPEC5.3'))
     json_write(LOCAL / 'autoload-inputs.json', autoload_programs())
     print(native.wp('eval-file', str(ROOT / 'harness/php/autoload-golden.php'),
                     str(LOCAL / 'autoload-inputs.json'), str(ROOT / 'harness/golden/autoload.json')))
@@ -388,15 +390,19 @@ def cache_cases(selected):
     return results
 
 
-def option_cases(selected):
-    document = json.loads((ROOT / 'harness/golden/options.json').read_text())
+def option_cases(selected, native_storage=False):
+    filename = 'options-php-storage.json' if native_storage else 'options.json'
+    prefix = 'native-options' if native_storage else 'options'
+    suite = 'suite:' + prefix
+    document = json.loads((ROOT / 'harness/golden' / filename).read_text())
     corpus = document['cases']
-    required_count = 456
+    required_count = 712
     if (document['reference_version'] != PIN['version']
             or document['source'] != 'wp-includes/option.php'
+            or document['stored_format_contract'] != ('php' if native_storage else 'SPEC5.3')
             or len(corpus) != required_count or {c['id'] for c in corpus} != {f'options:{i:04}' for i in range(required_count)}):
         raise RuntimeError('Incomplete or mismatched options corpus')
-    cases = [c for c in corpus if selected is None or selected == 'suite:options' or c['id'] == selected]
+    cases = [c for c in corpus if selected is None or selected == suite or c['id'].replace('options:', prefix + ':', 1) == selected]
     if not cases:
         return []
     process = subprocess.run([str(BINARY), 'vectors', 'options'],
@@ -407,12 +413,12 @@ def option_cases(selected):
     actuals = [json.loads(line) for line in process.stdout.splitlines()]
     if len(actuals) != len(cases):
         raise RuntimeError('Rust options replayer returned the wrong program count')
-    results = [{'id': case['id'], 'kind': 'options',
+    results = [{'id': case['id'].replace('options:', prefix + ':', 1), 'kind': 'options-native-storage' if native_storage else 'options',
                 'passed': json.dumps(actual, sort_keys=True) == json.dumps(case['expected'], sort_keys=True),
                 'input': case['input'], 'expected': case['expected'], 'actual': actual}
                for case, actual in zip(cases, actuals)]
-    if selected is None or selected == 'suite:options':
-        results.append({'id': 'suite:options', 'kind': 'golden-suite', 'program_count': len(results),
+    if selected is None or selected == suite:
+        results.append({'id': suite, 'kind': 'native-storage-suite' if native_storage else 'golden-suite', 'program_count': len(results),
                         'passed': len(results) == required_count and all(c['passed'] for c in results)})
     return results
 
@@ -558,6 +564,7 @@ def run(command, selected=None):
     report['cases'].extend(hook_cases(selected))
     report['cases'].extend(cache_cases(selected))
     report['cases'].extend(option_cases(selected))
+    report['cases'].extend(option_cases(selected, native_storage=True))
     report['cases'].extend(autoload_cases(selected))
     report['cases'].extend(sanitize_option_cases(selected))
     if not report['cases']:

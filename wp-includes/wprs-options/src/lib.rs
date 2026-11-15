@@ -416,6 +416,13 @@ pub fn get_many<C: OptionsContext>(ctx: &mut C, names: &[&str]) -> Result<PhpArr
 /// Write adapters extend read contexts with option metadata and affected-row
 /// semantics. Database errors remain explicit; zero rows is a successful miss.
 pub trait OptionsWriteContext: OptionsContext {
+    fn update_option_row(
+        &mut self,
+        name: &[u8],
+        value: &[u8],
+        autoload: Option<&[u8]>,
+    ) -> Result<bool, OptionError>;
+
     fn insert_option_row(
         &mut self,
         name: &[u8],
@@ -559,5 +566,156 @@ pub fn add<C: OptionsWriteContext>(
         &[option.clone(), value.clone()],
     );
     wprs_hooks::do_action(ctx, "added_option", &[option, value]);
+    Ok(true)
+}
+
+fn cache_value(value: &Value, bytes: &[u8]) -> Value {
+    match value {
+        Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) => value.clone(),
+        _ => Value::String(bytes.to_vec()),
+    }
+}
+fn remove_negative<C: OptionsContext>(ctx: &mut C, name: &str) {
+    let mut not = cached(ctx, b"notoptions", false);
+    if lookup(&not, name.as_bytes()).is_some() {
+        if let Value::Array(array) = &mut not {
+            array.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+        }
+        cache_set(ctx, b"notoptions", not, false);
+    }
+}
+fn put_all<C: OptionsContext>(
+    ctx: &mut C,
+    mut all: Value,
+    name: &str,
+    value: Value,
+) -> Result<(), OptionError> {
+    let Value::Array(array) = &mut all else {
+        return Err(OptionError::Unsupported(
+            "non-array alloptions write adapter",
+        ));
+    };
+    array.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+    cache_set(ctx, b"alloptions", all, false);
+    Ok(())
+}
+
+/// wp-includes/option.php::update_option with SPEC §5.3's stored-value codec.
+/// Strict scalar comparisons retain PHP types before database coercion; byte
+/// equality alone must not suppress before-update actions or autoload changes.
+pub fn update<C: OptionsWriteContext>(
+    ctx: &mut C,
+    name: &str,
+    value: Value,
+    autoload: &Value,
+) -> Result<bool, OptionError> {
+    let name = name.trim_matches([' ', '\t', '\n', '\r', '\u{b}', '\0']);
+    if name.is_empty() || name == "0" {
+        return Ok(false);
+    }
+    if !ctx.option_flags().installing && matches!(name, "blacklist_keys" | "comment_whitelist") {
+        return Err(OptionError::Unsupported(
+            "deprecated option diagnostic adapter",
+        ));
+    }
+    protect_special(name)?;
+    let value = wprs_formatting::sanitize_option(ctx, name, value)
+        .map_err(|e| OptionError::Unsupported(e.0))?;
+    let old = get(ctx, name, None)?;
+    let option = string(name.as_bytes());
+    let value = apply_filters(
+        ctx,
+        &format!("pre_update_option_{name}"),
+        value,
+        &[old.clone(), option.clone()],
+    );
+    let value = apply_filters(
+        ctx,
+        "pre_update_option",
+        value,
+        &[option.clone(), old.clone()],
+    );
+    if value == old {
+        return Ok(false);
+    }
+    let bytes = encode_stored(&value).map_err(|_| OptionError::Storage)?;
+    let stored = cache_value(&value, &bytes);
+    let old_bytes = encode_stored(&old).map_err(|_| OptionError::Storage)?;
+    if stored == cache_value(&old, &old_bytes) {
+        return Ok(false);
+    }
+    if default(ctx, name, Value::Bool(false), false) == old {
+        return add(ctx, name, value, autoload);
+    }
+    wprs_hooks::do_action(
+        ctx,
+        "update_option",
+        &[option.clone(), old.clone(), value.clone()],
+    );
+    let mode = if !matches!(autoload, Value::Null) {
+        Some(determine_autoload_data(
+            ctx,
+            name,
+            value.clone(),
+            stored.clone(),
+            autoload,
+        ))
+    } else {
+        let raw = ctx.option_autoload(name.as_bytes())?;
+        if raw
+            .as_deref()
+            .is_some_and(|mode| matches!(mode, b"auto-on" | b"auto-off" | b"auto"))
+        {
+            let mode = determine_autoload_data(ctx, name, value.clone(), stored.clone(), autoload);
+            if raw.as_deref() != Some(mode.as_bytes()) {
+                Some(mode)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    };
+    if !ctx.update_option_row(name.as_bytes(), &bytes, mode.map(str::as_bytes))? {
+        return Ok(false);
+    }
+    remove_negative(ctx, name);
+    if !ctx.option_flags().installing {
+        if let Some(mode) = mode {
+            let values = autoload_values(ctx)?;
+            if values
+                .iter()
+                .any(|(_, value)| *value == string(mode.as_bytes()))
+            {
+                ctx.cache()
+                    .delete(&option, b"options")
+                    .expect("validated option key");
+                let all = load_all(ctx, true)?;
+                put_all(ctx, all, name, stored)?;
+            } else {
+                let mut all = load_all(ctx, true)?;
+                if lookup(&all, name.as_bytes()).is_some() {
+                    if let Value::Array(array) = &mut all {
+                        array.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+                    }
+                    cache_set(ctx, b"alloptions", all, false);
+                }
+                cache_set(ctx, name.as_bytes(), stored, false);
+            }
+        } else {
+            let all = load_all(ctx, true)?;
+            if lookup(&all, name.as_bytes()).is_some() {
+                put_all(ctx, all, name, stored)?;
+            } else {
+                cache_set(ctx, name.as_bytes(), stored, false);
+            }
+        }
+    }
+    wprs_hooks::do_action(
+        ctx,
+        &format!("update_option_{name}"),
+        &[old.clone(), value.clone(), option.clone()],
+    );
+    wprs_hooks::do_action(ctx, "updated_option", &[option, old, value]);
     Ok(true)
 }

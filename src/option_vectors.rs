@@ -67,6 +67,24 @@ impl OptionsContext for Context {
     }
 }
 impl wprs_options::OptionsWriteContext for Context {
+    fn update_option_row(
+        &mut self,
+        name: &[u8],
+        value: &[u8],
+        autoload: Option<&[u8]>,
+    ) -> Result<bool, OptionError> {
+        self.queries.push(json!("update"));
+        let Some((_, old, mode)) = self.rows.iter_mut().find(|(key, _, _)| key == name) else {
+            return Ok(false);
+        };
+        let changed = old != value || autoload.is_some_and(|v| v != mode);
+        *old = value.to_vec();
+        if let Some(value) = autoload {
+            *mode = value.to_vec();
+        }
+        Ok(changed)
+    }
+
     fn insert_option_row(
         &mut self,
         name: &[u8],
@@ -187,7 +205,7 @@ pub fn replay(program: Json) -> Result<Json, String> {
         let Some(Value::String(name)) = args.first() else { return Value::Null };
         let name = std::str::from_utf8(name).unwrap();
         if name.starts_with("pre_option") || name.starts_with("default_option_") || name.starts_with("option_")
-                    || name.starts_with("delete_option") || name == "deleted_option" || name.starts_with("sanitize_option_") || name.starts_with("add_option") || name == "added_option" {
+                    || name.starts_with("delete_option") || name == "deleted_option" || name.starts_with("sanitize_option_") || name.starts_with("add_option") || name == "added_option" || name.starts_with("pre_update_option") || name.starts_with("update_option") || name == "updated_option" {
             ctx.calls.push(json!({"hook":name,"args":args[1..].iter().map(transport).collect::<Vec<_>>()}));
         } else if ["pre_wp_load_alloptions", "pre_cache_alloptions", "alloptions", "wp_autoload_values_to_autoload", "wp_default_autoload_value", "wp_max_autoloaded_option_size"].contains(&name) {
             ctx.calls.push(json!({"hook":name}));
@@ -235,6 +253,13 @@ pub fn replay(program: Json) -> Result<Json, String> {
         .ok_or("Missing option operations")?
     {
         let value = match op["op"].as_str().ok_or("Missing operation")? {
+            "update" => wprs_options::update(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing option name")?,
+                Value::from_json(op["value"].clone()),
+                &Value::from_json(op["autoload"].clone()),
+            )
+            .map(Value::Bool),
             "add" => wprs_options::add(
                 &mut ctx,
                 op["name"].as_str().ok_or("Missing option name")?,
@@ -308,8 +333,9 @@ mod tests {
             serde_json::from_str(include_str!("../harness/golden/options.json")).unwrap();
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(document["source"], "wp-includes/option.php");
+        assert_eq!(document["stored_format_contract"], "SPEC5.3");
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 456);
+        assert_eq!(cases.len(), 712);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("options:{i:04}"));
             assert_eq!(

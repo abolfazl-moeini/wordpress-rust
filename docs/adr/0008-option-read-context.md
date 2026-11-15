@@ -107,3 +107,26 @@ value, with semantic stored-value decoding under the intentional JSON contract.
 The live temporary-table probe shares the production insert/upsert helpers and
 checks unchanged/changed affected-row counts plus NUL/quote/backslash/UTF-8 byte
 round trips. Option update and process-wide invalidation remain future work.
+
+## Option update follow-up
+
+Port update_option's string-name API with ordered sanitize/get/pre-update filters,
+strict typed comparisons, missing-option fallback through add_option, optional
+and automatically reevaluated autoload, affected-row behavior and cache moves.
+Preserve scalar types in the cache and SQL text coercion on fresh reads. Compare
+structured encoded values under the SPEC JSON contract, while scalar equality
+remains typed. Reentrant removals can leave a zero-row update; no successful-update
+actions or cache updates are then emitted, matching the source.
+
+256 further programs bring options to 712. They compare results, hooks, SQL-read/
+write categories, every option column and auto-increment state. The original 456
+native cases are retained exactly. The SQL temporary-table probe now also checks
+unchanged/value-only/autoload-only updates, missing quote-containing names and
+NUL/quote/backslash/UTF-8 round trips through the production helpers.
+
+The suite exposed the expected stored-byte-size consequence of SPEC §5.3. Preserve
+the unmodified PHP-storage corpus in options-php-storage.json and replay it with
+native-options IDs, retaining all mismatches. options.json is now explicitly the
+SPEC5.3 storage-contract corpus: only the stored payload supplied to the native
+WordPress size filter is adapted by the harness codec. See DEVIATIONS.md. The
+standalone size-policy corpus remains wholly native and unchanged.

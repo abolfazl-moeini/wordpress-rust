@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 39 |
+| function | 4383 | 40 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -4963,7 +4963,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | set_user_setting | wp-includes/option.php | not started |  |
 | function | unregister_setting | wp-includes/option.php | not started |  |
 | function | update_network_option | wp-includes/option.php | not started |  |
-| function | update_option | wp-includes/option.php | not started |  |
+| function | update_option | wp-includes/option.php | verified | wprs-options::update (SPEC5.3 string-name API; supported sanitizers); suite:options, options:live-reads |
 | function | update_site_option | wp-includes/option.php | not started |  |
 | function | wp_autoload_values_to_autoload | wp-includes/option.php | verified | wprs-options::autoload_values; suite:options |
 | function | wp_determine_option_autoload_value | wp-includes/option.php | verified | wprs-options::determine_autoload; suite:autoload |

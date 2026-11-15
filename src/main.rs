@@ -109,6 +109,17 @@ impl wprs_options::OptionsContext for Ctx {
 }
 
 impl wprs_options::OptionsWriteContext for Ctx {
+    fn update_option_row(
+        &mut self,
+        name: &[u8],
+        value: &[u8],
+        autoload: Option<&[u8]>,
+    ) -> Result<bool, wprs_options::OptionError> {
+        self.database
+            .update_option_row(&mut self.connection, name, value, autoload)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
+
     fn insert_option_row(
         &mut self,
         name: &[u8],

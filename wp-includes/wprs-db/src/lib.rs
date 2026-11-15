@@ -335,6 +335,18 @@ impl Database {
             .map_err(|_| DbError::Query("Could not prime option rows"))
     }
 
+    /// wp-includes/option.php::update_option / wpdb::update. Preserve unchanged
+    /// row counts and only write autoload when requested by the owning layer.
+    pub fn update_option_row(
+        &self,
+        connection: &mut Connection,
+        name: &[u8],
+        value: &[u8],
+        autoload: Option<&[u8]>,
+    ) -> Result<bool, DbError> {
+        update_option_sql(connection, &self.table("options")?, name, value, autoload)
+    }
+
     /// wp-includes/option.php::add_option upsert, with bound stored bytes and
     /// MySQL affected-row semantics for an unchanged duplicate.
     pub fn insert_option_row(
@@ -367,7 +379,7 @@ impl Database {
     }
 
     /// Development-only SQL adapter probe on a connection-local temporary table.
-    /// It shares the production bound read/delete helpers and changes no site rows.
+    /// It shares the production bound read/write helpers and changes no site rows.
     pub fn probe_option_writes(&self, connection: &mut Connection) -> Result<bool, DbError> {
         const TABLE: &str = "`wprs_option_delete_probe`";
         connection
@@ -397,11 +409,32 @@ impl Database {
                     ("new",),
                 )
                 .map_err(|_| DbError::Query("Could not inspect temporary option insert"))?;
+            let initial_mode = option_autoload_sql(connection, TABLE, b"new")?;
+            let no_change = !update_option_sql(connection, TABLE, b"new", value, None)?;
+            let missing_update =
+                !update_option_sql(connection, TABLE, b"new' OR 1=1 --", value, Some(b"on"))?;
+            let mode_change = update_option_sql(connection, TABLE, b"new", value, Some(b"on"))?;
+            let changed_bytes = "updated\0'\\é".as_bytes();
+            let value_change = update_option_sql(connection, TABLE, b"new", changed_bytes, None)?;
+            let repeated = !update_option_sql(connection, TABLE, b"new", changed_bytes, None)?;
+            let readback: Option<Vec<u8>> = connection
+                .exec_first(
+                    format!("SELECT option_value FROM {TABLE} WHERE option_name=?"),
+                    ("new",),
+                )
+                .map_err(|_| DbError::Query("Could not inspect temporary option update"))?;
             Ok(inserted
+                && initial_mode.as_deref() == Some(b"off")
+                && no_change
+                && missing_update
+                && mode_change
+                && value_change
+                && repeated
+                && readback.as_deref() == Some(changed_bytes)
                 && unchanged
                 && updated
                 && actual.as_deref() == Some(value)
-                && option_autoload_sql(connection, TABLE, b"new")? == Some(b"off".to_vec())
+                && option_autoload_sql(connection, TABLE, b"new")? == Some(b"on".to_vec())
                 && option_autoload_sql(connection, TABLE, b"drop")? == Some(b"off".to_vec())
                 && option_autoload_sql(connection, TABLE, b"missing")?.is_none()
                 && !delete_option_sql(connection, TABLE, b"drop' OR 1=1 --")?
@@ -483,6 +516,29 @@ impl Database {
             .map_err(|_| DbError::Query("Could not round-trip a zero DATETIME"))?;
         Ok(actual.as_ref().and_then(WpDateTime::from_mysql) == Some(value))
     }
+}
+
+fn update_option_sql(
+    connection: &mut Connection,
+    table: &str,
+    name: &[u8],
+    value: &[u8],
+    autoload: Option<&[u8]>,
+) -> Result<bool, DbError> {
+    let query = if autoload.is_some() {
+        format!("UPDATE {table} SET option_value=?,autoload=? WHERE option_name=?")
+    } else {
+        format!("UPDATE {table} SET option_value=? WHERE option_name=?")
+    };
+    let mut values = vec![mysql::Value::Bytes(value.to_vec())];
+    if let Some(mode) = autoload {
+        values.push(mysql::Value::Bytes(mode.to_vec()));
+    }
+    values.push(mysql::Value::Bytes(name.to_vec()));
+    connection
+        .exec_drop(query, mysql::Params::Positional(values))
+        .map_err(|_| DbError::Query("Could not update option row"))?;
+    Ok(connection.affected_rows() > 0)
 }
 
 fn insert_option_sql(

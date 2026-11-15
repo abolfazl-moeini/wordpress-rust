@@ -400,5 +400,12 @@
       "suite:options",
       "options:live-reads"
     ]
+  },
+  "function:wp-includes/option.php:update_option": {
+    "rust": "wprs-options::update (SPEC5.3 string-name API; supported sanitizers)",
+    "cases": [
+      "suite:options",
+      "options:live-reads"
+    ]
   }
 }

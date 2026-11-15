@@ -2,6 +2,9 @@
 global $wpdb;
 $programs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $version = get_bloginfo('version');
+$storage_contract = $args[2] ?? 'SPEC5.3';
+if (!in_array($storage_contract, ['SPEC5.3', 'php'], true)) { throw new RuntimeException('Unknown storage contract'); }
+require_once __DIR__ . '/stored-values.php';
 $saved = [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], wp_installing()];
 if (false === $wpdb->query('CREATE TEMPORARY TABLE wprs_option_oracle LIKE ' . $wpdb->options)) { throw new RuntimeException('Could not create option oracle table'); }
 $output = [];
@@ -15,7 +18,16 @@ try {
         }
         $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
         $GLOBALS['wp_filter'] = [];
-        add_filter('wp_default_autoload_value', 'wp_filter_default_autoload_value_via_option_size', 5, 4);
+        if ($storage_contract === 'php') {
+            add_filter('wp_default_autoload_value', 'wp_filter_default_autoload_value_via_option_size', 5, 4);
+        } else {
+            // Only adapt the stored payload passed to the real WordPress size
+            // function. Every option API and the policy algorithm remain native.
+            add_filter('wp_default_autoload_value', static function ($autoload, $option, $value) {
+                $stored = is_array($value) || is_object($value) || is_string($value) ? wprs_encode_stored($value) : $value;
+                return wp_filter_default_autoload_value_via_option_size($autoload, $option, $value, $stored);
+            }, 5, 3);
+        }
         wp_installing($program['installing'] ?? false);
         $queries = [];
         $calls = [];
@@ -29,6 +41,8 @@ try {
                 $queries[] = 'delete';
             } elseif (str_starts_with($sql, 'INSERT') && str_contains($sql, 'wprs_option_oracle')) {
                 $queries[] = 'insert';
+            } elseif (str_starts_with($sql, 'UPDATE') && str_contains($sql, 'wprs_option_oracle')) {
+                $queries[] = 'update';
             }
             return $sql;
         });
@@ -38,7 +52,8 @@ try {
         add_filter('all', static function ($hook, ...$arguments) use (&$calls) {
             if (str_starts_with($hook, 'pre_option') || str_starts_with($hook, 'default_option_') ||
                 str_starts_with($hook, 'option_') || str_starts_with($hook, 'delete_option') || $hook === 'deleted_option' || str_starts_with($hook, 'sanitize_option_') ||
-                str_starts_with($hook, 'add_option') || $hook === 'added_option') {
+                str_starts_with($hook, 'add_option') || $hook === 'added_option' || str_starts_with($hook, 'pre_update_option') ||
+                str_starts_with($hook, 'update_option') || $hook === 'updated_option') {
                 $calls[] = ['hook' => $hook, 'args' => $arguments];
             } elseif (in_array($hook, ['pre_wp_load_alloptions', 'pre_cache_alloptions', 'alloptions', 'wp_autoload_values_to_autoload', 'wp_default_autoload_value', 'wp_max_autoloaded_option_size'], true)) {
                 $calls[] = ['hook' => $hook];
@@ -58,6 +73,7 @@ try {
         $results = [];
         foreach ($program['ops'] as $op) {
             switch ($op['op']) {
+                case 'update': $results[] = update_option($op['name'], $op['value'], $op['autoload'] ?? null); break;
                 case 'add': $results[] = add_option($op['name'], $op['value'], '', $op['autoload'] ?? null); break;
                 case 'delete': $results[] = delete_option($op['name']); break;
                 case 'prime': $results[] = wp_prime_option_caches($op['names']); break;
@@ -90,6 +106,6 @@ try {
     $wpdb->query('DROP TEMPORARY TABLE wprs_option_oracle');
 }
 file_put_contents($args[1], wp_json_encode(['reference_version' => $version,
-    'source' => 'wp-includes/option.php', 'cases' => $output],
+    'source' => 'wp-includes/option.php', 'stored_format_contract' => $storage_contract, 'cases' => $output],
     JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($output) . " options oracle programs generated\n";
