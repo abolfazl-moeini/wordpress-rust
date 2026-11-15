@@ -335,6 +335,64 @@ impl Database {
             .map_err(|_| DbError::Query("Could not prime option rows"))
     }
 
+    /// wp-includes/option.php::delete_option's metadata read; empty autoload
+    /// text still represents an existing row rather than a get_var-style miss.
+    pub fn option_autoload(
+        &self,
+        connection: &mut Connection,
+        name: &[u8],
+    ) -> Result<Option<Vec<u8>>, DbError> {
+        option_autoload_sql(connection, &self.table("options")?, name)
+    }
+
+    /// wp-includes/option.php::delete_option / wpdb::delete affected-row result.
+    pub fn delete_option_row(
+        &self,
+        connection: &mut Connection,
+        name: &[u8],
+    ) -> Result<bool, DbError> {
+        delete_option_sql(connection, &self.table("options")?, name)
+    }
+
+    /// Development-only SQL adapter probe on a connection-local temporary table.
+    /// It shares the production bound read/delete helpers and changes no site rows.
+    pub fn probe_option_deletion(&self, connection: &mut Connection) -> Result<bool, DbError> {
+        const TABLE: &str = "`wprs_option_delete_probe`";
+        connection
+            .query_drop(format!(
+                "CREATE TEMPORARY TABLE {TABLE} LIKE {}",
+                self.table("options")?
+            ))
+            .map_err(|_| DbError::Query("Could not create temporary option probe"))?;
+        let observation = (|| {
+            for name in ["keep", "drop"] {
+                connection
+                    .exec_drop(
+                        format!(
+                            "INSERT INTO {TABLE} (option_name,option_value,autoload) VALUES (?,?,?)"
+                        ),
+                        (name, "probe-value", "off"),
+                    )
+                    .map_err(|_| DbError::Query("Could not seed temporary option probe"))?;
+            }
+            Ok(
+                option_autoload_sql(connection, TABLE, b"drop")? == Some(b"off".to_vec())
+                    && option_autoload_sql(connection, TABLE, b"missing")?.is_none()
+                    && !delete_option_sql(connection, TABLE, b"drop' OR 1=1 --")?
+                    && delete_option_sql(connection, TABLE, b"drop")?
+                    && !delete_option_sql(connection, TABLE, b"drop")?
+                    && option_autoload_sql(connection, TABLE, b"drop")?.is_none()
+                    && option_autoload_sql(connection, TABLE, b"keep")? == Some(b"off".to_vec()),
+            )
+        })();
+        let cleanup = connection
+            .query_drop(format!("DROP TEMPORARY TABLE {TABLE}"))
+            .map_err(|_| DbError::Query("Could not drop temporary option probe"));
+        let result = observation?;
+        cleanup?;
+        Ok(result)
+    }
+
     pub fn session_info(connection: &mut PooledConn) -> Result<SessionInfo, DbError> {
         let (charset, connection_charset, results_charset, collate, modes, server_version):
             (String, String, String, String, String, String) = connection.query_first(
@@ -400,6 +458,32 @@ impl Database {
             .map_err(|_| DbError::Query("Could not round-trip a zero DATETIME"))?;
         Ok(actual.as_ref().and_then(WpDateTime::from_mysql) == Some(value))
     }
+}
+
+fn option_autoload_sql(
+    connection: &mut Connection,
+    table: &str,
+    name: &[u8],
+) -> Result<Option<Vec<u8>>, DbError> {
+    connection
+        .exec_first(
+            format!("SELECT autoload FROM {table} WHERE option_name = ?"),
+            (name,),
+        )
+        .map_err(|_| DbError::Query("Could not read option autoload metadata"))
+}
+fn delete_option_sql(
+    connection: &mut Connection,
+    table: &str,
+    name: &[u8],
+) -> Result<bool, DbError> {
+    connection
+        .exec_drop(
+            format!("DELETE FROM {table} WHERE option_name = ?"),
+            (name,),
+        )
+        .map_err(|_| DbError::Query("Could not delete option row"))?;
+    Ok(connection.affected_rows() > 0)
 }
 
 fn supported_server(version: &str) -> bool {

@@ -380,5 +380,12 @@
       "suite:options",
       "options:live-reads"
     ]
+  },
+  "function:wp-includes/option.php:delete_option": {
+    "rust": "wprs-options::delete (string-name/request-cache API)",
+    "cases": [
+      "suite:options",
+      "options:live-reads"
+    ]
   }
 }

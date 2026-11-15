@@ -22,7 +22,10 @@ try {
             if (str_starts_with($sql, 'SELECT') && str_contains($sql, 'wprs_option_oracle')) {
                 $queries[] = str_contains($sql, 'WHERE autoload') ? 'autoload' :
                     (str_contains($sql, 'WHERE option_name IN') ? 'batch' :
-                    (str_contains($sql, 'WHERE option_name') ? 'value' : 'all'));
+                    (str_contains($sql, 'SELECT autoload') ? 'autoload_value' :
+                    (str_contains($sql, 'WHERE option_name') ? 'value' : 'all')));
+            } elseif (str_starts_with($sql, 'DELETE') && str_contains($sql, 'wprs_option_oracle')) {
+                $queries[] = 'delete';
             }
             return $sql;
         });
@@ -31,7 +34,7 @@ try {
         // their names and keys instead. Actual load results are decoded below.
         add_filter('all', static function ($hook, ...$arguments) use (&$calls) {
             if (str_starts_with($hook, 'pre_option') || str_starts_with($hook, 'default_option_') ||
-                str_starts_with($hook, 'option_')) {
+                str_starts_with($hook, 'option_') || str_starts_with($hook, 'delete_option') || $hook === 'deleted_option') {
                 $calls[] = ['hook' => $hook, 'args' => $arguments];
             } elseif (in_array($hook, ['pre_wp_load_alloptions', 'pre_cache_alloptions', 'alloptions', 'wp_autoload_values_to_autoload'], true)) {
                 $calls[] = ['hook' => $hook];
@@ -39,6 +42,11 @@ try {
         }, 10, PHP_INT_MAX);
         foreach ($program['hooks'] ?? [] as $index => $definition) {
             add_filter($definition['hook'], static function ($value) use ($definition) {
+                global $wpdb;
+                if (isset($definition['remove_row'])) {
+                    $wpdb->delete($wpdb->options, ['option_name' => $definition['remove_row']]);
+                    return $value;
+                }
                 if (isset($definition['read'])) { return get_option($definition['read']); }
                 return $definition['return'];
             }, 10 + $index, 1);
@@ -46,6 +54,7 @@ try {
         $results = [];
         foreach ($program['ops'] as $op) {
             switch ($op['op']) {
+                case 'delete': $results[] = delete_option($op['name']); break;
                 case 'prime': $results[] = wp_prime_option_caches($op['names']); break;
                 case 'get_many': $results[] = get_options($op['names']); break;
                 case 'get': $results[] = array_key_exists('default', $op) ? get_option($op['name'], $op['default']) : get_option($op['name']); break;
@@ -58,8 +67,14 @@ try {
                 default: throw new RuntimeException('Unknown options test operation');
             }
         }
-        $output[] = ['id' => sprintf('options:%04d', $i), 'input' => $program,
-            'expected' => ['results' => $results, 'calls' => $calls, 'queries' => $queries]];
+        $expected = ['results' => $results, 'calls' => $calls, 'queries' => $queries];
+        if (!empty($program['snapshot'])) {
+            // Low-level read avoids adding fixture observation to product query logs.
+            $state = $wpdb->dbh->query('SELECT option_name,option_value,autoload FROM wprs_option_oracle ORDER BY option_name')->fetch_all(MYSQLI_ASSOC);
+            $expected['state'] = array_map(static fn($row) => ['name' => $row['option_name'],
+                'value' => maybe_unserialize($row['option_value']), 'autoload' => $row['autoload']], $state);
+        }
+        $output[] = ['id' => sprintf('options:%04d', $i), 'input' => $program, 'expected' => $expected];
     }
 } finally {
     [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], $installing] = $saved;

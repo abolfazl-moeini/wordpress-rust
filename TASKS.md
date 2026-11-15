@@ -33,7 +33,8 @@ pinned WordPress sources. Keep this task list and STATUS current.
 - [x] Option reads/autoload selection, with hook and live SQL/cache evidence.
 - [x] Option autoload write/size policy and its core default filter.
 - [x] Option cache priming and batch reads.
-- [ ] Option write APIs and cache invalidation.
+- [x] Option deletion and request-cache invalidation with final-state evidence.
+- [ ] Option add/update APIs and cache invalidation.
 - [ ] Transients, site/network options and invalidation state evidence.
 - [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.

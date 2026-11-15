@@ -51,6 +51,10 @@ impl PhpArray {
         self.entries.insert(key, value);
     }
 
+    pub fn remove(&mut self, key: &Key) -> Option<Value> {
+        self.entries.shift_remove(key)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 36 |
+| function | 4383 | 37 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -4940,7 +4940,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | delete_all_user_settings | wp-includes/option.php | not started |  |
 | function | delete_expired_transients | wp-includes/option.php | not started |  |
 | function | delete_network_option | wp-includes/option.php | not started |  |
-| function | delete_option | wp-includes/option.php | not started |  |
+| function | delete_option | wp-includes/option.php | verified | wprs-options::delete (string-name/request-cache API); suite:options, options:live-reads |
 | function | delete_site_option | wp-includes/option.php | not started |  |
 | function | delete_site_transient | wp-includes/option.php | not started |  |
 | function | delete_transient | wp-includes/option.php | not started |  |

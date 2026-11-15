@@ -15,8 +15,9 @@ families/settings remain required before claiming the full M0 acceptance matrix.
 Two Rust functions pass their oracle suites, and the SPEC §5.3 stored-value
 codec passes its separate contract corpus. Database-backed startup, ownership
 guards and session initialization are verified on native MySQL. Request-owned
-hook dispatch passes its value/callback scenario suite. Option reads and autoload-list selection now pass reference scenarios and a
-live SQL/cache check. HTTP entry points remain unfinished.
+hook dispatch passes its value/callback scenario suite. Option reads, batch
+priming, deletion and autoload policy pass reference scenarios and live SQL/cache
+checks. HTTP entry points remain unfinished.
 
 ## Completed
 
@@ -141,7 +142,7 @@ live SQL/cache check. HTTP entry points remain unfinished.
   actual WordPress programs compare values, hook order/arguments and SQL-read
   categories. Six selected live fixture values match cached and fresh reads,
   including case-insensitive and quote-containing names. SQL failure tests pass.
-- Options write APIs, group-based priming, transients,
+- Option add/update APIs, group-based priming, transients,
   site/network APIs, diagnostic adapters and persistent invalidation remain open.
   Only the implemented autoload-size default filter is registered at boot; HTTP
   dispatch remains disabled. ADR 0008 records scope.
@@ -154,6 +155,13 @@ live SQL/cache check. HTTP entry points remain unfinished.
   raw-value cache priming and negative-cache updates. The options corpus now has
   256 passing programs. Live checks also compare batch results, including the
   reference's case-insensitive SQL/case-sensitive cache-key interaction.
+
+- Added delete_option's string-name path, before/after action calls and request
+  cache updates, including invalidation after a reentrant removal leaves zero
+  affected rows. 64 new programs compare final DB state; the options suite now
+  passes 320 programs. The live probe verifies shared production SQL helpers on
+  a temporary table without changing site rows. Protected-option errors are
+  explicit; translated wp_die output and query-error continuation remain open.
 
 ## Current running state
 
@@ -173,7 +181,7 @@ live SQL/cache check. HTTP entry points remain unfinished.
 
 ## Next three tasks
 
-1. Implement option write APIs and invalidation against source/oracle;
+1. Implement option add/update APIs and invalidation against source/oracle;
    use the owned hooks/database foundation and preserve state-diff checks.
 2. Expand M0 fixture coverage to the official unit-content, scale, multisite,
    permalink, locale and theme matrices; initial smoke evidence is not those tests.
@@ -187,13 +195,13 @@ live SQL/cache check. HTTP entry points remain unfinished.
 - Fixture transfer state: 1/1 passed.
 - Golden vectors: 4,096/4,096 passed; named function/method suites: 7/7 passed.
 - Autoload write-policy programs: 192/192 passed.
-- Option read/priming programs: 256/256 passed; live fixture/cache check: 1/1 passed.
+- Option read/priming/deletion programs: 320/320 passed; live fixture/cache check: 1/1 passed.
 - Cache scenario programs: 256/256 passed; value/request-isolation tests pass.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 24 passed; Rust tests: 27 passed (including all vector suites).
-- Verified reference symbols: 63/17,036 (coverage limited to named suites).
+- Harness tests: 24 passed; Rust tests: 28 passed (including all vector suites).
+- Verified reference symbols: 64/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
 - Known failures: 31 HTTP entry point cases return explicit 501. Full M0 fixture
   families/settings and most reference functions remain gaps; no tests are skipped.

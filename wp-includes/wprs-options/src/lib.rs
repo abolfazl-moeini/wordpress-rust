@@ -8,11 +8,13 @@ use wprs_php::{Key, PhpArray, Value, decode_stored};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OptionError {
     Database,
+    ProtectedOption,
     Unsupported(&'static str),
 }
 impl fmt::Display for OptionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::ProtectedOption => f.write_str("Protected WordPress option may not be modified"),
             Self::Database => f.write_str("Could not read options database"),
             Self::Unsupported(name) => write!(f, "Option behavior is not implemented: {name}"),
         }
@@ -387,4 +389,74 @@ pub fn get_many<C: OptionsContext>(ctx: &mut C, names: &[&str]) -> Result<PhpArr
         );
     }
     Ok(result)
+}
+
+/// Write adapters extend read contexts with option metadata and affected-row
+/// semantics. Database errors remain explicit; zero rows is a successful miss.
+pub trait OptionsWriteContext: OptionsContext {
+    fn option_autoload(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, OptionError>;
+    fn delete_option_row(&mut self, name: &[u8]) -> Result<bool, OptionError>;
+}
+
+/// wp-includes/option.php::wp_protect_special_option guard. Rendering wp_die and
+/// translated/escaped output remains a future HTTP diagnostic adapter.
+pub fn protect_special(name: &str) -> Result<(), OptionError> {
+    if matches!(name, "alloptions" | "notoptions") {
+        Err(OptionError::ProtectedOption)
+    } else {
+        Ok(())
+    }
+}
+
+/// wp-includes/option.php::delete_option, string-name API and request cache.
+/// Preserve cache invalidation even if a reentrant callback removes the row
+/// before the DELETE, making its affected-row count zero.
+pub fn delete<C: OptionsWriteContext>(ctx: &mut C, name: &str) -> Result<bool, OptionError> {
+    let name = name.trim_matches([' ', '\t', '\n', '\r', '\u{b}', '\0']);
+    if name.is_empty() || name == "0" {
+        return Ok(false);
+    }
+    protect_special(name)?;
+    let Some(autoload) = ctx.option_autoload(name.as_bytes())? else {
+        return Ok(false);
+    };
+    let option = string(name.as_bytes());
+    wprs_hooks::do_action(ctx, "delete_option", std::slice::from_ref(&option));
+    let deleted = ctx.delete_option_row(name.as_bytes())?;
+    if !ctx.option_flags().installing {
+        let autoload_values = autoload_values(ctx)?;
+        let is_autoload = autoload_values
+            .iter()
+            .any(|(_, value)| *value == Value::String(autoload.clone()));
+        if is_autoload {
+            let mut all = load_all(ctx, true)?;
+            if lookup(&all, name.as_bytes()).is_some() {
+                if let Value::Array(array) = &mut all {
+                    array.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+                }
+                cache_set(ctx, b"alloptions", all, false);
+            }
+        } else {
+            ctx.cache()
+                .delete(&option, b"options")
+                .expect("validated nonempty option key");
+        }
+        let mut not = cached(ctx, b"notoptions", false);
+        if !matches!(not, Value::Array(_)) {
+            not = Value::Array(PhpArray::new());
+        }
+        if let Value::Array(array) = &mut not {
+            array.insert(Key::from_bytes(name.as_bytes().to_vec()), Value::Bool(true));
+        }
+        cache_set(ctx, b"notoptions", not, false);
+    }
+    if deleted {
+        wprs_hooks::do_action(
+            ctx,
+            &format!("delete_option_{name}"),
+            std::slice::from_ref(&option),
+        );
+        wprs_hooks::do_action(ctx, "deleted_option", &[option]);
+    }
+    Ok(deleted)
 }

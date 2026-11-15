@@ -71,3 +71,20 @@ DB names and set negative entries only for names absent from the returned rows.
 positive/negative caches, repeated reads and direct-edit/flush sequences. The
 live check also compares batch results, including MySQL's case-insensitive name
 matching followed by WordPress's case-sensitive negative-cache bookkeeping.
+
+## Option deletion follow-up
+
+Port delete_option's string-name path with owned cache updates and ordered action
+calls. Keep invalidation after a zero-row DELETE when a callback removed the row
+first. Add 64 WordPress programs, bringing the option suite to 320. The new cases
+compare final option rows as well as results, hooks and SQL categories, including
+all autoload modes, installation state, repeated deletion, recreation, cached and
+fresh reads, and reentrant reads/removal in before/after actions.
+
+Protected option names return an explicit ProtectedOption error before SQL; the
+translated wp_die HTTP adapter remains open. Query errors remain explicit and do
+not yet emulate wpdb's suppressed-error continuation. The live SQL probe creates
+and drops a connection-local table cloned from the options schema and exercises
+the same bound metadata/delete helpers used by Ctx, checking affected-row counts
+and quote-containing names while preserving site rows. No process-wide cache or
+cross-request invalidation is claimed by this request-cache slice.

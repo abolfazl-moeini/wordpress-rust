@@ -64,6 +64,23 @@ impl OptionsContext for Context {
             .map(|(_, value, _)| value.clone()))
     }
 }
+impl wprs_options::OptionsWriteContext for Context {
+    fn option_autoload(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
+        self.queries.push(json!("autoload_value"));
+        Ok(self
+            .rows
+            .iter()
+            .find(|(key, _, _)| key == name)
+            .map(|(_, _, mode)| mode.clone()))
+    }
+    fn delete_option_row(&mut self, name: &[u8]) -> Result<bool, OptionError> {
+        self.queries.push(json!("delete"));
+        let old = self.rows.len();
+        self.rows.retain(|(key, _, _)| key != name);
+        Ok(self.rows.len() < old)
+    }
+}
+
 pub fn transport(value: &Value) -> Json {
     let mut list = PhpArray::new();
     list.insert(Key::Int(0), value.clone());
@@ -124,7 +141,8 @@ pub fn replay(program: Json) -> Result<Json, String> {
     ctx.hooks.add("all", "observer", 10, Callback { accepted_args: i64::MAX, function:Arc::new(|ctx: &mut Context, args| {
         let Some(Value::String(name)) = args.first() else { return Value::Null };
         let name = std::str::from_utf8(name).unwrap();
-        if name.starts_with("pre_option") || name.starts_with("default_option_") || name.starts_with("option_") {
+        if name.starts_with("pre_option") || name.starts_with("default_option_") || name.starts_with("option_")
+                    || name.starts_with("delete_option") || name == "deleted_option" {
             ctx.calls.push(json!({"hook":name,"args":args[1..].iter().map(transport).collect::<Vec<_>>()}));
         } else if ["pre_wp_load_alloptions", "pre_cache_alloptions", "alloptions", "wp_autoload_values_to_autoload"].contains(&name) {
             ctx.calls.push(json!({"hook":name}));
@@ -144,7 +162,12 @@ pub fn replay(program: Json) -> Result<Json, String> {
                 10 + i as i64,
                 Callback {
                     accepted_args: 1,
-                    function: Arc::new(move |ctx: &mut Context, _| {
+                    function: Arc::new(move |ctx: &mut Context, args| {
+                        if let Some(name) = definition["remove_row"].as_str() {
+                            ctx.queries.push(json!("delete"));
+                            ctx.rows.retain(|(key, _, _)| key != name.as_bytes());
+                            return args.first().cloned().unwrap_or(Value::Null);
+                        }
                         if let Some(name) = definition["read"].as_str() {
                             match wprs_options::get(ctx, name, None) {
                                 Ok(value) => value,
@@ -167,6 +190,10 @@ pub fn replay(program: Json) -> Result<Json, String> {
         .ok_or("Missing option operations")?
     {
         let value = match op["op"].as_str().ok_or("Missing operation")? {
+            "delete" => {
+                wprs_options::delete(&mut ctx, op["name"].as_str().ok_or("Missing option name")?)
+                    .map(Value::Bool)
+            }
             "prime" | "get_many" => {
                 let names = op["names"]
                     .as_array()
@@ -203,7 +230,19 @@ pub fn replay(program: Json) -> Result<Json, String> {
         }
         results.push(transport(&value));
     }
-    Ok(json!({"results":results,"calls":ctx.calls,"queries":ctx.queries}))
+    let mut result = json!({"results":results,"calls":ctx.calls,"queries":ctx.queries});
+    if program["snapshot"] == true {
+        ctx.rows.sort_by(|a, b| a.0.cmp(&b.0));
+        result["state"] = json!(
+            ctx.rows
+                .iter()
+                .map(|(name, value, mode)| json!({
+            "name":std::str::from_utf8(name).unwrap(), "value":transport(&decode_stored(value)),
+            "autoload":std::str::from_utf8(mode).unwrap()}))
+                .collect::<Vec<_>>()
+        );
+    }
+    Ok(result)
 }
 #[cfg(test)]
 mod tests {
@@ -215,7 +254,7 @@ mod tests {
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(document["source"], "wp-includes/option.php");
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 256);
+        assert_eq!(cases.len(), 320);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("options:{i:04}"));
             assert_eq!(

@@ -48,3 +48,26 @@ fn deprecated_option_adapter_is_explicitly_unimplemented() {
     ));
     assert_eq!(ctx.reads, 0);
 }
+
+impl wprs_options::OptionsWriteContext for Context {
+    fn option_autoload(&mut self, _: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
+        panic!("guarded names must never reach SQL")
+    }
+    fn delete_option_row(&mut self, _: &[u8]) -> Result<bool, OptionError> {
+        panic!("guarded names must never reach SQL")
+    }
+}
+#[test]
+fn protected_and_empty_option_deletions_do_not_touch_database_or_cache() {
+    let mut ctx = Context::default();
+    for name in ["alloptions", "notoptions", " alloptions "] {
+        assert_eq!(
+            wprs_options::delete(&mut ctx, name),
+            Err(OptionError::ProtectedOption)
+        );
+    }
+    for name in ["", "0", " \t\0"] {
+        assert_eq!(wprs_options::delete(&mut ctx, name), Ok(false));
+    }
+    assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+}

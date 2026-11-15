@@ -107,6 +107,22 @@ impl wprs_options::OptionsContext for Ctx {
     }
 }
 
+impl wprs_options::OptionsWriteContext for Ctx {
+    fn option_autoload(
+        &mut self,
+        name: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_options::OptionError> {
+        self.database
+            .option_autoload(&mut self.connection, name)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
+    fn delete_option_row(&mut self, name: &[u8]) -> Result<bool, wprs_options::OptionError> {
+        self.database
+            .delete_option_row(&mut self.connection, name)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
+}
+
 struct Boot {
     workers: rayon::ThreadPool,
     database: Arc<wprs_db::Database>,
@@ -244,10 +260,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             ctx.cache.flush();
             let bulk = wprs_options::get_many(&mut ctx, &names)?;
+            let delete_sql_probe = ctx.database.probe_option_deletion(&mut ctx.connection)?;
             println!(
                 "{}",
                 serde_json::to_string(&json!({"reads":results,
-                "bulk":option_vectors::transport(&wprs_php::Value::Array(bulk))}))?
+                "bulk":option_vectors::transport(&wprs_php::Value::Array(bulk)), "delete_sql_probe":delete_sql_probe}))?
             );
         }
         Command::Vectors { function } => {

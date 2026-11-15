@@ -76,4 +76,23 @@ def programs():
                               {'op': 'flush'},
                               {'op': 'get_many', 'names': ['absent', 'subject']}]})
     assert len(cases) == 256
+    for index in range(64):
+        mode = ['yes', 'on', 'auto-on', 'auto', 'no', 'off', 'auto-off', ''][index % 8]
+        rows = [{'name': 'subject', 'value': values[index % len(values)], 'autoload': mode},
+                {'name': 'anchor', 'value': 'unchanged', 'autoload': 'yes'}]
+        name = ['subject', ' subject ', 'absent', '0'][(index // 8) % 4]
+        hooks = [{'hook': 'delete_option', 'read': 'subject'},
+                 {'hook': 'deleted_option', 'read': 'subject'}] if index % 3 == 0 else []
+        if index % 7 == 0:
+            hooks.append({'hook': 'delete_option', 'remove_row': 'subject'})
+        cases.append({'rows': rows, 'installing': bool(index % 5 == 0), 'snapshot': True, 'hooks': hooks,
+                      'ops': [{'op': 'get', 'name': 'subject'},
+                              {'op': 'delete', 'name': name}, {'op': 'get', 'name': 'subject'},
+                              {'op': 'get_many', 'names': ['subject', 'anchor']},
+                              {'op': 'delete', 'name': name}, {'op': 'flush'},
+                              {'op': 'get', 'name': 'subject'},
+                              {'op': 'row', 'name': 'subject', 'value': 'recreated', 'autoload': mode},
+                              {'op': 'get', 'name': 'subject'}, {'op': 'flush'},
+                              {'op': 'get', 'name': 'subject'}, {'op': 'delete', 'name': 'subject'}]})
+    assert len(cases) == 320
     return cases
