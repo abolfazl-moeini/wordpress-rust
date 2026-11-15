@@ -25,7 +25,10 @@ pinned WordPress sources. Keep this task list and STATUS current.
 - [x] SPEC §5.3 guarded JSON codec and round-trip coverage.
 - [x] Database/configuration foundation: pooled blocking client, WordPress
       connection settings, zero dates, database ownership/version checks.
-- [ ] Hooks and request-owned callback state, followed by cache and options.
+- [x] Hook value/callback dispatch, reentrancy, mutation and request isolation.
+- [ ] Finish hook reference-array APIs, deprecated wrappers, typed SDK and core
+      default registration as their callback functions are ported.
+- [ ] Cache and options, with state comparisons and hook sequence evidence.
 - [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.
 - [ ] Continue M2–M12 in SPEC.md milestone order, with source-backed evidence.

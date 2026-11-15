@@ -1834,6 +1834,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "wprs-db",
+ "wprs-hooks",
  "wprs-php",
 ]
 
@@ -1844,6 +1845,15 @@ dependencies = [
  "mysql",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "wprs-hooks"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "serde_json",
+ "wprs-php",
 ]
 
 [[package]]

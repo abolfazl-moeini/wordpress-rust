@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 2 |
+| function | 4383 | 12 |
 | hook | 3110 | 0 |
-| method | 7528 | 1 |
+| method | 7528 | 11 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -5030,21 +5030,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_call_all_hook | wp-includes/plugin.php | not started |  |
 | function | _wp_filter_build_unique_id | wp-includes/plugin.php | not started |  |
 | function | add_action | wp-includes/plugin.php | not started |  |
-| function | add_filter | wp-includes/plugin.php | not started |  |
-| function | apply_filters | wp-includes/plugin.php | not started |  |
+| function | add_filter | wp-includes/plugin.php | verified | wprs-hooks::Hooks::add (value/callback API); suite:hooks |
+| function | apply_filters | wp-includes/plugin.php | verified | wprs-hooks::apply_filters (value/callback API); suite:hooks |
 | function | apply_filters_deprecated | wp-includes/plugin.php | not started |  |
 | function | apply_filters_ref_array | wp-includes/plugin.php | not started |  |
 | function | current_action | wp-includes/plugin.php | not started |  |
-| function | current_filter | wp-includes/plugin.php | not started |  |
-| function | did_action | wp-includes/plugin.php | not started |  |
-| function | did_filter | wp-includes/plugin.php | not started |  |
-| function | do_action | wp-includes/plugin.php | not started |  |
+| function | current_filter | wp-includes/plugin.php | verified | wprs-hooks::Hooks::current (value/callback API); suite:hooks |
+| function | did_action | wp-includes/plugin.php | verified | wprs-hooks::Hooks::did_action (value/callback API); suite:hooks |
+| function | did_filter | wp-includes/plugin.php | verified | wprs-hooks::Hooks::did_filter (value/callback API); suite:hooks |
+| function | do_action | wp-includes/plugin.php | verified | wprs-hooks::do_action (value/callback API); suite:hooks |
 | function | do_action_deprecated | wp-includes/plugin.php | not started |  |
 | function | do_action_ref_array | wp-includes/plugin.php | not started |  |
 | function | doing_action | wp-includes/plugin.php | not started |  |
-| function | doing_filter | wp-includes/plugin.php | not started |  |
+| function | doing_filter | wp-includes/plugin.php | verified | wprs-hooks::Hooks::doing (value/callback API); suite:hooks |
 | function | has_action | wp-includes/plugin.php | not started |  |
-| function | has_filter | wp-includes/plugin.php | not started |  |
+| function | has_filter | wp-includes/plugin.php | verified | wprs-hooks::Hooks::has (value/callback API); suite:hooks |
 | function | plugin_basename | wp-includes/plugin.php | not started |  |
 | function | plugin_dir_path | wp-includes/plugin.php | not started |  |
 | function | plugin_dir_url | wp-includes/plugin.php | not started |  |
@@ -5053,8 +5053,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_uninstall_hook | wp-includes/plugin.php | not started |  |
 | function | remove_action | wp-includes/plugin.php | not started |  |
 | function | remove_all_actions | wp-includes/plugin.php | not started |  |
-| function | remove_all_filters | wp-includes/plugin.php | not started |  |
-| function | remove_filter | wp-includes/plugin.php | not started |  |
+| function | remove_all_filters | wp-includes/plugin.php | verified | wprs-hooks::Hooks::remove_all (value/callback API); suite:hooks |
+| function | remove_filter | wp-includes/plugin.php | verified | wprs-hooks::Hooks::remove (value/callback API); suite:hooks |
 | function | wp_register_plugin_realpath | wp-includes/plugin.php | not started |  |
 | function | _post_format_get_term | wp-includes/post-formats.php | not started |  |
 | function | _post_format_get_terms | wp-includes/post-formats.php | not started |  |
@@ -12402,24 +12402,24 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Feed_Cache_Transient::touch | wp-includes/class-wp-feed-cache-transient.php | not started |  |
 | method | WP_Feed_Cache_Transient::unlink | wp-includes/class-wp-feed-cache-transient.php | not started |  |
 | method | WP_Feed_Cache::create | wp-includes/class-wp-feed-cache.php | not started |  |
-| method | WP_Hook::add_filter | wp-includes/class-wp-hook.php | not started |  |
-| method | WP_Hook::apply_filters | wp-includes/class-wp-hook.php | not started |  |
+| method | WP_Hook::add_filter | wp-includes/class-wp-hook.php | verified | wprs-hooks::Hooks::add (value/callback API); suite:hooks |
+| method | WP_Hook::apply_filters | wp-includes/class-wp-hook.php | verified | wprs-hooks::dispatch (value/callback API); suite:hooks |
 | method | WP_Hook::build_preinitialized_hooks | wp-includes/class-wp-hook.php | not started |  |
 | method | WP_Hook::current | wp-includes/class-wp-hook.php | not started |  |
-| method | WP_Hook::current_priority | wp-includes/class-wp-hook.php | not started |  |
-| method | WP_Hook::do_action | wp-includes/class-wp-hook.php | not started |  |
-| method | WP_Hook::do_all_hook | wp-includes/class-wp-hook.php | not started |  |
-| method | WP_Hook::has_filter | wp-includes/class-wp-hook.php | not started |  |
-| method | WP_Hook::has_filters | wp-includes/class-wp-hook.php | not started |  |
+| method | WP_Hook::current_priority | wp-includes/class-wp-hook.php | verified | wprs-hooks::Hooks::current_priority (value/callback API); suite:hooks |
+| method | WP_Hook::do_action | wp-includes/class-wp-hook.php | verified | wprs-hooks::dispatch (value/callback API); suite:hooks |
+| method | WP_Hook::do_all_hook | wp-includes/class-wp-hook.php | verified | wprs-hooks::dispatch (value/callback API); suite:hooks |
+| method | WP_Hook::has_filter | wp-includes/class-wp-hook.php | verified | wprs-hooks::Hooks::has (value/callback API); suite:hooks |
+| method | WP_Hook::has_filters | wp-includes/class-wp-hook.php | verified | wprs-hooks::Hooks::has (value/callback API); suite:hooks |
 | method | WP_Hook::key | wp-includes/class-wp-hook.php | not started |  |
 | method | WP_Hook::next | wp-includes/class-wp-hook.php | not started |  |
 | method | WP_Hook::offsetExists | wp-includes/class-wp-hook.php | not started |  |
 | method | WP_Hook::offsetGet | wp-includes/class-wp-hook.php | not started |  |
 | method | WP_Hook::offsetSet | wp-includes/class-wp-hook.php | not started |  |
 | method | WP_Hook::offsetUnset | wp-includes/class-wp-hook.php | not started |  |
-| method | WP_Hook::remove_all_filters | wp-includes/class-wp-hook.php | not started |  |
-| method | WP_Hook::remove_filter | wp-includes/class-wp-hook.php | not started |  |
-| method | WP_Hook::resort_active_iterations | wp-includes/class-wp-hook.php | not started |  |
+| method | WP_Hook::remove_all_filters | wp-includes/class-wp-hook.php | verified | wprs-hooks::Hooks::remove_all (value/callback API); suite:hooks |
+| method | WP_Hook::remove_filter | wp-includes/class-wp-hook.php | verified | wprs-hooks::Hooks::remove (value/callback API); suite:hooks |
+| method | WP_Hook::resort_active_iterations | wp-includes/class-wp-hook.php | verified | wprs-hooks::Hook::resort (value/callback API); suite:hooks |
 | method | WP_Hook::rewind | wp-includes/class-wp-hook.php | not started |  |
 | method | WP_Hook::valid | wp-includes/class-wp-hook.php | not started |  |
 | method | WP_Http_Cookie::__construct | wp-includes/class-wp-http-cookie.php | not started |  |

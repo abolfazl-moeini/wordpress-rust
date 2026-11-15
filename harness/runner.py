@@ -16,6 +16,7 @@ import urllib.error
 import urllib.request
 
 from compare import differences, normalized
+from hook_corpus import programs as hook_programs
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / 'harness/.local'
@@ -62,6 +63,9 @@ def prepare():
     execute([ROOT / 'harness/native', 'start'])
     print(native.wp('eval-file', str(ROOT / 'harness/php/fixtures.php'), str(LOCAL / 'corpus.json')))
     target_config()
+    json_write(LOCAL / 'hook-inputs.json', hook_programs())
+    print(native.wp('eval-file', str(ROOT / 'harness/php/hooks-golden.php'),
+                    str(LOCAL / 'hook-inputs.json'), str(ROOT / 'harness/golden/hooks.json')))
     print(native.wp('eval-file', str(ROOT / 'harness/php/database-golden.php'), str(ROOT / 'harness/golden/database.json')))
     print(native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json')))
     if not json.loads((LOCAL / 'snapshot.json').read_text())['passed']:
@@ -308,6 +312,35 @@ def database_cases(selected):
     return [{'kind': 'database', **case} for case in cases if case['id'] in wanted]
 
 
+def hook_cases(selected):
+    document = json.loads((ROOT / 'harness/golden/hooks.json').read_text())
+    corpus = document['cases']
+    required_count = 212
+    if (document['reference_version'] != PIN['version']
+            or document['source'] != 'wp-includes/plugin.php; wp-includes/class-wp-hook.php'
+            or len(corpus) != required_count or {c['id'] for c in corpus} != {f'hooks:{i:04}' for i in range(required_count)}):
+        raise RuntimeError('Incomplete or mismatched hook corpus')
+    cases = [c for c in corpus if selected is None or selected == 'suite:hooks' or c['id'] == selected]
+    if not cases:
+        return []
+    process = subprocess.run([str(BINARY), 'vectors', 'hooks'],
+                             input=''.join(json.dumps(c['input']) + '\n' for c in cases),
+                             text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Rust hook replayer failed: ' + process.stderr)
+    actuals = [json.loads(line) for line in process.stdout.splitlines()]
+    if len(actuals) != len(cases):
+        raise RuntimeError('Rust hook replayer returned the wrong program count')
+    results = [{'id': case['id'], 'kind': 'hooks',
+                'passed': json.dumps(actual, sort_keys=True) == json.dumps(case['expected'], sort_keys=True),
+                'input': case['input'], 'expected': case['expected'], 'actual': actual}
+               for case, actual in zip(cases, actuals)]
+    if selected is None or selected == 'suite:hooks':
+        results.append({'id': 'suite:hooks', 'kind': 'golden-suite', 'program_count': len(results),
+                        'passed': len(results) == required_count and all(c['passed'] for c in results)})
+    return results
+
+
 def build_and_tests():
     execute(['cargo', 'fmt', '--all', '--check'])
     execute(['cargo', 'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'])
@@ -368,6 +401,7 @@ def run(command, selected=None):
     report['cases'].extend(golden_cases(selected))
     report['cases'].extend(storage_cases(selected))
     report['cases'].extend(database_vectors(selected))
+    report['cases'].extend(hook_cases(selected))
     if not report['cases']:
         raise RuntimeError('Unknown case ID: ' + str(selected))
     report['summary'] = {}

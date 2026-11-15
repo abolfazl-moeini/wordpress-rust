@@ -131,3 +131,13 @@ Negative checks alter only target marker/version fields and restore exact values
 before HTTP comparisons. Connection reuse is tested with pool_max=1 after
 poisoning charset, modes and a session variable. No request/database errors print
 credentials. The full product installer and doctor command are still pending.
+
+Hook dispatch is checked with 212 operation programs interpreted by actual pinned
+WordPress APIs and, separately, Rust. They cover priority and insertion order,
+accepted argument limits, registration/removal during callbacks, recursion,
+`all` observers, current hook/priority and action/filter counters. Run
+`./harness/run case hooks:0128` or `./harness/run case suite:hooks` to reproduce.
+The program generator is `harness/hook_corpus.py`; PHP remains harness-only.
+Rust additionally tests request/worker isolation against one frozen registry.
+Reference-array mutation, deprecated wrappers and core default registrations are
+not part of this completed slice and remain tracked gaps.

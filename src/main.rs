@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod config;
+mod hook_vectors;
 mod parity;
 
 use axum::{
@@ -57,11 +58,19 @@ enum Command {
 struct Ctx {
     method: String,
     _database: wprs_db::Connection,
+    hooks: wprs_hooks::Hooks<Self>,
+}
+
+impl wprs_hooks::HookContext for Ctx {
+    fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+        &mut self.hooks
+    }
 }
 
 struct Boot {
     workers: rayon::ThreadPool,
     database: wprs_db::Database,
+    hooks: Arc<wprs_hooks::Registry<Ctx>>,
 }
 
 async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
@@ -83,6 +92,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         let ctx = Ctx {
             method,
             _database: connection,
+            hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
         };
         tracing::warn!(
             missing_function = "dispatch_entry_point",
@@ -132,6 +142,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let database = wprs_db::Database::connect(&config.database)?;
             let boot = Arc::new(Boot {
                 database,
+                hooks: Arc::new(wprs_hooks::Registry::default()),
                 workers: rayon::ThreadPoolBuilder::new()
                     .num_threads(usize::from(workers))
                     .thread_name(|i| format!("wprs-request-{i}"))
@@ -162,8 +173,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             use std::io::{BufRead, Write};
             let mut output = std::io::BufWriter::new(std::io::stdout().lock());
             for line in std::io::stdin().lock().lines() {
-                let input = wprs_php::Value::from_json(serde_json::from_str(&line?)?);
+                let input_json: serde_json::Value = serde_json::from_str(&line?)?;
+                let input = wprs_php::Value::from_json(input_json.clone());
                 let value = match function.as_str() {
+                    "hooks" => hook_vectors::replay(input_json)?,
                     "db_determine_charset" => {
                         let wprs_php::Value::Array(array) = &input else {
                             return Err("Database charset vector must be an array".into());
