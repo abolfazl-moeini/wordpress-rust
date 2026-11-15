@@ -2,3 +2,7 @@
 /harness/.local/
 /reference/wordpress/
 /target/
+
+# Python harness bytecode.
+__pycache__/
+*.pyc

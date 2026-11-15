@@ -1,0 +1,18 @@
+name: Checks
+on: [push, pull_request]
+jobs:
+  rust-and-harness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace --locked
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r harness/requirements.txt
+      - run: PYTHONPATH=harness python -m unittest discover -s harness/tests -v

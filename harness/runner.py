@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Differential harness: failures stay failures, including unfinished features."""
+import argparse
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import random
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+from compare import differences, normalized
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCAL = ROOT / 'harness/.local'
+loader = importlib.machinery.SourceFileLoader('native', str(ROOT / 'harness/native'))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+native = importlib.util.module_from_spec(spec)
+loader.exec_module(native)
+PIN = json.loads((ROOT / 'reference/REFERENCE_VERSION').read_text())
+BINARY = ROOT / 'target/debug/wprs'
+GOLDEN = ROOT / 'harness/golden/absint.json'
+
+
+def execute(args):
+    result = subprocess.run([str(x) for x in args], cwd=ROOT, text=True, capture_output=True, env={**os.environ, 'PYTHONPATH': str(ROOT / 'harness')})
+    if result.returncode:
+        raise RuntimeError(f'Command failed: {args[0]}\n{result.stdout}\n{result.stderr}')
+    return result.stdout
+
+
+def json_write(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+
+
+def prepare():
+    print('Preparing native oracle, fixtures, goldens and inventory...', flush=True)
+    execute([ROOT / 'harness/native', 'start'])
+    print(native.wp('eval-file', str(ROOT / 'harness/php/fixtures.php'), str(LOCAL / 'corpus.json')))
+    print(native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json')))
+    if not json.loads((LOCAL / 'snapshot.json').read_text())['passed']:
+        raise RuntimeError('Fixture transfer differs; inspect snapshot.json')
+    # Deterministic generative corpus, supplemented by explicit PHP edge cases.
+    values = [None, False, True, 0, 1, -1, 1.9, -1.9, '', '0', '-0', '  -42px',
+              '1e3', '1e-3', '0x10', '0b10', '.5', '-.5', '+42', 'foo', [], [0], {}, {'a': 1},
+              '9223372036854775807', '-9223372036854775808', '9223372036854775808',
+              '-9223372036854775809', '1e100', '-1e100']
+    rng = random.Random(20261115)
+    while len(values) < 2048:
+        n = rng.randint(-10**12, 10**12)
+        values.append(rng.choice([n, n / 97, str(n), f'\t{n}suffix', f'{n}e2', f'x{n}', [n]]))
+    inputs = {'function': 'absint', 'cases': [{'id': f'golden:absint:{i:04}', 'input': value} for i, value in enumerate(values)]}
+    json_write(LOCAL / 'absint-inputs.json', inputs)
+    print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(LOCAL / 'absint-inputs.json'), str(GOLDEN)))
+    print(execute([native.PHP, ROOT / 'harness/php/inventory.php', ROOT / 'reference/wordpress', LOCAL / 'inventory.json']).strip())
+    print(native.wp('eval-file', str(ROOT / 'harness/php/runtime-inventory.php'), str(LOCAL / 'inventory.json')))
+    commands = json.loads(native.wp('cli', 'cmd-dump'))
+    inventory = json.loads((LOCAL / 'inventory.json').read_text())
+    def walk(command, prefix=''):
+        name = (prefix + ' ' + command.get('name', '')).strip()
+        if name and name != 'wp':
+            inventory['symbols'].append({'id': f'cli-command:WP-CLI:{name}', 'kind': 'cli-command', 'name': name, 'source': 'WP-CLI 2.11.0'})
+        for child in command.get('subcommands', []):
+            walk(child, name)
+    walk(commands)
+    inventory['symbols'].sort(key=lambda s: s['id'])
+    json_write(LOCAL / 'inventory.json', inventory)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, newurl):
+        return None
+
+
+def fetch(base, path):
+    request = urllib.request.Request(base + path, headers={'Host': '127.0.0.1:8081', 'User-Agent': 'wprs-differential/0.1'})
+    # Ignore proxy environment variables for the local test services.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    try:
+        response = opener.open(request, timeout=30)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        body = response.read()
+        return {'status': response.status, 'headers': list(response.headers.items()),
+                'body': body.decode(response.headers.get_content_charset() or 'utf-8', errors='strict')}
+
+
+def http_case(case):
+    reference = normalized(fetch('http://127.0.0.1:8081', case['path']))
+    actual = normalized(fetch('http://127.0.0.1:8080', case['path']))
+    diffs = differences(reference, actual)
+    return {'id': case['id'], 'kind': 'http', 'passed': not diffs, 'path': case['path'],
+            'reference_status': reference['status'], 'wprs_status': actual['status'], 'differences': diffs}
+
+
+def golden_cases(selected):
+    document = json.loads(GOLDEN.read_text())
+    cases = [c for c in document['cases'] if selected is None or c['id'] == selected]
+    ports = json.loads((ROOT / 'harness/ports.json').read_text())
+    implemented = 'function:wp-includes/load.php:absint' in ports
+    if implemented:
+        # One JSON object per line, a distinct test-tool command (no PHP in Rust).
+        process = subprocess.run([str(BINARY), 'vectors', 'absint'], input=''.join(json.dumps(c['input']) + '\n' for c in cases), text=True, capture_output=True)
+        if process.returncode:
+            raise RuntimeError('Rust golden replayer failed: ' + process.stderr)
+        actuals = [json.loads(line) for line in process.stdout.splitlines()]
+        if len(actuals) != len(cases):
+            raise RuntimeError('Rust golden replayer returned the wrong vector count')
+    else:
+        actuals = [{'error': 'absint not implemented'} for _ in cases]
+    return [{'id': c['id'], 'kind': 'golden', 'passed': type(actual) is type(c['expected']) and actual == c['expected'],
+             'input': c['input'], 'expected': c['expected'], 'actual': actual}
+            for c, actual in zip(cases, actuals)]
+
+
+def build_and_tests():
+    execute(['cargo', 'fmt', '--all', '--check'])
+    execute(['cargo', 'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'])
+    execute(['cargo', 'test', '--workspace'])
+    execute(['cargo', 'build'])
+    result = execute([sys.executable, '-m', 'unittest', 'discover', '-s', 'harness/tests', '-v'])
+    print('Rust formatting, clippy, tests and build: passed; harness comparator tests: passed')
+
+
+def parity():
+    return execute([BINARY, 'parity'])
+
+
+def run(command, selected=None):
+    if command in ('prepare', 'full') or not (LOCAL / 'corpus.json').exists():
+        prepare()
+    if command == 'prepare':
+        return 0
+    if command == 'quick':
+        native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json'))
+    if command != 'case':
+        build_and_tests()
+    corpus = json.loads((LOCAL / 'corpus.json').read_text())
+    report = {'reference_version': PIN['version'], 'fixture_family': corpus['family'], 'cases': []}
+    if command != 'golden':
+        if selected is None or selected == 'state:fixture-transfer':
+            native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'snapshot.json'))
+            snapshot = json.loads((LOCAL / 'snapshot.json').read_text())
+            report['cases'].append({'id': 'state:fixture-transfer', 'kind': 'state', **snapshot})
+        cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
+        if cases:
+            # The process exists only for this run; never reuse another listener.
+            native.available(8080)
+            with (LOCAL / 'wprs.log').open('w') as log:
+                server = subprocess.Popen([str(BINARY), 'serve'], cwd=ROOT, stdout=log, stderr=log)
+                try:
+                    for _ in range(100):
+                        if server.poll() is not None:
+                            raise RuntimeError('Rust server exited; inspect harness/.local/wprs.log')
+                        try:
+                            health = fetch('http://127.0.0.1:8080', '/__wprs/health')
+                            if server.poll() is None and health['status'] == 200:
+                                break
+                        except OSError:
+                            pass
+                        time.sleep(.05)
+                    else:
+                        raise RuntimeError('Rust server did not become ready')
+                    report['cases'].extend(http_case(c) for c in cases)
+                finally:
+                    server.terminate()
+                    try:
+                        server.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        server.kill()
+                        server.wait()
+    report['cases'].extend(golden_cases(selected))
+    if not report['cases']:
+        raise RuntimeError('Unknown case ID: ' + str(selected))
+    report['summary'] = {}
+    for case in report['cases']:
+        count = report['summary'].setdefault(case['kind'], {'passed': 0, 'failed': 0})
+        count['passed' if case['passed'] else 'failed'] += 1
+    # Preserve the comprehensive report when reproducing a single failure.
+    path = LOCAL / ('case-report.json' if selected else 'golden-report.json' if command == 'golden' else 'report.json')
+    json_write(path, report)
+    if not selected and command != 'golden':
+        print(parity().strip())
+    for kind, count in report['summary'].items():
+        print(f"{kind}: {count['passed']} passed, {count['failed']} failed")
+    failures = [c for c in report['cases'] if not c['passed']]
+    for failure in failures[:3]:
+        if selected:
+            print(json.dumps(failure, ensure_ascii=False, indent=2))
+        elif failure.get('differences'):
+            print(failure['id'], failure['differences'][0].get('diff', json.dumps(failure['differences'][0])))
+        else:
+            print(failure['id'], 'expected:', failure.get('expected'), 'actual:', failure.get('actual'))
+    print('Full report:', path.relative_to(ROOT))
+    return int(bool(failures))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'golden'], nargs='?', default='quick')
+    parser.add_argument('case_id', nargs='?')
+    args = parser.parse_args()
+    if args.command == 'case' and not args.case_id:
+        parser.error('case requires an ID, for example http:home')
+    return run(args.command, args.case_id)
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as error:
+        if isinstance(error, subprocess.CalledProcessError):
+            detail = error.stderr or str(error)
+            credentials = LOCAL / 'credentials.json'
+            if credentials.exists():
+                for value in json.loads(credentials.read_text()).values():
+                    if isinstance(value, str):
+                        detail = detail.replace(value, '[redacted]')
+            print('ORACLE ERROR:', detail, file=sys.stderr)
+        else:
+            print('HARNESS ERROR:', error, file=sys.stderr)
+        sys.exit(2)

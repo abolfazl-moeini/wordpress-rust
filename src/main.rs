@@ -1,0 +1,126 @@
+#![forbid(unsafe_code)]
+
+mod parity;
+
+use axum::{
+    Json, Router,
+    extract::{DefaultBodyLimit, Request, State},
+    http::StatusCode,
+    response::IntoResponse,
+    routing::get,
+};
+use clap::{Parser, Subcommand};
+use serde_json::json;
+use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+
+#[derive(Parser)]
+#[command(name = "wprs", version, about = "WordPress Rust")]
+struct Args {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Start the HTTP front end. WordPress entry points are not implemented yet.
+    Serve {
+        #[arg(long, default_value = "127.0.0.1:8080")]
+        listen: SocketAddr,
+        #[arg(long, default_value = "4", value_parser = clap::value_parser!(u16).range(1..=256))]
+        workers: u16,
+    },
+    /// Generate the development parity ledger from the harness's JSON inventory.
+    Parity {
+        #[arg(long, default_value = "harness/.local/inventory.json")]
+        inventory: PathBuf,
+        #[arg(long, default_value = "harness/ports.json")]
+        ports: PathBuf,
+        #[arg(long, default_value = "harness/.local/report.json")]
+        report: PathBuf,
+        #[arg(long, default_value = "docs/PARITY.md")]
+        output: PathBuf,
+    },
+}
+
+/// Request-owned state, extended as WordPress subsystems are ported.
+/// No request state is retained in the worker pool or immutable boot state.
+struct Ctx {
+    method: String,
+}
+
+struct Boot {
+    workers: rayon::ThreadPool,
+}
+
+async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
+    let ctx = Ctx {
+        method: request.method().to_string(),
+    };
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    boot.workers.spawn(move || {
+        tracing::warn!(
+            missing_function = "dispatch_entry_point",
+            method = ctx.method,
+            "WordPress entry point is not implemented"
+        );
+        let _ = sender.send((
+            StatusCode::NOT_IMPLEMENTED,
+            Json(json!({"code": "wprs_not_implemented", "function": "dispatch_entry_point"})),
+        ));
+    });
+    match receiver.await {
+        Ok(response) => response.into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn shutdown() {
+    if let Err(error) = tokio::signal::ctrl_c().await {
+        tracing::error!(%error, "Failed to listen for shutdown signal");
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .json()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "wprs=info".into()),
+        )
+        .init();
+    match Args::parse().command {
+        Command::Serve { listen, workers } => {
+            let boot = Arc::new(Boot {
+                workers: rayon::ThreadPoolBuilder::new()
+                    .num_threads(usize::from(workers))
+                    .thread_name(|i| format!("wprs-request-{i}"))
+                    .build()?,
+            });
+            let app = Router::new()
+                .route(
+                    "/__wprs/health",
+                    get(|| async {
+                        Json(json!({"service": "wprs", "status": "starting-implementation"}))
+                    }),
+                )
+                .fallback(entry_point)
+                .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
+                .with_state(boot);
+            let listener = tokio::net::TcpListener::bind(listen).await?;
+            tracing::info!(%listen, workers, "HTTP front end listening");
+            axum::serve(listener, app)
+                .with_graceful_shutdown(shutdown())
+                .await?;
+        }
+        Command::Parity {
+            inventory,
+            ports,
+            report,
+            output,
+        } => {
+            parity::generate(&inventory, &ports, &report, &output)?;
+        }
+    }
+    Ok(())
+}

@@ -1,0 +1,92 @@
+<?php
+// Loaded only by WP-CLI against the disposable native reference site.
+// Smoke fixture: broader unit-content, scale and multisite families remain required.
+$ensure_post = static function (string $slug, array $data): int {
+    $existing_post = get_page_by_path($slug, OBJECT, $data['post_type'] ?? 'post');
+    $found = $existing_post ? [$existing_post] : [];
+    $data += ['post_type' => 'post', 'post_title' => 'Harness ' . $slug, 'post_content' => '<!-- wp:paragraph --><p>Reference fixture: ' . $slug . ' &amp; café.</p><!-- /wp:paragraph -->', 'post_status' => 'publish', 'post_date' => '2024-02-29 12:34:56', 'post_date_gmt' => '2024-02-29 04:34:56', 'post_author' => 1];
+    $data['post_name'] = $slug;
+    if ($found) {
+        $changed = false;
+        foreach ($data as $key => $value) { if ((string)$found[0]->$key !== (string)$value) { $changed = true; break; } }
+        if (!$changed) { return $found[0]->ID; }
+        $data['ID'] = $found[0]->ID;
+    }
+    $id = wp_insert_post($data, true);
+    if (is_wp_error($id)) { throw new RuntimeException($id->get_error_message()); }
+    return $id;
+};
+update_option('timezone_string', 'Australia/Perth');
+update_option('gmt_offset', 8);
+update_option('posts_per_page', 2);
+update_option('comments_per_page', 2);
+update_option('page_comments', 1);
+// No future transition or background cron may change the snapshot during a run.
+$ids = [];
+foreach (['published', 'second', 'third', 'private', 'draft', 'future', 'password'] as $kind) {
+    $data = ['comment_status' => 'open', 'ping_status' => 'open'];
+    if (in_array($kind, ['private', 'draft', 'future'], true)) { $data['post_status'] = $kind; }
+    if ($kind === 'future') { $data['post_date'] = '2099-01-01 12:00:00'; $data['post_date_gmt'] = '2099-01-01 04:00:00'; }
+    if ($kind === 'password') { $data['post_password'] = 'harness-password'; }
+    $ids[$kind] = $ensure_post('wprs-' . $kind, $data);
+}
+stick_post($ids['published']);
+$ids['page'] = $ensure_post('wprs-page', ['post_type' => 'page']);
+$category = term_exists('wprs-category', 'category');
+if (!$category) { $category = wp_insert_term('Harness category', 'category', ['slug' => 'wprs-category']); }
+$tag = term_exists('wprs-tag', 'post_tag');
+if (!$tag) { $tag = wp_insert_term('Harness tag', 'post_tag', ['slug' => 'wprs-tag']); }
+if (is_wp_error($category) || is_wp_error($tag)) { throw new RuntimeException('Fixture term creation failed'); }
+wp_set_post_terms($ids['published'], [(int)$category['term_id']], 'category');
+wp_set_post_terms($ids['published'], [(int)$tag['term_id']], 'post_tag');
+foreach (['administrator', 'editor', 'author', 'contributor', 'subscriber'] as $role) {
+    $login = 'wprs_' . $role;
+    $user = get_user_by('login', $login);
+    $id = $user ? $user->ID : wp_insert_user(['user_login' => $login, 'user_pass' => wp_generate_password(32), 'user_email' => $login . '@example.test', 'role' => $role]);
+    if (is_wp_error($id)) { throw new RuntimeException($id->get_error_message()); }
+    (new WP_User($id))->set_role($role);
+}
+$existing = get_comments(['post_id' => $ids['published'], 'meta_key' => 'wprs_fixture', 'number' => 0, 'status' => 'all']);
+if (!$existing) {
+    $parent = 0;
+    for ($i = 0; $i < 5; $i++) {
+        $id = wp_insert_comment(['comment_post_ID' => $ids['published'], 'comment_author' => 'Harness reader ' . $i, 'comment_author_email' => 'reader' . $i . '@example.test', 'comment_content' => 'Comment ' . $i, 'comment_approved' => $i === 4 ? '0' : '1', 'comment_parent' => $i === 1 ? $parent : 0, 'comment_date' => '2024-03-01 12:00:00', 'comment_date_gmt' => '2024-03-01 04:00:00']);
+        add_comment_meta($id, 'wprs_fixture', '1');
+        if ($i === 0) { $parent = $id; }
+    }
+}
+update_post_meta($ids['published'], 'wprs_structured', ['ordered' => ['b' => 2, 'a' => 1], 'list' => [false, null, 'café'], 'mixed' => [3 => 'integer key', 'string' => true]]);
+update_post_meta($ids['published'], 'wprs_json_string', '{"must":"remain a string"}');
+update_option('wprs_fixture_ids', $ids, false);
+$base = home_url();
+$corpus = [];
+$add = static function (string $id, string $url) use (&$corpus, $base): void {
+    if (!str_starts_with($url, $base)) { throw new RuntimeException('Fixture URL is not local'); }
+    $corpus[] = ['id' => 'http:' . $id, 'path' => substr($url, strlen($base)) ?: '/'];
+};
+$add('home', $base . '/');
+foreach ($ids as $kind => $id) { $add('post-' . $kind, get_permalink($id)); }
+$add('category', get_term_link((int)$category['term_id'], 'category'));
+$add('tag', get_term_link((int)$tag['term_id'], 'post_tag'));
+$add('author', get_author_posts_url(1));
+$add('date', get_month_link(2024, 2));
+$add('search', get_search_link('fixture'));
+$add('feed', get_feed_link('rss2'));
+$add('comments-feed', get_post_comments_feed_link($ids['published']));
+$add('page-two', add_query_arg('paged', 2, $base . '/'));
+$add('sitemap', get_sitemap_url('index'));
+$add('robots', $base . '/robots.txt');
+$add('404', $base . '/?p=999999999');
+$add('unknown-route', $base . '/wprs-does-not-exist');
+$add('canonical', $base . '/?p=' . $ids['page']);
+$add('malformed', $base . '/?p=not-a-number');
+$add('rest-posts', $base . '/?rest_route=/wp/v2/posts');
+$add('rest-post', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
+$add('rest-users', $base . '/?rest_route=/wp/v2/users');
+$add('rest-unknown', $base . '/?rest_route=/wp/v2/wprs-missing');
+$add('login', $base . '/wp-login.php');
+$add('admin-anonymous', $base . '/wp-admin/');
+$add('xmlrpc-get', $base . '/xmlrpc.php');
+$add('ajax-anonymous', $base . '/wp-admin/admin-ajax.php?action=wprs-missing');
+file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+echo count($corpus) . " smoke HTTP cases generated\n";

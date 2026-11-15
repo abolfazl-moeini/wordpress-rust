@@ -1,0 +1,36 @@
+# Response and state normalization
+
+No nonce, timestamp, password, cookie or session-token masks are currently enabled.
+These differences remain failures until a precise, justified rule is added here.
+Never normalize arbitrary numbers, strings, URLs, IDs, dynamic attributes or JSON
+fields to make a comparison pass.
+
+Structural normalization required by SPEC.md §11.2:
+
+- HTML is parsed as HTML5; attributes are sorted. Ordinary text whitespace is
+  collapsed, and whitespace-only layout nodes are omitted. Nonempty text keeps
+  boundary spaces. Preformatted text, textarea and JavaScript remain exact.
+- Inline CSS is parsed with tinycss2. Rule and declaration order are preserved;
+  insignificant token-edge whitespace and comments are ignored. Descendant
+  selector whitespace remains significant.
+- Inline JSON script bodies and JSON responses are compared as JSON objects;
+  array order is significant. No values are removed or replaced.
+- XML uses canonical XML, including comments. XML text whitespace remains exact.
+- Header names are case-insensitive. The header set is exactly the list required
+  in §11.2, including all `X-WP-*` headers and every Set-Cookie header. Values,
+  cookie names, values, attributes and header multiplicity remain observable.
+  `Server`, `X-Powered-By`, `Date`, and transport framing are outside that set.
+- The same Host header is sent to both targets. Fixture site URLs are preserved
+  in both databases; no base URL replacement is performed on response content.
+- Fixture snapshots decode option/meta PHP serialization on the reference and
+  guarded JSON on wprs. Scalar stored text is compared as text. Structured keys,
+  value types and insertion order are preserved. Rows are sorted for comparison;
+  column/index metadata, table engine/collation/options/auto-increment, table names
+  and every row are compared. Redundant explicit CHARACTER SET clauses emitted
+  by SHOW CREATE TABLE are textual presentation, so schema comparison uses
+  information_schema instead of SQL text. No data columns are ignored.
+
+The fixture transfer is harness tooling only, targets `wprs_test` exclusively,
+and cannot instantiate serialized PHP objects (`allowed_classes=false`). Object
+class names and properties are represented as plain maps. It is not a product
+migration API.

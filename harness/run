@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ ! -x harness/.local/venv/bin/python ]; then
+    python3 -m venv harness/.local/venv
+    harness/.local/venv/bin/pip install --disable-pip-version-check -r harness/requirements.txt
+fi
+exec harness/.local/venv/bin/python harness/runner.py "$@"
