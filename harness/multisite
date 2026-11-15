@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Isolated native multisite fixture profile; shares only the harness MySQL daemon."""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCAL = ROOT / 'harness/.local'
+loader = importlib.machinery.SourceFileLoader('native', str(ROOT / 'harness/native'))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+native = importlib.util.module_from_spec(spec)
+loader.exec_module(native)
+SITE = LOCAL / 'wordpress-multisite'
+URL = 'http://127.0.0.1:8082'
+PROFILE = 'multisite-v1'
+CREDENTIALS = LOCAL / 'multisite-credentials.json'
+DATABASES = ('wprs_reference_multisite', 'wprs_test_multisite')
+PID = LOCAL / 'multisite-php.pid'
+
+
+def credentials(create=False):
+    if not CREDENTIALS.exists():
+        if not create:
+            raise RuntimeError('Run ./harness/multisite setup first')
+        if SITE.exists():
+            raise RuntimeError('Refusing to adopt an unknown multisite directory')
+        for name in DATABASES:
+            if native.sql(f"SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='{name}'"):
+                raise RuntimeError('Refusing to adopt an existing multisite database without ownership metadata')
+            if native.sql(f"SELECT User FROM mysql.user WHERE User='{name}' AND Host='127.0.0.1'"):
+                raise RuntimeError('Refusing to adopt an existing multisite user without ownership metadata')
+        native.private_file(CREDENTIALS, json.dumps({
+            'profile': PROFILE, 'reference_password': secrets.token_hex(24),
+            'target_password': secrets.token_hex(24), 'admin_password': secrets.token_urlsafe(32),
+            'http_marker': secrets.token_hex(24),
+            'salts': {name: secrets.token_hex(32) for name in [
+                'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
+                'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT']}
+        }, indent=2) + '\n')
+    value = json.loads(CREDENTIALS.read_text())
+    if value.get('profile') != PROFILE:
+        raise RuntimeError('Unrecognized multisite ownership metadata')
+    os.chmod(CREDENTIALS, 0o600)
+    return value
+
+
+def redacted(message):
+    if not CREDENTIALS.exists():
+        return message
+    def strings(value):
+        if isinstance(value, dict):
+            for child in value.values():
+                yield from strings(child)
+        elif isinstance(value, str) and len(value) >= 16:
+            yield value
+    for value in strings(json.loads(CREDENTIALS.read_text())):
+        message = message.replace(value, '[redacted]')
+    return message
+
+
+def wp(*args, **kwargs):
+    command = [native.PHP, '-d', 'opcache.enable_cli=1', native.WP,
+               f'--path={SITE}', f'--url={URL}', *args]
+    result = subprocess.run([str(x) for x in command], text=True, capture_output=True, **kwargs)
+    if result.returncode:
+        raise RuntimeError('Multisite WP-CLI operation failed: ' + redacted(result.stderr[-3000:]))
+    return result.stdout.strip()
+
+
+def setup():
+    native.require_tools()
+    if not native.CLIENT.exists() or not (LOCAL / 'mysql').exists():
+        raise RuntimeError('Initialize ./harness/native setup first')
+    native.start_mysql()
+    value = credentials(create=True)
+    for name, password in zip(DATABASES, [value['reference_password'], value['target_password']]):
+        if len(password) != 48 or any(char not in '0123456789abcdef' for char in password):
+            raise RuntimeError('Invalid generated multisite database credential format')
+        native.sql(f"CREATE DATABASE IF NOT EXISTS {name} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
+                   f"CREATE USER IF NOT EXISTS '{name}'@'127.0.0.1' IDENTIFIED BY '{password}';\n"
+                   f"GRANT ALL ON {name}.* TO '{name}'@'127.0.0.1';")
+        native.private_file(LOCAL / f'{name}.cnf', f'[client]\nuser={name}\npassword={password}\n'
+                            'host=127.0.0.1\nport=3307\nprotocol=tcp\n')
+    marker = SITE / '.wprs-harness-profile'
+    if not SITE.exists():
+        SITE.mkdir()
+        marker.write_text(PROFILE)
+    if not marker.exists() or marker.read_text() != PROFILE:
+        raise RuntimeError('Refusing to change an unrecognized multisite directory')
+    # Copy missing pinned files only; preserve edits rather than overwriting them.
+    for source in (ROOT / 'reference/wordpress').rglob('*'):
+        target = SITE / source.relative_to(ROOT / 'reference/wordpress')
+        if source.is_dir():
+            target.mkdir(exist_ok=True)
+        elif source.is_file() and not target.exists():
+            shutil.copy2(source, target)
+    config = SITE / 'wp-config.php'
+    if not config.exists():
+        defines = {'DB_NAME': DATABASES[0], 'DB_USER': DATABASES[0], 'DB_PASSWORD': value['reference_password'],
+                   'DB_HOST': '127.0.0.1:3307', 'DB_CHARSET': 'utf8mb4', 'DB_COLLATE': '',
+                   'DISABLE_WP_CRON': True, 'AUTOMATIC_UPDATER_DISABLED': True, 'WP_AUTO_UPDATE_CORE': False,
+                   **value['salts']}
+        def literal(item):
+            return ('true' if item else 'false') if isinstance(item, bool) else "'" + item.replace("'", "\\'") + "'"
+        native.private_file(config, '<?php\n' + '\n'.join(f"define('{name}', {literal(item)});" for name, item in defines.items()) +
+                            "\n$table_prefix = 'wp_';\nif (!defined('ABSPATH')) { define('ABSPATH', __DIR__ . '/'); }\nrequire_once ABSPATH . 'wp-settings.php';\n")
+    if wp('config', 'get', 'DB_NAME') != DATABASES[0] or wp('config', 'get', 'DB_USER') != DATABASES[0]:
+        raise RuntimeError('Multisite wp-config.php belongs to another database')
+    installed = subprocess.run([native.PHP, native.WP, f'--path={SITE}', f'--url={URL}',
+                                'core', 'is-installed', '--network'], capture_output=True).returncode == 0
+    if not installed:
+        wp('core', 'multisite-install', '--title=WordPress Rust Multisite Reference',
+           '--admin_user=wprs_admin', '--admin_email=multisite@example.test', '--skip-email',
+           '--prompt=admin_password', input=value['admin_password'] + '\n')
+    os.chmod(config, 0o600)
+    (SITE / 'wprs-native-health.txt').write_text(value['http_marker'])
+    print(wp('eval-file', str(ROOT / 'harness/php/multisite-fixtures.php')))
+    start()
+    check()
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, newurl):
+        return None
+
+
+def fetch(path):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    try:
+        with opener.open(URL + path, timeout=15) as response:
+            return response.status, response.headers.get('Content-Type', ''), response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers.get('Content-Type', ''), error.read()
+
+
+def start():
+    native.start_mysql()
+    value = credentials()
+    try:
+        status, _, body = fetch('/wprs-native-health.txt')
+        if status == 200 and body.decode() == value['http_marker']:
+            return
+    except OSError:
+        pass
+    native.available(8082)
+    with (LOCAL / 'multisite-php.log').open('a') as log:
+        child = subprocess.Popen([native.PHP, '-d', 'opcache.enable_cli=1', '-S', '127.0.0.1:8082',
+                                  '-t', str(SITE), str(ROOT / 'harness/native-router.php')],
+                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    PID.write_text(str(child.pid))
+    for _ in range(100):
+        if child.poll() is not None:
+            raise RuntimeError('Multisite PHP exited; inspect harness/.local/multisite-php.log')
+        try:
+            status, _, body = fetch('/wprs-native-health.txt')
+            if status == 200 and body.decode() == value['http_marker']:
+                return
+        except OSError:
+            pass
+        time.sleep(.1)
+    raise RuntimeError('Multisite HTTP readiness timed out')
+
+
+def stop():
+    if not PID.exists():
+        return
+    pid = int(PID.read_text())
+    result = subprocess.run(['ps', '-p', str(pid), '-o', 'command='], text=True, capture_output=True)
+    if result.returncode:
+        PID.unlink()
+        return
+    if str(SITE) not in result.stdout or '127.0.0.1:8082' not in result.stdout:
+        raise RuntimeError('Refusing to stop a PID that is not the multisite PHP server')
+    os.kill(pid, signal.SIGTERM)
+    PID.unlink()
+
+
+def check():
+    value = credentials()
+    pin = json.loads((ROOT / 'reference/REFERENCE_VERSION').read_text())
+    if wp('core', 'version') != pin['version'] or wp('option', 'get', 'db_version') != str(pin['db_version']):
+        raise RuntimeError('Multisite reference differs from pinned WordPress')
+    if wp('eval', 'echo is_multisite() ? "yes" : "no";') != 'yes':
+        raise RuntimeError('Reference did not bootstrap multisite')
+    sites = json.loads(wp('site', 'list', '--fields=blog_id,url', '--format=json'))
+    if len(sites) < 2:
+        raise RuntimeError('Multisite fixture needs both main and child sites')
+    for own in DATABASES:
+        client = [native.MYSQL / 'bin/mysql', f'--defaults-file={LOCAL / (own + ".cnf")}', '--batch']
+        native.run(client, input=f'USE {own}; SELECT DATABASE();')
+        for other in [name for name in DATABASES if name != own] + ['wprs_reference', 'wprs_test']:
+            denied = subprocess.run([str(x) for x in client], input=f'USE {other};', text=True, capture_output=True)
+            if denied.returncode == 0 or '1044' not in denied.stderr:
+                raise RuntimeError('Multisite database isolation failed')
+    status, _, body = fetch('/wprs-native-health.txt')
+    if status != 200 or body.decode() != value['http_marker']:
+        raise RuntimeError('Multisite HTTP server identity differs')
+    for path, content_type in [('/', 'text/html'), ('/second/', 'text/html'), ('/?rest_route=/wp/v2/posts', 'application/json')]:
+        status, actual_type, _ = fetch(path)
+        if status != 200 or content_type not in actual_type:
+            raise RuntimeError(f'Multisite HTTP check failed: {path}, status {status}')
+    print(f'Multisite reference {pin["version"]}: {len(sites)} sites; main/child/REST HTTP 200; database isolation passed')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=['setup', 'start', 'stop', 'check'])
+    command = parser.parse_args().command
+    globals()[command]()
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as error:
+        print('MULTISITE ERROR: ' + redacted(str(error)), file=sys.stderr)
+        sys.exit(2)
