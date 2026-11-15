@@ -1879,6 +1879,7 @@ name = "wprs-options"
 version = "0.1.0"
 dependencies = [
  "wprs-cache",
+ "wprs-formatting",
  "wprs-hooks",
  "wprs-php",
 ]

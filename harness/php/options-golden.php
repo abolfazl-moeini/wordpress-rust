@@ -15,6 +15,7 @@ try {
         }
         $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
         $GLOBALS['wp_filter'] = [];
+        add_filter('wp_default_autoload_value', 'wp_filter_default_autoload_value_via_option_size', 5, 4);
         wp_installing($program['installing'] ?? false);
         $queries = [];
         $calls = [];
@@ -26,6 +27,8 @@ try {
                     (str_contains($sql, 'WHERE option_name') ? 'value' : 'all')));
             } elseif (str_starts_with($sql, 'DELETE') && str_contains($sql, 'wprs_option_oracle')) {
                 $queries[] = 'delete';
+            } elseif (str_starts_with($sql, 'INSERT') && str_contains($sql, 'wprs_option_oracle')) {
+                $queries[] = 'insert';
             }
             return $sql;
         });
@@ -34,9 +37,10 @@ try {
         // their names and keys instead. Actual load results are decoded below.
         add_filter('all', static function ($hook, ...$arguments) use (&$calls) {
             if (str_starts_with($hook, 'pre_option') || str_starts_with($hook, 'default_option_') ||
-                str_starts_with($hook, 'option_') || str_starts_with($hook, 'delete_option') || $hook === 'deleted_option') {
+                str_starts_with($hook, 'option_') || str_starts_with($hook, 'delete_option') || $hook === 'deleted_option' || str_starts_with($hook, 'sanitize_option_') ||
+                str_starts_with($hook, 'add_option') || $hook === 'added_option') {
                 $calls[] = ['hook' => $hook, 'args' => $arguments];
-            } elseif (in_array($hook, ['pre_wp_load_alloptions', 'pre_cache_alloptions', 'alloptions', 'wp_autoload_values_to_autoload'], true)) {
+            } elseif (in_array($hook, ['pre_wp_load_alloptions', 'pre_cache_alloptions', 'alloptions', 'wp_autoload_values_to_autoload', 'wp_default_autoload_value', 'wp_max_autoloaded_option_size'], true)) {
                 $calls[] = ['hook' => $hook];
             }
         }, 10, PHP_INT_MAX);
@@ -54,6 +58,7 @@ try {
         $results = [];
         foreach ($program['ops'] as $op) {
             switch ($op['op']) {
+                case 'add': $results[] = add_option($op['name'], $op['value'], '', $op['autoload'] ?? null); break;
                 case 'delete': $results[] = delete_option($op['name']); break;
                 case 'prime': $results[] = wp_prime_option_caches($op['names']); break;
                 case 'get_many': $results[] = get_options($op['names']); break;
@@ -70,8 +75,11 @@ try {
         $expected = ['results' => $results, 'calls' => $calls, 'queries' => $queries];
         if (!empty($program['snapshot'])) {
             // Low-level read avoids adding fixture observation to product query logs.
-            $state = $wpdb->dbh->query('SELECT option_name,option_value,autoload FROM wprs_option_oracle ORDER BY option_name')->fetch_all(MYSQLI_ASSOC);
-            $expected['state'] = array_map(static fn($row) => ['name' => $row['option_name'],
+            $state = $wpdb->dbh->query('SELECT option_id,option_name,option_value,autoload FROM wprs_option_oracle ORDER BY option_name')->fetch_all(MYSQLI_ASSOC);
+            $ddl = $wpdb->dbh->query('SHOW CREATE TABLE wprs_option_oracle')->fetch_row()[1];
+            preg_match('/AUTO_INCREMENT=(\d+)/', $ddl, $next);
+            $expected['next_id'] = isset($next[1]) ? (int) $next[1] : 1;
+            $expected['state'] = array_map(static fn($row) => ['id' => (int) $row['option_id'], 'name' => $row['option_name'],
                 'value' => maybe_unserialize($row['option_value']), 'autoload' => $row['autoload']], $state);
         }
         $output[] = ['id' => sprintf('options:%04d', $i), 'input' => $program, 'expected' => $expected];

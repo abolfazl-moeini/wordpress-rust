@@ -42,7 +42,7 @@ enum Command {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
-    /// Read selected non-secret fixture options through cached and fresh contexts.
+    /// Read selected non-secret fixture options and probe temporary-table writes.
     OptionsCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
@@ -109,6 +109,17 @@ impl wprs_options::OptionsContext for Ctx {
 }
 
 impl wprs_options::OptionsWriteContext for Ctx {
+    fn insert_option_row(
+        &mut self,
+        name: &[u8],
+        value: &[u8],
+        autoload: &[u8],
+    ) -> Result<bool, wprs_options::OptionError> {
+        self.database
+            .insert_option_row(&mut self.connection, name, value, autoload)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
+
     fn option_autoload(
         &mut self,
         name: &[u8],
@@ -261,11 +272,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             ctx.cache.flush();
             let bulk = wprs_options::get_many(&mut ctx, &names)?;
-            let delete_sql_probe = ctx.database.probe_option_deletion(&mut ctx.connection)?;
+            let write_sql_probe = ctx.database.probe_option_writes(&mut ctx.connection)?;
             println!(
                 "{}",
                 serde_json::to_string(&json!({"reads":results,
-                "bulk":option_vectors::transport(&wprs_php::Value::Array(bulk)), "delete_sql_probe":delete_sql_probe}))?
+                "bulk":option_vectors::transport(&wprs_php::Value::Array(bulk)), "write_sql_probe":write_sql_probe}))?
             );
         }
         Command::Vectors { function } => {

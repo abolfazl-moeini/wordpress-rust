@@ -3,19 +3,21 @@
 use std::{error::Error, fmt};
 use wprs_cache::ObjectCache;
 use wprs_hooks::{HookContext, apply_filters};
-use wprs_php::{Key, PhpArray, Value, decode_stored};
+use wprs_php::{Key, PhpArray, Value, decode_stored, encode_stored};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OptionError {
     Database,
     ProtectedOption,
+    Storage,
     Unsupported(&'static str),
 }
 impl fmt::Display for OptionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Storage => f.write_str("Could not encode option value"),
             Self::ProtectedOption => f.write_str("Protected WordPress option may not be modified"),
-            Self::Database => f.write_str("Could not read options database"),
+            Self::Database => f.write_str("Options database operation failed"),
             Self::Unsupported(name) => write!(f, "Option behavior is not implemented: {name}"),
         }
     }
@@ -257,6 +259,15 @@ pub fn determine_autoload<C: HookContext>(
     stored: &[u8],
     autoload: &Value,
 ) -> &'static str {
+    determine_autoload_data(ctx, option, value, string(stored), autoload)
+}
+fn determine_autoload_data<C: HookContext>(
+    ctx: &mut C,
+    option: &str,
+    value: Value,
+    stored: Value,
+    autoload: &Value,
+) -> &'static str {
     match autoload {
         Value::Bool(true) => return "on",
         Value::Bool(false) => return "off",
@@ -268,7 +279,7 @@ pub fn determine_autoload<C: HookContext>(
         ctx,
         "wp_default_autoload_value",
         Value::Null,
-        &[string(option.as_bytes()), value, string(stored)],
+        &[string(option.as_bytes()), value, stored],
     ) {
         Value::Bool(true) => "auto-on",
         Value::Bool(false) => "auto-off",
@@ -313,11 +324,22 @@ pub fn register_autoload_filter<C: HookContext + 'static>(registry: &mut wprs_ho
         wprs_hooks::Callback {
             accepted_args: 4,
             function: std::sync::Arc::new(|ctx: &mut C, args| {
-                let [autoload, Value::String(option), _, Value::String(stored)] = args else {
+                let [autoload, Value::String(option), _, stored] = args else {
                     panic!("unimplemented: non-string option-size callback adapter")
                 };
                 let option = std::str::from_utf8(option).expect("option API accepts UTF-8 names");
-                filter_autoload_size(ctx, autoload.clone(), option, stored)
+                let bytes = if !stored.to_bool() {
+                    Vec::new()
+                } else {
+                    match stored {
+                        Value::String(bytes) => bytes.clone(),
+                        Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) => {
+                            encode_stored(stored).expect("scalar encoding")
+                        }
+                        _ => panic!("unimplemented: non-scalar stored option-size adapter"),
+                    }
+                };
+                filter_autoload_size(ctx, autoload.clone(), option, &bytes)
             }),
         },
     );
@@ -394,6 +416,12 @@ pub fn get_many<C: OptionsContext>(ctx: &mut C, names: &[&str]) -> Result<PhpArr
 /// Write adapters extend read contexts with option metadata and affected-row
 /// semantics. Database errors remain explicit; zero rows is a successful miss.
 pub trait OptionsWriteContext: OptionsContext {
+    fn insert_option_row(
+        &mut self,
+        name: &[u8],
+        value: &[u8],
+        autoload: &[u8],
+    ) -> Result<bool, OptionError>;
     fn option_autoload(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, OptionError>;
     fn delete_option_row(&mut self, name: &[u8]) -> Result<bool, OptionError>;
 }
@@ -459,4 +487,77 @@ pub fn delete<C: OptionsWriteContext>(ctx: &mut C, name: &str) -> Result<bool, O
         wprs_hooks::do_action(ctx, "deleted_option", &[option]);
     }
     Ok(deleted)
+}
+
+/// wp-includes/option.php::add_option, with SPEC §5.3 stored JSON adaptation.
+/// Scalar cache entries retain PHP's pre-persistence types; fresh SQL reads
+/// return database text. Dependent core sanitizers refuse writes explicitly.
+pub fn add<C: OptionsWriteContext>(
+    ctx: &mut C,
+    name: &str,
+    value: Value,
+    autoload: &Value,
+) -> Result<bool, OptionError> {
+    let name = name.trim_matches([' ', '\t', '\n', '\r', '\u{b}', '\0']);
+    if name.is_empty() || name == "0" {
+        return Ok(false);
+    }
+    if !ctx.option_flags().installing && matches!(name, "blacklist_keys" | "comment_whitelist") {
+        return Err(OptionError::Unsupported(
+            "deprecated option diagnostic adapter",
+        ));
+    }
+    protect_special(name)?;
+    let value = wprs_formatting::sanitize_option(ctx, name, value)
+        .map_err(|e| OptionError::Unsupported(e.0))?;
+    let not = cached(ctx, b"notoptions", false);
+    if lookup(&not, name.as_bytes()).is_none() {
+        let default = default(ctx, name, Value::Bool(false), false);
+        if default != get(ctx, name, None)? {
+            return Ok(false);
+        }
+    }
+    let bytes = encode_stored(&value).map_err(|_| OptionError::Storage)?;
+    let stored = match &value {
+        Value::Null | Value::Bool(_) | Value::Int(_) | Value::Float(_) => value.clone(),
+        _ => Value::String(bytes.clone()),
+    };
+    let autoload = determine_autoload_data(ctx, name, value.clone(), stored.clone(), autoload);
+    let option = string(name.as_bytes());
+    wprs_hooks::do_action(ctx, "add_option", &[option.clone(), value.clone()]);
+    if !ctx.insert_option_row(name.as_bytes(), &bytes, autoload.as_bytes())? {
+        return Ok(false);
+    }
+    if !ctx.option_flags().installing {
+        let values = autoload_values(ctx)?;
+        if values
+            .iter()
+            .any(|(_, value)| *value == string(autoload.as_bytes()))
+        {
+            let mut all = load_all(ctx, true)?;
+            let Value::Array(array) = &mut all else {
+                return Err(OptionError::Unsupported(
+                    "non-array alloptions write adapter",
+                ));
+            };
+            array.insert(Key::from_bytes(name.as_bytes().to_vec()), stored);
+            cache_set(ctx, b"alloptions", all, false);
+        } else {
+            cache_set(ctx, name.as_bytes(), stored, false);
+        }
+    }
+    let mut not = cached(ctx, b"notoptions", false);
+    if lookup(&not, name.as_bytes()).is_some() {
+        if let Value::Array(array) = &mut not {
+            array.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+        }
+        cache_set(ctx, b"notoptions", not, false);
+    }
+    wprs_hooks::do_action(
+        ctx,
+        &format!("add_option_{name}"),
+        &[option.clone(), value.clone()],
+    );
+    wprs_hooks::do_action(ctx, "added_option", &[option, value]);
+    Ok(true)
 }

@@ -335,6 +335,18 @@ impl Database {
             .map_err(|_| DbError::Query("Could not prime option rows"))
     }
 
+    /// wp-includes/option.php::add_option upsert, with bound stored bytes and
+    /// MySQL affected-row semantics for an unchanged duplicate.
+    pub fn insert_option_row(
+        &self,
+        connection: &mut Connection,
+        name: &[u8],
+        value: &[u8],
+        autoload: &[u8],
+    ) -> Result<bool, DbError> {
+        insert_option_sql(connection, &self.table("options")?, name, value, autoload)
+    }
+
     /// wp-includes/option.php::delete_option's metadata read; empty autoload
     /// text still represents an existing row rather than a get_var-style miss.
     pub fn option_autoload(
@@ -356,7 +368,7 @@ impl Database {
 
     /// Development-only SQL adapter probe on a connection-local temporary table.
     /// It shares the production bound read/delete helpers and changes no site rows.
-    pub fn probe_option_deletion(&self, connection: &mut Connection) -> Result<bool, DbError> {
+    pub fn probe_option_writes(&self, connection: &mut Connection) -> Result<bool, DbError> {
         const TABLE: &str = "`wprs_option_delete_probe`";
         connection
             .query_drop(format!(
@@ -375,15 +387,28 @@ impl Database {
                     )
                     .map_err(|_| DbError::Query("Could not seed temporary option probe"))?;
             }
-            Ok(
-                option_autoload_sql(connection, TABLE, b"drop")? == Some(b"off".to_vec())
-                    && option_autoload_sql(connection, TABLE, b"missing")?.is_none()
-                    && !delete_option_sql(connection, TABLE, b"drop' OR 1=1 --")?
-                    && delete_option_sql(connection, TABLE, b"drop")?
-                    && !delete_option_sql(connection, TABLE, b"drop")?
-                    && option_autoload_sql(connection, TABLE, b"drop")?.is_none()
-                    && option_autoload_sql(connection, TABLE, b"keep")? == Some(b"off".to_vec()),
-            )
+            let value = "probe\0'\\é".as_bytes();
+            let inserted = insert_option_sql(connection, TABLE, b"new", value, b"on")?;
+            let unchanged = !insert_option_sql(connection, TABLE, b"new", value, b"on")?;
+            let updated = insert_option_sql(connection, TABLE, b"new", value, b"off")?;
+            let actual: Option<Vec<u8>> = connection
+                .exec_first(
+                    format!("SELECT option_value FROM {TABLE} WHERE option_name=?"),
+                    ("new",),
+                )
+                .map_err(|_| DbError::Query("Could not inspect temporary option insert"))?;
+            Ok(inserted
+                && unchanged
+                && updated
+                && actual.as_deref() == Some(value)
+                && option_autoload_sql(connection, TABLE, b"new")? == Some(b"off".to_vec())
+                && option_autoload_sql(connection, TABLE, b"drop")? == Some(b"off".to_vec())
+                && option_autoload_sql(connection, TABLE, b"missing")?.is_none()
+                && !delete_option_sql(connection, TABLE, b"drop' OR 1=1 --")?
+                && delete_option_sql(connection, TABLE, b"drop")?
+                && !delete_option_sql(connection, TABLE, b"drop")?
+                && option_autoload_sql(connection, TABLE, b"drop")?.is_none()
+                && option_autoload_sql(connection, TABLE, b"keep")? == Some(b"off".to_vec()))
         })();
         let cleanup = connection
             .query_drop(format!("DROP TEMPORARY TABLE {TABLE}"))
@@ -458,6 +483,18 @@ impl Database {
             .map_err(|_| DbError::Query("Could not round-trip a zero DATETIME"))?;
         Ok(actual.as_ref().and_then(WpDateTime::from_mysql) == Some(value))
     }
+}
+
+fn insert_option_sql(
+    connection: &mut Connection,
+    table: &str,
+    name: &[u8],
+    value: &[u8],
+    autoload: &[u8],
+) -> Result<bool, DbError> {
+    connection.exec_drop(format!("INSERT INTO {table} (option_name,option_value,autoload) VALUES (?,?,?) ON DUPLICATE KEY UPDATE option_name=VALUES(option_name),option_value=VALUES(option_value),autoload=VALUES(autoload)"),
+        (name,value,autoload)).map_err(|_|DbError::Query("Could not add option row"))?;
+    Ok(connection.affected_rows() > 0)
 }
 
 fn option_autoload_sql(

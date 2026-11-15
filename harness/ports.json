@@ -393,5 +393,12 @@
     "cases": [
       "suite:sanitize-option"
     ]
+  },
+  "function:wp-includes/option.php:add_option": {
+    "rust": "wprs-options::add (string-name API; supported sanitizer branches)",
+    "cases": [
+      "suite:options",
+      "options:live-reads"
+    ]
   }
 }

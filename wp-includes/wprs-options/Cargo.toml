@@ -8,3 +8,4 @@ license.workspace = true
 wprs-php = { path = "../wprs-php" }
 wprs-hooks = { path = "../wprs-hooks" }
 wprs-cache = { path = "../wprs-cache" }
+wprs-formatting = { path = "../wprs-formatting" }

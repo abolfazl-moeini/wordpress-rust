@@ -50,6 +50,10 @@ fn deprecated_option_adapter_is_explicitly_unimplemented() {
 }
 
 impl wprs_options::OptionsWriteContext for Context {
+    fn insert_option_row(&mut self, _: &[u8], _: &[u8], _: &[u8]) -> Result<bool, OptionError> {
+        panic!("guarded writes must never reach SQL")
+    }
+
     fn option_autoload(&mut self, _: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
         panic!("guarded names must never reach SQL")
     }
@@ -69,5 +73,18 @@ fn protected_and_empty_option_deletions_do_not_touch_database_or_cache() {
     for name in ["", "0", " \t\0"] {
         assert_eq!(wprs_options::delete(&mut ctx, name), Ok(false));
     }
+    assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+}
+
+#[test]
+fn add_refuses_unported_core_sanitizers_before_touching_cache_or_sql() {
+    let mut ctx = Context::default();
+    let result = wprs_options::add(
+        &mut ctx,
+        "siteurl",
+        wprs_php::Value::String(b"javascript:invalid".to_vec()),
+        &wprs_php::Value::Null,
+    );
+    assert!(matches!(result, Err(OptionError::Unsupported(_))));
     assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
 }

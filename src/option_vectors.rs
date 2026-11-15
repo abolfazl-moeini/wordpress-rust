@@ -1,6 +1,6 @@
 //! Development-only replay of option programs; production reads use SQL stores.
 use serde_json::{Value as Json, json};
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 use wprs_cache::ObjectCache;
 use wprs_hooks::{Callback, HookContext, Hooks};
 use wprs_options::{Flags, OptionError, OptionsContext, Rows};
@@ -12,6 +12,8 @@ struct Context {
     hooks: Hooks<Self>,
     cache: ObjectCache,
     rows: Vec<Row>,
+    ids: HashMap<Vec<u8>, u64>,
+    next_id: u64,
     flags: Flags,
     calls: Vec<Json>,
     queries: Vec<Json>,
@@ -65,6 +67,28 @@ impl OptionsContext for Context {
     }
 }
 impl wprs_options::OptionsWriteContext for Context {
+    fn insert_option_row(
+        &mut self,
+        name: &[u8],
+        value: &[u8],
+        autoload: &[u8],
+    ) -> Result<bool, OptionError> {
+        self.queries.push(json!("insert"));
+        let id = self.next_id;
+        self.next_id += 1;
+        if let Some((_, old, mode)) = self.rows.iter_mut().find(|(key, _, _)| key == name) {
+            let changed = old != value || mode != autoload;
+            *old = value.to_vec();
+            *mode = autoload.to_vec();
+            Ok(changed)
+        } else {
+            self.ids.insert(name.to_vec(), id);
+            self.rows
+                .push((name.to_vec(), value.to_vec(), autoload.to_vec()));
+            Ok(true)
+        }
+    }
+
     fn option_autoload(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
         self.queries.push(json!("autoload_value"));
         Ok(self
@@ -121,8 +145,29 @@ fn row(row: &Json) -> Result<Row, String> {
     ))
 }
 pub fn replay(program: Json) -> Result<Json, String> {
+    let mut registry = wprs_hooks::Registry::default();
+    wprs_options::register_autoload_filter(&mut registry);
+    let initial_names = program["rows"]
+        .as_array()
+        .ok_or("Missing option rows")?
+        .iter()
+        .map(|r| {
+            r["name"]
+                .as_str()
+                .map(|s| s.as_bytes().to_vec())
+                .ok_or("Missing option name")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let ids = initial_names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| (name.clone(), i as u64 + 1))
+        .collect();
+    let next_id = initial_names.len() as u64 + 1;
     let mut ctx = Context {
-        hooks: Hooks::default(),
+        ids,
+        next_id,
+        hooks: Hooks::new(Arc::new(registry)),
         cache: ObjectCache::default(),
         rows: program["rows"]
             .as_array()
@@ -142,9 +187,9 @@ pub fn replay(program: Json) -> Result<Json, String> {
         let Some(Value::String(name)) = args.first() else { return Value::Null };
         let name = std::str::from_utf8(name).unwrap();
         if name.starts_with("pre_option") || name.starts_with("default_option_") || name.starts_with("option_")
-                    || name.starts_with("delete_option") || name == "deleted_option" {
+                    || name.starts_with("delete_option") || name == "deleted_option" || name.starts_with("sanitize_option_") || name.starts_with("add_option") || name == "added_option" {
             ctx.calls.push(json!({"hook":name,"args":args[1..].iter().map(transport).collect::<Vec<_>>()}));
-        } else if ["pre_wp_load_alloptions", "pre_cache_alloptions", "alloptions", "wp_autoload_values_to_autoload"].contains(&name) {
+        } else if ["pre_wp_load_alloptions", "pre_cache_alloptions", "alloptions", "wp_autoload_values_to_autoload", "wp_default_autoload_value", "wp_max_autoloaded_option_size"].contains(&name) {
             ctx.calls.push(json!({"hook":name}));
         }
         Value::Null
@@ -190,6 +235,13 @@ pub fn replay(program: Json) -> Result<Json, String> {
         .ok_or("Missing option operations")?
     {
         let value = match op["op"].as_str().ok_or("Missing operation")? {
+            "add" => wprs_options::add(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing option name")?,
+                Value::from_json(op["value"].clone()),
+                &Value::from_json(op["autoload"].clone()),
+            )
+            .map(Value::Bool),
             "delete" => {
                 wprs_options::delete(&mut ctx, op["name"].as_str().ok_or("Missing option name")?)
                     .map(Value::Bool)
@@ -219,6 +271,8 @@ pub fn replay(program: Json) -> Result<Json, String> {
             "row" => {
                 let new = row(op)?;
                 ctx.rows.retain(|(name, _, _)| *name != new.0);
+                ctx.ids.insert(new.0.clone(), ctx.next_id);
+                ctx.next_id += 1;
                 ctx.rows.push(new);
                 Ok(Value::Null)
             }
@@ -233,11 +287,12 @@ pub fn replay(program: Json) -> Result<Json, String> {
     let mut result = json!({"results":results,"calls":ctx.calls,"queries":ctx.queries});
     if program["snapshot"] == true {
         ctx.rows.sort_by(|a, b| a.0.cmp(&b.0));
+        result["next_id"] = json!(ctx.next_id);
         result["state"] = json!(
             ctx.rows
                 .iter()
                 .map(|(name, value, mode)| json!({
-            "name":std::str::from_utf8(name).unwrap(), "value":transport(&decode_stored(value)),
+            "id":ctx.ids[name], "name":std::str::from_utf8(name).unwrap(), "value":transport(&decode_stored(value)),
             "autoload":std::str::from_utf8(mode).unwrap()}))
                 .collect::<Vec<_>>()
         );
@@ -254,7 +309,7 @@ mod tests {
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(document["source"], "wp-includes/option.php");
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 320);
+        assert_eq!(cases.len(), 456);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("options:{i:04}"));
             assert_eq!(

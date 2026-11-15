@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 38 |
+| function | 4383 | 39 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -4935,7 +4935,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_update_nav_menu_item | wp-includes/nav-menu.php | not started |  |
 | function | wp_update_nav_menu_object | wp-includes/nav-menu.php | not started |  |
 | function | add_network_option | wp-includes/option.php | not started |  |
-| function | add_option | wp-includes/option.php | not started |  |
+| function | add_option | wp-includes/option.php | verified | wprs-options::add (string-name API; supported sanitizer branches); suite:options, options:live-reads |
 | function | add_site_option | wp-includes/option.php | not started |  |
 | function | delete_all_user_settings | wp-includes/option.php | not started |  |
 | function | delete_expired_transients | wp-includes/option.php | not started |  |

@@ -88,3 +88,22 @@ and drops a connection-local table cloned from the options schema and exercises
 the same bound metadata/delete helpers used by Ctx, checking affected-row counts
 and quote-containing names while preserving site rows. No process-wide cache or
 cross-request invalidation is claimed by this request-cache slice.
+
+## Option addition follow-up
+
+Port add_option's string-name API through the supported sanitize_option branches;
+unported core sanitizers return an explicit error before cache access or SQL.
+Match duplicate detection through default/get filters, the source's upsert, typed
+scalar cache entries, autoload selection and before/after actions. Clear stale
+notoptions entries after the cache update, preserving the source's ordering.
+Scalar values retain their PHP types in the immediate cache; fresh database reads
+return text. Structured/literal JSON-looking strings use SPEC's stored codec.
+
+136 new programs bring the options suite to 456, covering custom values, core
+numeric/charset/status/GMT settings, sanitization overrides, negative caches,
+all autoload modes, reentrant reads and forced duplicate upserts. Write scenarios
+now compare every option column (including option_id) and the next auto-increment
+value, with semantic stored-value decoding under the intentional JSON contract.
+The live temporary-table probe shares the production insert/upsert helpers and
+checks unchanged/changed affected-row counts plus NUL/quote/backslash/UTF-8 byte
+round trips. Option update and process-wide invalidation remain future work.

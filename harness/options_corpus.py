@@ -95,4 +95,46 @@ def programs():
                               {'op': 'get', 'name': 'subject'}, {'op': 'flush'},
                               {'op': 'get', 'name': 'subject'}, {'op': 'delete', 'name': 'subject'}]})
     assert len(cases) == 320
+    modes = [True, False, None, 'yes', 'no', 'on', 'off', 'auto']
+    for index in range(64):
+        value = (values + ['[1]', '{"x":1}', 'a:0:{}'])[index % (len(values) + 3)]
+        hooks = []
+        rows = [{'name': 'anchor', 'value': 'unchanged', 'autoload': 'yes'}]
+        if index % 7 == 0:
+            rows.append({'name': 'subject', 'value': 'old', 'autoload': 'off'})
+            hooks.append({'hook': 'option_subject', 'return': False})
+        if index % 5 == 0:
+            hooks.append({'hook': 'sanitize_option_subject', 'return': ['sanitized', value]})
+        if index % 3 == 0:
+            hooks.append({'hook': 'added_option', 'read': 'subject'})
+        cases.append({'rows': rows, 'installing': bool(index % 6 == 0), 'snapshot': True, 'hooks': hooks,
+                      'ops': [{'op': 'get', 'name': 'subject'},
+                              {'op': 'add', 'name': ' subject ', 'value': value, 'autoload': modes[index % 8]},
+                              {'op': 'get', 'name': 'subject'},
+                              {'op': 'add', 'name': 'subject', 'value': 'duplicate', 'autoload': False},
+                              {'op': 'get_many', 'names': ['subject', 'anchor']},
+                              {'op': 'flush'}, {'op': 'get', 'name': 'subject'},
+                              {'op': 'load'}, {'op': 'delete', 'name': 'subject'},
+                              {'op': 'add', 'name': 'subject', 'value': value, 'autoload': modes[index % 8]},
+                              {'op': 'get', 'name': 'subject'}]})
+    assert len(cases) == 384
+    core_names = ['posts_per_page', 'posts_per_rss', 'comments_per_page', 'blog_charset',
+                  'blog_public', 'gmt_offset', 'default_ping_status', 'default_comment_status']
+    inputs = [-9223372036854775808, None, False, -0.0, '', '0', '1e309', 'utf-8 é']
+    for index in range(64):
+        name = core_names[index % 8]
+        value = inputs[index // 8]
+        cases.append({'rows': [], 'snapshot': True,
+                      'hooks': [{'hook': 'wp_max_autoloaded_option_size', 'return': index % 3}],
+                      'ops': [{'op': 'add', 'name': name, 'value': value, 'autoload': None},
+                              {'op': 'get', 'name': name}, {'op': 'flush'},
+                              {'op': 'get', 'name': name},
+                              {'op': 'add', 'name': name, 'value': value, 'autoload': True}]})
+    for value in [None, False, True, 0, -0.0, 1, 1.5, '']:
+        cases.append({'rows': [], 'snapshot': True,
+                      'hooks': [{'hook': 'wp_max_autoloaded_option_size', 'return': 0}],
+                      'ops': [{'op': 'add', 'name': 'subject', 'value': value, 'autoload': None},
+                              {'op': 'get', 'name': 'subject'}, {'op': 'flush'},
+                              {'op': 'get', 'name': 'subject'}]})
+    assert len(cases) == 456
     return cases
