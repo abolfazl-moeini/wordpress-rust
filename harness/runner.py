@@ -19,6 +19,7 @@ from compare import differences, normalized
 from hook_corpus import programs as hook_programs
 from cache_corpus import programs as cache_programs
 from options_corpus import programs as option_programs
+from autoload_corpus import programs as autoload_programs
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / 'harness/.local'
@@ -74,6 +75,9 @@ def prepare():
     json_write(LOCAL / 'option-inputs.json', option_programs())
     print(native.wp('eval-file', str(ROOT / 'harness/php/options-golden.php'),
                     str(LOCAL / 'option-inputs.json'), str(ROOT / 'harness/golden/options.json')))
+    json_write(LOCAL / 'autoload-inputs.json', autoload_programs())
+    print(native.wp('eval-file', str(ROOT / 'harness/php/autoload-golden.php'),
+                    str(LOCAL / 'autoload-inputs.json'), str(ROOT / 'harness/golden/autoload.json')))
     print(native.wp('eval-file', str(ROOT / 'harness/php/database-golden.php'), str(ROOT / 'harness/golden/database.json')))
     print(native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json')))
     if not json.loads((LOCAL / 'snapshot.json').read_text())['passed']:
@@ -407,6 +411,35 @@ def option_cases(selected):
     return results
 
 
+def autoload_cases(selected):
+    document = json.loads((ROOT / 'harness/golden/autoload.json').read_text())
+    corpus = document['cases']
+    required_count = 192
+    if (document['reference_version'] != PIN['version']
+            or document['source'] != 'wp-includes/option.php'
+            or len(corpus) != required_count or {c['id'] for c in corpus} != {f'autoload:{i:04}' for i in range(required_count)}):
+        raise RuntimeError('Incomplete or mismatched autoload corpus')
+    cases = [c for c in corpus if selected is None or selected == 'suite:autoload' or c['id'] == selected]
+    if not cases:
+        return []
+    process = subprocess.run([str(BINARY), 'vectors', 'autoload'],
+                             input=''.join(json.dumps(c['input']) + '\n' for c in cases),
+                             text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Rust autoload replayer failed: ' + process.stderr)
+    actuals = [json.loads(line) for line in process.stdout.splitlines()]
+    if len(actuals) != len(cases):
+        raise RuntimeError('Rust autoload replayer returned the wrong program count')
+    results = [{'id': case['id'], 'kind': 'autoload',
+                'passed': json.dumps(actual, sort_keys=True) == json.dumps(case['expected'], sort_keys=True),
+                'input': case['input'], 'expected': case['expected'], 'actual': actual}
+               for case, actual in zip(cases, actuals)]
+    if selected is None or selected == 'suite:autoload':
+        results.append({'id': 'suite:autoload', 'kind': 'golden-suite', 'program_count': len(results),
+                        'passed': len(results) == required_count and all(c['passed'] for c in results)})
+    return results
+
+
 def option_live_cases(selected):
     case_id = 'options:live-reads'
     if selected is not None and selected != case_id:
@@ -488,6 +521,7 @@ def run(command, selected=None):
     report['cases'].extend(hook_cases(selected))
     report['cases'].extend(cache_cases(selected))
     report['cases'].extend(option_cases(selected))
+    report['cases'].extend(autoload_cases(selected))
     if not report['cases']:
         raise RuntimeError('Unknown case ID: ' + str(selected))
     report['summary'] = {}

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod autoload_vectors;
 mod cache_vectors;
 pub mod config;
 mod hook_vectors;
@@ -173,9 +174,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             let config = config::Config::read(&config)?;
             let database = wprs_db::Database::connect(&config.database)?;
+            let mut hooks = wprs_hooks::Registry::default();
+            wprs_options::register_autoload_filter(&mut hooks);
             let boot = Arc::new(Boot {
                 database: Arc::new(database),
-                hooks: Arc::new(wprs_hooks::Registry::default()),
+                hooks: Arc::new(hooks),
                 workers: rayon::ThreadPoolBuilder::new()
                     .num_threads(usize::from(workers))
                     .thread_name(|i| format!("wprs-request-{i}"))
@@ -242,6 +245,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "hooks" => hook_vectors::replay(input_json)?,
                     "cache" => cache_vectors::replay(input_json)?,
                     "options" => option_vectors::replay(input_json)?,
+                    "autoload" => autoload_vectors::replay(input_json)?,
                     "db_determine_charset" => {
                         let wprs_php::Value::Array(array) = &input else {
                             return Err("Database charset vector must be an array".into());

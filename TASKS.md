@@ -31,7 +31,8 @@ pinned WordPress sources. Keep this task list and STATUS current.
 - [x] Default request-local object cache, with 256 reference programs.
 - [ ] Cache diagnostic adapters and process-wide backend/invalidation.
 - [x] Option reads/autoload selection, with hook and live SQL/cache evidence.
-- [ ] Option autoload write policy, cache priming and write APIs.
+- [x] Option autoload write/size policy and its core default filter.
+- [ ] Option cache priming and write APIs.
 - [ ] Transients, site/network options and invalidation state evidence.
 - [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.

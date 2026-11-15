@@ -354,5 +354,17 @@
     "cases": [
       "suite:options"
     ]
+  },
+  "function:wp-includes/option.php:wp_determine_option_autoload_value": {
+    "rust": "wprs-options::determine_autoload",
+    "cases": [
+      "suite:autoload"
+    ]
+  },
+  "function:wp-includes/option.php:wp_filter_default_autoload_value_via_option_size": {
+    "rust": "wprs-options::filter_autoload_size",
+    "cases": [
+      "suite:autoload"
+    ]
   }
 }

@@ -51,3 +51,13 @@ fixture names, compares actual WordPress values, and compares repeated cached
 reads with cache-flushed reads. It includes a case-insensitive name and an SQL
 quote/injection-shaped missing name. No arbitrary options or secrets are emitted.
 Rust error tests verify failed database reads never become cached misses.
+
+## Write-time autoload policy follow-up
+
+Port wp_determine_option_autoload_value and the option-size filter, and register
+only that implemented default filter at priority 5 in the server boot registry.
+192 additional actual WordPress programs compare exact policy results, direct
+size-filter results and hook observations. Explicit stored byte inputs exercise
+the 150000-byte threshold, UTF-8 byte lengths, PHP empty("0"), integer casts of
+filtered limits and callbacks before/after the core size policy. Future writes
+must pass their actual SPEC JSON bytes; no PHP serialization is introduced.

@@ -244,3 +244,78 @@ pub fn get<C: OptionsContext>(
         &[string(name.as_bytes())],
     ))
 }
+
+/// wp-includes/option.php::wp_determine_option_autoload_value. Explicit legacy
+/// yes/no values become on/off; other values invoke the default policy hook.
+pub fn determine_autoload<C: HookContext>(
+    ctx: &mut C,
+    option: &str,
+    value: Value,
+    stored: &[u8],
+    autoload: &Value,
+) -> &'static str {
+    match autoload {
+        Value::Bool(true) => return "on",
+        Value::Bool(false) => return "off",
+        Value::String(bytes) if bytes == b"on" || bytes == b"yes" => return "on",
+        Value::String(bytes) if bytes == b"off" || bytes == b"no" => return "off",
+        _ => (),
+    }
+    match apply_filters(
+        ctx,
+        "wp_default_autoload_value",
+        Value::Null,
+        &[string(option.as_bytes()), value, string(stored)],
+    ) {
+        Value::Bool(true) => "auto-on",
+        Value::Bool(false) => "auto-off",
+        _ => "auto",
+    }
+}
+
+/// wp-includes/option.php::wp_filter_default_autoload_value_via_option_size.
+/// Size is the actual stored byte length; the SPEC JSON format is used by callers.
+pub fn filter_autoload_size<C: HookContext>(
+    ctx: &mut C,
+    autoload: Value,
+    option: &str,
+    stored: &[u8],
+) -> Value {
+    let max = apply_filters(
+        ctx,
+        "wp_max_autoloaded_option_size",
+        Value::Int(150_000),
+        &[string(option.as_bytes())],
+    )
+    .to_int();
+    let size = if stored.is_empty() || stored == b"0" {
+        0
+    } else {
+        stored.len()
+    };
+    if (size as i128) > i128::from(max) {
+        Value::Bool(false)
+    } else {
+        autoload
+    }
+}
+
+/// wp-includes/default-filters.php's priority-5 registration for the option size
+/// policy only. Other core default-filter registrations remain separate ports.
+pub fn register_autoload_filter<C: HookContext + 'static>(registry: &mut wprs_hooks::Registry<C>) {
+    registry.add(
+        "wp_default_autoload_value",
+        "core:option-autoload-size",
+        5,
+        wprs_hooks::Callback {
+            accepted_args: 4,
+            function: std::sync::Arc::new(|ctx: &mut C, args| {
+                let [autoload, Value::String(option), _, Value::String(stored)] = args else {
+                    panic!("unimplemented: non-string option-size callback adapter")
+                };
+                let option = std::str::from_utf8(option).expect("option API accepts UTF-8 names");
+                filter_autoload_size(ctx, autoload.clone(), option, stored)
+            }),
+        },
+    );
+}
