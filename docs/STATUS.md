@@ -163,6 +163,13 @@ checks. HTTP entry points remain unfinished.
   a temporary table without changing site rows. Protected-option errors are
   explicit; translated wp_die output and query-error continuation remain open.
 
+- Added wprs-formatting's numeric/charset/status/GMT and custom-option sanitizer
+  branches, with 2048 actual WordPress cases comparing output/filter arguments.
+  Remaining known core setting branches fail explicitly before filtering/writes.
+  ADR 0009 records dependent HTML/URL/email/locale/role/timezone and diagnostic
+  work. Fixed nonfinite numeric-string integer conversion exposed by this suite;
+  retained all original 2048 absint cases exactly and appended 9 regressions.
+
 ## Current running state
 
 - Reference HTTP: 127.0.0.1:8081 (PHP development server + OPcache).
@@ -181,7 +188,7 @@ checks. HTTP entry points remain unfinished.
 
 ## Next three tasks
 
-1. Implement option add/update APIs and invalidation against source/oracle;
+1. Implement option add/update APIs using the supported sanitizer branches;
    use the owned hooks/database foundation and preserve state-diff checks.
 2. Expand M0 fixture coverage to the official unit-content, scale, multisite,
    permalink, locale and theme matrices; initial smoke evidence is not those tests.
@@ -193,15 +200,16 @@ checks. HTTP entry points remain unfinished.
 - Native environment and official WordPress core checksum checks: passed.
 - Differential HTTP: 0/31 passed.
 - Fixture transfer state: 1/1 passed.
-- Golden vectors: 4,096/4,096 passed; named function/method suites: 7/7 passed.
+- Golden vectors: 4,105/4,105 passed; named function/method suites: 8/8 passed.
+- Supported option sanitizer programs: 2,048/2,048 passed.
 - Autoload write-policy programs: 192/192 passed.
 - Option read/priming/deletion programs: 320/320 passed; live fixture/cache check: 1/1 passed.
 - Cache scenario programs: 256/256 passed; value/request-isolation tests pass.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 24 passed; Rust tests: 28 passed (including all vector suites).
-- Verified reference symbols: 64/17,036 (coverage limited to named suites).
+- Harness tests: 24 passed; Rust tests: 29 passed (including all vector suites).
+- Verified reference symbols: 65/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
 - Known failures: 31 HTTP entry point cases return explicit 501. Full M0 fixture
   families/settings and most reference functions remain gaps; no tests are skipped.

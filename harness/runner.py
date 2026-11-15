@@ -20,6 +20,7 @@ from hook_corpus import programs as hook_programs
 from cache_corpus import programs as cache_programs
 from options_corpus import programs as option_programs
 from autoload_corpus import programs as autoload_programs
+from sanitize_option_corpus import programs as sanitize_option_programs
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / 'harness/.local'
@@ -30,7 +31,7 @@ loader.exec_module(native)
 PIN = json.loads((ROOT / 'reference/REFERENCE_VERSION').read_text())
 BINARY = ROOT / 'target/debug/wprs'
 GOLDENS = {
-    'absint': ('wp-includes/load.php', 2048),
+    'absint': ('wp-includes/load.php', 2057),
     'wp_validate_boolean': ('wp-includes/functions.php', 2048),
 }
 
@@ -78,6 +79,9 @@ def prepare():
     json_write(LOCAL / 'autoload-inputs.json', autoload_programs())
     print(native.wp('eval-file', str(ROOT / 'harness/php/autoload-golden.php'),
                     str(LOCAL / 'autoload-inputs.json'), str(ROOT / 'harness/golden/autoload.json')))
+    json_write(LOCAL / 'sanitize-option-inputs.json', sanitize_option_programs())
+    print(native.wp('eval-file', str(ROOT / 'harness/php/sanitize-option-golden.php'),
+                    str(LOCAL / 'sanitize-option-inputs.json'), str(ROOT / 'harness/golden/sanitize-option.json')))
     print(native.wp('eval-file', str(ROOT / 'harness/php/database-golden.php'), str(ROOT / 'harness/golden/database.json')))
     print(native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json')))
     if not json.loads((LOCAL / 'snapshot.json').read_text())['passed']:
@@ -91,6 +95,8 @@ def prepare():
     while len(values) < 2048:
         n = rng.randint(-10**12, 10**12)
         values.append(rng.choice([n, n / 97, str(n), f'\t{n}suffix', f'{n}e2', f'x{n}', [n]]))
+    values.extend(['8E374E', '8E374', '-8E374', '1e308', '1e309', '-1e309',
+                   '8E374suffix', '9' * 400, '-' + '9' * 400])
     boolean_values = [None, False, True, 0, 1, -1, 0.0, -0.0, 0.5, '', '0', '00',
                       'false', 'FALSE', 'FaLsE', ' false', 'false ', 'false\0', 'true',
                       'null', 'off', 'no', [], {}, [False], {'value': False}, '\0', '０']
@@ -440,6 +446,35 @@ def autoload_cases(selected):
     return results
 
 
+def sanitize_option_cases(selected):
+    document = json.loads((ROOT / 'harness/golden/sanitize-option.json').read_text())
+    corpus = document['cases']
+    required_count = 2048
+    if (document['reference_version'] != PIN['version']
+            or document['source'] != 'wp-includes/formatting.php::sanitize_option'
+            or len(corpus) != required_count or {c['id'] for c in corpus} != {f'sanitize-option:{i:04}' for i in range(required_count)}):
+        raise RuntimeError('Incomplete or mismatched option sanitizer corpus')
+    cases = [c for c in corpus if selected is None or selected == 'suite:sanitize-option' or c['id'] == selected]
+    if not cases:
+        return []
+    process = subprocess.run([str(BINARY), 'vectors', 'sanitize-option'],
+                             input=''.join(json.dumps(c['input']) + '\n' for c in cases),
+                             text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Rust option sanitizer replayer failed: ' + process.stderr)
+    actuals = [json.loads(line) for line in process.stdout.splitlines()]
+    if len(actuals) != len(cases):
+        raise RuntimeError('Rust option sanitizer replayer returned the wrong program count')
+    results = [{'id': case['id'], 'kind': 'sanitize-option',
+                'passed': json.dumps(actual, sort_keys=True) == json.dumps(case['expected'], sort_keys=True),
+                'input': case['input'], 'expected': case['expected'], 'actual': actual}
+               for case, actual in zip(cases, actuals)]
+    if selected is None or selected == 'suite:sanitize-option':
+        results.append({'id': 'suite:sanitize-option', 'kind': 'golden-suite', 'program_count': len(results),
+                        'passed': len(results) == required_count and all(c['passed'] for c in results)})
+    return results
+
+
 def option_live_cases(selected):
     case_id = 'options:live-reads'
     if selected is not None and selected != case_id:
@@ -524,6 +559,7 @@ def run(command, selected=None):
     report['cases'].extend(cache_cases(selected))
     report['cases'].extend(option_cases(selected))
     report['cases'].extend(autoload_cases(selected))
+    report['cases'].extend(sanitize_option_cases(selected))
     if not report['cases']:
         raise RuntimeError('Unknown case ID: ' + str(selected))
     report['summary'] = {}

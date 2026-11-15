@@ -235,7 +235,11 @@ fn numeric_string_to_int(bytes: &[u8]) -> i64 {
     if let Ok(value) = numeric.parse::<i64>() {
         value
     } else {
-        // Numeric *strings* saturate on overflow; direct floats wrap instead.
-        numeric.parse::<f64>().map(|v| v as i64).unwrap_or(0)
+        // Finite numeric strings saturate; nonfinite numeric strings cast to
+        // zero, like nonfinite direct floats. Finite direct floats wrap instead.
+        numeric
+            .parse::<f64>()
+            .map(|v| if v.is_finite() { v as i64 } else { 0 })
+            .unwrap_or(0)
     }
 }

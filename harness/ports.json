@@ -387,5 +387,11 @@
       "suite:options",
       "options:live-reads"
     ]
+  },
+  "function:wp-includes/formatting.php:sanitize_option": {
+    "rust": "wprs-formatting::sanitize_option (numeric/charset/status/GMT/custom branches only)",
+    "cases": [
+      "suite:sanitize-option"
+    ]
   }
 }

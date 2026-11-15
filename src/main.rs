@@ -6,6 +6,7 @@ pub mod config;
 mod hook_vectors;
 mod option_vectors;
 mod parity;
+mod sanitize_option_vectors;
 
 use axum::{
     Json, Router,
@@ -278,6 +279,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "cache" => cache_vectors::replay(input_json)?,
                     "options" => option_vectors::replay(input_json)?,
                     "autoload" => autoload_vectors::replay(input_json)?,
+                    "sanitize-option" => sanitize_option_vectors::replay(input_json)?,
                     "db_determine_charset" => {
                         let wprs_php::Value::Array(array) = &input else {
                             return Err("Database charset vector must be an array".into());

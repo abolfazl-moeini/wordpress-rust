@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 37 |
+| function | 4383 | 38 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -3884,7 +3884,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_key | wp-includes/formatting.php | not started |  |
 | function | sanitize_locale_name | wp-includes/formatting.php | not started |  |
 | function | sanitize_mime_type | wp-includes/formatting.php | not started |  |
-| function | sanitize_option | wp-includes/formatting.php | not started |  |
+| function | sanitize_option | wp-includes/formatting.php | verified | wprs-formatting::sanitize_option (numeric/charset/status/GMT/custom branches only); suite:sanitize-option |
 | function | sanitize_sql_orderby | wp-includes/formatting.php | not started |  |
 | function | sanitize_text_field | wp-includes/formatting.php | not started |  |
 | function | sanitize_textarea_field | wp-includes/formatting.php | not started |  |

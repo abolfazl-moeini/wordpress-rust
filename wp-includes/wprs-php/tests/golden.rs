@@ -5,7 +5,11 @@ fn check_vectors(document: &str, function: &str, apply: impl Fn(&Value) -> Value
     assert_eq!(vectors["reference_version"], "7.1.4");
     assert_eq!(vectors["function"], function);
     let cases = vectors["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 2048, "golden corpus must be complete");
+    assert_eq!(
+        cases.len(),
+        if function == "absint" { 2057 } else { 2048 },
+        "golden corpus must be complete"
+    );
     for (index, vector) in cases.iter().enumerate() {
         assert_eq!(vector["id"], format!("golden:{function}:{index:04}"));
         let actual = apply(&Value::from_json(vector["input"].clone()));
