@@ -212,6 +212,14 @@ checks. HTTP entry points remain unfinished.
   Deferred legacy-hook registration is rejected before side effects. Persistent
   backend TTL, expired-transient batch cleanup and site transients remain open.
 
+- Added actual WordPress SQL NULL/empty-string metadata fixtures. The previous
+  transfer failed with a string-only decoder TypeError; it now preserves SQL NULL
+  directly. Snapshots tag NULL before decoding, keeping it distinct from empty
+  scalar text. A negative case corrupts only the known target sentinel, requires
+  a detected row mismatch, restores NULL in finally, and requires exact restored
+  state. Both state checks pass. This prepares nullable metadata/network fixtures;
+  full M0 families and multisite remain unfinished.
+
 ## Current running state
 
 - Reference HTTP: 127.0.0.1:8081 (PHP development server + OPcache).
@@ -241,7 +249,7 @@ checks. HTTP entry points remain unfinished.
 
 - Native environment and official WordPress core checksum checks: passed.
 - Differential HTTP: 0/31 passed.
-- Fixture transfer state: 1/1 passed.
+- Fixture transfer/NULL discrimination state checks: 2/2 passed.
 - Golden vectors: 4,105/4,105 passed; named function/method suites: 9/9 passed.
 - Supported option sanitizer programs: 2,048/2,048 passed.
 - Transient programs: 267/267 passed; live production-context/isolation check: 1/1 passed.

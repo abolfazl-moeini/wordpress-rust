@@ -168,3 +168,11 @@ lazy expiry with an autoloaded anchor, timeout preservation, cached/fresh values
 and final rows; the harness then compares all 12 real fixture tables/schema to
 prove isolation. Class-level external-cache routing cases use WordPress's default
 cache class and do not establish a persistent backend's TTL guarantees.
+
+Nullable metadata fixtures distinguish a SQL NULL from an empty string. Transfer
+preserves SQL NULL directly, and semantic snapshots use a separate NULL tag before
+running either stored-value decoder. `./harness/run case state:null-vs-empty`
+changes only the known disposable target sentinel to an empty string, requires
+the comparator to detect the mismatch, restores NULL in a finally block, and
+requires an exact restored snapshot. This prevents NULL coercion from hiding
+state differences as the fixture matrix grows.

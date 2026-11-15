@@ -60,6 +60,8 @@ if (!$existing) {
 }
 update_post_meta($ids['published'], 'wprs_structured', ['ordered' => ['b' => 2, 'a' => 1], 'list' => [false, null, 'café'], 'mixed' => [3 => 'integer key', 'string' => true]]);
 update_post_meta($ids['published'], 'wprs_json_string', '{"must":"remain a string"}');
+update_post_meta($ids['published'], 'wprs_sql_null', null);
+update_post_meta($ids['published'], 'wprs_sql_empty', '');
 update_option('wprs_fixture_ids', $ids, false);
 $base = home_url();
 $corpus = [];

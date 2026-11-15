@@ -57,7 +57,7 @@ if ($mode === 'transfer') {
         $statement = $target->prepare("INSERT INTO `$table` ($column_sql) VALUES (" . implode(',', array_fill(0, count($columns), '?')) . ')');
         while ($row = $result->fetch_assoc()) {
             $values = [];
-            foreach ($row as $column => $value) { $values[] = $structured($table, $column) ? $encode_target($decode_reference($value)) : $value; }
+            foreach ($row as $column => $value) { $values[] = $structured($table, $column) && $value !== null ? $encode_target($decode_reference($value)) : $value; }
             $statement->bind_param(str_repeat('s', count($values)), ...$values);
             $statement->execute();
         }
@@ -75,6 +75,12 @@ foreach ($tables as $table) {
         foreach ($db->query("SELECT * FROM `$table`")->fetch_all(MYSQLI_ASSOC) as $row) {
             foreach ($row as $column => $value) {
                 if ($structured($table, $column)) {
+                    if ($value === null) {
+                        // Preserve SQL NULL independently of serialized/JSON payloads
+                        // and of the empty scalar text used for false.
+                        $row[$column] = ['sql_null' => true];
+                        continue;
+                    }
                     $decoded = $decoder($value);
                     // Scalars stay WordPress text on disk; structured values are compared semantically.
                     $row[$column] = is_array($decoded) || is_object($decoded) ? ['structured' => $decoded] : ['scalar' => (string)$decoded];

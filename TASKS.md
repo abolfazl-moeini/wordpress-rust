@@ -43,6 +43,7 @@ pinned WordPress sources. Keep this task list and STATUS current.
 - [x] Ordinary transient get/set/delete, observed-clock and live isolation evidence.
 - [ ] Expired-transient cleanup, site transients and deprecated diagnostics.
 - [ ] Site/network options with multisite fixture/state evidence.
+- [x] Preserve SQL NULL/empty-string fixture differences and verify corruption detection.
 - [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.
 - [ ] Continue M2–M12 in SPEC.md milestone order, with source-backed evidence.

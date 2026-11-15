@@ -565,6 +565,31 @@ def transient_live_cases(selected):
              'expected': expected, 'actual': actual, 'fixture_state': state}]
 
 
+def nullable_state_cases(selected):
+    case_id = 'state:null-vs-empty'
+    if selected is not None and selected != case_id:
+        return []
+    rows = native.sql("SELECT meta_id,meta_value IS NULL FROM wprs_test.wp_postmeta WHERE meta_key='wprs_sql_null'").splitlines()
+    if len(rows) != 1:
+        raise RuntimeError('Prepare the nullable metadata fixture before replaying this case')
+    row_id, was_null = rows[0].split('\t')
+    row_id = int(row_id)
+    if was_null != '1':
+        raise RuntimeError('Nullable target fixture is not SQL NULL; refusing to overwrite unknown state')
+    try:
+        native.sql(f"UPDATE wprs_test.wp_postmeta SET meta_value='' WHERE meta_id={row_id}")
+        native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'null-negative.json'))
+        corrupted = json.loads((LOCAL / 'null-negative.json').read_text())
+    finally:
+        native.sql(f"UPDATE wprs_test.wp_postmeta SET meta_value=NULL WHERE meta_id={row_id}")
+    native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'null-restored.json'))
+    restored = json.loads((LOCAL / 'null-restored.json').read_text())
+    passed = (not corrupted['passed'] and any(d['kind'] == 'rows' and d.get('table') == 'wp_postmeta'
+                                              for d in corrupted['differences']) and restored['passed'])
+    return [{'id': case_id, 'kind': 'state', 'passed': passed,
+             'corruption_detected': corrupted, 'restored': restored}]
+
+
 def build_and_tests():
     execute(['cargo', 'fmt', '--all', '--check'])
     execute(['cargo', 'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'])
@@ -594,6 +619,7 @@ def run(command, selected=None):
             native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'snapshot.json'))
             snapshot = json.loads((LOCAL / 'snapshot.json').read_text())
             report['cases'].append({'id': 'state:fixture-transfer', 'kind': 'state', **snapshot})
+        report['cases'].extend(nullable_state_cases(selected))
         report['cases'].extend(database_cases(selected))
         report['cases'].extend(option_live_cases(selected))
         report['cases'].extend(transient_live_cases(selected))
