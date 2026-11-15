@@ -40,7 +40,9 @@ pinned WordPress sources. Keep this task list and STATUS current.
 - [x] Option updates and request-cache invalidation with complete row/ID evidence.
 - [x] Bulk/single option autoload setters and cache invalidation.
 - [ ] Group-based option priming and remaining adapters.
-- [ ] Transients, site/network options and invalidation state evidence.
+- [x] Ordinary transient get/set/delete, observed-clock and live isolation evidence.
+- [ ] Expired-transient cleanup, site transients and deprecated diagnostics.
+- [ ] Site/network options with multisite fixture/state evidence.
 - [ ] Expand M0 fixtures/settings to the full required acceptance matrix.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.
 - [ ] Continue M2–M12 in SPEC.md milestone order, with source-backed evidence.

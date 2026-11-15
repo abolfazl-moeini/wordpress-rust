@@ -136,3 +136,32 @@ fn autoload_setters_validate_all_names_before_any_database_write() {
     );
     assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
 }
+
+impl wprs_options::transients::TransientContext for Context {
+    fn unix_time(&self) -> Result<i64, OptionError> {
+        Err(OptionError::Clock)
+    }
+}
+#[test]
+fn unported_legacy_transient_hook_refuses_writes_before_side_effects() {
+    let mut ctx = Context::default();
+    ctx.hooks.add(
+        "setted_transient",
+        "legacy",
+        10,
+        wprs_hooks::Callback {
+            accepted_args: 3,
+            function: std::sync::Arc::new(|_, _| wprs_php::Value::Null),
+        },
+    );
+    assert!(matches!(
+        wprs_options::transients::set(
+            &mut ctx,
+            "subject",
+            wprs_php::Value::Int(1),
+            &wprs_php::Value::Int(1)
+        ),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+}

@@ -21,6 +21,7 @@ from cache_corpus import programs as cache_programs
 from options_corpus import programs as option_programs
 from autoload_corpus import programs as autoload_programs
 from sanitize_option_corpus import programs as sanitize_option_programs
+from transient_corpus import programs as transient_programs
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / 'harness/.local'
@@ -31,6 +32,7 @@ loader.exec_module(native)
 PIN = json.loads((ROOT / 'reference/REFERENCE_VERSION').read_text())
 BINARY = ROOT / 'target/debug/wprs'
 OPTION_CASE_COUNT = 848
+TRANSIENT_CASE_COUNT = 267
 GOLDENS = {
     'absint': ('wp-includes/load.php', 2057),
     'wp_validate_boolean': ('wp-includes/functions.php', 2048),
@@ -79,6 +81,9 @@ def prepare():
                     str(LOCAL / 'option-inputs.json'), str(ROOT / 'harness/golden/options-php-storage.json'), 'php'))
     print(native.wp('eval-file', str(ROOT / 'harness/php/options-golden.php'),
                     str(LOCAL / 'option-inputs.json'), str(ROOT / 'harness/golden/options.json'), 'SPEC5.3'))
+    json_write(LOCAL / 'transient-inputs.json', transient_programs())
+    print(native.wp('eval-file', str(ROOT / 'harness/php/transients-golden.php'),
+                    str(LOCAL / 'transient-inputs.json'), str(ROOT / 'harness/golden/transients.json')))
     json_write(LOCAL / 'autoload-inputs.json', autoload_programs())
     print(native.wp('eval-file', str(ROOT / 'harness/php/autoload-golden.php'),
                     str(LOCAL / 'autoload-inputs.json'), str(ROOT / 'harness/golden/autoload.json')))
@@ -488,6 +493,40 @@ def sanitize_option_cases(selected):
     return results
 
 
+def transient_cases(selected):
+    document = json.loads((ROOT / 'harness/golden/transients.json').read_text())
+    corpus = document['cases']
+    if (document['reference_version'] != PIN['version']
+            or document['source'] != 'wp-includes/option.php::transient APIs'
+            or document['clock'] != 'observed PHP time(), retry on boundary'
+            or len(corpus) != TRANSIENT_CASE_COUNT or {c['id'] for c in corpus} != {f'transients:{i:04}' for i in range(TRANSIENT_CASE_COUNT)}
+            or any(type(c['input'].get('oracle_time')) is not int
+                   or any(type(c.get(k)) is not int for k in ['clock_before', 'clock_after', 'clock_retries'])
+                   or not 0 <= c['clock_retries'] < 10
+                   or c['clock_before'] != c['input']['oracle_time'] or c['clock_after'] != c['input']['oracle_time']
+                   for c in corpus)):
+        raise RuntimeError('Incomplete or unstable-clock transient corpus')
+    cases = [c for c in corpus if selected is None or selected == 'suite:transients' or c['id'] == selected]
+    if not cases:
+        return []
+    process = subprocess.run([str(BINARY), 'vectors', 'transients'],
+                             input=''.join(json.dumps(c['input']) + '\n' for c in cases),
+                             text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Rust transient replayer failed: ' + process.stderr)
+    actuals = [json.loads(line) for line in process.stdout.splitlines()]
+    if len(actuals) != len(cases):
+        raise RuntimeError('Rust transient replayer returned the wrong program count')
+    results = [{'id': case['id'], 'kind': 'transients',
+                'passed': json.dumps(actual, sort_keys=True) == json.dumps(case['expected'], sort_keys=True),
+                'input': case['input'], 'expected': case['expected'], 'actual': actual}
+               for case, actual in zip(cases, actuals)]
+    if selected is None or selected == 'suite:transients':
+        results.append({'id': 'suite:transients', 'kind': 'golden-suite', 'program_count': len(results),
+                        'passed': len(results) == TRANSIENT_CASE_COUNT and all(c['passed'] for c in results)})
+    return results
+
+
 def option_live_cases(selected):
     case_id = 'options:live-reads'
     if selected is not None and selected != case_id:
@@ -505,6 +544,25 @@ def option_live_cases(selected):
               and json.dumps(observed, sort_keys=True) == json.dumps(expected, sort_keys=True))
     return [{'id': case_id, 'kind': 'options-live', 'passed': passed,
              'expected': expected, 'actual': actual}]
+
+
+def transient_live_cases(selected):
+    case_id = 'transients:live-ctx'
+    if selected is not None and selected != case_id:
+        return []
+    expected = json.loads(native.wp('eval-file', str(ROOT / 'harness/php/transients-check.php')))
+    process = subprocess.run([str(BINARY), 'transients-check', '--config', str(target_config())],
+                             text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Live transient probe failed: ' + process.stderr)
+    actual = json.loads(process.stdout)
+    native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'transient-live-state.json'))
+    state = json.loads((LOCAL / 'transient-live-state.json').read_text())
+    passed = (actual['ttl_in_range'] is True and actual['timeout_preserved'] is True
+              and actual['only_anchor_left'] is True and actual['expired'] is False
+              and state['passed'] and json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True))
+    return [{'id': case_id, 'kind': 'transients-live', 'passed': passed,
+             'expected': expected, 'actual': actual, 'fixture_state': state}]
 
 
 def build_and_tests():
@@ -538,6 +596,7 @@ def run(command, selected=None):
             report['cases'].append({'id': 'state:fixture-transfer', 'kind': 'state', **snapshot})
         report['cases'].extend(database_cases(selected))
         report['cases'].extend(option_live_cases(selected))
+        report['cases'].extend(transient_live_cases(selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.
@@ -574,6 +633,7 @@ def run(command, selected=None):
     report['cases'].extend(option_cases(selected, native_storage=True))
     report['cases'].extend(autoload_cases(selected))
     report['cases'].extend(sanitize_option_cases(selected))
+    report['cases'].extend(transient_cases(selected))
     if not report['cases']:
         raise RuntimeError('Unknown case ID: ' + str(selected))
     report['summary'] = {}

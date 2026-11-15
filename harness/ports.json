@@ -428,5 +428,26 @@
       "suite:options",
       "options:live-reads"
     ]
+  },
+  "function:wp-includes/option.php:get_transient": {
+    "rust": "wprs-options::transients::get (deprecated diagnostic adapter remains open)",
+    "cases": [
+      "suite:transients",
+      "transients:live-ctx"
+    ]
+  },
+  "function:wp-includes/option.php:set_transient": {
+    "rust": "wprs-options::transients::set (deprecated diagnostic adapter remains open)",
+    "cases": [
+      "suite:transients",
+      "transients:live-ctx"
+    ]
+  },
+  "function:wp-includes/option.php:delete_transient": {
+    "rust": "wprs-options::transients::delete (deprecated diagnostic adapter remains open)",
+    "cases": [
+      "suite:transients",
+      "transients:live-ctx"
+    ]
   }
 }

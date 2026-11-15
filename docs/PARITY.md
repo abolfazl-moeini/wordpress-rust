@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 43 |
+| function | 4383 | 46 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -4943,7 +4943,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | delete_option | wp-includes/option.php | verified | wprs-options::delete (string-name/request-cache API); suite:options, options:live-reads |
 | function | delete_site_option | wp-includes/option.php | not started |  |
 | function | delete_site_transient | wp-includes/option.php | not started |  |
-| function | delete_transient | wp-includes/option.php | not started |  |
+| function | delete_transient | wp-includes/option.php | verified | wprs-options::transients::delete (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | delete_user_setting | wp-includes/option.php | not started |  |
 | function | filter_default_option | wp-includes/option.php | not started |  |
 | function | form_option | wp-includes/option.php | not started |  |
@@ -4954,12 +4954,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_registered_settings | wp-includes/option.php | not started |  |
 | function | get_site_option | wp-includes/option.php | not started |  |
 | function | get_site_transient | wp-includes/option.php | not started |  |
-| function | get_transient | wp-includes/option.php | not started |  |
+| function | get_transient | wp-includes/option.php | verified | wprs-options::transients::get (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | get_user_setting | wp-includes/option.php | not started |  |
 | function | register_initial_settings | wp-includes/option.php | not started |  |
 | function | register_setting | wp-includes/option.php | not started |  |
 | function | set_site_transient | wp-includes/option.php | not started |  |
-| function | set_transient | wp-includes/option.php | not started |  |
+| function | set_transient | wp-includes/option.php | verified | wprs-options::transients::set (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | set_user_setting | wp-includes/option.php | not started |  |
 | function | unregister_setting | wp-includes/option.php | not started |  |
 | function | update_network_option | wp-includes/option.php | not started |  |

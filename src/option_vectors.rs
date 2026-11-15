@@ -14,6 +14,7 @@ struct Context {
     rows: Vec<Row>,
     ids: HashMap<Vec<u8>, u64>,
     next_id: u64,
+    clock: Option<i64>,
     flags: Flags,
     calls: Vec<Json>,
     queries: Vec<Json>,
@@ -153,6 +154,12 @@ impl wprs_options::OptionsWriteContext for Context {
     }
 }
 
+impl wprs_options::transients::TransientContext for Context {
+    fn unix_time(&self) -> Result<i64, OptionError> {
+        self.clock.ok_or(OptionError::Clock)
+    }
+}
+
 pub fn transport(value: &Value) -> Json {
     let mut list = PhpArray::new();
     list.insert(Key::Int(0), value.clone());
@@ -177,14 +184,24 @@ fn decoded_array(value: Value) -> Value {
     }
     Value::Array(decoded)
 }
-fn row(row: &Json) -> Result<Row, String> {
+fn row(row: &Json, clock: Option<i64>) -> Result<Row, String> {
+    let value = if let Some(offset) = row["time_offset"].as_i64() {
+        json!(
+            clock
+                .ok_or("Missing oracle clock")?
+                .checked_add(offset)
+                .ok_or("Clock overflow")?
+        )
+    } else {
+        row["value"].clone()
+    };
     Ok((
         row["name"]
             .as_str()
             .ok_or("Missing option name")?
             .as_bytes()
             .to_vec(),
-        encode_stored(&Value::from_json(row["value"].clone())).map_err(|e| e.to_string())?,
+        encode_stored(&Value::from_json(value)).map_err(|e| e.to_string())?,
         row["autoload"]
             .as_str()
             .ok_or("Missing autoload value")?
@@ -215,16 +232,18 @@ pub fn replay(program: Json) -> Result<Json, String> {
     let mut ctx = Context {
         ids,
         next_id,
+        clock: program["oracle_time"].as_i64(),
         hooks: Hooks::new(Arc::new(registry)),
         cache: ObjectCache::default(),
         rows: program["rows"]
             .as_array()
             .ok_or("Missing option rows")?
             .iter()
-            .map(row)
+            .map(|value| row(value, program["oracle_time"].as_i64()))
             .collect::<Result<_, _>>()?,
         flags: Flags {
             installing: program["installing"].as_bool().unwrap_or(false),
+            external_cache: program["external_cache"].as_bool().unwrap_or(false),
             ..Flags::default()
         },
         calls: Vec::new(),
@@ -235,7 +254,7 @@ pub fn replay(program: Json) -> Result<Json, String> {
         let Some(Value::String(name)) = args.first() else { return Value::Null };
         let name = std::str::from_utf8(name).unwrap();
         if name.starts_with("pre_option") || name.starts_with("default_option_") || name.starts_with("option_")
-                    || name.starts_with("delete_option") || name == "deleted_option" || name.starts_with("sanitize_option_") || name.starts_with("add_option") || name == "added_option" || name.starts_with("pre_update_option") || name.starts_with("update_option") || name == "updated_option" {
+                    || name.starts_with("delete_option") || name == "deleted_option" || name.starts_with("sanitize_option_") || name.starts_with("add_option") || name == "added_option" || name.starts_with("pre_update_option") || name.starts_with("update_option") || name == "updated_option" || name.starts_with("pre_transient_") || name.starts_with("transient_") || name.starts_with("pre_set_transient_") || name.starts_with("expiration_of_transient_") || name.starts_with("set_transient") || name.starts_with("delete_transient_") || name == "deleted_transient" {
             ctx.calls.push(json!({"hook":name,"args":args[1..].iter().map(transport).collect::<Vec<_>>()}));
         } else if ["pre_wp_load_alloptions", "pre_cache_alloptions", "alloptions", "wp_autoload_values_to_autoload", "wp_default_autoload_value", "wp_max_autoloaded_option_size"].contains(&name) {
             ctx.calls.push(json!({"hook":name}));
@@ -261,6 +280,15 @@ pub fn replay(program: Json) -> Result<Json, String> {
                             ctx.rows.retain(|(key, _, _)| key != name.as_bytes());
                             return args.first().cloned().unwrap_or(Value::Null);
                         }
+                        if let Some(name) = definition["read_transient"].as_str() {
+                            return match wprs_options::transients::get(ctx, name) {
+                                Ok(value) => value,
+                                Err(error) => {
+                                    ctx.error = Some(error);
+                                    Value::Null
+                                }
+                            };
+                        }
                         if let Some(name) = definition["read"].as_str() {
                             match wprs_options::get(ctx, name, None) {
                                 Ok(value) => value,
@@ -283,6 +311,22 @@ pub fn replay(program: Json) -> Result<Json, String> {
         .ok_or("Missing option operations")?
     {
         let value = match op["op"].as_str().ok_or("Missing operation")? {
+            "transient_get" => wprs_options::transients::get(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing transient name")?,
+            ),
+            "transient_set" => wprs_options::transients::set(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing transient name")?,
+                Value::from_json(op["value"].clone()),
+                &Value::from_json(op["expiration"].clone()),
+            )
+            .map(Value::Bool),
+            "transient_delete" => wprs_options::transients::delete(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing transient name")?,
+            )
+            .map(Value::Bool),
             "autoload_set" => {
                 let Value::Array(data) = Value::from_json(op["values"].clone()) else {
                     return Err("Expected autoload map".into());
@@ -350,7 +394,7 @@ pub fn replay(program: Json) -> Result<Json, String> {
             "autoload_values" => wprs_options::autoload_values(&mut ctx).map(Value::Array),
             "flush" => Ok(Value::Bool(ctx.cache.flush())),
             "row" => {
-                let new = row(op)?;
+                let new = row(op, ctx.clock)?;
                 ctx.rows.retain(|(name, _, _)| *name != new.0);
                 ctx.ids.insert(new.0.clone(), ctx.next_id);
                 ctx.next_id += 1;

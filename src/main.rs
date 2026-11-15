@@ -7,6 +7,7 @@ mod hook_vectors;
 mod option_vectors;
 mod parity;
 mod sanitize_option_vectors;
+mod transient_vectors;
 
 use axum::{
     Json, Router,
@@ -44,6 +45,11 @@ enum Command {
     },
     /// Read selected non-secret fixture options and probe temporary-table writes.
     OptionsCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+    },
+    /// Exercise transient APIs against a temporary table through production Ctx.
+    TransientsCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
@@ -162,6 +168,20 @@ impl wprs_options::OptionsWriteContext for Ctx {
         self.database
             .delete_option_row(&mut self.connection, name)
             .map_err(|_| wprs_options::OptionError::Database)
+    }
+}
+
+impl wprs_options::transients::TransientContext for Ctx {
+    fn unix_time(&self) -> Result<i64, wprs_options::OptionError> {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let seconds = match SystemTime::now().duration_since(UNIX_EPOCH) {
+            Ok(duration) => i128::from(duration.as_secs()),
+            Err(error) => {
+                let duration = error.duration();
+                -i128::from(duration.as_secs()) - i128::from(duration.subsec_nanos() != 0)
+            }
+        };
+        i64::try_from(seconds).map_err(|_| wprs_options::OptionError::Clock)
     }
 }
 
@@ -309,6 +329,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "bulk":option_vectors::transport(&wprs_php::Value::Array(bulk)), "write_sql_probe":write_sql_probe}))?
             );
         }
+        Command::TransientsCheck { config } => {
+            let config = config::Config::read(&config)?;
+            let original = wprs_db::Database::connect(&config.database)?;
+            let mut connection = original.connection()?;
+            let database = Arc::new(original.temporary_options_database(&mut connection)?);
+            let mut hooks = wprs_hooks::Registry::default();
+            wprs_options::register_autoload_filter(&mut hooks);
+            let mut ctx = Ctx {
+                method: "TRANSIENTS_CHECK".into(),
+                connection,
+                database,
+                hooks: wprs_hooks::Hooks::new(Arc::new(hooks)),
+                cache: wprs_cache::ObjectCache::default(),
+            };
+            let result = transient_vectors::live_probe(&mut ctx);
+            let cleanup = ctx.database.drop_temporary_options(&mut ctx.connection);
+            let result = result?;
+            cleanup?;
+            println!("{}", serde_json::to_string(&result)?);
+        }
         Command::Vectors { function } => {
             use std::io::{BufRead, Write};
             let mut output = std::io::BufWriter::new(std::io::stdout().lock());
@@ -319,6 +359,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "hooks" => hook_vectors::replay(input_json)?,
                     "cache" => cache_vectors::replay(input_json)?,
                     "options" => option_vectors::replay(input_json)?,
+                    "transients" => transient_vectors::replay(input_json)?,
                     "autoload" => autoload_vectors::replay(input_json)?,
                     "sanitize-option" => sanitize_option_vectors::replay(input_json)?,
                     "db_determine_charset" => {

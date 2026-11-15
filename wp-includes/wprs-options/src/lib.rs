@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 //! Owned option reads and autoload policy from pinned wp-includes/option.php.
+pub mod transients;
+
 use std::{error::Error, fmt};
 use wprs_cache::ObjectCache;
 use wprs_hooks::{HookContext, apply_filters};
@@ -10,11 +12,13 @@ pub enum OptionError {
     Database,
     ProtectedOption,
     Storage,
+    Clock,
     Unsupported(&'static str),
 }
 impl fmt::Display for OptionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Clock => f.write_str("Could not represent system clock as PHP Unix time"),
             Self::Storage => f.write_str("Could not encode option value"),
             Self::ProtectedOption => f.write_str("Protected WordPress option may not be modified"),
             Self::Database => f.write_str("Options database operation failed"),
@@ -27,6 +31,7 @@ impl Error for OptionError {}
 #[derive(Default, Clone, Copy)]
 pub struct Flags {
     pub installing: bool,
+    pub external_cache: bool,
     pub multisite: bool,
     pub setup_config_defined: bool,
 }

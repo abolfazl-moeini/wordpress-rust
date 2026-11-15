@@ -142,7 +142,7 @@ checks. HTTP entry points remain unfinished.
   actual WordPress programs compare values, hook order/arguments and SQL-read
   categories. Six selected live fixture values match cached and fresh reads,
   including case-insensitive and quote-containing names. SQL failure tests pass.
-- Group-based priming, transients,
+- Group-based priming, site/network options,
   site/network APIs, diagnostic adapters and persistent invalidation remain open.
   Only the implemented autoload-size default filter is registered at boot; HTTP
   dispatch remains disabled. ADR 0008 records scope.
@@ -200,6 +200,18 @@ checks. HTTP entry points remain unfinished.
   Native/contract program identity is checked with scalar types preserved; one
   additional harness test covers this integrity invariant.
 
+- Added transient get/set/delete with observed-clock oracle replay, lazy expiry,
+  timeout preservation, first-timeout recreation and before/after hooks. All 267
+  programs pass, including empty-table fallback behavior, normal anchored expiry,
+  exact boundaries, orphan timeouts, typed data, reentrancy, routing flags and
+  valid UTF-8/maximum names. Source is unchanged; boundary-crossing programs retry
+  from clean state, and clock metadata must be exact (ADR 0010).
+- A live production-Ctx probe matches PHP on a temporary options table, checks
+  actual expiry and timeout intervals/preservation, cached/fresh structured reads
+  and final rows. A strict 12-table fixture/schema comparison proves isolation.
+  Deferred legacy-hook registration is rejected before side effects. Persistent
+  backend TTL, expired-transient batch cleanup and site transients remain open.
+
 ## Current running state
 
 - Reference HTTP: 127.0.0.1:8081 (PHP development server + OPcache).
@@ -218,7 +230,7 @@ checks. HTTP entry points remain unfinished.
 
 ## Next three tasks
 
-1. Implement transient operations with expiration/state evidence, then site/network options;
+1. Implement site/network options and transients, expired-transient cleanup and remaining adapters;
    use the owned hooks/database foundation and preserve state-diff checks.
 2. Expand M0 fixture coverage to the official unit-content, scale, multisite,
    permalink, locale and theme matrices; initial smoke evidence is not those tests.
@@ -230,16 +242,17 @@ checks. HTTP entry points remain unfinished.
 - Native environment and official WordPress core checksum checks: passed.
 - Differential HTTP: 0/31 passed.
 - Fixture transfer state: 1/1 passed.
-- Golden vectors: 4,105/4,105 passed; named function/method suites: 8/8 passed.
+- Golden vectors: 4,105/4,105 passed; named function/method suites: 9/9 passed.
 - Supported option sanitizer programs: 2,048/2,048 passed.
+- Transient programs: 267/267 passed; live production-context/isolation check: 1/1 passed.
 - Autoload write-policy programs: 192/192 passed.
 - Option JSON-contract programs: 848/848 passed; live fixture/cache check: 1/1 passed.
 - Cache scenario programs: 256/256 passed; value/request-isolation tests pass.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 29 passed; Rust tests: 31 passed (including all vector suites).
-- Verified reference symbols: 70/17,036 (coverage limited to named suites).
+- Harness tests: 33 passed; Rust tests: 33 passed (including all vector suites).
+- Verified reference symbols: 73/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
 - Native PHP-storage comparison: 846/848 passed; 2 recorded JSON-size differences.
 - Known failures: 31 HTTP entry point cases return explicit 501. Two raw native

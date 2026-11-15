@@ -141,6 +141,7 @@ impl DatabaseConfig {
 
 /// Blocking pool shared by immutable boot state. Connections belong to individual
 /// requests and never hold user/request globals between checkouts.
+#[derive(Clone)]
 pub struct Database {
     pool: Pool,
     prefix: String,
@@ -395,6 +396,32 @@ impl Database {
         name: &[u8],
     ) -> Result<bool, DbError> {
         delete_option_sql(connection, &self.table("options")?, name)
+    }
+
+    /// Development-only derived store on a connection-local temporary table.
+    /// Use the supplied connection for all probe calls; no pool checkout or site
+    /// table is changed. The original database ownership was checked at connect.
+    pub fn temporary_options_database(&self, connection: &mut Connection) -> Result<Self, DbError> {
+        let mut probe = self.clone();
+        probe.prefix = "wprs_transient_probe_".into();
+        connection
+            .query_drop(format!(
+                "CREATE TEMPORARY TABLE {} LIKE {}",
+                probe.table("options")?,
+                self.table("options")?
+            ))
+            .map_err(|_| DbError::Query("Could not create temporary options database"))?;
+        Ok(probe)
+    }
+    /// Cleanup for the development-only temporary store. DROP TEMPORARY TABLE
+    /// cannot drop a persistent site table, even when its name is identical.
+    pub fn drop_temporary_options(&self, connection: &mut Connection) -> Result<(), DbError> {
+        if self.prefix != "wprs_transient_probe_" {
+            return Err(DbError::Configuration("Expected a temporary options probe"));
+        }
+        connection
+            .query_drop(format!("DROP TEMPORARY TABLE {}", self.table("options")?))
+            .map_err(|_| DbError::Query("Could not drop temporary options database"))
     }
 
     /// Development-only SQL adapter probe on a connection-local temporary table.
