@@ -40,6 +40,13 @@ pub struct RenderState {
 
 pub trait RenderContext: HookContext {
     fn render_state(&mut self) -> &mut RenderState;
+    fn process_interactivity(
+        &mut self,
+        _block: &Block,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
     /// `global $post` (ID, post_type) for the top-level block context.
     fn current_post(&self) -> Option<(i64, Vec<u8>)> {
         None
@@ -367,20 +374,27 @@ fn render_inner<C: RenderContext>(
     );
     let content = apply_filters(ctx, &hook, content, &[value, wp_block]);
     take_error(ctx)?;
-    let content = match content {
+    let mut content = match content {
         Value::String(s) => s,
         Value::Null | Value::Bool(false) => Vec::new(),
         _ => return unsupported("non-string render_block result"),
     };
     if interactive {
         let mut tags = TagProcessor::new(content.as_slice());
+        let mut directives = false;
         while tags.next_tag(None) {
             if tags
                 .get_attribute_names_with_prefix(b"data-wp-")
                 .is_some_and(|attributes| !attributes.is_empty())
             {
-                return unsupported("Interactivity API directives");
+                directives = true;
+                break;
             }
+        }
+        if directives {
+            content = ctx
+                .process_interactivity(block, &content)?
+                .ok_or_else(|| RenderError::Unsupported("Interactivity API directives".into()))?;
         }
     }
     // Assets enqueued for blocks that rendered nothing are dequeued again.

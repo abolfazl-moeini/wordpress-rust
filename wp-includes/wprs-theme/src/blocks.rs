@@ -10,19 +10,19 @@ use wprs_query::wp_query::post_id;
 fn unsupported<T>(part: impl Into<String>) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
 }
-fn attribute<'a>(block: &'a Block, path: &[&str]) -> Option<&'a Value> {
+pub(crate) fn attribute<'a>(block: &'a Block, path: &[&str]) -> Option<&'a Value> {
     let Value::Array(attrs) = &block.attrs else {
         return None;
     };
     registry::array_get(attrs, path)
 }
-fn string(block: &Block, name: &str) -> Option<Vec<u8>> {
+pub(crate) fn string(block: &Block, name: &str) -> Option<Vec<u8>> {
     match attribute(block, &[name]) {
         Some(Value::String(s)) => Some(s.clone()),
         _ => None,
     }
 }
-fn boolean(block: &Block, name: &str, default: bool) -> bool {
+pub(crate) fn boolean(block: &Block, name: &str, default: bool) -> bool {
     match attribute(block, &[name]) {
         Some(Value::Bool(b)) => *b,
         _ => default,
@@ -35,7 +35,7 @@ fn tag(block: &Block, default: i64) -> String {
     };
     if n == 0 { "p".into() } else { format!("h{n}") }
 }
-fn escaped<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn escaped<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
     Ok(content::esc_attr(ctx, input)?)
 }
 fn escape_html<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
@@ -46,15 +46,23 @@ fn escape_html<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, Th
         _ => unsupported("esc_html filter string coercion"),
     }
 }
-fn wrapper<C: ThemeContext>(
+pub(crate) fn wrapper<C: ThemeContext>(
     ctx: &mut C,
     block: &Block,
     extra: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
+    wrapper_with_aria(ctx, block, extra, None)
+}
+
+pub(crate) fn wrapper_with_aria<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    extra: &[u8],
+    aria: Option<&[u8]>,
+) -> Result<Vec<u8>, ThemeError> {
     // Implemented support branches only. Preserve explicit failures for style
     // generation until the corresponding source support callback is ported.
     for name in [
-        "style",
         "backgroundColor",
         "textColor",
         "gradient",
@@ -67,6 +75,7 @@ fn wrapper<C: ThemeContext>(
     }
     let name = block.name.as_deref().unwrap_or_default();
     let block_type = registry::get_registered(name);
+    let styles = crate::supports::apply(block)?;
     let mut classes = Vec::<Vec<u8>>::new();
     if !extra.is_empty() {
         classes.push(extra.to_vec());
@@ -111,6 +120,11 @@ fn wrapper<C: ThemeContext>(
         classes.push([b"has-".as_slice(), &family, b"-font-family"].concat());
     }
     let joined = classes.join(&b' ');
+    let joined = if styles.classes.is_empty() {
+        joined
+    } else {
+        [joined, styles.classes].join(&b' ')
+    };
     let mut classes = Vec::<Vec<u8>>::new();
     for class in joined
         .split(|b| b" \t\n\r\x0b\x0c".contains(b))
@@ -121,11 +135,29 @@ fn wrapper<C: ThemeContext>(
         }
     }
     let classes = classes.join(&b' ');
-    let mut out = [b"class=\"".as_slice(), &escaped(ctx, &classes)?, b"\""].concat();
+    let mut out = Vec::new();
+    if !styles.css.is_empty() {
+        out.extend([b"style=\"".as_slice(), &escaped(ctx, &styles.css)?, b"\" "].concat());
+    }
+    out.extend([b"class=\"".as_slice(), &escaped(ctx, &classes)?, b"\""].concat());
     if registry::block_has_support(block_type, &["anchor"], false)
         && let Some(anchor) = string(block, "anchor")
     {
         out.extend([b" id=\"".as_slice(), &escaped(ctx, &anchor)?, b"\""].concat());
+    }
+    let stored_aria = if registry::block_has_support(block_type, &["ariaLabel"], false)
+        && !registry::should_skip_serialization(block_type, "ariaLabel", None)
+    {
+        string(block, "ariaLabel")
+    } else {
+        None
+    };
+    if let Some(aria) = aria
+        .filter(|aria| !aria.is_empty())
+        .or(stored_aria.as_deref())
+        .filter(|aria| !aria.is_empty())
+    {
+        out.extend([b" aria-label=\"".as_slice(), &escaped(ctx, aria)?, b"\""].concat());
     }
     Ok(out)
 }
@@ -134,7 +166,7 @@ fn align_class(block: &Block) -> Vec<u8> {
         [b"has-text-align-".as_slice(), &align].concat()
     })
 }
-fn wrap(tag: &str, attrs: &[u8], content: &[u8]) -> Vec<u8> {
+pub(crate) fn wrap(tag: &str, attrs: &[u8], content: &[u8]) -> Vec<u8> {
     [
         b"<".as_slice(),
         tag.as_bytes(),
@@ -155,6 +187,8 @@ pub fn render<C: ThemeContext>(
     inner: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let result = match block.name.as_deref() {
+        Some(b"core/post-terms") => crate::terms::render(ctx, block)?,
+        Some(b"core/page-list") => crate::navigation::page_list(ctx, block)?,
         Some(b"core/site-logo") => {
             let mods = wprs_options::get(ctx, "theme_mods_twentytwentyfive", None)?;
             let logo = if let Value::Array(mods) = mods {
@@ -253,7 +287,7 @@ pub fn render<C: ThemeContext>(
             if string(block, "overlayMenu").as_deref() != Some(b"never")
                 || boolean(block, "isResponsive", false)
             {
-                return unsupported("responsive navigation interactivity");
+                return Ok(Some(crate::navigation::responsive(ctx, block)?));
             }
             for property in [
                 "ref",
@@ -319,7 +353,6 @@ pub fn render<C: ThemeContext>(
                     &html,
                 );
             }
-            let mut attrs = wrapper(ctx, block, &classes)?;
             let name = string(block, "ariaLabel").unwrap_or_default();
             let names = &mut ctx.theme_state().navigation_names;
             let count = if let Some((_, count)) =
@@ -336,9 +369,12 @@ pub fn render<C: ThemeContext>(
             } else {
                 name
             };
-            if !name.is_empty() && name != b"0" {
-                attrs.extend([b" aria-label=\"".as_slice(), &escaped(ctx, &name)?, b"\""].concat());
-            }
+            let attrs = wrapper_with_aria(
+                ctx,
+                block,
+                &classes,
+                (!name.is_empty() && name != b"0").then_some(name.as_slice()),
+            )?;
             wrap("nav", &attrs, &html)
         }
         Some(b"core/template-part") => {
