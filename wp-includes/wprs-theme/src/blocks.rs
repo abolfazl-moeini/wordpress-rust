@@ -152,9 +152,49 @@ fn wrap(tag: &str, attrs: &[u8], content: &[u8]) -> Vec<u8> {
 pub fn render<C: ThemeContext>(
     ctx: &mut C,
     block: &Block,
-    _inner: &[u8],
+    inner: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let result = match block.name.as_deref() {
+        Some(b"core/heading") => {
+            let mut processor = wprs_html::tag_processor::TagProcessor::new(inner);
+            while processor.next_tag(None) {
+                if processor.get_tag().is_some_and(|name| {
+                    matches!(
+                        name.as_slice(),
+                        b"H1" | b"H2" | b"H3" | b"H4" | b"H5" | b"H6"
+                    )
+                }) {
+                    processor.add_class(b"wp-block-heading");
+                    break;
+                }
+            }
+            processor.get_updated_html()
+        }
+        Some(b"core/pattern") => {
+            let Some(slug) = string(block, "slug") else {
+                return Ok(Some(Vec::new()));
+            };
+            let slug = String::from_utf8(slug)
+                .map_err(|_| ThemeError::Unsupported("non-UTF8 pattern slug".into()))?;
+            if slug.is_empty()
+                || slug == "0"
+                || ctx.theme_state().rendering_patterns.contains(&slug)
+            {
+                return Ok(Some(Vec::new()));
+            }
+            match wprs_options::get(ctx, "WPLANG", None)? {
+                Value::Bool(false) => (),
+                Value::String(s) if s.is_empty() || s == b"en_US" => (),
+                _ => return unsupported("translated theme patterns"),
+            }
+            let content = crate::patterns::get(&slug)?;
+            ctx.theme_state().rendering_patterns.push(slug);
+            let result = wprs_blocks::render::do_blocks(ctx, content.as_bytes());
+            ctx.theme_state().rendering_patterns.pop();
+            let (content, _) =
+                result.map_err(|error| ThemeError::Unsupported(error.to_string()))?;
+            content
+        }
         Some(b"core/post-title") => {
             let Some(post) = ctx.feed_state().post.clone() else {
                 return Ok(Some(Vec::new()));

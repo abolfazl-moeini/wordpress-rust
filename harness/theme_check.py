@@ -33,6 +33,7 @@ def block_cases(native, root, local, binary, config, selected):
     paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2']
     blocks = [
         '<!-- wp:post-title /-->',
+        '<!-- wp:pattern {"slug":"twentytwentyfive/hidden-blog-heading"} /-->',
         '<!-- wp:post-date /-->',
         '<!-- wp:post-author-name /-->',
         '<!-- wp:post-author-name {"isLink":true,"textAlign":"right"} /-->',
@@ -68,3 +69,25 @@ def block_cases(native, root, local, binary, config, selected):
                            for want, got in zip(expected, actual) if want != got)
     return [{'id': suite, 'kind': 'theme', 'passed': not differences,
              'programs': len(paths) * len(blocks), 'differences': differences}]
+
+
+def pattern_cases(native, root, local, binary, selected):
+    suite = 'theme:patterns'
+    if selected is not None and selected != suite:
+        return []
+    slugs = ['twentytwentyfive/' + name for name in
+             ['header', 'hidden-written-by', 'post-navigation', 'hidden-blog-heading', 'hidden-search',
+              'comments', 'more-posts', 'template-query-loop', 'footer']]
+    inputs = local / 'theme-pattern-inputs.json'
+    inputs.write_text(json.dumps(slugs))
+    expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-patterns-check.php'), str(inputs)))
+    result = subprocess.run([str(binary), 'vectors', 'theme-pattern'],
+                            input=''.join(json.dumps(slug) + '\n' for slug in slugs),
+                            text=True, capture_output=True, timeout=60)
+    if result.returncode:
+        raise RuntimeError('Pattern probe failed: ' + result.stderr)
+    actual = [json.loads(line) for line in result.stdout.splitlines()]
+    differences = [{'slug': slug, 'reference': want, 'wprs': got}
+                   for slug, want, got in zip(slugs, expected, actual) if want != got]
+    return [{'id': suite, 'kind': 'theme', 'passed': len(actual) == len(slugs) and not differences,
+             'programs': len(slugs), 'differences': differences}]

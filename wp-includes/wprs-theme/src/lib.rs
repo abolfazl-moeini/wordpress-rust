@@ -7,6 +7,7 @@ mod canonical;
 mod date;
 mod files;
 pub mod global_styles;
+pub mod patterns;
 pub mod template;
 
 use std::fmt;
@@ -49,6 +50,7 @@ impl From<wprs_options::OptionError> for ThemeError {
 pub struct ThemeState {
     pub main: Option<WpQuery>,
     pub rendering_content: Vec<i64>,
+    pub rendering_patterns: Vec<String>,
     pub duotone_enabled: Option<bool>,
 }
 pub trait ThemeContext: FeedContext {

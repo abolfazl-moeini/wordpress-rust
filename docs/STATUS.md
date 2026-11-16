@@ -1087,3 +1087,27 @@ failed; fresh-install default population, i18n and complete milestones stay open
   robots-private): only http:canonical passes; the other 17 fail with explicit
   501 canvas errors. Local combined evidence: target/theme-http-report.json.
   No page-rendering milestone is complete.
+
+## Compiled block-theme pattern outputs — 2026-11-16
+
+- Ported nine executed Twenty Twenty-Five PHP pattern outputs to compiled,
+  English HTML: header, footer, hidden-written-by, post-navigation, comments,
+  more-posts, template-query-loop, hidden-blog-heading and hidden-search.
+  Harness `theme:patterns` compares the entire raw pattern output to the actual
+  PHP registry, byte for byte; all nine pass. No PHP is read by the product.
+- Added core/pattern's render path and request-local recursion guard. Added
+  core/heading's actual dynamic callback using the shared HTML tag processor.
+  `theme:dynamic-blocks` now passes 140 HTML/ordered-asset comparisons, including
+  a rendered theme pattern. Other patterns/locales remain explicit Unsupported.
+- Final regression checks: formatting, clippy and workspace Rust tests pass;
+  `query:main` passes all 87 programs plus its aggregate; http:feed and
+  http:canonical pass; theme:templates still matches all 18 request paths.
+- This is prerequisite work, not completed page rendering. The HTTP sweep still
+  has http:canonical passing and all other 17 requested case IDs failing with
+  explicit 501 block-template canvas errors. Required remaining implementation:
+  template-part rendering; constrained/flex layout styles and other block
+  supports; navigation/page-list, query/post-template, terms, comments and
+  pagination callbacks; full WP_Theme_JSON/global CSS/font resolution; script and
+  stylesheet dependencies/output; canvas wp_head/wp_footer and compared headers.
+  Database override precedence exists but lacks independent custom-template
+  oracle coverage. Never treat the foundation suites as HTTP page parity.

@@ -784,6 +784,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let input_json: serde_json::Value = serde_json::from_str(&line?)?;
                 let input = wprs_php::Value::from_json(input_json.clone());
                 let value = match function.as_str() {
+                    "theme-pattern" => {
+                        let slug = input_json
+                            .as_str()
+                            .ok_or("theme-pattern needs a slug string")?;
+                        json!(wprs_theme::patterns::get(slug)?)
+                    }
                     "WP_HTML_Decoder::decode" => html_vectors::replay(input_json)?,
                     "WP_HTML_Tag_Processor::next_token" => tag_vectors::replay(input_json)?,
                     "do_blocks" => render_vectors::replay(input_json)?,

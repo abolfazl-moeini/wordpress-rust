@@ -108,6 +108,8 @@ Security and data integrity still apply to every implemented path.
 - [x] Robots query output and visibility-dependent sitemap declaration; preserve
       plain-permalink path redirects and verify public/private HTTP behavior.
 - [ ] Sitemap XML index/provider/stylesheet responses and remaining canonical routes.
+- [x] Installed block-theme template selection and scoped numeric page canonical recovery.
+- [x] Scoped singular/site dynamic blocks and nine compiled theme pattern outputs.
 - [ ] Block-theme front page, singular/archive/search templates and canonical redirects.
 - [ ] REST front controller and public content reads, followed by active admin/auth flows.
 

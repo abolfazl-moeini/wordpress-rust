@@ -844,9 +844,10 @@ def run(command, selected=None):
         report['cases'].extend(registry_cases(selected))
         report['cases'].extend(block_registry_cases(selected))
         report['cases'].extend(query_cases(selected))
-        from theme_check import cases as theme_cases, block_cases as theme_block_cases
+        from theme_check import cases as theme_cases, block_cases as theme_block_cases, pattern_cases as theme_pattern_cases
         report['cases'].extend(theme_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
         report['cases'].extend(theme_block_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        report['cases'].extend(theme_pattern_cases(native, ROOT, LOCAL, BINARY, selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.
