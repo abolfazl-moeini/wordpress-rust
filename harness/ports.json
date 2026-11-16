@@ -523,5 +523,23 @@
     "cases": [
       "suite:is_email"
     ]
+  },
+  "function:wp-includes/utf8.php:wp_is_valid_utf8": {
+    "rust": "wprs-formatting::utf8::wp_is_valid_utf8",
+    "cases": [
+      "suite:wp_is_valid_utf8"
+    ]
+  },
+  "function:wp-includes/utf8.php:wp_scrub_utf8": {
+    "rust": "wprs-formatting::utf8::wp_scrub_utf8",
+    "cases": [
+      "suite:wp_scrub_utf8"
+    ]
+  },
+  "function:wp-includes/compat.php:_is_utf8_charset": {
+    "rust": "wprs-formatting::utf8::is_utf8_charset_slug",
+    "cases": [
+      "suite:_is_utf8_charset"
+    ]
   }
 }

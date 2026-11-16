@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 57 |
+| function | 4383 | 60 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -3433,7 +3433,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_utf8_decode_fallback | wp-includes/compat-utf8.php | not started |  |
 | function | _wp_utf8_encode_fallback | wp-includes/compat-utf8.php | not started |  |
 | function | _ | wp-includes/compat.php | not started |  |
-| function | _is_utf8_charset | wp-includes/compat.php | not started |  |
+| function | _is_utf8_charset | wp-includes/compat.php | verified | wprs-formatting::utf8::is_utf8_charset_slug; suite:_is_utf8_charset |
 | function | _mb_chr | wp-includes/compat.php | not started |  |
 | function | _mb_ord | wp-includes/compat.php | not started |  |
 | function | _mb_strlen | wp-includes/compat.php | not started |  |
@@ -6008,8 +6008,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_validate_logged_in_cookie | wp-includes/user.php | not started |  |
 | function | wp_validate_user_request_key | wp-includes/user.php | not started |  |
 | function | wp_has_noncharacters | wp-includes/utf8.php | not started |  |
-| function | wp_is_valid_utf8 | wp-includes/utf8.php | not started |  |
-| function | wp_scrub_utf8 | wp-includes/utf8.php | not started |  |
+| function | wp_is_valid_utf8 | wp-includes/utf8.php | verified | wprs-formatting::utf8::wp_is_valid_utf8; suite:wp_is_valid_utf8 |
+| function | wp_scrub_utf8 | wp-includes/utf8.php | verified | wprs-formatting::utf8::wp_scrub_utf8; suite:wp_scrub_utf8 |
 | function | wp_is_mobile | wp-includes/vars.php | not started |  |
 | function | _wp_get_default_posttype_form | wp-includes/view-config.php | not started |  |
 | function | _wp_get_entity_view_config_posttype_page | wp-includes/view-config.php | not started |  |

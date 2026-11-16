@@ -376,6 +376,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "transients" => transient_vectors::replay(input_json)?,
                     "autoload" => autoload_vectors::replay(input_json)?,
                     "sanitize-option" => sanitize_option_vectors::replay(input_json)?,
+                    "wp_is_valid_utf8" | "wp_scrub_utf8" | "_is_utf8_charset" => {
+                        sanitize_option_vectors::replay_utf8(&function, input_json)?
+                    }
                     "sanitize_email" | "is_email" => {
                         sanitize_option_vectors::replay_email(&function, input_json)?
                     }

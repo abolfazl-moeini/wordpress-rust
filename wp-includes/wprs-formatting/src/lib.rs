@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Source-backed formatting/sanitization ports; unported branches fail explicitly.
 pub mod email;
+pub mod utf8;
 
 use std::{error::Error, fmt};
 use wprs_hooks::{HookContext, apply_filters};

@@ -44,6 +44,8 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [x] Option deletion and request-cache invalidation with final-state evidence.
 - [x] Numeric/charset/status/GMT and custom-option sanitization branches.
 - [x] Email validation/sanitization helpers and valid administrator-email setting branches.
+- [x] UTF-8 validity, maximal-subpart repair and strict charset recognition helpers.
+- [ ] Request-scoped charset resolution/UTF-8 checking, HTML escaping and dependent settings.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.
 - [x] Option updates and request-cache invalidation with complete row/ID evidence.

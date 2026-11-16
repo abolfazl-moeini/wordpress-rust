@@ -78,9 +78,75 @@ pub fn replay_email(function: &str, program: Json) -> Result<Json, String> {
     Ok(json!({"result": crate::option_vectors::transport(&result), "calls": ctx.calls}))
 }
 
+/// Hex transport preserves arbitrary malformed input and repaired bytes exactly.
+pub fn replay_utf8(function: &str, program: Json) -> Result<Json, String> {
+    use wprs_formatting::utf8;
+    if function == "_is_utf8_charset" {
+        return Ok(json!(utf8::is_utf8_charset_slug(&Value::from_json(
+            program
+        ))));
+    }
+    let hex = program.as_str().ok_or("UTF-8 vector must be hex text")?;
+    if !hex.is_ascii() || hex.len() % 2 != 0 {
+        return Err("Invalid hex input".into());
+    }
+    let bytes = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| "Invalid hex input")?;
+    match function {
+        "wp_is_valid_utf8" => Ok(json!(utf8::wp_is_valid_utf8(&bytes))),
+        "wp_scrub_utf8" => Ok(json!(
+            utf8::wp_scrub_utf8(&bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+        )),
+        _ => Err("Unknown UTF-8 function".into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pinned_wordpress_utf8_bytes_and_charset_types() {
+        for (function, source, path) in [
+            (
+                "wp_is_valid_utf8",
+                "wp-includes/utf8.php",
+                include_str!("../harness/golden/wp_is_valid_utf8.json"),
+            ),
+            (
+                "wp_scrub_utf8",
+                "wp-includes/utf8.php",
+                include_str!("../harness/golden/wp_scrub_utf8.json"),
+            ),
+            (
+                "_is_utf8_charset",
+                "wp-includes/compat.php",
+                include_str!("../harness/golden/_is_utf8_charset.json"),
+            ),
+        ] {
+            let document: Json = serde_json::from_str(path).unwrap();
+            assert_eq!(document["reference_version"], "7.1.4");
+            assert_eq!(document["function"], function);
+            assert_eq!(document["reference"], format!("{source}::{function}"));
+            let cases = document["cases"].as_array().unwrap();
+            assert_eq!(cases.len(), 2048);
+            for (i, case) in cases.iter().enumerate() {
+                assert_eq!(case["id"], format!("golden:{function}:{i:04}"));
+                assert_eq!(
+                    replay_utf8(function, case["input"].clone()).unwrap(),
+                    case["expected"],
+                    "{}",
+                    case["id"]
+                );
+            }
+        }
+    }
+
     #[test]
     fn pinned_wordpress_email_functions_and_hook_contexts() {
         for (function, source) in [
