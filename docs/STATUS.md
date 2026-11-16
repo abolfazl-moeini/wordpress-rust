@@ -1292,3 +1292,21 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Next: implement `CapabilityContext` on the request Ctx (delegating to the
   `cap_check::sql_*` adapters) and use current_user_can in REST permission
   callbacks.
+
+
+## Logged-in REST via capabilities — 2026-11-16
+
+- The request Ctx implements CapabilityContext (SQL adapters from cap_check)
+  and registers the capability defaults; WP_Query now sees the real current
+  user, so logged-in visibility is refused rather than queried as anonymous.
+- A valid X-WP-Nonce with a valid login cookie now sets the current user. The
+  fresh X-WP-Nonce header is created for that user and session; no-cache headers
+  and CORS follow is_user_logged_in. Logged-in requests are served only for
+  /wp/v2/users/me and /wp/v2/users/{id}; every other route refuses logged-in
+  requests explicitly until its logged-in branches are ported.
+- Users routes' write permission callbacks (edit_user, delete_user,
+  create_users) now use current_user_can, so Allow headers and self-link
+  targetHints reflect the user's capabilities; rest_authorization_required_code
+  returns 403 when logged in.
+- 4 new HTTP cases; HTTP is 92/115. caps 36,481/36,481 and auth 151/151. Other
+  suites unchanged; native-storage differences remain; quick exits 1.

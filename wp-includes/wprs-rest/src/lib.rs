@@ -70,8 +70,13 @@ impl From<wprs_php::pcre::PcreError> for RestError {
 }
 
 pub trait RestContext:
-    FeedContext + wprs_auth::cookie::AuthContext + wprs_auth::cookie::SessionStore
+    FeedContext
+    + wprs_auth::cookie::AuthContext
+    + wprs_auth::cookie::SessionStore
+    + wprs_auth::capabilities::CapabilityContext
 {
+    /// wp_set_current_user.
+    fn set_current_user(&mut self, user_id: u64);
     /// get_http_origin(): the request's Origin header, if any.
     fn http_origin(&self) -> Option<Vec<u8>>;
     /// Whether the request carries X-HTTP-Method-Override.
@@ -200,6 +205,32 @@ pub(crate) type Outcome = Result<Result<RestResponse, RestErrorResponse>, RestEr
 
 /// rest_authorization_required_code() for a logged-out request.
 pub(crate) const UNAUTHORIZED: u16 = 401;
+
+/// rest_authorization_required_code(): 403 when logged in, 401 otherwise.
+pub(crate) fn auth_required_code<C: RestContext>(ctx: &C) -> u16 {
+    if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 {
+        403
+    } else {
+        401
+    }
+}
+
+/// current_user_can.
+pub(crate) fn can<C: RestContext>(
+    ctx: &mut C,
+    cap: &[u8],
+    args: &[Value],
+) -> Result<bool, RestError> {
+    wprs_auth::capabilities::current_user_can(ctx, cap, args).map_err(|e| match e {
+        wprs_auth::capabilities::CapError::Database => RestError::Database,
+        other => RestError::Unsupported(other.to_string()),
+    })
+}
+
+/// Routes whose handlers and permission callbacks are ported for logged-in users.
+fn logged_in_ported(route: &str) -> bool {
+    matches!(route, "/wp/v2/users/me" | r"/wp/v2/users/(?P<id>[\d]+)")
+}
 pub(crate) fn forbidden() -> RestErrorResponse {
     RestErrorResponse {
         code: "rest_forbidden",
@@ -286,20 +317,39 @@ fn permission<C: RestContext>(
             posts::get_item_permission(ctx, &posts::PAGE, matched)
         }
         (r"/wp/v2/users/(?P<id>[\d]+)", "GET") => users::get_item_permission(ctx, matched),
+        ("/wp/v2/users/me", "GET") => Ok(Ok(())),
+        ("/wp/v2/users/me", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+            users::write_permission(ctx, id, method == "DELETE")
+        }
+        (r"/wp/v2/users/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+            users::write_permission(ctx, id, method == "DELETE")
+        }
+        ("/wp/v2/users", "POST") => {
+            if can(ctx, b"create_users", &[])? {
+                Ok(Ok(()))
+            } else {
+                Ok(Err(RestErrorResponse {
+                    code: "rest_cannot_create_user",
+                    message: "Sorry, you are not allowed to create new users.",
+                    status: auth_required_code(ctx),
+                }))
+            }
+        }
         // Every write permission check requires a capability (create_posts,
         // edit_post, delete_post, create_users, edit_user, delete_user and the
         // taxonomy edit/assign/delete term caps, edit_comment); a logged-out
         // user has none, so each returns a WP_Error. Anonymous comment creation
         // is refused unless rest_allow_anonymous_comments is filtered to true.
         (
-            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/users" | "/wp/v2/categories" | "/wp/v2/tags"
+            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/categories" | "/wp/v2/tags"
             | "/wp/v2/comments",
             "POST",
         )
         | (
             r"/wp/v2/posts/(?P<id>[\d]+)"
             | r"/wp/v2/pages/(?P<id>[\d]+)"
-            | r"/wp/v2/users/(?P<id>[\d]+)"
             | r"/wp/v2/categories/(?P<id>[\d]+)"
             | r"/wp/v2/tags/(?P<id>[\d]+)"
             | r"/wp/v2/comments/(?P<id>[\d]+)",
@@ -517,6 +567,14 @@ fn dispatch<C: RestContext + 'static>(
         }
         .into_response());
     };
+    if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
+        && !logged_in_ported(routes::ROUTES[matched.index].0)
+    {
+        return unsupported(format!(
+            "logged-in REST requests to {}",
+            routes::ROUTES[matched.index].0
+        ));
+    }
     // has_valid_params and sanitize_params run before the permission check.
     let query = match params::validate(routes::ROUTES[matched.index].0, get)? {
         Ok(query) => query,
@@ -560,6 +618,7 @@ fn dispatch<C: RestContext + 'static>(
                     terms::get_item(ctx, &terms::POST_TAG, &matched, &query)
                 }
                 r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
+                "/wp/v2/users/me" => users::get_current_item(ctx, &query),
                 _ => unsupported(format!("REST handler {method} {route}")),
             }
         }
@@ -742,8 +801,8 @@ pub fn serve<C: RestContext + 'static>(
     if route.is_empty() || route == b"0" {
         route = b"/".to_vec();
     }
-    if ctx.current_user_id() != 0 {
-        return unsupported("authenticated REST requests");
+    if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 {
+        return unsupported("a current user set before REST authentication");
     }
     // Post-password and commenter cookies change some responses; their
     // handling and application-password authentication are not ported.
@@ -842,12 +901,13 @@ pub fn serve<C: RestContext + 'static>(
                         status: 403,
                     });
                 }
-                Some(_) if auth.user_id != 0 => {
-                    return unsupported("authenticated REST requests");
-                }
                 Some(_) => {
-                    let fresh = wprs_auth::cookie::wp_create_nonce(ctx, &action, 0, &auth.token)
-                        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+                    if auth.user_id != 0 {
+                        ctx.set_current_user(auth.user_id);
+                    }
+                    let fresh =
+                        wprs_auth::cookie::wp_create_nonce(ctx, &action, auth.user_id, &auth.token)
+                            .map_err(|e| RestError::Unsupported(e.to_string()))?;
                     send_header(
                         &mut headers,
                         "X-WP-Nonce",

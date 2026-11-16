@@ -87,6 +87,17 @@ pub(crate) fn get_item_permission<C: RestContext>(
     {
         return Ok(Err(invalid));
     }
+    let viewer = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    if viewer != 0 {
+        if viewer as i64 == id
+            || crate::can(ctx, b"edit_user", &[Value::Int(id)])?
+            || crate::can(ctx, b"list_users", &[])?
+        {
+            return Ok(Ok(()));
+        }
+        // count_user_posts for a logged-in viewer includes readable private posts.
+        return crate::unsupported("logged-in views of other users' profiles");
+    }
     if count_user_posts(ctx, id)? == 0 {
         return Ok(Err(RestErrorResponse {
             code: "rest_user_cannot_view",
@@ -261,6 +272,83 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
     // A zero total re-counts without paging, which yields the same zero.
     let page = (offset as f64 / per_page as f64 + 1.0).ceil() as i64;
     crate::pagination_links(ctx, &mut response, q, b"wp/v2/users", page, max_pages)?;
+    Ok(Ok(response))
+}
+
+/// WP_REST_Users_Controller::get_user: Some(id) when the user exists.
+fn user_exists<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+    if id <= 0 {
+        return Ok(false);
+    }
+    let prefix = ctx.table_prefix();
+    Ok(!ctx
+        .query_column(&format!(
+            "SELECT ID FROM {prefix}users WHERE ID = {id} LIMIT 1"
+        ))?
+        .is_empty())
+}
+
+/// update_item_permissions_check / delete_item_permissions_check (no roles).
+pub(crate) fn write_permission<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    delete: bool,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if !user_exists(ctx, id)? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_user_invalid_id",
+            message: "Invalid user ID.",
+            status: 404,
+        }));
+    }
+    let (cap, code, message): (&[u8], _, _) = if delete {
+        (
+            b"delete_user",
+            "rest_user_cannot_delete",
+            "Sorry, you are not allowed to delete this user.",
+        )
+    } else {
+        (
+            b"edit_user",
+            "rest_cannot_edit",
+            "Sorry, you are not allowed to edit this user.",
+        )
+    };
+    if crate::can(ctx, cap, &[Value::Int(id)])? {
+        Ok(Ok(()))
+    } else {
+        Ok(Err(RestErrorResponse {
+            code,
+            message,
+            status: crate::auth_required_code(ctx),
+        }))
+    }
+}
+
+/// WP_REST_Users_Controller::get_current_item.
+pub(crate) fn get_current_item<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
+    let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    if id == 0 {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_not_logged_in",
+            message: "You are not currently logged in.",
+            status: 401,
+        }));
+    }
+    let prefix = ctx.table_prefix();
+    let Some(user) = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+    else {
+        return crate::unsupported("a current user without a users row");
+    };
+    let mut response = prepare_item(ctx, &user)?;
+    if q.embed {
+        response.data = crate::embed_view(response.data, EMBED);
+    }
     Ok(Ok(response))
 }
 

@@ -164,6 +164,9 @@ struct Ctx {
     /// Whether an Authorization header (application passwords) was sent.
     authorization: bool,
     secrets: Arc<wprs_auth::cookie::Secrets>,
+    /// The determined current user (0 when logged out).
+    current_user: u64,
+    caps: wprs_auth::capabilities::CapState,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -415,6 +418,8 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             wp_nonce,
             authorization,
             secrets: Arc::clone(&state.secrets),
+            current_user: 0,
+            caps: Default::default(),
         };
         if ctx.method != "GET" || conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
@@ -484,6 +489,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             wprs_formatting::kses::register_defaults(&mut hooks);
             wprs_blocks::render::register_defaults(&mut hooks);
             wprs_feeds::content::register_defaults(&mut hooks);
+            wprs_auth::capabilities::register_defaults(&mut hooks, database.prefix());
             let secrets = Arc::new(config.secrets());
             let boot = Arc::new(Boot {
                 secrets,
@@ -607,6 +613,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         wp_nonce: None,
                         authorization: false,
                         secrets: Default::default(),
+                        current_user: 0,
+                        caps: Default::default(),
                         method_override: false,
                     };
                     let result = (|| {
@@ -739,6 +747,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     wp_nonce: None,
                     authorization: false,
                     secrets: Default::default(),
+                    current_user: 0,
+                    caps: Default::default(),
                     method_override: false,
                 };
                 if block.is_some() {
@@ -779,6 +789,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 wp_nonce: None,
                 authorization: false,
                 secrets: Default::default(),
+                current_user: 0,
+                caps: Default::default(),
                 method_override: false,
             };
             let mut results = Vec::new();
@@ -845,6 +857,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 wp_nonce: None,
                 authorization: false,
                 secrets: Default::default(),
+                current_user: 0,
+                caps: Default::default(),
                 method_override: false,
             };
             let result = transient_vectors::live_probe(&mut ctx);
@@ -1057,6 +1071,9 @@ impl wprs_query::QueryContext for Ctx {
     }
     fn table_prefix(&self) -> String {
         self.database.prefix().to_string()
+    }
+    fn current_user_id(&self) -> u64 {
+        self.current_user
     }
 }
 
@@ -1283,6 +1300,9 @@ impl wprs_feeds::FeedContext for Ctx {
 }
 
 impl wprs_rest::RestContext for Ctx {
+    fn set_current_user(&mut self, user_id: u64) {
+        self.current_user = user_id;
+    }
     fn http_origin(&self) -> Option<Vec<u8>> {
         self.http_origin.clone()
     }
@@ -1316,6 +1336,53 @@ impl wprs_auth::cookie::AuthContext for Ctx {
     fn now(&self) -> i64 {
         use wprs_options::transients::TransientContext;
         self.unix_time().unwrap_or(0)
+    }
+}
+
+impl wprs_auth::capabilities::CapabilityContext for Ctx {
+    fn cap_state(&mut self) -> &mut wprs_auth::capabilities::CapState {
+        &mut self.caps
+    }
+    /// wp-config defines none of DISALLOW_FILE_EDIT/MODS, ALLOW_UNFILTERED_UPLOADS
+    /// or DISALLOW_UNFILTERED_HTML for the served configuration; defined values
+    /// are not yet read from wprs.toml.
+    fn cap_constants(&self) -> wprs_auth::capabilities::CapConstants {
+        wprs_auth::capabilities::CapConstants::default()
+    }
+    fn current_user_id(&self) -> u64 {
+        self.current_user
+    }
+    fn cap_key(&self) -> String {
+        format!("{}capabilities", self.database.prefix())
+    }
+    fn cap_post(
+        &mut self,
+        id: u64,
+    ) -> Result<Option<wprs_auth::capabilities::CapPost>, wprs_auth::capabilities::CapError> {
+        cap_check::sql_post(&self.database, &mut self.connection, id)
+    }
+    fn cap_comment_post_id(
+        &mut self,
+        id: i64,
+    ) -> Result<Option<Vec<u8>>, wprs_auth::capabilities::CapError> {
+        cap_check::sql_comment_post_id(&self.database, &mut self.connection, id)
+    }
+    fn cap_term_rows(
+        &mut self,
+        id: i64,
+    ) -> Result<Vec<wprs_auth::capabilities::CapTerm>, wprs_auth::capabilities::CapError> {
+        cap_check::sql_term_rows(&self.database, &mut self.connection, id)
+    }
+    fn cap_user_exists(&mut self, id: u64) -> Result<bool, wprs_auth::capabilities::CapError> {
+        cap_check::sql_user_exists(&self.database, &mut self.connection, id)
+    }
+    fn cap_meta(
+        &mut self,
+        kind: wprs_auth::capabilities::MetaKind,
+        object_id: u64,
+        key: &[u8],
+    ) -> Result<Option<wprs_php::Value>, wprs_auth::capabilities::CapError> {
+        cap_check::sql_meta(&self.database, &mut self.connection, kind, object_id, key)
     }
 }
 

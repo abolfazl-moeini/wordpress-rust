@@ -313,6 +313,16 @@ def case_headers(case):
         if not all(c.isalnum() or c in '_-' for c in action):
             raise RuntimeError('Unsupported nonce action in HTTP case')
         headers['X-WP-Nonce'] = native.wp('eval', f"echo wp_create_nonce('{action}');").strip()
+    if 'wp_nonce_user' in case:
+        # A nonce for the case's logged-in cookie session, computed at run time.
+        user = int(case['wp_nonce_user'])
+        action = case['wp_nonce_user_action']
+        cookie = headers['Cookie'].split('=', 1)[1]
+        if not all(c.isalnum() or c in '_-' for c in action) or not all(c.isalnum() or c in '%_.-' for c in cookie):
+            raise RuntimeError('Unsupported nonce inputs in HTTP case')
+        code = (f"wp_set_current_user({user}); $_COOKIE[LOGGED_IN_COOKIE] = rawurldecode('{cookie}'); "
+                f"echo wp_create_nonce('{action}');")
+        headers['X-WP-Nonce'] = native.wp('eval', code).strip()
     return headers
 
 

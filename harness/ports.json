@@ -2502,5 +2502,32 @@
     "cases": [
       "suite:caps"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/users/me": {
+    "rust": "wprs-rest::users::get_current_item",
+    "cases": [
+      "http:rest-me",
+      "http:rest-me-anonymous"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::update_item_permissions_check": {
+    "rust": "wprs-rest::users::write_permission (no roles argument)",
+    "cases": [
+      "http:rest-me",
+      "http:rest-logged-in-user"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::delete_item_permissions_check": {
+    "rust": "wprs-rest::users::write_permission",
+    "cases": [
+      "http:rest-me",
+      "http:rest-logged-in-user"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_authorization_required_code": {
+    "rust": "wprs-rest::auth_required_code",
+    "cases": [
+      "http:rest-me"
+    ]
   }
 }

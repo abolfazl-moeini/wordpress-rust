@@ -12,10 +12,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 235 |
+| function | 4383 | 236 |
 | hook | 3110 | 0 |
-| method | 7528 | 142 |
-| rest-route | 257 | 17 |
+| method | 7528 | 144 |
+| rest-route | 257 | 18 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -5321,7 +5321,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_application_password_check_errors | wp-includes/rest-api.php | not started |  |
 | function | rest_application_password_collect_status | wp-includes/rest-api.php | not started |  |
 | function | rest_are_values_equal | wp-includes/rest-api.php | not started |  |
-| function | rest_authorization_required_code | wp-includes/rest-api.php | not started |  |
+| function | rest_authorization_required_code | wp-includes/rest-api.php | verified | wprs-rest::auth_required_code; http:rest-me |
 | function | rest_convert_error_to_response | wp-includes/rest-api.php | not started |  |
 | function | rest_cookie_check_errors | wp-includes/rest-api.php | verified | wprs-rest::serve cookie/nonce check; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash, http:rest-anon-nonce, http:rest-anon-bad-nonce |
 | function | rest_cookie_collect_status | wp-includes/rest-api.php | not started |  |
@@ -15625,7 +15625,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Users_Controller::delete_current_item | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::delete_current_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::delete_item | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
-| method | WP_REST_Users_Controller::delete_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
+| method | WP_REST_Users_Controller::delete_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | verified | wprs-rest::users::write_permission; http:rest-me, http:rest-logged-in-user |
 | method | WP_REST_Users_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::get_current_item | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
@@ -15641,7 +15641,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Users_Controller::update_current_item | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::update_current_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::update_item | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
-| method | WP_REST_Users_Controller::update_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
+| method | WP_REST_Users_Controller::update_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | verified | wprs-rest::users::write_permission (no roles argument); http:rest-me, http:rest-logged-in-user |
 | method | WP_REST_View_Config_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php | not started |  |
 | method | WP_REST_View_Config_Controller::cast_empty_objects | wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php | not started |  |
 | method | WP_REST_View_Config_Controller::get_column_style_schema | wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php | not started |  |
@@ -16870,7 +16870,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/(?P<uuid>[\w\-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/introspect | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/users/me | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/users/me | wp-includes/rest-api/ | verified | wprs-rest::users::get_current_item; http:rest-me, http:rest-me-anonymous |
 | rest-route | GET /wp/v2/view-config | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/widget-types | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+) | wp-includes/rest-api/ | not started |  |
