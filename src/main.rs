@@ -1875,9 +1875,14 @@ fn dispatch(
     if path == "/wp-login.php" {
         return login::serve(ctx, query);
     }
-    // Only the index.php front controller is routed here; other entry points
-    // (wp-login.php, xmlrpc.php, wp-admin/*) are not ported.
-    if path != "/" && path != "/index.php" {
+    // Requests that do not map to a file reach index.php through the rewrite
+    // rules; other PHP entry points (wp-login.php, xmlrpc.php, wp-admin/*)
+    // and the static asset trees are not served by this front controller.
+    let other_entry_point = (path.ends_with(".php") && path != "/index.php")
+        || path.starts_with("/wp-admin")
+        || path.starts_with("/wp-content/")
+        || path.starts_with("/wp-includes/");
+    if other_entry_point {
         return Ok(None);
     }
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
