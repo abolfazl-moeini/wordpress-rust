@@ -751,6 +751,11 @@ fn path_get<'a>(tree: &'a Value, path: &[String]) -> &'a Value {
     })
 }
 
+/// PHP empty() of a decoded JSON value.
+pub(crate) fn json_empty(value: &Value) -> bool {
+    php_empty(value)
+}
+
 fn php_empty(value: &Value) -> bool {
     match value {
         Value::Null => true,
@@ -1306,4 +1311,67 @@ pub fn block_node_styles(data: &Value) -> Result<Vec<(String, String)>, ThemeErr
         out.push((name, styles_for_node(&node, data)?));
     }
     Ok(out)
+}
+
+/// The scoped stylesheet wp_render_block_style_variation_support_styles builds
+/// for one variation instance: element rules under `.is-style-{instance}`.
+pub fn variation_instance_styles(variation: &Value, instance: &str) -> Result<String, ThemeError> {
+    let c = theme_json::constants();
+    let Some(map) = variation.as_object() else {
+        return Ok(String::new());
+    };
+    if map.keys().any(|k| k != "elements") {
+        return Err(ThemeError::Unsupported(
+            "block style variations with block-level or nested block styles".into(),
+        ));
+    }
+    fn has_ref(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => map.contains_key("ref") || map.values().any(has_ref),
+            Value::Array(items) => items.iter().any(has_ref),
+            _ => false,
+        }
+    }
+    if has_ref(variation) {
+        return Err(ThemeError::Unsupported(
+            "block style variation ref values".into(),
+        ));
+    }
+    let scope = format!(".is-style-{instance}");
+    let data = serde_json::json!({
+        "settings": {"spacing": {"blockGap": true}},
+        "styles": {"elements": variation["elements"].clone()},
+    });
+    let mut css = String::new();
+    let Some(elements) = variation["elements"].as_object() else {
+        return Ok(css);
+    };
+    for (element, selector) in c["ELEMENTS"].as_object().unwrap() {
+        if !elements.contains_key(element) {
+            continue;
+        }
+        let selector = selector.as_str().unwrap();
+        let mut selectors = vec![selector.to_owned()];
+        for pseudo in c["VALID_ELEMENT_PSEUDO_SELECTORS"][element.as_str()]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let pseudo = pseudo.as_str().unwrap();
+            if elements[element.as_str()].get(pseudo).is_some() {
+                selectors.push(append_to_selector(selector, pseudo));
+            }
+        }
+        for selector in selectors {
+            let node = StyleNode {
+                path: vec!["styles".into(), "elements".into(), element.clone()],
+                selector: scope_selector(&scope, &selector),
+                name: None,
+                selectors: Value::Null,
+                media_query: None,
+            };
+            css.push_str(&styles_for_node(&node, &data)?);
+        }
+    }
+    Ok(css)
 }

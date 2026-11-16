@@ -266,3 +266,32 @@ def json_cases(native, root, local, binary, selected):
              'programs': len(documents), 'differences': body_differences},
             {'id': 'theme:json-constants', 'kind': 'theme',
              'passed': constants == json.loads((root / 'wp-includes/wprs-theme/data/theme-json-constants.json').read_text())}]
+
+
+def canvas_cases(native, root, local, binary, config, selected):
+    """get_the_block_template_html for front-end requests, one process per path."""
+    suite = 'theme:canvas-body'
+    if selected is not None and selected != suite:
+        return []
+    corpus = json.loads((local / 'corpus.json').read_text())
+    names = ['home', 'post-published', 'post-second', 'post-third', 'post-password', 'post-page',
+             'category', 'tag', 'author', 'date', 'search', 'page-two', '404']
+    by_id = {row['id'].removeprefix('http:'): row['path'] for row in corpus['cases']}
+    paths = [by_id[name] for name in names if name in by_id]
+    inputs = local / 'theme-canvas-inputs.json'
+    differences = []
+    passed = 0
+    for path in paths:
+        inputs.write_text(json.dumps([path]))
+        want = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-canvas-check.php'), str(inputs)))[0]
+        result = subprocess.run([str(binary), 'query-check', '--canvas', '--config', str(config), str(inputs)],
+                                text=True, capture_output=True, timeout=60)
+        if result.returncode:
+            raise RuntimeError('Canvas probe failed: ' + result.stderr)
+        got = json.loads(result.stdout)[0]
+        if want == got:
+            passed += 1
+        else:
+            differences.append({'path': path, 'reference': want, 'wprs': got})
+    return [{'id': suite, 'kind': 'theme', 'passed': not differences, 'programs': len(paths),
+             'matched': passed, 'differences': differences}]

@@ -77,6 +77,11 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
+    /// wp_render_block_style_variation_support_styles for a parsed block whose
+    /// className names a style variation.
+    fn block_style_variation(&mut self, _block: Value) -> Result<Value, RenderError> {
+        unsupported("block style variation styles")
+    }
     /// A registered Rust dynamic callback. None means the callback is unported.
     fn render_dynamic_block(
         &mut self,
@@ -755,12 +760,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             let Some(Value::String(class)) = attr(block, &["className"]) else {
                 return Ok(Value::String(content));
             };
-            // preg_match('/\bis-style-(\S+?--\d+)\b/') cannot match without both parts.
-            if !class.windows(9).any(|w| w == b"is-style-") || !class.windows(2).any(|w| w == b"--")
-            {
+            let found = wprs_php::pcre::preg_match(b"/\\bis-style-(\\S+?--\\d+)\\b/", class)
+                .map_err(|e| RenderError::Unsupported(format!("{e:?}")))?;
+            let Some(Some((start, end))) = found.and_then(|groups| groups.first().copied()) else {
                 return Ok(Value::String(content));
+            };
+            let mut tags = wprs_html::tag_processor::TagProcessor::new(content);
+            if tags.next_tag(None) {
+                tags.add_class(&class[start..end]);
             }
-            unsupported("block style variation class names")
+            Ok(Value::String(tags.get_updated_html()))
         },
     );
     add(
@@ -992,12 +1001,12 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_block_style_variation_support_styles",
         10,
         1,
-        |_, a| {
+        |ctx, a| {
             let block = a.first().cloned().unwrap_or(Value::Null);
             if let Some(Value::String(class)) = attr(&block, &["className"])
                 && class.windows(9).any(|w| w == b"is-style-")
             {
-                return unsupported("block style variation styles");
+                return ctx.block_style_variation(block);
             }
             Ok(block)
         },

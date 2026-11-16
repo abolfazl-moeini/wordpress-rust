@@ -1479,3 +1479,19 @@ failed; fresh-install default population, i18n and complete milestones stay open
   per-block-node CSS that wp_add_global_styles_for_blocks appends for enqueued
   block styles (`block_node_styles`). theme:css-front matches PHP for all 17
   documents.
+
+
+## Block template body and style variations — 2026-11-16
+
+- get_the_block_template_html: template content through autoembed checks,
+  shortcode_unautop, do_blocks, wptexturize, convert_smilies, then the
+  wp-site-blocks wrapper and skip link (wprs-theme::canvas). New
+  theme:canvas-body suite compares it, the enqueued styles, block-supports
+  CSS and block-style-variation CSS per request in fresh PHP processes:
+  7/13 front-end requests match (home, page, category, tag, author, date,
+  page 2).
+- Block style variations: wp_render_block_style_variation_support_styles for
+  element-only variations (the bundled post-terms-1), with the scoped
+  variation stylesheet and the class-name render_block filter.
+- Remaining: singles stop at core/post-navigation-link, search at a
+  custom-query post-template, 404 at content image filtering.

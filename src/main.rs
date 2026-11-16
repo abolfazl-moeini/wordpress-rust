@@ -93,6 +93,9 @@ enum Command {
         /// Render this block document in each main-query context (test tooling).
         #[arg(long)]
         block: Option<String>,
+        /// Render get_the_block_template_html for each request (test tooling).
+        #[arg(long)]
+        canvas: bool,
     },
     /// Read selected non-secret fixture options and probe temporary-table writes.
     OptionsCheck {
@@ -716,6 +719,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             paths,
             templates,
             block,
+            canvas,
         } => {
             let config = config::Config::read(&config)?;
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
@@ -752,13 +756,19 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     method_override: false,
                 };
                 ctx.request_uri = path.as_bytes().to_vec();
-                if block.is_some() {
+                if block.is_some() || canvas {
                     let mut hooks = wprs_hooks::Registry::default();
                     wprs_blocks::render::register_defaults(&mut hooks);
                     wprs_feeds::content::register_defaults(&mut hooks);
                     ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
                 }
-                out.push(query_check(&mut ctx, &path, templates, block.as_deref()));
+                out.push(query_check(
+                    &mut ctx,
+                    &path,
+                    templates,
+                    block.as_deref(),
+                    canvas,
+                ));
             }
             println!("{}", serde_json::Value::Array(out));
         }
@@ -1149,6 +1159,7 @@ fn query_check(
     path: &str,
     templates: bool,
     block: Option<&str>,
+    canvas: bool,
 ) -> serde_json::Value {
     let query = path.split_once('?').map_or("", |(_, q)| q);
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
@@ -1173,6 +1184,16 @@ fn query_check(
     })();
     if let Err(error) = result {
         return json!({"path": path, "error": error.to_string()});
+    }
+    if canvas {
+        ctx.theme.main = Some(main.clone());
+        ctx.feed.post = main.posts.first().cloned();
+        return match wprs_theme::canvas::template_html(ctx, &main) {
+            Ok(html) => {
+                json!({"path": path, "html": String::from_utf8_lossy(&html), "styles": ctx.render.enqueued_styles, "layout_css": ctx.theme.layout_styles.css(), "variation_css": ctx.theme.variation_styles.join("\n")})
+            }
+            Err(error) => json!({"path": path, "error": error.to_string()}),
+        };
     }
     if let Some(block) = block {
         ctx.theme.main = Some(main.clone());
@@ -1300,6 +1321,14 @@ impl wprs_blocks::render::RenderContext for Ctx {
         content: &[u8],
     ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
         wprs_theme::layout::render(self, block, content)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
+    fn block_style_variation(
+        &mut self,
+        block: wprs_php::Value,
+    ) -> Result<wprs_php::Value, wprs_blocks::render::RenderError> {
+        wprs_theme::variations::apply(self, block)
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 

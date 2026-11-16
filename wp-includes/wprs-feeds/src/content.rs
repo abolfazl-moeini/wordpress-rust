@@ -437,6 +437,14 @@ fn trim_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
 }
 
 /// The registered shortcode names present in `content` (do_shortcode's check).
+/// Whether `content` names a registered shortcode (do_shortcode's check).
+pub fn has_registered_shortcodes<C: FeedContext>(
+    ctx: &mut C,
+    content: &[u8],
+) -> Result<bool, FeedError> {
+    registered_shortcodes_in(ctx, content, None)
+}
+
 fn registered_shortcodes_in<C: FeedContext>(
     ctx: &mut C,
     content: &[u8],

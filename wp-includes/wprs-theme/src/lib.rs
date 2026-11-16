@@ -4,6 +4,7 @@
 //! no PHP files are loaded. Canvas output remains explicitly unsupported.
 pub mod blocks;
 mod canonical;
+pub mod canvas;
 mod date;
 mod files;
 pub mod global_styles;
@@ -18,6 +19,7 @@ pub mod template;
 mod terms;
 pub mod theme_json;
 mod typography;
+pub mod variations;
 
 use std::fmt;
 use wprs_feeds::{FeedContext, Response};
@@ -68,6 +70,10 @@ pub struct ThemeState {
     pub inside_navigation: usize,
     pub unique_id: usize,
     pub navigation_module: bool,
+    /// Inline CSS for the block-style-variation-styles handle, in order.
+    pub variation_styles: Vec<String>,
+    /// Request cache of the merged theme.json raw data.
+    pub merged_data: Option<serde_json::Value>,
 }
 pub trait ThemeContext: FeedContext {
     fn theme_state(&mut self) -> &mut ThemeState;
