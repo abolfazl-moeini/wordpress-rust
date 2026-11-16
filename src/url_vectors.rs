@@ -1,0 +1,272 @@
+//! Development-only URL oracle replay. Byte transport preserves malformed UTF-8.
+use serde_json::{Value as Json, json};
+use wprs_php::{Key, Value};
+pub fn bytes(value: &Json) -> Result<Vec<u8>, String> {
+    let hex = value.as_str().ok_or("Missing URL hex input")?;
+    if !hex.is_ascii() || hex.len() % 2 != 0 {
+        return Err("Invalid hex input".into());
+    }
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).map_err(|_| "Invalid hex input".into()))
+        .collect()
+}
+pub fn transport(value: &Value) -> Json {
+    match value {
+        Value::String(bytes) => {
+            json!({"bytes":bytes.iter().map(|b|format!("{b:02x}")).collect::<String>()})
+        }
+        Value::Array(array) => json!({"array":array.iter().map(|(key,value)| {
+            let key = match key { Key::Int(value) => json!(value), Key::String(bytes) => transport(&Value::String(bytes.clone())) };
+            json!([key, transport(value)])
+        }).collect::<Vec<_>>()}),
+        other => crate::option_vectors::transport(other),
+    }
+}
+#[derive(Default)]
+struct Context {
+    hooks: wprs_hooks::Hooks<Self>,
+    protocols: wprs_formatting::protocols::ProtocolState,
+    tables: wprs_formatting::entities::EntityTables,
+    calls: Vec<Json>,
+}
+impl wprs_hooks::HookContext for Context {
+    fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+        &mut self.hooks
+    }
+}
+impl wprs_formatting::protocols::ProtocolContext for Context {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+impl wprs_formatting::url::UrlContext for Context {
+    fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.tables
+    }
+}
+fn replay_escape(function: &str, program: Json) -> Result<Json, String> {
+    let mut ctx = Context::default();
+    let replacement = program.get("filter").cloned().map(Value::from_json);
+    ctx.hooks.add(
+        "clean_url",
+        "observer",
+        10,
+        wprs_hooks::Callback {
+            accepted_args: 3,
+            function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                ctx.calls
+                    .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                replacement.clone().unwrap_or_else(|| args[0].clone())
+            }),
+        },
+    );
+    let url = Value::String(bytes(&program["hex"])?);
+    let protocols = Value::from_json(program["protocols"].clone());
+    use wprs_formatting::url;
+    let result = match function {
+        "esc_url" => url::esc_url(
+            &mut ctx,
+            url,
+            protocols,
+            Value::from_json(program["context"].clone()),
+        ),
+        "sanitize_url" => url::sanitize_url(&mut ctx, url, protocols),
+        "esc_url_raw" => url::esc_url_raw(&mut ctx, url, protocols),
+        _ => return Err("Unknown escaping function".into()),
+    }
+    .map_err(|e| e.to_string())?;
+    Ok(json!({"result":transport(&result), "calls":ctx.calls}))
+}
+fn replay_protocols(program: Json) -> Result<Json, String> {
+    let mut ctx = Context::default();
+    let mut replacement: Option<Value> = None;
+    let mut out = Vec::new();
+    for action in program.as_array().ok_or("Missing protocol actions")? {
+        if let Some(value) = action.get("filter") {
+            replacement = Some(Value::from_json(value.clone()));
+        } else if action.get("reset").is_some() {
+            replacement = None;
+        } else if action.get("loaded").is_some() {
+            wprs_hooks::do_action(&mut ctx, "wp_loaded", &[]);
+        } else {
+            let replacement = replacement.clone();
+            ctx.hooks.add(
+                "kses_allowed_protocols",
+                "observer",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                        ctx.calls.push(transport(&args[0]));
+                        replacement.clone().unwrap_or_else(|| args[0].clone())
+                    }),
+                },
+            );
+            let result = wprs_formatting::protocols::allowed_protocols(&mut ctx)
+                .map_err(|e| e.to_string())?;
+            out.push(json!({"result": transport(&Value::Array(result)), "calls":ctx.calls}));
+        }
+    }
+    Ok(json!(out))
+}
+pub fn replay(function: &str, program: Json) -> Result<Json, String> {
+    if function == "wp_allowed_protocols" {
+        return replay_protocols(program);
+    }
+    if matches!(function, "esc_url" | "sanitize_url" | "esc_url_raw") {
+        return replay_escape(function, program);
+    }
+    let content = bytes(&program["hex"])?;
+    let allowed = match Value::from_json(program["allowed"].clone()) {
+        Value::Array(array) => array,
+        _ => wprs_php::PhpArray::new(),
+    };
+    use wprs_formatting::protocols as p;
+    let result = match function {
+        "_deep_replace" => p::deep_replace(
+            &program["search"]
+                .as_array()
+                .ok_or("Missing search")?
+                .iter()
+                .map(bytes)
+                .collect::<Result<Vec<_>, _>>()?,
+            &content,
+        ),
+        "wp_kses_no_null" => p::no_null(
+            &content,
+            program["remove"].as_bool().ok_or("Missing remove")?,
+        ),
+        "wp_kses_decode_entities" => p::decode_entities(&content).map_err(|e| e.to_string())?,
+        "wp_kses_bad_protocol" => p::bad_protocol(&content, &allowed).map_err(|e| e.to_string())?,
+        "wp_kses_bad_protocol_once" => p::bad_protocol_once(
+            &content,
+            &allowed,
+            program["count"].as_i64().ok_or("Missing count")?,
+        )
+        .map_err(|e| e.to_string())?,
+        "wp_kses_bad_protocol_once2" => {
+            p::bad_protocol_once2(&content, &allowed).map_err(|e| e.to_string())?
+        }
+        "wp_parse_url" => {
+            return Ok(transport(&wprs_formatting::url_parse::wp_parse_url(
+                &content,
+                program["component"]
+                    .as_i64()
+                    .ok_or("Missing URL component")?,
+            )));
+        }
+        _ => return Err("Unknown URL vector function".into()),
+    };
+    Ok(transport(&Value::String(result)))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pinned_wordpress_protocol_state() {
+        let doc: Json =
+            serde_json::from_str(include_str!("../harness/golden/wp_allowed_protocols.json"))
+                .unwrap();
+        let cases = doc["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 18);
+        for case in cases {
+            assert_eq!(
+                replay("wp_allowed_protocols", case["input"].clone()).unwrap(),
+                case["expected"],
+                "{}",
+                case["id"]
+            );
+        }
+    }
+    #[test]
+    fn pinned_wordpress_url_escaping() {
+        for (function, corpus) in [
+            ("esc_url", include_str!("../harness/golden/esc_url.json")),
+            (
+                "sanitize_url",
+                include_str!("../harness/golden/sanitize_url.json"),
+            ),
+            (
+                "esc_url_raw",
+                include_str!("../harness/golden/esc_url_raw.json"),
+            ),
+        ] {
+            let document: Json = serde_json::from_str(corpus).unwrap();
+            assert_eq!(document["reference_version"], "7.1.4");
+            assert_eq!(document["function"], function);
+            let cases = document["cases"].as_array().unwrap();
+            assert_eq!(cases.len(), 1024);
+            for case in cases {
+                assert_eq!(
+                    replay(function, case["input"].clone()).unwrap(),
+                    case["expected"],
+                    "{}",
+                    case["id"]
+                );
+            }
+        }
+    }
+    #[test]
+    fn pinned_wordpress_protocol_helpers() {
+        for (function, corpus) in [
+            (
+                "_deep_replace",
+                include_str!("../harness/golden/_deep_replace.json"),
+            ),
+            (
+                "wp_kses_no_null",
+                include_str!("../harness/golden/wp_kses_no_null.json"),
+            ),
+            (
+                "wp_kses_decode_entities",
+                include_str!("../harness/golden/wp_kses_decode_entities.json"),
+            ),
+            (
+                "wp_kses_bad_protocol",
+                include_str!("../harness/golden/wp_kses_bad_protocol.json"),
+            ),
+            (
+                "wp_kses_bad_protocol_once",
+                include_str!("../harness/golden/wp_kses_bad_protocol_once.json"),
+            ),
+            (
+                "wp_kses_bad_protocol_once2",
+                include_str!("../harness/golden/wp_kses_bad_protocol_once2.json"),
+            ),
+        ] {
+            let document: Json = serde_json::from_str(corpus).unwrap();
+            assert_eq!(document["reference_version"], "7.1.4");
+            assert_eq!(document["function"], function);
+            let cases = document["cases"].as_array().unwrap();
+            assert_eq!(cases.len(), 512);
+            for case in cases {
+                assert_eq!(
+                    replay(function, case["input"].clone()).unwrap(),
+                    case["expected"],
+                    "{}",
+                    case["id"]
+                );
+            }
+        }
+    }
+    #[test]
+    fn pinned_wordpress_url_parser() {
+        let document: Json =
+            serde_json::from_str(include_str!("../harness/golden/wp_parse_url.json")).unwrap();
+        assert_eq!(document["reference_version"], "7.1.4");
+        assert_eq!(document["function"], "wp_parse_url");
+        assert_eq!(document["reference"], "wp-includes/http.php::wp_parse_url");
+        let cases = document["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 4096);
+        for (i, case) in cases.iter().enumerate() {
+            assert_eq!(case["id"], format!("golden:wp_parse_url:{i:04}"));
+            assert_eq!(
+                replay("wp_parse_url", case["input"].clone()).unwrap(),
+                case["expected"],
+                "{}",
+                case["id"]
+            );
+        }
+    }
+}

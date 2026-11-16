@@ -6,6 +6,7 @@ use wprs_php::Value;
 struct Context {
     hooks: Hooks<Self>,
     utf8: Option<bool>,
+    protocols: wprs_formatting::protocols::ProtocolState,
     entities: wprs_formatting::entities::EntityTables,
     escape_calls: Vec<Json>,
     calls: Vec<Json>,
@@ -17,6 +18,16 @@ impl wprs_formatting::utf8::Utf8Context for Context {
     }
     fn blog_charset(&mut self) -> Result<Value, Self::Error> {
         Ok(Value::String(b"UTF-8".to_vec()))
+    }
+}
+impl wprs_formatting::protocols::ProtocolContext for Context {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+impl wprs_formatting::url::UrlContext for Context {
+    fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.entities
     }
 }
 impl wprs_formatting::escaping::EscapeContext for Context {
@@ -33,18 +44,29 @@ pub fn replay(program: Json) -> Result<Json, String> {
     let mut ctx = Context {
         hooks: Hooks::default(),
         utf8: None,
+        protocols: Default::default(),
         entities: wprs_formatting::entities::EntityTables::default(),
         escape_calls: Vec::new(),
         calls: Vec::new(),
     };
-    if program["observe_escape"].as_bool().unwrap_or(false) {
+    if program["observe_escape"].as_bool().unwrap_or(false)
+        || program["observe_url"].as_bool().unwrap_or(false)
+    {
         let replacement = program.get("escape_filter").cloned().map(Value::from_json);
         ctx.hooks.add(
-            "esc_html",
+            if program["observe_url"].as_bool().unwrap_or(false) {
+                "clean_url"
+            } else {
+                "esc_html"
+            },
             "escape-observer",
             10,
             Callback {
-                accepted_args: 2,
+                accepted_args: if program["observe_url"].as_bool().unwrap_or(false) {
+                    3
+                } else {
+                    2
+                },
                 function: Arc::new(move |ctx: &mut Context, args| {
                     ctx.escape_calls.push(json!(
                         args.iter()
@@ -81,7 +103,9 @@ pub fn replay(program: Json) -> Result<Json, String> {
     )
     .map_err(|e| e.to_string())?;
     let mut output = json!({"result":crate::option_vectors::transport(&result),"calls":ctx.calls});
-    if program["observe_escape"].as_bool().unwrap_or(false) {
+    if program["observe_escape"].as_bool().unwrap_or(false)
+        || program["observe_url"].as_bool().unwrap_or(false)
+    {
         output["escape_calls"] = json!(ctx.escape_calls);
     }
     Ok(output)
@@ -91,6 +115,7 @@ pub fn replay_email(function: &str, program: Json) -> Result<Json, String> {
     let mut ctx = Context {
         hooks: Hooks::default(),
         utf8: None,
+        protocols: Default::default(),
         entities: wprs_formatting::entities::EntityTables::default(),
         escape_calls: Vec::new(),
         calls: Vec::new(),
@@ -383,7 +408,7 @@ mod tests {
             "wp-includes/formatting.php::sanitize_option"
         );
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 2208);
+        assert_eq!(cases.len(), 2352);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("sanitize-option:{i:04}"));
             assert_eq!(

@@ -5,6 +5,12 @@ $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERRO
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $value = match ($inputs['function']) {
+        'esc_url', 'sanitize_url', 'esc_url_raw' => wprs_url_escape_golden($inputs['function'], $case['input']),
+        '_deep_replace' => wprs_url_transport(_deep_replace(array_map('hex2bin', $case['input']['search']), hex2bin($case['input']['hex']))),
+        'wp_kses_no_null' => wprs_url_transport(wp_kses_no_null(hex2bin($case['input']['hex']), ['slash_zero' => $case['input']['remove'] ? 'remove' : 'keep'])),
+        'wp_kses_decode_entities' => wprs_url_transport(wp_kses_decode_entities(hex2bin($case['input']['hex']))),
+        'wp_kses_bad_protocol', 'wp_kses_bad_protocol_once', 'wp_kses_bad_protocol_once2' => wprs_url_transport(($inputs['function'])(hex2bin($case['input']['hex']), $case['input']['allowed'], $case['input']['count'])),
+        'wp_parse_url' => wprs_url_transport(wp_parse_url(hex2bin($case['input']['hex']), $case['input']['component'])),
         '_canonical_charset' => _canonical_charset($case['input']),
         '_wp_specialchars' => bin2hex(_wp_specialchars(hex2bin($case['input']['hex']), $case['input']['quote'], $case['input']['charset'], $case['input']['double'])),
         'esc_html', 'esc_attr' => wprs_escaping_golden($inputs['function'], $case['input']),
@@ -20,7 +26,7 @@ foreach ($inputs['cases'] as $case) {
     };
     $output[] = ['id' => $case['id'], 'input' => $case['input'], 'expected' => $value];
 }
-wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_no_null', 'wp_kses_decode_entities', 'wp_kses_bad_protocol', 'wp_kses_bad_protocol_once', 'wp_kses_bad_protocol_once2', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'wp_parse_url' => 'wp-includes/http.php::wp_parse_url', '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', 'esc_url', 'sanitize_url', 'esc_url_raw', '_deep_replace', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
 echo count($output) . " golden vectors generated\n";
 
 function wprs_email_golden(string $function, array $input): array {
@@ -50,5 +56,19 @@ function wprs_escaping_golden(string $function, array $input): array {
         }, 10, 2);
         $result = $function(array_key_exists('value', $input) ? $input['value'] : hex2bin($input['hex']));
         return ['result' => wprs_escape_transport($result), 'calls' => $calls];
+    } finally { $GLOBALS['wp_filter'] = $saved; }
+}
+
+function wprs_url_escape_golden(string $function, array $input): array {
+    $saved = $GLOBALS['wp_filter']; $calls = [];
+    try {
+        add_filter('clean_url', static function ($value, $original, $context) use (&$calls, $input) {
+            $calls[] = array_map('wprs_url_transport', [$value, $original, $context]);
+            return array_key_exists('filter', $input) ? $input['filter'] : $value;
+        }, 10, 3);
+        $protocols = $input['protocols'];
+        if (is_array($protocols)) { $protocols = (array) $protocols; }
+        $result = $function(hex2bin($input['hex']), $protocols, $input['context']);
+        return ['result' => wprs_url_transport($result), 'calls' => $calls];
     } finally { $GLOBALS['wp_filter'] = $saved; }
 }

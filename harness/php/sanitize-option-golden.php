@@ -9,11 +9,11 @@ try {
         $GLOBALS['wp_filter'] = [];
         $calls = [];
         $escape_calls = [];
-        if (!empty($program['observe_escape'])) {
-            add_filter('esc_html', static function (...$args) use (&$escape_calls, $program) {
+        if (!empty($program['observe_escape']) || !empty($program['observe_url'])) {
+            add_filter(!empty($program['observe_url']) ? 'clean_url' : 'esc_html', static function (...$args) use (&$escape_calls, $program) {
                 $escape_calls[] = $args;
                 return array_key_exists('escape_filter', $program) ? $program['escape_filter'] : $args[0];
-            }, 10, 2);
+            }, 10, !empty($program['observe_url']) ? 3 : 2);
         }
         add_filter('sanitize_option_' . $program['name'], static function (...$args) use (&$calls, $program) {
             $calls[] = $args;
@@ -21,7 +21,7 @@ try {
         }, 10, 3);
         $result = sanitize_option($program['name'], $program['value']);
         $expected = ['result' => $result, 'calls' => $calls];
-        if (!empty($program['observe_escape'])) { $expected['escape_calls'] = $escape_calls; }
+        if (!empty($program['observe_escape']) || !empty($program['observe_url'])) { $expected['escape_calls'] = $escape_calls; }
         $output[] = ['id' => sprintf('sanitize-option:%04d', $i), 'input' => $program,
             'expected' => $expected];
     }

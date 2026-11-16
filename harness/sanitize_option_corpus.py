@@ -51,6 +51,27 @@ def programs():
                     case['filter'] = {'setting': name}
                 cases.append(case)
     assert len(cases) == 2208
+    for name in ['home', 'siteurl', 'ping_sites']:
+        values = (['https://example.com', 'HTTP://Example.com/a b', ' https://a/?x=1&y=2',
+                   'http://[::1]/a[b]', 'https://é.example/😀', 'http://a/%0d',
+                   'prefix http://a', 'javascript:http://a', 'http://a/"<>',
+                   'http://a/?x=\'&copy;', 'http://a:65536/[b]', 'http://a/0']
+                  if name != 'ping_sites' else
+                  ['', '0', ' \n\t', 'example.com', 'https://a\nhttp://b',
+                   '0\nhttps://a\n\n', 'javascript:bad\nhttps://good',
+                   ' https://a \r\n http://b ', 'mailto:a%0d\nhttps://b',
+                   'http://[::1]/[a]', 'feed:feed:http://a', 'https://é.example/😀'])
+        for value in values:
+            for mode in range(4):
+                case = {'name': name, 'value': value, 'observe_url': True}
+                if mode == 1:
+                    case['escape_filter'] = 'https://filtered.example/?a=1&b=2'
+                elif mode == 2:
+                    case['escape_filter'] = False
+                elif mode == 3:
+                    case['filter'] = {'setting': name}
+                cases.append(case)
+    assert len(cases) == 2352
     return cases
 
 

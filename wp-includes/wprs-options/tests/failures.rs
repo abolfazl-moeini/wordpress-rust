@@ -6,6 +6,7 @@ use wprs_options::{Flags, OptionError, OptionsContext, Rows, get};
 struct Context {
     hooks: Hooks<Self>,
     utf8: Option<bool>,
+    protocols: wprs_formatting::protocols::ProtocolState,
     entities: wprs_formatting::entities::EntityTables,
     cache: ObjectCache,
     reads: usize,
@@ -22,6 +23,16 @@ impl wprs_formatting::utf8::Utf8Context for Context {
     }
     fn blog_charset(&mut self) -> Result<wprs_php::Value, Self::Error> {
         get(self, "blog_charset", None)
+    }
+}
+impl wprs_formatting::protocols::ProtocolContext for Context {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+impl wprs_formatting::url::UrlContext for Context {
+    fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.entities
     }
 }
 impl wprs_formatting::escaping::EscapeContext for Context {
@@ -122,24 +133,27 @@ fn protected_and_empty_option_deletions_do_not_touch_database_or_cache() {
 }
 
 #[test]
-fn writes_refuse_unported_core_sanitizers_before_touching_cache_or_sql() {
+fn invalid_url_settings_refuse_before_touching_cache_or_sql() {
+    use wprs_php::Value;
     let mut ctx = Context::default();
-    let result = wprs_options::add(
-        &mut ctx,
-        "siteurl",
-        wprs_php::Value::String(b"javascript:invalid".to_vec()),
-        &wprs_php::Value::Null,
-    );
-    assert!(matches!(result, Err(OptionError::Unsupported(_))));
-    assert!(matches!(
-        wprs_options::update(
-            &mut ctx,
-            "siteurl",
-            wprs_php::Value::String(b"javascript:invalid".to_vec()),
-            &wprs_php::Value::Null
-        ),
-        Err(OptionError::Unsupported(_))
-    ));
+    for name in ["home", "siteurl"] {
+        for value in [
+            Value::String(b"javascript:invalid".to_vec()),
+            Value::String(b"http://".to_vec()),
+            Value::String(b"https://\xff".to_vec()),
+            Value::Null,
+            Value::Array(Default::default()),
+        ] {
+            assert!(matches!(
+                wprs_options::add(&mut ctx, name, value.clone(), &Value::Null),
+                Err(OptionError::Unsupported(_))
+            ));
+            assert!(matches!(
+                wprs_options::update(&mut ctx, name, value, &Value::Null),
+                Err(OptionError::Unsupported(_))
+            ));
+        }
+    }
     assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
 }
 

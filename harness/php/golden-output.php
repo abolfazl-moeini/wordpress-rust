@@ -9,3 +9,13 @@ function wprs_write_golden(string $path, array $document): void {
     $lines = array_map(static fn($case) => json_encode($case, $flags), $cases);
     file_put_contents($path, $header . ",\n\"cases\":[\n" . implode(",\n", $lines) . "\n]}\n");
 }
+
+function wprs_url_transport($value) {
+    if (is_string($value)) { return ['bytes' => bin2hex($value)]; }
+    if (is_array($value)) {
+        $result = [];
+        foreach ($value as $key => $item) { $result[] = [wprs_url_transport($key), wprs_url_transport($item)]; }
+        return ['array' => $result];
+    }
+    return $value;
+}

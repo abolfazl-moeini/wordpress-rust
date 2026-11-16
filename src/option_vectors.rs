@@ -11,6 +11,7 @@ type Row = (Vec<u8>, Vec<u8>, Vec<u8>);
 struct Context {
     hooks: Hooks<Self>,
     utf8: Option<bool>,
+    protocols: wprs_formatting::protocols::ProtocolState,
     entities: wprs_formatting::entities::EntityTables,
     cache: ObjectCache,
     rows: Vec<Row>,
@@ -29,6 +30,16 @@ impl wprs_formatting::utf8::Utf8Context for Context {
     }
     fn blog_charset(&mut self) -> Result<Value, Self::Error> {
         wprs_options::get(self, "blog_charset", None)
+    }
+}
+impl wprs_formatting::protocols::ProtocolContext for Context {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+impl wprs_formatting::url::UrlContext for Context {
+    fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.entities
     }
 }
 impl wprs_formatting::escaping::EscapeContext for Context {
@@ -249,6 +260,7 @@ pub fn replay(program: Json) -> Result<Json, String> {
         ids,
         next_id,
         utf8: None,
+        protocols: Default::default(),
         entities: wprs_formatting::entities::EntityTables::default(),
         clock: program["oracle_time"].as_i64(),
         hooks: Hooks::new(Arc::new(registry)),

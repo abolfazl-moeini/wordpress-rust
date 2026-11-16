@@ -23,6 +23,7 @@ from autoload_corpus import programs as autoload_programs
 from sanitize_option_corpus import programs as sanitize_option_programs, email_programs
 from transient_corpus import programs as transient_programs
 from entity_corpus import programs as entity_programs
+from url_corpus import escape_programs, generate_protocol_requests, parser_programs, protocol_programs, PROTOCOL_FUNCTIONS
 from escaping_corpus import programs as escaping_programs
 from utf8_corpus import programs as utf8_programs, generate_requests as generate_utf8_requests
 
@@ -37,6 +38,11 @@ BINARY = ROOT / 'target/debug/wprs'
 OPTION_CASE_COUNT = 992
 TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
+    'wp_allowed_protocols': ('wp-includes/functions.php', 18),
+    **{function: ('wp-includes/formatting.php', 1024) for function in ('esc_url', 'sanitize_url', 'esc_url_raw')},
+    **{function: ('wp-includes/formatting.php' if function == '_deep_replace' else 'wp-includes/kses.php', 512)
+       for function in PROTOCOL_FUNCTIONS},
+    'wp_parse_url': ('wp-includes/http.php', 4096),
     '_wp_specialchars': ('wp-includes/formatting.php', 4096),
     '_canonical_charset': ('wp-includes/functions.php', 2048),
     'esc_html': ('wp-includes/formatting.php', 2080),
@@ -162,6 +168,29 @@ def prepare():
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
+    inputs = {'function': 'wp_parse_url', 'cases': [
+        {'id': f'golden:wp_parse_url:{i:04}', 'input': value}
+        for i, value in enumerate(parser_programs())]}
+    json_write(LOCAL / 'wp_parse_url-inputs.json', inputs)
+    print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'),
+                    str(LOCAL / 'wp_parse_url-inputs.json'), str(ROOT / 'harness/golden/wp_parse_url.json')))
+    for function in PROTOCOL_FUNCTIONS:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value}
+            for i, value in enumerate(protocol_programs(function))]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function in ('esc_url', 'sanitize_url', 'esc_url_raw'):
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value}
+            for i, value in enumerate(escape_programs())]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    print(f'{generate_protocol_requests(native, ROOT)} request-scoped protocol oracle programs generated')
     print(f'{generate_utf8_requests(native, ROOT)} request-scoped UTF-8 oracle programs generated')
     storage_values = [None, False, True, 0, 1, -1, 0.0, -0.0, 0.00001, 0.0001,
                       1e13, 1e14, 1.2345678901234567, 1e100, -1e-100,
@@ -527,7 +556,7 @@ def autoload_cases(selected):
 def sanitize_option_cases(selected):
     document = json.loads((ROOT / 'harness/golden/sanitize-option.json').read_text())
     corpus = document['cases']
-    required_count = 2208
+    required_count = 2352
     if (document['reference_version'] != PIN['version']
             or document['source'] != 'wp-includes/formatting.php::sanitize_option'
             or len(corpus) != required_count or {c['id'] for c in corpus} != {f'sanitize-option:{i:04}' for i in range(required_count)}):

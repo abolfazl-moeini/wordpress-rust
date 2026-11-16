@@ -31,11 +31,11 @@
       "failed": 31
     },
     "golden": {
-      "passed": 28761,
+      "passed": 39019,
       "failed": 0
     },
     "golden-suite": {
-      "passed": 21,
+      "passed": 32,
       "failed": 0
     },
     "storage": {
@@ -71,7 +71,7 @@
       "failed": 0
     },
     "sanitize-option": {
-      "passed": 2208,
+      "passed": 2352,
       "failed": 0
     },
     "transients": {
@@ -79,6 +79,6 @@
       "failed": 0
     }
   },
-  "verified_symbols": 96,
-  "note": "HTML/attribute escaping, scalar filter types, live site-name/description writes and single-site expired-transient SQL cleanup. 43 cleanup rows yield identical 15 survivors; zero owned scratch tables remain. Unsupported diagnostics and original HTTP/native-storage failures retained."
+  "verified_symbols": 107,
+  "note": "URL parsing, KSES protocol helpers and request cache, URL escaping and URL setting writes. Live home/siteurl/ping_sites add/read/update/delete agree through production Rust Ctx. Unsupported diagnostics and original HTTP/native-storage failures retained."
 }

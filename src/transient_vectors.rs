@@ -301,6 +301,60 @@ pub fn live_probe(ctx: &mut crate::Ctx) -> Result<Json, Box<dyn std::error::Erro
             serde_json::json!(options::delete(ctx, setting)?),
         );
     }
+    for (setting, initial, updated) in [
+        (
+            "home",
+            "HTTPS://example.com/a b?x=1&y=2",
+            "https://[::1]/a[b]",
+        ),
+        (
+            "siteurl",
+            "https://example.com/wp/",
+            "http://example.com/updated",
+        ),
+        (
+            "ping_sites",
+            "0\n https://a.example \n javascript:bad\nhttp://b.example",
+            "https://updated.example\n0",
+        ),
+    ] {
+        out.insert(
+            format!("{setting}_added"),
+            serde_json::json!(options::add(
+                ctx,
+                setting,
+                Value::String(initial.as_bytes().to_vec()),
+                &Value::Bool(false)
+            )?),
+        );
+        out.insert(
+            format!("{setting}_cached"),
+            crate::option_vectors::transport(&options::get(ctx, setting, None)?),
+        );
+        ctx.cache.flush();
+        out.insert(
+            format!("{setting}_fresh"),
+            crate::option_vectors::transport(&options::get(ctx, setting, None)?),
+        );
+        out.insert(
+            format!("{setting}_updated"),
+            serde_json::json!(options::update(
+                ctx,
+                setting,
+                Value::String(updated.as_bytes().to_vec()),
+                &Value::Null
+            )?),
+        );
+        ctx.cache.flush();
+        out.insert(
+            format!("{setting}_updated_fresh"),
+            crate::option_vectors::transport(&options::get(ctx, setting, None)?),
+        );
+        out.insert(
+            format!("{setting}_deleted"),
+            serde_json::json!(options::delete(ctx, setting)?),
+        );
+    }
     out.insert(
         "utf8_charset_changed".into(),
         serde_json::json!(options::update(

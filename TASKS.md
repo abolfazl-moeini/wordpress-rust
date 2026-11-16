@@ -49,6 +49,8 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [x] HTML/XML entity normalization and XML-codepoint validation.
 - [x] HTML escaping, attribute escaping and charset canonicalization (byte APIs).
 - [x] Site-name/description sanitizers for valid utf8mb4 text/scalars, including filters and live writes.
+- [x] PHP-compatible URL parsing, KSES protocol helpers and request-owned allowed-protocol cache.
+- [x] URL escaping/sanitization and home/siteurl/ping_sites valid-setting branches, with live writes.
 - [ ] Remaining fresh-install setting sanitizers and invalid-text/settings diagnostics.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.

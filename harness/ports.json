@@ -595,5 +595,71 @@
     "cases": [
       "transients:live-ctx"
     ]
+  },
+  "function:wp-includes/http.php:wp_parse_url": {
+    "rust": "wprs-formatting::url_parse::wp_parse_url (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:wp_parse_url"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_allowed_protocols": {
+    "rust": "wprs-formatting::protocols::allowed_protocols (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:wp_allowed_protocols"
+    ]
+  },
+  "function:wp-includes/formatting.php:_deep_replace": {
+    "rust": "wprs-formatting::protocols::deep_replace (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:_deep_replace"
+    ]
+  },
+  "function:wp-includes/kses.php:wp_kses_no_null": {
+    "rust": "wprs-formatting::protocols::no_null (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:wp_kses_no_null"
+    ]
+  },
+  "function:wp-includes/kses.php:wp_kses_decode_entities": {
+    "rust": "wprs-formatting::protocols::decode_entities (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:wp_kses_decode_entities"
+    ]
+  },
+  "function:wp-includes/kses.php:wp_kses_bad_protocol": {
+    "rust": "wprs-formatting::protocols::bad_protocol (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:wp_kses_bad_protocol"
+    ]
+  },
+  "function:wp-includes/kses.php:wp_kses_bad_protocol_once": {
+    "rust": "wprs-formatting::protocols::bad_protocol_once (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:wp_kses_bad_protocol_once"
+    ]
+  },
+  "function:wp-includes/kses.php:wp_kses_bad_protocol_once2": {
+    "rust": "wprs-formatting::protocols::bad_protocol_once2 (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:wp_kses_bad_protocol_once2"
+    ]
+  },
+  "function:wp-includes/formatting.php:esc_url": {
+    "rust": "wprs-formatting::url::esc_url (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:esc_url"
+    ]
+  },
+  "function:wp-includes/formatting.php:sanitize_url": {
+    "rust": "wprs-formatting::url::sanitize_url (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:sanitize_url"
+    ]
+  },
+  "function:wp-includes/formatting.php:esc_url_raw": {
+    "rust": "wprs-formatting::url::esc_url_raw (byte/scalar API; coercion diagnostics explicit)",
+    "cases": [
+      "suite:esc_url_raw"
+    ]
   }
 }

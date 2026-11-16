@@ -75,6 +75,20 @@ try {
         $out[$setting . '_updated_fresh'] = get_option($setting);
         $out[$setting . '_deleted'] = delete_option($setting);
     }
+    foreach ([
+        ['home', 'HTTPS://example.com/a b?x=1&y=2', 'https://[::1]/a[b]'],
+        ['siteurl', 'https://example.com/wp/', 'http://example.com/updated'],
+        ['ping_sites', "0\n https://a.example \n javascript:bad\nhttp://b.example", "https://updated.example\n0"],
+    ] as [$setting, $initial, $updated]) {
+        $out[$setting . '_added'] = add_option($setting, $initial, '', false);
+        $out[$setting . '_cached'] = get_option($setting);
+        wp_cache_flush();
+        $out[$setting . '_fresh'] = get_option($setting);
+        $out[$setting . '_updated'] = update_option($setting, $updated);
+        wp_cache_flush();
+        $out[$setting . '_updated_fresh'] = get_option($setting);
+        $out[$setting . '_deleted'] = delete_option($setting);
+    }
     $out['utf8_charset_changed'] = update_option('blog_charset', 'latin1');
     $out['utf8_explicit_current_charset'] = is_utf8_charset();
     $out['utf8_cached_repair'] = wp_check_invalid_utf8("a\xe2\x8cb", true);

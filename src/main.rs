@@ -9,6 +9,7 @@ mod option_vectors;
 mod parity;
 mod sanitize_option_vectors;
 mod transient_vectors;
+mod url_vectors;
 
 use axum::{
     Json, Router,
@@ -81,6 +82,7 @@ enum Command {
 struct Ctx {
     method: String,
     utf8_charset: Option<bool>,
+    protocols: wprs_formatting::protocols::ProtocolState,
     entities: Arc<wprs_formatting::entities::EntityTables>,
     connection: wprs_db::Connection,
     database: Arc<wprs_db::Database>,
@@ -88,6 +90,16 @@ struct Ctx {
     cache: wprs_cache::ObjectCache,
 }
 
+impl wprs_formatting::protocols::ProtocolContext for Ctx {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+impl wprs_formatting::url::UrlContext for Ctx {
+    fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.entities
+    }
+}
 impl wprs_formatting::escaping::EscapeContext for Ctx {
     fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
         &self.entities
@@ -249,6 +261,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         let ctx = Ctx {
             method,
             utf8_charset: None,
+            protocols: Default::default(),
             entities: Arc::clone(&state.entities),
             connection,
             database: Arc::clone(&state.database),
@@ -348,6 +361,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut ctx = Ctx {
                 method: "OPTIONS_CHECK".into(),
                 utf8_charset: None,
+                protocols: Default::default(),
                 entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
                 connection: database.connection()?,
                 database,
@@ -395,6 +409,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut ctx = Ctx {
                 method: "TRANSIENTS_CHECK".into(),
                 utf8_charset: None,
+                protocols: Default::default(),
                 entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
                 connection,
                 database,
@@ -426,6 +441,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "transients" => transient_vectors::replay(input_json)?,
                     "autoload" => autoload_vectors::replay(input_json)?,
                     "sanitize-option" => sanitize_option_vectors::replay(input_json)?,
+                    "wp_allowed_protocols"
+                    | "esc_url"
+                    | "sanitize_url"
+                    | "esc_url_raw"
+                    | "wp_parse_url"
+                    | "_deep_replace"
+                    | "wp_kses_no_null"
+                    | "wp_kses_decode_entities"
+                    | "wp_kses_bad_protocol"
+                    | "wp_kses_bad_protocol_once"
+                    | "wp_kses_bad_protocol_once2" => url_vectors::replay(&function, input_json)?,
                     "_wp_specialchars" | "_canonical_charset" | "esc_html" | "esc_attr" => {
                         escaping_vectors::replay(&function, input_json)?
                     }

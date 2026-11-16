@@ -4,6 +4,9 @@ pub mod email;
 pub mod entities;
 mod entity_names;
 pub mod escaping;
+pub mod protocols;
+pub mod url;
+pub mod url_parse;
 pub mod utf8;
 
 use escaping::{EscapeContext, EscapeError};
@@ -37,9 +40,9 @@ fn php_bytes<E>(value: &Value) -> Result<Vec<u8>, SanitizeError<E>> {
 }
 
 /// wp-includes/formatting.php::sanitize_option. Numeric/charset/status branches,
-/// valid email settings, site names/descriptions and custom-option filters are ported. URL,
+/// valid email settings, site names/descriptions, URL settings and custom-option filters are ported.
 /// language, timezone and role branches return explicit errors until implemented.
-pub fn sanitize_option<C: EscapeContext>(
+pub fn sanitize_option<C: EscapeContext + url::UrlContext>(
     ctx: &mut C,
     option: &str,
     value: Value,
@@ -150,15 +153,61 @@ pub fn sanitize_option<C: EscapeContext>(
                 EscapeError::Unsupported(part) => SanitizeError::Unsupported(part),
             })?
         }
+        "home" | "siteurl" => {
+            let Value::String(bytes) = &value else {
+                return Err(SanitizeError::Unsupported(
+                    "URL setting string-coercion diagnostic adapter",
+                ));
+            };
+            std::str::from_utf8(bytes).map_err(|_| {
+                SanitizeError::Unsupported("invalid URL column text diagnostic adapter")
+            })?;
+            // PHP's unanchored http(s?)://(.+) expression excludes LF from dot.
+            let valid = (0..bytes.len()).any(|i| {
+                [b"http://".as_slice(), b"https://"].iter().any(|scheme| {
+                    bytes[i..]
+                        .get(..scheme.len())
+                        .is_some_and(|v| v.eq_ignore_ascii_case(scheme))
+                        && bytes.get(i + scheme.len()).is_some_and(|b| *b != b'\n')
+                })
+            });
+            if !valid {
+                return Err(SanitizeError::Unsupported(
+                    "invalid URL setting diagnostic adapter",
+                ));
+            }
+            url::sanitize_url(ctx, value, Value::Null)
+                .map_err(|e| SanitizeError::Unsupported(e.0))?
+        }
+        "ping_sites" => {
+            let Value::String(bytes) = value else {
+                return Err(SanitizeError::Unsupported(
+                    "ping sites string-coercion diagnostic adapter",
+                ));
+            };
+            let mut sites = Vec::new();
+            for line in bytes.split(|b| *b == b'\n') {
+                let trim = |b: &u8| matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b'\0' | b'\x0b');
+                let start = line.iter().position(|b| !trim(b)).unwrap_or(line.len());
+                let end = line.iter().rposition(|b| !trim(b)).map_or(start, |i| i + 1);
+                let line = &line[start..end];
+                if line.is_empty() || line == b"0" {
+                    continue;
+                }
+                let result = url::sanitize_url(ctx, Value::String(line.to_vec()), Value::Null)
+                    .map_err(|e| SanitizeError::Unsupported(e.0))?;
+                if result.to_bool() {
+                    sites.push(php_bytes(&result)?);
+                }
+            }
+            Value::String(sites.join(&b'\n'))
+        }
         "date_format"
         | "time_format"
         | "mailserver_url"
         | "mailserver_login"
         | "mailserver_pass"
         | "upload_path"
-        | "ping_sites"
-        | "siteurl"
-        | "home"
         | "WPLANG"
         | "illegal_names"
         | "limited_email_domains"

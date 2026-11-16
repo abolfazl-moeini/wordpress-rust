@@ -557,3 +557,35 @@ failed; fresh-install default population, i18n and complete milestones stay open
   roles) and i18n, then default options/roles/content and the setup flow. Builds
   currently use command-local CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0 and
   CARGO_PROFILE_TEST_DEBUG=0 to stay within available disk space.
+
+## Verified URL parsing, protocol sanitization and URL settings (2026-11-16)
+
+- Ported byte-oriented `wp_parse_url` with the pinned PHP 8.3 parser behaviour:
+  components, relative placeholders, permissive ports, IPv6, file paths, control
+  bytes and malformed UTF-8. All 4,096 native WordPress vectors pass.
+- Ported `_deep_replace`, `wp_kses_no_null`, `wp_kses_decode_entities` and the three
+  KSES bad-protocol helpers. Their 3,072 cases cover encoded colon boundaries,
+  whitespace/control removal, numeric byte decoding, nested feed prefixes,
+  case-sensitive fast paths and the six-change limit. Feed traversal is iterative.
+- `wp_allowed_protocols` keeps its cache in each request's Ctx. Eighteen fresh
+  PHP-process programs verify retained array keys, scalar casts, uniqueness,
+  repeated filtering before wp_loaded, filtering cessation and empty-cache reset.
+- `esc_url`, `sanitize_url` and `esc_url_raw` pass 3,072 native cases, including
+  protocol rejection, relative URLs, display entities, CR/LF removal, brackets,
+  first-entry HTTPS selection and arbitrary clean_url filter return types.
+  URL helpers use caller-owned entity tables and hooks; no PHP runs in Rust.
+- Enabled home/siteurl for valid utf8mb4 URL settings and ping_sites filtering.
+  Appended 144 sanitizer programs, observing both clean_url and setting filters.
+  Production Ctx agrees with PHP on add/cached read/fresh SQL read/update/delete
+  for all three settings in the existing isolated live probe. Final anchor state
+  and ordinary fixture state remain unchanged. Invalid URL settings/text and
+  diagnostic-dependent coercions fail explicitly before writes; oversized numeric
+  entities and array/object protocol coercion diagnostics remain unsupported.
+- Full quick: 54 Rust tests, 34 Python tests, fmt/clippy/build pass; 39,019 function
+  vectors, 2,352 sanitizers and 32 named suites pass. Verified symbols: 107/17,036.
+  All live SQL/schema/state checks pass. The original 31 HTTP 501s, native-storage
+  failures 0525/0567 and failed native-storage aggregate remain visible; quick
+  exits 1. No milestone is complete. Compact evidence stays in m1-escaping.json.
+- Next: remaining fresh-install text/KSES settings and default-option population,
+  then fresh-install state parity. Database schema remains the pinned WordPress
+  schema; the owner's question about redesign did not authorize changing it.
