@@ -188,6 +188,10 @@ pub fn render<C: ThemeContext>(
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let result = match block.name.as_deref() {
         Some(b"core/post-terms") => crate::terms::render(ctx, block)?,
+        Some(b"core/button") => crate::button::render(block, inner)?,
+        Some(b"core/cover") => crate::button::cover(block, inner)?,
+        Some(b"core/list") => crate::button::list(inner),
+        Some(b"core/post-excerpt") => crate::excerpt::render(ctx, block)?,
         Some(b"core/query") => crate::query_loop::query(ctx, block, inner)?,
         Some(b"core/query-title") => crate::query_loop::query_title(ctx, block)?,
         Some(b"core/term-description") => crate::query_loop::term_description(ctx, block)?,

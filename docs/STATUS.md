@@ -1697,3 +1697,23 @@ failed; fresh-install default population, i18n and complete milestones stay open
   logout nonces (wp_logout), the registration form, site icons, published
   privacy policy links, plugin callbacks on object-valued or output hooks,
   and unported script/style handles, strategies and inline styles.
+
+## Button, cover, list and post-excerpt blocks — 2026-11-17
+
+- Ported render_block_core_button (empty-button removal, custom and
+  percentage widths), render_block_core_cover (non-video, non-featured-image
+  path), block_core_list_render and render_block_core_post_excerpt (excerpt
+  length override and wp_trim_words; custom moreText refuses), plus
+  wp_render_dimensions_support for aspect-ratio blocks.
+- Unified loading optimization state: get_avatar now calls
+  wprs-feeds::media::wp_get_loading_optimization_attributes with the shared
+  request counters instead of a separate theme-state count.
+- layout.rs: a null block-level blockGap now falls back to the root value
+  (PHP `??`), fixing post-template container hashes; theme:canvas-body is
+  13/13 and http:search passes. Singles now differ only by the missing
+  comment-reply footer script.
+- theme:dynamic-blocks: 82 blocks x 20 paths, 1640 programs, all match.
+  32 TT5 patterns render and match PHP; remaining pattern refusals: block
+  style variations with block-level styles, element styles, layout support
+  branches, core/post-excerpt moreText, block bindings, uncompiled theme
+  patterns.

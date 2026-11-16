@@ -4,10 +4,12 @@
 //! no PHP files are loaded. Canvas output remains explicitly unsupported.
 mod assets;
 pub mod blocks;
+mod button;
 mod canonical;
 pub mod canvas;
 pub mod comments;
 mod date;
+mod excerpt;
 mod files;
 pub mod global_styles;
 pub mod layout;

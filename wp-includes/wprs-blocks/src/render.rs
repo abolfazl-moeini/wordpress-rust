@@ -707,7 +707,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             {
                 return Ok(Value::String(content_of(a)));
             }
-            unsupported("aspect-ratio dimensions support")
+            dimensions_support(block_of(a), content_of(a))
         },
     );
     add(
@@ -1104,4 +1104,95 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             Ok(a.first().cloned().unwrap_or(Value::Null))
         },
     );
+}
+
+/// dimensions.php::wp_is_explicit_aspect_ratio_value.
+fn is_explicit_aspect_ratio(value: Option<&Value>) -> bool {
+    let text = match value {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Int(n)) => n.to_string().into_bytes(),
+        // A float's string form is never empty or "auto".
+        Some(Value::Float(_)) => return true,
+        _ => return false,
+    };
+    let trimmed = String::from_utf8_lossy(&text)
+        .trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])
+        .to_ascii_lowercase();
+    !trimmed.is_empty() && trimmed != "auto"
+}
+
+/// dimensions.php::wp_render_dimensions_support for blocks with aspect-ratio
+/// support. Values outside a plain CSS token set refuse explicitly rather
+/// than guessing the style engine's sanitization.
+fn dimensions_support(block: &Value, content: Vec<u8>) -> Result<Value, RenderError> {
+    let ratio = attr(block, &["style", "dimensions", "aspectRatio"])
+        .filter(|v| !matches!(v, Value::Null))
+        .cloned();
+    let mut declarations: Vec<(&str, Vec<u8>)> = Vec::new();
+    let mut ratio_value = match &ratio {
+        None => None,
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(_) => return unsupported("non-string aspect ratio"),
+    };
+    let explicit = is_explicit_aspect_ratio(ratio.as_ref());
+    let (mut min_height, mut height) = (None, None);
+    if explicit {
+        min_height = Some(b"unset".to_vec());
+        height = Some(b"unset".to_vec());
+    } else if attr(block, &["style", "dimensions", "minHeight"])
+        .is_some_and(|v| !matches!(v, Value::Null))
+        || attr(block, &["minHeight"]).is_some_and(|v| !matches!(v, Value::Null))
+    {
+        ratio_value = Some(b"unset".to_vec());
+    }
+    // WP_Style_Engine definition order: aspectRatio, height, minHeight.
+    for (property, value) in [
+        ("aspect-ratio", &ratio_value),
+        ("height", &height),
+        ("min-height", &min_height),
+    ] {
+        if let Some(value) = value {
+            if value.is_empty() {
+                continue;
+            }
+            if !value
+                .iter()
+                .all(|c| c.is_ascii_alphanumeric() || b" ./%-".contains(c))
+            {
+                return unsupported("aspect-ratio values outside plain CSS tokens");
+            }
+            declarations.push((property, value.clone()));
+        }
+    }
+    if declarations.is_empty() {
+        return Ok(Value::String(content));
+    }
+    let css: Vec<u8> = declarations
+        .iter()
+        .flat_map(|(p, v)| [p.as_bytes(), b":", v, b";"].concat())
+        .collect();
+    let mut tags = TagProcessor::new(content);
+    if tags.next_tag(None) {
+        let mut style = match tags.get_attribute(b"style") {
+            Some(wprs_html::tag_processor::Attribute::Value(existing))
+                if !existing.is_empty() && existing != b"0" =>
+            {
+                let mut existing = existing;
+                if !existing.ends_with(b";") {
+                    existing.push(b';');
+                }
+                existing
+            }
+            _ => Vec::new(),
+        };
+        style.extend(css);
+        tags.set_attribute(
+            b"style",
+            wprs_html::tag_processor::AttributeValue::Text(style),
+        );
+        if ratio_value.as_ref().is_some_and(|v| !v.is_empty()) && explicit {
+            tags.add_class(b"has-aspect-ratio");
+        }
+    }
+    Ok(Value::String(tags.get_updated_html()))
 }
