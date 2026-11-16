@@ -1656,13 +1656,12 @@ failed; fresh-install default population, i18n and complete milestones stay open
   and the posts, taxonomies and users providers (wprs-feeds::sitemaps). Plain
   permalinks only; wp_sitemaps_enabled follows blog_public. WP_Query now
   supports `fields => ids` (provider page counts) and exposes set_404.
-- 11 new/existing HTTP cases match PHP: index, posts/pages (including the
+- 11 non-404 HTTP cases match PHP: index, posts/pages (including the
   posts-front-page home entry and W3C lastmod in the site timezone),
   category/tag, users (paged and unpaged), and both XSL stylesheets.
 - send_404 routes (out-of-range page, unknown subtype/provider, invalid
-  stylesheet, blog_public=0) set the main query to 404 and hand off to the
-  theme's 404 template; those five cases currently stop at the same theme
-  refusal as http:404 ("image and iframe content tag filtering").
+  stylesheet, blog_public=0) set the main query to 404 and continue to the
+  theme's 404 template; all five match PHP (16 sitemap cases in total).
 - Explicit refusals: pretty permalinks, non-English output, post-format term
   links, unsupported entry fields (_doing_it_wrong), and callbacks on filters
   whose PHP-object arguments are not represented (provider/post type/taxonomy

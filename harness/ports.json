@@ -1786,10 +1786,10 @@
     ]
   },
   "method:wp-includes/sitemaps/class-wp-sitemaps.php:WP_Sitemaps::sitemaps_enabled": {
-    "rust": "wprs-feeds::robots::sitemaps_enabled (request-owned visibility filter)",
+    "rust": "wprs-feeds::robots::sitemaps_enabled",
     "cases": [
-      "http:robots-query",
-      "http:robots-private"
+      "http:sitemap",
+      "http:sitemap-private"
     ]
   },
   "method:wp-includes/sitemaps/class-wp-sitemaps.php:WP_Sitemaps::add_robots": {
@@ -3532,7 +3532,12 @@
       "http:sitemap-users",
       "http:sitemap-users-unpaged",
       "http:sitemap-stylesheet",
-      "http:sitemap-stylesheet-index"
+      "http:sitemap-stylesheet-index",
+      "http:sitemap-posts-out-of-range",
+      "http:sitemap-unknown-subtype",
+      "http:sitemap-unknown-provider",
+      "http:sitemap-private",
+      "http:sitemap-stylesheet-invalid"
     ]
   },
   "method:wp-includes/sitemaps/class-wp-sitemaps.php:WP_Sitemaps::register_sitemaps": {
@@ -3753,6 +3758,16 @@
       "http:sitemap-tags",
       "http:sitemap-users",
       "http:sitemap-users-unpaged"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps.php:WP_Sitemaps::send_404": {
+    "rust": "wprs-feeds::sitemaps::Outcome::NotFound with WpQuery::set_404, then the theme 404 template",
+    "cases": [
+      "http:sitemap-posts-out-of-range",
+      "http:sitemap-unknown-subtype",
+      "http:sitemap-unknown-provider",
+      "http:sitemap-private",
+      "http:sitemap-stylesheet-invalid"
     ]
   }
 }

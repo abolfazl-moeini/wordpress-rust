@@ -107,8 +107,7 @@ Security and data integrity still apply to every implemented path.
       `http:feed` matches PHP output and compared headers.
 - [x] Robots query output and visibility-dependent sitemap declaration; preserve
       plain-permalink path redirects and verify public/private HTTP behavior.
-- [x] Sitemap XML index/provider/stylesheet responses (plain permalinks); 404 routes
-      wait on the theme 404 template.
+- [x] Sitemap XML index/provider/stylesheet responses and send_404 routes (plain permalinks).
 - [ ] Remaining canonical routes.
 - [x] Installed block-theme template selection and scoped numeric page canonical recovery.
 - [x] Scoped singular/site dynamic blocks and nine compiled theme pattern outputs.
