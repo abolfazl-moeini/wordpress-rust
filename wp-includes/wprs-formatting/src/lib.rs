@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 //! Source-backed formatting/sanitization ports; unported branches fail explicitly.
 pub mod email;
+pub mod entities;
+mod entity_names;
 pub mod utf8;
 
 use std::{error::Error, fmt};

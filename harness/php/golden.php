@@ -9,13 +9,15 @@ foreach ($inputs['cases'] as $case) {
         'wp_is_valid_utf8' => wp_is_valid_utf8(hex2bin($case['input'])),
         'wp_scrub_utf8' => bin2hex(wp_scrub_utf8(hex2bin($case['input']))),
         '_is_utf8_charset' => _is_utf8_charset($case['input']),
+        'wp_kses_normalize_entities' => bin2hex(wp_kses_normalize_entities(hex2bin($case['input']['hex']), $case['input']['context'])),
+        'valid_unicode' => valid_unicode($case['input']),
         'absint' => absint($case['input']),
         'wp_validate_boolean' => wp_validate_boolean($case['input']),
         default => throw new RuntimeException('Unknown golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $case['input'], 'expected' => $value];
 }
-wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
 echo count($output) . " golden vectors generated\n";
 
 function wprs_email_golden(string $function, array $input): array {

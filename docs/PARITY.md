@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 62 |
+| function | 4383 | 64 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -4357,7 +4357,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | kses_init_filters | wp-includes/kses.php | not started |  |
 | function | kses_remove_filters | wp-includes/kses.php | not started |  |
 | function | safecss_filter_attr | wp-includes/kses.php | not started |  |
-| function | valid_unicode | wp-includes/kses.php | not started |  |
+| function | valid_unicode | wp-includes/kses.php | verified | wprs-formatting::entities::valid_unicode; suite:valid_unicode |
 | function | wp_filter_global_styles_post | wp-includes/kses.php | not started |  |
 | function | wp_filter_kses | wp-includes/kses.php | not started |  |
 | function | wp_filter_nohtml_kses | wp-includes/kses.php | not started |  |
@@ -4380,7 +4380,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_kses_html_error | wp-includes/kses.php | not started |  |
 | function | wp_kses_named_entities | wp-includes/kses.php | not started |  |
 | function | wp_kses_no_null | wp-includes/kses.php | not started |  |
-| function | wp_kses_normalize_entities | wp-includes/kses.php | not started |  |
+| function | wp_kses_normalize_entities | wp-includes/kses.php | verified | wprs-formatting::entities::normalize_entities; suite:wp_kses_normalize_entities |
 | function | wp_kses_normalize_entities2 | wp-includes/kses.php | not started |  |
 | function | wp_kses_normalize_entities3 | wp-includes/kses.php | not started |  |
 | function | wp_kses_one_attr | wp-includes/kses.php | not started |  |

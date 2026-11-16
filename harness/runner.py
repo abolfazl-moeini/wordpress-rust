@@ -22,6 +22,7 @@ from options_corpus import programs as option_programs
 from autoload_corpus import programs as autoload_programs
 from sanitize_option_corpus import programs as sanitize_option_programs, email_programs
 from transient_corpus import programs as transient_programs
+from entity_corpus import programs as entity_programs
 from utf8_corpus import programs as utf8_programs, generate_requests as generate_utf8_requests
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +36,8 @@ BINARY = ROOT / 'target/debug/wprs'
 OPTION_CASE_COUNT = 992
 TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
+    'wp_kses_normalize_entities': ('wp-includes/kses.php', 2048),
+    'valid_unicode': ('wp-includes/kses.php', 2048),
     'wp_check_invalid_utf8': ('wp-includes/formatting.php', 16),
     'wp_is_valid_utf8': ('wp-includes/utf8.php', 2048),
     'wp_scrub_utf8': ('wp-includes/utf8.php', 2048),
@@ -134,6 +137,14 @@ def prepare():
     for function in ['sanitize_email', 'is_email', 'wp_is_valid_utf8', 'wp_scrub_utf8', '_is_utf8_charset']:
         inputs = {'function': function, 'cases': [
             {'id': f'golden:{function}:{i:04}', 'input': value} for i, value in enumerate(email_programs() if function in ['sanitize_email', 'is_email'] else utf8_programs(function))]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function in ['wp_kses_normalize_entities', 'valid_unicode']:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value}
+            for i, value in enumerate(entity_programs(function))]}
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),

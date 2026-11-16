@@ -553,5 +553,17 @@
     "cases": [
       "suite:wp_check_invalid_utf8"
     ]
+  },
+  "function:wp-includes/kses.php:wp_kses_normalize_entities": {
+    "rust": "wprs-formatting::entities::normalize_entities",
+    "cases": [
+      "suite:wp_kses_normalize_entities"
+    ]
+  },
+  "function:wp-includes/kses.php:valid_unicode": {
+    "rust": "wprs-formatting::entities::valid_unicode",
+    "cases": [
+      "suite:valid_unicode"
+    ]
   }
 }

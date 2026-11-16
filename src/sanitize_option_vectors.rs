@@ -169,9 +169,73 @@ pub fn replay_utf8_request(program: Json) -> Result<Json, String> {
     Ok(json!(output))
 }
 
+/// Replay entity normalization without losing malformed bytes in JSON transport.
+pub fn replay_entities(function: &str, program: Json) -> Result<Json, String> {
+    use wprs_formatting::entities;
+    if function == "valid_unicode" {
+        return Ok(json!(entities::valid_unicode(&Value::from_json(program))));
+    }
+    let hex = program["hex"].as_str().ok_or("Missing entity hex input")?;
+    if !hex.is_ascii() || hex.len() % 2 != 0 {
+        return Err("Invalid hex input".into());
+    }
+    let bytes = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| "Invalid hex input")?;
+    let context = program["context"]
+        .as_str()
+        .ok_or("Missing entity context")?;
+    let result = entities::normalize_entities(
+        &bytes,
+        context.as_bytes(),
+        &entities::EntityTables::default(),
+    );
+    Ok(json!(
+        result
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pinned_wordpress_entities_and_xml_codepoints() {
+        for (function, text) in [
+            (
+                "wp_kses_normalize_entities",
+                include_str!("../harness/golden/wp_kses_normalize_entities.json"),
+            ),
+            (
+                "valid_unicode",
+                include_str!("../harness/golden/valid_unicode.json"),
+            ),
+        ] {
+            let document: Json = serde_json::from_str(text).unwrap();
+            assert_eq!(document["reference_version"], "7.1.4");
+            assert_eq!(document["function"], function);
+            assert_eq!(
+                document["reference"],
+                format!("wp-includes/kses.php::{function}")
+            );
+            let cases = document["cases"].as_array().unwrap();
+            assert_eq!(cases.len(), 2048);
+            for (i, case) in cases.iter().enumerate() {
+                assert_eq!(case["id"], format!("golden:{function}:{i:04}"));
+                assert_eq!(
+                    replay_entities(function, case["input"].clone()).unwrap(),
+                    case["expected"],
+                    "{}",
+                    case["id"]
+                );
+            }
+        }
+    }
+
     #[test]
     fn pinned_wordpress_request_charset_caching() {
         let document: Json =

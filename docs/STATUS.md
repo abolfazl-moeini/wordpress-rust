@@ -445,3 +445,25 @@ failed; fresh-install default population, i18n and complete milestones stay open
   checks pass. HTTP 0/31 and the original two native-storage differences remain
   honest failures. Fresh defaults/roles/content, escaping and all milestones remain
   unfinished.
+
+## Verified HTML/XML entity normalization (2026-11-16)
+
+- Added `wprs-formatting::entities::normalize_entities` and `valid_unicode`,
+  following pinned `kses.php`. Decimal, hexadecimal and named replacements run
+  in source order so pre-existing double-encoded numeric references retain their
+  meaning. Numeric length/zero-padding/case rules and XML character ranges match
+  the reference. Unrelated malformed bytes pass through unchanged.
+- Ported all 253 default named references into Rust data. HTML keeps accepted
+  references; XML preserves its five names and decodes other accepted names using
+  their HTML5 code points. Tables are explicit owned data rather than mutable
+  globals. Product/build paths do not load or parse PHP.
+- Reused the existing native golden generator/replayer for 4,096 compact vectors,
+  covering every default name in HTML/XML contexts, unknown names and context
+  spellings, numeric boundary/invalid/truncated references, large zero padding,
+  nested encodings, byte preservation and PHP integer conversion.
+- Full quick: 43 Rust tests, 34 Python tests, fmt/clippy/build pass; function vectors
+  18,457/18,457 and named suites 17/17; verified symbols 91/17,036. All live SQL,
+  schema, options and transient checks pass. HTTP remains 0/31, and native-storage
+  failures 0525/0567 and their aggregate remain unchanged. No complete milestone.
+- Next source-backed work: `_wp_specialchars`/HTML escaping and then blog name/
+  description sanitization, continuing toward fresh-site defaults and installation.
