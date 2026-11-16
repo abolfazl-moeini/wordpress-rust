@@ -7,6 +7,7 @@ mod canonical;
 mod date;
 mod files;
 pub mod global_styles;
+pub mod layout;
 pub mod patterns;
 pub mod template;
 
@@ -51,7 +52,11 @@ pub struct ThemeState {
     pub main: Option<WpQuery>,
     pub rendering_content: Vec<i64>,
     pub rendering_patterns: Vec<String>,
+    pub rendering_parts: Vec<String>,
     pub duotone_enabled: Option<bool>,
+    pub global_data: Option<serde_json::Value>,
+    pub layout_styles: layout::StyleStore,
+    pub navigation_names: Vec<(Vec<u8>, usize)>,
 }
 pub trait ThemeContext: FeedContext {
     fn theme_state(&mut self) -> &mut ThemeState;
@@ -62,7 +67,9 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
         return Ok(response);
     }
     ctx.theme_state().main = Some(main.clone());
+    ctx.feed_state().post = main.posts.first().cloned();
     let resolved = template::select(ctx, main)?;
+    wprs_feeds::content::apply_block_content_filters(ctx, resolved.content.as_bytes())?;
     Err(ThemeError::Unsupported(format!(
         "block template canvas for {}",
         resolved.id

@@ -2174,6 +2174,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "md-5",
  "serde",
  "serde_json",
  "wprs-blocks",

@@ -1122,7 +1122,7 @@ fn query_check(
         ctx.feed.post = main.posts.first().cloned();
         return match wprs_blocks::render::do_blocks(ctx, block.as_bytes()) {
             Ok((html, _)) => {
-                json!({"path": path, "html": String::from_utf8_lossy(&html), "styles": ctx.render.enqueued_styles})
+                json!({"path": path, "html": String::from_utf8_lossy(&html), "styles": ctx.render.enqueued_styles, "layout_css": ctx.theme.layout_styles.css()})
             }
             Err(error) => json!({"path": path, "error": error.to_string()}),
         };
@@ -1215,6 +1215,14 @@ impl wprs_theme::ThemeContext for Ctx {
     }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
+    fn render_states_support(
+        &mut self,
+        block: &wprs_php::Value,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::layout::states(self, block, content)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
     fn global_duotone_enabled(&mut self) -> Result<Option<bool>, wprs_blocks::render::RenderError> {
         wprs_theme::global_styles::duotone_enabled(self)
             .map(Some)
@@ -1226,7 +1234,7 @@ impl wprs_blocks::render::RenderContext for Ctx {
         block: &wprs_php::Value,
         content: &[u8],
     ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
-        wprs_theme::blocks::layout(self, block, content)
+        wprs_theme::layout::render(self, block, content)
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 

@@ -57,6 +57,13 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
+    fn render_states_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
     /// A registered Rust dynamic callback. None means the callback is unported.
     fn render_dynamic_block(
         &mut self,
@@ -251,14 +258,12 @@ fn render_inner<C: RenderContext>(
     value: Value,
 ) -> Result<Vec<u8>, RenderError> {
     let block_type = block.name.as_deref().and_then(registry::get_registered);
+    let mut interactive = false;
     if let Some(t) = block_type {
         let interactivity = registry::array_get(&t.supports, &["interactivity"]);
-        let interactive = matches!(interactivity, Some(Value::Bool(true)))
+        interactive = matches!(interactivity, Some(Value::Bool(true)))
             || registry::array_get(&t.supports, &["interactivity", "interactive"])
                 .is_some_and(|v| !empty(Some(v)));
-        if interactive {
-            return unsupported(format!("Interactivity API directives ({})", t.name));
-        }
     }
     if attr(&value, &["metadata", "bindings"]).is_some_and(|v| !empty(Some(v))) {
         return unsupported("block bindings");
@@ -367,6 +372,17 @@ fn render_inner<C: RenderContext>(
         Value::Null | Value::Bool(false) => Vec::new(),
         _ => return unsupported("non-string render_block result"),
     };
+    if interactive {
+        let mut tags = TagProcessor::new(content.as_slice());
+        while tags.next_tag(None) {
+            if tags
+                .get_attribute_names_with_prefix(b"data-wp-")
+                .is_some_and(|attributes| !attributes.is_empty())
+            {
+                return unsupported("Interactivity API directives");
+            }
+        }
+    }
     // Assets enqueued for blocks that rendered nothing are dequeued again.
     let state = ctx.render_state();
     if state.enqueued_styles.len() > before && content.iter().all(|c| b" \t\n\r\0\x0b".contains(c))
@@ -729,7 +745,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_block_states_support",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let content = content_of(a);
             let block = block_of(a);
             if block_name(block).is_none() || content.is_empty() || content == b"0" {
@@ -739,6 +755,9 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             if !matches!(style, Some(Value::Array(s)) if !s.is_empty())
                 || block_type_of(block).is_none()
             {
+                return Ok(Value::String(content));
+            }
+            if let Some(content) = ctx.render_states_support(block, &content)? {
                 return Ok(Value::String(content));
             }
             unsupported("block pseudo-state and responsive styles")
@@ -752,6 +771,13 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         2,
         |_, a| {
             if block_name(block_of(a)).as_deref() != Some(b"core/navigation") || empty(a.first()) {
+                return Ok(Value::String(content_of(a)));
+            }
+            let block = block_of(a);
+            if class_with_prefix(block, b"wp-states-").is_none()
+                && empty(attr(block, &["style", "@mobile", "layout"]))
+                && empty(attr(block, &["style", "@tablet", "layout"]))
+            {
                 return Ok(Value::String(content_of(a)));
             }
             unsupported("navigation container support classes")
@@ -821,7 +847,11 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         |_, a| {
             let block = a.first().cloned().unwrap_or(Value::Null);
             if block_name(&block).as_deref() == Some(b"core/navigation") {
-                return unsupported("navigation typographic preset migration");
+                for property in ["fontStyle", "fontWeight", "textDecoration", "textTransform"] {
+                    if !empty(attr(&block, &["style", "typography", property])) {
+                        return unsupported("navigation typographic preset migration");
+                    }
+                }
             }
             Ok(block)
         },

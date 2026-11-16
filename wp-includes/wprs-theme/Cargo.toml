@@ -17,3 +17,4 @@ wprs-formatting = { path = "../wprs-formatting" }
 wprs-html = { path = "../wprs-html" }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = "0.10"
+md-5 = "0.10"

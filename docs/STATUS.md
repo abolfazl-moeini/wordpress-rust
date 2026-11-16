@@ -1207,3 +1207,31 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - `cargo fmt --all`, workspace clippy with warnings denied and workspace tests
   pass. Next work remains template parts, generated CSS, dynamic callbacks and
   the document canvas/head/footer.
+
+## Generated layout CSS and footer template parts — 2026-11-16
+
+- Ported flow/constrained/flex container layout CSS, stable MD5 class generation,
+  preset spacing conversion, ordered request-local CSS rule storage, constrained
+  widths/justification, negative margins for padded full-width children and the
+  source inner-wrapper class matching algorithm. Grid, child-layout CSS,
+  responsive layouts and general CSS sanitization branches remain Unsupported.
+- Cached theme/user raw data once per request for these block support lookups.
+  This is not yet the complete theme.json resolver or global stylesheet output.
+- Added published template-part lookup, recursion guards, area-derived wrapper
+  tags and the shared `_wp_apply_block_content_filters` pipeline. Unported
+  database area metadata, observed file-action paths and custom tag filters fail
+  explicitly. Compiled footer rendering matches PHP, including alternate tags.
+- Added no-logo early exits, plain navigation links and nonresponsive link-only
+  navigation. Interactivity-free output no longer fails merely because a block
+  declares interactive support; actual directives still fail explicitly.
+- `theme:dynamic-blocks` passes 280 PHP comparisons of raw HTML, ordered style
+  handles and generated layout CSS. The oracle resets request-owned navigation
+  static state between simulated requests and reports style handles in queue
+  order (without exposing PHP's incidental numeric queue holes).
+- `http:rest-pages`, `http:canonical` and `theme:patterns` pass. Singular rendering
+  now traverses the resolved template before rejecting the unfinished canvas;
+  responsive navigation is its first remaining block dependency. No requested
+  front-end document has yet reached parity. Formatting, warnings-denied
+  workspace clippy and workspace Rust tests pass. One concurrent harness attempt
+  hit another run's temporarily missing ownership marker; the retry passed
+  without changing credentials or configuration.
