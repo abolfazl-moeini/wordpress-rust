@@ -2163,6 +2163,7 @@ dependencies = [
  "wprs-auth",
  "wprs-feeds",
  "wprs-hooks",
+ "wprs-model",
  "wprs-options",
  "wprs-php",
  "wprs-query",

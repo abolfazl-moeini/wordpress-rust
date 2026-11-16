@@ -15,7 +15,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | 4383 | 222 |
 | hook | 3110 | 0 |
 | method | 7528 | 136 |
-| rest-route | 257 | 11 |
+| rest-route | 257 | 17 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -16841,12 +16841,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/settings | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/sidebars | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/statuses | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/statuses/(?P<status>[\w-]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/statuses | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_statuses (logged-out); http:rest-statuses |
+| rest-route | GET /wp/v2/statuses/(?P<status>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_status (logged-out); http:rest-status, http:rest-status-draft, http:rest-status-missing |
 | rest-route | GET /wp/v2/tags | wp-includes/rest-api/ | verified | wprs-rest::terms::get_items POST_TAG (default parameters); http:rest-tags |
 | rest-route | GET /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::get_item POST_TAG; http:rest-tag, http:rest-tag-missing |
-| rest-route | GET /wp/v2/taxonomies | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/taxonomies/(?P<taxonomy>[\w-]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/taxonomies | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_taxonomies (no type filter); http:rest-taxonomies |
+| rest-route | GET /wp/v2/taxonomies/(?P<taxonomy>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_taxonomy; http:rest-taxonomy, http:rest-taxonomy-hidden, http:rest-taxonomy-missing |
 | rest-route | GET /wp/v2/template-parts | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/autosaves | wp-includes/rest-api/ | not started |  |
@@ -16863,8 +16863,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/templates/lookup | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/themes | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/types | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/types/(?P<type>[\w-]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/types | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_types (view/embed); http:rest-types |
+| rest-route | GET /wp/v2/types/(?P<type>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_type; http:rest-type-post, http:rest-type-embed, http:rest-type-hidden, http:rest-type-missing |
 | rest-route | GET /wp/v2/users | wp-includes/rest-api/ | verified | wprs-rest::users::get_items (default parameters, view context); http:rest-users |
 | rest-route | GET /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::users::get_item (view context); http:rest-user, http:rest-user-no-posts |
 | rest-route | GET /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords | wp-includes/rest-api/ | not started |  |

@@ -2342,5 +2342,48 @@
     "cases": [
       "http:rest-categories-post"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/types": {
+    "rust": "wprs-rest::discovery::get_types (view/embed)",
+    "cases": [
+      "http:rest-types"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/types/(?P<type>[\\w-]+)": {
+    "rust": "wprs-rest::discovery::get_type",
+    "cases": [
+      "http:rest-type-post",
+      "http:rest-type-embed",
+      "http:rest-type-hidden",
+      "http:rest-type-missing"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/taxonomies": {
+    "rust": "wprs-rest::discovery::get_taxonomies (no type filter)",
+    "cases": [
+      "http:rest-taxonomies"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/taxonomies/(?P<taxonomy>[\\w-]+)": {
+    "rust": "wprs-rest::discovery::get_taxonomy",
+    "cases": [
+      "http:rest-taxonomy",
+      "http:rest-taxonomy-hidden",
+      "http:rest-taxonomy-missing"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/statuses": {
+    "rust": "wprs-rest::discovery::get_statuses (logged-out)",
+    "cases": [
+      "http:rest-statuses"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/statuses/(?P<status>[\\w-]+)": {
+    "rust": "wprs-rest::discovery::get_status (logged-out)",
+    "cases": [
+      "http:rest-status",
+      "http:rest-status-draft",
+      "http:rest-status-missing"
+    ]
   }
 }

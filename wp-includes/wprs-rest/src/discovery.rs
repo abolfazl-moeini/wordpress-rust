@@ -1,0 +1,430 @@
+//! WP_REST_Post_Types_Controller, WP_REST_Taxonomies_Controller and
+//! WP_REST_Post_Statuses_Controller reads in the view and embed contexts
+//! for a logged-out request.
+//!
+//! The REST-visible registration facts below are those of the core
+//! registrations in post.php (create_initial_post_types), taxonomy.php
+//! (create_initial_taxonomies) and post.php (register_post_status calls).
+use crate::url::rest_url;
+use crate::{
+    Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
+    assoc, embed_view, for_collection, list, require_unhooked, text,
+};
+use wprs_php::{Key, PhpArray, Value};
+
+/// A show_in_rest post type's view-context fields.
+struct RestType {
+    name: &'static str,
+    label: &'static str,
+    description: &'static str,
+    hierarchical: bool,
+    icon: Option<&'static str>,
+    /// REST-visible object taxonomies.
+    taxonomies: &'static [&'static str],
+    rest_base: &'static str,
+    /// rest_get_route_for_post_type_items.
+    items_route: &'static str,
+}
+const TYPES: &[RestType] = &[
+    RestType {
+        name: "post",
+        label: "Posts",
+        description: "",
+        hierarchical: false,
+        icon: Some("dashicons-admin-post"),
+        taxonomies: &["category", "post_tag"],
+        rest_base: "posts",
+        items_route: "/wp/v2/posts",
+    },
+    RestType {
+        name: "page",
+        label: "Pages",
+        description: "",
+        hierarchical: true,
+        icon: Some("dashicons-admin-page"),
+        taxonomies: &[],
+        rest_base: "pages",
+        items_route: "/wp/v2/pages",
+    },
+    RestType {
+        name: "attachment",
+        label: "Media",
+        description: "",
+        hierarchical: false,
+        icon: Some("dashicons-admin-media"),
+        taxonomies: &[],
+        rest_base: "media",
+        items_route: "/wp/v2/media",
+    },
+    RestType {
+        name: "nav_menu_item",
+        label: "Navigation Menu Items",
+        description: "",
+        hierarchical: false,
+        icon: None,
+        taxonomies: &["nav_menu"],
+        rest_base: "menu-items",
+        items_route: "/wp/v2/menu-items",
+    },
+    RestType {
+        name: "wp_block",
+        label: "Patterns",
+        description: "",
+        hierarchical: false,
+        icon: None,
+        taxonomies: &["wp_pattern_category"],
+        rest_base: "blocks",
+        items_route: "/wp/v2/blocks",
+    },
+    RestType {
+        name: "wp_template",
+        label: "Templates",
+        description: "Templates to include in your theme.",
+        hierarchical: false,
+        icon: None,
+        taxonomies: &[],
+        rest_base: "templates",
+        items_route: "/wp/v2/templates",
+    },
+    RestType {
+        name: "wp_template_part",
+        label: "Template Parts",
+        description: "Template parts to include in your templates.",
+        hierarchical: false,
+        icon: None,
+        taxonomies: &[],
+        rest_base: "template-parts",
+        items_route: "/wp/v2/template-parts",
+    },
+    RestType {
+        name: "wp_global_styles",
+        label: "Global Styles",
+        description: "Global styles to include in themes.",
+        hierarchical: false,
+        icon: None,
+        taxonomies: &[],
+        rest_base: "global-styles",
+        items_route: "/wp/v2/global-styles",
+    },
+    RestType {
+        name: "wp_navigation",
+        label: "Navigation Menus",
+        description: "Navigation menus that can be inserted into your site.",
+        hierarchical: false,
+        icon: None,
+        taxonomies: &[],
+        rest_base: "navigation",
+        items_route: "/wp/v2/navigation",
+    },
+    RestType {
+        name: "wp_font_family",
+        label: "Font Families",
+        description: "",
+        hierarchical: false,
+        icon: None,
+        taxonomies: &[],
+        rest_base: "font-families",
+        items_route: "/wp/v2/font-families",
+    },
+    RestType {
+        name: "wp_font_face",
+        label: "Font Faces",
+        description: "",
+        hierarchical: false,
+        icon: None,
+        taxonomies: &[],
+        rest_base: "font-families/(?P<font_family_id>[\\d]+)/font-faces",
+        items_route: "/wp/v2/font-families/(?P<font_family_id>[\\d]+)/font-faces",
+    },
+];
+
+/// A show_in_rest taxonomy's view-context fields, in registration order.
+struct RestTaxonomy {
+    name: &'static str,
+    label: &'static str,
+    types: &'static [&'static str],
+    hierarchical: bool,
+    rest_base: &'static str,
+}
+const TAXONOMIES: &[RestTaxonomy] = &[
+    RestTaxonomy {
+        name: "category",
+        label: "Categories",
+        types: &["post"],
+        hierarchical: true,
+        rest_base: "categories",
+    },
+    RestTaxonomy {
+        name: "post_tag",
+        label: "Tags",
+        types: &["post"],
+        hierarchical: false,
+        rest_base: "tags",
+    },
+    RestTaxonomy {
+        name: "nav_menu",
+        label: "Navigation Menus",
+        types: &["nav_menu_item"],
+        hierarchical: false,
+        rest_base: "menus",
+    },
+    RestTaxonomy {
+        name: "wp_pattern_category",
+        label: "Pattern Categories",
+        types: &["wp_block"],
+        hierarchical: false,
+        rest_base: "wp_pattern_category",
+    },
+];
+
+fn bad_param(matched: &Matched, name: &str) -> Vec<u8> {
+    matched.param(name).unwrap_or_default().to_vec()
+}
+
+fn finish<C: RestContext>(
+    ctx: &mut C,
+    data: Value,
+    links: Links,
+    embed: bool,
+    keep: &[(&str, &[&str])],
+) -> Result<RestResponse, RestError> {
+    let data = if embed { embed_view(data, keep) } else { data };
+    let mut response = RestResponse::new(data);
+    response.links = links;
+    let _ = ctx;
+    Ok(response)
+}
+
+const TYPE_EMBED: &[(&str, &[&str])] = &[
+    ("name", &[]),
+    ("slug", &[]),
+    ("icon", &[]),
+    ("rest_base", &[]),
+    ("rest_namespace", &[]),
+    ("template", &[]),
+    ("template_lock", &[]),
+];
+
+fn prepare_type<C: RestContext>(
+    ctx: &mut C,
+    ty: &RestType,
+    embed: bool,
+) -> Result<RestResponse, RestError> {
+    require_unhooked(ctx, "rest_prepare_post_type")?;
+    let data = assoc(vec![
+        ("description", text(ty.description.as_bytes())),
+        ("hierarchical", Value::Bool(ty.hierarchical)),
+        ("has_archive", Value::Bool(false)),
+        ("name", text(ty.label.as_bytes())),
+        ("slug", text(ty.name.as_bytes())),
+        ("icon", ty.icon.map_or(Value::Null, |i| text(i.as_bytes()))),
+        (
+            "taxonomies",
+            list(ty.taxonomies.iter().map(|t| text(t.as_bytes())).collect()),
+        ),
+        ("rest_base", text(ty.rest_base.as_bytes())),
+        ("rest_namespace", text(b"wp/v2")),
+        ("template", list(Vec::new())),
+        ("template_lock", Value::Bool(false)),
+    ]);
+    let mut links = Links::new();
+    let href = rest_url(ctx, b"wp/v2/types")?;
+    add_link(&mut links, "collection", href, Vec::new());
+    let href = rest_url(ctx, ty.items_route.as_bytes())?;
+    add_link(&mut links, "https://api.w.org/items", href, Vec::new());
+    finish(ctx, data, links, embed, TYPE_EMBED)
+}
+
+fn keyed(items: Vec<(&'static str, Value)>) -> Value {
+    let mut array = PhpArray::new();
+    for (name, value) in items {
+        array.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+    }
+    Value::Array(array)
+}
+
+pub(crate) fn get_types<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
+    let mut items = Vec::new();
+    for ty in TYPES {
+        let response = prepare_type(ctx, ty, q.embed)?;
+        items.push((ty.name, for_collection(ctx, response)?));
+    }
+    Ok(Ok(RestResponse::new(keyed(items))))
+}
+
+pub(crate) fn get_type<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let name = bad_param(matched, "type");
+    if let Some(ty) = TYPES.iter().find(|t| t.name.as_bytes() == name.as_slice()) {
+        return Ok(Ok(prepare_type(ctx, ty, q.embed)?));
+    }
+    if wprs_model::registry::post_type(&name).is_some() {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_read_type",
+            message: "Cannot view post type.",
+            status: crate::UNAUTHORIZED,
+        }));
+    }
+    Ok(Err(RestErrorResponse {
+        code: "rest_type_invalid",
+        message: "Invalid post type.",
+        status: 404,
+    }))
+}
+
+const TAXONOMY_EMBED: &[(&str, &[&str])] = &[
+    ("name", &[]),
+    ("slug", &[]),
+    ("rest_base", &[]),
+    ("rest_namespace", &[]),
+];
+
+fn prepare_taxonomy<C: RestContext>(
+    ctx: &mut C,
+    tax: &RestTaxonomy,
+    embed: bool,
+) -> Result<RestResponse, RestError> {
+    require_unhooked(ctx, "rest_prepare_taxonomy")?;
+    let data = assoc(vec![
+        ("name", text(tax.label.as_bytes())),
+        ("slug", text(tax.name.as_bytes())),
+        ("description", text(b"")),
+        (
+            "types",
+            list(tax.types.iter().map(|t| text(t.as_bytes())).collect()),
+        ),
+        ("hierarchical", Value::Bool(tax.hierarchical)),
+        ("rest_base", text(tax.rest_base.as_bytes())),
+        ("rest_namespace", text(b"wp/v2")),
+    ]);
+    let mut links = Links::new();
+    let href = rest_url(ctx, b"wp/v2/taxonomies")?;
+    add_link(&mut links, "collection", href, Vec::new());
+    let href = rest_url(ctx, format!("/wp/v2/{}", tax.rest_base).as_bytes())?;
+    add_link(&mut links, "https://api.w.org/items", href, Vec::new());
+    finish(ctx, data, links, embed, TAXONOMY_EMBED)
+}
+
+pub(crate) fn get_taxonomies<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
+    let mut items = Vec::new();
+    for tax in TAXONOMIES {
+        let response = prepare_taxonomy(ctx, tax, q.embed)?;
+        items.push((tax.name, for_collection(ctx, response)?));
+    }
+    Ok(Ok(RestResponse::new(keyed(items))))
+}
+
+/// get_item_permissions_check: registered but not in REST is forbidden.
+pub(crate) fn taxonomy_permission(matched: &Matched) -> Result<(), RestErrorResponse> {
+    let name = bad_param(matched, "taxonomy");
+    let in_rest = TAXONOMIES
+        .iter()
+        .any(|t| t.name.as_bytes() == name.as_slice());
+    if !in_rest && wprs_model::registry::taxonomy(&name).is_some() {
+        return Err(crate::forbidden());
+    }
+    Ok(())
+}
+
+pub(crate) fn get_taxonomy<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let name = bad_param(matched, "taxonomy");
+    match TAXONOMIES
+        .iter()
+        .find(|t| t.name.as_bytes() == name.as_slice())
+    {
+        Some(tax) => Ok(Ok(prepare_taxonomy(ctx, tax, q.embed)?)),
+        None => Ok(Err(RestErrorResponse {
+            code: "rest_taxonomy_invalid",
+            message: "Invalid taxonomy.",
+            status: 404,
+        })),
+    }
+}
+
+const STATUS_EMBED: &[(&str, &[&str])] = &[("name", &[]), ("slug", &[]), ("date_floating", &[])];
+
+/// The label of a registered status (register_post_status calls in post.php).
+fn status_label(name: &[u8]) -> Option<&'static str> {
+    Some(match name {
+        b"publish" => "Published",
+        b"future" => "Scheduled",
+        b"draft" => "Draft",
+        b"pending" => "Pending",
+        b"private" => "Private",
+        b"trash" => "Trash",
+        b"auto-draft" => "auto-draft",
+        b"inherit" => "inherit",
+        b"request-pending" => "Pending",
+        b"request-confirmed" => "Confirmed",
+        b"request-failed" => "Failed",
+        b"request-completed" => "Completed",
+        _ => return None,
+    })
+}
+
+fn prepare_status<C: RestContext>(
+    ctx: &mut C,
+    name: &str,
+    embed: bool,
+) -> Result<RestResponse, RestError> {
+    require_unhooked(ctx, "rest_prepare_status")?;
+    if name != "publish" {
+        return crate::unsupported("non-public post statuses for logged-out users");
+    }
+    let data = assoc(vec![
+        ("name", text(b"Published")),
+        ("public", Value::Bool(true)),
+        ("queryable", Value::Bool(true)),
+        ("slug", text(b"publish")),
+        ("date_floating", Value::Bool(false)),
+    ]);
+    let mut links = Links::new();
+    let href = rest_url(ctx, b"/wp/v2/posts")?;
+    add_link(&mut links, "archives", href, Vec::new());
+    finish(ctx, data, links, embed, STATUS_EMBED)
+}
+
+/// get_items: only public statuses pass check_read_permission logged out.
+pub(crate) fn get_statuses<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
+    let response = prepare_status(ctx, "publish", q.embed)?;
+    let item = for_collection(ctx, response)?;
+    Ok(Ok(RestResponse::new(keyed(vec![("publish", item)]))))
+}
+
+pub(crate) fn status_permission(matched: &Matched) -> Result<(), RestErrorResponse> {
+    let name = bad_param(matched, "status");
+    if status_label(&name).is_none() {
+        return Err(RestErrorResponse {
+            code: "rest_status_invalid",
+            message: "Invalid status.",
+            status: 404,
+        });
+    }
+    if name != b"publish" {
+        return Err(RestErrorResponse {
+            code: "rest_cannot_read_status",
+            message: "Cannot view status.",
+            status: crate::UNAUTHORIZED,
+        });
+    }
+    Ok(())
+}
+
+pub(crate) fn get_status<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let name = bad_param(matched, "status");
+    if name != b"publish" {
+        return crate::unsupported("non-public post statuses for logged-out users");
+    }
+    Ok(Ok(prepare_status(ctx, "publish", q.embed)?))
+}

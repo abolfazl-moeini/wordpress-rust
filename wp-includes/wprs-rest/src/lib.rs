@@ -10,6 +10,7 @@
 //! Routes that are registered by core but not ported also raise Unsupported,
 //! so an unported endpoint is never reported as `rest_no_route`.
 mod comments;
+mod discovery;
 pub mod json;
 mod params;
 mod posts;
@@ -254,7 +255,20 @@ fn permission<C: RestContext>(
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let route = routes::ROUTES[matched.index].0;
     match (route, method) {
-        ("/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/users", "GET") => Ok(Ok(())),
+        (
+            "/wp/v2/posts"
+            | "/wp/v2/pages"
+            | "/wp/v2/users"
+            | "/wp/v2/types"
+            | r"/wp/v2/types/(?P<type>[\w-]+)"
+            | "/wp/v2/taxonomies"
+            | "/wp/v2/statuses",
+            "GET",
+        ) => Ok(Ok(())),
+        (r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)", "GET") => {
+            Ok(discovery::taxonomy_permission(matched))
+        }
+        (r"/wp/v2/statuses/(?P<status>[\w-]+)", "GET") => Ok(discovery::status_permission(matched)),
         ("/wp/v2/comments", "GET") => comments::get_items_permission(ctx, q),
         ("/wp/v2/categories", "GET") => terms::get_items_permission(ctx, &terms::CATEGORY, q),
         ("/wp/v2/tags", "GET") => terms::get_items_permission(ctx, &terms::POST_TAG, q),
@@ -526,6 +540,16 @@ fn dispatch<C: RestContext + 'static>(
                 }
                 "/wp/v2/users" => users::get_items(ctx, &query),
                 "/wp/v2/comments" => comments::get_items(ctx, &query),
+                "/wp/v2/types" => discovery::get_types(ctx, &query),
+                r"/wp/v2/types/(?P<type>[\w-]+)" => discovery::get_type(ctx, &matched, &query),
+                "/wp/v2/taxonomies" => discovery::get_taxonomies(ctx, &query),
+                r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)" => {
+                    discovery::get_taxonomy(ctx, &matched, &query)
+                }
+                "/wp/v2/statuses" => discovery::get_statuses(ctx, &query),
+                r"/wp/v2/statuses/(?P<status>[\w-]+)" => {
+                    discovery::get_status(ctx, &matched, &query)
+                }
                 r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
                 "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
                 "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG, &query),

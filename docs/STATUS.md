@@ -1223,3 +1223,13 @@ failed; fresh-install default population, i18n and complete milestones stay open
   `post` through wp_get_object_terms with check_read_terms_permission_for_post.
 - 12 new HTTP cases; HTTP is 61/84. Other suites unchanged; native-storage
   differences remain; quick exits 1.
+
+
+## REST discovery: types, taxonomies, statuses — 2026-11-16
+
+- Ported the post types, taxonomies and post statuses controllers' logged-out
+  view/embed reads, from the REST-visible core registrations: collections,
+  single items, hidden (registered but not in REST) and missing errors.
+  Non-public statuses and the taxonomies `type` filter remain unsupported.
+- 14 new HTTP cases; HTTP is 75/98. Other suites unchanged; native-storage
+  differences remain; quick exits 1.

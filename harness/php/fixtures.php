@@ -134,6 +134,20 @@ foreach ([
     'rest-categories-post' => '/wp/v2/categories&post=' . $ids['published'],
     'rest-tags-post-draft' => '/wp/v2/tags&post=' . $ids['draft'],
     'rest-tags-post-missing' => '/wp/v2/tags&post=999999999',
+    'rest-types' => '/wp/v2/types',
+    'rest-type-post' => '/wp/v2/types/post',
+    'rest-type-embed' => '/wp/v2/types/page&context=embed',
+    'rest-type-hidden' => '/wp/v2/types/revision',
+    'rest-type-missing' => '/wp/v2/types/wprs-missing',
+    'rest-taxonomies' => '/wp/v2/taxonomies',
+    'rest-taxonomy' => '/wp/v2/taxonomies/category',
+    'rest-taxonomy-hidden' => '/wp/v2/taxonomies/post_format',
+    'rest-taxonomy-missing' => '/wp/v2/taxonomies/wprs-missing',
+    'rest-statuses' => '/wp/v2/statuses',
+    'rest-status' => '/wp/v2/statuses/publish',
+    'rest-status-draft' => '/wp/v2/statuses/draft',
+    'rest-status-missing' => '/wp/v2/statuses/wprs-missing',
+    'rest-post-embed-terms' => '/wp/v2/posts/' . $ids['published'] . '&_embed=wp:term,author',
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }

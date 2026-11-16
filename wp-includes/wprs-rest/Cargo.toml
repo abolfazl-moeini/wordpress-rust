@@ -13,3 +13,4 @@ wprs-hooks = { path = "../wprs-hooks" }
 wprs-options = { path = "../wprs-options" }
 wprs-query = { path = "../wprs-query" }
 wprs-feeds = { path = "../wprs-feeds" }
+wprs-model = { path = "../wprs-model" }

@@ -147,6 +147,11 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         | r"/wp/v2/tags/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
         }
+        "/wp/v2/types" | "/wp/v2/statuses" => {}
+        "/wp/v2/taxonomies" => args.extend(unported(&["type"])),
+        r"/wp/v2/types/(?P<type>[\w-]+)" => args.insert(0, ("type", Unported)),
+        r"/wp/v2/statuses/(?P<status>[\w-]+)" => args.insert(0, ("status", Unported)),
+        r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)" => args.insert(0, ("taxonomy", Unported)),
         _ => return None,
     }
     Some(args)
