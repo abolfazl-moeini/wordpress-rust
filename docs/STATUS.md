@@ -467,3 +467,31 @@ failed; fresh-install default population, i18n and complete milestones stay open
   failures 0525/0567 and their aggregate remain unchanged. No complete milestone.
 - Next source-backed work: `_wp_specialchars`/HTML escaping and then blog name/
   description sanitization, continuing toward fresh-site defaults and installation.
+
+## Verified HTML escaping slice (2026-11-16)
+
+- Ported byte-string `_wp_specialchars`, `esc_html`, `esc_attr` and charset
+  canonicalization, following pinned formatting.php/functions.php and PHP 8.3.20
+  ext/standard/html.c/html_tables.h for the underlying escaping semantics. Strict
+  quote-style comparisons, early returns, XML/entity normalization and quote
+  replacement agree with the source.
+- All recognized PHP charset aliases are supported, with byte validity checks
+  for UTF-8, Big5/HKSCS, GB2312, Shift_JIS and EUC-JP. The single-byte families
+  retain their bytes. Unknown-charset warning and invalid charset coercion
+  diagnostics explicitly refuse rather than silently losing those diagnostics.
+- Escaping filters preserve the original byte string and permit arbitrary Value
+  results. Immutable default entity data is shared from boot state into Ctx; no
+  mutable request globals. Live temporary-table Ctx/reference checks now include
+  HTML and attribute escaping.
+- Added 10,240 native vectors through the existing compact golden mechanism,
+  covering aliases, strict quote-style types, multibyte lead/trail boundaries,
+  malformed text, HTML/XML entities, double encoding, filter arguments and returns.
+- Full quick: 46 Rust tests, 34 Python tests, fmt/clippy/build pass; 28,697 function
+  vectors and 21 named suites pass; 95/17,036 symbols verified. All live state/SQL
+  checks pass. HTTP remains 0/31; original native-storage failures remain unchanged.
+  Next: use these helpers for blogname/blogdescription settings and fresh defaults.
+- Disk exhaustion interrupted a subsequent documentation write. Cargo's generated
+  dev artifacts were cleaned with `cargo clean --profile dev`; source, databases
+  and credentials were preserved. Subsequent builds should disable incremental
+  compilation/debug info through command-local environment overrides while space
+  is constrained. The completed verification report remains intact.

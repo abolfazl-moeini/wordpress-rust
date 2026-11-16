@@ -5,6 +5,9 @@ $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERRO
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $value = match ($inputs['function']) {
+        '_canonical_charset' => _canonical_charset($case['input']),
+        '_wp_specialchars' => bin2hex(_wp_specialchars(hex2bin($case['input']['hex']), $case['input']['quote'], $case['input']['charset'], $case['input']['double'])),
+        'esc_html', 'esc_attr' => wprs_escaping_golden($inputs['function'], $case['input']),
         'sanitize_email', 'is_email' => wprs_email_golden($inputs['function'], $case['input']),
         'wp_is_valid_utf8' => wp_is_valid_utf8(hex2bin($case['input'])),
         'wp_scrub_utf8' => bin2hex(wp_scrub_utf8(hex2bin($case['input']))),
@@ -17,7 +20,7 @@ foreach ($inputs['cases'] as $case) {
     };
     $output[] = ['id' => $case['id'], 'input' => $case['input'], 'expected' => $value];
 }
-wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
 echo count($output) . " golden vectors generated\n";
 
 function wprs_email_golden(string $function, array $input): array {
@@ -30,5 +33,22 @@ function wprs_email_golden(string $function, array $input): array {
         }, 10, 3);
         $result = $function($input['email']);
         return ['result' => $result, 'calls' => $calls];
+    } finally { $GLOBALS['wp_filter'] = $saved; }
+}
+
+function wprs_escape_transport($value): array {
+    return is_string($value) ? ['bytes' => bin2hex($value)] : ['value' => $value];
+}
+function wprs_escaping_golden(string $function, array $input): array {
+    $saved = $GLOBALS['wp_filter'];
+    $calls = [];
+    try {
+        $hook = $function === 'esc_attr' ? 'attribute_escape' : 'esc_html';
+        add_filter($hook, static function ($safe, $original) use (&$calls, $input) {
+            $calls[] = [wprs_escape_transport($safe), wprs_escape_transport($original)];
+            return array_key_exists('filter', $input) ? $input['filter'] : $safe;
+        }, 10, 2);
+        $result = $function(hex2bin($input['hex']));
+        return ['result' => wprs_escape_transport($result), 'calls' => $calls];
     } finally { $GLOBALS['wp_filter'] = $saved; }
 }

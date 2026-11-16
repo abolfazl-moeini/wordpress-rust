@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 64 |
+| function | 4383 | 68 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -3837,7 +3837,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _split_str_by_whitespace | wp-includes/formatting.php | not started |  |
 | function | _wp_emoji_list | wp-includes/formatting.php | not started |  |
 | function | _wp_iso_convert | wp-includes/formatting.php | not started |  |
-| function | _wp_specialchars | wp-includes/formatting.php | not started |  |
+| function | _wp_specialchars | wp-includes/formatting.php | verified | wprs-formatting::escaping::specialchars (byte API; charset diagnostics explicit); suite:_wp_specialchars |
 | function | _wptexturize_pushpop_element | wp-includes/formatting.php | not started |  |
 | function | antispambot | wp-includes/formatting.php | not started |  |
 | function | backslashit | wp-includes/formatting.php | not started |  |
@@ -3847,8 +3847,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | convert_invalid_entities | wp-includes/formatting.php | not started |  |
 | function | convert_smilies | wp-includes/formatting.php | not started |  |
 | function | ent2ncr | wp-includes/formatting.php | not started |  |
-| function | esc_attr | wp-includes/formatting.php | not started |  |
-| function | esc_html | wp-includes/formatting.php | not started |  |
+| function | esc_attr | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_attr (byte API; charset diagnostics explicit); suite:esc_attr |
+| function | esc_html | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_html (byte API; charset diagnostics explicit); suite:esc_html |
 | function | esc_js | wp-includes/formatting.php | not started |  |
 | function | esc_sql | wp-includes/formatting.php | not started |  |
 | function | esc_textarea | wp-includes/formatting.php | not started |  |
@@ -3949,7 +3949,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | __return_true | wp-includes/functions.php | not started |  |
 | function | __return_zero | wp-includes/functions.php | not started |  |
 | function | _ajax_wp_die_handler | wp-includes/functions.php | not started |  |
-| function | _canonical_charset | wp-includes/functions.php | not started |  |
+| function | _canonical_charset | wp-includes/functions.php | verified | wprs-formatting::escaping::canonical_charset (byte API; charset diagnostics explicit); suite:_canonical_charset |
 | function | _cleanup_header_comment | wp-includes/functions.php | not started |  |
 | function | _config_wp_home | wp-includes/functions.php | not started |  |
 | function | _config_wp_siteurl | wp-includes/functions.php | not started |  |

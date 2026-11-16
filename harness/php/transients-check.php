@@ -63,6 +63,8 @@ try {
     $out['utf8_charset_added'] = add_option('blog_charset', 'UTF-8', '', false);
     $out['utf8_invalid_empty'] = wp_check_invalid_utf8("a\xe2\x8cb", false);
     $out['utf8_repaired'] = wp_check_invalid_utf8("a\xe2\x8cb", true);
+    $out['html_escaped'] = esc_html("<strong>O'Reilly &amp; &#x2E; &bogus;</strong>");
+    $out['attribute_escaped'] = esc_attr("\"<& ' &apos; ");
     $out['utf8_charset_changed'] = update_option('blog_charset', 'latin1');
     $out['utf8_explicit_current_charset'] = is_utf8_charset();
     $out['utf8_cached_repair'] = wp_check_invalid_utf8("a\xe2\x8cb", true);

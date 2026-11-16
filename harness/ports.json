@@ -565,5 +565,29 @@
     "cases": [
       "suite:valid_unicode"
     ]
+  },
+  "function:wp-includes/functions.php:_canonical_charset": {
+    "rust": "wprs-formatting::escaping::canonical_charset (byte API; charset diagnostics explicit)",
+    "cases": [
+      "suite:_canonical_charset"
+    ]
+  },
+  "function:wp-includes/formatting.php:_wp_specialchars": {
+    "rust": "wprs-formatting::escaping::specialchars (byte API; charset diagnostics explicit)",
+    "cases": [
+      "suite:_wp_specialchars"
+    ]
+  },
+  "function:wp-includes/formatting.php:esc_html": {
+    "rust": "wprs-formatting::escaping::esc_html (byte API; charset diagnostics explicit)",
+    "cases": [
+      "suite:esc_html"
+    ]
+  },
+  "function:wp-includes/formatting.php:esc_attr": {
+    "rust": "wprs-formatting::escaping::esc_attr (byte API; charset diagnostics explicit)",
+    "cases": [
+      "suite:esc_attr"
+    ]
   }
 }

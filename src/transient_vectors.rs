@@ -250,6 +250,20 @@ pub fn live_probe(ctx: &mut crate::Ctx) -> Result<Json, Box<dyn std::error::Erro
         )),
     );
     out.insert(
+        "html_escaped".into(),
+        crate::option_vectors::transport(&wprs_formatting::escaping::esc_html(
+            ctx,
+            b"<strong>O'Reilly &amp; &#x2E; &bogus;</strong>",
+        )?),
+    );
+    out.insert(
+        "attribute_escaped".into(),
+        crate::option_vectors::transport(&wprs_formatting::escaping::esc_attr(
+            ctx,
+            b"\"<& ' &apos; ",
+        )?),
+    );
+    out.insert(
         "utf8_charset_changed".into(),
         serde_json::json!(options::update(
             ctx,

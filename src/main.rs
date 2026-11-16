@@ -3,6 +3,7 @@
 mod autoload_vectors;
 mod cache_vectors;
 pub mod config;
+mod escaping_vectors;
 mod hook_vectors;
 mod option_vectors;
 mod parity;
@@ -78,10 +79,17 @@ enum Command {
 struct Ctx {
     method: String,
     utf8_charset: Option<bool>,
+    entities: Arc<wprs_formatting::entities::EntityTables>,
     connection: wprs_db::Connection,
     database: Arc<wprs_db::Database>,
     hooks: wprs_hooks::Hooks<Self>,
     cache: wprs_cache::ObjectCache,
+}
+
+impl wprs_formatting::escaping::EscapeContext for Ctx {
+    fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.entities
+    }
 }
 
 impl wprs_formatting::utf8::Utf8Context for Ctx {
@@ -205,6 +213,7 @@ struct Boot {
     workers: rayon::ThreadPool,
     database: Arc<wprs_db::Database>,
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
+    entities: Arc<wprs_formatting::entities::EntityTables>,
 }
 
 async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
@@ -226,6 +235,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         let ctx = Ctx {
             method,
             utf8_charset: None,
+            entities: Arc::clone(&state.entities),
             connection,
             database: Arc::clone(&state.database),
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
@@ -282,6 +292,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let boot = Arc::new(Boot {
                 database: Arc::new(database),
                 hooks: Arc::new(hooks),
+                entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
                 workers: rayon::ThreadPoolBuilder::new()
                     .num_threads(usize::from(workers))
                     .thread_name(|i| format!("wprs-request-{i}"))
@@ -323,6 +334,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut ctx = Ctx {
                 method: "OPTIONS_CHECK".into(),
                 utf8_charset: None,
+                entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
                 connection: database.connection()?,
                 database,
                 hooks: wprs_hooks::Hooks::default(),
@@ -366,6 +378,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut ctx = Ctx {
                 method: "TRANSIENTS_CHECK".into(),
                 utf8_charset: None,
+                entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
                 connection,
                 database,
                 hooks: wprs_hooks::Hooks::new(Arc::new(hooks)),
@@ -390,6 +403,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "transients" => transient_vectors::replay(input_json)?,
                     "autoload" => autoload_vectors::replay(input_json)?,
                     "sanitize-option" => sanitize_option_vectors::replay(input_json)?,
+                    "_wp_specialchars" | "_canonical_charset" | "esc_html" | "esc_attr" => {
+                        escaping_vectors::replay(&function, input_json)?
+                    }
                     "wp_kses_normalize_entities" | "valid_unicode" => {
                         sanitize_option_vectors::replay_entities(&function, input_json)?
                     }

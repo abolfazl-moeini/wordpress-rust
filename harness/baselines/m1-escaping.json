@@ -1,0 +1,84 @@
+{
+  "reference_version": "7.1.4",
+  "fixture_family": "smoke",
+  "summary": {
+    "state": {
+      "passed": 2,
+      "failed": 0
+    },
+    "config": {
+      "passed": 1,
+      "failed": 0
+    },
+    "database": {
+      "passed": 7,
+      "failed": 0
+    },
+    "schema": {
+      "passed": 1,
+      "failed": 0
+    },
+    "options-live": {
+      "passed": 1,
+      "failed": 0
+    },
+    "transients-live": {
+      "passed": 1,
+      "failed": 0
+    },
+    "http": {
+      "passed": 0,
+      "failed": 31
+    },
+    "golden": {
+      "passed": 28697,
+      "failed": 0
+    },
+    "golden-suite": {
+      "passed": 21,
+      "failed": 0
+    },
+    "storage": {
+      "passed": 2048,
+      "failed": 0
+    },
+    "db-vector": {
+      "passed": 1072,
+      "failed": 0
+    },
+    "hooks": {
+      "passed": 212,
+      "failed": 0
+    },
+    "cache": {
+      "passed": 256,
+      "failed": 0
+    },
+    "options": {
+      "passed": 992,
+      "failed": 0
+    },
+    "options-native-storage": {
+      "passed": 990,
+      "failed": 2
+    },
+    "native-storage-suite": {
+      "passed": 0,
+      "failed": 1
+    },
+    "autoload": {
+      "passed": 192,
+      "failed": 0
+    },
+    "sanitize-option": {
+      "passed": 2080,
+      "failed": 0
+    },
+    "transients": {
+      "passed": 303,
+      "failed": 0
+    }
+  },
+  "verified_symbols": 95,
+  "note": "HTML/attribute escaping and canonical charset: 10240 native vectors, supported PHP aliases and multibyte validation, production-Ctx live probe. Unsupported charset/coercion diagnostics remain explicit. Existing HTTP/native-storage failures retained."
+}

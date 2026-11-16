@@ -3,6 +3,7 @@
 pub mod email;
 pub mod entities;
 mod entity_names;
+pub mod escaping;
 pub mod utf8;
 
 use std::{error::Error, fmt};
