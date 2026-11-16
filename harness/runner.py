@@ -70,6 +70,8 @@ def prepare():
     execute([ROOT / 'harness/native', 'start'])
     print(native.wp('eval-file', str(ROOT / 'harness/php/fixtures.php'), str(LOCAL / 'corpus.json')))
     target_config()
+    from config_corpus import generate as generate_config
+    print(f'{generate_config(native, ROOT)} configuration oracle cases generated')
     json_write(LOCAL / 'hook-inputs.json', hook_programs())
     print(native.wp('eval-file', str(ROOT / 'harness/php/hooks-golden.php'),
                     str(LOCAL / 'hook-inputs.json'), str(ROOT / 'harness/golden/hooks.json')))
@@ -286,6 +288,25 @@ def database_vectors(selected):
             results.append({'id': 'suite:wpdb-determine-charset', 'kind': 'golden-suite',
                             'vector_count': len(vectors), 'passed': len(vectors) == 48 and all(c['passed'] for c in vectors)})
     return results
+
+
+def config_cases(selected):
+    case_id = 'config:serve-refuses-multisite'
+    if selected is not None and selected != case_id:
+        return []
+    # No site rows or running service settings are changed. Keep the copied
+    # credentials private and remove the temporary configuration on every exit.
+    path = LOCAL / 'multisite-refusal.toml'
+    try:
+        native.private_file(path, target_config().read_text() + '\nMULTISITE = true\n')
+        process = subprocess.run([str(BINARY), 'serve', '--config', str(path),
+                                  '--listen', '127.0.0.1:0'],
+                                 text=True, capture_output=True, timeout=10)
+        return [{'id': case_id, 'kind': 'config',
+                 'passed': process.returncode == 1 and 'Multisite is deferred' in process.stderr,
+                 'exit_code': process.returncode}]
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def database_cases(selected):
@@ -620,6 +641,7 @@ def run(command, selected=None):
             snapshot = json.loads((LOCAL / 'snapshot.json').read_text())
             report['cases'].append({'id': 'state:fixture-transfer', 'kind': 'state', **snapshot})
         report['cases'].extend(nullable_state_cases(selected))
+        report['cases'].extend(config_cases(selected))
         report['cases'].extend(database_cases(selected))
         report['cases'].extend(option_live_cases(selected))
         report['cases'].extend(transient_live_cases(selected))

@@ -55,7 +55,7 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [ ] Expand active single-site M0 fixtures/settings: unit content, scale, permalinks, locales and block themes.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.
 - [ ] Continue active single-site M2–M12 work, prioritizing data/query and page serving.
-- [ ] Reject multisite activation before single-site HTTP handlers are enabled.
+- [x] Reject multisite activation before database connection or HTTP listening.
 
 ## Deferred until owner reactivates
 

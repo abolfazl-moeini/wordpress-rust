@@ -28,6 +28,7 @@ pub enum ConfigError {
     Parse { line: usize },
     InvalidConstant,
     MissingSecret,
+    DeferredMultisite,
     Database(wprs_db::DbError),
 }
 impl fmt::Display for ConfigError {
@@ -38,6 +39,7 @@ impl fmt::Display for ConfigError {
             Self::Parse { line } => write!(formatter, "Invalid runtime configuration near line {line}; source text is withheld to protect secrets"),
             Self::InvalidConstant => formatter.write_str("WordPress constant names must use uppercase ASCII letters, digits and underscores"),
             Self::MissingSecret => formatter.write_str("Configure all eight nonempty AUTH/SECURE_AUTH/LOGGED_IN/NONCE keys and salts under [wordpress]"),
+            Self::DeferredMultisite => formatter.write_str("Multisite is deferred; configure a single-site installation before running wprs (SPEC section 2.4)"),
             Self::Database(error) => fmt::Display::fmt(error, formatter),
         }
     }
@@ -88,6 +90,20 @@ impl Config {
                 return Err(ConfigError::MissingSecret);
             }
         }
+        // load.php::is_multisite: an explicitly defined MULTISITE wins. With
+        // no MULTISITE, merely defining any legacy switch enables multisite,
+        // even when its value is false. Refuse before connecting or listening.
+        let multisite = match config.wordpress.get("MULTISITE") {
+            Some(Constant::Bool(value)) => *value,
+            Some(Constant::Integer(value)) => *value != 0,
+            Some(Constant::String(value)) => !value.is_empty() && value != "0",
+            None => ["SUBDOMAIN_INSTALL", "VHOST", "SUNRISE"]
+                .iter()
+                .any(|name| config.wordpress.contains_key(*name)),
+        };
+        if multisite {
+            return Err(ConfigError::DeferredMultisite);
+        }
         Ok(config)
     }
 
@@ -123,7 +139,7 @@ mod tests {
     #[test]
     fn config_accepts_constant_equivalents_and_preserves_types() {
         let mut source = valid();
-        source.push_str("WP_DEBUG=true\nWP_POST_REVISIONS=5\nWP_MEMORY_LIMIT='40M'\nMULTISITE=true\nWP_HOME='https://example.test'\n");
+        source.push_str("WP_DEBUG=true\nWP_POST_REVISIONS=5\nWP_MEMORY_LIMIT='40M'\nMULTISITE=false\nWP_HOME='https://example.test'\n");
         let config = Config::parse(&source).unwrap();
         assert!(matches!(
             config.constant("WP_DEBUG"),
@@ -161,5 +177,35 @@ mod tests {
         assert!(
             Config::parse(&valid().replace("AUTH_KEY='SECRET_NEVER_LOG'", "AUTH_KEY=''")).is_err()
         );
+    }
+
+    #[test]
+    fn single_site_guard_matches_pinned_wordpress_detection() {
+        let document: serde_json::Value =
+            serde_json::from_str(include_str!("../harness/golden/config.json")).unwrap();
+        assert_eq!(document["reference_version"], "7.1.4");
+        assert_eq!(document["source"], "wp-includes/load.php::is_multisite");
+        let cases = document["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 96);
+        for (index, case) in cases.iter().enumerate() {
+            assert_eq!(case["id"], format!("config:multisite:{index:04}"));
+            let mut source = valid();
+            for (name, value) in case["constants"].as_object().unwrap() {
+                source.push_str(&format!("{name}={value}\n"));
+            }
+            let result = Config::parse(&source);
+            if case["multisite"].as_bool().unwrap() {
+                let error = result.err().expect("multisite must be refused");
+                assert!(
+                    matches!(error, ConfigError::DeferredMultisite),
+                    "{}",
+                    case["id"]
+                );
+                assert!(!error.to_string().contains("SECRET_NEVER_LOG"));
+                assert!(!format!("{error:?}").contains("SECRET_NEVER_LOG"));
+            } else {
+                assert!(result.is_ok(), "{}", case["id"]);
+            }
+        }
     }
 }

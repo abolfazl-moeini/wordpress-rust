@@ -11,8 +11,8 @@ The active goal and `TASKS.md` record this; commit verified slices regularly.
 Owner decision 2026-11-16 (SPEC §2.4; ADR 0011): single-site core first. Multisite,
 legacy/classic theme compatibility, XML-RPC and WXR import/export are deferred.
 Block themes, shared core APIs, REST/auth, media, editor/admin and single-site CLI
-remain active. Reserved multisite configuration must be rejected before active
-single-site handlers can mistake it for a normal site. No other suggested cuts
+remain active. Enabled multisite configuration is rejected before any database connection
+or HTTP listening, including legacy activation switches. No other suggested cuts
 were approved. The missing-marker refusal now states that WXR is deferred;
 both existing startup-refusal checks pass with that message. The unfinished multisite installer/fixture scripts are disabled
 under docs/deferred/multisite; partial private resources are preserved. Port 8082
@@ -266,12 +266,12 @@ checks. HTTP entry points remain unfinished.
 - Supported option sanitizer programs: 2,048/2,048 passed.
 - Transient programs: 267/267 passed; live production-context/isolation check: 1/1 passed.
 - Autoload write-policy programs: 192/192 passed.
-- Option JSON-contract programs: 848/848 passed; live fixture/cache check: 1/1 passed.
+- Option JSON-contract programs: 992/992 passed; live fixture/cache check: 1/1 passed.
 - Cache scenario programs: 256/256 passed; value/request-isolation tests pass.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 33 passed; Rust tests: 34 passed (including all vector suites).
+- Harness tests: 33 passed; Rust tests: 35 passed (including all vector suites).
 - Verified reference symbols: 77/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
 - Native PHP-storage comparison: 990/992 passed; 2 recorded JSON-size differences.
@@ -303,3 +303,18 @@ with the normal transfer restored exact comparison without masks. The 31 HTTP
 501 cases and two native size-contract differences remain visible. No full
 milestone is complete. Next: reject multisite activation in runtime configuration,
 then continue the remaining single-site foundations.
+
+## Deferred multisite startup guard
+
+Runtime configuration now refuses enabled multisite before connecting to MySQL
+or opening an HTTP listener. The guard follows the pinned load.php::is_multisite
+precedence and PHP truthiness: explicit MULTISITE=false wins; without MULTISITE,
+merely defining SUBDOMAIN_INSTALL, VHOST or SUNRISE enables multisite even with a
+false value. Other reserved constants remain accepted.
+
+96 actual PHP oracle cases cover typed values and legacy precedence. They load
+only the unchanged pinned function declarations in fresh PHP processes, without
+creating multisite environments. A live serve-refusal check passes and removes
+its private copied config afterward. Full quick verification still retains the
+31 HTTP failures and original two storage differences; all implemented suites,
+35 Rust tests, 33 Python tests, Clippy and formatting pass.
