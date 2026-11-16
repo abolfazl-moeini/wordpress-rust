@@ -20,9 +20,41 @@ enum Arg {
     PostId,
     /// The comments controller's `post` array of integers.
     PostIds,
+    /// An array of integers (include, exclude, author, ...).
+    IntArray,
+    /// A string enum.
+    Enum(&'static [&'static str]),
+    /// The `search` string (sanitize_text_field runs in the controller).
+    Search,
     Unported,
 }
-use Arg::{Context, Int, PostId, PostIds, Unported};
+use Arg::{Context, Enum, Int, IntArray, PostId, PostIds, Search, Unported};
+
+const POST_ORDERBY: &[&str] = &[
+    "author",
+    "date",
+    "id",
+    "include",
+    "modified",
+    "parent",
+    "relevance",
+    "slug",
+    "include_slugs",
+    "title",
+];
+const PAGE_ORDERBY: &[&str] = &[
+    "author",
+    "date",
+    "id",
+    "include",
+    "modified",
+    "parent",
+    "relevance",
+    "slug",
+    "include_slugs",
+    "title",
+    "menu_order",
+];
 
 const PAGE: (&str, Arg) = (
     "page",
@@ -46,27 +78,24 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let mut args = vec![("context", Context)];
     match route {
         "/wp/v2/posts" | "/wp/v2/pages" => {
-            args.extend([PAGE, PER_PAGE]);
-            args.extend(unported(&[
-                "search",
-                "after",
-                "modified_after",
-                "author",
-                "author_exclude",
-                "before",
-                "modified_before",
-                "exclude",
-                "include",
-            ]));
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.extend(unported(&["after", "modified_after"]));
+            args.extend([("author", IntArray), ("author_exclude", IntArray)]);
+            args.extend(unported(&["before", "modified_before"]));
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
             if route == "/wp/v2/pages" {
                 args.extend(unported(&["menu_order"]));
             }
-            args.extend(unported(&[
-                "search_semantics",
-                "offset",
-                "order",
+            args.extend(unported(&["search_semantics", "offset"]));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push((
                 "orderby",
-            ]));
+                Enum(if route == "/wp/v2/pages" {
+                    PAGE_ORDERBY
+                } else {
+                    POST_ORDERBY
+                }),
+            ));
             if route == "/wp/v2/pages" {
                 args.extend(unported(&["parent", "parent_exclude"]));
             }
@@ -171,6 +200,23 @@ pub(crate) struct Query {
     pub embed: bool,
     /// The sanitized `post` filter, when given.
     pub post: Option<Vec<i64>>,
+    /// Other sanitized arguments that were present, by name.
+    pub ints: Vec<(&'static str, Vec<i64>)>,
+    pub strings: Vec<(&'static str, Vec<u8>)>,
+}
+impl Query {
+    pub(crate) fn ints(&self, name: &str) -> Option<&[i64]> {
+        self.ints
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.as_slice())
+    }
+    pub(crate) fn string(&self, name: &str) -> Option<&[u8]> {
+        self.strings
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.as_slice())
+    }
 }
 
 fn key(name: &str) -> Key {
@@ -186,7 +232,32 @@ impl Query {
             per_page: 10,
             embed: false,
             post: None,
+            ints: Vec::new(),
+            strings: Vec::new(),
         }
+    }
+}
+
+/// wp_parse_list over a scalar argument.
+fn parse_list_values(value: &Value) -> Result<Vec<Value>, RestError> {
+    Ok(match value {
+        Value::String(s) => s
+            .split(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0c | 0x0b | b','))
+            .filter(|p| !p.is_empty())
+            .map(|p| Value::String(p.to_vec()))
+            .collect(),
+        Value::Int(_) => vec![value.clone()],
+        _ => return unsupported("array-valued list arguments"),
+    })
+}
+
+/// wp_sprintf's `%l` list formatting (en_US).
+fn sprintf_l(items: &[&str]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [a, b] => format!("{a} and {b}"),
+        [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
     }
 }
 
@@ -282,6 +353,8 @@ pub(crate) fn validate(
         per_page: 10,
         embed: false,
         post: None,
+        ints: Vec::new(),
+        strings: Vec::new(),
     };
     let mut invalid = Vec::new();
     for (name, arg) in args {
@@ -298,6 +371,42 @@ pub(crate) fn validate(
             PostId => match validate_int(name, value, None, None) {
                 Some(error) => invalid.push(error),
                 None => query.post = Some(vec![int_value(value)]),
+            },
+            IntArray => {
+                let items = parse_list_values(value)?;
+                match items.iter().position(|item| integer(item).is_none()) {
+                    Some(at) => {
+                        let item_name = format!("{name}[{at}]");
+                        invalid.push(Invalid {
+                            name,
+                            code: "rest_invalid_type",
+                            message: format!("{item_name} is not of type integer."),
+                            data: assoc(vec![("param", text(item_name.as_bytes()))]),
+                        });
+                    }
+                    None => query
+                        .ints
+                        .push((name, items.iter().map(int_value).collect())),
+                }
+            }
+            Enum(values) => match value {
+                Value::String(s) if values.iter().any(|v| v.as_bytes() == s.as_slice()) => {
+                    query.strings.push((name, s.clone()));
+                }
+                Value::String(_) | Value::Int(_) => {
+                    let message = format!("{name} is not one of {}.", sprintf_l(values));
+                    invalid.push(Invalid {
+                        name,
+                        code: "rest_not_in_enum",
+                        message,
+                        data: Value::Null,
+                    });
+                }
+                _ => return unsupported("non-scalar enum arguments"),
+            },
+            Search => match value {
+                Value::String(s) => query.strings.push((name, s.clone())),
+                _ => return unsupported("non-string search arguments"),
             },
             PostIds => {
                 // rest_sanitize_value_from_schema: wp_parse_list, then integers.

@@ -1233,3 +1233,17 @@ failed; fresh-install default population, i18n and complete milestones stay open
   Non-public statuses and the taxonomies `type` filter remain unsupported.
 - 14 new HTTP cases; HTTP is 75/98. Other suites unchanged; native-storage
   differences remain; quick exits 1.
+
+
+## REST post filters — 2026-11-16
+
+- Posts/pages collections accept `search` (sanitize_text_field), `include`,
+  `exclude`, `author`, `author_exclude`, `order` and `orderby` with PHP's enum
+  (`rest_not_in_enum`, wp_sprintf `%l` lists) and integer-array
+  (`include[1] is not of type integer.`) validation, the relevance/include
+  ordering errors and prepare_items_query's orderby mapping. Arguments map onto
+  WP_Query in get_items' order. include_slugs ordering and FIELD() ordering by
+  include remain unsupported in WP_Query.
+- 13 new HTTP cases; HTTP is 88/111. A transient oracle JSON parse error in one
+  quick run came from concurrent agents rewriting shared harness/.local files;
+  a re-run passed. Native-storage differences remain; quick exits 1.

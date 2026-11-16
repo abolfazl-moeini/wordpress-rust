@@ -678,24 +678,58 @@ pub(crate) fn get_items<C: RestContext + 'static>(
 ) -> Outcome {
     require_unhooked(ctx, &format!("rest_{}_query", ty.name))?;
     let empty = || Value::Array(PhpArray::new());
+    let ints = |name: &str| {
+        q.ints(name).map_or_else(empty, |ids| {
+            crate::list(ids.iter().map(|id| Value::Int(*id)).collect())
+        })
+    };
+    let orderby = q.string("orderby").unwrap_or(b"date").to_vec();
+    if orderby == b"relevance" && q.string("search").is_none_or(|s| s.is_empty() || s == b"0") {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_no_search_term_defined",
+            message: "You need to define a search term to order by relevance.",
+            status: 400,
+        }));
+    }
+    if orderby == b"include" && q.ints("include").is_none_or(<[i64]>::is_empty) {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_orderby_include_missing_include",
+            message: "You need to define an include parameter to order by include.",
+            status: 400,
+        }));
+    }
+    // prepare_items_query's orderby mapping.
+    let orderby = match orderby.as_slice() {
+        b"id" => b"ID".to_vec(),
+        b"include" => b"post__in".to_vec(),
+        b"slug" => b"post_name".to_vec(),
+        b"include_slugs" => return crate::unsupported("include_slugs ordering"),
+        _ => orderby,
+    };
+    // get_items' parameter mapping order.
     let mut args: Vec<(&str, Value)> = vec![
-        ("author__in", empty()),
-        ("author__not_in", empty()),
-        ("post__not_in", empty()),
-        ("post__in", empty()),
+        ("author__in", ints("author")),
+        ("author__not_in", ints("author_exclude")),
+        ("post__not_in", ints("exclude")),
+        ("post__in", ints("include")),
     ];
     // The sticky parameter exists only for the post type.
     if ty.name == "post" {
         args.push(("ignore_sticky_posts", Value::Bool(true)));
     }
     args.extend([
-        ("order", text(b"desc")),
-        ("orderby", text(b"date")),
+        ("order", text(q.string("order").unwrap_or(b"desc"))),
+        ("orderby", text(&orderby)),
         ("paged", Value::Int(q.page)),
     ]);
     if ty.hierarchical {
         args.push(("post_parent__in", empty()));
         args.push(("post_parent__not_in", empty()));
+    }
+    if let Some(search) = q.string("search") {
+        let search = wprs_formatting::text::sanitize_text_field(ctx, text(search))
+            .map_err(|e| RestError::Unsupported(e.to_string()))?;
+        args.push(("s", search));
     }
     args.extend([
         ("search_columns", empty()),
@@ -704,6 +738,10 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         ("posts_per_page", Value::Int(q.per_page)),
         ("post_type", text(ty.name.as_bytes())),
     ]);
+    // prepare_items_query's per-variable rest_query_var-{$key} filters.
+    for (name, _) in &args {
+        require_unhooked(ctx, &format!("rest_query_var-{name}"))?;
+    }
     let mut vars = PhpArray::new();
     for (name, value) in args {
         vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);

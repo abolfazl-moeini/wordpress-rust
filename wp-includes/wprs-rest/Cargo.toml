@@ -14,3 +14,4 @@ wprs-options = { path = "../wprs-options" }
 wprs-query = { path = "../wprs-query" }
 wprs-feeds = { path = "../wprs-feeds" }
 wprs-model = { path = "../wprs-model" }
+wprs-formatting = { path = "../wprs-formatting" }

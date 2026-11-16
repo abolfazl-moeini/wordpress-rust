@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 222 |
+| function | 4383 | 225 |
 | hook | 3110 | 0 |
-| method | 7528 | 136 |
+| method | 7528 | 137 |
 | rest-route | 257 | 17 |
 | xmlrpc-method | 77 | 0 |
 
@@ -3929,7 +3929,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_spaces_regexp | wp-includes/formatting.php | verified | wprs-formatting::texturize::spaces_regexp; suite:wptexturize |
 | function | wp_specialchars_decode | wp-includes/formatting.php | not started |  |
 | function | wp_sprintf | wp-includes/formatting.php | not started |  |
-| function | wp_sprintf_l | wp-includes/formatting.php | not started |  |
+| function | wp_sprintf_l | wp-includes/formatting.php | verified | wprs-rest::params::sprintf_l (en_US); http:rest-posts-orderby-bad |
 | function | wp_staticize_emoji | wp-includes/formatting.php | not started |  |
 | function | wp_staticize_emoji_for_email | wp-includes/formatting.php | not started |  |
 | function | wp_strip_all_tags | wp-includes/formatting.php | verified | wprs-formatting::text::strip_all_tags (byte/scalar API; coercion diagnostics explicit); suite:wp_strip_all_tags |
@@ -4117,7 +4117,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_original_referer_field | wp-includes/functions.php | not started |  |
 | function | wp_parse_args | wp-includes/functions.php | not started |  |
 | function | wp_parse_id_list | wp-includes/functions.php | not started |  |
-| function | wp_parse_list | wp-includes/functions.php | not started |  |
+| function | wp_parse_list | wp-includes/functions.php | verified | wprs-rest::params::parse_list_values; http:rest-posts-include, http:rest-posts-include-bad |
 | function | wp_parse_slug_list | wp-includes/functions.php | not started |  |
 | function | wp_post_preview_js | wp-includes/functions.php | not started |  |
 | function | wp_privacy_anonymize_data | wp-includes/functions.php | not started |  |
@@ -5381,7 +5381,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_validate_array_contains_unique_items | wp-includes/rest-api.php | not started |  |
 | function | rest_validate_array_value_from_schema | wp-includes/rest-api.php | not started |  |
 | function | rest_validate_boolean_value_from_schema | wp-includes/rest-api.php | not started |  |
-| function | rest_validate_enum | wp-includes/rest-api.php | not started |  |
+| function | rest_validate_enum | wp-includes/rest-api.php | verified | wprs-rest::params Enum validation; http:rest-posts-order-bad, http:rest-posts-orderby-bad |
 | function | rest_validate_integer_value_from_schema | wp-includes/rest-api.php | not started |  |
 | function | rest_validate_json_schema_pattern | wp-includes/rest-api.php | not started |  |
 | function | rest_validate_null_value_from_schema | wp-includes/rest-api.php | not started |  |
@@ -15444,7 +15444,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Posts_Controller::prepare_date_response | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
-| method | WP_REST_Posts_Controller::prepare_items_query | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
+| method | WP_REST_Posts_Controller::prepare_items_query | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::get_items orderby mapping (include_slugs unsupported); http:rest-posts-slug-order, http:rest-posts-include |
 | method | WP_REST_Posts_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::prepare_tax_query | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::prepare_taxonomy_limit_schema | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |

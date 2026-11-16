@@ -2162,6 +2162,7 @@ dependencies = [
  "sha2",
  "wprs-auth",
  "wprs-feeds",
+ "wprs-formatting",
  "wprs-hooks",
  "wprs-model",
  "wprs-options",

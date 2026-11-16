@@ -2385,5 +2385,32 @@
       "http:rest-status-draft",
       "http:rest-status-missing"
     ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::prepare_items_query": {
+    "rust": "wprs-rest::posts::get_items orderby mapping (include_slugs unsupported)",
+    "cases": [
+      "http:rest-posts-slug-order",
+      "http:rest-posts-include"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_validate_enum": {
+    "rust": "wprs-rest::params Enum validation",
+    "cases": [
+      "http:rest-posts-order-bad",
+      "http:rest-posts-orderby-bad"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_sprintf_l": {
+    "rust": "wprs-rest::params::sprintf_l (en_US)",
+    "cases": [
+      "http:rest-posts-orderby-bad"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_parse_list": {
+    "rust": "wprs-rest::params::parse_list_values",
+    "cases": [
+      "http:rest-posts-include",
+      "http:rest-posts-include-bad"
+    ]
   }
 }
