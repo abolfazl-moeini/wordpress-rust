@@ -13,6 +13,7 @@ mod comments;
 mod discovery;
 pub mod json;
 mod params;
+mod post_updates;
 mod post_writes;
 mod posts;
 pub mod routes;
@@ -591,6 +592,9 @@ fn dispatch<C: RestContext + 'static>(
             unreachable!()
         };
         for (key, value) in body.iter() {
+            if matches!(key, Key::String(name) if name.starts_with(b"_")) {
+                return unsupported("REST server-control arguments in JSON bodies");
+            }
             arguments.insert(key.clone(), value.clone());
         }
     }
@@ -695,6 +699,12 @@ fn dispatch<C: RestContext + 'static>(
                 match (route, method) {
                     ("/wp/v2/posts", "POST") => post_writes::create(ctx, &posts::POST, get),
                     ("/wp/v2/pages", "POST") => post_writes::create(ctx, &posts::PAGE, get),
+                    (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        post_updates::update(ctx, &posts::POST, &matched, get)
+                    }
+                    (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        post_updates::update(ctx, &posts::PAGE, &matched, get)
+                    }
                     _ => unsupported(format!("REST handler {method} {route}")),
                 }
             } else {

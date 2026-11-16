@@ -1535,3 +1535,22 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Existing draft updates/deletion, publishing/scheduling, author/term/meta/
   template/sticky/media writes and content writes without unfiltered_html
   remain explicit Unsupported pending the next slices.
+
+## REST draft updates and revisions — 2026-11-16
+
+- POST/PUT/PATCH update existing draft/pending posts and pages through the
+  cookie/nonce permission checks, including raw title/content/excerpt,
+  password, dates, draft/pending status and discussion settings. Modified
+  dates and floating draft dates follow wp_update_post. Updates save core
+  title/content/excerpt revisions and preserve existing non-revisioned meta.
+- Seven added update cases pass HTTP and exact 12-table state comparisons,
+  including no-op saves, a draft page, subscriber rejection and invalid IDs.
+  Formatting/Clippy pass; shared-database races were reproduced and then the
+  affected cases passed after coordinating a quiet target-database window.
+- Regression quick completed: HTTP 141/164 (the same 23 front-end
+  Unsupported cases), plus the known two native-options failures and
+  native-storage suite failure. Canvas-body remains blocked on dynamic
+  comments rendering in this checkout; the other eleven theme cases pass.
+- Updates of published/private/future posts, slug/author/term/meta/template/
+  sticky/media changes, revisioned meta and filtered-author content still
+  refuse. No whole-update or full revision API parity claim is made.

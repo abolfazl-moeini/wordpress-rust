@@ -7,7 +7,7 @@ use wprs_hooks::do_action;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
 
-fn param<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
+pub(crate) fn param<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
     args.get(&Key::from_bytes(name.as_bytes().to_vec()))
 }
 
@@ -72,7 +72,7 @@ pub(crate) fn title_slug<C: RestContext>(
         .map_err(|error| RestError::Unsupported(format!("{error:?}")))
 }
 
-fn bytes(args: &PhpArray, name: &str) -> Result<Option<Vec<u8>>, RestError> {
+pub(crate) fn bytes(args: &PhpArray, name: &str) -> Result<Option<Vec<u8>>, RestError> {
     match param(args, name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(value)) => Ok(Some(value.clone())),
@@ -139,7 +139,10 @@ pub(crate) fn local_datetime<C: RestContext>(
         .ok_or_else(|| RestError::Unsupported("invalid site GMT offset".into()))
 }
 
-fn dates<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Result<(Vec<u8>, Vec<u8>), RestError> {
+pub(crate) fn dates<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+) -> Result<(Vec<u8>, Vec<u8>), RestError> {
     let local = bytes(args, "date")?;
     let gmt = bytes(args, "date_gmt")?;
     if let Some(gmt) = gmt {
@@ -198,7 +201,7 @@ pub(crate) fn site_time<C: RestContext>(ctx: &mut C, seconds: i64) -> Result<Vec
     Ok(wprs_php::date::gmdate_mysql(seconds + i64::from(offset)).into_bytes())
 }
 
-fn row_fields(row: &Row) -> Vec<(&str, Field)> {
+pub(crate) fn row_fields(row: &Row) -> Vec<(&str, Field)> {
     row.iter()
         .filter(|(name, _)| name != "ID")
         .map(|(name, value)| {
@@ -210,7 +213,7 @@ fn row_fields(row: &Row) -> Vec<(&str, Field)> {
         .collect()
 }
 
-fn set(row: &mut Row, name: &str, value: Vec<u8>) {
+pub(crate) fn set(row: &mut Row, name: &str, value: Vec<u8>) {
     if let Some((_, current)) = row.iter_mut().find(|(field, _)| field == name) {
         *current = Some(value);
     } else {
@@ -225,7 +228,7 @@ pub(crate) fn field(row: &Row, name: &str) -> Vec<u8> {
         .unwrap_or_default()
 }
 
-fn model_error(error: wprs_model::ModelError) -> RestError {
+pub(crate) fn model_error(error: wprs_model::ModelError) -> RestError {
     match error {
         wprs_model::ModelError::Database => RestError::Database,
         error => RestError::Unsupported(error.to_string()),

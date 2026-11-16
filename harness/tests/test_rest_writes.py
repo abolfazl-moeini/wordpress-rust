@@ -35,3 +35,11 @@ class RestWriteEvidenceTests(unittest.TestCase):
             result = runner.http_case({'id': 'http:read', 'path': '/'})
         self.assertTrue(result['passed'])
         oracle.assert_not_called()
+
+    def test_unequal_starting_snapshots_refuse_before_http(self):
+        (self.local / 'rest-write-before.json').write_text(json.dumps({'passed': False}))
+        with patch.object(runner, 'LOCAL', self.local), patch.object(runner.native, 'wp') as oracle, patch.object(runner, 'fetch') as fetch:
+            with self.assertRaisesRegex(RuntimeError, 'precondition snapshots differ'):
+                runner.http_case(self.case)
+        fetch.assert_not_called()
+        self.assertEqual([call.args[2] for call in oracle.call_args_list], ['save', 'transfer', 'restore', 'transfer'])

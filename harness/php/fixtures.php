@@ -193,6 +193,7 @@ $subscriber = get_user_by('login', 'wprs_subscriber');
 $subscriber_token = 'wprs-harness-subscriber-token-00000000000000';
 update_user_meta($subscriber->ID, 'session_tokens', [hash('sha256', $subscriber_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
 $subscriber_cookie = LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($subscriber->ID, 2000000000, 'logged_in', $subscriber_token));
+$rest_draft_page = $ensure_post('wprs-rest-draft-page', ['post_type' => 'page', 'post_status' => 'draft']);
 foreach ([
     'rest-admin-post' => ['/wp/v2/posts/' . $ids['published'], $logged_in_cookie, 1],
     'rest-admin-draft' => ['/wp/v2/posts/' . $ids['draft'], $logged_in_cookie, 1],
@@ -246,6 +247,18 @@ foreach ([
 ] as $case => [$route, $body, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+foreach ([
+    'rest-update-draft-post' => ['/wp/v2/posts/' . $ids['draft'], 'POST', ['title' => 'An updated draft', 'content' => 'Updated <strong>body</strong>.', 'excerpt' => 'Updated excerpt.'], $logged_in_cookie, 1],
+    'rest-update-draft-put' => ['/wp/v2/posts/' . $ids['draft'], 'PUT', ['title' => ['raw' => 'PUT draft'], 'status' => 'pending'], $logged_in_cookie, 1],
+    'rest-update-draft-patch' => ['/wp/v2/posts/' . $ids['draft'], 'PATCH', ['comment_status' => 'closed', 'ping_status' => 'closed', 'date' => '2024-03-01T12:00:00'], $logged_in_cookie, 1],
+    'rest-update-draft-noop' => ['/wp/v2/posts/' . $ids['draft'], 'POST', [], $logged_in_cookie, 1],
+    'rest-update-draft-page' => ['/wp/v2/pages/' . $rest_draft_page, 'POST', ['title' => 'Updated draft page', 'content' => 'Updated page body.'], $logged_in_cookie, 1],
+    'rest-update-subscriber' => ['/wp/v2/posts/' . $ids['draft'], 'PATCH', ['title' => 'Forbidden edit'], $subscriber_cookie, $subscriber->ID],
+    'rest-update-missing' => ['/wp/v2/posts/999999999', 'PUT', ['title' => 'Missing post'], $logged_in_cookie, 1],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
 $add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
 $corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];
