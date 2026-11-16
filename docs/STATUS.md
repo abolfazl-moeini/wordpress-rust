@@ -1066,3 +1066,24 @@ failed; fresh-install default population, i18n and complete milestones stay open
   still unfinished; `http:canonical` remains the only newly passing requested
   HTTP case. Template parts/patterns, navigation/query/comments, constrained/flex
   layout CSS, theme.json/global styles and canvas head/footer remain next work.
+
+## Post date, author and absent featured images — 2026-11-16
+
+- Added post-date's legacy post-data binding path, explicit RFC3339 datetime
+  attributes, site timezone conversion, modified-date visibility and the English
+  date formats needed by the theme. Protected/unpublished post dates are not
+  exposed by the legacy binding. Ambiguous/invalid local dates, human-diff and
+  unported formatting/localization branches fail explicitly.
+- Added post-author-name, plain author links and the source metadata/link filters.
+  Featured-image blocks now implement the real missing-thumbnail early return;
+  image attachments and first-image fallback remain Unsupported.
+- Added a request-cached theme/user global-style declaration lookup solely for
+  the duotone no-declaration early exit. Actual duotone CSS/filter generation
+  remains Unsupported; this is not a claim of WP_Theme_JSON resolver parity.
+- `theme:dynamic-blocks` now passes 133 live PHP programs, including dates,
+  protected-post date suppression, explicit dates and missing featured images.
+  Formatting, clippy and workspace Rust tests pass.
+- Ran all 18 requested HTTP case IDs individually through the runner (never
+  robots-private): only http:canonical passes; the other 17 fail with explicit
+  501 canvas errors. Local combined evidence: target/theme-http-report.json.
+  No page-rendering milestone is complete.

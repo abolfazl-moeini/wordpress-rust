@@ -33,6 +33,14 @@ def block_cases(native, root, local, binary, config, selected):
     paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2']
     blocks = [
         '<!-- wp:post-title /-->',
+        '<!-- wp:post-date /-->',
+        '<!-- wp:post-author-name /-->',
+        '<!-- wp:post-author-name {"isLink":true,"textAlign":"right"} /-->',
+        '<!-- wp:post-featured-image {"aspectRatio":"3/2"} /-->',
+        '<!-- wp:post-date {"isLink":true,"textAlign":"right","fontSize":"small"} /-->',
+        '<!-- wp:post-date {"displayType":"modified","format":"Y-m-d"} /-->',
+        '<!-- wp:post-date {"datetime":"2024-02-29T04:00:00+00:00","format":"F j, Y H:i P"} /-->',
+        '<!-- wp:post-date {"datetime":""} /-->',
         '<!-- wp:post-title {"level":1} /-->',
         '<!-- wp:post-title {"level":0,"isLink":true,"rel":"nofollow","linkTarget":"_blank"} /-->',
         '<!-- wp:post-title {"textAlign":"right","className":"custom custom","fontSize":"large","align":"wide","anchor":"post-heading"} /-->',

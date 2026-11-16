@@ -4,7 +4,9 @@
 //! no PHP files are loaded. Canvas output remains explicitly unsupported.
 pub mod blocks;
 mod canonical;
+mod date;
 mod files;
+pub mod global_styles;
 pub mod template;
 
 use std::fmt;
@@ -47,6 +49,7 @@ impl From<wprs_options::OptionError> for ThemeError {
 pub struct ThemeState {
     pub main: Option<WpQuery>,
     pub rendering_content: Vec<i64>,
+    pub duotone_enabled: Option<bool>,
 }
 pub trait ThemeContext: FeedContext {
     fn theme_state(&mut self) -> &mut ThemeState;

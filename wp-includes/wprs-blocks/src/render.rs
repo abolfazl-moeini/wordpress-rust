@@ -44,6 +44,11 @@ pub trait RenderContext: HookContext {
     fn current_post(&self) -> Option<(i64, Vec<u8>)> {
         None
     }
+    /// Whether the active theme/user global styles define duotone filters.
+    /// None means the theme integration has not ported this query.
+    fn global_duotone_enabled(&mut self) -> Result<Option<bool>, RenderError> {
+        Ok(None)
+    }
     /// Theme-aware layout support. None keeps unported branches explicit.
     fn render_layout_support(
         &mut self,
@@ -588,10 +593,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "WP_Duotone::render_duotone_support",
         10,
         3,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             if block_name(block).is_none()
                 || !block_has_support(block_type_of(block), &["filter", "duotone"], false)
+            {
+                return Ok(Value::String(content_of(a)));
+            }
+            if !attr(block, &["style", "color", "duotone"])
+                .is_some_and(|v| !matches!(v, Value::Null))
+                && ctx.global_duotone_enabled()? == Some(false)
             {
                 return Ok(Value::String(content_of(a)));
             }

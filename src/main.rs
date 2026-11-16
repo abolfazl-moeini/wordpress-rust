@@ -1130,6 +1130,12 @@ impl wprs_theme::ThemeContext for Ctx {
     }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
+    fn global_duotone_enabled(&mut self) -> Result<Option<bool>, wprs_blocks::render::RenderError> {
+        wprs_theme::global_styles::duotone_enabled(self)
+            .map(Some)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn render_layout_support(
         &mut self,
         block: &wprs_php::Value,

@@ -195,6 +195,169 @@ pub fn render<C: ThemeContext>(
                 &title,
             )
         }
+        Some(b"core/post-date") => {
+            let post = ctx.feed_state().post.clone();
+            let modified = string(block, "displayType").as_deref() == Some(b"modified");
+            let datetime = match string(block, "datetime") {
+                Some(value) => value,
+                None => {
+                    let Some(post) = &post else {
+                        return Ok(Some(Vec::new()));
+                    };
+                    if content::post_password_required(ctx, post)
+                        || content::field(post, "post_status") != b"publish"
+                    {
+                        return Ok(Some(Vec::new()));
+                    }
+                    let field = if modified {
+                        "post_modified"
+                    } else {
+                        "post_date"
+                    };
+                    let local = content::field(post, field);
+                    if modified && local <= content::field(post, "post_date") {
+                        return Ok(Some(Vec::new()));
+                    }
+                    let date = crate::date::post_datetime(ctx, &local)?;
+                    crate::date::format(ctx, &date, "c")?.into_bytes()
+                }
+            };
+            if datetime.is_empty() || datetime == b"0" {
+                return Ok(Some(Vec::new()));
+            }
+            let date = crate::date::site_datetime(ctx, &String::from_utf8_lossy(&datetime))?;
+            let format = string(block, "format")
+                .filter(|s| !s.is_empty() && s != b"0")
+                .map(|s| String::from_utf8_lossy(&s).into_owned());
+            let format = match format {
+                Some(format) => format,
+                None => crate::date::date_format(ctx)?,
+            };
+            let formatted = crate::date::format(ctx, &date, &format)?;
+            let mut time = [
+                b"<time datetime=\"".as_slice(),
+                &escaped(ctx, &datetime)?,
+                b"\">",
+                &escape_html(ctx, formatted.as_bytes())?,
+                b"</time>",
+            ]
+            .concat();
+            if boolean(block, "isLink", false)
+                && let Some(post) = &post
+            {
+                let link = content::get_permalink(ctx, post)?;
+                time = [
+                    b"<a href=\"".as_slice(),
+                    &content::esc_url(ctx, &link)?,
+                    b"\">",
+                    &time,
+                    b"</a>",
+                ]
+                .concat();
+            }
+            let mut classes = Vec::new();
+            if modified && string(block, "datetime").is_none() {
+                classes.extend_from_slice(b"wp-block-post-date__modified-date");
+            }
+            let align = align_class(block);
+            if !align.is_empty() {
+                if !classes.is_empty() {
+                    classes.push(b' ');
+                }
+                classes.extend(align);
+            }
+            wrap("div", &wrapper(ctx, block, &classes)?, &time)
+        }
+        Some(b"core/post-author-name") => {
+            let author = if let Some(post) = ctx.feed_state().post.clone() {
+                if !matches!(
+                    content::field(&post, "post_type").as_slice(),
+                    b"post" | b"page"
+                ) {
+                    return unsupported("author support for other post types");
+                }
+                Value::String(content::field(&post, "post_author")).to_int()
+            } else {
+                ctx.theme_state()
+                    .main
+                    .as_ref()
+                    .and_then(|main| {
+                        main.vars
+                            .get(&wprs_php::Key::from_bytes(b"author".to_vec()))
+                    })
+                    .map_or(0, Value::to_int)
+            };
+            if author == 0 {
+                return Ok(Some(Vec::new()));
+            }
+            let prefix = ctx.table_prefix();
+            let names = ctx.query_column(&format!(
+                "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
+            ))?;
+            let name = names.first().cloned().unwrap_or_default();
+            let mut name = match apply_filters(
+                ctx,
+                "get_the_author_display_name",
+                Value::String(name),
+                &[Value::Int(author), Value::Int(author)],
+            ) {
+                Value::String(s) => s,
+                _ => return unsupported("author display name coercion"),
+            };
+            if boolean(block, "isLink", false) {
+                if wprs_options::get(ctx, "permalink_structure", None)?.to_bool() {
+                    return unsupported("pretty author links");
+                }
+                let url = content::home_url(ctx, format!("?author={author}").as_bytes())?;
+                let url = match apply_filters(
+                    ctx,
+                    "author_link",
+                    Value::String(url),
+                    &[Value::Int(author), Value::String(Vec::new())],
+                ) {
+                    Value::String(s) => s,
+                    _ => return unsupported("author_link string coercion"),
+                };
+                let target = string(block, "linkTarget").unwrap_or_else(|| b"_self".to_vec());
+                name = [
+                    b"<a href=\"".as_slice(),
+                    &content::esc_url(ctx, &url)?,
+                    b"\" target=\"",
+                    &escaped(ctx, &target)?,
+                    b"\" class=\"wp-block-post-author-name__link\">",
+                    &name,
+                    b"</a>",
+                ]
+                .concat();
+            }
+            wrap("div", &wrapper(ctx, block, &align_class(block))?, &name)
+        }
+        Some(b"core/post-featured-image") => {
+            let Some(post) = ctx.feed_state().post.clone() else {
+                return Ok(Some(Vec::new()));
+            };
+            if boolean(block, "useFirstImageFromPost", false) {
+                return unsupported("featured image fallback to post content");
+            }
+            let id = post_id(&post);
+            let prefix = ctx.table_prefix();
+            let metadata = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
+            let id = metadata
+                .first()
+                .map_or(0, |value| Value::String(value.clone()).to_int());
+            let id = apply_filters(
+                ctx,
+                "post_thumbnail_id",
+                Value::Int(id),
+                &[content::post_value(&post)],
+            )
+            .to_int();
+            if id != 0 {
+                return unsupported("featured image attachment rendering");
+            }
+            // The source returns no wrapper or asset for a missing thumbnail.
+            Vec::new()
+        }
         Some(b"core/site-title") => {
             let mut title = match wprs_options::get(ctx, "blogname", None)? {
                 Value::String(s) => s,
