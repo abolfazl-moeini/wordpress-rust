@@ -454,9 +454,6 @@ impl WpQuery {
         for name in ["post_type", "post_status"] {
             match get(&self.vars, name).cloned().as_ref() {
                 Some(Value::Array(list)) if !list.is_empty() => {
-                    if name == "post_status" {
-                        return Err(QueryError::Unsupported("array post_status query variables"));
-                    }
                     let mut keys: Vec<Vec<u8>> = Vec::new();
                     for (_, v) in list.iter() {
                         let raw = php_string(Some(v))?;
@@ -1020,13 +1017,30 @@ impl WpQuery {
             format!(" AND {posts}.post_type = 'post'")
         };
         let mut q_status: Vec<Vec<u8>> = Vec::new();
-        let status_var = s(&self.vars, "post_status")?;
+        // An array post_status was sanitized and sorted by parse_query.
+        let status_list: Option<Vec<Vec<u8>>> = match get(&self.vars, "post_status") {
+            Some(Value::Array(list)) if !list.is_empty() => Some(
+                list.iter()
+                    .map(|(_, v)| php_string(Some(v)))
+                    .collect::<Result<_, _>>()?,
+            ),
+            Some(Value::Array(_)) => Some(Vec::new()),
+            _ => None,
+        };
+        let status_var = match &status_list {
+            Some(list) if !list.is_empty() => b"array".to_vec(),
+            Some(_) => Vec::new(),
+            None => s(&self.vars, "post_status")?,
+        };
         if !status_var.is_empty() && status_var != b"0" {
             where_ += &post_type_where;
-            q_status = status_var
-                .split(|c| *c == b',')
-                .map(<[u8]>::to_vec)
-                .collect();
+            q_status = match status_list {
+                Some(list) => list,
+                None => status_var
+                    .split(|c| *c == b',')
+                    .map(<[u8]>::to_vec)
+                    .collect(),
+            };
             q_status.sort();
             let mut r_status = Vec::new();
             let mut e_status = Vec::new();

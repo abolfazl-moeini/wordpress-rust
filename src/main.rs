@@ -135,6 +135,8 @@ struct Ctx {
     feed: wprs_feeds::FeedState,
     request_uri: Vec<u8>,
     request_host: Vec<u8>,
+    http_origin: Option<Vec<u8>>,
+    method_override: bool,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -305,6 +307,11 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .uri()
         .path_and_query()
         .map_or_else(|| path.clone(), |p| p.as_str().to_string());
+    let http_origin = request
+        .headers()
+        .get("origin")
+        .map(|value| value.as_bytes().to_vec());
+    let method_override = request.headers().contains_key("x-http-method-override");
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
@@ -351,6 +358,8 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             feed: Default::default(),
             request_uri: request_uri.into_bytes(),
             request_host,
+            http_origin,
+            method_override,
         };
         if ctx.method != "GET" || conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
@@ -535,6 +544,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         feed: Default::default(),
                         request_uri: Vec::new(),
                         request_host: Vec::new(),
+                        http_origin: None,
+                        method_override: false,
                     };
                     let result = (|| {
                         // The CLI installer validates the address as the setup screen does.
@@ -655,6 +666,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     feed: Default::default(),
                     request_uri: Vec::new(),
                     request_host: Vec::new(),
+                    http_origin: None,
+                    method_override: false,
                 };
                 out.push(query_check(&mut ctx, &path));
             }
@@ -682,6 +695,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 feed: Default::default(),
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
+                http_origin: None,
+                method_override: false,
             };
             let mut results = Vec::new();
             let names = [
@@ -741,6 +756,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 feed: Default::default(),
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
+                http_origin: None,
+                method_override: false,
             };
             let result = transient_vectors::live_probe(&mut ctx);
             let cleanup = ctx.database.drop_temporary_options(&mut ctx.connection);
@@ -1114,6 +1131,18 @@ impl wprs_feeds::FeedContext for Ctx {
     }
 }
 
+impl wprs_rest::RestContext for Ctx {
+    fn http_origin(&self) -> Option<Vec<u8>> {
+        self.http_origin.clone()
+    }
+    fn method_override(&self) -> bool {
+        self.method_override
+    }
+    fn request_method(&self) -> &str {
+        &self.method
+    }
+}
+
 /// index.php front controller for GET requests that the ported layers cover.
 fn dispatch(
     ctx: &mut Ctx,
@@ -1138,6 +1167,17 @@ fn dispatch(
         },
     )
     .map_err(|e| e.to_string())?;
+    // rest_api_loaded runs on the parse_request action.
+    if let Some(route) = wp
+        .query_vars
+        .get(&wprs_php::Key::from_bytes(b"rest_route".to_vec()))
+        .filter(|route| route.to_bool())
+        .cloned()
+    {
+        return wprs_rest::serve(ctx, &route, &get)
+            .map(Some)
+            .map_err(|error| error.to_string());
+    }
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
     wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;
     if main.flags.is_home

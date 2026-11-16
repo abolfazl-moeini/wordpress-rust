@@ -6,7 +6,7 @@
 //! branches raise [`FeedError::Unsupported`].
 pub mod canonical;
 pub mod content;
-mod links;
+pub mod links;
 pub mod robots;
 pub mod rss2;
 

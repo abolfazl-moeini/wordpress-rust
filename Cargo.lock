@@ -1967,6 +1967,7 @@ dependencies = [
  "wprs-options",
  "wprs-php",
  "wprs-query",
+ "wprs-rest",
 ]
 
 [[package]]
@@ -2106,6 +2107,19 @@ dependencies = [
  "wprs-model",
  "wprs-options",
  "wprs-php",
+]
+
+[[package]]
+name = "wprs-rest"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "sha2",
+ "wprs-feeds",
+ "wprs-hooks",
+ "wprs-options",
+ "wprs-php",
+ "wprs-query",
 ]
 
 [[package]]

@@ -109,7 +109,14 @@ Security and data integrity still apply to every implemented path.
       plain-permalink path redirects and verify public/private HTTP behavior.
 - [ ] Sitemap XML index/provider/stylesheet responses and remaining canonical routes.
 - [ ] Block-theme front page, singular/archive/search templates and canonical redirects.
-- [ ] REST front controller and public content reads, followed by active admin/auth flows.
+- [x] REST front controller with anonymous GET /wp/v2/posts, /wp/v2/posts/{id},
+      /wp/v2/users and rest_no_route matching PHP.
+- [ ] Remaining public REST reads (pages, terms, comments, types, taxonomies,
+      index), collection parameters, `_embed`/`_fields`, then auth and writes.
+- [ ] Owner requirement 2026-11-16: launch is Rust-only, so wp-admin must reach
+      parity too. Order: login/auth cookies and nonces, REST writes, admin shell
+      (menu, list tables, post/site editor hosts, settings, media library), then
+      the remaining admin screens. Serve core JS/CSS assets as static files.
 
 ## Deferred until owner reactivates
 

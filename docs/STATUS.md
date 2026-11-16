@@ -1021,3 +1021,32 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Continue with content-facing HTTP: the REST public post response and rendered
   block-theme pages remain the main usability gaps; complete sitemap output
   through the public-query infrastructure as needed.
+
+
+## REST front controller and public post/user reads — 2026-11-16
+
+- New `wprs-rest` crate ports rest_api_loaded and WP_REST_Server::serve_request,
+  dispatch, match_request_to_handler, respond_to_request, error_to_response,
+  link compaction with the default `wp` curie, self-link target hints and
+  rest_send_allow_header/rest_send_cors_headers. The route table is the pinned
+  133-route registration in order; a matched but unported route raises
+  Unsupported (501), so it is never misreported as `rest_no_route`.
+- Ported endpoints (view context, logged-out, default parameters): GET
+  /wp/v2/posts, GET /wp/v2/posts/{id}, GET /wp/v2/users. Includes get_rest_url,
+  add_query_arg/build_query/urlencode_deep (flat scalars), PHP-default
+  json_encode, get_avatar_data (SHA-256 Gravatar URLs), get_author_posts_url,
+  count_user_posts, get_post_class, sanitize_html_class, is_sticky,
+  get_post_format, revision counts and the `the_excerpt` default filters.
+  WP_Query now accepts array post_status values per parse_query.
+- Scope gaps (explicit Unsupported): any query parameter except rest_route
+  (_embed, _fields, _envelope, _jsonp, pagination/filter params), Origin and
+  method-override headers, authenticated users, pretty permalinks, callbacks on
+  object-valued REST filters, featured media, zero GMT dates, initials avatars.
+- Full quick: HTTP 9/33 (http:rest-unknown, rest-users, rest-post and rest-posts
+  now match PHP, plus the five earlier cases). The ledger verifies 318 scoped
+  symbols. All other suites unchanged; the two original native-storage
+  differences and their aggregate remain failures; quick exits 1.
+- Block-theme page rendering is being ported in parallel on a separate branch.
+  Next on this track: remaining public REST reads (pages, categories, tags,
+  comments, types, taxonomies, the index), collection parameters, `_embed`,
+  then cookie auth and nonces so REST writes and wp-admin can follow.

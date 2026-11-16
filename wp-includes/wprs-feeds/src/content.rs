@@ -269,6 +269,34 @@ pub fn the_excerpt_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8
 
 /// post-template.php::get_the_title then feed.php's the_title_rss filter.
 pub fn get_the_title_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let title = get_the_title(ctx, post)?;
+    let out = apply_filters(ctx, "the_title_rss", text(&title), &[]);
+    take_error(ctx)?;
+    Ok(bytes(&out))
+}
+
+/// apply_filters('the_excerpt', $excerpt) with the default-filters.php callbacks.
+pub fn the_excerpt<C: FeedContext>(ctx: &mut C, excerpt: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let out = apply_filters(ctx, "the_excerpt", text(excerpt), &[]);
+    take_error(ctx)?;
+    Ok(bytes(&out))
+}
+
+/// apply_filters('get_the_excerpt', $post->post_excerpt, $post) without the
+/// password check that get_the_excerpt() performs (REST checks separately).
+pub fn filter_raw_excerpt<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let out = apply_filters(
+        ctx,
+        "get_the_excerpt",
+        text(&field(post, "post_excerpt")),
+        &[post_value(post)],
+    );
+    take_error(ctx)?;
+    Ok(bytes(&out))
+}
+
+/// post-template.php::get_the_title for a post row.
+pub fn get_the_title<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     let mut title = field(post, "post_title");
     if !field(post, "post_password").is_empty() {
         let format = bytes(&apply_filters(
@@ -289,9 +317,7 @@ pub fn get_the_title_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<
     }
     let title = apply_filters(ctx, "the_title", text(&title), &[Value::Int(post_id(post))]);
     take_error(ctx)?;
-    let out = apply_filters(ctx, "the_title_rss", title, &[]);
-    take_error(ctx)?;
-    Ok(bytes(&out))
+    Ok(bytes(&title))
 }
 
 /// sprintf with a single `%s` (the title formats).
@@ -902,6 +928,55 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         11,
         1,
         capital_p_cb::<C>,
+    );
+    add(
+        registry,
+        "the_excerpt",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "the_excerpt",
+        "convert_smilies",
+        10,
+        1,
+        smilies_cb::<C>,
+    );
+    add(
+        registry,
+        "the_excerpt",
+        "convert_chars",
+        10,
+        1,
+        convert_chars_cb::<C>,
+    );
+    add(registry, "the_excerpt", "wpautop", 10, 1, wpautop_cb::<C>);
+    add(
+        registry,
+        "the_excerpt",
+        "shortcode_unautop",
+        10,
+        1,
+        shortcode_unautop_cb::<C>,
+    );
+    add(
+        registry,
+        "the_excerpt",
+        "wp_replace_insecure_home_url",
+        10,
+        1,
+        insecure_home_cb::<C>,
+    );
+    add(
+        registry,
+        "the_excerpt",
+        "wp_filter_content_tags",
+        12,
+        1,
+        content_tags_cb::<C>,
     );
     add(registry, "the_title_rss", "ent2ncr", 8, 1, ent2ncr_cb::<C>);
     add(

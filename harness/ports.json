@@ -1727,5 +1727,252 @@
       "http:robots",
       "http:unknown-route"
     ]
+  },
+  "function:wp-includes/rest-api.php:rest_api_loaded": {
+    "rust": "wprs-rest::serve route extraction (anonymous GET, plain permalinks, only rest_route in the query; other branches explicit gaps)",
+    "cases": [
+      "http:rest-unknown",
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::serve_request": {
+    "rust": "wprs-rest::serve (anonymous GET, plain permalinks, only rest_route in the query; other branches explicit gaps)",
+    "cases": [
+      "http:rest-unknown",
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::dispatch": {
+    "rust": "wprs-rest::dispatch (object-valued dispatch filters must be unhooked)",
+    "cases": [
+      "http:rest-unknown",
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::match_request_to_handler": {
+    "rust": "wprs-rest::match_route over the pinned 133-route table",
+    "cases": [
+      "http:rest-unknown",
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::respond_to_request": {
+    "rust": "wprs-rest::dispatch permission and handler calls for ported handlers",
+    "cases": [
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::error_to_response": {
+    "rust": "wprs-rest::RestErrorResponse (single error, array status data)",
+    "cases": [
+      "http:rest-unknown"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_compact_response_links": {
+    "rust": "wprs-rest::compact_links (default wp curie)",
+    "cases": [
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_response_links": {
+    "rust": "wprs-rest::compact_links",
+    "cases": [
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_target_hints_for_link": {
+    "rust": "wprs-rest::target_hints for core-built self links",
+    "cases": [
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::prepare_response_for_collection": {
+    "rust": "wprs-rest::for_collection",
+    "cases": [
+      "http:rest-users",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_send_allow_header": {
+    "rust": "wprs-rest::allowed_methods (anonymous permissions of ported routes)",
+    "cases": [
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_send_cors_headers": {
+    "rust": "wprs-rest::serve (no Origin header; Origin requests unsupported)",
+    "cases": [
+      "http:rest-unknown",
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/rest-api.php:get_rest_url": {
+    "rust": "wprs-rest::url::rest_url (plain permalinks over HTTP)",
+    "cases": [
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_avatar_urls": {
+    "rust": "wprs-rest::users::avatar_urls (default sizes)",
+    "cases": [
+      "http:rest-users"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_avatar_data": {
+    "rust": "wprs-rest::users::avatar_url (WP_User input; initials default unsupported)",
+    "cases": [
+      "http:rest-users"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_avatar_url": {
+    "rust": "wprs-rest::users::avatar_url",
+    "cases": [
+      "http:rest-users"
+    ]
+  },
+  "function:wp-includes/author-template.php:get_author_posts_url": {
+    "rust": "wprs-rest::users::author_posts_url (plain permalinks)",
+    "cases": [
+      "http:rest-users"
+    ]
+  },
+  "function:wp-includes/user.php:count_user_posts": {
+    "rust": "wprs-rest::users::count_user_posts (logged-out viewer, REST post types)",
+    "cases": [
+      "http:rest-users"
+    ]
+  },
+  "function:wp-includes/functions.php:add_query_arg": {
+    "rust": "wprs-rest::url::add_query_arg (explicit URL, flat scalar arguments)",
+    "cases": [
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/functions.php:build_query": {
+    "rust": "wprs-rest::url::build_query (flat scalar arrays)",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/formatting.php:urlencode_deep": {
+    "rust": "wprs-rest::url::urlencode_flat (flat scalar arrays)",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/functions.php:mysql_to_rfc3339": {
+    "rust": "wprs-rest::posts::rfc3339 (well-formed non-zero dates)",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/post-template.php:get_post_class": {
+    "rust": "wprs-rest::posts::post_class (outside admin, not home; thumbnails unsupported)",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/formatting.php:sanitize_html_class": {
+    "rust": "wprs-rest::posts::sanitize_html_class",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/post.php:is_sticky": {
+    "rust": "wprs-rest::posts::is_sticky",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/post-formats.php:get_post_format": {
+    "rust": "wprs-rest::posts::post_format",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/post-template.php:get_page_template_slug": {
+    "rust": "wprs-rest::posts::prepare_item template field",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/post-thumbnail-template.php:get_post_thumbnail_id": {
+    "rust": "wprs-rest::posts::thumbnail_id",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/post-template.php:get_the_title": {
+    "rust": "wprs-feeds::content::get_the_title",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts",
+      "http:feed"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_get_latest_revision_id_and_total_count": {
+    "rust": "wprs-rest::posts::latest_revision",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::check_read_permission": {
+    "rust": "wprs-rest::posts::check_read_permission (logged-out user, core statuses)",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/posts": {
+    "rust": "wprs-rest::posts::get_items (default parameters, view context)",
+    "cases": [
+      "http:rest-posts"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/posts/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::posts::get_item (view context)",
+    "cases": [
+      "http:rest-post"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/users": {
+    "rust": "wprs-rest::users::get_items (default parameters, view context)",
+    "cases": [
+      "http:rest-users"
+    ]
   }
 }
