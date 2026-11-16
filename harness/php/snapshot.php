@@ -2,19 +2,25 @@
 // Harness-only fixture transfer. PHP serialization never enters Rust server paths.
 // Invoke with WP-CLI eval-file after loading the disposable reference.
 $mode = $args[0];
-$root = dirname(__DIR__, 2);
-$c = json_decode(file_get_contents($root . '/harness/.local/credentials.json'), true, 512, JSON_THROW_ON_ERROR);
+// The harness names this instance's shared directory and database pair.
+$shared = getenv('WPRS_HARNESS_SHARED') ?: dirname(__DIR__) . '/.local';
+$reference_db = getenv('WPRS_REFERENCE_DB') ?: 'wprs_reference';
+$target_db = getenv('WPRS_TARGET_DB') ?: 'wprs_test';
+foreach ([$reference_db, $target_db] as $name) {
+    if (!preg_match('/^wprs_(reference|test)(_[a-z0-9_]+)?$/D', $name)) { throw new RuntimeException('Unexpected harness database name'); }
+}
+$c = json_decode(file_get_contents($shared . '/credentials.json'), true, 512, JSON_THROW_ON_ERROR);
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-$open = static function (string $database, string $password): mysqli {
-    $db = new mysqli('127.0.0.1', $database, $password, $database, 3307);
+$open = static function (string $user, string $password, string $database): mysqli {
+    $db = new mysqli('127.0.0.1', $user, $password, $database, 3307);
     $db->set_charset('utf8mb4');
     $db->query('SET SESSION information_schema_stats_expiry = 0');
     // Oracle can contain zero dates. This is test transport, not the product wpdb.
     $db->query("SET SESSION sql_mode = ''");
     return $db;
 };
-$reference = $open('wprs_reference', $c['reference_password']);
-$target = $open('wprs_test', $c['wprs_password']);
+$reference = $open('wprs_reference', $c['reference_password'], $reference_db);
+$target = $open('wprs_test', $c['wprs_password'], $target_db);
 $tables = array_map(static fn($r) => $r[0], $reference->query('SHOW TABLES')->fetch_all());
 foreach ($tables as $table) {
     if (!preg_match('/^wp_[a-z0-9_]+$/D', $table)) { throw new RuntimeException('Unexpected reference table identifier'); }

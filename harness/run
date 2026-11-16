@@ -1,8 +1,24 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-if [ ! -x harness/.local/venv/bin/python ]; then
-    python3 -m venv harness/.local/venv
-    harness/.local/venv/bin/pip install --disable-pip-version-check -r harness/requirements.txt
+# Non-interactive shells may not have loaded the rustup environment.
+if ! command -v cargo >/dev/null 2>&1 && [ -x "$HOME/.cargo/bin/cargo" ]; then
+    PATH="$HOME/.cargo/bin:$PATH"
+    export PATH
 fi
-exec harness/.local/venv/bin/python harness/runner.py "$@"
+# Tools, credentials and the Python environment are shared by every worktree.
+# They live in the main checkout's harness/.local unless WPRS_HARNESS_SHARED is set.
+if [ -z "${WPRS_HARNESS_SHARED:-}" ]; then
+    if [ -e harness/.local ]; then
+        WPRS_HARNESS_SHARED="$(cd harness/.local && pwd -P)"
+    else
+        WPRS_HARNESS_SHARED="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/harness/.local"
+    fi
+fi
+export WPRS_HARNESS_SHARED
+if [ ! -x "$WPRS_HARNESS_SHARED/venv/bin/python" ]; then
+    mkdir -p "$WPRS_HARNESS_SHARED"
+    python3 -m venv "$WPRS_HARNESS_SHARED/venv"
+    "$WPRS_HARNESS_SHARED/venv/bin/pip" install --disable-pip-version-check -r harness/requirements.txt
+fi
+exec "$WPRS_HARNESS_SHARED/venv/bin/python" harness/runner.py "$@"

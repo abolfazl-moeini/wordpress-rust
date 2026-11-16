@@ -676,6 +676,8 @@ Parity includes WordPress's security behaviour. A faster WordPress that is less 
 
 **Owner decision, 2026-11-15: no Docker for now.** Use native PHP 8.3 and MySQL for the development and differential-test harness. Docker and Compose are not prerequisites or blockers for the current implementation. Container-based harness setup and deployment artefacts are deferred; the pinned reference and separate databases remain required.
 
+**Instances.** Several agents run the harness at once from separate worktrees. Each (worktree, fixture family) pair has its own reference database, target database, reference server, ports and scratch directory, so no run can change state that another run is comparing. Only the MySQL server process, downloaded tools and credentials are shared (`harness/README.md`).
+
 Fixtures are built on the reference and transferred by a harness tool that copies every table row for row into the wprs database, converting PHP-serialized values to the JSON stored form on the way. The same tool, run in reverse on read, normalises both databases to one comparable form for state diffs. This converter is test tooling. It is not shipped and is not a supported migration path. The initial single-site phase requires the unit-content and scale families below. The multisite family is retained for the later phase (section 2.4):
 
 - **unit-test content**: the official theme unit test WXR, plus users of every role, threaded and paginated comments, sticky and password-protected and private and scheduled posts, every core block in multiple configurations, nav menus, widgets, custom templates and global style edits saved to the database, media of every supported type;
@@ -746,7 +748,7 @@ Use a fixed load tool and settings recorded in `harness/bench/`, a warm-up perio
 
 ## 13. Milestones
 
-Each milestone ends with its active-scope exit criteria met and reported from the harness. Section 2.4 deferrals override the broader eventual-port descriptions: they do not block the current single-site phase, and must not be reported as implemented. Verify the dependencies exercised by each integrated path before relying on them. Under section 2.5, incomplete unrelated helper coverage does not block progress toward a usable core. The plan assumes one agent working alone, in sequence, over many sessions. Nothing depends on sub-agents or parallel work; if they are available, independent crates within a milestone may be split among them.
+Each milestone ends with its active-scope exit criteria met and reported from the harness. Section 2.4 deferrals override the broader eventual-port descriptions: they do not block the current single-site phase, and must not be reported as implemented. Verify the dependencies exercised by each integrated path before relying on them. Under section 2.5, incomplete unrelated helper coverage does not block progress toward a usable core. The plan works for one agent working alone, in sequence, over many sessions. Agents may also work in parallel, one worktree and branch each, on independent crates or slices; `AGENTS.md` has the rules for that, and the project owner settles any conflict between branches.
 
 | #   | Milestone                    | Exit criteria                                                                                                                                                                                                                                                                                                   |
 | --- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -776,11 +778,13 @@ Scale warning: WordPress core is several hundred thousand lines of PHP plus the 
 4. Each ported function cites its reference file and function name in a doc comment.
 5. Record every architectural choice not fixed by this document as an ADR: context, decision, alternatives, consequences.
 6. Record every behavioural difference in `docs/DEVIATIONS.md`. An unrecorded difference is a bug.
-7. Keep `main` green: formatting, clippy with warnings denied, unit tests, golden vectors, and the differential subset for finished milestones run in CI.
+7. Keep `main` green: formatting, clippy with warnings denied, unit tests and golden vectors run in CI, and `./harness/run quick` exits 0 before every commit. The gate exits 0 only when the failing set equals the owner-approved baseline in `harness/known-failures/`. A new failure is a regression; a baseline case that now passes is removed from the baseline. The baseline only shrinks.
 8. Small commits scoped to one subsystem. Commit messages state which parity tests moved.
 9. When blocked by a decision that belongs to the project owner (section 15, or anything that changes section 2), stop that thread, write the question with options and a recommendation, and continue on work that does not depend on it.
 10. Report status as numbers from the harness and ledger, including failures. Do not describe a milestone as done while its exit criteria are unmet.
 11. Apply section 2.5 when selecting work: finish integrated single-site core capabilities before exhaustive helper parity or compatibility. Helper work must directly unblock the current core path; track remaining coverage for follow-up.
+12. The oracle is protected from the implementer. Changes to the comparator, `harness/NORMALISE.md`, `docs/DEVIATIONS.md`, the fixture transfer, the gate and guard, CI and existing harness tests, changes to existing golden cases, and additions to a known-failure baseline are blocked by `harness/oracle_guard.py` until the project owner approves them with an `Oracle-Change-Approved` commit trailer. An agent never adds that trailer on its own decision.
+13. Standing rules that come out of repeated failures live in `AGENTS.md`. Read it first in every session.
 
 ### 14.1 Environment the agent needs
 
@@ -798,10 +802,10 @@ For now, use the native PHP 8.3 and MySQL setup; do not install or require Docke
 
 This project is far larger than one session or one context window. Assume every session starts with no memory of the last.
 
-- `docs/STATUS.md` is the handoff file. Update it at the end of every session: current milestone, what was finished, what is in progress and its exact state, the next three tasks, known failing tests and why. Read it first in every session, then `SPEC.md` sections 0 to 2, then the section for the subsystem in hand.
+- `docs/STATUS.md` is the handoff file and holds the current state only: scope, numbers from the last gate run, what is in progress and its exact state, the next three tasks. Keep it short and replace stale lines; what a slice did belongs in its commit message. Read `AGENTS.md` first in every session, then `docs/STATUS.md`, then `SPEC.md` sections 0 to 2, then the section for the subsystem in hand.
 - Work in slices small enough to finish and verify within one session: one function family, one REST controller, one admin screen, one core block.
 - The loop for every slice: read the reference source, generate or extend the golden vectors or differential cases for it, watch them fail, implement, watch them pass, run the regression subset, commit, update the ledger.
-- `./harness/run` is the single entry point. `./harness/run quick` (under two minutes: unit tests, golden vectors, and differential tests for the subsystem named) runs after each slice. `./harness/run full` runs before closing a milestone. Both print a short summary (counts, then the first few failures with a minimal diff each) and write full detail to a file, so results fit in the agent's context.
+- `./harness/run` is the single entry point. `./harness/run quick` (under two minutes: unit tests, golden vectors, and differential tests for the subsystem named) runs after each slice. `./harness/run full` runs before closing a milestone. Both print a short summary (counts, the first few failures with a minimal diff each, new failures first, then the gate verdict) and write full detail to a file, so results fit in the agent's context.
 - Failures must be reproducible one at a time: `./harness/run case <id>` reruns a single URL, function vector or state test and prints the complete diff.
 - Commit after every verified slice, so a lost session loses at most one slice.
 

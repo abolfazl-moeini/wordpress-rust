@@ -12,9 +12,36 @@ WordPress oracle. `./harness/run` drives the Rust differential tests.
   `reference/REFERENCE_VERSION`.
 - Existing WP-CLI at `/opt/homebrew/bin/wp`, executed with PHP 8.3.
 
-The reference site is at `http://127.0.0.1:8081`. Its MySQL server listens on
-`127.0.0.1:3307` and uses `harness/.local/mysql.sock`. The global MySQL service
-is independent.
+The MySQL server listens on `127.0.0.1:3307` and uses `harness/.local/mysql.sock`.
+The global MySQL service is independent.
+
+## Instances: one per worktree and fixture family
+
+Several agents run the harness at the same time from separate git worktrees.
+Each (worktree, fixture family) pair is an instance with its own reference
+database, target database, copy of the reference site, PHP server port, Rust
+server port and scratch directory. Nothing an instance compares can be changed
+by another run. `harness/instance.py` derives the instance from the checkout
+path; no setup is needed in a new worktree, the first run creates it.
+
+| | Main checkout, smoke family | Any other instance |
+| --- | --- | --- |
+| Databases | `wprs_reference`, `wprs_test` | `wprs_reference_<name>`, `wprs_test_<name>` |
+| Ports (PHP, Rust) | 8081, 8080 | a free pair from 8100, recorded in `instance.json` |
+| Scratch, logs, reports | `harness/.local/` | `harness/.local/instances/<name>/` |
+
+Shared by all instances, in the main checkout's `harness/.local/`: the MySQL
+server process, downloaded tools, the Python environment and the generated
+credentials. `./harness/native stop` stops only this instance's PHP server;
+`./harness/native stop --all` also stops the shared MySQL server.
+
+Every database stores the same logical site address, `http://127.0.0.1:8081`.
+Instances listen on their own ports and the harness sends that address as the
+`Host` header, so responses and committed golden files do not depend on the
+instance that produced them.
+
+To remove a finished worktree's instance: stop it, drop its two databases and
+delete its directory under `harness/.local/instances/`.
 
 ## Commands
 
@@ -23,12 +50,13 @@ From the repository root:
 ```sh
 ./harness/native setup   # Create local databases and reference installation; safe to repeat.
 ./harness/native check   # Check versions, DB access/isolation, home page, REST and HTTP OPcache.
-./harness/native stop    # Stop local services, preserving all data.
-./harness/native start   # Restart and verify existing local services.
+./harness/native stop    # Stop this instance's PHP server, preserving all data.
+./harness/native stop --all  # Also stop the MySQL server shared by every instance.
+./harness/native start   # Start and verify this instance; creates it on first use.
 ```
 
-The setup creates `wprs_reference` for PHP WordPress and `wprs_test` for future
-Rust tests. Each user has access only to its own database. The wprs database
+The setup creates this instance's reference database for PHP WordPress and its
+target database for Rust. Each MySQL user has access only to its own side. The wprs database
 holds the converted fixture; the harness starts the Rust server per run.
 
 Credentials are generated locally and stored in mode-0600 files under the
@@ -71,7 +99,7 @@ settings recorded; no performance or parity claim follows from this setup.
 ```sh
 ./harness/run prepare           # Load smoke fixtures, transfer DBs, generate goldens/inventory.
 ./harness/run full              # Refresh everything, run checks and all current cases.
-./harness/run quick             # Reuse generated vectors/corpus; reset target snapshot and run.
+./harness/run quick             # Reuse committed vectors; reload fixtures, reset the target and run.
 ./harness/run golden            # Run Rust checks and golden vectors only.
 ./harness/run case http:home     # Reproduce one HTTP case with the full diff.
 ./harness/run case golden:absint:0000
@@ -81,14 +109,98 @@ cargo run -- parity            # Regenerate docs/PARITY.md from JSON inventory/e
 ```
 
 `run` bootstraps a private Python virtual environment with pinned HTML5/CSS
-parser dependencies. `full` and `quick` exit 1 if *any* parity case fails;
-exit 2 indicates a harness/setup error. Expected 501 responses are failures.
-There is no baseline exception that turns unfinished behavior green.
+parser dependencies.
+
+## The gate
+
+Every failing case stays a failure in the report, including an expected 501.
+On top of that, `quick` and `full` answer one question: did this change make
+anything worse?
+
+- Exit 0: the failing set equals the baseline in `harness/known-failures/`,
+  and the oracle guard has nothing blocked.
+- Exit 1: a case outside the baseline fails (a regression), a baseline case
+  now passes or no longer exists (remove it from the baseline), or the oracle
+  guard blocked a change.
+- Exit 2: a harness or setup error.
+
+The baseline only shrinks. Removing a case needs no approval; adding one does.
+`./harness/run case <id>` ignores the baseline and reports that case as it is.
+`harness/.local/gate.json` (or the instance directory) holds the last verdict.
+
+`harness/oracle_guard.py` runs inside the gate, in CI and in the optional
+pre-push hook (`git config core.hooksPath .githooks`). It blocks changes to
+the comparator, `NORMALISE.md`, `docs/DEVIATIONS.md`, the fixture transfer,
+the gate, the guard, CI and existing harness tests; removing or changing an
+existing golden case; and adding a baseline case. The project owner approves
+such a change with an `Oracle-Change-Approved: <reason>` commit trailer, or
+`WPRS_ORACLE_APPROVED="<reason>"` for one uncommitted run. Agents run under
+the owner's account, so this is a tripwire that makes every such change
+explicit and visible in history; it is not an access control.
+
+`quick` reloads the fixtures and resets the target database on every run, and
+the live transient check resets it again before comparing. A snapshot left by
+an earlier run, or rows the reference wrote during earlier checks, cannot
+cause a failure.
+
+## Fixture families and the settings matrix
+
+`WPRS_FAMILY` selects a fixture family. Each family is its own instance.
+
+```sh
+./harness/run quick                          # smoke: small hand-built fixture, all checks
+WPRS_FAMILY=unit ./harness/run quick         # unit content, 11 settings variants
+WPRS_FAMILY=scale ./harness/run quick        # 10,000 posts; sampled corpus
+WPRS_FAMILY=unit ./harness/run case http:postname:post:1-hello-world
+WPRS_FAMILY=unit ./harness/run baseline-propose
+```
+
+- `unit` (`harness/php/fixtures-unit.php`): the official theme unit test data
+  (pinned commit, imported once by the WordPress Importer, which is removed
+  again) plus generated content: users of every role, every post status,
+  sticky, password-protected and scheduled posts, threaded and paged comments
+  in every approval state, classic content with shortcodes, static core blocks
+  in several configurations, one post per registered dynamic core block,
+  media of five types, a navigation menu, a template and template part edited
+  in the database, and edited global styles. All dates are fixed.
+- `scale` (`harness/php/fixtures-scale.php`): 10,000 posts, 50,000 comments,
+  2,000 terms, 1,000 users and 50,000 post meta rows from a fixed seed.
+
+The HTTP corpus for these families is generated from the fixture by
+`harness/php/url-corpus.php`: every post, page and attachment in every status,
+every term, author and date archive, paged variants, feeds in every format,
+sitemaps, search, REST reads, not-found, malformed and canonical-redirect
+requests. It is not chosen by what the port can already serve. By default
+each content kind is sampled evenly (25 rows for unit, about 700 requests per
+variant; 60 rows for scale). `WPRS_CORPUS_LIMIT=0` requests every row: about
+1,900 requests per unit variant and 36,000 for scale. Requests run one at a
+time against the PHP development server, roughly ten a second, so a complete
+corpus takes hours.
+
+`wp-cron.php` is not part of this read-only corpus: it runs scheduled events
+and mutates the database. Cover it with write-path state tests instead.
+
+A body that does not parse as its declared type (an empty XML feed, for
+example) is compared as raw text, and bytes that are not UTF-8 are kept as
+escapes, so one odd response cannot abort a family run.
+
+`harness/families.py` lists the settings variants: each permalink structure,
+changed category and tag bases, time zones on both sides of UTC, a static
+front page, the `de_DE` and `ar` (right-to-left) locales and the three bundled
+block themes. Each variant is applied to the reference, transferred to the
+target and compared. Case IDs are `http:<variant>:<kind>:<key>`.
+
+`baseline-propose` writes a candidate baseline from the last report into the
+instance directory. It never writes the tracked baseline: the owner reviews
+the proposal and copies in what they accept.
+
+## Suites
 
 The current smoke fixture covers post statuses, a password-protected post,
 stickiness, a page, terms, role users, comments and structured/string metadata.
 It is not the complete unit-content, scale or multisite matrix of SPEC.md §11.1.
-Those fixture families and the theme/locale/permalink matrix remain tracked work.
+The larger single-site families and theme/locale/permalink matrix described
+above now have separate runs; multisite coverage remains deferred.
 
 `absint` runs 2,057 vectors and `wp_validate_boolean` runs 2,048 against the
 pinned WordPress implementation, including deterministic edge/generated inputs. Expected

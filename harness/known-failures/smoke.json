@@ -1,0 +1,57 @@
+{
+  "family": "smoke",
+  "note": "Owner-approved failing cases. The gate passes only when the failing set equals this list. Remove a case when it passes; adding one needs owner approval (harness/oracle_guard.py).",
+  "groups": [
+    {
+      "reason": "Block-theme front-end documents are not rendered yet (explicit HTTP 501). TASKS.md: block-theme front page, singular/archive/search templates.",
+      "ids": [
+        "http:home",
+        "http:post-published",
+        "http:post-second",
+        "http:post-third",
+        "http:post-private",
+        "http:post-draft",
+        "http:post-future",
+        "http:post-password",
+        "http:post-page",
+        "http:category",
+        "http:tag",
+        "http:author",
+        "http:date",
+        "http:search",
+        "http:page-two",
+        "http:404",
+        "http:malformed"
+      ]
+    },
+    {
+      "reason": "Comment feeds and XML sitemaps are not ported yet. TASKS.md: sitemap XML index/provider/stylesheet responses.",
+      "ids": [
+        "http:comments-feed",
+        "http:sitemap"
+      ]
+    },
+    {
+      "reason": "wp-login.php, wp-admin and admin-ajax entry points are not ported yet. TASKS.md: login/auth cookies, admin shell.",
+      "ids": [
+        "http:login",
+        "http:admin-anonymous",
+        "http:ajax-anonymous"
+      ]
+    },
+    {
+      "reason": "XML-RPC is deferred by owner decision (SPEC.md section 2.4); the route must keep failing explicitly.",
+      "ids": [
+        "http:xmlrpc-get"
+      ]
+    },
+    {
+      "reason": "JSON stored values have different byte lengths from PHP serialization at the autoload-size boundary (SPEC.md section 5.3; docs/DEVIATIONS.md).",
+      "ids": [
+        "native-options:0525",
+        "native-options:0567",
+        "suite:native-options"
+      ]
+    }
+  ]
+}
