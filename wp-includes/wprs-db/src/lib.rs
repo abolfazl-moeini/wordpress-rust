@@ -1115,3 +1115,83 @@ fn params(fields: &[(&str, Field)]) -> Vec<mysql::Value> {
         })
         .collect()
 }
+
+/// class-wpdb.php::_real_escape with mysqli_real_escape_string semantics for
+/// the utf8mb4/utf8 connection charsets: NUL, LF, CR, backslash, quotes and
+/// Ctrl-Z are backslash-escaped. Callers quote the result themselves.
+pub fn esc_sql(value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(value.len());
+    for &byte in value {
+        match byte {
+            0 => out.extend_from_slice(b"\\0"),
+            b'\n' => out.extend_from_slice(b"\\n"),
+            b'\r' => out.extend_from_slice(b"\\r"),
+            b'\\' => out.extend_from_slice(b"\\\\"),
+            b'\'' => out.extend_from_slice(b"\\'"),
+            b'"' => out.extend_from_slice(b"\\\""),
+            0x1a => out.extend_from_slice(b"\\Z"),
+            byte => out.push(byte),
+        }
+    }
+    out
+}
+
+fn text_value(value: mysql::Value) -> Result<Option<Vec<u8>>, DbError> {
+    match value {
+        mysql::Value::Bytes(bytes) => Ok(Some(bytes)),
+        mysql::Value::Int(value) => Ok(Some(value.to_string().into_bytes())),
+        mysql::Value::UInt(value) => Ok(Some(value.to_string().into_bytes())),
+        mysql::Value::NULL => Ok(None),
+        _ => Err(DbError::Query("Unsupported result column type")),
+    }
+}
+
+impl Database {
+    /// wpdb::get_col for SQL built by core query classes (WP_Query and
+    /// friends) with every value already escaped or integer-cast, as wpdb does.
+    pub fn query_column(
+        &self,
+        connection: &mut Connection,
+        sql: &str,
+    ) -> Result<Vec<Vec<u8>>, DbError> {
+        let rows: Vec<mysql::Row> = connection
+            .query(sql)
+            .map_err(|_| DbError::Query("Could not run core query"))?;
+        rows.into_iter()
+            .map(|mut row| {
+                Ok(row
+                    .take::<mysql::Value, _>(0)
+                    .map(text_value)
+                    .transpose()?
+                    .flatten()
+                    .unwrap_or_default())
+            })
+            .collect()
+    }
+
+    /// wpdb::get_results(ARRAY_A) for core query SQL. NULL columns are None.
+    #[allow(clippy::type_complexity)]
+    pub fn query_rows(
+        &self,
+        connection: &mut Connection,
+        sql: &str,
+    ) -> Result<Vec<Vec<(String, Option<Vec<u8>>)>>, DbError> {
+        let rows: Vec<mysql::Row> = connection
+            .query(sql)
+            .map_err(|_| DbError::Query("Could not run core query"))?;
+        rows.into_iter()
+            .map(|row| {
+                let names: Vec<String> = row
+                    .columns_ref()
+                    .iter()
+                    .map(|column| column.name_str().into_owned())
+                    .collect();
+                names
+                    .into_iter()
+                    .zip(row.unwrap())
+                    .map(|(name, value)| Ok((name, text_value(value)?)))
+                    .collect()
+            })
+            .collect()
+    }
+}

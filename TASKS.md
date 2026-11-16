@@ -73,7 +73,9 @@ Security and data integrity still apply to every implemented path.
 - [ ] Remaining KSES post policies, CSS and value restrictions, when core paths need them.
 - [x] Installer default options and roles, with default-role lookup and empty timezone settings.
 - [x] Administrator creation, first-run content and the ownership marker, verified against PHP wp_install().
-- [ ] Content queries and rendered page serving for the installed site.
+- [x] Main-query port: WP::parse_request (plain permalinks), WP_Query and WP_Tax_Query for anonymous requests; 86 URLs match PHP (vars, flags, SQL, IDs, counts).
+- [ ] Remaining query branches: date queries, page paths, attachments, meta queries, rewrite rules, logged-in visibility.
+- [ ] Rendered page serving for the installed site (template loading, content filters, block rendering).
 - [ ] Remaining invalid-text/settings diagnostics after the working core path.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.

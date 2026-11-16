@@ -868,3 +868,35 @@ failed; fresh-install default population, i18n and complete milestones stay open
   HTTP remains 0/31 and the two native-storage differences remain, so quick
   still exits 1.
 - Next: query the installed content and serve a rendered front page.
+
+## Main query: request parsing and WP_Query — 2026-11-16
+
+- New `wprs-query` crate ports `WP::parse_request` (plain permalinks),
+  `build_query_string`, `query_posts` and `handle_404`, `WP_Query` (query,
+  parse_query, parse_tax_query, parse_search with terms/stopwords/relevance
+  order, get_posts, set_found_posts, set_404, sticky posts, singular and
+  non-singular comment feeds) and `WP_Tax_Query` (IN/NOT IN/AND clauses, term
+  transforms through the WP_Term_Query SQL, category children). The core
+  `_post_format_request` request default is included.
+- `wprs-model::registry` holds the core post types, taxonomies and statuses
+  with the query-relevant properties; `query:registry` matches them to the PHP
+  runtime registry. `wprs-db` adds `esc_sql` (mysqli semantics) and raw
+  core-query reads; SQL is built exactly as WP_Query builds it, with values
+  escaped or integer-cast as wpdb does.
+- `query:main` runs 86 anonymous GET URLs (all corpus front-end query URLs plus
+  edge cases: private/draft/future/password posts, sticky handling, paging past
+  the end, categories with exclusions, tags with spaces/commas, authors, `m`
+  dates, search phrases/exclusions/stopwords, feeds and comment feeds, embeds,
+  previews, robots/favicon/sitemap, post formats, bad numbers). PHP on the
+  reference and Rust on the transferred fixture agree on every request var,
+  conditional flag, generated SQL string (placeholder escapes removed), post
+  and comment ID list, post count, found_posts and max_num_pages.
+- Not ported, failing explicitly: WP_Date_Query variables (year/monthnum/day/
+  hour/w), page paths (`pagename`), attachments, meta queries, `posts_*`
+  filter adapters beyond `posts_request`/`posts_search`, query caching,
+  logged-in visibility and rewrite-rule matching.
+- Quick gate: all non-HTTP suites pass, including 87 query cases; the ledger
+  verifies 184/17,036 symbols (was 154). HTTP remains 0/31 and the two
+  native-storage differences remain.
+- Next: render the queried content (template loading, content filters,
+  block rendering) for the feed and front-end pages.

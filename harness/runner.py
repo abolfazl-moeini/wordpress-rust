@@ -661,6 +661,52 @@ def option_live_cases(selected):
              'expected': expected, 'actual': actual}]
 
 
+def registry_cases(selected):
+    case_id = 'query:registry'
+    if selected is not None and selected not in (case_id, 'query:main'):
+        return []
+    expected = json.loads(native.wp('eval-file', str(ROOT / 'harness/php/registry-check.php')))
+    process = subprocess.run([str(BINARY), 'registry-dump'], text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Registry dump failed: ' + process.stderr)
+    actual = json.loads(process.stdout)
+    return [{'id': case_id, 'kind': 'query', 'passed': actual == expected,
+             'differences': {k: {'reference': expected[k], 'wprs': actual.get(k)} for k in expected if expected[k] != actual.get(k)}}]
+
+
+def query_cases(selected):
+    """WP::parse_request + main WP_Query + handle_404 for anonymous GET paths.
+
+    PHP runs against the reference install, Rust against the transferred
+    fixture; every reported field (request vars, conditional flags, SQL with
+    placeholder escapes removed, post/comment IDs and counts) must match."""
+    paths = json.loads((ROOT / 'harness/query_paths.json').read_text())
+    ids = {f'query:{path}': path for path in paths}
+    if selected is not None and selected != 'query:main' and selected not in ids:
+        return []
+    chosen = [path for case_id, path in ids.items() if selected in (None, 'query:main', case_id)]
+    inputs = LOCAL / 'query-inputs.json'
+    json_write(inputs, chosen)
+    expected = json.loads(native.wp('eval-file', str(ROOT / 'harness/php/query-check.php'), str(inputs)))
+    process = subprocess.run([str(BINARY), 'query-check', '--config', str(target_config()), str(inputs)],
+                             text=True, capture_output=True, timeout=300)
+    if process.returncode:
+        raise RuntimeError('Query probe failed: ' + process.stderr)
+    actual = json.loads(process.stdout)
+    results = []
+    for want, got in zip(expected, actual):
+        diffs = {key: {'reference': want[key], 'wprs': got.get(key)} for key in want if got.get(key) != want[key]}
+        if 'error' in got:
+            diffs['error'] = got['error']
+        results.append({'id': f"query:{want['path']}", 'kind': 'query', 'passed': not diffs,
+                        'differences': diffs})
+    if selected in (None, 'query:main'):
+        # Aggregate evidence the parity ledger cites for the ported query symbols.
+        results.append({'id': 'query:main', 'kind': 'query-suite',
+                        'passed': len(results) == len(paths) and all(r['passed'] for r in results)})
+    return results
+
+
 def transient_live_cases(selected):
     case_id = 'transients:live-ctx'
     if selected is not None and selected != case_id:
@@ -742,6 +788,8 @@ def run(command, selected=None):
         report['cases'].extend(schema_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
         report['cases'].extend(option_live_cases(selected))
         report['cases'].extend(transient_live_cases(selected))
+        report['cases'].extend(registry_cases(selected))
+        report['cases'].extend(query_cases(selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.

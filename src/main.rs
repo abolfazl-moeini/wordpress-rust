@@ -73,6 +73,15 @@ enum Command {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
+    /// Print the core post type/taxonomy/status registries (test tooling).
+    RegistryDump,
+    /// Run WP::parse_request + main WP_Query for front-end GET paths (test tooling).
+    QueryCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON array of request paths, e.g. ["/?p=5"].
+        paths: PathBuf,
+    },
     /// Read selected non-secret fixture options and probe temporary-table writes.
     OptionsCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -523,6 +532,50 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let database = wprs_db::Database::connect(&config.database)?;
             println!("{}", serde_json::to_string(&database.probe_pool()?)?);
         }
+        Command::RegistryDump => {
+            use wprs_model::registry::{POST_STATUSES, POST_TYPES, TAXONOMIES};
+            println!(
+                "{}",
+                json!({
+                    "post_types": POST_TYPES.iter().map(|t| json!({"name": t.name, "public": t.public,
+                        "publicly_queryable": t.publicly_queryable, "exclude_from_search": t.exclude_from_search,
+                        "hierarchical": t.hierarchical, "query_var": t.query_var, "has_archive": t.has_archive,
+                        "builtin": t.builtin})).collect::<Vec<_>>(),
+                    "taxonomies": TAXONOMIES.iter().map(|t| json!({"name": t.name, "public": t.public,
+                        "publicly_queryable": t.publicly_queryable, "hierarchical": t.hierarchical,
+                        "query_var": t.query_var, "rewrite_hierarchical": t.rewrite_hierarchical,
+                        "object_type": t.object_type})).collect::<Vec<_>>(),
+                    "statuses": POST_STATUSES.iter().map(|s| json!({"name": s.name, "public": s.public,
+                        "protected": s.protected, "private": s.private, "internal": s.internal,
+                        "exclude_from_search": s.exclude_from_search,
+                        "show_in_admin_all_list": s.show_in_admin_all_list})).collect::<Vec<_>>(),
+                })
+            );
+        }
+        Command::QueryCheck { config, paths } => {
+            let config = config::Config::read(&config)?;
+            let database = Arc::new(wprs_db::Database::connect(&config.database)?);
+            let paths: Vec<String> = serde_json::from_str(&std::fs::read_to_string(paths)?)?;
+            let mut out = Vec::new();
+            for path in paths {
+                let mut ctx = Ctx {
+                    method: "GET".into(),
+                    utf8_charset: None,
+                    installing: false,
+                    roles: Default::default(),
+                    protocols: Default::default(),
+                    kses: Default::default(),
+                    entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
+                    connection: database.connection()?,
+                    database: Arc::clone(&database),
+                    hooks: wprs_hooks::Hooks::default(),
+                    cache: wprs_cache::ObjectCache::default(),
+                    deferred: None,
+                };
+                out.push(query_check(&mut ctx, &path));
+            }
+            println!("{}", serde_json::Value::Array(out));
+        }
         Command::OptionsCheck { config } => {
             let config = config::Config::read(&config)?;
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
@@ -771,6 +824,111 @@ impl wprs_model::RowContext for Ctx {
         &mut self.deferred
     }
 }
+impl wprs_query::QueryContext for Ctx {
+    fn query_column(&mut self, sql: &str) -> Result<Vec<Vec<u8>>, wprs_query::QueryError> {
+        self.database
+            .query_column(&mut self.connection, sql)
+            .map_err(|_| wprs_query::QueryError::Database)
+    }
+    fn query_rows(&mut self, sql: &str) -> Result<Vec<wprs_query::Row>, wprs_query::QueryError> {
+        self.database
+            .query_rows(&mut self.connection, sql)
+            .map_err(|_| wprs_query::QueryError::Database)
+    }
+    fn table_prefix(&self) -> String {
+        self.database.prefix().to_string()
+    }
+}
+
+/// PHP json_encode shape for development comparisons: list arrays become JSON
+/// arrays, other arrays objects; byte strings are decoded lossily as UTF-8.
+fn php_json(value: &wprs_php::Value) -> serde_json::Value {
+    use wprs_php::{Key, Value};
+    match value {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(b) => (*b).into(),
+        Value::Int(n) => (*n).into(),
+        Value::Float(n) => {
+            serde_json::Number::from_f64(*n).map_or(serde_json::Value::Null, Into::into)
+        }
+        Value::String(s) => String::from_utf8_lossy(s).into_owned().into(),
+        Value::Array(list) => {
+            let is_list = list
+                .iter()
+                .enumerate()
+                .all(|(i, (k, _))| *k == Key::Int(i as i64));
+            if is_list {
+                list.iter().map(|(_, v)| php_json(v)).collect()
+            } else {
+                serde_json::Value::Object(
+                    list.iter()
+                        .map(|(k, v)| {
+                            let k = match k {
+                                Key::Int(n) => n.to_string(),
+                                Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                            };
+                            (k, php_json(v))
+                        })
+                        .collect(),
+                )
+            }
+        }
+        Value::Object { properties, .. } => php_json(&Value::Array(properties.clone())),
+    }
+}
+
+fn query_check(ctx: &mut Ctx, path: &str) -> serde_json::Value {
+    let query = path.split_once('?').map_or("", |(_, q)| q);
+    let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
+        return json!({"path": path, "error": "array query string keys are not implemented"});
+    };
+    let post = wprs_php::PhpArray::new();
+    let s_nonempty = get
+        .get(&wprs_php::Key::from_bytes(b"s".to_vec()))
+        .is_some_and(|v| !matches!(v, wprs_php::Value::String(s) if s.is_empty() || s == b"0"));
+    let mut wp = wprs_query::wp::Wp::default();
+    let mut main = wprs_query::wp_query::WpQuery::new_main(s_nonempty);
+    let result = (|| {
+        wp.parse_request(
+            ctx,
+            &wprs_query::wp::Request {
+                get: &get,
+                post: &post,
+            },
+        )?;
+        wp.query_posts(ctx, &mut main)?;
+        wp.handle_404(ctx, &mut main)
+    })();
+    if let Err(error) = result {
+        return json!({"path": path, "error": error.to_string()});
+    }
+    let mut row = serde_json::Map::new();
+    row.insert("path".into(), path.into());
+    row.insert(
+        "request_vars".into(),
+        php_json(&wprs_php::Value::Array(wp.query_vars.clone())),
+    );
+    row.insert("request".into(), main.request.clone().into());
+    row.insert(
+        "posts".into(),
+        main.posts
+            .iter()
+            .map(wprs_query::wp_query::post_id)
+            .collect::<Vec<_>>()
+            .into(),
+    );
+    row.insert("post_count".into(), main.post_count.into());
+    row.insert("found_posts".into(), main.found_posts.into());
+    row.insert("max_num_pages".into(), main.max_num_pages.into());
+    row.insert("comments".into(), main.comments.clone().into());
+    for (name, value) in main.flags.named() {
+        if name != "is_sitemap" {
+            row.insert(name.into(), value.into());
+        }
+    }
+    serde_json::Value::Object(row)
+}
+
 impl wprs_model::user::UserContext for Ctx {
     fn blog_prefix(&self) -> String {
         self.database.prefix().to_string()

@@ -3,6 +3,7 @@
 //! Only the paths the fresh installer needs are ported; each entry point
 //! documents its scope and unported branches fail explicitly.
 pub mod meta;
+pub mod registry;
 pub mod user;
 
 use std::fmt;

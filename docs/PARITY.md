@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 114 |
+| function | 4383 | 119 |
 | hook | 3110 | 0 |
-| method | 7528 | 40 |
+| method | 7528 | 65 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -4647,7 +4647,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_post_gallery | wp-includes/media.php | not started |  |
 | function | get_post_gallery_images | wp-includes/media.php | not started |  |
 | function | get_previous_image_link | wp-includes/media.php | not started |  |
-| function | get_taxonomies_for_attachments | wp-includes/media.php | not started |  |
+| function | get_taxonomies_for_attachments | wp-includes/media.php | verified | wprs-query::wp_query; query:main |
 | function | has_image_size | wp-includes/media.php | not started |  |
 | function | image_constrain_size_for_editor | wp-includes/media.php | not started |  |
 | function | image_downsize | wp-includes/media.php | not started |  |
@@ -5059,7 +5059,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _post_format_get_term | wp-includes/post-formats.php | not started |  |
 | function | _post_format_get_terms | wp-includes/post-formats.php | not started |  |
 | function | _post_format_link | wp-includes/post-formats.php | not started |  |
-| function | _post_format_request | wp-includes/post-formats.php | not started |  |
+| function | _post_format_request | wp-includes/post-formats.php | verified | wprs-query::wp::Wp::parse_request; query:main |
 | function | _post_format_wp_get_object_terms | wp-includes/post-formats.php | not started |  |
 | function | get_post_format | wp-includes/post-formats.php | not started |  |
 | function | get_post_format_link | wp-includes/post-formats.php | not started |  |
@@ -5186,7 +5186,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | is_post_publicly_viewable | wp-includes/post.php | not started |  |
 | function | is_post_status_viewable | wp-includes/post.php | not started |  |
 | function | is_post_type_hierarchical | wp-includes/post.php | not started |  |
-| function | is_post_type_viewable | wp-includes/post.php | not started |  |
+| function | is_post_type_viewable | wp-includes/post.php | verified | wprs-model::registry::is_post_type_viewable; query:main |
 | function | is_sticky | wp-includes/post.php | not started |  |
 | function | post_type_exists | wp-includes/post.php | not started |  |
 | function | post_type_supports | wp-includes/post.php | not started |  |
@@ -5715,7 +5715,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_style_engine_get_stylesheet_from_context | wp-includes/style-engine.php | not started |  |
 | function | wp_style_engine_get_stylesheet_from_css_rules | wp-includes/style-engine.php | not started |  |
 | function | _get_term_children | wp-includes/taxonomy.php | not started |  |
-| function | _get_term_hierarchy | wp-includes/taxonomy.php | not started |  |
+| function | _get_term_hierarchy | wp-includes/taxonomy.php | verified | wprs-query::tax_query; query:main |
 | function | _pad_term_counts | wp-includes/taxonomy.php | not started |  |
 | function | _prime_term_caches | wp-includes/taxonomy.php | not started |  |
 | function | _split_shared_term | wp-includes/taxonomy.php | not started |  |
@@ -5743,7 +5743,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_taxonomy_labels | wp-includes/taxonomy.php | not started |  |
 | function | get_term | wp-includes/taxonomy.php | not started |  |
 | function | get_term_by | wp-includes/taxonomy.php | not started |  |
-| function | get_term_children | wp-includes/taxonomy.php | not started |  |
+| function | get_term_children | wp-includes/taxonomy.php | verified | wprs-query::tax_query; query:main |
 | function | get_term_field | wp-includes/taxonomy.php | not started |  |
 | function | get_term_link | wp-includes/taxonomy.php | not started |  |
 | function | get_term_meta | wp-includes/taxonomy.php | not started |  |
@@ -12759,18 +12759,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Query::__construct | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::__get | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::__isset | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::fill_query_vars | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::fill_query_vars | wp-includes/class-wp-query.php | verified | wprs-query::wp_query; query:main |
 | method | WP_Query::generate_cache_key | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::generate_postdata | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::get | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::get_posts | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::get_posts | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::WpQuery::get_posts (anonymous, fields=all; meta/date queries, caching and most posts_* filters pending); query:main |
 | method | WP_Query::get_queried_object | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::get_queried_object_id | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::get_search_stopwords | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::get_search_stopwords | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (pinned English stopwords); query:main |
 | method | WP_Query::have_comments | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::have_posts | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::init | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::init_query_flags | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::init | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::WpQuery::query; query:main |
+| method | WP_Query::init_query_flags | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::Flags; query:main |
 | method | WP_Query::is_404 | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::is_archive | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::is_attachment | wp-includes/class-wp-query.php | not started |  |
@@ -12806,21 +12806,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Query::lazyload_term_meta | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::next_comment | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::next_post | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::parse_order | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::parse_orderby | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::parse_query | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::parse_order | wp-includes/class-wp-query.php | verified | wprs-query::wp_query; query:main |
+| method | WP_Query::parse_orderby | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (no meta or FIELD() keys); query:main |
+| method | WP_Query::parse_query | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (date, page-path, attachment and static-front-page branches pending); query:main |
 | method | WP_Query::parse_query_vars | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::parse_search | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::parse_search_order | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::parse_search_terms | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::parse_tax_query | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::query | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::parse_search | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (default search columns); query:main |
+| method | WP_Query::parse_search_order | wp-includes/class-wp-query.php | verified | wprs-query::wp_query; query:main |
+| method | WP_Query::parse_search_terms | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (pinned English stopwords); query:main |
+| method | WP_Query::parse_tax_query | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (built-in taxonomy variables; category__*/tag__* arrays pending); query:main |
+| method | WP_Query::query | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::WpQuery::query; query:main |
 | method | WP_Query::reset_postdata | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::rewind_comments | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::rewind_posts | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::set | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::set_404 | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::set_found_posts | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::set_404 | wp-includes/class-wp-query.php | verified | wprs-query::wp_query; query:main |
+| method | WP_Query::set_found_posts | wp-includes/class-wp-query.php | verified | wprs-query::wp_query; query:main |
 | method | WP_Query::setup_postdata | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::the_comment | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::the_post | wp-includes/class-wp-query.php | not started |  |
@@ -13036,17 +13036,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Styles::in_default_dir | wp-includes/class-wp-styles.php | not started |  |
 | method | WP_Styles::print_inline_style | wp-includes/class-wp-styles.php | not started |  |
 | method | WP_Styles::reset | wp-includes/class-wp-styles.php | not started |  |
-| method | WP_Tax_Query::__construct | wp-includes/class-wp-tax-query.php | not started |  |
-| method | WP_Tax_Query::clean_query | wp-includes/class-wp-tax-query.php | not started |  |
+| method | WP_Tax_Query::__construct | wp-includes/class-wp-tax-query.php | verified | wprs-query::tax_query::TaxQuery::new (first-order clauses); query:main |
+| method | WP_Tax_Query::clean_query | wp-includes/class-wp-tax-query.php | verified | wprs-query::tax_query; query:main |
 | method | WP_Tax_Query::find_compatible_table_alias | wp-includes/class-wp-tax-query.php | not started |  |
-| method | WP_Tax_Query::get_sql | wp-includes/class-wp-tax-query.php | not started |  |
+| method | WP_Tax_Query::get_sql | wp-includes/class-wp-tax-query.php | verified | wprs-query::tax_query::TaxQuery::get_sql (AND relation); query:main |
 | method | WP_Tax_Query::get_sql_clauses | wp-includes/class-wp-tax-query.php | not started |  |
-| method | WP_Tax_Query::get_sql_for_clause | wp-includes/class-wp-tax-query.php | not started |  |
+| method | WP_Tax_Query::get_sql_for_clause | wp-includes/class-wp-tax-query.php | verified | wprs-query::tax_query (IN, NOT IN, AND); query:main |
 | method | WP_Tax_Query::get_sql_for_query | wp-includes/class-wp-tax-query.php | not started |  |
 | method | WP_Tax_Query::is_first_order_clause | wp-includes/class-wp-tax-query.php | not started |  |
-| method | WP_Tax_Query::sanitize_query | wp-includes/class-wp-tax-query.php | not started |  |
+| method | WP_Tax_Query::sanitize_query | wp-includes/class-wp-tax-query.php | verified | wprs-query::tax_query::TaxQuery::new (first-order clauses); query:main |
 | method | WP_Tax_Query::sanitize_relation | wp-includes/class-wp-tax-query.php | not started |  |
-| method | WP_Tax_Query::transform_query | wp-includes/class-wp-tax-query.php | not started |  |
+| method | WP_Tax_Query::transform_query | wp-includes/class-wp-tax-query.php | verified | wprs-query::tax_query (term_id/slug/term_taxonomy_id fields); query:main |
 | method | WP_Taxonomy::__construct | wp-includes/class-wp-taxonomy.php | not started |  |
 | method | WP_Taxonomy::add_hooks | wp-includes/class-wp-taxonomy.php | not started |  |
 | method | WP_Taxonomy::add_rewrite_rules | wp-includes/class-wp-taxonomy.php | not started |  |
@@ -13488,12 +13488,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | wp_xmlrpc_server::wp_setOptions | wp-includes/class-wp-xmlrpc-server.php | not started |  |
 | method | wp_xmlrpc_server::wp_suggestCategories | wp-includes/class-wp-xmlrpc-server.php | not started |  |
 | method | WP::add_query_var | wp-includes/class-wp.php | not started |  |
-| method | WP::build_query_string | wp-includes/class-wp.php | not started |  |
-| method | WP::handle_404 | wp-includes/class-wp.php | not started |  |
+| method | WP::build_query_string | wp-includes/class-wp.php | verified | wprs-query::wp::Wp::build_query_string (deprecated query_string filter adapter pending); query:main |
+| method | WP::handle_404 | wp-includes/class-wp.php | verified | wprs-query::wp::Wp::handle_404; query:main |
 | method | WP::init | wp-includes/class-wp.php | not started |  |
 | method | WP::main | wp-includes/class-wp.php | not started |  |
-| method | WP::parse_request | wp-includes/class-wp.php | not started |  |
-| method | WP::query_posts | wp-includes/class-wp.php | not started |  |
+| method | WP::parse_request | wp-includes/class-wp.php | verified | wprs-query::wp::Wp::parse_request (plain permalinks; rewrite matching and extra query vars pending); query:main |
+| method | WP::query_posts | wp-includes/class-wp.php | verified | wprs-query::wp::Wp::query_posts; query:main |
 | method | WP::register_globals | wp-includes/class-wp.php | not started |  |
 | method | WP::remove_query_var | wp-includes/class-wp.php | not started |  |
 | method | WP::send_headers | wp-includes/class-wp.php | not started |  |

@@ -1898,6 +1898,7 @@ dependencies = [
  "wprs-model",
  "wprs-options",
  "wprs-php",
+ "wprs-query",
 ]
 
 [[package]]
@@ -2008,6 +2009,18 @@ dependencies = [
  "serde_json",
  "serde_stacker",
  "stacker",
+]
+
+[[package]]
+name = "wprs-query"
+version = "0.1.0"
+dependencies = [
+ "wprs-db",
+ "wprs-formatting",
+ "wprs-hooks",
+ "wprs-model",
+ "wprs-options",
+ "wprs-php",
 ]
 
 [[package]]

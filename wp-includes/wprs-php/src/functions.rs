@@ -18,3 +18,60 @@ pub fn wp_validate_boolean(value: &Value) -> bool {
     }
     value.to_bool()
 }
+
+/// PHP urldecode: `+` is a space and valid `%XX` octets decode.
+pub fn urldecode(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        match text[i] {
+            b'+' => out.push(b' '),
+            b'%' if text.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+                && text.get(i + 2).is_some_and(u8::is_ascii_hexdigit) =>
+            {
+                let hex = std::str::from_utf8(&text[i + 1..i + 3]).expect("hex digits");
+                out.push(u8::from_str_radix(hex, 16).expect("hex digits"));
+                i += 2;
+            }
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    out
+}
+
+/// PHP parse_str/$_GET population for flat keys: pairs split on `&`, both
+/// sides urldecoded, leading spaces dropped, and ` `/`.` in names become `_`.
+/// Bracketed array keys are not ported and return None.
+pub fn parse_str(query: &[u8]) -> Option<crate::PhpArray> {
+    let mut out = crate::PhpArray::new();
+    for pair in query.split(|c| *c == b'&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (name, value) = match pair.iter().position(|c| *c == b'=') {
+            Some(at) => (&pair[..at], &pair[at + 1..]),
+            None => (pair, &b""[..]),
+        };
+        let mut name = urldecode(name);
+        while name.first() == Some(&b' ') {
+            name.remove(0);
+        }
+        if name.is_empty() {
+            continue;
+        }
+        if name.contains(&b'[') {
+            return None;
+        }
+        for c in name.iter_mut() {
+            if matches!(*c, b' ' | b'.') {
+                *c = b'_';
+            }
+        }
+        out.insert(
+            crate::Key::from_bytes(name),
+            crate::Value::String(urldecode(value)),
+        );
+    }
+    Some(out)
+}

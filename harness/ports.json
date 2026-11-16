@@ -943,5 +943,185 @@
     "cases": [
       "installer:fresh-site"
     ]
+  },
+  "method:wp-includes/class-wp.php:WP::parse_request": {
+    "rust": "wprs-query::wp::Wp::parse_request (plain permalinks; rewrite matching and extra query vars pending)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp.php:WP::build_query_string": {
+    "rust": "wprs-query::wp::Wp::build_query_string (deprecated query_string filter adapter pending)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp.php:WP::query_posts": {
+    "rust": "wprs-query::wp::Wp::query_posts",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp.php:WP::handle_404": {
+    "rust": "wprs-query::wp::Wp::handle_404",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::query": {
+    "rust": "wprs-query::wp_query::WpQuery::query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::init": {
+    "rust": "wprs-query::wp_query::WpQuery::query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::fill_query_vars": {
+    "rust": "wprs-query::wp_query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::parse_query": {
+    "rust": "wprs-query::wp_query (date, page-path, attachment and static-front-page branches pending)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::get_posts": {
+    "rust": "wprs-query::wp_query::WpQuery::get_posts (anonymous, fields=all; meta/date queries, caching and most posts_* filters pending)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::parse_tax_query": {
+    "rust": "wprs-query::wp_query (built-in taxonomy variables; category__*/tag__* arrays pending)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::parse_search": {
+    "rust": "wprs-query::wp_query (default search columns)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::parse_search_terms": {
+    "rust": "wprs-query::wp_query (pinned English stopwords)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::get_search_stopwords": {
+    "rust": "wprs-query::wp_query (pinned English stopwords)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::parse_search_order": {
+    "rust": "wprs-query::wp_query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::parse_order": {
+    "rust": "wprs-query::wp_query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::parse_orderby": {
+    "rust": "wprs-query::wp_query (no meta or FIELD() keys)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::set_found_posts": {
+    "rust": "wprs-query::wp_query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::set_404": {
+    "rust": "wprs-query::wp_query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::init_query_flags": {
+    "rust": "wprs-query::wp_query::Flags",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::__construct": {
+    "rust": "wprs-query::tax_query::TaxQuery::new (first-order clauses)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::sanitize_query": {
+    "rust": "wprs-query::tax_query::TaxQuery::new (first-order clauses)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::get_sql": {
+    "rust": "wprs-query::tax_query::TaxQuery::get_sql (AND relation)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::get_sql_for_clause": {
+    "rust": "wprs-query::tax_query (IN, NOT IN, AND)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::clean_query": {
+    "rust": "wprs-query::tax_query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::transform_query": {
+    "rust": "wprs-query::tax_query (term_id/slug/term_taxonomy_id fields)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:_get_term_hierarchy": {
+    "rust": "wprs-query::tax_query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:get_term_children": {
+    "rust": "wprs-query::tax_query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "function:wp-includes/post-formats.php:_post_format_request": {
+    "rust": "wprs-query::wp::Wp::parse_request",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "function:wp-includes/post.php:is_post_type_viewable": {
+    "rust": "wprs-model::registry::is_post_type_viewable",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "function:wp-includes/media.php:get_taxonomies_for_attachments": {
+    "rust": "wprs-query::wp_query",
+    "cases": [
+      "query:main"
+    ]
   }
 }
