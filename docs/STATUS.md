@@ -1778,3 +1778,33 @@ failed; fresh-install default population, i18n and complete milestones stay open
   `harness/baselines/m3-static-assets.json`; no oracle or known-failure baseline
   was relaxed. Next core work remains authenticated login/admin and REST writes,
   alongside the already-assigned comments and remaining template branches.
+
+
+## Anonymous admin entry and reauthentication — 2026-11-17
+
+- Implemented the anonymous auth_redirect gate for /wp-admin/, index.php,
+  edit.php, post.php, profile.php and options-general.php. Redirects preserve
+  the requested URL in redirect_to, force reauth=1, send nocache headers and
+  run the supported redirect/login URL filters. Authenticated admin screens,
+  non-GET requests, custom cookie/SSL configuration and upgrade-time bootstrap
+  retain explicit unsupported boundaries.
+- The destination login form now accepts reauth and emits wp_clear_auth_cookie's
+  17 expired cookies (auth, secure auth, logged-in, settings, legacy and post
+  password cookies), in addition to the test cookie. Existing cookie/session
+  rows are untouched, matching the reauth path's client-cookie-only behavior.
+  Custom cookie-name/plugin-URL constants refuse before generating headers.
+- New admin:anonymous-entry coverage follows all six redirects to their login
+  forms: 12 comparisons pass. Names, values, attributes, paths and multiplicity
+  remain exact; the precise live-clock bound for cookie expiration is documented
+  in harness/NORMALISE.md. Existing normalization rules were not weakened.
+- Next: POST login and persisted sessions/auth cookies, logout and the actual
+  authenticated admin shell. Authenticated admin screens remain unfinished.
+
+- Validation checkpoint: formatting, Clippy with warnings denied, workspace tests,
+  build and harness comparator tests pass. Full quick now has 195/196 HTTP passes;
+  all six anonymous admin redirects moved to passing. The remaining HTTP failure
+  is the deferred XML-RPC endpoint. Assets (1,470 comparisons), admin entry (12),
+  all 13 theme suites, auth (151), capabilities (37,585) and existing function
+  suites pass. Two native-option differences and their aggregate remain visible;
+  full quick exits 1 for those and XML-RPC. Compact evidence:
+  `harness/baselines/m3-admin-entry.json`.

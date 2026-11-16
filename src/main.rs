@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod admin;
 mod assets;
 mod autoload_vectors;
 mod block_vectors;
@@ -361,6 +362,12 @@ const LOGIN_CONSTANTS: &[&str] = &[
     "COOKIE_DOMAIN",
     "COOKIEHASH",
     "TEST_COOKIE",
+    "AUTH_COOKIE",
+    "SECURE_AUTH_COOKIE",
+    "LOGGED_IN_COOKIE",
+    "USER_COOKIE",
+    "PASS_COOKIE",
+    "WP_PLUGIN_URL",
     "CONCATENATE_SCRIPTS",
     "COMPRESS_SCRIPTS",
     "COMPRESS_CSS",
@@ -1895,6 +1902,9 @@ fn dispatch(
     }
     if path == "/wp-login.php" {
         return login::serve(ctx, query);
+    }
+    if let Some(response) = admin::serve(ctx, path)? {
+        return Ok(Some(response));
     }
     // Requests that do not map to a file reach index.php through the rewrite
     // rules; other PHP entry points (wp-login.php, xmlrpc.php, wp-admin/*)

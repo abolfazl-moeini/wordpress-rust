@@ -131,6 +131,10 @@ Security and data integrity still apply to every implemented path.
 - [x] Serve shipped core/theme static assets, uploads and standalone concatenated
       script/style endpoints; retain private-source and symlink boundaries.
 
+- [x] Anonymous entry to the covered admin screens redirects to the reauth
+      login form, with default single-site expired-cookie headers.
+- [ ] POST login, persisted sessions/auth cookies, logout, then authenticated admin.
+
 ## Deferred until owner reactivates
 
 - Multisite/network provisioning, routing, admin, network-only APIs and fixtures.

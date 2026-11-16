@@ -1,7 +1,8 @@
 # Response and state normalization
 
-No nonce, timestamp, password, cookie or session-token masks are currently enabled.
-These differences remain failures until a precise, justified rule is added here.
+The shared comparator has no nonce, timestamp, password, cookie or session-token
+masks. Focused live-clock checks are described below; other differences remain
+failures until a precise, justified rule is added here.
 Never normalize arbitrary numbers, strings, URLs, IDs, dynamic attributes or JSON
 fields to make a comparison pass.
 
@@ -39,3 +40,19 @@ Database fixtures carry `wprs_db_version=1` as explicit test metadata, inserted
 through the reference options API before transfer. Both snapshots contain the
 same row. There is no marker exclusion or schema-counter exception. Negative
 startup probes modify only the target, restoring the original fields afterward.
+
+
+Focused live-clock contracts:
+
+- `assets:public` compares the standalone loaders' live Expires timestamps within
+  five seconds; content, ETags and Cache-Control remain exact. Each loader derives
+  expiration from its own request time plus one year.
+- `admin:anonymous-entry` compares every Set-Cookie name/value/attribute, path,
+  ordering and multiplicity. Only the reauth cookie-clear Expires attributes
+  (`time() - YEAR_IN_SECONDS`) may differ by at most five seconds between the
+  sequential reference and Rust requests. Both timestamps must parse and satisfy
+  that bound before the checked timestamp is aligned for structural comparison.
+  Max-Age=0 and all other cookie fields remain exact. The fixed HTTP Expires
+  header, nonces, body output and every existing shared comparator case retain
+  their previous comparison rules. This adds coverage of new reauth responses;
+  it does not relax any existing case or failure baseline.

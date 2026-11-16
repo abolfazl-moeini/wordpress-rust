@@ -92,7 +92,7 @@ fn charset(ctx: &mut Ctx) -> Result<Vec<u8>> {
 
 /// set_url_scheme for a plain-HTTP request: is_ssl() and force_ssl_admin()
 /// are false (HTTPS site URLs and FORCE_SSL_ADMIN are refused up front).
-fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) -> Result<Vec<u8>> {
+pub(crate) fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) -> Result<Vec<u8>> {
     let effective = match scheme {
         Some("relative") => "relative",
         Some("https") => "https",
@@ -130,7 +130,7 @@ fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) -> Result<Vec
 }
 
 /// get_site_url( null, $path, $scheme ).
-fn site_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Result<Vec<u8>> {
+pub(crate) fn site_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Result<Vec<u8>> {
     let configured = option_bytes(ctx, "siteurl")?;
     let mut url = set_url_scheme(ctx, &configured, scheme)?;
     if !path.is_empty() {
@@ -593,7 +593,7 @@ impl Login {
     }
 
     /// The 'login' action for a GET request without credentials.
-    fn login(&mut self, ctx: &mut Ctx) -> Result<()> {
+    fn login(&mut self, ctx: &mut Ctx, headers: &mut Vec<(String, String)>) -> Result<()> {
         if self.get("customize-login").is_some() {
             return unsupported("customize-login");
         }
@@ -602,9 +602,6 @@ impl Login {
             Some(_) => return unsupported("non-string redirect_to"),
             None => admin_url(ctx, "", "admin")?,
         };
-        if self.get("reauth").is_some_and(|v| v.to_bool()) {
-            return unsupported("reauth (wp_clear_auth_cookie)");
-        }
         // wp_signon() with empty credentials yields empty_username and
         // empty_password, which an empty $_POST replaces by an empty WP_Error.
         let mut errors = WpError::default();
@@ -636,6 +633,9 @@ impl Login {
             r.windows(needle.len()).any(|w| w == needle)
         }) {
             return unsupported("authorize-application login messages");
+        }
+        if self.get("reauth").is_some_and(|v| v.to_bool()) {
+            clear_auth_cookies(ctx, headers)?;
         }
         self.header(ctx, "Log In", b"", &errors)?;
         let has_errors = errors.has_errors();
@@ -1116,7 +1116,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     match action.as_str() {
         "lostpassword" | "retrievepassword" => page.lost_password(ctx)?,
         "checkemail" => page.check_email(ctx)?,
-        _ => page.login(ctx)?,
+        _ => page.login(ctx, &mut headers)?,
     }
     Ok(Some(Response {
         status: 200,
@@ -1125,8 +1125,73 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     }))
 }
 
+/// wp_clear_auth_cookie for the default single-site cookie paths/names.
+fn clear_auth_cookies(ctx: &mut Ctx, headers: &mut Vec<(String, String)>) -> Result<()> {
+    do_action(ctx, "clear_auth_cookie", &[]);
+    if !apply_filters(
+        ctx,
+        "send_auth_cookies",
+        Value::Bool(true),
+        &[Value::Int(0), Value::Int(0), Value::Int(0), s(""), s("")],
+    )
+    .to_bool()
+    {
+        return Ok(());
+    }
+    let home = option_bytes(ctx, "home")?;
+    let site = option_bytes(ctx, "siteurl")?;
+    let path = |url: &[u8]| -> Vec<u8> {
+        let end = url[7..]
+            .iter()
+            .position(|b| *b == b'/')
+            .map_or(url.len(), |i| i + 7);
+        [url[end..].to_vec(), b"/".to_vec()].concat()
+    };
+    let home_path = path(&home);
+    let site_path = path(&site);
+    let admin_path = [site_path.as_slice(), b"wp-admin"].concat();
+    let plugins_path = [site_path.as_slice(), b"wp-content/plugins"].concat();
+    let names = wprs_auth::cookie::CookieNames::new(&site);
+    let settings = format!("wp-settings-{}", ctx.current_user);
+    let settings_time = format!("wp-settings-time-{}", ctx.current_user);
+    let user = format!("wordpressuser_{}", names.hash);
+    let pass = format!("wordpresspass_{}", names.hash);
+    let postpass = format!("wp-postpass_{}", names.hash);
+    let pairs = [
+        (names.auth.as_str(), admin_path.as_slice()),
+        (names.secure_auth.as_str(), admin_path.as_slice()),
+        (names.auth.as_str(), plugins_path.as_slice()),
+        (names.secure_auth.as_str(), plugins_path.as_slice()),
+        (names.logged_in.as_str(), home_path.as_slice()),
+        (names.logged_in.as_str(), site_path.as_slice()),
+        (settings.as_str(), site_path.as_slice()),
+        (settings_time.as_str(), site_path.as_slice()),
+        (names.auth.as_str(), home_path.as_slice()),
+        (names.auth.as_str(), site_path.as_slice()),
+        (names.secure_auth.as_str(), home_path.as_slice()),
+        (names.secure_auth.as_str(), site_path.as_slice()),
+        (user.as_str(), home_path.as_slice()),
+        (pass.as_str(), home_path.as_slice()),
+        (user.as_str(), site_path.as_slice()),
+        (pass.as_str(), site_path.as_slice()),
+        (postpass.as_str(), home_path.as_slice()),
+    ];
+    let expires = std::time::SystemTime::now() - std::time::Duration::from_secs(31536000);
+    let expires = httpdate::fmt_http_date(expires);
+    for (name, path) in pairs {
+        headers.push((
+            "Set-Cookie".into(),
+            format!(
+                "{name}=%20; expires={expires}; Max-Age=0; path={}",
+                lossy(path)
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// wp_redirect( $location, $status ).
-fn redirect(
+pub(crate) fn redirect(
     ctx: &mut Ctx,
     mut headers: Vec<(String, String)>,
     location: Vec<u8>,
