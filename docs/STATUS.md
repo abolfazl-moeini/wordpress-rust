@@ -651,3 +651,25 @@ failed; fresh-install default population, i18n and complete milestones stay open
   suite remain visible. Quick exits 1; no milestone is complete.
 - Next: source-directed attribute tokenization and KSES, followed by remaining
   fresh-install settings/default initialization.
+
+## Verified KSES attribute normalization (2026-11-16)
+
+- Added the opening-tag attribute scanner to `wprs-html`, following the pinned
+  tag processor's states. It handles quoted/unquoted values, boolean versus empty
+  attributes, first duplicate retention, ASCII name folding, NUL replacement,
+  newline preprocessing and HTML5 character references. This is a shared scanner;
+  the full tag processor traversal/mutation API is not claimed.
+- Ported `wp_kses_hair` with the actual URI-attribute hook, strict membership,
+  existing protocol cleanup and syntax recoding. Numeric PHP attribute keys and
+  reconstructed field types are preserved. Invalid URI-policy diagnostics return
+  an explicit error before a caller can write a setting.
+- All 1,024 native attribute programs pass, including malformed quotes, duplicate
+  names, encoded schemes, custom URI policies, raw invalid bytes and numeric names.
+- Full quick: formatting, clippy, build, 59 Rust and 34 Python tests pass;
+  49,259 function vectors and 39 named suites pass. All live checks pass;
+  119/17,036 symbols are verified. HTTP remains 0/31 and the two original native
+  storage cases plus their aggregate still fail. Quick exits 1 honestly.
+- One initial verification attempt exited 2 on an address-in-use check; no
+  listener remained when inspected, and the rerun completed. No failure was hidden.
+- Next: complete the KSES data-content pipeline and wire the remaining
+  fresh-install text settings. No milestone is complete.

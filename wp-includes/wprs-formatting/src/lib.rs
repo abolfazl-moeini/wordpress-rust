@@ -4,6 +4,7 @@ pub mod email;
 pub mod entities;
 mod entity_names;
 pub mod escaping;
+pub mod kses;
 pub mod protocols;
 pub mod text;
 pub mod url;

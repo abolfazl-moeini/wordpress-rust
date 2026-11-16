@@ -7,3 +7,5 @@ license.workspace = true
 [dependencies]
 wprs-php = { path = "../wprs-php" }
 wprs-hooks = { path = "../wprs-hooks" }
+
+wprs-html = { path = "../wprs-html" }

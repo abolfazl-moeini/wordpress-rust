@@ -727,5 +727,11 @@
     "cases": [
       "suite:WP_HTML_Decoder::decode"
     ]
+  },
+  "function:wp-includes/kses.php:wp_kses_hair": {
+    "rust": "wprs-formatting::kses::hair (byte input, array protocol/URI policies; diagnostic-dependent invalid policies return errors)",
+    "cases": [
+      "suite:wp_kses_hair"
+    ]
   }
 }

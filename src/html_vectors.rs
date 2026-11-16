@@ -38,6 +38,22 @@ pub fn replay(input: Value) -> Result<Value, String> {
 mod tests {
     use super::*;
     #[test]
+    fn pinned_kses_attribute_states_and_filter() {
+        let corpus: Value =
+            serde_json::from_str(include_str!("../harness/golden/wp_kses_hair.json")).unwrap();
+        assert_eq!(corpus["reference_version"], "7.1.4");
+        let cases = corpus["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 1024);
+        for case in cases {
+            assert_eq!(
+                crate::url_vectors::replay("wp_kses_hair", case["input"].clone()).unwrap(),
+                case["expected"],
+                "{}",
+                case["id"]
+            );
+        }
+    }
+    #[test]
     fn pinned_html_decoder_methods() {
         let corpus: Value = serde_json::from_str(include_str!(
             "../harness/golden/WP_HTML_Decoder::decode.json"

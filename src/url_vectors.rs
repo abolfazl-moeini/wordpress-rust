@@ -117,6 +117,28 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
     if matches!(function, "esc_url" | "sanitize_url" | "esc_url_raw") {
         return replay_escape(function, program);
     }
+    if function == "wp_kses_hair" {
+        let mut ctx = Context::default();
+        let replacement = program.get("uris").cloned().map(Value::from_json);
+        ctx.hooks.add(
+            "wp_kses_uri_attributes",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(transport(&args[0]));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let Value::Array(allowed) = Value::from_json(program["allowed"].clone()) else {
+            return Err("Expected protocols".into());
+        };
+        let result = wprs_formatting::kses::hair(&mut ctx, &bytes(&program["hex"])?, &allowed)
+            .map_err(|e| e.to_string())?;
+        return Ok(json!({"result":transport(&Value::Array(result)),"calls":ctx.calls}));
+    }
     let content = bytes(&program["hex"])?;
     let allowed = match Value::from_json(program["allowed"].clone()) {
         Value::Array(array) => array,

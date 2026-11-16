@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 85 |
+| function | 4383 | 86 |
 | hook | 3110 | 0 |
 | method | 7528 | 33 |
 | rest-route | 257 | 0 |
@@ -4374,7 +4374,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_kses_check_attr_val | wp-includes/kses.php | not started |  |
 | function | wp_kses_data | wp-includes/kses.php | not started |  |
 | function | wp_kses_decode_entities | wp-includes/kses.php | verified | wprs-formatting::protocols::decode_entities (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_decode_entities |
-| function | wp_kses_hair | wp-includes/kses.php | not started |  |
+| function | wp_kses_hair | wp-includes/kses.php | verified | wprs-formatting::kses::hair (byte input, array protocol/URI policies; diagnostic-dependent invalid policies return errors); suite:wp_kses_hair |
 | function | wp_kses_hair_parse | wp-includes/kses.php | not started |  |
 | function | wp_kses_hook | wp-includes/kses.php | not started |  |
 | function | wp_kses_html_error | wp-includes/kses.php | not started |  |
