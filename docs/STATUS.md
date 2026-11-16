@@ -1352,3 +1352,21 @@ failed; fresh-install default population, i18n and complete milestones stay open
   workspace clippy and workspace Rust tests pass. One concurrent harness attempt
   hit another run's temporarily missing ownership marker; the retry passed
   without changing credentials or configuration.
+
+
+## Logged-in REST post, page and user reads — 2026-11-16
+
+- Post/page read permission now follows check_read_permission with real
+  capabilities (check_is_post_type_allowed, read_post, public statuses,
+  inherit), and update/delete/create permission callbacks use edit_post,
+  delete_post and the type's create_posts cap, so Allow headers and self-link
+  targetHints reflect the viewer. Logged-in single post/page reads (view
+  context) are served; collections and edit context still refuse logged-in
+  requests explicitly.
+- Forbidden reads now use rest_authorization_required_code (403 logged in).
+  count_user_posts follows get_posts_by_author_sql for logged-in viewers
+  (private posts with read_private_posts or for the author).
+- Fixtures add a far-future subscriber session; 10 new HTTP cases cover admin
+  and subscriber reads. HTTP is 102/125. One quick run's transients-live
+  failure was the shared-fixture race (another agent changed wp_options); it
+  passes after a re-transfer. Native-storage differences remain.

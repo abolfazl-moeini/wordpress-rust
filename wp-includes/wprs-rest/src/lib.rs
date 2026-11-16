@@ -229,7 +229,13 @@ pub(crate) fn can<C: RestContext>(
 
 /// Routes whose handlers and permission callbacks are ported for logged-in users.
 fn logged_in_ported(route: &str) -> bool {
-    matches!(route, "/wp/v2/users/me" | r"/wp/v2/users/(?P<id>[\d]+)")
+    matches!(
+        route,
+        "/wp/v2/users/me"
+            | r"/wp/v2/users/(?P<id>[\d]+)"
+            | r"/wp/v2/posts/(?P<id>[\d]+)"
+            | r"/wp/v2/pages/(?P<id>[\d]+)"
+    )
 }
 pub(crate) fn forbidden() -> RestErrorResponse {
     RestErrorResponse {
@@ -342,15 +348,17 @@ fn permission<C: RestContext>(
         // taxonomy edit/assign/delete term caps, edit_comment); a logged-out
         // user has none, so each returns a WP_Error. Anonymous comment creation
         // is refused unless rest_allow_anonymous_comments is filtered to true.
-        (
-            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/categories" | "/wp/v2/tags"
-            | "/wp/v2/comments",
-            "POST",
-        )
+        ("/wp/v2/posts", "POST") => posts::create_permission(ctx, &posts::POST),
+        ("/wp/v2/pages", "POST") => posts::create_permission(ctx, &posts::PAGE),
+        (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            posts::write_permission(ctx, &posts::POST, matched, method == "DELETE")
+        }
+        (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            posts::write_permission(ctx, &posts::PAGE, matched, method == "DELETE")
+        }
+        ("/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/comments", "POST")
         | (
-            r"/wp/v2/posts/(?P<id>[\d]+)"
-            | r"/wp/v2/pages/(?P<id>[\d]+)"
-            | r"/wp/v2/categories/(?P<id>[\d]+)"
+            r"/wp/v2/categories/(?P<id>[\d]+)"
             | r"/wp/v2/tags/(?P<id>[\d]+)"
             | r"/wp/v2/comments/(?P<id>[\d]+)",
             "POST" | "PUT" | "PATCH" | "DELETE",

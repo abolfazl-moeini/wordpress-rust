@@ -43,11 +43,27 @@ fn quoted_types() -> String {
 /// (get_posts_by_author_sql with only published posts).
 fn count_user_posts<C: RestContext>(ctx: &mut C, user_id: i64) -> Result<i64, RestError> {
     let prefix = ctx.table_prefix();
-    let clauses = REST_POST_TYPES
-        .iter()
-        .map(|t| format!("( post_type = '{t}' AND ( post_status = 'publish' ) )"))
-        .collect::<Vec<_>>()
-        .join(" OR ");
+    // get_posts_by_author_sql($types, true, $user_id, false).
+    require_unhooked(ctx, "pub_priv_sql_capability")?;
+    let viewer = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    let mut clauses = Vec::new();
+    for t in REST_POST_TYPES {
+        let Some(caps) = wprs_auth::capabilities::post_type(t.as_bytes()) else {
+            continue;
+        };
+        let read_private = caps.get("read_private_posts").ok_or_else(|| {
+            RestError::Unsupported("post types without read_private_posts".into())
+        })?;
+        let mut status = String::from("post_status = 'publish'");
+        // Private posts count with read_private_posts, or for the author.
+        if crate::can(ctx, read_private.as_bytes(), &[])?
+            || (viewer != 0 && viewer as i64 == user_id)
+        {
+            status.push_str(" OR post_status = 'private'");
+        }
+        clauses.push(format!("( post_type = '{t}' AND ( {status} ) )"));
+    }
+    let clauses = clauses.join(" OR ");
     let count = ctx.query_column(&format!(
         "SELECT COUNT(*) FROM {prefix}posts WHERE ( {clauses} ) AND post_author = {user_id}"
     ))?;
@@ -88,21 +104,18 @@ pub(crate) fn get_item_permission<C: RestContext>(
         return Ok(Err(invalid));
     }
     let viewer = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
-    if viewer != 0 {
-        if viewer as i64 == id
+    if viewer != 0
+        && (viewer as i64 == id
             || crate::can(ctx, b"edit_user", &[Value::Int(id)])?
-            || crate::can(ctx, b"list_users", &[])?
-        {
-            return Ok(Ok(()));
-        }
-        // count_user_posts for a logged-in viewer includes readable private posts.
-        return crate::unsupported("logged-in views of other users' profiles");
+            || crate::can(ctx, b"list_users", &[])?)
+    {
+        return Ok(Ok(()));
     }
     if count_user_posts(ctx, id)? == 0 {
         return Ok(Err(RestErrorResponse {
             code: "rest_user_cannot_view",
             message: "Sorry, you are not allowed to list users.",
-            status: crate::UNAUTHORIZED,
+            status: crate::auth_required_code(ctx),
         }));
     }
     Ok(Ok(()))

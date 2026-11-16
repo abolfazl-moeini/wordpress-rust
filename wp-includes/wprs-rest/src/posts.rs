@@ -166,22 +166,92 @@ pub(crate) fn check_read_permission<C: RestContext>(
     ctx: &mut C,
     post: &Row,
 ) -> Result<bool, RestError> {
-    match field(post, "post_status").as_slice() {
-        b"publish" => Ok(true),
-        b"inherit" => {
-            let parent = int(&field(post, "post_parent"));
-            if parent > 0
-                && let Some(parent) = get_post(ctx, parent)?
-            {
-                return check_read_permission(ctx, &parent);
-            }
-            Ok(true)
-        }
-        // future, draft, pending, private and trash are not public statuses
-        // and read_post requires a capability a logged-out user lacks.
-        b"future" | b"draft" | b"pending" | b"private" | b"trash" | b"auto-draft" => Ok(false),
-        _ => unsupported("custom post statuses"),
+    // check_is_post_type_allowed: the post's type must be in REST.
+    let post_type = field(post, "post_type");
+    if !crate::users::REST_POST_TYPES
+        .iter()
+        .any(|t| t.as_bytes() == post_type.as_slice())
+    {
+        return Ok(false);
     }
+    let status = field(post, "post_status");
+    if status == b"publish" || crate::can(ctx, b"read_post", &[Value::Int(post_id(post))])? {
+        return Ok(true);
+    }
+    match wprs_model::registry::post_status(&status) {
+        Some(object) if object.public => return Ok(true),
+        Some(_) => {}
+        None if status == b"inherit" => {}
+        None => return unsupported("unregistered post statuses"),
+    }
+    if status == b"inherit" {
+        let parent = int(&field(post, "post_parent"));
+        if parent > 0
+            && let Some(parent) = get_post(ctx, parent)?
+        {
+            return check_read_permission(ctx, &parent);
+        }
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// The post type's `create_posts` capability (edit_posts / edit_pages).
+fn create_cap(ty: &PostType) -> &'static [u8] {
+    match ty.name {
+        "page" => b"edit_pages",
+        _ => b"edit_posts",
+    }
+}
+
+/// create_item_permissions_check for a request without id/author/sticky/terms.
+pub(crate) fn create_permission<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if crate::can(ctx, create_cap(ty), &[])? {
+        return Ok(Ok(()));
+    }
+    Ok(Err(RestErrorResponse {
+        code: "rest_cannot_create",
+        message: "Sorry, you are not allowed to create posts as this user.",
+        status: crate::auth_required_code(ctx),
+    }))
+}
+
+/// update_/delete_item_permissions_check for a request without author,
+/// sticky or term arguments.
+pub(crate) fn write_permission<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+    delete: bool,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let Some(post) = controller_post(ctx, ty, matched)? else {
+        return Ok(Err(invalid_id()));
+    };
+    let id = post_id(&post);
+    let (cap, code, message): (&[u8], _, _) = if delete {
+        (
+            b"delete_post",
+            "rest_cannot_delete",
+            "Sorry, you are not allowed to delete this post.",
+        )
+    } else {
+        (
+            b"edit_post",
+            "rest_cannot_edit",
+            "Sorry, you are not allowed to edit this post.",
+        )
+    };
+    if crate::can(ctx, cap, &[Value::Int(id)])? {
+        return Ok(Ok(()));
+    }
+    Ok(Err(RestErrorResponse {
+        code,
+        message,
+        status: crate::auth_required_code(ctx),
+    }))
 }
 
 fn invalid_id() -> RestErrorResponse {
@@ -216,7 +286,9 @@ pub(crate) fn get_item_permission<C: RestContext>(
     if check_read_permission(ctx, &post)? {
         Ok(Ok(()))
     } else {
-        Ok(Err(crate::forbidden()))
+        let mut error = crate::forbidden();
+        error.status = crate::auth_required_code(ctx);
+        Ok(Err(error))
     }
 }
 

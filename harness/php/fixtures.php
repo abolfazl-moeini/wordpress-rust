@@ -189,6 +189,27 @@ $add('rest-logged-in-other-user', $base . '/?rest_route=/wp/v2/users/' . get_use
 $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $logged_in_cookie];
 $corpus[array_key_last($corpus)]['wp_nonce_user'] = 1;
 $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+$subscriber = get_user_by('login', 'wprs_subscriber');
+$subscriber_token = 'wprs-harness-subscriber-token-00000000000000';
+update_user_meta($subscriber->ID, 'session_tokens', [hash('sha256', $subscriber_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
+$subscriber_cookie = LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($subscriber->ID, 2000000000, 'logged_in', $subscriber_token));
+foreach ([
+    'rest-admin-post' => ['/wp/v2/posts/' . $ids['published'], $logged_in_cookie, 1],
+    'rest-admin-draft' => ['/wp/v2/posts/' . $ids['draft'], $logged_in_cookie, 1],
+    'rest-admin-private' => ['/wp/v2/posts/' . $ids['private'], $logged_in_cookie, 1],
+    'rest-admin-future' => ['/wp/v2/posts/' . $ids['future'], $logged_in_cookie, 1],
+    'rest-admin-password' => ['/wp/v2/posts/' . $ids['password'], $logged_in_cookie, 1],
+    'rest-admin-page' => ['/wp/v2/pages/' . $ids['page'], $logged_in_cookie, 1],
+    'rest-subscriber-post' => ['/wp/v2/posts/' . $ids['published'], $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-draft' => ['/wp/v2/posts/' . $ids['draft'], $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-me' => ['/wp/v2/users/me', $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-admin-user' => ['/wp/v2/users/1', $subscriber_cookie, $subscriber->ID],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 $add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
 $corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];
 $add('rest-anon-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
