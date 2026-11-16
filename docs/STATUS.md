@@ -673,3 +673,33 @@ failed; fresh-install default population, i18n and complete milestones stay open
   listener remained when inspected, and the rerun completed. No failure was hidden.
 - Next: complete the KSES data-content pipeline and wire the remaining
   fresh-install text settings. No milestone is complete.
+
+## KSES data-content pipeline (2026-11-16)
+
+- Added `wprs-formatting::kses::data`: request-owned current-filter context,
+  allowed-protocol cache, no-null/entity passes, `pre_kses`, malformed tag/comment
+  splitting, recursive stable cleanup, tag policy filters and attribute rebuilding.
+  Default data, strip and user-description contexts and boolean custom attribute
+  maps are supported; no request state uses PHP-style globals.
+- Policy paths needing post/entity registries, CSS, directive bindings or attribute
+  value restrictions return explicit errors. Recursive depth/stability limits also
+  return errors. The full `wp_kses`/tag-processor APIs are not claimed.
+- The native comparison supplies explicit callback registries. Core's default
+  `wp_pre_kses_less_than`/block callback registration is still pending and is not
+  silently treated as implemented. The remaining installer text sanitizers have
+  not been enabled yet; that registration/error path is the next dependency.
+- The 1,024 source-directed PHP programs compare both output and ordered hook
+  arguments, including current-filter context, malformed comments/tags, custom
+  allowlists, encoded attributes and unrelated invalid bytes. Unsupported-policy
+  tests prove restricted attributes cannot be treated as unrestricted.
+- Fixed native-oracle callback isolation by cloning saved hook objects before
+  observer installation. A shallow registry save accumulated callbacks and stalled
+  the first batch; the corrected batch preserves each case independently.
+- Final full quick passes formatting, clippy, build, 61 Rust tests and 34 Python
+  tests. All 50,283 function vectors, 40 named suites, 2,592 sanitizer programs
+  and existing live SQL/state checks pass; 120/17,036 symbols are verified.
+  HTTP remains 0/31 and original native-storage failures `native-options:0525`,
+  `native-options:0567` and their aggregate remain. Quick exits 1 honestly;
+  no milestone is complete.
+- Low disk space required `cargo clean --profile dev`; only derived build
+  artifacts were removed. The subsequent complete rebuild and checks passed.

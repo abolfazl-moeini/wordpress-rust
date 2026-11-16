@@ -454,7 +454,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     | "wp_kses_bad_protocol"
                     | "wp_kses_bad_protocol_once"
                     | "wp_kses_bad_protocol_once2"
-                    | "wp_kses_hair" => url_vectors::replay(&function, input_json)?,
+                    | "wp_kses_hair"
+                    | "wp_kses_data" => url_vectors::replay(&function, input_json)?,
                     "wp_strip_all_tags"
                     | "wp_pre_kses_less_than"
                     | "_sanitize_text_fields"

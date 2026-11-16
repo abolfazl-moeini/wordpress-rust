@@ -733,5 +733,11 @@
     "cases": [
       "suite:wp_kses_hair"
     ]
+  },
+  "function:wp-includes/kses.php:wp_kses_data": {
+    "rust": "wprs-formatting::kses::data (data/strip/user-description contexts and boolean attribute policies; default block callbacks, post policy, CSS/value restrictions and diagnostics remain explicit gaps)",
+    "cases": [
+      "suite:wp_kses_data"
+    ]
   }
 }

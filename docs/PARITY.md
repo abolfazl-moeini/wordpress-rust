@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 86 |
+| function | 4383 | 87 |
 | hook | 3110 | 0 |
 | method | 7528 | 33 |
 | rest-route | 257 | 0 |
@@ -4372,7 +4372,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_kses_bad_protocol_once | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol_once (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol_once |
 | function | wp_kses_bad_protocol_once2 | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol_once2 (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol_once2 |
 | function | wp_kses_check_attr_val | wp-includes/kses.php | not started |  |
-| function | wp_kses_data | wp-includes/kses.php | not started |  |
+| function | wp_kses_data | wp-includes/kses.php | verified | wprs-formatting::kses::data (data/strip/user-description contexts and boolean attribute policies; default block callbacks, post policy, CSS/value restrictions and diagnostics remain explicit gaps); suite:wp_kses_data |
 | function | wp_kses_decode_entities | wp-includes/kses.php | verified | wprs-formatting::protocols::decode_entities (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_decode_entities |
 | function | wp_kses_hair | wp-includes/kses.php | verified | wprs-formatting::kses::hair (byte input, array protocol/URI policies; diagnostic-dependent invalid policies return errors); suite:wp_kses_hair |
 | function | wp_kses_hair_parse | wp-includes/kses.php | not started |  |

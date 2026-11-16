@@ -29,6 +29,7 @@ struct Context {
     protocols: wprs_formatting::protocols::ProtocolState,
     tables: wprs_formatting::entities::EntityTables,
     calls: Vec<Json>,
+    error: Option<String>,
 }
 impl wprs_hooks::HookContext for Context {
     fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
@@ -116,6 +117,64 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
     }
     if matches!(function, "esc_url" | "sanitize_url" | "esc_url_raw") {
         return replay_escape(function, program);
+    }
+    if function == "wp_kses_data" {
+        let mut ctx = Context::default();
+        wprs_hooks::do_action(&mut ctx, "wp_loaded", &[]);
+        for (hook, field) in [
+            ("kses_allowed_protocols", "protocols"),
+            ("pre_kses", "pre"),
+            ("wp_kses_allowed_html", "tags"),
+            ("wp_kses_uri_attributes", "uris"),
+        ] {
+            let replacement = program.get(field).cloned().map(Value::from_json);
+            ctx.hooks.add(
+                hook,
+                "observer",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                        ctx.calls.push(json!([
+                            hook,
+                            args.iter().map(transport).collect::<Vec<_>>()
+                        ]));
+                        replacement.clone().unwrap_or_else(|| args[0].clone())
+                    }),
+                },
+            );
+        }
+        let text = bytes(&program["hex"])?;
+        let result = if let Some(name) = program["context"].as_str() {
+            ctx.hooks.add(
+                name,
+                "pipeline",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|ctx: &mut Context, args| {
+                        let Value::String(text) = &args[0] else {
+                            unreachable!()
+                        };
+                        match wprs_formatting::kses::data(ctx, text) {
+                            Ok(bytes) => Value::String(bytes),
+                            Err(error) => {
+                                ctx.error = Some(error.to_string());
+                                Value::Null
+                            }
+                        }
+                    }),
+                },
+            );
+            let result = wprs_hooks::apply_filters(&mut ctx, name, Value::String(text), &[]);
+            if let Some(error) = ctx.error {
+                return Err(error);
+            }
+            result
+        } else {
+            Value::String(wprs_formatting::kses::data(&mut ctx, &text).map_err(|e| e.to_string())?)
+        };
+        return Ok(json!({"result":transport(&result), "calls":ctx.calls}));
     }
     if function == "wp_kses_hair" {
         let mut ctx = Context::default();

@@ -38,6 +38,62 @@ pub fn replay(input: Value) -> Result<Value, String> {
 mod tests {
     use super::*;
     #[test]
+    fn unsupported_kses_policies_return_errors() {
+        for tags in [
+            json!({"a":{"style":true}}),
+            json!({"a":{"href":{"maxlen":10}}}),
+            json!({"a":{"data-wp-bind--href":true}}),
+        ] {
+            let error = crate::url_vectors::replay(
+                "wp_kses_data",
+                json!({"hex":"3c6120687265663d783e", "tags":tags}),
+            )
+            .unwrap_err();
+            assert!(error.contains("KSES attribute value limits/CSS/directive adapters"));
+        }
+    }
+    #[test]
+    fn pinned_kses_data_content_and_filters() {
+        let corpus: Value =
+            serde_json::from_str(include_str!("../harness/golden/wp_kses_data.json")).unwrap();
+        let cases = corpus["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 1024);
+        let mut failures = Vec::new();
+        for case in cases {
+            let actual = crate::url_vectors::replay("wp_kses_data", case["input"].clone()).unwrap();
+            if actual != case["expected"] {
+                let brief = |v: &Value| {
+                    v["calls"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|c| c[0].as_str().unwrap())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                };
+                failures.push(format!(
+                    "{}: result {} / {}; calls {} / {}",
+                    case["id"],
+                    actual["result"],
+                    case["expected"]["result"],
+                    brief(&actual),
+                    brief(&case["expected"])
+                ));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} failures: {}",
+            failures.len(),
+            failures
+                .iter()
+                .take(4)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+    }
+    #[test]
     fn pinned_kses_attribute_states_and_filter() {
         let corpus: Value =
             serde_json::from_str(include_str!("../harness/golden/wp_kses_hair.json")).unwrap();

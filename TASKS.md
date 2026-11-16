@@ -55,6 +55,8 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [x] Shared HTML character-reference decoder, all named spellings and numeric/attribute rules.
 - [ ] HTML attribute tokenization and KSES parsing for installer settings.
 - [x] KSES attribute scanning/normalization with HTML5 decoding, URI filter and protocol cleanup.
+- [x] KSES data-content pipeline for default/strip/user-description contexts and boolean attribute policies.
+- [ ] KSES default callback registration/block attributes, post policies, CSS and value restrictions.
 - [ ] Remaining fresh-install text/KSES, role/timezone settings and invalid-text/settings diagnostics.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.

@@ -5,6 +5,7 @@ $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERRO
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $value = match ($inputs['function']) {
+        'wp_kses_data' => wprs_kses_data_golden($case['input']),
         'wp_kses_hair' => wprs_kses_hair_golden($case['input']),
         'WP_HTML_Decoder::decode' => wprs_html_decoder_golden($case['input']),
         'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field' => wprs_text_golden($inputs['function'], $case['input']),
@@ -29,7 +30,7 @@ foreach ($inputs['cases'] as $case) {
     };
     $output[] = ['id' => $case['id'], 'input' => $case['input'], 'expected' => $value];
 }
-wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'WP_HTML_Decoder::decode' => 'wp-includes/html-api/class-wp-html-decoder.php::WP_HTML_Decoder::decode', 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_hair', 'wp_kses_no_null', 'wp_kses_decode_entities', 'wp_kses_bad_protocol', 'wp_kses_bad_protocol_once', 'wp_kses_bad_protocol_once2', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'wp_parse_url' => 'wp-includes/http.php::wp_parse_url', '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', 'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field', 'esc_url', 'sanitize_url', 'esc_url_raw', '_deep_replace', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'WP_HTML_Decoder::decode' => 'wp-includes/html-api/class-wp-html-decoder.php::WP_HTML_Decoder::decode', 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_data', 'wp_kses_hair', 'wp_kses_no_null', 'wp_kses_decode_entities', 'wp_kses_bad_protocol', 'wp_kses_bad_protocol_once', 'wp_kses_bad_protocol_once2', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'wp_parse_url' => 'wp-includes/http.php::wp_parse_url', '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', 'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field', 'esc_url', 'sanitize_url', 'esc_url_raw', '_deep_replace', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
 echo count($output) . " golden vectors generated\n";
 
 function wprs_email_golden(string $function, array $input): array {
@@ -120,5 +121,27 @@ function wprs_kses_hair_golden(array $input): array {
             return $input['uris'] ?? $names;
         });
         return ['result' => wprs_url_transport(wp_kses_hair(hex2bin($input['hex']), $input['allowed'])), 'calls' => $calls];
+    } finally { $GLOBALS['wp_filter'] = $saved; }
+}
+
+function wprs_kses_data_golden(array $input): array {
+    $saved = array_map(static fn($hook) => clone $hook, $GLOBALS['wp_filter']);
+    $calls = [];
+    try {
+        // Isolate pipeline callbacks from core default block/parser adapters.
+        remove_all_filters('pre_kses');
+        foreach (['kses_allowed_protocols' => 'protocols', 'pre_kses' => 'pre', 'wp_kses_allowed_html' => 'tags', 'wp_kses_uri_attributes' => 'uris'] as $hook => $field) {
+            add_filter($hook, static function(...$args) use (&$calls, $input, $hook, $field) {
+                $calls[] = [$hook, array_map('wprs_url_transport', $args)];
+                return $input[$field] ?? $args[0];
+            }, 10, 3);
+        }
+        $text = hex2bin($input['hex']);
+        if (isset($input['context'])) {
+            remove_all_filters($input['context']);
+            add_filter($input['context'], static fn($text) => wp_kses_data($text));
+            $result = apply_filters($input['context'], $text);
+        } else { $result = wp_kses_data($text); }
+        return ['result' => wprs_url_transport($result), 'calls' => $calls];
     } finally { $GLOBALS['wp_filter'] = $saved; }
 }

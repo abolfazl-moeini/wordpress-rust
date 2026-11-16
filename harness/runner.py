@@ -23,7 +23,7 @@ from autoload_corpus import programs as autoload_programs
 from sanitize_option_corpus import programs as sanitize_option_programs, email_programs
 from transient_corpus import programs as transient_programs
 from entity_corpus import programs as entity_programs
-from kses_corpus import hair_programs
+from kses_corpus import hair_programs, data_programs
 from html_corpus import programs as html_programs, FUNCTION as HTML_FUNCTION, SOURCE as HTML_SOURCE, COUNT as HTML_COUNT
 from text_corpus import programs as text_programs, FUNCTIONS as TEXT_FUNCTIONS
 from url_corpus import escape_programs, generate_protocol_requests, parser_programs, protocol_programs, PROTOCOL_FUNCTIONS
@@ -41,6 +41,7 @@ BINARY = ROOT / 'target/debug/wprs'
 OPTION_CASE_COUNT = 992
 TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
+    'wp_kses_data': ('wp-includes/kses.php', 1024),
     'wp_kses_hair': ('wp-includes/kses.php', 1024),
     HTML_FUNCTION: (HTML_SOURCE, HTML_COUNT),
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
@@ -196,10 +197,10 @@ def prepare():
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
-    for function in ['wp_kses_hair', HTML_FUNCTION, *TEXT_FUNCTIONS]:
+    for function in ['wp_kses_data', 'wp_kses_hair', HTML_FUNCTION, *TEXT_FUNCTIONS]:
         inputs = {'function': function, 'cases': [
             {'id': f'golden:{function}:{i:04}', 'input': value}
-            for i, value in enumerate(hair_programs() if function == 'wp_kses_hair' else html_programs() if function == HTML_FUNCTION else text_programs(function))]}
+            for i, value in enumerate(data_programs() if function == 'wp_kses_data' else hair_programs() if function == 'wp_kses_hair' else html_programs() if function == HTML_FUNCTION else text_programs(function))]}
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),

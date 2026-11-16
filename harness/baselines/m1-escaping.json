@@ -31,11 +31,11 @@
       "failed": 31
     },
     "golden": {
-      "passed": 49259,
+      "passed": 50283,
       "failed": 0
     },
     "golden-suite": {
-      "passed": 39,
+      "passed": 40,
       "failed": 0
     },
     "storage": {
@@ -79,6 +79,6 @@
       "failed": 0
     }
   },
-  "verified_symbols": 119,
-  "note": "Shared HTML5 decoder and KSES attribute scanner/normalization verified against pinned PHP; full KSES and installer settings remain pending. Original HTTP/native-storage failures retained."
+  "verified_symbols": 120,
+  "note": "Shared HTML decoder, attribute normalization and KSES data pipeline with explicit callback registries verified against PHP. Default block callbacks and installer text integration remain pending; original HTTP/native-storage failures retained."
 }
