@@ -23,6 +23,7 @@ from autoload_corpus import programs as autoload_programs
 from sanitize_option_corpus import programs as sanitize_option_programs, email_programs
 from transient_corpus import programs as transient_programs
 from entity_corpus import programs as entity_programs
+from text_corpus import programs as text_programs, FUNCTIONS as TEXT_FUNCTIONS
 from url_corpus import escape_programs, generate_protocol_requests, parser_programs, protocol_programs, PROTOCOL_FUNCTIONS
 from escaping_corpus import programs as escaping_programs
 from utf8_corpus import programs as utf8_programs, generate_requests as generate_utf8_requests
@@ -38,6 +39,7 @@ BINARY = ROOT / 'target/debug/wprs'
 OPTION_CASE_COUNT = 992
 TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
+    **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),
     **{function: ('wp-includes/formatting.php', 1024) for function in ('esc_url', 'sanitize_url', 'esc_url_raw')},
     **{function: ('wp-includes/formatting.php' if function == '_deep_replace' else 'wp-includes/kses.php', 512)
@@ -186,6 +188,14 @@ def prepare():
         inputs = {'function': function, 'cases': [
             {'id': f'golden:{function}:{i:04}', 'input': value}
             for i, value in enumerate(escape_programs())]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function in TEXT_FUNCTIONS:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value}
+            for i, value in enumerate(text_programs(function))]}
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),

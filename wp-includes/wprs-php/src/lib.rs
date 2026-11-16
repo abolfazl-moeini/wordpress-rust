@@ -2,6 +2,7 @@
 
 pub mod functions;
 pub mod storage;
+pub mod tags;
 pub mod value;
 
 pub use functions::{absint, wp_validate_boolean};

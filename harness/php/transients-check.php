@@ -65,6 +65,11 @@ try {
     $out['utf8_repaired'] = wp_check_invalid_utf8("a\xe2\x8cb", true);
     $out['html_escaped'] = esc_html("<strong>O'Reilly &amp; &#x2E; &bogus;</strong>");
     $out['attribute_escaped'] = esc_attr("\"<& ' &apos; ");
+    $text = "<p>Rust & café 😀</p>\n<script>hidden</script>\t%41 %4%31b";
+    $out['text_field_sanitized'] = sanitize_text_field($text);
+    $out['textarea_sanitized'] = sanitize_textarea_field($text);
+    $out['all_tags_stripped'] = wp_strip_all_tags($text, true);
+    $out['lone_less_than'] = wp_pre_kses_less_than('a < b & c <strong>d</strong> <');
     foreach (['blogname', 'blogdescription'] as $setting) {
         $out[$setting . '_added'] = add_option($setting, '<b>Rust & café 😀</b> "quoted"', '', false);
         $out[$setting . '_cached'] = get_option($setting);

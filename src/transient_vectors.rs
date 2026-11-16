@@ -263,6 +263,36 @@ pub fn live_probe(ctx: &mut crate::Ctx) -> Result<Json, Box<dyn std::error::Erro
             b"\"<& ' &apos; ",
         )?),
     );
+    let text = "<p>Rust & café 😀</p>\n<script>hidden</script>\t%41 %4%31b";
+    out.insert(
+        "text_field_sanitized".into(),
+        crate::option_vectors::transport(&wprs_formatting::text::sanitize_text_field(
+            ctx,
+            Value::String(text.as_bytes().to_vec()),
+        )?),
+    );
+    out.insert(
+        "textarea_sanitized".into(),
+        crate::option_vectors::transport(&wprs_formatting::text::sanitize_textarea_field(
+            ctx,
+            Value::String(text.as_bytes().to_vec()),
+        )?),
+    );
+    out.insert(
+        "all_tags_stripped".into(),
+        crate::option_vectors::transport(&Value::String(wprs_formatting::text::strip_all_tags::<
+            options::OptionError,
+        >(
+            &Value::String(text.as_bytes().to_vec()),
+            true,
+        )?)),
+    );
+    out.insert(
+        "lone_less_than".into(),
+        crate::option_vectors::transport(&Value::String(
+            wprs_formatting::text::pre_kses_less_than(ctx, b"a < b & c <strong>d</strong> <")?,
+        )),
+    );
     for setting in ["blogname", "blogdescription"] {
         out.insert(
             format!("{setting}_added"),

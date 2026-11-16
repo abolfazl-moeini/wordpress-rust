@@ -452,9 +452,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     | "wp_kses_bad_protocol"
                     | "wp_kses_bad_protocol_once"
                     | "wp_kses_bad_protocol_once2" => url_vectors::replay(&function, input_json)?,
-                    "_wp_specialchars" | "_canonical_charset" | "esc_html" | "esc_attr" => {
-                        escaping_vectors::replay(&function, input_json)?
-                    }
+                    "wp_strip_all_tags"
+                    | "wp_pre_kses_less_than"
+                    | "_sanitize_text_fields"
+                    | "sanitize_text_field"
+                    | "sanitize_textarea_field"
+                    | "_wp_specialchars"
+                    | "_canonical_charset"
+                    | "esc_html"
+                    | "esc_attr" => escaping_vectors::replay(&function, input_json)?,
                     "wp_kses_normalize_entities" | "valid_unicode" => {
                         sanitize_option_vectors::replay_entities(&function, input_json)?
                     }

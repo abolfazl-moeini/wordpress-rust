@@ -608,3 +608,28 @@ failed; fresh-install default population, i18n and complete milestones stay open
   all live checks pass. Verified symbols remain 107/17,036. Original HTTP 0/31
   and native-storage 0525/0567 failures remain; quick exits 1. No milestone is
   complete. Next dependency is PHP-compatible tag stripping and text/KSES settings.
+
+## Verified tag stripping and plain-text sanitization (2026-11-16)
+
+- Added a byte-oriented port of PHP 8.3.20's no-allowlist strip_tags state
+  machine in wprs-php, preserving quoted attributes, comments/declarations,
+  PHP/XML handling, nested angle brackets and NUL removal. This is a supporting
+  builtin API; allowed-tag arguments remain future work and are not claimed.
+- Ported wp_strip_all_tags (including script/style contents),
+  wp_pre_kses_less_than, _sanitize_text_fields, sanitize_text_field and
+  sanitize_textarea_field. Their pipelines preserve UTF-8 checks, lone-less-than
+  escaping hooks, script/style stripping, newline modes, ordered repeated
+  percent-triplet removal, original scalar filter arguments and arbitrary final
+  filter returns. Diagnostic-dependent coercions remain explicit errors.
+- Reused the generic oracle, compact corpus writer and escaping replayer for
+  5,120 native cases. Each byte-string case independently checks PHP strip_tags
+  as well as the WordPress result and filter calls. Added four production Ctx
+  checks to the existing live probe and a charset/database-error test proving
+  empty/array input skips option lookup and database errors stay typed.
+- Full quick: fmt/clippy/build, 57 Rust tests and 34 Python tests pass; all
+  44,139 function vectors, 2,592 sanitizers and 37 named suites pass. All live
+  checks pass. Verified symbols: 112/17,036. HTTP 0/31 and original native-storage
+  0525/0567 plus aggregate failures remain; quick exits 1. No milestone complete.
+- Remaining plain-text *option* sanitizers need the KSES layer after tag
+  stripping. Pinned KSES attribute parsing now uses WP_HTML_Tag_Processor and
+  WP_HTML_Decoder; these are shared HTML dependencies, not a regex substitute.

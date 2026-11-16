@@ -31,11 +31,11 @@
       "failed": 31
     },
     "golden": {
-      "passed": 39019,
+      "passed": 44139,
       "failed": 0
     },
     "golden-suite": {
-      "passed": 32,
+      "passed": 37,
       "failed": 0
     },
     "storage": {
@@ -79,6 +79,6 @@
       "failed": 0
     }
   },
-  "verified_symbols": 107,
-  "note": "URL/protocol/escaping and valid fresh-install URL/path/moderation settings, including live add/read/update/delete. Original HTTP and native-storage failures retained; invalid text/settings diagnostics remain explicit."
+  "verified_symbols": 112,
+  "note": "Byte/scalar HTML, URL and text sanitization, request-owned protocol/charset state and live SQL checks. Original HTTP/native-storage failures retained; unsupported diagnostics remain explicit."
 }

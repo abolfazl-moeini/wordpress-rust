@@ -426,3 +426,27 @@ fn invalid_path_and_list_settings_refuse_before_writes() {
     }
     assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
 }
+
+#[test]
+fn text_sanitizer_preserves_charset_database_errors_and_skips_empty_or_array_inputs() {
+    use wprs_php::Value;
+    let mut ctx = Context::default();
+    assert_eq!(
+        wprs_formatting::text::sanitize_text_field(&mut ctx, Value::Array(Default::default()))
+            .unwrap(),
+        Value::String(Vec::new())
+    );
+    assert_eq!(
+        wprs_formatting::text::sanitize_text_field(&mut ctx, Value::Null).unwrap(),
+        Value::String(Vec::new())
+    );
+    assert_eq!(ctx.reads, 0);
+    let error =
+        wprs_formatting::text::sanitize_text_field(&mut ctx, Value::String(b"text".to_vec()))
+            .unwrap_err();
+    assert!(matches!(
+        error,
+        wprs_formatting::escaping::EscapeError::Context(OptionError::Database)
+    ));
+    assert_eq!(ctx.utf8, None);
+}

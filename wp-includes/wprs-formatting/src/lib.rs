@@ -5,6 +5,7 @@ pub mod entities;
 mod entity_names;
 pub mod escaping;
 pub mod protocols;
+pub mod text;
 pub mod url;
 pub mod url_parse;
 pub mod utf8;

@@ -58,6 +58,16 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         tables: EntityTables::default(),
         calls: Vec::new(),
     };
+    if matches!(
+        function,
+        "wp_strip_all_tags"
+            | "wp_pre_kses_less_than"
+            | "_sanitize_text_fields"
+            | "sanitize_text_field"
+            | "sanitize_textarea_field"
+    ) {
+        return replay_text(&mut ctx, function, program);
+    }
     if function == "_canonical_charset" {
         return Ok(crate::option_vectors::transport(
             &escaping::canonical_charset(&mut ctx, &Value::from_json(program))
@@ -110,9 +120,113 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
     Ok(json!({"result":transport(&result),"calls":ctx.calls}))
 }
 
+fn replay_text(ctx: &mut Context, function: &str, program: Json) -> Result<Json, String> {
+    for hook in ["esc_html", "sanitize_text_field", "sanitize_textarea_field"] {
+        let replacement = if hook == "esc_html" {
+            program.get("escape_filter")
+        } else if hook == function {
+            program.get("filter")
+        } else {
+            None
+        }
+        .cloned()
+        .map(Value::from_json);
+        ctx.hooks.add(
+            hook,
+            "text-observer",
+            10,
+            Callback {
+                accepted_args: 2,
+                function: Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(json!([
+                        hook,
+                        crate::url_vectors::transport(&args[0]),
+                        crate::url_vectors::transport(&args[1])
+                    ]));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+    }
+    let value = if let Some(value) = program.get("value") {
+        Value::from_json(value.clone())
+    } else {
+        Value::String(bytes(&program["hex"])?)
+    };
+    let stripped = match &value {
+        Value::String(v) => Some(hex(&wprs_php::tags::strip_tags(v))),
+        _ => None,
+    };
+    use wprs_formatting::text;
+    let flag = program["flag"].as_bool().ok_or("Missing text flag")?;
+    let result = match function {
+        "wp_strip_all_tags" => Value::String(
+            text::strip_all_tags::<Infallible>(&value, flag).map_err(|e| e.to_string())?,
+        ),
+        "wp_pre_kses_less_than" => {
+            let Value::String(v) = &value else {
+                return Err("Expected byte string".into());
+            };
+            Value::String(text::pre_kses_less_than(ctx, v).map_err(|e| e.to_string())?)
+        }
+        "_sanitize_text_fields" => {
+            Value::String(text::sanitize_fields(ctx, &value, flag).map_err(|e| e.to_string())?)
+        }
+        "sanitize_text_field" => {
+            text::sanitize_text_field(ctx, value).map_err(|e| e.to_string())?
+        }
+        "sanitize_textarea_field" => {
+            text::sanitize_textarea_field(ctx, value).map_err(|e| e.to_string())?
+        }
+        _ => return Err("Unknown text function".into()),
+    };
+    Ok(
+        json!({"result": crate::url_vectors::transport(&result), "calls":ctx.calls, "strip":stripped}),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pinned_wordpress_text_sanitizers_and_php_tag_states() {
+        for (function, corpus) in [
+            (
+                "wp_strip_all_tags",
+                include_str!("../harness/golden/wp_strip_all_tags.json"),
+            ),
+            (
+                "wp_pre_kses_less_than",
+                include_str!("../harness/golden/wp_pre_kses_less_than.json"),
+            ),
+            (
+                "_sanitize_text_fields",
+                include_str!("../harness/golden/_sanitize_text_fields.json"),
+            ),
+            (
+                "sanitize_text_field",
+                include_str!("../harness/golden/sanitize_text_field.json"),
+            ),
+            (
+                "sanitize_textarea_field",
+                include_str!("../harness/golden/sanitize_textarea_field.json"),
+            ),
+        ] {
+            let document: Json = serde_json::from_str(corpus).unwrap();
+            assert_eq!(document["reference_version"], "7.1.4");
+            assert_eq!(document["function"], function);
+            let cases = document["cases"].as_array().unwrap();
+            assert_eq!(cases.len(), 1024);
+            for case in cases {
+                assert_eq!(
+                    replay(function, case["input"].clone()).unwrap(),
+                    case["expected"],
+                    "{}",
+                    case["id"]
+                );
+            }
+        }
+    }
     #[test]
     fn pinned_wordpress_html_escaping_and_filters() {
         for (function, source, count, text) in [
