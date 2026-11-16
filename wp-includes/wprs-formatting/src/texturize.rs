@@ -228,6 +228,7 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
         SplitFlags {
             no_empty: true,
             delim_capture: true,
+            limit: None,
         },
     )?;
     let static_from: Vec<&[u8]> = [b"...".as_slice(), b"``", b"''", b" (tm)"]

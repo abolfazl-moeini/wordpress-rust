@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Source-backed formatting/sanitization ports; unported branches fail explicitly.
 pub mod autop;
+pub mod chars;
 pub mod email;
 pub mod entities;
 mod entity_names;
@@ -9,6 +10,7 @@ pub mod html_api;
 pub mod kses;
 pub mod protocols;
 pub mod slug;
+pub mod smilies;
 pub mod text;
 pub mod texturize;
 pub mod url;

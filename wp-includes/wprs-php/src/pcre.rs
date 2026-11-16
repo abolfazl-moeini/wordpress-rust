@@ -235,6 +235,9 @@ pub fn preg_replace_all(
 pub struct SplitFlags {
     pub no_empty: bool,
     pub delim_capture: bool,
+    /// preg_split's `$limit` (None for -1): at most this many pieces, the
+    /// last holding the rest of the subject. Delimiter captures do not count.
+    pub limit: Option<usize>,
 }
 
 /// preg_split with an unlimited limit.
@@ -251,6 +254,7 @@ pub fn preg_split(
         }
     };
     let mut last = 0;
+    let mut counted = 0usize;
     for caps in regex.captures_iter(subject) {
         let caps = caps.map_err(|e| PcreError::Match(e.to_string()))?;
         let g = groups(&caps);
@@ -263,7 +267,14 @@ pub fn preg_split(
         if start == end && start >= subject.len() {
             break;
         }
-        push(&subject[last..start], &mut pieces);
+        if flags.limit.is_some_and(|l| l <= 1 || counted + 1 >= l) {
+            break;
+        }
+        let piece = &subject[last..start];
+        if !(flags.no_empty && piece.is_empty()) {
+            counted += 1;
+        }
+        push(piece, &mut pieces);
         if flags.delim_capture {
             for (s, e) in g.iter().skip(1).flatten() {
                 if !(flags.no_empty && s == e) {
@@ -312,6 +323,7 @@ mod tests {
             SplitFlags {
                 no_empty: true,
                 delim_capture: true,
+                limit: None,
             },
         )
         .unwrap();

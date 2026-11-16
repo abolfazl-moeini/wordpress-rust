@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 142 |
+| function | 4383 | 148 |
 | hook | 3110 | 0 |
 | method | 7528 | 110 |
 | rest-route | 257 | 0 |
@@ -3843,10 +3843,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | backslashit | wp-includes/formatting.php | not started |  |
 | function | balanceTags | wp-includes/formatting.php | not started |  |
 | function | capital_P_dangit | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:capital_P_dangit |
-| function | convert_chars | wp-includes/formatting.php | not started |  |
+| function | convert_chars | wp-includes/formatting.php | verified | wprs-formatting::chars::convert_chars (no $deprecated); suite:convert_chars |
 | function | convert_invalid_entities | wp-includes/formatting.php | not started |  |
-| function | convert_smilies | wp-includes/formatting.php | not started |  |
-| function | ent2ncr | wp-includes/formatting.php | not started |  |
+| function | convert_smilies | wp-includes/formatting.php | verified | wprs-formatting::smilies::convert_smilies; suite:convert_smilies |
+| function | ent2ncr | wp-includes/formatting.php | verified | wprs-formatting::chars::ent2ncr; suite:ent2ncr |
 | function | esc_attr | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_attr (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_attr |
 | function | esc_html | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_html (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_html |
 | function | esc_js | wp-includes/formatting.php | not started |  |
@@ -3900,7 +3900,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | stripslashes_from_strings_only | wp-includes/formatting.php | not started |  |
 | function | tag_escape | wp-includes/formatting.php | not started |  |
 | function | trailingslashit | wp-includes/formatting.php | not started |  |
-| function | translate_smiley | wp-includes/formatting.php | not started |  |
+| function | translate_smiley | wp-includes/formatting.php | verified | wprs-formatting::smilies; suite:convert_smilies |
 | function | untrailingslashit | wp-includes/formatting.php | not started |  |
 | function | url_shorten | wp-includes/formatting.php | not started |  |
 | function | urldecode_deep | wp-includes/formatting.php | not started |  |
@@ -3936,7 +3936,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_targeted_link_rel | wp-includes/formatting.php | not started |  |
 | function | wp_targeted_link_rel_callback | wp-includes/formatting.php | not started |  |
 | function | wp_trim_excerpt | wp-includes/formatting.php | not started |  |
-| function | wp_trim_words | wp-includes/formatting.php | not started |  |
+| function | wp_trim_words | wp-includes/formatting.php | verified | wprs-formatting::chars::wp_trim_words (English word counting); suite:wp_trim_words |
 | function | wp_unslash | wp-includes/formatting.php | not started |  |
 | function | wpautop | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
 | function | wptexturize | wp-includes/formatting.php | verified | wprs-formatting::texturize::wptexturize (English strings; $wp_cockneyreplace override pending); suite:wptexturize |
@@ -4042,7 +4042,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | send_frame_options_header | wp-includes/functions.php | not started |  |
 | function | send_nosniff_header | wp-includes/functions.php | not started |  |
 | function | size_format | wp-includes/functions.php | not started |  |
-| function | smilies_init | wp-includes/functions.php | not started |  |
+| function | smilies_init | wp-includes/functions.php | verified | wprs-formatting::smilies (lazy per request); suite:convert_smilies |
 | function | status_header | wp-includes/functions.php | not started |  |
 | function | validate_file | wp-includes/functions.php | not started |  |
 | function | win_is_writable | wp-includes/functions.php | not started |  |

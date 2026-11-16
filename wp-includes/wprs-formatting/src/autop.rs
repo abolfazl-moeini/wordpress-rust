@@ -45,6 +45,7 @@ pub fn html_split(input: &[u8]) -> Result<Vec<Vec<u8>>, PcreError> {
         SplitFlags {
             no_empty: false,
             delim_capture: true,
+            limit: None,
         },
     )
 }
@@ -137,6 +138,7 @@ pub fn wpautop(text: &[u8], br: bool) -> Result<Vec<u8>, PcreError> {
         SplitFlags {
             no_empty: true,
             delim_capture: false,
+            limit: None,
         },
     )?;
     let mut out = Vec::new();

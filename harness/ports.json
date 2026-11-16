@@ -1531,5 +1531,41 @@
     "cases": [
       "suite:shortcode_unautop"
     ]
+  },
+  "function:wp-includes/formatting.php:ent2ncr": {
+    "rust": "wprs-formatting::chars::ent2ncr",
+    "cases": [
+      "suite:ent2ncr"
+    ]
+  },
+  "function:wp-includes/formatting.php:convert_chars": {
+    "rust": "wprs-formatting::chars::convert_chars (no $deprecated)",
+    "cases": [
+      "suite:convert_chars"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_trim_words": {
+    "rust": "wprs-formatting::chars::wp_trim_words (English word counting)",
+    "cases": [
+      "suite:wp_trim_words"
+    ]
+  },
+  "function:wp-includes/formatting.php:convert_smilies": {
+    "rust": "wprs-formatting::smilies::convert_smilies",
+    "cases": [
+      "suite:convert_smilies"
+    ]
+  },
+  "function:wp-includes/formatting.php:translate_smiley": {
+    "rust": "wprs-formatting::smilies",
+    "cases": [
+      "suite:convert_smilies"
+    ]
+  },
+  "function:wp-includes/functions.php:smilies_init": {
+    "rust": "wprs-formatting::smilies (lazy per request)",
+    "cases": [
+      "suite:convert_smilies"
+    ]
   }
 }
