@@ -1,5 +1,6 @@
 """Live block-template resolution evidence against the pinned PHP oracle."""
 import json
+import re
 import subprocess
 
 
@@ -32,6 +33,14 @@ def block_cases(native, root, local, binary, config, selected):
         return []
     paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2']
     blocks = [
+        '<!-- wp:post-terms {"term":"category","style":{"typography":{"fontWeight":"300"}}} /-->',
+        '<!-- wp:post-terms {"term":"post_tag","separator":"  ","prefix":"Tags: ","suffix":" done"} /-->',
+        '<!-- wp:post-title {"style":{"typography":{"fontStyle":"italic","fontWeight":"300","lineHeight":"1.5","letterSpacing":"0.2em"},"spacing":{"margin":{"top":"0","bottom":"var:preset|spacing|30"}}}} /-->',
+        '<!-- wp:page-list /-->',
+        '<!-- wp:navigation {"overlayBackgroundColor":"base","overlayTextColor":"contrast","layout":{"type":"flex","justifyContent":"right","flexWrap":"wrap"}} /-->',
+        '<!-- wp:navigation {"overlayMenu":"always","hasIcon":false} /-->',
+        '<!-- wp:navigation {"icon":"menu","ariaLabel":"Main menu"} /-->',
+        '<!-- wp:template-part {"slug":"header"} /-->',
         '<!-- wp:site-logo /-->',
         '<!-- wp:navigation-link {"label":"Blog","url":"#"} /-->',
         '<!-- wp:navigation {"overlayMenu":"never","layout":{"type":"flex","orientation":"vertical"}} --><!-- wp:navigation-link {"label":"Blog","url":"#"} /--><!-- wp:navigation-link {"label":"About","url":"#"} /--><!-- /wp:navigation -->',
@@ -77,7 +86,15 @@ def block_cases(native, root, local, binary, config, selected):
     inputs.write_text(json.dumps(paths))
     differences = []
     for block in blocks:
-        expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block))
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block
+        if fresh_request:
+            expected = []
+            for path in paths:
+                inputs.write_text(json.dumps([path]))
+                expected.extend(json.loads(native.wp('eval-file', str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block)))
+            inputs.write_text(json.dumps(paths))
+        else:
+            expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block))
         result = subprocess.run([str(binary), 'query-check', '--block', block, '--config', str(config), str(inputs)],
                                 text=True, capture_output=True, timeout=60)
         if result.returncode:

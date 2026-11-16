@@ -1242,6 +1242,14 @@ impl wprs_theme::ThemeContext for Ctx {
     }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
+    fn process_interactivity(
+        &mut self,
+        block: &wprs_blocks::Block,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::process_interactivity(self, block, content)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
     fn render_states_support(
         &mut self,
         block: &wprs_php::Value,

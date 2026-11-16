@@ -8,8 +8,11 @@ mod date;
 mod files;
 pub mod global_styles;
 pub mod layout;
+mod navigation;
 pub mod patterns;
+mod supports;
 pub mod template;
+mod terms;
 
 use std::fmt;
 use wprs_feeds::{FeedContext, Response};
@@ -57,9 +60,20 @@ pub struct ThemeState {
     pub global_data: Option<serde_json::Value>,
     pub layout_styles: layout::StyleStore,
     pub navigation_names: Vec<(Vec<u8>, usize)>,
+    pub inside_navigation: usize,
+    pub unique_id: usize,
+    pub navigation_module: bool,
 }
 pub trait ThemeContext: FeedContext {
     fn theme_state(&mut self) -> &mut ThemeState;
+}
+
+pub fn process_interactivity<C: ThemeContext>(
+    ctx: &mut C,
+    block: &wprs_blocks::Block,
+    content: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    navigation::process(ctx, block, content)
 }
 
 pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
