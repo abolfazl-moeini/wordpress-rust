@@ -8,10 +8,22 @@ use wprs_php::{Key, PhpArray, Value};
 struct Context {
     hooks: Hooks<Self>,
     calls: Vec<Json>,
+    protocols: wprs_formatting::protocols::ProtocolState,
+    tables: wprs_formatting::entities::EntityTables,
 }
 impl HookContext for Context {
     fn hooks(&mut self) -> &mut Hooks<Self> {
         &mut self.hooks
+    }
+}
+impl wprs_formatting::protocols::ProtocolContext for Context {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+impl wprs_formatting::url::UrlContext for Context {
+    fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.tables
     }
 }
 fn list(values: impl IntoIterator<Item = Value>) -> Value {
@@ -108,9 +120,104 @@ pub fn replay(input: Json) -> Result<Json, String> {
         "name":crate::url_vectors::transport(&serialize::strip_core_namespace(Value::from_json(input["name"].clone()))),"calls":ctx.calls
     }))
 }
+pub fn replay_filter(input: Json) -> Result<Json, String> {
+    let mut ctx = Context::default();
+    wprs_hooks::do_action(&mut ctx, "wp_loaded", &[]);
+    for hook in [
+        "pre_kses",
+        "wp_kses_allowed_html",
+        "wp_kses_uri_attributes",
+        "block_parser_class",
+    ] {
+        ctx.hooks.add(
+            hook,
+            "observer",
+            10,
+            Callback {
+                accepted_args: 3,
+                function: Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(json!([
+                        hook,
+                        args.iter()
+                            .map(crate::url_vectors::transport)
+                            .collect::<Vec<_>>()
+                    ]));
+                    args[0].clone()
+                }),
+            },
+        );
+    }
+    let text = crate::url_vectors::bytes(&input["hex"])?;
+    let context = Value::from_json(input["context"].clone());
+    let Value::Array(allowed) = Value::from_json(input["allowed"].clone()) else {
+        return Err("Expected allowed protocols".into());
+    };
+    use wprs_formatting::kses;
+    let filtered = kses::filter_block_content(&mut ctx, &text, &context, &allowed)
+        .map_err(|e| e.to_string())?;
+    let mut blocks = wprs_blocks::parse_blocks(&mut ctx, &text)?;
+    if blocks.is_empty() {
+        return Err("Expected first block".into());
+    }
+    let direct =
+        kses::block(&mut ctx, blocks.remove(0), &context, &allowed).map_err(|e| e.to_string())?;
+    let name = input["block_name"].as_str().ok_or("Missing block name")?;
+    let value = kses::block_value(
+        &mut ctx,
+        Value::from_json(input["value"].clone()),
+        &context,
+        &allowed,
+        Some(name.as_bytes()),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(
+        json!({"filtered":hex(filtered),"direct":crate::url_vectors::transport(&block_value(&direct)),
+        "value":crate::url_vectors::transport(&value),"calls":ctx.calls}),
+    )
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pinned_block_attribute_filtering_and_callbacks() {
+        let document: Json =
+            serde_json::from_str(include_str!("../harness/golden/filter_block_content.json"))
+                .unwrap();
+        let cases = document["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 512);
+        let mut failures = Vec::new();
+        for case in cases {
+            let actual = replay_filter(case["input"].clone()).unwrap();
+            for field in ["filtered", "direct", "value", "calls"] {
+                if actual[field] != case["expected"][field] {
+                    failures.push(format!("{}: {}", case["id"], field));
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} failures: {}",
+            failures.len(),
+            failures
+                .iter()
+                .take(25)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    #[test]
+    fn invalid_template_part_tag_key_returns_an_explicit_error() {
+        let mut ctx = Context::default();
+        let error = wprs_formatting::kses::template_part_attribute(
+            &mut ctx,
+            Value::from_json(json!(["array"])),
+            &Value::String(b"tagName".to_vec()),
+            &Value::String(b"data".to_vec()),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("array-key diagnostic"));
+    }
     #[test]
     fn pinned_block_parser_and_serialization() {
         // Native output envelopes are deeper than the actual 512-deep JSON.

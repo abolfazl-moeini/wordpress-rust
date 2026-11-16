@@ -58,7 +58,8 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [x] KSES data-content pipeline for default/strip/user-description contexts and boolean attribute policies.
 - [x] Pinned block parser/token offsets and block serialization, including malformed-document recovery.
 - [ ] Block parser replacement factories and attribute JSON UTF-8 repair diagnostics.
-- [ ] KSES default callback registration/block attributes, post policies, CSS and value restrictions.
+- [x] Recursive block-attribute KSES filtering, malformed comment repair and template-part tagName rules.
+- [ ] KSES fallible callback/error propagation, default registration, post policies, CSS and value restrictions.
 - [ ] Remaining fresh-install text/KSES, role/timezone settings and invalid-text/settings diagnostics.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.

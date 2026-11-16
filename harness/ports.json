@@ -787,5 +787,29 @@
     "cases": [
       "suite:parse_blocks"
     ]
+  },
+  "function:wp-includes/blocks.php:filter_block_content": {
+    "rust": "wprs-formatting::kses::filter_block_content (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly)",
+    "cases": [
+      "suite:filter_block_content"
+    ]
+  },
+  "function:wp-includes/blocks.php:filter_block_kses": {
+    "rust": "wprs-formatting::kses::block (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly)",
+    "cases": [
+      "suite:filter_block_content"
+    ]
+  },
+  "function:wp-includes/blocks.php:filter_block_kses_value": {
+    "rust": "wprs-formatting::kses::block_value (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly)",
+    "cases": [
+      "suite:filter_block_content"
+    ]
+  },
+  "function:wp-includes/blocks.php:filter_block_core_template_part_attributes": {
+    "rust": "wprs-formatting::kses::template_part_attribute (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly)",
+    "cases": [
+      "suite:filter_block_content"
+    ]
   }
 }

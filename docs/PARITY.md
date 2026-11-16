@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 92 |
+| function | 4383 | 96 |
 | hook | 3110 | 0 |
 | method | 7528 | 36 |
 | rest-route | 257 | 0 |
@@ -2808,10 +2808,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | excerpt_remove_blocks | wp-includes/blocks.php | not started |  |
 | function | excerpt_remove_footnotes | wp-includes/blocks.php | not started |  |
 | function | extract_serialized_parent_block | wp-includes/blocks.php | not started |  |
-| function | filter_block_content | wp-includes/blocks.php | not started |  |
-| function | filter_block_core_template_part_attributes | wp-includes/blocks.php | not started |  |
-| function | filter_block_kses | wp-includes/blocks.php | not started |  |
-| function | filter_block_kses_value | wp-includes/blocks.php | not started |  |
+| function | filter_block_content | wp-includes/blocks.php | verified | wprs-formatting::kses::filter_block_content (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
+| function | filter_block_core_template_part_attributes | wp-includes/blocks.php | verified | wprs-formatting::kses::template_part_attribute (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
+| function | filter_block_kses | wp-includes/blocks.php | verified | wprs-formatting::kses::block (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
+| function | filter_block_kses_value | wp-includes/blocks.php | verified | wprs-formatting::kses::block_value (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
 | function | generate_block_asset_handle | wp-includes/blocks.php | not started |  |
 | function | get_block_asset_url | wp-includes/blocks.php | not started |  |
 | function | get_block_metadata_i18n_schema | wp-includes/blocks.php | not started |  |

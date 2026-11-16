@@ -53,3 +53,40 @@ def programs():
         out.append({'hex':text.hex(), 'attrs':value,
                     'name':[None,False,'core/paragraph','ns/custom','core/','x/core/y',123][i%7]})
     return out
+
+FILTER_COUNT = 512
+
+def filter_programs():
+    values = [None, False, True, 0, 1, '', '<b>bold</b><script>bad</script>',
+              {'html':'<a href="javascript:bad">go</a>', 'nested':['<i>x</i>',None,7]},
+              {'<b>x</b>':'first', 'x':'last', '<i>x</i>':'collision'},
+              {'0':'a', '01':'b', '<b>0</b>':'c'}, {'tagName':'div'}, {'tagName':'b'},
+              {'nested':{'tagName':'script'},'tagName':'strong'}, {'tagName':False}, {'tagName':1},
+              {'tagName':'<b>b</b>'}, {'name':'a&b &bogus; &#x41;'}, {'x':'<!-- a--b- -->'},
+              {'attrs':['--<>&"\\', {'<script>bad</script>':'<q cite="javascript:x">x</q>'}]},
+              {'nested':[{'tagName':'b'}, {'tagName':'x-bad'}], '0':'<script>x</script>'}]
+    bodies = [b'<script>saved HTML stays</script>', b'0', b'', b'<b>body</b>', b'raw\xff\0html']
+    rng = random.Random(20261121)
+    out=[]
+    for i in range(FILTER_COUNT):
+        value = values[i%len(values)]
+        # Template-part tagName arrays are an explicit PHP error path, tested
+        # separately; ordinary blocks accept arbitrary nested attribute arrays.
+        name = ['paragraph','template-part','ns/custom'][i%3]
+        attrs = {'value':value} if i%4==0 else value
+        if not isinstance(attrs,dict): attrs={'value':attrs}
+        encoded=json.dumps(attrs,ensure_ascii=False,separators=(',',':')).encode()
+        opening = b'<!-- wp:' + name.encode() + b' ' + encoded + b' -->'
+        text=opening + bodies[i%len(bodies)] + b'<!-- /wp:' + name.encode() + b' -->'
+        if i%7==0:
+            text = b'<!-- wp:group --><p>outer</p>'+text+b'<!-- wp:separator /--><!-- /wp:group -->'
+        if i%11==0:
+            text = b'prefix<!-- invalid---->\n<!-- wp:paragraph ---><b>inside</b><!-- /wp:paragraph --->'+text
+        if i%17==0:
+            text = b'<!-- no\nmatch--->'+text+b'<!-- many------>'
+        if i%23==0:
+            text = b'<!-- wp:p {bad} /-->' + text
+        out.append({'hex':text.hex(), 'value':value, 'block_name':'core/'+name if '/' not in name else name,
+                    'context':['data','strip',{'a':{'href':True},'b':{},'strong':{},'q':{'cite':True}},'user_description'][i%4],
+                    'allowed':[['http','https'],[],['javascript']][i%3]})
+    return out

@@ -31,11 +31,11 @@
       "failed": 31
     },
     "golden": {
-      "passed": 52331,
+      "passed": 52843,
       "failed": 0
     },
     "golden-suite": {
-      "passed": 41,
+      "passed": 42,
       "failed": 0
     },
     "storage": {
@@ -79,6 +79,6 @@
       "failed": 0
     }
   },
-  "verified_symbols": 128,
-  "note": "Block parser/token recovery and serialization verified alongside HTML/KSES foundations. Default KSES block callbacks and installer text integration remain pending; original HTTP/native-storage failures retained."
+  "verified_symbols": 132,
+  "note": "Block parser/serialization and recursive block-attribute KSES filtering verified with native output and hook observations. Default KSES callback error/registration adapters and installer text integration remain pending; original HTTP/native-storage failures retained."
 }

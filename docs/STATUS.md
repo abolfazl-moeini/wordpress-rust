@@ -740,3 +740,29 @@ failed; fresh-install default population, i18n and complete milestones stay open
   Live database/state checks pass and 128/17,036 symbols are verified. HTTP
   remains 0/31; the original two native-storage cases and their aggregate remain
   failures. Quick exits 1; the earlier disk/report error exited 2 and was resolved.
+
+## Block-attribute KSES filtering (2026-11-16)
+
+- Ported `filter_block_content`, `filter_block_kses`, recursive
+  `filter_block_kses_value` and the template-part `tagName` policy. Filtering
+  sanitizes array keys and values, retains PHP key-collision/reinsertion order,
+  processes nested blocks and preserves saved HTML. Owned block results are
+  discarded on error, so a failed helper cannot expose a partially filtered tree.
+- Added native malformed-comment repair (`--->`) with source newline behavior.
+  Freeform HTML remains freeform and parser selection still uses its actual hook.
+- Corrected KSES tag splitting for explicit allowlist arrays: PHP uses these
+  directly and does not invoke `wp_kses_allowed_html` again. The new native
+  suite caught the extra Rust hook calls even though filtered strings matched.
+- A single 512-program suite compares filtered content, direct filtered block
+  structures, independent recursive values and ordered hook arguments. It covers
+  nested keys, collisions, template-part tag names, explicit/named policies,
+  protocol cleanup, malformed comments and raw saved HTML bytes. Invalid
+  template-part array keys return an explicit diagnostic error.
+- Post policies/CSS/value restrictions remain explicit gaps. The shared helpers
+  are now present for the default block callback; its remove/re-add registration
+  and typed error path, followed by the installer text settings, remain next.
+- Full quick passes formatting, clippy, build, 66 Rust and 34 Python tests;
+  52,843 function vectors, 42 named suites and 2,592 sanitizer programs pass.
+  All live state/SQL checks pass; 132/17,036 symbols are verified. HTTP stays
+  0/31, and original `native-options:0525`, `native-options:0567` and their
+  aggregate remain failures. Quick exits 1 honestly. No milestone is complete.

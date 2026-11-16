@@ -176,6 +176,10 @@ fn policy<C: HookContext>(ctx: &mut C, context: &Value) -> Result<PhpArray, Prot
             "KSES allowed HTML filter must return an array",
         ));
     };
+    validate_policy(&tags)?;
+    Ok(tags)
+}
+fn validate_policy(tags: &PhpArray) -> Result<(), ProtocolError> {
     // Value limits, style and directive binding depend on additional core APIs.
     // Fail explicitly rather than treating a restricted attribute as unrestricted.
     for (_, attrs) in tags.iter() {
@@ -195,7 +199,7 @@ fn policy<C: HookContext>(ctx: &mut C, context: &Value) -> Result<PhpArray, Prot
             ));
         }
     }
-    Ok(tags)
+    Ok(())
 }
 fn space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
@@ -417,7 +421,12 @@ fn token<C: crate::url::UrlContext>(
     if raw.contains(&b'>') {
         return Ok(Vec::new());
     }
-    let tags = policy(ctx, context)?;
+    let tags = if let Value::Array(tags) = context {
+        validate_policy(tags)?;
+        tags.clone()
+    } else {
+        policy(ctx, context)?
+    };
     if lookup(&tags, &name.to_ascii_lowercase()).is_none_or(|v| matches!(v, Value::Null)) {
         return Ok(Vec::new());
     }
@@ -428,4 +437,167 @@ fn token<C: crate::url::UrlContext>(
         return Ok(out);
     }
     attributes(ctx, name, raw, &tags, allowed)
+}
+
+/// blocks.php::_filter_block_content_callback and its caller's byte-regex pass.
+/// Matches cannot cross a newline; rtrim removes every trailing dash.
+fn repair_block_comments(input: &[u8]) -> Vec<u8> {
+    if !input.windows(4).any(|s| s == b"--->") {
+        return input.to_vec();
+    }
+    let mut out = Vec::with_capacity(input.len());
+    let mut at = 0;
+    while at < input.len() {
+        if input[at..].starts_with(b"<!--") {
+            let start = at + 4;
+            let end = input[start..]
+                .iter()
+                .position(|b| *b == b'\n')
+                .map_or(input.len(), |i| start + i);
+            if let Some(close) = input[start..end].windows(4).position(|s| s == b"--->") {
+                let mut content_end = start + close;
+                while content_end > start && input[content_end - 1] == b'-' {
+                    content_end -= 1;
+                }
+                out.extend_from_slice(b"<!--");
+                out.extend_from_slice(&input[start..content_end]);
+                out.extend_from_slice(b"-->");
+                at = start + close + 4;
+                continue;
+            }
+            let after = (end + 1).min(input.len());
+            out.extend_from_slice(&input[at..after]);
+            at = after;
+            continue;
+        }
+        out.push(input[at]);
+        at += 1;
+    }
+    out
+}
+/// blocks.php::filter_block_core_template_part_attributes. This rule applies to
+/// nested values too, because the pinned recursive filter passes block context.
+pub fn template_part_attribute<C: crate::url::UrlContext>(
+    ctx: &mut C,
+    value: Value,
+    name: &Value,
+    context: &Value,
+) -> Result<Value, ProtocolError> {
+    if !value.to_bool() || *name != Value::String(b"tagName".to_vec()) {
+        return Ok(value);
+    }
+    let tags = if let Value::Array(tags) = context {
+        tags.clone()
+    } else {
+        policy(ctx, context)?
+    };
+    let key = match &value {
+        Value::String(bytes) => Key::from_bytes(bytes.clone()),
+        Value::Int(n) => Key::Int(*n),
+        Value::Bool(flag) => Key::Int(i64::from(*flag)),
+        Value::Float(n)
+            if n.is_finite()
+                && n.fract() == 0.0
+                && *n >= i64::MIN as f64
+                && *n < -(i64::MIN as f64) =>
+        {
+            Key::Int(*n as i64)
+        }
+        _ => {
+            return Err(ProtocolError(
+                "template-part tagName array-key diagnostic adapter",
+            ));
+        }
+    };
+    if tags
+        .iter()
+        .any(|(candidate, allowed)| *candidate == key && !matches!(allowed, Value::Null))
+    {
+        Ok(value)
+    } else {
+        Ok(Value::String(Vec::new()))
+    }
+}
+/// blocks.php::filter_block_kses_value. PHP foreach visits the original entries;
+/// changed keys are removed and reinserted in order, with collisions preserved.
+pub fn block_value<C: crate::url::UrlContext>(
+    ctx: &mut C,
+    value: Value,
+    context: &Value,
+    allowed: &PhpArray,
+    block_name: Option<&[u8]>,
+) -> Result<Value, ProtocolError> {
+    stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || match value {
+        Value::Array(mut array) => {
+            let entries: Vec<_> = array.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            for (key, value) in entries {
+                let key_value = match &key {
+                    Key::Int(n) => Value::Int(*n),
+                    Key::String(s) => Value::String(s.clone()),
+                };
+                let filtered_key =
+                    block_value(ctx, key_value.clone(), context, allowed, block_name)?;
+                let mut filtered_value = block_value(ctx, value, context, allowed, block_name)?;
+                if block_name == Some(b"core/template-part".as_slice()) {
+                    filtered_value =
+                        template_part_attribute(ctx, filtered_value, &filtered_key, context)?;
+                }
+                if filtered_key != key_value {
+                    array.remove(&key);
+                }
+                let key = match filtered_key {
+                    Value::Int(n) => Key::Int(n),
+                    Value::String(s) => Key::from_bytes(s),
+                    _ => unreachable!("array keys stay strings or integers"),
+                };
+                array.insert(key, filtered_value);
+            }
+            Ok(Value::Array(array))
+        }
+        Value::String(bytes) => {
+            let protocols = if allowed.is_empty() {
+                protocols::allowed_protocols(ctx)?
+            } else {
+                allowed.clone()
+            };
+            Ok(Value::String(content(ctx, &bytes, context, &protocols, 0)?))
+        }
+        scalar => Ok(scalar),
+    })
+}
+/// blocks.php::filter_block_kses. The parser's saved HTML/content stays intact;
+/// only attributes and nested blocks are filtered.
+pub fn block<C: crate::url::UrlContext>(
+    ctx: &mut C,
+    mut block: wprs_blocks::Block,
+    context: &Value,
+    allowed: &PhpArray,
+) -> Result<wprs_blocks::Block, ProtocolError> {
+    stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || {
+        let attrs = std::mem::replace(&mut block.attrs, Value::Null);
+        block.attrs = block_value(ctx, attrs, context, allowed, block.name.as_deref())?;
+        let children = std::mem::take(&mut block.inner_blocks);
+        block.inner_blocks = children
+            .into_iter()
+            .map(|child| self::block(ctx, child, context, allowed))
+            .collect::<Result<_, _>>()?;
+        Ok(block)
+    })
+}
+/// blocks.php::filter_block_content; shared dependency of the default pre_kses
+/// block callback. The callback's remove/re-add behavior is registered separately.
+pub fn filter_block_content<C: crate::url::UrlContext>(
+    ctx: &mut C,
+    text: &[u8],
+    context: &Value,
+    allowed: &PhpArray,
+) -> Result<Vec<u8>, ProtocolError> {
+    let text = repair_block_comments(text);
+    let blocks = wprs_blocks::parse_blocks(ctx, &text).map_err(ProtocolError)?;
+    let blocks = blocks
+        .into_iter()
+        .map(|block| self::block(ctx, block, context, allowed))
+        .collect::<Result<Vec<_>, _>>()?;
+    wprs_blocks::serialize::blocks(&blocks)
+        .map_err(|_| ProtocolError("block attribute JSON repair/serialization adapter"))
 }

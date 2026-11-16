@@ -438,6 +438,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let input = wprs_php::Value::from_json(input_json.clone());
                 let value = match function.as_str() {
                     "WP_HTML_Decoder::decode" => html_vectors::replay(input_json)?,
+                    "filter_block_content" => block_vectors::replay_filter(input_json)?,
                     "parse_blocks" => block_vectors::replay(input_json)?,
                     "hooks" => hook_vectors::replay(input_json)?,
                     "cache" => cache_vectors::replay(input_json)?,

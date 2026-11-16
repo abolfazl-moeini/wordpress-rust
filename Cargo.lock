@@ -1875,6 +1875,8 @@ dependencies = [
 name = "wprs-formatting"
 version = "0.1.0"
 dependencies = [
+ "stacker",
+ "wprs-blocks",
  "wprs-hooks",
  "wprs-html",
  "wprs-php",

@@ -9,3 +9,5 @@ wprs-php = { path = "../wprs-php" }
 wprs-hooks = { path = "../wprs-hooks" }
 
 wprs-html = { path = "../wprs-html" }
+wprs-blocks = { path = "../wprs-blocks" }
+stacker = "0.1"
