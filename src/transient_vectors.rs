@@ -103,6 +103,57 @@ pub fn live_probe(ctx: &mut crate::Ctx) -> Result<Json, Box<dyn std::error::Erro
         "after_delete".into(),
         crate::option_vectors::transport(&transient::get(ctx, name)?),
     );
+    let site_name = "site_subject'\\é";
+    out.insert(
+        "site_missing".into(),
+        crate::option_vectors::transport(&options::site::get(ctx, site_name, Value::Bool(false))?),
+    );
+    out.insert(
+        "site_added".into(),
+        serde_json::json!(options::site::add(
+            ctx,
+            site_name,
+            Value::from_json(serde_json::json!({"nested":[1,false]}))
+        )?),
+    );
+    out.insert(
+        "site_duplicate".into(),
+        serde_json::json!(options::site::add(ctx, site_name, Value::Int(2))?),
+    );
+    ctx.cache.flush();
+    out.insert(
+        "site_fresh".into(),
+        crate::option_vectors::transport(&options::site::get(ctx, site_name, Value::Bool(false))?),
+    );
+    out.insert(
+        "site_updated".into(),
+        serde_json::json!(options::site::update(
+            ctx,
+            site_name,
+            Value::String(b"changed".to_vec())
+        )?),
+    );
+    out.insert(
+        "site_not_autoloaded".into(),
+        serde_json::json!(
+            ctx.database
+                .option_autoload(&mut ctx.connection, site_name.as_bytes())?
+                .as_deref()
+                == Some(b"off")
+        ),
+    );
+    out.insert(
+        "site_shared_option".into(),
+        crate::option_vectors::transport(&options::get(ctx, site_name, None)?),
+    );
+    out.insert(
+        "site_deleted".into(),
+        serde_json::json!(options::site::delete(ctx, site_name)?),
+    );
+    out.insert(
+        "site_after_delete".into(),
+        crate::option_vectors::transport(&options::site::get(ctx, site_name, Value::Bool(false))?),
+    );
     let remaining = ctx.database.option_rows(&mut ctx.connection, None)?;
     out.insert(
         "only_anchor_left".into(),

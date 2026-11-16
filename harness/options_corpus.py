@@ -189,4 +189,47 @@ def programs():
                           'ops': [{'op': 'get', 'name': 'subject'}, {'op': 'autoload_set', 'values': values_map},
                                   {'op': 'get', 'name': 'subject'}, {'op': 'load'}]})
     assert len(cases) == 848
+    # Single-site site-option wrappers still dispatch the network-named hooks.
+    for index in range(96):
+        value = values[index % len(values)]
+        name = ['subject', ' subject ', '0', 'é'][index % 4]
+        hooks = []
+        if index % 5 == 0:
+            hooks.append({'hook': 'pre_add_site_option_' + name, 'return': ['filtered', value]})
+        if index % 7 == 0:
+            hooks.append({'hook': 'pre_update_site_option_' + name, 'return': value})
+        if index % 3 == 0:
+            hooks.append({'hook': 'update_site_option', 'read_site': name})
+        cases.append({'rows': [{'name': 'anchor', 'value': 'stable', 'autoload': 'yes'}] +
+                              ([{'name': 'subject', 'value': value, 'autoload': ['on', 'off'][index % 2]}] if index % 2 else []),
+                      'snapshot': True, 'installing': bool(index % 6 == 0), 'hooks': hooks,
+                      'ops': [{'op': 'site_get', 'name': name},
+                              {'op': 'site_get', 'name': name, 'default': ['fallback']},
+                              {'op': 'site_add', 'name': name, 'value': value},
+                              {'op': 'site_add', 'name': name, 'value': 'duplicate'},
+                              {'op': 'site_get', 'name': name},
+                              {'op': 'site_update', 'name': name, 'value': ['changed', value]},
+                              {'op': 'site_update', 'name': name, 'value': ['changed', value]},
+                              {'op': 'get', 'name': name}, {'op': 'flush'},
+                              {'op': 'site_get', 'name': name},
+                              {'op': 'site_delete', 'name': name},
+                              {'op': 'site_delete', 'name': name}, {'op': 'site_get', 'name': name}]})
+    for hook in ['pre_site_option_subject', 'pre_site_option', 'default_site_option_subject', 'site_option_subject']:
+        for value in [False, None, '', 0, [], 'filtered', {'x': 1}, True]:
+            cases.append({'rows': [], 'snapshot': True, 'hooks': [{'hook': hook, 'return': value}],
+                          'ops': [{'op': 'site_get', 'name': 'subject'},
+                                  {'op': 'site_get', 'name': 'subject', 'default': 'fallback'},
+                                  {'op': 'site_add', 'name': 'subject', 'value': 'stored'},
+                                  {'op': 'site_get', 'name': 'subject'}, {'op': 'flush'},
+                                  {'op': 'site_get', 'name': 'subject'}]})
+    assert len(cases) == 976
+    for value in [False, None, True, 0, 1, '', '0', 'plain', [], [1], {'nested': [1, False]}, '[1]', 1.5, 'é', 'with\\slash', 'a:0:{}']:
+        cases.append({'rows': [], 'snapshot': True,
+                      'ops': [{'op': 'site_get', 'name': 'subject', 'default': None},
+                              {'op': 'site_update', 'name': 'subject', 'value': value},
+                              {'op': 'site_get', 'name': 'subject'}, {'op': 'flush'},
+                              {'op': 'site_get', 'name': 'subject'},
+                              {'op': 'site_update', 'name': 'subject', 'value': value},
+                              {'op': 'site_get', 'name': 'subject'}]})
+    assert len(cases) == 992
     return cases

@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 46 |
+| function | 4383 | 50 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -4936,12 +4936,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_update_nav_menu_object | wp-includes/nav-menu.php | not started |  |
 | function | add_network_option | wp-includes/option.php | not started |  |
 | function | add_option | wp-includes/option.php | verified | wprs-options::add (string-name API; supported sanitizer branches); suite:options, options:live-reads |
-| function | add_site_option | wp-includes/option.php | not started |  |
+| function | add_site_option | wp-includes/option.php | verified | wprs-options::site::add (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
 | function | delete_all_user_settings | wp-includes/option.php | not started |  |
 | function | delete_expired_transients | wp-includes/option.php | not started |  |
 | function | delete_network_option | wp-includes/option.php | not started |  |
 | function | delete_option | wp-includes/option.php | verified | wprs-options::delete (string-name/request-cache API); suite:options, options:live-reads |
-| function | delete_site_option | wp-includes/option.php | not started |  |
+| function | delete_site_option | wp-includes/option.php | verified | wprs-options::site::delete (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
 | function | delete_site_transient | wp-includes/option.php | not started |  |
 | function | delete_transient | wp-includes/option.php | verified | wprs-options::transients::delete (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | delete_user_setting | wp-includes/option.php | not started |  |
@@ -4952,7 +4952,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_option | wp-includes/option.php | verified | wprs-options::get (string-name read API); suite:options, options:live-reads |
 | function | get_options | wp-includes/option.php | verified | wprs-options::get_many; suite:options, options:live-reads |
 | function | get_registered_settings | wp-includes/option.php | not started |  |
-| function | get_site_option | wp-includes/option.php | not started |  |
+| function | get_site_option | wp-includes/option.php | verified | wprs-options::site::get (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
 | function | get_site_transient | wp-includes/option.php | not started |  |
 | function | get_transient | wp-includes/option.php | verified | wprs-options::transients::get (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | get_user_setting | wp-includes/option.php | not started |  |
@@ -4964,7 +4964,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | unregister_setting | wp-includes/option.php | not started |  |
 | function | update_network_option | wp-includes/option.php | not started |  |
 | function | update_option | wp-includes/option.php | verified | wprs-options::update (SPEC5.3 string-name API; supported sanitizers); suite:options, options:live-reads |
-| function | update_site_option | wp-includes/option.php | not started |  |
+| function | update_site_option | wp-includes/option.php | verified | wprs-options::site::update (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
 | function | wp_autoload_values_to_autoload | wp-includes/option.php | verified | wprs-options::autoload_values; suite:options |
 | function | wp_determine_option_autoload_value | wp-includes/option.php | verified | wprs-options::determine_autoload; suite:autoload |
 | function | wp_filter_default_autoload_value_via_option_size | wp-includes/option.php | verified | wprs-options::filter_autoload_size; suite:autoload |

@@ -31,7 +31,7 @@ native = importlib.util.module_from_spec(spec)
 loader.exec_module(native)
 PIN = json.loads((ROOT / 'reference/REFERENCE_VERSION').read_text())
 BINARY = ROOT / 'target/debug/wprs'
-OPTION_CASE_COUNT = 848
+OPTION_CASE_COUNT = 992
 TRANSIENT_CASE_COUNT = 267
 GOLDENS = {
     'absint': ('wp-includes/load.php', 2057),

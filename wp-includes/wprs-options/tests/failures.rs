@@ -7,6 +7,7 @@ struct Context {
     hooks: Hooks<Self>,
     cache: ObjectCache,
     reads: usize,
+    multisite: bool,
 }
 impl HookContext for Context {
     fn hooks(&mut self) -> &mut Hooks<Self> {
@@ -18,7 +19,10 @@ impl OptionsContext for Context {
         &mut self.cache
     }
     fn option_flags(&self) -> Flags {
-        Flags::default()
+        Flags {
+            multisite: self.multisite,
+            ..Flags::default()
+        }
     }
     fn option_rows(&mut self, _: Option<&[Vec<u8>]>) -> Result<Rows, OptionError> {
         self.reads += 1;
@@ -164,4 +168,33 @@ fn unported_legacy_transient_hook_refuses_writes_before_side_effects() {
         Err(OptionError::Unsupported(_))
     ));
     assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+}
+
+#[test]
+fn deferred_site_option_network_paths_refuse_before_hooks_cache_or_sql() {
+    use wprs_options::site;
+    use wprs_php::Value;
+    let mut ctx = Context {
+        multisite: true,
+        ..Context::default()
+    };
+    assert!(matches!(
+        site::get(&mut ctx, "subject", Value::Bool(false)),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert!(matches!(
+        site::add(&mut ctx, "subject", Value::Int(1)),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert!(matches!(
+        site::update(&mut ctx, "subject", Value::Int(1)),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert!(matches!(
+        site::delete(&mut ctx, "subject"),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+    assert_eq!(ctx.hooks.did_filter("pre_site_option"), 0);
+    assert_eq!(ctx.hooks.did_action("pre_delete_site_option_subject"), 0);
 }

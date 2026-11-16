@@ -271,10 +271,35 @@ checks. HTTP entry points remain unfinished.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 33 passed; Rust tests: 33 passed (including all vector suites).
-- Verified reference symbols: 73/17,036 (coverage limited to named suites).
+- Harness tests: 33 passed; Rust tests: 34 passed (including all vector suites).
+- Verified reference symbols: 77/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
-- Native PHP-storage comparison: 846/848 passed; 2 recorded JSON-size differences.
+- Native PHP-storage comparison: 990/992 passed; 2 recorded JSON-size differences.
 - Known failures: 31 HTTP entry point cases return explicit 501. Two raw native
   option cases and their aggregate retain the recorded size-contract differences. Full M0 fixture
   families/settings and most reference functions remain gaps; no tests are skipped.
+
+## Single-site site-option APIs
+
+Implemented get/add/update/delete_site_option through the pinned network-wrapper
+single-site branches. Hook names/arguments retain network ID 1; reads apply the
+site fallback even for an existing option, and pass an explicit fallback into
+get_option. Writes request non-autoloaded storage and preserve the original
+untrimmed names/values in outer hooks. Network storage is explicitly rejected
+before hooks, cache or SQL.
+
+144 appended native WordPress programs pass (992 total option programs), including
+missing update/add fallback, scalar types, null defaults, hook filtering/reentrancy,
+trimmed names and final option rows/IDs. All original 848 cases are unchanged.
+Both native and JSON-contract corpora use the same new programs; native storage
+retains exactly its original two size-policy failures (990/992). The expanded
+production-Ctx temporary-table probe matches PHP for quoted/backslash/UTF-8 names,
+structured fresh reads, shared option visibility and non-autoloaded writes.
+
+Quick verification passes all implemented suites and strict fixture comparisons;
+34 Rust tests and 33 Python tests pass, with formatting and Clippy warnings denied.
+The live probe initially detected an already stale fixture snapshot; refreshing
+with the normal transfer restored exact comparison without masks. The 31 HTTP
+501 cases and two native size-contract differences remain visible. No full
+milestone is complete. Next: reject multisite activation in runtime configuration,
+then continue the remaining single-site foundations.

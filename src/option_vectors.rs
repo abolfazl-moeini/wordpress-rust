@@ -254,7 +254,7 @@ pub fn replay(program: Json) -> Result<Json, String> {
         let Some(Value::String(name)) = args.first() else { return Value::Null };
         let name = std::str::from_utf8(name).unwrap();
         if name.starts_with("pre_option") || name.starts_with("default_option_") || name.starts_with("option_")
-                    || name.starts_with("delete_option") || name == "deleted_option" || name.starts_with("sanitize_option_") || name.starts_with("add_option") || name == "added_option" || name.starts_with("pre_update_option") || name.starts_with("update_option") || name == "updated_option" || name.starts_with("pre_transient_") || name.starts_with("transient_") || name.starts_with("pre_set_transient_") || name.starts_with("expiration_of_transient_") || name.starts_with("set_transient") || name.starts_with("delete_transient_") || name == "deleted_transient" {
+                    || name.starts_with("delete_option") || name == "deleted_option" || name.starts_with("sanitize_option_") || name.starts_with("add_option") || name == "added_option" || name.starts_with("pre_update_option") || name.starts_with("update_option") || name == "updated_option" || name.contains("site_option") || name.starts_with("pre_transient_") || name.starts_with("transient_") || name.starts_with("pre_set_transient_") || name.starts_with("expiration_of_transient_") || name.starts_with("set_transient") || name.starts_with("delete_transient_") || name == "deleted_transient" {
             ctx.calls.push(json!({"hook":name,"args":args[1..].iter().map(transport).collect::<Vec<_>>()}));
         } else if ["pre_wp_load_alloptions", "pre_cache_alloptions", "alloptions", "wp_autoload_values_to_autoload", "wp_default_autoload_value", "wp_max_autoloaded_option_size"].contains(&name) {
             ctx.calls.push(json!({"hook":name}));
@@ -279,6 +279,15 @@ pub fn replay(program: Json) -> Result<Json, String> {
                             ctx.queries.push(json!("delete"));
                             ctx.rows.retain(|(key, _, _)| key != name.as_bytes());
                             return args.first().cloned().unwrap_or(Value::Null);
+                        }
+                        if let Some(name) = definition["read_site"].as_str() {
+                            return match wprs_options::site::get(ctx, name, Value::Bool(false)) {
+                                Ok(value) => value,
+                                Err(error) => {
+                                    ctx.error = Some(error);
+                                    Value::Null
+                                }
+                            };
                         }
                         if let Some(name) = definition["read_transient"].as_str() {
                             return match wprs_options::transients::get(ctx, name) {
@@ -311,6 +320,31 @@ pub fn replay(program: Json) -> Result<Json, String> {
         .ok_or("Missing option operations")?
     {
         let value = match op["op"].as_str().ok_or("Missing operation")? {
+            "site_get" => wprs_options::site::get(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing option name")?,
+                op.get("default")
+                    .cloned()
+                    .map(Value::from_json)
+                    .unwrap_or(Value::Bool(false)),
+            ),
+            "site_add" => wprs_options::site::add(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing option name")?,
+                Value::from_json(op["value"].clone()),
+            )
+            .map(Value::Bool),
+            "site_update" => wprs_options::site::update(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing option name")?,
+                Value::from_json(op["value"].clone()),
+            )
+            .map(Value::Bool),
+            "site_delete" => wprs_options::site::delete(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing option name")?,
+            )
+            .map(Value::Bool),
             "transient_get" => wprs_options::transients::get(
                 &mut ctx,
                 op["name"].as_str().ok_or("Missing transient name")?,
@@ -435,7 +469,7 @@ mod tests {
         assert_eq!(document["source"], "wp-includes/option.php");
         assert_eq!(document["stored_format_contract"], "SPEC5.3");
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 848);
+        assert_eq!(cases.len(), 992);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("options:{i:04}"));
             assert_eq!(

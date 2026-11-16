@@ -49,7 +49,8 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [x] Bulk/single option autoload setters and cache invalidation.
 - [ ] Group-based option priming and remaining adapters.
 - [x] Ordinary transient get/set/delete, observed-clock and live isolation evidence.
-- [ ] Single-site site-option/site-transient aliases, expired cleanup and diagnostics.
+- [x] Single-site site-option get/add/update/delete with native hook/state evidence.
+- [ ] Single-site site-transient APIs, expired cleanup and diagnostics.
 - [x] Preserve SQL NULL/empty-string fixture differences and verify corruption detection.
 - [ ] Expand active single-site M0 fixtures/settings: unit content, scale, permalinks, locales and block themes.
 - [ ] Finish M1: fresh install/schema parity, options state tests and i18n.

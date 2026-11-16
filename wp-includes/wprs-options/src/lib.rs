@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Owned option reads and autoload policy from pinned wp-includes/option.php.
+pub mod site;
 pub mod transients;
 
 use std::{error::Error, fmt};

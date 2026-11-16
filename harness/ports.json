@@ -449,5 +449,33 @@
       "suite:transients",
       "transients:live-ctx"
     ]
+  },
+  "function:wp-includes/option.php:get_site_option": {
+    "rust": "wprs-options::site::get (single-site string-name branch only; network storage deferred)",
+    "cases": [
+      "suite:options",
+      "transients:live-ctx"
+    ]
+  },
+  "function:wp-includes/option.php:add_site_option": {
+    "rust": "wprs-options::site::add (single-site string-name branch only; network storage deferred)",
+    "cases": [
+      "suite:options",
+      "transients:live-ctx"
+    ]
+  },
+  "function:wp-includes/option.php:update_site_option": {
+    "rust": "wprs-options::site::update (single-site string-name branch only; network storage deferred)",
+    "cases": [
+      "suite:options",
+      "transients:live-ctx"
+    ]
+  },
+  "function:wp-includes/option.php:delete_site_option": {
+    "rust": "wprs-options::site::delete (single-site string-name branch only; network storage deferred)",
+    "cases": [
+      "suite:options",
+      "transients:live-ctx"
+    ]
   }
 }

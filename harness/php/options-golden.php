@@ -54,7 +54,7 @@ try {
             if (str_starts_with($hook, 'pre_option') || str_starts_with($hook, 'default_option_') ||
                 str_starts_with($hook, 'option_') || str_starts_with($hook, 'delete_option') || $hook === 'deleted_option' || str_starts_with($hook, 'sanitize_option_') ||
                 str_starts_with($hook, 'add_option') || $hook === 'added_option' || str_starts_with($hook, 'pre_update_option') ||
-                str_starts_with($hook, 'update_option') || $hook === 'updated_option') {
+                str_starts_with($hook, 'update_option') || $hook === 'updated_option' || str_contains($hook, 'site_option')) {
                 $calls[] = ['hook' => $hook, 'args' => $arguments];
             } elseif (in_array($hook, ['pre_wp_load_alloptions', 'pre_cache_alloptions', 'alloptions', 'wp_autoload_values_to_autoload', 'wp_default_autoload_value', 'wp_max_autoloaded_option_size'], true)) {
                 $calls[] = ['hook' => $hook];
@@ -67,6 +67,7 @@ try {
                     $wpdb->delete($wpdb->options, ['option_name' => $definition['remove_row']]);
                     return $value;
                 }
+                if (isset($definition['read_site'])) { return get_site_option($definition['read_site']); }
                 if (isset($definition['read'])) { return get_option($definition['read']); }
                 return $definition['return'];
             }, 10 + $index, 1);
@@ -74,6 +75,10 @@ try {
         $results = [];
         foreach ($program['ops'] as $op) {
             switch ($op['op']) {
+                case 'site_get': $results[] = get_site_option($op['name'], array_key_exists('default', $op) ? $op['default'] : false); break;
+                case 'site_add': $results[] = add_site_option($op['name'], $op['value']); break;
+                case 'site_update': $results[] = update_site_option($op['name'], $op['value']); break;
+                case 'site_delete': $results[] = delete_site_option($op['name']); break;
                 case 'autoload_set': $results[] = wp_set_option_autoload_values($op['values']); break;
                 case 'autoload_one': $results[] = wp_set_option_autoload($op['name'], $op['value']); break;
                 case 'autoload_many': $results[] = wp_set_options_autoload($op['names'], $op['value']); break;

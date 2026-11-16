@@ -35,6 +35,17 @@ try {
     $out['fresh_changed'] = get_transient($name);
     $out['delete'] = delete_transient($name);
     $out['after_delete'] = get_transient($name);
+    $site_name = "site_subject'\\é";
+    $out['site_missing'] = get_site_option($site_name);
+    $out['site_added'] = add_site_option($site_name, ['nested' => [1, false]]);
+    $out['site_duplicate'] = add_site_option($site_name, 2);
+    wp_cache_flush();
+    $out['site_fresh'] = get_site_option($site_name);
+    $out['site_updated'] = update_site_option($site_name, 'changed');
+    $out['site_not_autoloaded'] = $wpdb->get_var($wpdb->prepare("SELECT autoload FROM wprs_live_transient_probe WHERE option_name=%s", $site_name)) === 'off';
+    $out['site_shared_option'] = get_option($site_name);
+    $out['site_deleted'] = delete_site_option($site_name);
+    $out['site_after_delete'] = get_site_option($site_name);
     $rows = $wpdb->get_results('SELECT option_name,option_value,autoload FROM wprs_live_transient_probe', ARRAY_A);
     $out['only_anchor_left'] = $rows === [['option_name' => 'anchor', 'option_value' => 'stable', 'autoload' => 'on']];
 } finally {
