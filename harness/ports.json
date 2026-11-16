@@ -2040,5 +2040,115 @@
       "http:rest-categories",
       "http:rest-tags"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/comments": {
+    "rust": "wprs-rest::comments::get_items (default parameters, view context)",
+    "cases": [
+      "http:rest-comments"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/comments/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::comments::get_item (view context)",
+    "cases": [
+      "http:rest-comment",
+      "http:rest-comment-reply",
+      "http:rest-comment-held",
+      "http:rest-comment-missing"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/tags/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::terms::get_item POST_TAG",
+    "cases": [
+      "http:rest-tag",
+      "http:rest-tag-missing"
+    ]
+  },
+  "function:wp-includes/formatting.php:make_clickable": {
+    "rust": "wprs-feeds::clickable::make_clickable (pieces up to 10000 bytes)",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/formatting.php:_make_url_clickable_cb": {
+    "rust": "wprs-feeds::clickable::url_cb",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/formatting.php:_make_web_ftp_clickable_cb": {
+    "rust": "wprs-feeds::clickable::web_ftp_cb",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/formatting.php:_make_email_clickable_cb": {
+    "rust": "wprs-feeds::clickable::make_clickable email callback",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/formatting.php:_make_clickable_rel_attr": {
+    "rust": "wprs-feeds::clickable::rel_attr",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/formatting.php:force_balance_tags": {
+    "rust": "wprs-formatting::balance::force_balance_tags",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/link-template.php:wp_is_internal_link": {
+    "rust": "wprs-feeds::clickable::is_internal_link",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/link-template.php:wp_internal_hosts": {
+    "rust": "wprs-feeds::clickable::internal_hosts (request-local cache)",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/comment-template.php:get_comment_link": {
+    "rust": "wprs-rest::comments::comment_link (default args, plain permalinks)",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/comment.php:get_page_of_comment": {
+    "rust": "wprs-rest::comments::page_of_comment (logged-out, no unapproved cookie)",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/comment-template.php:get_comment_type": {
+    "rust": "wprs-rest::comments::comment_type",
+    "cases": [
+      "http:rest-comments",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
   }
 }

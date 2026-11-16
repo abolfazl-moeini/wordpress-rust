@@ -1064,3 +1064,20 @@ failed; fresh-install default population, i18n and complete milestones stay open
   comments). HTTP is 19/45. `http:rest-pages` fails only on the sample page's
   quote block, which needs the layout block support being ported on the
   page-rendering branch. `http:rest-comments` is not yet implemented.
+
+
+## REST comments, make_clickable and force_balance_tags — 2026-11-16
+
+- Added GET /wp/v2/comments and /wp/v2/comments/{id} (view context, logged-out):
+  WP_Comment_Query's default approved-comment query, read permissions through
+  the post read check, get_comment_link/get_page_of_comment with threading and
+  comment pagination, get_comment_type, comment avatars and the registered
+  `_wp_note_status` meta, plus up/in-reply-to/children links.
+- Ported make_clickable (URL, www/ftp and email callbacks, rel nofollow/ugc via
+  wp_is_internal_link) and force_balance_tags, and registered the default
+  `comment_text` filters. PCRE now accepts the `S` modifier as a no-op.
+- REST requests carrying `wordpress_*`, `wp-postpass_*` or `comment_author_*`
+  cookies now fail explicitly: cookie auth and commenter cookies are not ported.
+- Added seven REST cases (single/reply/held/missing comment, tag, missing tag,
+  page route on a post). HTTP is 27/52; the ledger verifies 342 symbols.
+  Other suites are unchanged; native-storage differences remain; quick exits 1.

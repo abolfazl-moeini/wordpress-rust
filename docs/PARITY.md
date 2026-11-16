@@ -12,10 +12,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 193 |
+| function | 4383 | 204 |
 | hook | 3110 | 0 |
 | method | 7528 | 127 |
-| rest-route | 257 | 8 |
+| rest-route | 257 | 11 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -3325,11 +3325,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_comment_date | wp-includes/comment-template.php | not started |  |
 | function | get_comment_excerpt | wp-includes/comment-template.php | not started |  |
 | function | get_comment_id_fields | wp-includes/comment-template.php | not started |  |
-| function | get_comment_link | wp-includes/comment-template.php | not started |  |
+| function | get_comment_link | wp-includes/comment-template.php | verified | wprs-rest::comments::comment_link (default args, plain permalinks); http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | get_comment_reply_link | wp-includes/comment-template.php | not started |  |
 | function | get_comment_text | wp-includes/comment-template.php | not started |  |
 | function | get_comment_time | wp-includes/comment-template.php | not started |  |
-| function | get_comment_type | wp-includes/comment-template.php | not started |  |
+| function | get_comment_type | wp-includes/comment-template.php | verified | wprs-rest::comments::comment_type; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | get_comments_link | wp-includes/comment-template.php | not started |  |
 | function | get_comments_number | wp-includes/comment-template.php | not started |  |
 | function | get_comments_number_text | wp-includes/comment-template.php | not started |  |
@@ -3368,7 +3368,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_comments | wp-includes/comment.php | not started |  |
 | function | get_default_comment_status | wp-includes/comment.php | not started |  |
 | function | get_lastcommentmodified | wp-includes/comment.php | not started |  |
-| function | get_page_of_comment | wp-includes/comment.php | not started |  |
+| function | get_page_of_comment | wp-includes/comment.php | verified | wprs-rest::comments::page_of_comment (logged-out, no unapproved cookie); http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | pingback | wp-includes/comment.php | not started |  |
 | function | pingback_ping_source_uri | wp-includes/comment.php | not started |  |
 | function | privacy_ping_filter | wp-includes/comment.php | not started |  |
@@ -3828,10 +3828,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _get_wptexturize_split_regex | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
 | function | _links_add_base | wp-includes/formatting.php | not started |  |
 | function | _links_add_target | wp-includes/formatting.php | not started |  |
-| function | _make_clickable_rel_attr | wp-includes/formatting.php | not started |  |
-| function | _make_email_clickable_cb | wp-includes/formatting.php | not started |  |
-| function | _make_url_clickable_cb | wp-includes/formatting.php | not started |  |
-| function | _make_web_ftp_clickable_cb | wp-includes/formatting.php | not started |  |
+| function | _make_clickable_rel_attr | wp-includes/formatting.php | verified | wprs-feeds::clickable::rel_attr; http:rest-comments, http:rest-comment, http:rest-comment-reply |
+| function | _make_email_clickable_cb | wp-includes/formatting.php | verified | wprs-feeds::clickable::make_clickable email callback; http:rest-comments, http:rest-comment, http:rest-comment-reply |
+| function | _make_url_clickable_cb | wp-includes/formatting.php | verified | wprs-feeds::clickable::url_cb; http:rest-comments, http:rest-comment, http:rest-comment-reply |
+| function | _make_web_ftp_clickable_cb | wp-includes/formatting.php | verified | wprs-feeds::clickable::web_ftp_cb; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | _print_emoji_detection_script | wp-includes/formatting.php | not started |  |
 | function | _sanitize_text_fields | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_fields (byte/scalar API; coercion diagnostics explicit); suite:_sanitize_text_fields |
 | function | _split_str_by_whitespace | wp-includes/formatting.php | not started |  |
@@ -3855,7 +3855,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | esc_url | wp-includes/formatting.php | verified | wprs-formatting::url::esc_url (byte/scalar API; coercion diagnostics explicit); suite:esc_url |
 | function | esc_url_raw | wp-includes/formatting.php | verified | wprs-formatting::url::esc_url_raw (byte/scalar API; coercion diagnostics explicit); suite:esc_url_raw |
 | function | esc_xml | wp-includes/formatting.php | not started |  |
-| function | force_balance_tags | wp-includes/formatting.php | not started |  |
+| function | force_balance_tags | wp-includes/formatting.php | verified | wprs-formatting::balance::force_balance_tags; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | format_for_editor | wp-includes/formatting.php | not started |  |
 | function | format_to_edit | wp-includes/formatting.php | not started |  |
 | function | get_date_from_gmt | wp-includes/formatting.php | not started |  |
@@ -3869,7 +3869,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | iso8601_to_datetime | wp-includes/formatting.php | not started |  |
 | function | links_add_base_url | wp-includes/formatting.php | not started |  |
 | function | links_add_target | wp-includes/formatting.php | not started |  |
-| function | make_clickable | wp-includes/formatting.php | not started |  |
+| function | make_clickable | wp-includes/formatting.php | verified | wprs-feeds::clickable::make_clickable (pieces up to 10000 bytes); http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | map_deep | wp-includes/formatting.php | not started |  |
 | function | maybe_hash_hex_color | wp-includes/formatting.php | not started |  |
 | function | normalize_whitespace | wp-includes/formatting.php | not started |  |
@@ -4556,8 +4556,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_force_plain_post_permalink | wp-includes/link-template.php | not started |  |
 | function | wp_get_canonical_url | wp-includes/link-template.php | not started |  |
 | function | wp_get_shortlink | wp-includes/link-template.php | not started |  |
-| function | wp_internal_hosts | wp-includes/link-template.php | not started |  |
-| function | wp_is_internal_link | wp-includes/link-template.php | not started |  |
+| function | wp_internal_hosts | wp-includes/link-template.php | verified | wprs-feeds::clickable::internal_hosts (request-local cache); http:rest-comments, http:rest-comment, http:rest-comment-reply |
+| function | wp_is_internal_link | wp-includes/link-template.php | verified | wprs-feeds::clickable::is_internal_link; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | wp_shortlink_header | wp-includes/link-template.php | not started |  |
 | function | wp_shortlink_wp_head | wp-includes/link-template.php | not started |  |
 | function | absint | wp-includes/load.php | verified | wprs-php::absint; suite:absint |
@@ -16788,8 +16788,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/categories | wp-includes/rest-api/ | verified | wprs-rest::terms::get_items CATEGORY (default parameters); http:rest-categories |
 | rest-route | GET /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::get_item CATEGORY; http:rest-category |
-| rest-route | GET /wp/v2/comments | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/comments | wp-includes/rest-api/ | verified | wprs-rest::comments::get_items (default parameters, view context); http:rest-comments |
+| rest-route | GET /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::comments::get_item (view context); http:rest-comment, http:rest-comment-reply, http:rest-comment-held, http:rest-comment-missing |
 | rest-route | GET /wp/v2/font-collections | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/font-collections/(?P<slug>[\/\w-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/font-families | wp-includes/rest-api/ | not started |  |
@@ -16844,7 +16844,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/statuses | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/statuses/(?P<status>[\w-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/tags | wp-includes/rest-api/ | verified | wprs-rest::terms::get_items POST_TAG (default parameters); http:rest-tags |
-| rest-route | GET /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::get_item POST_TAG; http:rest-tag, http:rest-tag-missing |
 | rest-route | GET /wp/v2/taxonomies | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/taxonomies/(?P<taxonomy>[\w-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/template-parts | wp-includes/rest-api/ | not started |  |

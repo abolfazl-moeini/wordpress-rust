@@ -275,6 +275,22 @@ pub fn get_the_title_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<
     Ok(bytes(&out))
 }
 
+/// apply_filters('comment_text', $text, $comment, array()).
+pub fn comment_text<C: FeedContext>(
+    ctx: &mut C,
+    text_value: &[u8],
+    comment: Value,
+) -> Result<Vec<u8>, FeedError> {
+    let out = apply_filters(
+        ctx,
+        "comment_text",
+        text(text_value),
+        &[comment, Value::Array(PhpArray::new())],
+    );
+    take_error(ctx)?;
+    Ok(bytes(&out))
+}
+
 /// apply_filters('the_excerpt', $excerpt) with the default-filters.php callbacks.
 pub fn the_excerpt<C: FeedContext>(ctx: &mut C, excerpt: &[u8]) -> Result<Vec<u8>, FeedError> {
     let out = apply_filters(ctx, "the_excerpt", text(excerpt), &[]);
@@ -589,6 +605,14 @@ fn content_tags_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, Feed
         return unsupported("image and iframe content tag filtering");
     }
     Ok(text(&content))
+}
+fn clickable_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&crate::clickable::make_clickable(ctx, &arg(a))?))
+}
+fn balance_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&wprs_formatting::balance::force_balance_tags(&arg(
+        a,
+    ))?))
 }
 fn smilies_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&smilies::convert_smilies(ctx, &arg(a))?))
@@ -929,6 +953,55 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         1,
         capital_p_cb::<C>,
     );
+    add(
+        registry,
+        "comment_text",
+        "capital_P_dangit",
+        31,
+        1,
+        capital_p_cb::<C>,
+    );
+    add(
+        registry,
+        "comment_text",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "comment_text",
+        "convert_chars",
+        10,
+        1,
+        convert_chars_cb::<C>,
+    );
+    add(
+        registry,
+        "comment_text",
+        "make_clickable",
+        9,
+        1,
+        clickable_cb::<C>,
+    );
+    add(
+        registry,
+        "comment_text",
+        "force_balance_tags",
+        25,
+        1,
+        balance_cb::<C>,
+    );
+    add(
+        registry,
+        "comment_text",
+        "convert_smilies",
+        20,
+        1,
+        smilies_cb::<C>,
+    );
+    add(registry, "comment_text", "wpautop", 30, 1, wpautop_cb::<C>);
     add(
         registry,
         "the_excerpt",

@@ -98,7 +98,7 @@ pub(crate) fn get_item_permission<C: RestContext>(
 }
 
 /// link-template.php::get_avatar_data(...)['url'] for a WP_User.
-fn avatar_url<C: RestContext>(ctx: &mut C, user: &Row, size: i64) -> Result<Vec<u8>, RestError> {
+fn avatar_url<C: RestContext>(ctx: &mut C, email: &[u8], size: i64) -> Result<Vec<u8>, RestError> {
     for name in ["pre_get_avatar_data", "get_avatar_data", "get_avatar_url"] {
         require_unhooked(ctx, name)?;
     }
@@ -118,7 +118,6 @@ fn avatar_url<C: RestContext>(ctx: &mut C, user: &Row, size: i64) -> Result<Vec<
         Value::Bool(false) | Value::Null => Vec::new(),
         _ => return unsupported("non-string avatar_rating"),
     };
-    let email = field(user, "user_email");
     let trimmed = {
         let ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
         let start = email.iter().position(|c| !ws(c)).unwrap_or(email.len());
@@ -147,11 +146,12 @@ fn avatar_url<C: RestContext>(ctx: &mut C, user: &Row, size: i64) -> Result<Vec<
 }
 
 /// rest_get_avatar_urls.
-fn avatar_urls<C: RestContext>(ctx: &mut C, user: &Row) -> Result<Value, RestError> {
+/// rest_get_avatar_urls for the email address get_avatar_data resolves.
+pub(crate) fn avatar_urls<C: RestContext>(ctx: &mut C, email: &[u8]) -> Result<Value, RestError> {
     require_unhooked(ctx, "rest_avatar_sizes")?;
     let mut urls = PhpArray::new();
     for size in [24, 48, 96] {
-        let url = avatar_url(ctx, user, size)?;
+        let url = avatar_url(ctx, email, size)?;
         urls.insert(Key::Int(size), text(&url));
     }
     Ok(Value::Array(urls))
@@ -198,7 +198,7 @@ fn prepare_item<C: RestContext>(ctx: &mut C, user: &Row) -> Result<RestResponse,
         ("description", text(&description(ctx, id)?)),
         ("link", text(&author_posts_url(ctx, id, &nicename)?)),
         ("slug", text(&nicename)),
-        ("avatar_urls", avatar_urls(ctx, user)?),
+        ("avatar_urls", avatar_urls(ctx, &field(user, "user_email"))?),
         // The only registered user meta (wp_persisted_preferences) is edit-context.
         ("meta", list(Vec::new())),
     ]);

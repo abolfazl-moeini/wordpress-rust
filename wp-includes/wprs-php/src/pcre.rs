@@ -2,7 +2,7 @@
 //!
 //! Patterns are PHP pattern strings with delimiters and modifiers. Subjects
 //! are bytes; without the `u` modifier matching is byte-oriented, as in PHP.
-//! Supported modifiers: i, m, s, x, u, U, D. The `e` modifier and the other
+//! Supported modifiers: i, m, s, x, u, U, S (a no-op). The `e` modifier and the other
 //! rarely used ones are rejected explicitly. Compiled patterns are cached.
 use pcre2::bytes::{Regex, RegexBuilder};
 use std::collections::HashMap;
@@ -77,6 +77,8 @@ pub fn compile(pattern: &[u8]) -> Result<Arc<Regex>, PcreError> {
                 builder.utf(true).ucp(true);
             }
             b'U' => source.push_str("(?U)"),
+            // S (extra study) only affects matching speed.
+            b'S' => {}
             b'D' => return Err(PcreError::Pattern("the D modifier is not supported".into())),
             b'\n' | b'\r' | b' ' => {}
             other => {

@@ -9,6 +9,7 @@
 //! ported and raise [`RestError::Unsupported`] before any output is produced.
 //! Routes that are registered by core but not ported also raise Unsupported,
 //! so an unported endpoint is never reported as `rest_no_route`.
+mod comments;
 pub mod json;
 mod posts;
 pub mod routes;
@@ -73,6 +74,8 @@ pub trait RestContext: FeedContext {
     fn method_override(&self) -> bool;
     /// `$_SERVER['REQUEST_METHOD']`.
     fn request_method(&self) -> &str;
+    /// Names of the request's cookies.
+    fn cookie_names(&self) -> &[Vec<u8>];
 }
 
 pub(crate) fn text(bytes: &[u8]) -> Value {
@@ -242,9 +245,11 @@ fn permission<C: RestContext>(
     let route = routes::ROUTES[matched.index].0;
     match (route, method) {
         (
-            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/users" | "/wp/v2/categories" | "/wp/v2/tags",
+            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/users" | "/wp/v2/categories" | "/wp/v2/tags"
+            | "/wp/v2/comments",
             "GET",
         ) => Ok(Ok(())),
+        (r"/wp/v2/comments/(?P<id>[\d]+)", "GET") => comments::get_item_permission(ctx, matched),
         (r"/wp/v2/categories/(?P<id>[\d]+)", "GET") => {
             terms::get_item_permission(ctx, &terms::CATEGORY, matched)
         }
@@ -260,10 +265,12 @@ fn permission<C: RestContext>(
         (r"/wp/v2/users/(?P<id>[\d]+)", "GET") => users::get_item_permission(ctx, matched),
         // Every write permission check requires a capability (create_posts,
         // edit_post, delete_post, create_users, edit_user, delete_user and the
-        // taxonomy edit/assign/delete term caps); a
-        // logged-out user has none, so each returns a WP_Error.
+        // taxonomy edit/assign/delete term caps, edit_comment); a logged-out
+        // user has none, so each returns a WP_Error. Anonymous comment creation
+        // is refused unless rest_allow_anonymous_comments is filtered to true.
         (
-            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/users" | "/wp/v2/categories" | "/wp/v2/tags",
+            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/users" | "/wp/v2/categories" | "/wp/v2/tags"
+            | "/wp/v2/comments",
             "POST",
         )
         | (
@@ -271,7 +278,8 @@ fn permission<C: RestContext>(
             | r"/wp/v2/pages/(?P<id>[\d]+)"
             | r"/wp/v2/users/(?P<id>[\d]+)"
             | r"/wp/v2/categories/(?P<id>[\d]+)"
-            | r"/wp/v2/tags/(?P<id>[\d]+)",
+            | r"/wp/v2/tags/(?P<id>[\d]+)"
+            | r"/wp/v2/comments/(?P<id>[\d]+)",
             "POST" | "PUT" | "PATCH" | "DELETE",
         ) => Ok(Err(forbidden())),
         _ => unsupported(format!("REST route {method} {route}")),
@@ -423,6 +431,8 @@ fn dispatch<C: RestContext + 'static>(
                 r"/wp/v2/posts/(?P<id>[\d]+)" => posts::get_item(ctx, &posts::POST, &matched),
                 r"/wp/v2/pages/(?P<id>[\d]+)" => posts::get_item(ctx, &posts::PAGE, &matched),
                 "/wp/v2/users" => users::get_items(ctx),
+                "/wp/v2/comments" => comments::get_items(ctx),
+                r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched),
                 "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY),
                 "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG),
                 r"/wp/v2/categories/(?P<id>[\d]+)" => {
@@ -466,6 +476,15 @@ pub fn serve<C: RestContext + 'static>(
     }
     if ctx.current_user_id() != 0 {
         return unsupported("authenticated REST requests");
+    }
+    // Auth, post-password and commenter cookies change the response; cookie
+    // authentication and wp_get_unapproved_comment_author_email are not ported.
+    if ctx.cookie_names().iter().any(|name| {
+        name.starts_with(b"wordpress_")
+            || name.starts_with(b"wp-postpass_")
+            || name.starts_with(b"comment_author_")
+    }) {
+        return unsupported("WordPress cookies on REST requests");
     }
     let jsonp_enabled = apply_filters(ctx, "rest_jsonp_enabled", Value::Bool(true), &[]).to_bool();
     let _ = jsonp_enabled;

@@ -1,0 +1,439 @@
+//! WP_REST_Comments_Controller view-context reads for a logged-out request
+//! with default collection parameters, plus get_comment_link and
+//! get_page_of_comment on plain permalinks.
+use crate::posts::{check_read_permission as check_post_read, get_post, row_object};
+use crate::url::{add_query_arg, rest_url, urlencode};
+use crate::{
+    Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
+    assoc, for_collection, list, require_unhooked, string_of, text, unsupported,
+};
+use wprs_feeds::content;
+use wprs_hooks::apply_filters;
+use wprs_php::Value;
+use wprs_query::Row;
+use wprs_query::wp_query::post_field;
+
+fn field(row: &Row, name: &str) -> Vec<u8> {
+    post_field(row, name).unwrap_or_default().to_vec()
+}
+fn int(bytes: &[u8]) -> i64 {
+    Value::String(bytes.to_vec()).to_int()
+}
+fn quote(bytes: &[u8]) -> Result<String, RestError> {
+    // Stored MySQL datetimes only; anything else is not ported.
+    if !bytes
+        .iter()
+        .all(|c| c.is_ascii_digit() || matches!(c, b'-' | b':' | b' '))
+    {
+        return unsupported("non-datetime comment dates in SQL");
+    }
+    Ok(format!("'{}'", String::from_utf8_lossy(bytes)))
+}
+
+fn require_comment_filters_unhooked<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    for name in [
+        "get_comment",
+        "pre_get_comments",
+        "comments_pre_query",
+        "comments_clauses",
+        "the_comments",
+        "found_comments_query",
+        "parse_comment_query",
+        "get_comment_metadata",
+        "get_page_of_comment_query_args",
+    ] {
+        require_unhooked(ctx, name)?;
+    }
+    Ok(())
+}
+
+fn get_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, RestError> {
+    if id <= 0 {
+        return Ok(None);
+    }
+    require_comment_filters_unhooked(ctx)?;
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}comments WHERE comment_ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next())
+}
+
+/// WP_REST_Comments_Controller::check_read_post_permission for a logged-out
+/// user without a password parameter.
+fn check_read_post_permission<C: RestContext>(ctx: &mut C, post: &Row) -> Result<bool, RestError> {
+    if !matches!(field(post, "post_type").as_slice(), b"post" | b"page") {
+        return unsupported("comment reads on other post types");
+    }
+    if content::post_password_required(ctx, post) {
+        // current_user_can('edit_post') is false for a logged-out user.
+        return Ok(false);
+    }
+    check_post_read(ctx, post)
+}
+
+/// WP_REST_Comments_Controller::check_read_permission for a logged-out user.
+fn check_read_permission<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<bool, RestError> {
+    let post_id = int(&field(comment, "comment_post_ID"));
+    if field(comment, "comment_type") != b"note"
+        && post_id != 0
+        && let Some(post) = get_post(ctx, post_id)?
+        && check_read_post_permission(ctx, &post)?
+        && int(&field(comment, "comment_approved")) == 1
+    {
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn invalid_id() -> RestErrorResponse {
+    RestErrorResponse {
+        code: "rest_comment_invalid_id",
+        message: "Invalid comment ID.",
+        status: 404,
+    }
+}
+
+/// get_comment + get_item_permissions_check.
+fn controller_comment<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+) -> Result<Result<Row, RestErrorResponse>, RestError> {
+    let id = int(matched.param("id").unwrap_or_default());
+    let Some(comment) = get_comment(ctx, id)? else {
+        return Ok(Err(invalid_id()));
+    };
+    let post_id = int(&field(&comment, "comment_post_ID"));
+    if post_id != 0 && get_post(ctx, post_id)?.is_none() {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid post ID.",
+            status: 404,
+        }));
+    }
+    Ok(Ok(comment))
+}
+
+pub(crate) fn get_item_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let comment = match controller_comment(ctx, matched)? {
+        Ok(comment) => comment,
+        Err(error) => return Ok(Err(error)),
+    };
+    if !check_read_permission(ctx, &comment)? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_read",
+            message: "Sorry, you are not allowed to read this comment.",
+            status: crate::UNAUTHORIZED,
+        }));
+    }
+    let post_id = int(&field(&comment, "comment_post_ID"));
+    if let Some(post) = get_post(ctx, post_id)?
+        && !check_read_post_permission(ctx, &post)?
+    {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_read_post",
+            message: "Sorry, you are not allowed to read the post for this comment.",
+            status: crate::UNAUTHORIZED,
+        }));
+    }
+    Ok(Ok(()))
+}
+
+fn option_int<C: RestContext>(ctx: &mut C, name: &str) -> Result<i64, RestError> {
+    Ok(wprs_options::get(ctx, name, None)?.to_int())
+}
+
+/// comment.php::get_page_of_comment for a logged-out visitor without an
+/// unapproved-comment cookie or moderation hash.
+fn page_of_comment<C: RestContext>(
+    ctx: &mut C,
+    comment: &Row,
+    per_page: i64,
+) -> Result<i64, RestError> {
+    let mut page = None;
+    if per_page < 1 {
+        page = Some(1);
+    }
+    let mut comment = comment.clone();
+    if page.is_none() {
+        let max_depth = if wprs_options::get(ctx, "thread_comments", None)?.to_bool() {
+            option_int(ctx, "thread_comments_depth")?
+        } else {
+            -1
+        };
+        while max_depth > 1 && field(&comment, "comment_parent") != b"0" {
+            let parent = int(&field(&comment, "comment_parent"));
+            let Some(parent) = get_comment(ctx, parent)? else {
+                return apply_page_filter(ctx, 0, parent);
+            };
+            comment = parent;
+        }
+        let prefix = ctx.table_prefix();
+        let post_id = int(&field(&comment, "comment_post_ID"));
+        let before = quote(&field(&comment, "comment_date_gmt"))?;
+        let older = ctx
+            .query_column(&format!(
+                "SELECT COUNT(*) FROM {prefix}comments WHERE ( comment_approved = '1' ) AND comment_post_ID = {post_id} AND comment_parent = 0 AND ( {prefix}comments.comment_date_gmt < {before} ) "
+            ))?
+            .first()
+            .map_or(0, |n| int(n));
+        page = Some(if older == 0 {
+            1
+        } else {
+            (older + 1 + per_page - 1) / per_page
+        });
+    }
+    apply_page_filter(ctx, page.unwrap_or(1), int(&field(&comment, "comment_ID")))
+}
+
+fn apply_page_filter<C: RestContext>(ctx: &mut C, page: i64, id: i64) -> Result<i64, RestError> {
+    require_unhooked(ctx, "get_page_of_comment")?;
+    let _ = id;
+    Ok(page)
+}
+
+/// comment-template.php::get_comment_link with default arguments outside the
+/// comment loop, on plain permalinks.
+fn comment_link<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, RestError> {
+    let post_id = int(&field(comment, "comment_post_ID"));
+    let Some(post) = get_post(ctx, post_id)? else {
+        return unsupported("comment links without a post");
+    };
+    let mut link = content::get_permalink(ctx, &post)?;
+    let page_comments = wprs_options::get(ctx, "page_comments", None)?.to_bool();
+    let per_page = if page_comments {
+        option_int(ctx, "comments_per_page")?
+    } else {
+        0
+    };
+    let mut cpage = page_of_comment(ctx, comment, per_page)?;
+    if wprs_options::get(ctx, "default_comments_page", None)? == text(b"oldest") && cpage == 1 {
+        cpage = 0;
+    }
+    if cpage != 0 && page_comments {
+        link = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?;
+    }
+    let id = int(&field(comment, "comment_ID"));
+    link.extend_from_slice(format!("#comment-{id}").as_bytes());
+    require_unhooked(ctx, "get_comment_link")?;
+    Ok(link)
+}
+
+/// get_comment_type.
+fn comment_type<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, RestError> {
+    let mut kind = field(comment, "comment_type");
+    if kind.is_empty() {
+        kind = b"comment".to_vec();
+    }
+    let value = apply_filters(
+        ctx,
+        "get_comment_type",
+        text(&kind),
+        &[
+            text(&field(comment, "comment_ID")),
+            row_object(comment, "WP_Comment"),
+        ],
+    );
+    string_of(value, "get_comment_type")
+}
+
+/// The email get_avatar_data hashes for a WP_Comment.
+fn avatar_email<C: RestContext>(
+    ctx: &mut C,
+    comment: &Row,
+    kind: &[u8],
+) -> Result<Option<Vec<u8>>, RestError> {
+    require_unhooked(ctx, "get_avatar_comment_types")?;
+    if kind != b"comment" && kind != b"note" {
+        return Ok(None);
+    }
+    let user_id = int(&field(comment, "user_id"));
+    if user_id != 0 {
+        let prefix = ctx.table_prefix();
+        if let Some(email) = ctx
+            .query_column(&format!(
+                "SELECT user_email FROM {prefix}users WHERE ID = {user_id} LIMIT 1"
+            ))?
+            .into_iter()
+            .next()
+        {
+            return Ok(Some(email));
+        }
+    }
+    Ok(Some(field(comment, "comment_author_email")))
+}
+
+fn status(approved: &[u8]) -> Vec<u8> {
+    match approved {
+        b"hold" | b"0" => b"hold".to_vec(),
+        b"approve" | b"1" => b"approved".to_vec(),
+        other => other.to_vec(),
+    }
+}
+
+/// WP_REST_Comments_Controller::prepare_item_for_response in view context.
+fn prepare_item<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<RestResponse, RestError> {
+    require_unhooked(ctx, "rest_prepare_comment")?;
+    let id = int(&field(comment, "comment_ID"));
+    let object = row_object(comment, "WP_Comment");
+    let rendered = content::comment_text(ctx, &field(comment, "comment_content"), object)?;
+    let link = comment_link(ctx, comment)?;
+    let kind = comment_type(ctx, comment)?;
+    let avatars = match avatar_email(ctx, comment, &kind)? {
+        Some(email) => crate::users::avatar_urls(ctx, &email)?,
+        None => return unsupported("avatars for non-avatar comment types"),
+    };
+    let note_status = {
+        let prefix = ctx.table_prefix();
+        let rows = ctx.query_column(&format!(
+            "SELECT meta_value FROM {prefix}commentmeta WHERE comment_id = {id} AND meta_key = '_wp_note_status' ORDER BY meta_id ASC LIMIT 1"
+        ))?;
+        match rows.into_iter().next() {
+            None => Value::Null,
+            Some(v) if v == b"resolved" || v == b"reopen" => Value::String(v),
+            Some(_) => return unsupported("invalid _wp_note_status values"),
+        }
+    };
+    let data = assoc(vec![
+        ("id", Value::Int(id)),
+        ("post", Value::Int(int(&field(comment, "comment_post_ID")))),
+        ("parent", Value::Int(int(&field(comment, "comment_parent")))),
+        ("author", Value::Int(int(&field(comment, "user_id")))),
+        ("author_name", text(&field(comment, "comment_author"))),
+        ("author_url", text(&field(comment, "comment_author_url"))),
+        (
+            "date",
+            crate::posts::rfc3339(&field(comment, "comment_date"))?,
+        ),
+        (
+            "date_gmt",
+            crate::posts::rfc3339(&field(comment, "comment_date_gmt"))?,
+        ),
+        ("content", assoc(vec![("rendered", text(&rendered))])),
+        ("link", text(&link)),
+        ("status", text(&status(&field(comment, "comment_approved")))),
+        ("type", text(&kind)),
+        ("author_avatar_urls", avatars),
+        ("meta", assoc(vec![("_wp_note_status", note_status)])),
+    ]);
+    let mut response = RestResponse::new(data);
+    response.links = prepare_links(ctx, comment)?;
+    Ok(response)
+}
+
+fn prepare_links<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Links, RestError> {
+    let id = int(&field(comment, "comment_ID"));
+    let mut links = Links::new();
+    let href = rest_url(ctx, format!("wp/v2/comments/{id}").as_bytes())?;
+    add_link(&mut links, "self", href, Vec::new());
+    let href = rest_url(ctx, b"wp/v2/comments")?;
+    add_link(&mut links, "collection", href, Vec::new());
+    let embeddable = || ("embeddable".to_string(), Value::Bool(true));
+    let user_id = int(&field(comment, "user_id"));
+    if user_id != 0 {
+        let href = rest_url(ctx, format!("wp/v2/users/{user_id}").as_bytes())?;
+        add_link(&mut links, "author", href, vec![embeddable()]);
+    }
+    let post_id = int(&field(comment, "comment_post_ID"));
+    if post_id != 0
+        && let Some(post) = get_post(ctx, post_id)?
+    {
+        let post_type = field(&post, "post_type");
+        let base = match post_type.as_slice() {
+            b"post" => "posts",
+            b"page" => "pages",
+            _ => return unsupported("comment up links for other post types"),
+        };
+        let href = rest_url(ctx, format!("/wp/v2/{base}/{post_id}").as_bytes())?;
+        add_link(
+            &mut links,
+            "up",
+            href,
+            vec![embeddable(), ("post_type".into(), text(&post_type))],
+        );
+    }
+    let parent = int(&field(comment, "comment_parent"));
+    if parent != 0 {
+        let href = rest_url(ctx, format!("wp/v2/comments/{parent}").as_bytes())?;
+        add_link(&mut links, "in-reply-to", href, vec![embeddable()]);
+    }
+    // WP_Comment::get_children(count, type all) with the default status.
+    let prefix = ctx.table_prefix();
+    let children = ctx
+        .query_column(&format!(
+            "SELECT COUNT(*) FROM {prefix}comments WHERE ( ( comment_approved = '0' OR comment_approved = '1' ) ) AND comment_parent = {id} "
+        ))?
+        .first()
+        .map_or(0, |n| int(n));
+    if children != 0 {
+        if field(comment, "comment_type") == b"note" {
+            return unsupported("note children links");
+        }
+        let base = rest_url(ctx, b"wp/v2/comments")?;
+        let href = add_query_arg(ctx, &[(b"parent".to_vec(), Value::Int(id))], &base)?;
+        add_link(&mut links, "children", href, vec![embeddable()]);
+    }
+    Ok(links)
+}
+
+pub(crate) fn get_item<C: RestContext>(ctx: &mut C, matched: &Matched) -> Outcome {
+    let comment = match controller_comment(ctx, matched)? {
+        Ok(comment) => comment,
+        Err(error) => return Ok(Err(error)),
+    };
+    Ok(Ok(prepare_item(ctx, &comment)?))
+}
+
+/// WP_REST_Comments_Controller::get_items with default parameters.
+pub(crate) fn get_items<C: RestContext>(ctx: &mut C) -> Outcome {
+    require_unhooked(ctx, "rest_comment_query")?;
+    require_comment_filters_unhooked(ctx)?;
+    let prefix = ctx.table_prefix();
+    let per_page = 10;
+    let ids = ctx.query_column(&format!(
+        "SELECT SQL_CALC_FOUND_ROWS {prefix}comments.comment_ID FROM {prefix}comments WHERE ( comment_approved = '1' ) AND comment_type IN ('', 'comment') AND comment_type NOT IN ('note') ORDER BY {prefix}comments.comment_date_gmt DESC, {prefix}comments.comment_ID DESC LIMIT 0,{per_page}"
+    ))?;
+    let total = ctx
+        .query_column("SELECT FOUND_ROWS()")?
+        .first()
+        .map_or(0, |n| int(n));
+    let ids: Vec<i64> = ids.iter().map(|id| int(id)).collect();
+    let mut items = Vec::new();
+    if !ids.is_empty() {
+        let joined = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let rows = ctx.query_rows(&format!(
+            "SELECT {prefix}comments.* FROM {prefix}comments WHERE comment_ID IN ({joined})"
+        ))?;
+        for id in &ids {
+            let Some(comment) = rows.iter().find(|r| int(&field(r, "comment_ID")) == *id) else {
+                continue;
+            };
+            if !check_read_permission(ctx, comment)? {
+                continue;
+            }
+            let response = prepare_item(ctx, comment)?;
+            items.push(for_collection(ctx, response)?);
+        }
+    }
+    // A zero total re-counts without pagination, which yields the same zero.
+    let max_pages = (total + per_page - 1) / per_page;
+    let mut response = RestResponse::new(list(items));
+    response.header("X-WP-Total", total.to_string(), true);
+    response.header("X-WP-TotalPages", max_pages.to_string(), true);
+    if max_pages > 1 {
+        let collection = rest_url(ctx, b"wp/v2/comments")?;
+        let base = add_query_arg(
+            ctx,
+            &[(b"rest_route".to_vec(), text(&urlencode(b"/wp/v2/comments")))],
+            &collection,
+        )?;
+        let next = add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(2))], &base)?;
+        response.link_header("next", &next, &[]);
+    }
+    Ok(Ok(response))
+}

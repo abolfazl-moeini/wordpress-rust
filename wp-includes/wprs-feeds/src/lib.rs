@@ -5,6 +5,7 @@
 //! anonymous, plain-permalink single-site paths are ported; unported
 //! branches raise [`FeedError::Unsupported`].
 pub mod canonical;
+pub mod clickable;
 pub mod content;
 pub mod links;
 pub mod robots;

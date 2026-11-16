@@ -137,6 +137,7 @@ struct Ctx {
     request_host: Vec<u8>,
     http_origin: Option<Vec<u8>>,
     method_override: bool,
+    cookie_names: Vec<Vec<u8>>,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -312,6 +313,15 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .get("origin")
         .map(|value| value.as_bytes().to_vec());
     let method_override = request.headers().contains_key("x-http-method-override");
+    let cookie_names: Vec<Vec<u8>> = request
+        .headers()
+        .get_all("cookie")
+        .iter()
+        .flat_map(|value| value.as_bytes().split(|c| *c == b';'))
+        .filter_map(|pair| pair.split(|c| *c == b'=').next())
+        .map(|name| name.trim_ascii().to_vec())
+        .filter(|name| !name.is_empty())
+        .collect();
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
@@ -360,6 +370,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             request_host,
             http_origin,
             method_override,
+            cookie_names,
         };
         if ctx.method != "GET" || conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
@@ -545,6 +556,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         request_uri: Vec::new(),
                         request_host: Vec::new(),
                         http_origin: None,
+                        cookie_names: Vec::new(),
                         method_override: false,
                     };
                     let result = (|| {
@@ -667,6 +679,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     request_uri: Vec::new(),
                     request_host: Vec::new(),
                     http_origin: None,
+                    cookie_names: Vec::new(),
                     method_override: false,
                 };
                 out.push(query_check(&mut ctx, &path));
@@ -696,6 +709,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
                 http_origin: None,
+                cookie_names: Vec::new(),
                 method_override: false,
             };
             let mut results = Vec::new();
@@ -757,6 +771,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
                 http_origin: None,
+                cookie_names: Vec::new(),
                 method_override: false,
             };
             let result = transient_vectors::live_probe(&mut ctx);
@@ -1140,6 +1155,9 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn request_method(&self) -> &str {
         &self.method
+    }
+    fn cookie_names(&self) -> &[Vec<u8>] {
+        &self.cookie_names
     }
 }
 

@@ -151,7 +151,7 @@ fn post_data<C: RestContext>(
     })
 }
 
-fn get_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, RestError> {
+pub(crate) fn get_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, RestError> {
     let prefix = ctx.table_prefix();
     Ok(ctx
         .query_rows(&format!(
@@ -162,7 +162,10 @@ fn get_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, RestErr
 }
 
 /// WP_REST_Posts_Controller::check_read_permission for a logged-out user.
-fn check_read_permission<C: RestContext>(ctx: &mut C, post: &Row) -> Result<bool, RestError> {
+pub(crate) fn check_read_permission<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+) -> Result<bool, RestError> {
     match field(post, "post_status").as_slice() {
         b"publish" => Ok(true),
         b"inherit" => {
@@ -366,7 +369,7 @@ fn post_class<C: RestContext>(
 }
 
 /// mysql_to_rfc3339 for a well-formed MySQL datetime.
-fn rfc3339(date: &[u8]) -> Result<Value, RestError> {
+pub(crate) fn rfc3339(date: &[u8]) -> Result<Value, RestError> {
     let valid = date.len() == 19
         && date.iter().enumerate().all(|(i, c)| match i {
             4 | 7 => *c == b'-',
