@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Differential harness: failures stay failures, including unfinished features."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -277,11 +278,37 @@ def fetch(base, path):
                 'body': body.decode(response.headers.get_content_charset() or 'utf-8', errors='strict')}
 
 
+@contextmanager
+def http_fixture_options(overrides):
+    # The only supported override is visibility on the two named disposable
+    # fixture databases. Restore exact stored bytes, preserving IDs/autoload.
+    if set(overrides) - {'blog_public'} or any(value not in ('0', '1') for value in overrides.values()):
+        raise RuntimeError('Unsupported HTTP fixture option override')
+    saved = []
+    try:
+        for name, value in overrides.items():
+            for database in ('wprs_reference', 'wprs_test'):
+                old = native.sql(f"SELECT COUNT(*), COALESCE(MAX(HEX(option_value)), '') FROM {database}.wp_options WHERE option_name='{name}'")
+                count, _, old_hex = old.partition('\t')
+                if count != '1' or any(c not in '0123456789ABCDEFabcdef' for c in old_hex):
+                    raise RuntimeError('Missing or invalid HTTP fixture option')
+                saved.append((database, name, old_hex))
+                value_hex = value.encode().hex()
+                native.sql(f"UPDATE {database}.wp_options SET option_value=UNHEX('{value_hex}') WHERE option_name='{name}'")
+        yield
+    finally:
+        for database, name, old_hex in reversed(saved):
+            native.sql(f"UPDATE {database}.wp_options SET option_value=UNHEX('{old_hex}') WHERE option_name='{name}'")
+
+
 def http_case(case):
-    reference = normalized(fetch('http://127.0.0.1:8081', case['path']))
-    actual = normalized(fetch('http://127.0.0.1:8080', case['path']))
+    overrides = case.get('option_overrides', {})
+    with http_fixture_options(overrides):
+        reference = normalized(fetch('http://127.0.0.1:8081', case['path']))
+        actual = normalized(fetch('http://127.0.0.1:8080', case['path']))
     diffs = differences(reference, actual)
     return {'id': case['id'], 'kind': 'http', 'passed': not diffs, 'path': case['path'],
+            'option_overrides': overrides,
             'reference_status': reference['status'], 'wprs_status': actual['status'], 'differences': diffs}
 
 

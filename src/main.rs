@@ -134,6 +134,7 @@ struct Ctx {
     render: wprs_blocks::render::RenderState,
     feed: wprs_feeds::FeedState,
     request_uri: Vec<u8>,
+    request_host: Vec<u8>,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -295,6 +296,11 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     let method = request.method().to_string();
     let path = request.uri().path().to_string();
     let query = request.uri().query().unwrap_or("").to_string();
+    let request_host = request
+        .headers()
+        .get("host")
+        .map(|value| value.as_bytes().to_vec())
+        .unwrap_or_default();
     let request_uri = request
         .uri()
         .path_and_query()
@@ -344,6 +350,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             render: Default::default(),
             feed: Default::default(),
             request_uri: request_uri.into_bytes(),
+            request_host,
         };
         if ctx.method != "GET" || conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
@@ -527,6 +534,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         render: Default::default(),
                         feed: Default::default(),
                         request_uri: Vec::new(),
+                        request_host: Vec::new(),
                     };
                     let result = (|| {
                         // The CLI installer validates the address as the setup screen does.
@@ -646,6 +654,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     render: Default::default(),
                     feed: Default::default(),
                     request_uri: Vec::new(),
+                    request_host: Vec::new(),
                 };
                 out.push(query_check(&mut ctx, &path));
             }
@@ -672,6 +681,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 render: Default::default(),
                 feed: Default::default(),
                 request_uri: Vec::new(),
+                request_host: Vec::new(),
             };
             let mut results = Vec::new();
             let names = [
@@ -730,6 +740,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 render: Default::default(),
                 feed: Default::default(),
                 request_uri: Vec::new(),
+                request_host: Vec::new(),
             };
             let result = transient_vectors::live_probe(&mut ctx);
             let cleanup = ctx.database.drop_temporary_options(&mut ctx.connection);
@@ -1091,6 +1102,9 @@ impl wprs_feeds::FeedContext for Ctx {
     fn request_uri(&self) -> Vec<u8> {
         self.request_uri.clone()
     }
+    fn request_host(&self) -> Vec<u8> {
+        self.request_host.clone()
+    }
     /// The only bundled theme is the block theme Twenty Twenty-Five.
     fn is_block_theme(&self) -> bool {
         true
@@ -1105,13 +1119,11 @@ fn dispatch(
     ctx: &mut Ctx,
     path: &str,
     query: &str,
-) -> Result<Option<wprs_feeds::rss2::Response>, String> {
-    if path != "/" && path != "/index.php" {
-        return Ok(None);
-    }
+) -> Result<Option<wprs_feeds::Response>, String> {
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
         return Ok(None);
     };
+    wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
     let post = wprs_php::PhpArray::new();
     let s_nonempty = get
         .get(&wprs_php::Key::from_bytes(b"s".to_vec()))
@@ -1128,6 +1140,18 @@ fn dispatch(
     .map_err(|e| e.to_string())?;
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
     wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;
+    if main.flags.is_home
+        && query.is_empty()
+        && let Some(response) =
+            wprs_feeds::canonical::plain_front_page(ctx, path).map_err(|error| error.to_string())?
+    {
+        return Ok(Some(response));
+    }
+    if main.flags.is_robots {
+        return wprs_feeds::robots::serve(ctx)
+            .map(Some)
+            .map_err(|error| error.to_string());
+    }
     if !main.flags.is_feed {
         return Err("non-feed front-end templates".into());
     }

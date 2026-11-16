@@ -81,6 +81,11 @@ $add('comments-feed', get_post_comments_feed_link($ids['published']));
 $add('page-two', add_query_arg('paged', 2, $base . '/'));
 $add('sitemap', get_sitemap_url('index'));
 $add('robots', $base . '/robots.txt');
+// Plain permalinks do not register the robots.txt rewrite; exercise the body
+// through its actual query variable as well as retaining the path/redirect case.
+$add('robots-query', $base . '/?robots=1');
+$add('robots-private', $base . '/?robots=1');
+$corpus[array_key_last($corpus)]['option_overrides'] = ['blog_public' => '0'];
 $add('404', $base . '/?p=999999999');
 $add('unknown-route', $base . '/wprs-does-not-exist');
 $add('canonical', $base . '/?p=' . $ids['page']);

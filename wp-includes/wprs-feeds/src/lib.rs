@@ -1,10 +1,20 @@
 #![forbid(unsafe_code)]
-//! Content filters used by feeds and the RSS2 feed (wp-includes/feed.php,
-//! feed-rss2.php, post-template.php content/excerpt/title paths). Only the
+//! Public content/feed responses, robots and scoped canonical redirects.
+//! Content filters use wp-includes/feed.php,
+//! feed-rss2.php and post-template.php content/excerpt/title paths. Only the
 //! anonymous, plain-permalink single-site paths are ported; unported
 //! branches raise [`FeedError::Unsupported`].
+pub mod canonical;
 pub mod content;
+mod links;
+pub mod robots;
 pub mod rss2;
+
+pub struct Response {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
 
 use std::fmt;
 use wprs_query::Row;
@@ -65,6 +75,8 @@ pub trait FeedContext:
     fn feed_state(&mut self) -> &mut FeedState;
     /// `$_SERVER['REQUEST_URI']`.
     fn request_uri(&self) -> Vec<u8>;
+    /// The HTTP Host header, used as the requested authority in canonical URLs.
+    fn request_host(&self) -> Vec<u8>;
     /// wp_is_block_theme() for the active theme.
     fn is_block_theme(&self) -> bool;
     /// get_bloginfo('version').

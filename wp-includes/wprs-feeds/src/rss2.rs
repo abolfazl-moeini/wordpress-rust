@@ -12,11 +12,7 @@ use wprs_query::Row;
 use wprs_query::wp::Wp;
 use wprs_query::wp_query::{WpQuery, post_id};
 
-pub struct Response {
-    pub status: u16,
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
-}
+pub use crate::Response;
 
 fn text(v: &[u8]) -> Value {
     Value::String(v.to_vec())
@@ -218,27 +214,9 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
     do_action(ctx, "send_headers", &[]);
     do_action(ctx, "wp", &[]);
     // template_redirect: rest_output_link_header (non-singular).
-    // get_rest_url() on plain permalinks: get_home_url('index.php') plus the
-    // rest_route query argument.
-    let rest = home_url(ctx, b"index.php")?;
-    let rest = [rest.as_slice(), b"?rest_route=/"].concat();
-    let rest = bytes(&apply_filters(
-        ctx,
-        "rest_url",
-        text(&rest),
-        &[text(b"/"), text(b"/"), Value::Null, text(b"rest")],
-    ));
-    let rest = match wprs_formatting::url::sanitize_url(ctx, text(&rest), Value::Null) {
-        Ok(v) => bytes(&v),
-        Err(e) => return unsupported(e.to_string()),
-    };
-    headers.push((
-        "Link".into(),
-        format!(
-            "<{}>; rel=\"https://api.w.org/\"",
-            String::from_utf8_lossy(&rest)
-        ),
-    ));
+    if let Some(header) = crate::links::rest_link_header(ctx)? {
+        headers.push(header);
+    }
     let content_type = bytes(&apply_filters(
         ctx,
         "feed_content_type",

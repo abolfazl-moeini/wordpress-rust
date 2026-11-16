@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 169 |
+| function | 4383 | 171 |
 | hook | 3110 | 0 |
-| method | 7528 | 110 |
+| method | 7528 | 113 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -3217,7 +3217,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_cache_switch_to_blog | wp-includes/cache.php | verified | wprs-cache::ObjectCache::switch_to_blog (valid-key default backend suite); suite:cache |
 | function | _remove_qs_args_if_not_in_url | wp-includes/canonical.php | not started |  |
 | function | lowercase_octets | wp-includes/canonical.php | not started |  |
-| function | redirect_canonical | wp-includes/canonical.php | not started |  |
+| function | redirect_canonical | wp-includes/canonical.php | verified | wprs-feeds::canonical::plain_front_page (plain-permalink, no-query, ordinary front-page paths; other canonicalization branches explicit gaps); http:robots, http:unknown-route |
 | function | redirect_guess_404_permalink | wp-includes/canonical.php | not started |  |
 | function | strip_fragment_from_url | wp-includes/canonical.php | not started |  |
 | function | wp_redirect_admin_locations | wp-includes/canonical.php | not started |  |
@@ -4002,7 +4002,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | do_feed_rdf | wp-includes/functions.php | not started |  |
 | function | do_feed_rss | wp-includes/functions.php | not started |  |
 | function | do_feed_rss2 | wp-includes/functions.php | not started |  |
-| function | do_robots | wp-includes/functions.php | not started |  |
+| function | do_robots | wp-includes/functions.php | verified | wprs-feeds::robots::serve (ordinary anonymous single-site HTTP requests; action output buffering and TLS policy adapters pending); http:robots-query, http:robots-private |
 | function | force_ssl_admin | wp-includes/functions.php | not started |  |
 | function | get_allowed_mime_types | wp-includes/functions.php | not started |  |
 | function | get_dirsize | wp-includes/functions.php | not started |  |
@@ -15775,7 +15775,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | anonymous@3862::remove | wp-includes/script-loader.php | not started |  |
 | method | anonymous@3862::replace | wp-includes/script-loader.php | not started |  |
 | method | WP_Sitemaps_Index::__construct | wp-includes/sitemaps/class-wp-sitemaps-index.php | not started |  |
-| method | WP_Sitemaps_Index::get_index_url | wp-includes/sitemaps/class-wp-sitemaps-index.php | not started |  |
+| method | WP_Sitemaps_Index::get_index_url | wp-includes/sitemaps/class-wp-sitemaps-index.php | verified | wprs-feeds::robots::index_url (plain-permalink HTTP behavior; pretty URL construction present but not verified); http:robots-query |
 | method | WP_Sitemaps_Index::get_sitemap_list | wp-includes/sitemaps/class-wp-sitemaps-index.php | not started |  |
 | method | WP_Sitemaps_Provider::get_max_num_pages | wp-includes/sitemaps/class-wp-sitemaps-provider.php | not started |  |
 | method | WP_Sitemaps_Provider::get_object_subtypes | wp-includes/sitemaps/class-wp-sitemaps-provider.php | not started |  |
@@ -15799,14 +15799,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Sitemaps_Stylesheet::get_stylesheet_css | wp-includes/sitemaps/class-wp-sitemaps-stylesheet.php | not started |  |
 | method | WP_Sitemaps_Stylesheet::render_stylesheet | wp-includes/sitemaps/class-wp-sitemaps-stylesheet.php | not started |  |
 | method | WP_Sitemaps::__construct | wp-includes/sitemaps/class-wp-sitemaps.php | not started |  |
-| method | WP_Sitemaps::add_robots | wp-includes/sitemaps/class-wp-sitemaps.php | not started |  |
+| method | WP_Sitemaps::add_robots | wp-includes/sitemaps/class-wp-sitemaps.php | verified | wprs-feeds::robots::add_robots (registered at priority zero for enabled sitemaps); http:robots-query, http:robots-private |
 | method | WP_Sitemaps::init | wp-includes/sitemaps/class-wp-sitemaps.php | not started |  |
 | method | WP_Sitemaps::redirect_sitemapxml | wp-includes/sitemaps/class-wp-sitemaps.php | not started |  |
 | method | WP_Sitemaps::register_rewrites | wp-includes/sitemaps/class-wp-sitemaps.php | not started |  |
 | method | WP_Sitemaps::register_sitemaps | wp-includes/sitemaps/class-wp-sitemaps.php | not started |  |
 | method | WP_Sitemaps::render_sitemaps | wp-includes/sitemaps/class-wp-sitemaps.php | not started |  |
 | method | WP_Sitemaps::send_404 | wp-includes/sitemaps/class-wp-sitemaps.php | not started |  |
-| method | WP_Sitemaps::sitemaps_enabled | wp-includes/sitemaps/class-wp-sitemaps.php | not started |  |
+| method | WP_Sitemaps::sitemaps_enabled | wp-includes/sitemaps/class-wp-sitemaps.php | verified | wprs-feeds::robots::sitemaps_enabled (request-owned visibility filter); http:robots-query, http:robots-private |
 | method | WP_Sitemaps_Posts::__construct | wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php | not started |  |
 | method | WP_Sitemaps_Posts::get_max_num_pages | wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php | not started |  |
 | method | WP_Sitemaps_Posts::get_object_subtypes | wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php | not started |  |

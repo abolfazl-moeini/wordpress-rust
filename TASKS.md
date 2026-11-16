@@ -105,7 +105,9 @@ Security and data integrity still apply to every implemented path.
 
 - [x] Serve the ordinary posts RSS2 feed through real query/content rendering;
       `http:feed` matches PHP output and compared headers.
-- [ ] Robots.txt and sitemap routing/output.
+- [x] Robots query output and visibility-dependent sitemap declaration; preserve
+      plain-permalink path redirects and verify public/private HTTP behavior.
+- [ ] Sitemap XML index/provider/stylesheet responses and remaining canonical routes.
 - [ ] Block-theme front page, singular/archive/search templates and canonical redirects.
 - [ ] REST front controller and public content reads, followed by active admin/auth flows.
 

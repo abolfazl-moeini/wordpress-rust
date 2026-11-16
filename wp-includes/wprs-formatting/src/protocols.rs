@@ -257,7 +257,8 @@ fn normalize_colons(input: &[u8]) -> Vec<u8> {
     }
     out
 }
-pub(crate) fn trim(bytes: &[u8]) -> &[u8] {
+/// PHP trim() with its default whitespace bytes.
+pub fn trim(bytes: &[u8]) -> &[u8] {
     let trim = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'\x0b' | b'\0');
     let start = bytes.iter().position(|b| !trim(b)).unwrap_or(bytes.len());
     let end = bytes

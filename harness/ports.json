@@ -1693,5 +1693,39 @@
     "cases": [
       "http:feed"
     ]
+  },
+  "function:wp-includes/functions.php:do_robots": {
+    "rust": "wprs-feeds::robots::serve (ordinary anonymous single-site HTTP requests; action output buffering and TLS policy adapters pending)",
+    "cases": [
+      "http:robots-query",
+      "http:robots-private"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps.php:WP_Sitemaps::sitemaps_enabled": {
+    "rust": "wprs-feeds::robots::sitemaps_enabled (request-owned visibility filter)",
+    "cases": [
+      "http:robots-query",
+      "http:robots-private"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps.php:WP_Sitemaps::add_robots": {
+    "rust": "wprs-feeds::robots::add_robots (registered at priority zero for enabled sitemaps)",
+    "cases": [
+      "http:robots-query",
+      "http:robots-private"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps-index.php:WP_Sitemaps_Index::get_index_url": {
+    "rust": "wprs-feeds::robots::index_url (plain-permalink HTTP behavior; pretty URL construction present but not verified)",
+    "cases": [
+      "http:robots-query"
+    ]
+  },
+  "function:wp-includes/canonical.php:redirect_canonical": {
+    "rust": "wprs-feeds::canonical::plain_front_page (plain-permalink, no-query, ordinary front-page paths; other canonicalization branches explicit gaps)",
+    "cases": [
+      "http:robots",
+      "http:unknown-route"
+    ]
   }
 }

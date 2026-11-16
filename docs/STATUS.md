@@ -38,8 +38,9 @@ separate oracle/contract corpora. Database-backed startup, ownership
 guards and session initialization are verified on native MySQL. Request-owned
 hook dispatch passes its value/callback scenario suite. Option reads, batch
 priming, deletion and autoload policy pass reference scenarios and live SQL/cache
-checks. The installer now has a database-backed options/roles stage;
-administrator creation, first-run content and HTTP entry points remain unfinished.
+checks. Fresh single-site installation includes the administrator, first-run
+content and completion marker. RSS2, robots query output and scoped canonical
+redirects work; theme-rendered pages, REST and admin HTTP flows remain unfinished.
 
 ## Completed
 
@@ -988,3 +989,35 @@ failed; fresh-install default population, i18n and complete milestones stay open
   differences plus their aggregate remain failures. Quick exits 1 honestly.
 - Next: continue public core HTTP endpoints, starting with robots.txt and its
   sitemap declaration; theme-rendered front pages and REST remain unfinished.
+
+
+## Robots output and plain-permalink canonical routing — 2026-11-16
+
+- Added `do_robots`, the source priority-zero sitemap declaration and visibility
+  filtering. The real `/?robots=1` route emits the admin exclusion/allow rules
+  and adds the sitemap index only for public sites with enabled sitemaps.
+- Preserved the pinned source's routing distinction: plain permalinks generate
+  no robots.txt rewrite. `/robots.txt` therefore reaches the front-page query
+  and redirects to `/robots.txt/`. The same source trailing-slash canonical
+  branch handles ordinary unknown paths. These redirects, their headers and
+  empty bodies match PHP; resource/query/pretty canonicalization remains open.
+- Shared the REST root Link-header construction between RSS2 and robots,
+  correcting the `rest_url` filter arguments and source home-URL scheme context.
+  Request Host and URI remain request-owned. Explicit TLS/admin-policy adapters,
+  action output buffering and sitemap XML/stylesheet/provider routing remain open.
+- Retained every original HTTP case and added direct robots-body/public and
+  private-site cases. The private case temporarily changes only blog_public in
+  the two disposable fixture databases and restores exact stored bytes in a
+  finally block. Visibility changes do not alter IDs, autoload or schema.
+- Fixed the native port-availability probe to match server SO_REUSEADDR behavior:
+  TIME_WAIT sockets no longer masquerade as live listeners. Verified that an
+  active listener is still refused, and sequential HTTP probes now run cleanly.
+- Full quick passes formatting, clippy, Rust/Python tests, build and all previous
+  non-HTTP checks. HTTP is 5/33 (the original feed plus two original redirects
+  and two new robots body cases); 28 original HTTP cases remain failures. The
+  ledger verifies 284/17,036 scoped symbols. All 87 query programs, 63,851 function
+  vectors, 52 suites and 2,976 sanitizers pass. Original native-storage differences
+  and their aggregate remain failures; quick exits 1. No milestone is complete.
+- Continue with content-facing HTTP: the REST public post response and rendered
+  block-theme pages remain the main usability gaps; complete sitemap output
+  through the public-query infrastructure as needed.
