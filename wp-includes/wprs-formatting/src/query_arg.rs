@@ -60,7 +60,8 @@ pub fn urlencode_flat(array: &PhpArray) -> Result<PhpArray, QueryArgError> {
         let encoded = match value {
             Value::String(s) => Value::String(urlencode(s)),
             Value::Int(n) => Value::String(n.to_string().into_bytes()),
-            Value::Array(_) | Value::Object { .. } => {
+            Value::Array(inner) => Value::Array(urlencode_flat(inner)?),
+            Value::Object { .. } => {
                 return Err(QueryArgError("nested query arguments in urlencode_deep"));
             }
             // urlencode() of a non-string coerces to string.
@@ -73,16 +74,26 @@ pub fn urlencode_flat(array: &PhpArray) -> Result<PhpArray, QueryArgError> {
 
 /// functions.php::build_query (unencoded _http_build_query) for flat arrays.
 pub fn build_query(qs: &PhpArray) -> Result<Vec<u8>, QueryArgError> {
+    build_query_prefixed(qs, b"")
+}
+
+fn build_query_prefixed(qs: &PhpArray, prefix: &[u8]) -> Result<Vec<u8>, QueryArgError> {
     let mut parts: Vec<Vec<u8>> = Vec::new();
     for (key, value) in qs.iter() {
-        let Some(value) = scalar_text(value)? else {
-            continue;
-        };
         let key = match key {
             Key::Int(n) => n.to_string().into_bytes(),
             Key::String(s) => s.clone(),
         };
-        parts.push([key.as_slice(), b"=", &value].concat());
+        let key = if prefix.is_empty() {
+            key
+        } else {
+            [prefix, b"%5B", &key, b"%5D"].concat()
+        };
+        if let Value::Array(inner) = value {
+            parts.push(build_query_prefixed(inner, &key)?);
+        } else if let Some(value) = scalar_text(value)? {
+            parts.push([key.as_slice(), b"=", &value].concat());
+        }
     }
     Ok(parts.join(&b'&'))
 }

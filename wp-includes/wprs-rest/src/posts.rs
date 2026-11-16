@@ -204,6 +204,44 @@ fn create_cap(ty: &PostType) -> &'static [u8] {
     }
 }
 
+pub(crate) fn get_items_permission<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if q.edit && !crate::can(ctx, create_cap(ty), &[])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_context",
+            message: "Sorry, you are not allowed to edit posts in this post type.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
+pub(crate) fn sanitize_statuses<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    for status in q.statuses.iter().flatten() {
+        if status == b"publish" || crate::can(ctx, create_cap(ty), &[])? {
+            continue;
+        }
+        if status == b"private"
+            && crate::can(ctx, type_cap(ty, "read_private_posts")?.as_bytes(), &[])?
+        {
+            continue;
+        }
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_status",
+            message: "Status is forbidden.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
 /// create_item_permissions_check for a request without id/author/sticky/terms.
 pub(crate) fn create_permission<C: RestContext>(
     ctx: &mut C,
@@ -1009,7 +1047,13 @@ pub(crate) fn get_items<C: RestContext + 'static>(
     }
     args.extend([
         ("search_columns", empty()),
-        ("post_status", crate::list(vec![text(b"publish")])),
+        (
+            "post_status",
+            crate::list(q.statuses.as_ref().map_or_else(
+                || vec![text(b"publish")],
+                |statuses| statuses.iter().map(|status| text(status)).collect(),
+            )),
+        ),
         ("date_query", empty()),
         ("posts_per_page", Value::Int(q.per_page)),
         ("post_type", text(ty.name.as_bytes())),

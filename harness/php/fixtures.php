@@ -209,6 +209,22 @@ foreach ([
     'rest-subscriber-edit-post' => ['/wp/v2/posts/' . $ids['published'] . '&context=edit', $subscriber_cookie, $subscriber->ID],
     'rest-subscriber-post' => ['/wp/v2/posts/' . $ids['published'], $subscriber_cookie, $subscriber->ID],
     'rest-subscriber-draft' => ['/wp/v2/posts/' . $ids['draft'], $subscriber_cookie, $subscriber->ID],
+    'rest-admin-posts' => ['/wp/v2/posts', $logged_in_cookie, 1],
+    'rest-admin-pages' => ['/wp/v2/pages', $logged_in_cookie, 1],
+    'rest-admin-posts-edit' => ['/wp/v2/posts&context=edit', $logged_in_cookie, 1],
+    'rest-admin-pages-edit' => ['/wp/v2/pages&context=edit', $logged_in_cookie, 1],
+    'rest-admin-posts-draft' => ['/wp/v2/posts&status=draft', $logged_in_cookie, 1],
+    'rest-admin-posts-private' => ['/wp/v2/posts&status=private', $logged_in_cookie, 1],
+    'rest-admin-posts-future-edit' => ['/wp/v2/posts&status=future&context=edit', $logged_in_cookie, 1],
+    'rest-admin-posts-any' => ['/wp/v2/posts&status=any&per_page=2', $logged_in_cookie, 1],
+    'rest-admin-posts-statuses' => ['/wp/v2/posts&status=publish,draft,private&context=edit', $logged_in_cookie, 1],
+    'rest-admin-posts-search' => ['/wp/v2/posts&search=Harness', $logged_in_cookie, 1],
+    'rest-admin-posts-invalid-status' => ['/wp/v2/posts&status=missing', $logged_in_cookie, 1],
+    'rest-subscriber-posts' => ['/wp/v2/posts', $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-posts-edit' => ['/wp/v2/posts&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-pages-edit' => ['/wp/v2/pages&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-posts-private' => ['/wp/v2/posts&status=private', $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-posts-draft' => ['/wp/v2/posts&status=draft', $subscriber_cookie, $subscriber->ID],
     'rest-subscriber-me' => ['/wp/v2/users/me', $subscriber_cookie, $subscriber->ID],
     'rest-subscriber-admin-user' => ['/wp/v2/users/1', $subscriber_cookie, $subscriber->ID],
 ] as $case => [$route, $cookie, $user]) {
@@ -217,6 +233,8 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+$add('rest-anon-posts-edit', $base . '/?rest_route=/wp/v2/posts&context=edit');
+$add('rest-anon-posts-private', $base . '/?rest_route=/wp/v2/posts&status=private');
 $add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
 $corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];
 $add('rest-anon-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);

@@ -1,4 +1,16 @@
 {
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::posts::get_items_permission (view, embed and edit contexts for posts/pages)",
+    "cases": ["http:rest-admin-posts-edit", "http:rest-admin-pages-edit", "http:rest-subscriber-posts-edit", "http:rest-subscriber-pages-edit", "http:rest-anon-posts-edit"]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::sanitize_post_statuses": {
+    "rust": "wprs-rest::posts::sanitize_statuses (core status list, edit_posts/read_private_posts capabilities)",
+    "cases": ["http:rest-admin-posts-draft", "http:rest-admin-posts-private", "http:rest-admin-posts-statuses", "http:rest-admin-posts-invalid-status", "http:rest-subscriber-posts-private", "http:rest-subscriber-posts-draft", "http:rest-anon-posts-private"]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_items": {
+    "rust": "wprs-rest::posts::get_items (explicit statuses, authenticated read filtering, scoped query parameters)",
+    "cases": ["http:rest-admin-posts", "http:rest-admin-pages", "http:rest-admin-posts-any", "http:rest-admin-posts-search", "http:rest-admin-posts-future-edit", "http:rest-subscriber-posts"]
+  },
   "function:wp-includes/load.php:absint": {
     "rust": "wprs-php::absint",
     "cases": [

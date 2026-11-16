@@ -26,6 +26,7 @@ enum Arg {
     Enum(&'static [&'static str]),
     /// The `search` string (sanitize_text_field runs in the controller).
     Search,
+    Statuses,
     Unported,
 }
 use Arg::{Context, Enum, Int, IntArray, PostId, PostIds, Search, Unported};
@@ -99,7 +100,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             if route == "/wp/v2/pages" {
                 args.extend(unported(&["parent", "parent_exclude"]));
             }
-            args.extend(unported(&["search_columns", "slug", "status"]));
+            args.extend(unported(&["search_columns", "slug"]));
+            args.push(("status", Arg::Statuses));
             if route == "/wp/v2/posts" {
                 args.extend(unported(&[
                     "tax_relation",
@@ -205,6 +207,7 @@ pub(crate) struct Query {
     /// Other sanitized arguments that were present, by name.
     pub ints: Vec<(&'static str, Vec<i64>)>,
     pub strings: Vec<(&'static str, Vec<u8>)>,
+    pub statuses: Option<Vec<Vec<u8>>>,
 }
 impl Query {
     pub(crate) fn ints(&self, name: &str) -> Option<&[i64]> {
@@ -237,6 +240,7 @@ impl Query {
             post: None,
             ints: Vec::new(),
             strings: Vec::new(),
+            statuses: None,
         }
     }
 }
@@ -359,6 +363,7 @@ pub(crate) fn validate(
         post: None,
         ints: Vec::new(),
         strings: Vec::new(),
+        statuses: None,
     };
     let mut invalid = Vec::new();
     for (name, arg) in args {
@@ -374,7 +379,10 @@ pub(crate) fn validate(
                     if s == b"edit"
                         && matches!(
                             route,
-                            r"/wp/v2/posts/(?P<id>[\d]+)" | r"/wp/v2/pages/(?P<id>[\d]+)"
+                            "/wp/v2/posts"
+                                | "/wp/v2/pages"
+                                | r"/wp/v2/posts/(?P<id>[\d]+)"
+                                | r"/wp/v2/pages/(?P<id>[\d]+)"
                         ) =>
                 {
                     query.edit = true
@@ -421,6 +429,38 @@ pub(crate) fn validate(
                 Value::String(s) => query.strings.push((name, s.clone())),
                 _ => return unsupported("non-string search arguments"),
             },
+            Arg::Statuses => {
+                let statuses = parse_list_values(value)?;
+                let mut values: Vec<&str> = wprs_model::registry::POST_STATUSES
+                    .iter()
+                    .map(|status| status.name)
+                    .collect();
+                values.push("any");
+                if let Some((at, _)) = statuses.iter().enumerate().find(|(_, status)| {
+                    !values
+                        .iter()
+                        .any(|allowed| status == &&text(allowed.as_bytes()))
+                }) {
+                    let param = format!("status[{at}]");
+                    invalid.push(Invalid {
+                        name,
+                        code: "rest_not_in_enum",
+                        message: format!("{param} is not one of {}.", sprintf_l(&values)),
+                        data: Value::Null,
+                    });
+                } else {
+                    query.statuses = Some(
+                        statuses
+                            .iter()
+                            .filter_map(|status| match status {
+                                Value::String(status) => Some(status.clone()),
+                                _ => None,
+                            })
+                            .collect(),
+                    );
+                    query.raw.insert(key(name), crate::list(statuses));
+                }
+            }
             PostIds => {
                 // rest_sanitize_value_from_schema: wp_parse_list, then integers.
                 let items: Vec<Value> = match value {

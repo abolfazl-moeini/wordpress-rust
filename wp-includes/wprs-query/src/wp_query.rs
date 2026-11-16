@@ -546,10 +546,14 @@ impl WpQuery {
 
     /// WP_Query::get_posts.
     pub fn get_posts<C: QueryContext>(&mut self, ctx: &mut C) -> Result<(), QueryError> {
-        if ctx.current_user_id() != 0 {
-            return Err(QueryError::Unsupported("logged-in WP_Query visibility"));
-        }
         self.parse_query(ctx)?;
+        if ctx.current_user_id() != 0
+            && (self.flags.is_singular || var_empty(&self.vars, "post_status"))
+        {
+            return Err(QueryError::Unsupported(
+                "logged-in WP_Query without explicit collection statuses",
+            ));
+        }
         do_action(ctx, "pre_get_posts", &[]);
         Self::fill_query_vars(&mut self.vars);
         let prefix = ctx.table_prefix();
@@ -1482,7 +1486,9 @@ impl WpQuery {
         );
         if !search.is_empty() {
             search = format!(" AND ({search}) ");
-            search += &format!(" AND ({posts}.post_password = '') ");
+            if ctx.current_user_id() == 0 {
+                search += &format!(" AND ({posts}.post_password = '') ");
+            }
         }
         Ok(search)
     }

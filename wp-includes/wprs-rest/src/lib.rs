@@ -232,6 +232,8 @@ fn logged_in_ported(route: &str) -> bool {
     matches!(
         route,
         "/wp/v2/users/me"
+            | "/wp/v2/posts"
+            | "/wp/v2/pages"
             | r"/wp/v2/users/(?P<id>[\d]+)"
             | r"/wp/v2/posts/(?P<id>[\d]+)"
             | r"/wp/v2/pages/(?P<id>[\d]+)"
@@ -293,15 +295,15 @@ fn permission<C: RestContext>(
     let route = routes::ROUTES[matched.index].0;
     match (route, method) {
         (
-            "/wp/v2/posts"
-            | "/wp/v2/pages"
-            | "/wp/v2/users"
+            "/wp/v2/users"
             | "/wp/v2/types"
             | r"/wp/v2/types/(?P<type>[\w-]+)"
             | "/wp/v2/taxonomies"
             | "/wp/v2/statuses",
             "GET",
         ) => Ok(Ok(())),
+        ("/wp/v2/posts", "GET") => posts::get_items_permission(ctx, &posts::POST, q),
+        ("/wp/v2/pages", "GET") => posts::get_items_permission(ctx, &posts::PAGE, q),
         (r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)", "GET") => {
             Ok(discovery::taxonomy_permission(matched))
         }
@@ -499,7 +501,7 @@ pub(crate) fn pagination_links<C: RestContext>(
         return Ok(());
     }
     let collection = url::rest_url(ctx, route)?;
-    let encoded: Vec<(Vec<u8>, Value)> = url::urlencode_flat(&q.raw)?
+    let mut encoded: Vec<(Vec<u8>, Value)> = url::urlencode_flat(&q.raw)?
         .iter()
         .map(|(k, v)| {
             let key = match k {
@@ -509,14 +511,15 @@ pub(crate) fn pagination_links<C: RestContext>(
             (key, v.clone())
         })
         .collect();
-    let base = url::add_query_arg(ctx, &encoded, &collection)?;
     if page > 1 {
         let prev = (page - 1).min(max_pages);
-        let link = url::add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(prev))], &base)?;
+        encoded.push((b"page".to_vec(), Value::Int(prev)));
+        let link = url::add_query_arg(ctx, &encoded, &collection)?;
         response.link_header("prev", &link, &[]);
     }
     if max_pages > page {
-        let link = url::add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(page + 1))], &base)?;
+        encoded.push((b"page".to_vec(), Value::Int(page + 1)));
+        let link = url::add_query_arg(ctx, &encoded, &collection)?;
         response.link_header("next", &link, &[]);
     }
     Ok(())
@@ -591,6 +594,37 @@ fn dispatch<C: RestContext + 'static>(
             return Ok(response);
         }
     };
+    let route_pattern = routes::ROUTES[matched.index].0;
+    if matches!(route_pattern, "/wp/v2/posts" | "/wp/v2/pages") {
+        let ty = if route_pattern == "/wp/v2/posts" {
+            &posts::POST
+        } else {
+            &posts::PAGE
+        };
+        if let Err(error) = posts::sanitize_statuses(ctx, ty, &query)? {
+            let mut response = RestResponse::new(assoc(vec![
+                ("code", text(b"rest_invalid_param")),
+                ("message", text(b"Invalid parameter(s): status")),
+                (
+                    "data",
+                    assoc(vec![
+                        ("status", Value::Int(400)),
+                        (
+                            "params",
+                            assoc(vec![("status", text(error.message.as_bytes()))]),
+                        ),
+                        (
+                            "details",
+                            assoc(vec![("status", error.into_response().data)]),
+                        ),
+                    ]),
+                ),
+            ]));
+            response.status = 400;
+            response.matched_route = Some(matched.index);
+            return Ok(response);
+        }
+    }
     let outcome: Outcome = match permission(ctx, &matched, method, &query)? {
         Err(error) => Ok(Err(error)),
         Ok(()) => {

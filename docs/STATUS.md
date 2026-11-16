@@ -1495,3 +1495,20 @@ failed; fresh-install default population, i18n and complete milestones stay open
   variation stylesheet and the class-name render_block filter.
 - Remaining: singles stop at core/post-navigation-link, search at a
   custom-query post-template, 404 at content image filtering.
+
+## Authenticated REST post/page collections — 2026-11-16
+
+- Ported collection edit-context permissions, status-list validation and
+  edit_posts/read_private_posts status authorization. Query results retain
+  check_read_permission filtering; drafts/private posts are not made public.
+- WP_Query accepts logged-in collections only with explicit statuses; other
+  authenticated query branches still refuse. Search follows the logged-in
+  password predicate, and pagination preserves sanitized status arrays.
+- All 18 added HTTP cases pass, covering admin/subscriber/anonymous requests,
+  post/page view/edit collections, drafts, private/future/any/mixed statuses,
+  search and invalid statuses. Quick: HTTP 127/150 (23 existing page failures);
+  existing two native-options cases and native-storage suite remain failures.
+  One theme dynamic-block comparison raced shared local input files; isolated
+  input copies and an independent suite rerun pass all dynamic-block programs.
+- Writes and other logged-in controllers remain explicit Unsupported. No
+  product PHP execution or loading is introduced.
