@@ -633,3 +633,21 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Remaining plain-text *option* sanitizers need the KSES layer after tag
   stripping. Pinned KSES attribute parsing now uses WP_HTML_Tag_Processor and
   WP_HTML_Decoder; these are shared HTML dependencies, not a regex substitute.
+
+## Shared HTML decoder (2026-11-16)
+
+- Added `wprs-html` and byte APIs for all six `WP_HTML_Decoder` methods.
+  Character references preserve unrelated malformed bytes, implement numeric C1
+  remapping and legacy attribute-name restrictions, and support partial decoded
+  prefixes. No PHP or network access occurs during builds or runtime.
+- The named table has all 2,231 WHATWG spellings with source date and hash.
+  A single 4,096-program native PHP suite checks all six methods per input,
+  every spelling with ambiguous followers, numeric bounds, failure-length
+  preservation, raw bytes and prefix matching. Only these six methods are claimed.
+- Full quick passes formatting, clippy, build, 58 Rust and 34 Python tests;
+  48,235 function vectors and 38 named suites pass, with 118/17,036 symbols
+  verified. All existing live checks pass. HTTP remains 0/31; original native
+  storage failures `native-options:0525`, `native-options:0567` and their aggregate
+  suite remain visible. Quick exits 1; no milestone is complete.
+- Next: source-directed attribute tokenization and KSES, followed by remaining
+  fresh-install settings/default initialization.

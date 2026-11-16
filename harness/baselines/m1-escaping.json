@@ -31,11 +31,11 @@
       "failed": 31
     },
     "golden": {
-      "passed": 44139,
+      "passed": 48235,
       "failed": 0
     },
     "golden-suite": {
-      "passed": 37,
+      "passed": 38,
       "failed": 0
     },
     "storage": {
@@ -79,6 +79,6 @@
       "failed": 0
     }
   },
-  "verified_symbols": 112,
-  "note": "Byte/scalar HTML, URL and text sanitization, request-owned protocol/charset state and live SQL checks. Original HTTP/native-storage failures retained; unsupported diagnostics remain explicit."
+  "verified_symbols": 118,
+  "note": "Shared HTML decoder methods verified alongside byte/scalar sanitization and live SQL checks. Original HTTP/native-storage failures retained; unsupported diagnostics remain explicit."
 }

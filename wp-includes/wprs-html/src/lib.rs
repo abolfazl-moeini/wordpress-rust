@@ -1,0 +1,4 @@
+#![forbid(unsafe_code)]
+//! Shared HTML API. Byte inputs preserve unrelated malformed UTF-8, as PHP does.
+pub mod decoder;
+mod named;

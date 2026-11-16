@@ -23,6 +23,7 @@ from autoload_corpus import programs as autoload_programs
 from sanitize_option_corpus import programs as sanitize_option_programs, email_programs
 from transient_corpus import programs as transient_programs
 from entity_corpus import programs as entity_programs
+from html_corpus import programs as html_programs, FUNCTION as HTML_FUNCTION, SOURCE as HTML_SOURCE, COUNT as HTML_COUNT
 from text_corpus import programs as text_programs, FUNCTIONS as TEXT_FUNCTIONS
 from url_corpus import escape_programs, generate_protocol_requests, parser_programs, protocol_programs, PROTOCOL_FUNCTIONS
 from escaping_corpus import programs as escaping_programs
@@ -39,6 +40,7 @@ BINARY = ROOT / 'target/debug/wprs'
 OPTION_CASE_COUNT = 992
 TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
+    HTML_FUNCTION: (HTML_SOURCE, HTML_COUNT),
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),
     **{function: ('wp-includes/formatting.php', 1024) for function in ('esc_url', 'sanitize_url', 'esc_url_raw')},
@@ -192,10 +194,10 @@ def prepare():
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
-    for function in TEXT_FUNCTIONS:
+    for function in [HTML_FUNCTION, *TEXT_FUNCTIONS]:
         inputs = {'function': function, 'cases': [
             {'id': f'golden:{function}:{i:04}', 'input': value}
-            for i, value in enumerate(text_programs(function))]}
+            for i, value in enumerate(html_programs() if function == HTML_FUNCTION else text_programs(function))]}
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
@@ -274,7 +276,7 @@ def golden_cases(selected):
                  or selected == f'suite:{function}']
         if not cases:
             continue
-        if f'function:{source}:{function}' in ports:
+        if f"{'method' if '::' in function else 'function'}:{source}:{function}" in ports:
             # JSON-lines test transport; the Rust replayer never invokes PHP.
             process = subprocess.run([str(BINARY), 'vectors', function],
                                      input=''.join(json.dumps(c['input']) + '\n' for c in cases),

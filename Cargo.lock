@@ -1837,6 +1837,7 @@ dependencies = [
  "wprs-db",
  "wprs-formatting",
  "wprs-hooks",
+ "wprs-html",
  "wprs-options",
  "wprs-php",
 ]
@@ -1873,6 +1874,10 @@ dependencies = [
  "serde_json",
  "wprs-php",
 ]
+
+[[package]]
+name = "wprs-html"
+version = "0.1.0"
 
 [[package]]
 name = "wprs-options"

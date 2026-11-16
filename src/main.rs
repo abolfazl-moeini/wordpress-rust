@@ -5,6 +5,7 @@ mod cache_vectors;
 pub mod config;
 mod escaping_vectors;
 mod hook_vectors;
+mod html_vectors;
 mod option_vectors;
 mod parity;
 mod sanitize_option_vectors;
@@ -435,6 +436,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let input_json: serde_json::Value = serde_json::from_str(&line?)?;
                 let input = wprs_php::Value::from_json(input_json.clone());
                 let value = match function.as_str() {
+                    "WP_HTML_Decoder::decode" => html_vectors::replay(input_json)?,
                     "hooks" => hook_vectors::replay(input_json)?,
                     "cache" => cache_vectors::replay(input_json)?,
                     "options" => option_vectors::replay(input_json)?,

@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 85 |
 | hook | 3110 | 0 |
-| method | 7528 | 27 |
+| method | 7528 | 33 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -13749,12 +13749,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_HTML_Active_Formatting_Elements::walk_down | wp-includes/html-api/class-wp-html-active-formatting-elements.php | not started |  |
 | method | WP_HTML_Active_Formatting_Elements::walk_up | wp-includes/html-api/class-wp-html-active-formatting-elements.php | not started |  |
 | method | WP_HTML_Attribute_Token::__construct | wp-includes/html-api/class-wp-html-attribute-token.php | not started |  |
-| method | WP_HTML_Decoder::attribute_starts_with | wp-includes/html-api/class-wp-html-decoder.php | not started |  |
-| method | WP_HTML_Decoder::code_point_to_utf8_bytes | wp-includes/html-api/class-wp-html-decoder.php | not started |  |
-| method | WP_HTML_Decoder::decode | wp-includes/html-api/class-wp-html-decoder.php | not started |  |
-| method | WP_HTML_Decoder::decode_attribute | wp-includes/html-api/class-wp-html-decoder.php | not started |  |
-| method | WP_HTML_Decoder::decode_text_node | wp-includes/html-api/class-wp-html-decoder.php | not started |  |
-| method | WP_HTML_Decoder::read_character_reference | wp-includes/html-api/class-wp-html-decoder.php | not started |  |
+| method | WP_HTML_Decoder::attribute_starts_with | wp-includes/html-api/class-wp-html-decoder.php | verified | wprs-html::decoder::attribute_starts_with (byte API; explicit data/attribute contexts, nonnegative offsets); suite:WP_HTML_Decoder::decode |
+| method | WP_HTML_Decoder::code_point_to_utf8_bytes | wp-includes/html-api/class-wp-html-decoder.php | verified | wprs-html::decoder::code_point_to_utf8_bytes (byte API; explicit data/attribute contexts, nonnegative offsets); suite:WP_HTML_Decoder::decode |
+| method | WP_HTML_Decoder::decode | wp-includes/html-api/class-wp-html-decoder.php | verified | wprs-html::decoder::decode (byte API; explicit data/attribute contexts, nonnegative offsets); suite:WP_HTML_Decoder::decode |
+| method | WP_HTML_Decoder::decode_attribute | wp-includes/html-api/class-wp-html-decoder.php | verified | wprs-html::decoder::decode_attribute (byte API; explicit data/attribute contexts, nonnegative offsets); suite:WP_HTML_Decoder::decode |
+| method | WP_HTML_Decoder::decode_text_node | wp-includes/html-api/class-wp-html-decoder.php | verified | wprs-html::decoder::decode_text_node (byte API; explicit data/attribute contexts, nonnegative offsets); suite:WP_HTML_Decoder::decode |
+| method | WP_HTML_Decoder::read_character_reference | wp-includes/html-api/class-wp-html-decoder.php | verified | wprs-html::decoder::read_character_reference (byte API; explicit data/attribute contexts, nonnegative offsets); suite:WP_HTML_Decoder::decode |
 | method | WP_HTML_Doctype_Info::__construct | wp-includes/html-api/class-wp-html-doctype-info.php | not started |  |
 | method | WP_HTML_Doctype_Info::from_doctype_token | wp-includes/html-api/class-wp-html-doctype-info.php | not started |  |
 | method | WP_HTML_Open_Elements::__wakeup | wp-includes/html-api/class-wp-html-open-elements.php | not started |  |

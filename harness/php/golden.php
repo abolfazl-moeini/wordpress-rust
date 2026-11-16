@@ -5,6 +5,7 @@ $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERRO
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $value = match ($inputs['function']) {
+        'WP_HTML_Decoder::decode' => wprs_html_decoder_golden($case['input']),
         'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field' => wprs_text_golden($inputs['function'], $case['input']),
         'esc_url', 'sanitize_url', 'esc_url_raw' => wprs_url_escape_golden($inputs['function'], $case['input']),
         '_deep_replace' => wprs_url_transport(_deep_replace(array_map('hex2bin', $case['input']['search']), hex2bin($case['input']['hex']))),
@@ -27,7 +28,7 @@ foreach ($inputs['cases'] as $case) {
     };
     $output[] = ['id' => $case['id'], 'input' => $case['input'], 'expected' => $value];
 }
-wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_no_null', 'wp_kses_decode_entities', 'wp_kses_bad_protocol', 'wp_kses_bad_protocol_once', 'wp_kses_bad_protocol_once2', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'wp_parse_url' => 'wp-includes/http.php::wp_parse_url', '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', 'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field', 'esc_url', 'sanitize_url', 'esc_url_raw', '_deep_replace', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'WP_HTML_Decoder::decode' => 'wp-includes/html-api/class-wp-html-decoder.php::WP_HTML_Decoder::decode', 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_no_null', 'wp_kses_decode_entities', 'wp_kses_bad_protocol', 'wp_kses_bad_protocol_once', 'wp_kses_bad_protocol_once2', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'wp_parse_url' => 'wp-includes/http.php::wp_parse_url', '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', 'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field', 'esc_url', 'sanitize_url', 'esc_url_raw', '_deep_replace', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
 echo count($output) . " golden vectors generated\n";
 
 function wprs_email_golden(string $function, array $input): array {
@@ -92,4 +93,19 @@ function wprs_text_golden(string $function, array $input): array {
         return ['result' => wprs_url_transport($result), 'calls' => $calls,
                 'strip' => is_string($value) ? bin2hex(strip_tags($value)) : null];
     } finally { $GLOBALS['wp_filter'] = $saved; }
+}
+
+function wprs_html_decoder_golden(array $input): array {
+    $text = hex2bin($input['hex']);
+    $length = $input['length'];
+    $reference = WP_HTML_Decoder::read_character_reference($input['context'], $text, $input['at'], $length);
+    return [
+        'data' => bin2hex(WP_HTML_Decoder::decode_text_node($text)),
+        'attribute' => bin2hex(WP_HTML_Decoder::decode_attribute($text)),
+        'decode' => bin2hex(WP_HTML_Decoder::decode($input['context'], $text)),
+        'reference' => is_null($reference) ? null : bin2hex($reference),
+        'length' => $length,
+        'prefix' => WP_HTML_Decoder::attribute_starts_with($text, hex2bin($input['prefix']), $input['insensitive'] ? 'ascii-case-insensitive' : 'case-sensitive'),
+        'point' => bin2hex(WP_HTML_Decoder::code_point_to_utf8_bytes($input['point'])),
+    ];
 }
