@@ -1232,6 +1232,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         return unsupported("styles enqueued after wp_head");
     }
     foot.extend(module_foot);
+    foot.extend(crate::comments::footer_scripts(ctx)?);
     // _print_emoji_detection_script.
     for hook in [
         "emoji_url",

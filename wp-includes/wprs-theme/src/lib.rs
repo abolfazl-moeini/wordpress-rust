@@ -112,6 +112,20 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
         "text/html; charset=UTF-8".to_string(),
     )];
     headers.extend(page::link_headers(ctx, main)?);
+    // WP::send_headers: nocache headers for password-protected singular posts.
+    if main.flags.is_singular
+        && !main.flags.is_404
+        && main
+            .posts
+            .first()
+            .is_some_and(|post| !wprs_feeds::content::field(post, "post_password").is_empty())
+    {
+        headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+        headers.push((
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ));
+    }
     let status = if main.flags.is_404 {
         headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
         headers.push((

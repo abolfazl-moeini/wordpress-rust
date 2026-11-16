@@ -1644,9 +1644,11 @@ fn site_url<C: ThemeContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, ThemeE
     if !url.starts_with(b"http://") {
         return unsupported("non-HTTP siteurl for site_url");
     }
-    let start = path.iter().position(|c| *c != b'/').unwrap_or(path.len());
-    url.push(b'/');
-    url.extend_from_slice(&path[start..]);
+    if !path.is_empty() && path != b"0" {
+        let start = path.iter().position(|c| *c != b'/').unwrap_or(path.len());
+        url.push(b'/');
+        url.extend_from_slice(&path[start..]);
+    }
     filter_string(
         ctx,
         "site_url",
@@ -1851,4 +1853,37 @@ pub fn form<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Them
         }
     }
     Ok(form)
+}
+
+/// wp_print_footer_scripts for the classic scripts rendered blocks enqueued
+/// (only comment-reply, an async footer script without dependencies).
+pub fn footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let handles = ctx.theme_state().enqueued_scripts.clone();
+    let mut out = Vec::new();
+    for handle in handles {
+        if handle != "comment-reply" {
+            return unsupported(&format!("footer script {handle}"));
+        }
+        require_unhooked(
+            ctx,
+            &[
+                "script_loader_src",
+                "wp_script_attributes",
+                "script_loader_tag",
+                "print_footer_scripts",
+            ],
+        )?;
+        let src = site_url(ctx, b"")?;
+        let src = [
+            src.strip_suffix(b"/").unwrap_or(&src),
+            b"/wp-includes/js/comment-reply.min.js?ver=",
+            ctx.version().as_bytes(),
+        ]
+        .concat();
+        let src = content::esc_url(ctx, &src)?;
+        out.extend(b"<script async data-wp-strategy=\"async\" fetchpriority=\"low\" id=\"comment-reply-js\" src=\"");
+        out.extend(src);
+        out.extend(b"\"></script>\n");
+    }
+    Ok(out)
 }

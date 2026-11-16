@@ -1733,3 +1733,8 @@ failed; fresh-install default population, i18n and complete milestones stay open
   `&cpage=1` also match PHP on a private port.
 - Refusals: site-wide/search/page comment feeds, password-protected posts,
   non-canonical comment-feed URLs (PHP redirects them), logged-in visitors.
+- Single-post pages: the footer now prints the comment-reply script the
+  comment form enqueues (wp_print_footer_scripts), and password-protected
+  singular requests send WP::send_headers' nocache headers. http:post-published,
+  post-second, post-third and post-password match PHP end to end;
+  theme:canvas-body matches all 13 requests.
