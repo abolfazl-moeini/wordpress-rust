@@ -1474,3 +1474,8 @@ failed; fresh-install default population, i18n and complete milestones stay open
   theme.json documents; all match. Refusals remain for responsive, pseudo and
   state block nodes, block style variations, duotone, background images and
   button width declarations.
+- Front-end global styles pieces: wp_get_global_stylesheet with
+  wp_filter_out_block_nodes plus the custom-css type (`global_base`), and the
+  per-block-node CSS that wp_add_global_styles_for_blocks appends for enqueued
+  block styles (`block_node_styles`). theme:css-front matches PHP for all 17
+  documents.

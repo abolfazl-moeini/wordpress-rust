@@ -146,7 +146,7 @@ def pattern_cases(native, root, local, binary, selected):
 
 def json_cases(native, root, local, binary, selected):
     suite = 'theme:json-data'
-    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles'}:
+    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front'}:
         return []
     if selected == 'theme:json-constants':
         expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
@@ -206,6 +206,7 @@ def json_cases(native, root, local, binary, selected):
     root_layouts = [row.pop('root_layout') for row in expected]
     bodies = [row.pop('body') for row in expected]
     styles = [row.pop('styles') for row in expected]
+    fronts = [row.pop('front') for row in expected]
     result = subprocess.run([str(binary), 'vectors', 'theme-json'],
                             input=''.join(json.dumps(doc) + '\n' for doc in documents),
                             text=True, capture_output=True, timeout=60, check=True)
@@ -242,6 +243,12 @@ def json_cases(native, root, local, binary, selected):
     actual_styles = [json.loads(line) for line in styles_result.stdout.splitlines()]
     styles_differences = [{'document': doc, 'reference': want, 'wprs': got}
                           for doc, want, got in zip(documents, styles, actual_styles) if want != got]
+    front_result = subprocess.run([str(binary), 'vectors', 'theme-css-front'],
+                                  input=''.join(json.dumps(doc) + '\n' for doc in documents),
+                                  text=True, capture_output=True, timeout=60, check=True)
+    actual_fronts = [json.loads(line) for line in front_result.stdout.splitlines()]
+    front_differences = [{'document': doc, 'reference': want, 'wprs': got}
+                         for doc, want, got in zip(documents, fronts, actual_fronts) if want != got]
     constants = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
     return [{'id': suite, 'kind': 'theme', 'passed': len(actual) == len(documents) and not differences,
              'programs': len(documents), 'differences': differences},
@@ -251,6 +258,8 @@ def json_cases(native, root, local, binary, selected):
              'programs': len(documents), 'differences': preset_differences},
             {'id': 'theme:css-root-layout', 'kind': 'theme', 'passed': len(actual_layouts) == len(documents) and not layout_differences,
              'programs': len(documents), 'differences': layout_differences},
+            {'id': 'theme:css-front', 'kind': 'theme', 'passed': len(actual_fronts) == len(documents) and not front_differences,
+             'programs': len(documents), 'differences': front_differences},
             {'id': 'theme:css-styles', 'kind': 'theme', 'passed': len(actual_styles) == len(documents) and not styles_differences,
              'programs': len(documents), 'differences': styles_differences},
             {'id': 'theme:css-body', 'kind': 'theme', 'passed': len(actual_bodies) == len(documents) and not body_differences,

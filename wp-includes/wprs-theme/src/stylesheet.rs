@@ -1272,3 +1272,38 @@ pub fn styles(data: &Value) -> Result<String, ThemeError> {
     }
     Ok(css)
 }
+
+/// wp_get_global_stylesheet() with wp_filter_out_block_nodes active (as
+/// wp_enqueue_global_styles runs it), followed by the `custom-css` type.
+pub fn global_base(data: &Value) -> Result<String, ThemeError> {
+    let mut css = variables(data)?;
+    if data.get("styles").is_some() {
+        css.push_str(&root_layout(data)?);
+        css.push_str(&body(data)?);
+        for node in style_nodes(data)? {
+            if node.path.iter().any(|p| p == "blocks") {
+                continue;
+            }
+            css.push_str(&styles_for_node(&node, data)?);
+        }
+    }
+    css.push_str(&presets(data)?);
+    if let Some(custom) = data["styles"]["css"].as_str() {
+        css.push_str(custom);
+    }
+    Ok(css)
+}
+
+/// WP_Theme_JSON::get_styles_block_nodes with each node's block name
+/// (wp_get_block_name_from_theme_json_path) and get_styles_for_block CSS.
+pub fn block_node_styles(data: &Value) -> Result<Vec<(String, String)>, ThemeError> {
+    let mut out = Vec::new();
+    for node in style_nodes(data)? {
+        if node.path.len() < 3 || node.path[1] != "blocks" {
+            continue;
+        }
+        let name = node.path[2].clone();
+        out.push((name, styles_for_node(&node, data)?));
+    }
+    Ok(out)
+}

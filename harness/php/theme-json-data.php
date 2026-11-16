@@ -29,6 +29,15 @@ if (!empty($args[0])) {
         $row['variables'] = $merged->get_stylesheet(['variables']);
         $row['presets'] = $merged->get_stylesheet(['presets']);
         $row['styles'] = $merged->get_stylesheet(['styles']);
+        add_filter('wp_theme_json_get_style_nodes', 'wp_filter_out_block_nodes');
+        $origins = ['default', 'theme', 'custom'];
+        $base = $merged->get_stylesheet(['variables'], $origins) . $merged->get_stylesheet(['styles', 'presets'], $origins);
+        remove_filter('wp_theme_json_get_style_nodes', 'wp_filter_out_block_nodes');
+        $blocks = [];
+        foreach ($merged->get_styles_block_nodes() as $metadata) {
+            $blocks[] = [wp_get_block_name_from_theme_json_path($metadata['path']), $merged->get_styles_for_block($metadata)];
+        }
+        $row['front'] = ['base' => $base . $merged->get_stylesheet(['custom-css']), 'blocks' => $blocks];
         $row['body'] = $merged->get_styles_for_block(['path' => ['styles'], 'selector' => 'body']);
         $row['root_layout'] = $merged->get_root_layout_rules('body', ['path' => ['styles'], 'selector' => 'body']);
         $results[] = $row;

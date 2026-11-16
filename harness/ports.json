@@ -2861,5 +2861,29 @@
     "cases": [
       "theme:css-styles"
     ]
+  },
+  "function:wp-includes/script-loader.php:wp_filter_out_block_nodes": {
+    "rust": "wprs-theme::stylesheet::global_base",
+    "cases": [
+      "theme:css-front"
+    ]
+  },
+  "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::get_styles_block_nodes": {
+    "rust": "wprs-theme::stylesheet::block_node_styles",
+    "cases": [
+      "theme:css-front"
+    ]
+  },
+  "function:wp-includes/global-styles-and-settings.php:wp_get_block_name_from_theme_json_path": {
+    "rust": "wprs-theme::stylesheet::block_node_styles (styles.blocks paths)",
+    "cases": [
+      "theme:css-front"
+    ]
+  },
+  "function:wp-includes/global-styles-and-settings.php:wp_get_global_stylesheet": {
+    "rust": "wprs-theme::stylesheet::global_base (front-end filtered form)",
+    "cases": [
+      "theme:css-front"
+    ]
   }
 }
