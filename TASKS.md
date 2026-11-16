@@ -56,6 +56,8 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [ ] HTML attribute tokenization and KSES parsing for installer settings.
 - [x] KSES attribute scanning/normalization with HTML5 decoding, URI filter and protocol cleanup.
 - [x] KSES data-content pipeline for default/strip/user-description contexts and boolean attribute policies.
+- [x] Pinned block parser/token offsets and block serialization, including malformed-document recovery.
+- [ ] Block parser replacement factories and attribute JSON UTF-8 repair diagnostics.
 - [ ] KSES default callback registration/block attributes, post policies, CSS and value restrictions.
 - [ ] Remaining fresh-install text/KSES, role/timezone settings and invalid-text/settings diagnostics.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.

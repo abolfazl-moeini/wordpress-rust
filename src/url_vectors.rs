@@ -12,14 +12,31 @@ pub fn bytes(value: &Json) -> Result<Vec<u8>, String> {
         .collect()
 }
 pub fn transport(value: &Value) -> Json {
+    stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || transport_inner(value))
+}
+fn transport_inner(value: &Value) -> Json {
     match value {
+        Value::Float(n) if !n.is_finite() => {
+            json!({"float":if n.is_nan() {"NAN"} else if n.is_sign_negative() {"-INF"} else {"INF"}})
+        }
         Value::String(bytes) => {
             json!({"bytes":bytes.iter().map(|b|format!("{b:02x}")).collect::<String>()})
         }
-        Value::Array(array) => json!({"array":array.iter().map(|(key,value)| {
-            let key = match key { Key::Int(value) => json!(value), Key::String(bytes) => transport(&Value::String(bytes.clone())) };
-            json!([key, transport(value)])
-        }).collect::<Vec<_>>()}),
+        Value::Array(array) => {
+            let entries = array
+                .iter()
+                .map(|(key, value)| {
+                    let key = match key {
+                        Key::Int(value) => json!(value),
+                        Key::String(bytes) => transport(&Value::String(bytes.clone())),
+                    };
+                    Json::Array(vec![key, transport(value)])
+                })
+                .collect();
+            let mut object = serde_json::Map::new();
+            object.insert("array".into(), Json::Array(entries));
+            Json::Object(object)
+        }
         other => crate::option_vectors::transport(other),
     }
 }

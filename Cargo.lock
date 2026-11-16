@@ -1829,16 +1829,29 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "serde_stacker",
+ "stacker",
  "tokio",
  "toml",
  "tracing",
  "tracing-subscriber",
+ "wprs-blocks",
  "wprs-cache",
  "wprs-db",
  "wprs-formatting",
  "wprs-hooks",
  "wprs-html",
  "wprs-options",
+ "wprs-php",
+]
+
+[[package]]
+name = "wprs-blocks"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "stacker",
+ "wprs-hooks",
  "wprs-php",
 ]
 

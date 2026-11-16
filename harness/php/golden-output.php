@@ -6,11 +6,12 @@ function wprs_write_golden(string $path, array $document): void {
     $cases = $document['cases'];
     unset($document['cases']);
     $header = substr(json_encode($document, $flags), 0, -1);
-    $lines = array_map(static fn($case) => json_encode($case, $flags), $cases);
+    $lines = array_map(static fn($case) => json_encode($case, $flags, 4096), $cases);
     file_put_contents($path, $header . ",\n\"cases\":[\n" . implode(",\n", $lines) . "\n]}\n");
 }
 
 function wprs_url_transport($value) {
+    if (is_float($value) && !is_finite($value)) { return ['float' => is_nan($value) ? 'NAN' : ($value < 0 ? '-INF' : 'INF')]; }
     if (is_string($value)) { return ['bytes' => bin2hex($value)]; }
     if (is_array($value)) {
         $result = [];

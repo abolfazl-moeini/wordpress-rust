@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 87 |
+| function | 4383 | 92 |
 | hook | 3110 | 0 |
-| method | 7528 | 33 |
+| method | 7528 | 36 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -2827,7 +2827,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | insert_hooked_blocks_into_rest_response | wp-includes/blocks.php | not started |  |
 | function | make_after_block_visitor | wp-includes/blocks.php | not started |  |
 | function | make_before_block_visitor | wp-includes/blocks.php | not started |  |
-| function | parse_blocks | wp-includes/blocks.php | not started |  |
+| function | parse_blocks | wp-includes/blocks.php | verified | wprs-blocks::parse_blocks (byte API, core parser factory; replacement factory selection fails explicitly); suite:parse_blocks |
 | function | register_block_script_handle | wp-includes/blocks.php | not started |  |
 | function | register_block_script_module_id | wp-includes/blocks.php | not started |  |
 | function | register_block_style | wp-includes/blocks.php | not started |  |
@@ -2838,11 +2838,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | remove_serialized_parent_block | wp-includes/blocks.php | not started |  |
 | function | render_block | wp-includes/blocks.php | not started |  |
 | function | resolve_pattern_blocks | wp-includes/blocks.php | not started |  |
-| function | serialize_block | wp-includes/blocks.php | not started |  |
-| function | serialize_block_attributes | wp-includes/blocks.php | not started |  |
-| function | serialize_blocks | wp-includes/blocks.php | not started |  |
+| function | serialize_block | wp-includes/blocks.php | verified | wprs-blocks::serialize::block (parsed block trees; innerContent authoritative); suite:parse_blocks |
+| function | serialize_block_attributes | wp-includes/blocks.php | verified | wprs-blocks::serialize::attributes (valid UTF-8 JSON values; UTF-8 repair adapter remains explicit); suite:parse_blocks |
+| function | serialize_blocks | wp-includes/blocks.php | verified | wprs-blocks::serialize::blocks (parsed block trees; raw HTML bytes preserved); suite:parse_blocks |
 | function | set_ignored_hooked_blocks_metadata | wp-includes/blocks.php | not started |  |
-| function | strip_core_block_namespace | wp-includes/blocks.php | not started |  |
+| function | strip_core_block_namespace | wp-includes/blocks.php | verified | wprs-blocks::serialize::strip_core_namespace (byte strings and non-string PHP values); suite:parse_blocks |
 | function | traverse_and_serialize_block | wp-includes/blocks.php | not started |  |
 | function | traverse_and_serialize_blocks | wp-includes/blocks.php | not started |  |
 | function | unregister_block_style | wp-includes/blocks.php | not started |  |
@@ -11877,9 +11877,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Block_Parser::add_freeform | wp-includes/class-wp-block-parser.php | not started |  |
 | method | WP_Block_Parser::add_inner_block | wp-includes/class-wp-block-parser.php | not started |  |
 | method | WP_Block_Parser::freeform | wp-includes/class-wp-block-parser.php | not started |  |
-| method | WP_Block_Parser::next_token | wp-includes/class-wp-block-parser.php | not started |  |
-| method | WP_Block_Parser::parse | wp-includes/class-wp-block-parser.php | not started |  |
-| method | WP_Block_Parser::proceed | wp-includes/class-wp-block-parser.php | not started |  |
+| method | WP_Block_Parser::next_token | wp-includes/class-wp-block-parser.php | verified | wprs-blocks::Parser::next_token (byte offsets and PHP JSON attributes; source token tuples observed); suite:parse_blocks |
+| method | WP_Block_Parser::parse | wp-includes/class-wp-block-parser.php | verified | wprs-blocks::Parser::parse (byte API, pinned token/recovery behavior); suite:parse_blocks |
+| method | WP_Block_Parser::proceed | wp-includes/class-wp-block-parser.php | verified | wprs-blocks::Parser::proceed (iterative source stack transitions, tokens/offsets/final output observed); suite:parse_blocks |
 | method | WP_Block_Pattern_Categories_Registry::get_all_registered | wp-includes/class-wp-block-pattern-categories-registry.php | not started |  |
 | method | WP_Block_Pattern_Categories_Registry::get_instance | wp-includes/class-wp-block-pattern-categories-registry.php | not started |  |
 | method | WP_Block_Pattern_Categories_Registry::get_registered | wp-includes/class-wp-block-pattern-categories-registry.php | not started |  |

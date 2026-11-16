@@ -23,12 +23,16 @@ from autoload_corpus import programs as autoload_programs
 from sanitize_option_corpus import programs as sanitize_option_programs, email_programs
 from transient_corpus import programs as transient_programs
 from entity_corpus import programs as entity_programs
+from block_corpus import programs as block_programs, COUNT as BLOCK_COUNT
 from kses_corpus import hair_programs, data_programs
 from html_corpus import programs as html_programs, FUNCTION as HTML_FUNCTION, SOURCE as HTML_SOURCE, COUNT as HTML_COUNT
 from text_corpus import programs as text_programs, FUNCTIONS as TEXT_FUNCTIONS
 from url_corpus import escape_programs, generate_protocol_requests, parser_programs, protocol_programs, PROTOCOL_FUNCTIONS
 from escaping_corpus import programs as escaping_programs
 from utf8_corpus import programs as utf8_programs, generate_requests as generate_utf8_requests
+
+# Byte-preserving transport adds array/key envelopes around PHP JSON depth 512.
+sys.setrecursionlimit(10000)
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / 'harness/.local'
@@ -41,6 +45,7 @@ BINARY = ROOT / 'target/debug/wprs'
 OPTION_CASE_COUNT = 992
 TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
+    'parse_blocks': ('wp-includes/blocks.php', BLOCK_COUNT),
     'wp_kses_data': ('wp-includes/kses.php', 1024),
     'wp_kses_hair': ('wp-includes/kses.php', 1024),
     HTML_FUNCTION: (HTML_SOURCE, HTML_COUNT),
@@ -74,8 +79,13 @@ def execute(args):
     return result.stdout
 
 
-def json_write(path, data):
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+def json_write(path, data, *, compact=False):
+    # Reports include deep byte-transport trees. Pretty indentation can expand
+    # their size quadratically; compact streaming preserves every observation.
+    with path.open('w') as output:
+        json.dump(data, output, ensure_ascii=False, indent=None if compact else 2,
+                  separators=(',', ':') if compact else None)
+        output.write('\n')
 
 
 def target_config():
@@ -197,10 +207,10 @@ def prepare():
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
-    for function in ['wp_kses_data', 'wp_kses_hair', HTML_FUNCTION, *TEXT_FUNCTIONS]:
+    for function in ['parse_blocks', 'wp_kses_data', 'wp_kses_hair', HTML_FUNCTION, *TEXT_FUNCTIONS]:
         inputs = {'function': function, 'cases': [
             {'id': f'golden:{function}:{i:04}', 'input': value}
-            for i, value in enumerate(data_programs() if function == 'wp_kses_data' else hair_programs() if function == 'wp_kses_hair' else html_programs() if function == HTML_FUNCTION else text_programs(function))]}
+            for i, value in enumerate(block_programs() if function == 'parse_blocks' else data_programs() if function == 'wp_kses_data' else hair_programs() if function == 'wp_kses_hair' else html_programs() if function == HTML_FUNCTION else text_programs(function))]}
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
@@ -776,7 +786,7 @@ def run(command, selected=None):
         count['passed' if case['passed'] else 'failed'] += 1
     # Preserve the comprehensive report when reproducing a single failure.
     path = LOCAL / ('case-report.json' if selected else 'golden-report.json' if command == 'golden' else 'report.json')
-    json_write(path, report)
+    json_write(path, report, compact=True)
     if not selected and command != 'golden':
         print(parity().strip())
     for kind, count in report['summary'].items():

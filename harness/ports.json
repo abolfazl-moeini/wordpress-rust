@@ -739,5 +739,53 @@
     "cases": [
       "suite:wp_kses_data"
     ]
+  },
+  "function:wp-includes/blocks.php:parse_blocks": {
+    "rust": "wprs-blocks::parse_blocks (byte API, core parser factory; replacement factory selection fails explicitly)",
+    "cases": [
+      "suite:parse_blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-block-parser.php:WP_Block_Parser::parse": {
+    "rust": "wprs-blocks::Parser::parse (byte API, pinned token/recovery behavior)",
+    "cases": [
+      "suite:parse_blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-block-parser.php:WP_Block_Parser::next_token": {
+    "rust": "wprs-blocks::Parser::next_token (byte offsets and PHP JSON attributes; source token tuples observed)",
+    "cases": [
+      "suite:parse_blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-block-parser.php:WP_Block_Parser::proceed": {
+    "rust": "wprs-blocks::Parser::proceed (iterative source stack transitions, tokens/offsets/final output observed)",
+    "cases": [
+      "suite:parse_blocks"
+    ]
+  },
+  "function:wp-includes/blocks.php:serialize_block": {
+    "rust": "wprs-blocks::serialize::block (parsed block trees; innerContent authoritative)",
+    "cases": [
+      "suite:parse_blocks"
+    ]
+  },
+  "function:wp-includes/blocks.php:serialize_blocks": {
+    "rust": "wprs-blocks::serialize::blocks (parsed block trees; raw HTML bytes preserved)",
+    "cases": [
+      "suite:parse_blocks"
+    ]
+  },
+  "function:wp-includes/blocks.php:serialize_block_attributes": {
+    "rust": "wprs-blocks::serialize::attributes (valid UTF-8 JSON values; UTF-8 repair adapter remains explicit)",
+    "cases": [
+      "suite:parse_blocks"
+    ]
+  },
+  "function:wp-includes/blocks.php:strip_core_block_namespace": {
+    "rust": "wprs-blocks::serialize::strip_core_namespace (byte strings and non-string PHP values)",
+    "cases": [
+      "suite:parse_blocks"
+    ]
   }
 }

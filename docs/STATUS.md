@@ -703,3 +703,40 @@ failed; fresh-install default population, i18n and complete milestones stay open
   no milestone is complete.
 - Low disk space required `cargo clean --profile dev`; only derived build
   artifacts were removed. The subsequent complete rebuild and checks passed.
+
+## Block parser and serialization dependency (2026-11-16)
+
+- Read the pinned default KSES callback: `wp_pre_kses_block_attributes` always
+  calls `filter_block_content`, which parses and reserializes blocks even when
+  the input is ordinary text. Added the SPEC's `wprs-blocks` crate for that
+  shared dependency rather than bypassing it in installer settings.
+- Ported byte-oriented block tokenization, `parse`/`proceed`, explicit parser
+  stack transitions and PHP JSON attribute decoding. Recovery preserves unmatched
+  closers, mismatched names, missing closers, flattened unfinished frames and
+  PHP's special treatment of the string `0`. Attribute terminators are indexed
+  once to avoid repeatedly scanning a large malformed document.
+- Added `parse_blocks` with the real parser-class hook. Core selection works;
+  unregistered replacement factories return an explicit error. The complete
+  block registry, rendering APIs and parser-class plugin factories remain open.
+- Ported block/aggregate serialization, core-namespace removal and block attribute
+  JSON spelling/escaping. `innerContent` drives serialization. This is separate
+  from the intentionally different database storage codec. Invalid attribute
+  UTF-8 repair remains an explicit error; the pinned parser's JSON attributes
+  are valid UTF-8. Nonfinite numbers/depth failures follow native encoding failure.
+- A single 2,048-program native suite compares parsed trees, direct parser output,
+  token tuples/byte offsets, serialized blocks, attribute encoding and hook calls.
+  Inputs include random token combinations, JSON depth boundaries, raw HTML bytes,
+  numeric/escaped attributes, nested recovery and 4,096 malformed openers. Worker
+  isolation tests also parse/drop 8,192 nested blocks on a 256 KiB stack.
+- Extended the existing byte transport for nonfinite floats and deep output; direct
+  JSON construction avoids repeated subtree copies. Native golden depth is 4,096
+  to accommodate envelopes around PHP's JSON depth limit, not to change PHP's
+  parsing limit. Existing report output now streams compact JSON with all cases
+  retained; pretty indentation exhausted disk during the first full run.
+- Default KSES callback registration/filtering and remaining installer text
+  settings remain the next work. No milestone is complete.
+- Complete rerun: formatting, clippy, build, 64 Rust and 34 Python tests pass;
+  52,331 function vectors, 41 named suites and 2,592 sanitizer programs pass.
+  Live database/state checks pass and 128/17,036 symbols are verified. HTTP
+  remains 0/31; the original two native-storage cases and their aggregate remain
+  failures. Quick exits 1; the earlier disk/report error exited 2 and was resolved.

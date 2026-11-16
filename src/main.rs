@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod autoload_vectors;
+mod block_vectors;
 mod cache_vectors;
 pub mod config;
 mod escaping_vectors;
@@ -437,6 +438,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let input = wprs_php::Value::from_json(input_json.clone());
                 let value = match function.as_str() {
                     "WP_HTML_Decoder::decode" => html_vectors::replay(input_json)?,
+                    "parse_blocks" => block_vectors::replay(input_json)?,
                     "hooks" => hook_vectors::replay(input_json)?,
                     "cache" => cache_vectors::replay(input_json)?,
                     "options" => option_vectors::replay(input_json)?,
@@ -517,7 +519,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     _ => return Err(format!("Function {function} is not implemented").into()),
                 };
-                serde_json::to_writer(&mut output, &value)?;
+                let mut encoder = serde_json::Serializer::new(&mut output);
+                serde::Serialize::serialize(&value, serde_stacker::Serializer::new(&mut encoder))?;
                 writeln!(output)?;
             }
             output.flush()?;
