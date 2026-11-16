@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 96 |
+| function | 4383 | 98 |
 | hook | 3110 | 0 |
 | method | 7528 | 36 |
 | rest-route | 257 | 0 |
@@ -2319,8 +2319,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | install_network | wp-admin/includes/schema.php | not started |  |
 | function | populate_network | wp-admin/includes/schema.php | not started |  |
 | function | populate_network_meta | wp-admin/includes/schema.php | not started |  |
-| function | populate_options | wp-admin/includes/schema.php | not started |  |
-| function | populate_roles | wp-admin/includes/schema.php | not started |  |
+| function | populate_options | wp-admin/includes/schema.php | verified | wprs-admin::install::populate_options (single-site English defaults, resolved URL/theme; broader locale/theme integration remains pending); installer:default-options-roles |
+| function | populate_roles | wp-admin/includes/schema.php | verified | wprs-auth::roles::populate (single-site initial roles and capability state; authentication/capability resolution remains pending); installer:default-options-roles |
 | function | populate_roles_160 | wp-admin/includes/schema.php | not started |  |
 | function | populate_roles_210 | wp-admin/includes/schema.php | not started |  |
 | function | populate_roles_230 | wp-admin/includes/schema.php | not started |  |
@@ -3884,7 +3884,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_key | wp-includes/formatting.php | not started |  |
 | function | sanitize_locale_name | wp-includes/formatting.php | not started |  |
 | function | sanitize_mime_type | wp-includes/formatting.php | not started |  |
-| function | sanitize_option | wp-includes/formatting.php | verified | wprs-formatting::sanitize_option (numeric/charset/status/GMT/valid-email/site-name/custom branches; invalid-setting diagnostics explicit); suite:sanitize-option |
+| function | sanitize_option | wp-includes/formatting.php | verified | wprs-formatting::sanitize_option (implemented numeric/charset/status/GMT/email/text/URL/path/list branches; installer default-role lookup and empty timezone; remaining diagnostics and locale/zone branches explicit); suite:sanitize-option |
 | function | sanitize_sql_orderby | wp-includes/formatting.php | not started |  |
 | function | sanitize_text_field | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_text_field (byte/scalar API; coercion diagnostics explicit); suite:sanitize_text_field |
 | function | sanitize_textarea_field | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_textarea_field (byte/scalar API; coercion diagnostics explicit); suite:sanitize_textarea_field |

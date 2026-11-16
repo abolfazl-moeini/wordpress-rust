@@ -399,19 +399,6 @@ impl Database {
             ))
             .map_err(|_| DbError::Query("Could not remove obsolete RSS options"))
     }
-    /// Integrated installer evidence includes physical row order and autoload.
-    pub fn initial_option_rows(
-        &self,
-        connection: &mut Connection,
-    ) -> Result<Vec<(Vec<u8>, Vec<u8>, Vec<u8>)>, DbError> {
-        connection
-            .query(format!(
-                "SELECT option_name, option_value, autoload FROM {} ORDER BY option_id",
-                self.table("options")?
-            ))
-            .map_err(|_| DbError::Query("Could not inspect installer option rows"))
-    }
-
     /// wp-includes/option.php::get_option SQL, using bound name bytes and
     /// get_row semantics: an empty value remains an existing row.
     pub fn option_value(

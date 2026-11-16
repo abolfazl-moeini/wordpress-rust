@@ -33,12 +33,13 @@ M0 — Harness and reference, in progress. The native smoke differential baselin
 is verified and versioned. Rust workspace, HTTP target, fixture transfer, golden
 generation/replay reporting, and parity ledger now exist. Broader fixture
 families/settings remain required before claiming the full M0 acceptance matrix.
-Two Rust functions pass their oracle suites, and the SPEC §5.3 stored-value
-codec passes its separate contract corpus. Database-backed startup, ownership
+Ported Rust function suites and the SPEC §5.3 stored-value codec pass their
+separate oracle/contract corpora. Database-backed startup, ownership
 guards and session initialization are verified on native MySQL. Request-owned
 hook dispatch passes its value/callback scenario suite. Option reads, batch
 priming, deletion and autoload policy pass reference scenarios and live SQL/cache
-checks. HTTP entry points remain unfinished.
+checks. The installer now has a database-backed options/roles stage;
+administrator creation, first-run content and HTTP entry points remain unfinished.
 
 ## Completed
 
@@ -798,3 +799,40 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Per owner priority in SPEC §2.5, proceed to installer initialization and the
   rendered-content path. Post/CSS policy expansion and compatibility diagnostics
   remain queued for when active core behavior requires them.
+
+
+## Database-backed installer options and roles — 2026-11-16
+
+- Added the real `wprs install --config ... --url ...` path. It requires an empty
+  database, creates the 12 pinned tables, inserts all 101 default options and
+  persists the five roles in their single roles-option row. The source's option
+  order, autoload choices, capability order and values match the PHP initializer.
+- New `wprs-admin` installer code reuses option sanitization, prepared bulk SQL,
+  source obsolete-option cleanup and expired-transient cleanup. `wprs-auth`
+  keeps role loading/population request-owned; the default-role sanitizer now
+  checks that registry. Empty timezone settings work; named zones, locale/theme
+  discovery, authentication and wider role/reference SDK APIs remain unfinished.
+- The installer lock spans DDL and data initialization on the same connection.
+  Data initialization is transactional; failures leave empty unmarked tables,
+  roll back option/role writes and release the lock. The schema remains for
+  inspection and retries refuse it. ADR 0012 and DEVIATIONS record the failure
+  behavior. Non-default installer locale/theme choices are rejected before DDL.
+- The native `installer:default-options-roles` test compares all 102 rows with
+  PHP under `wp_`, `custom_`, empty and numeric prefixes. It checks physical row
+  order, autoload and decoded JSON/serialized structures, and bounds the observed
+  clock value. A restricted database user permits the initial bulk insert but
+  denies the role upsert, proving rollback after real writes and lock release.
+- Full quick passes formatting, clippy, build, 68 Rust and 34 Python tests. All
+  existing state/database/live probes and the new installer case pass; 52,843
+  function vectors, 42 named suites and 2,976 sanitizer programs pass. The ledger
+  verifies 134/17,036 symbols, with scoped labels for the installer functions.
+  HTTP remains 0/31; the two native-storage differences and their aggregate remain
+  failures. Quick exits 1 honestly. No milestone is complete.
+- During verification, a linker attempt exhausted disk space; clearing only
+  generated Cargo artifacts resolved it. The broad run also found expired PHP
+  theme-cache fixture rows with changed IDs/counters. The probe outputs matched;
+  refreshing the disposable JSON-format target from the reference restored the
+  state checks. The final comprehensive report contains the passing state checks.
+- This is an initialization stage, not a usable installed site: the command
+  reports `ready_to_serve: false` and writes no ownership marker. Continue with
+  administrator creation and first-run content, then content queries/rendering.

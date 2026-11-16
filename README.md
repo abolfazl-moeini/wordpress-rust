@@ -29,7 +29,18 @@ the presence of a crate or an endpoint.
 Runtime settings are TOML; see [wprs.toml.example](wprs.toml.example). `serve`
 requires a configured database with matching `db_version` and `wprs_db_version`;
 it refuses unmarked PHP WordPress databases. The harness constructs explicitly
-marked disposable fixtures. A product fresh installer and WXR import remain
-unfinished; fixture transfer is not a supported migration path.
+marked disposable fixtures. The fresh installer currently creates the 12 tables,
+101 default options and five persisted roles:
+
+```sh
+cargo run -- install --config /path/to/fresh-site.toml --url https://example.test
+```
+
+This command requires an empty database and currently supports the default
+English locale/theme. It reports `ready_to_serve: false` and writes no ownership
+marker: administrator creation, first-run content and routing are unfinished.
+A failed data initialization rolls back its writes; created tables remain for
+inspection and retries refuse them. WXR import/export is deferred, and fixture
+transfer is not a supported migration path.
 
 The standing implementation goal and active queue are in [TASKS.md](TASKS.md).

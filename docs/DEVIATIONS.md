@@ -37,3 +37,18 @@ they are failures in the differential report, not accepted deviations.
 The native harness decision is recorded in SPEC.md §11.1 and ADR 0001. The PHP
 development server is test infrastructure, not a product behavior deviation or
 an approved performance baseline.
+
+## Failed fresh-install data initialization rolls back
+
+The Rust fresh installer holds its empty-database lock through initialization and
+wraps data writes in one transaction. If a later initialization step fails, its
+earlier option/role writes are rolled back and the command reports failure.
+MySQL's implicitly committed schema remains unmarked for inspection; retries
+refuse it. WordPress's separate initialization queries do not provide this
+transactional rollback. The operator therefore gets empty tables instead of a
+partially populated failed installation. ADR 0012 records the choice.
+
+`installer:default-options-roles` denies the final role upsert after the bulk
+option insert, checks that data is empty despite advanced AUTO_INCREMENT state,
+and verifies that the installer lock was released. Successful data state still
+matches the pinned PHP initializer, apart from the mandated JSON storage codec.

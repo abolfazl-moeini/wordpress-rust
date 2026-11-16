@@ -41,7 +41,7 @@ fn load<C: RoleContext>(ctx: &mut C) -> Result<(), OptionError> {
         }
     };
     let populated = !roles.is_empty();
-    ctx.role_state().data = Some(roles.clone());
+    let mut event = None;
     if populated {
         let mut properties = PhpArray::new();
         let mut names = PhpArray::new();
@@ -77,20 +77,21 @@ fn load<C: RoleContext>(ctx: &mut C) -> Result<(), OptionError> {
                 },
             );
         }
-        properties.insert(key("roles"), Value::Array(roles));
+        properties.insert(key("roles"), Value::Array(roles.clone()));
         properties.insert(key("role_objects"), Value::Array(objects));
         properties.insert(key("role_names"), Value::Array(names));
         properties.insert(key("role_key"), Value::String(name.into_bytes()));
         properties.insert(key("use_db"), Value::Bool(ctx.role_state().use_db));
-        do_action(
-            ctx,
-            "wp_roles_init",
-            &[Value::Object {
-                class: "WP_Roles".into(),
-                properties,
-            }],
-        );
+        event = Some(Value::Object {
+            class: "WP_Roles".into(),
+            properties,
+        });
     }
+    ctx.role_state().data = Some(roles);
+    if let Some(event) = event {
+        do_action(ctx, "wp_roles_init", &[event]);
+    }
+
     Ok(())
 }
 /// class-wp-roles.php::WP_Roles::get_role, exposed as the membership check needed

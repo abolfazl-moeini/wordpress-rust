@@ -389,7 +389,7 @@
     ]
   },
   "function:wp-includes/formatting.php:sanitize_option": {
-    "rust": "wprs-formatting::sanitize_option (numeric/charset/status/GMT/valid-email/site-name/custom branches; invalid-setting diagnostics explicit)",
+    "rust": "wprs-formatting::sanitize_option (implemented numeric/charset/status/GMT/email/text/URL/path/list branches; installer default-role lookup and empty timezone; remaining diagnostics and locale/zone branches explicit)",
     "cases": [
       "suite:sanitize-option"
     ]
@@ -810,6 +810,18 @@
     "rust": "wprs-formatting::kses::template_part_attribute (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly)",
     "cases": [
       "suite:filter_block_content"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_options": {
+    "rust": "wprs-admin::install::populate_options (single-site English defaults, resolved URL/theme; broader locale/theme integration remains pending)",
+    "cases": [
+      "installer:default-options-roles"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_roles": {
+    "rust": "wprs-auth::roles::populate (single-site initial roles and capability state; authentication/capability resolution remains pending)",
+    "cases": [
+      "installer:default-options-roles"
     ]
   }
 }

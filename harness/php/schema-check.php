@@ -38,6 +38,47 @@ if ($mode === 'inspect') {
     echo json_encode($inspect(), JSON_THROW_ON_ERROR);
     return;
 }
+if ($mode === 'installer-oracle') {
+    require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+    require_once __DIR__ . '/stored-values.php';
+    $actual = $db->query("SELECT option_id, option_name, option_value, autoload FROM `{$prefix}options` ORDER BY option_id")->fetch_all(MYSQLI_ASSOC);
+    $saved = [$wpdb, $GLOBALS['wp_object_cache'], $GLOBALS['wp_roles'] ?? null,
+        $GLOBALS['wp_user_roles'] ?? null, wp_installing()];
+    try {
+        $wpdb = new wpdb('wprs_test', $credentials['wprs_password'], $name, '127.0.0.1:3307');
+        $wpdb->set_prefix('oracle_');
+        $db->query("CREATE TABLE oracle_options LIKE `{$prefix}options`");
+        $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
+        $GLOBALS['wp_roles'] = null;
+        $GLOBALS['wp_user_roles'] = null;
+        wp_installing(true);
+        populate_options(['siteurl' => $args[3], 'home' => $args[3]]);
+        populate_roles();
+        $expected = $db->query('SELECT option_id, option_name, option_value, autoload FROM oracle_options ORDER BY option_id')->fetch_all(MYSQLI_ASSOC);
+        $end = time();
+        $clock_ok = true;
+        $normalize = static function ($rows, $role_key, $decoder) use ($args, $end, &$clock_ok) {
+            foreach ($rows as &$row) {
+                if ($row['option_name'] === $role_key) { $row['option_name'] = 'PREFIX_user_roles'; }
+                if ($row['option_name'] === 'admin_email_lifespan') {
+                    $at = (int) $row['option_value'] - 6 * MONTH_IN_SECONDS;
+                    $clock_ok = $clock_ok && $at >= (int) $args[4] && $at <= $end;
+                    $row['option_value'] = 'clock-window';
+                } else { $row['option_value'] = $decoder($row['option_value']); }
+            }
+            return $rows;
+        };
+        $actual = $normalize($actual, $prefix . 'user_roles', 'wprs_decode_stored');
+        $expected = $normalize($expected, 'oracle_user_roles', 'maybe_unserialize');
+        echo json_encode(['passed' => $clock_ok && $actual === $expected, 'clock_in_range' => $clock_ok,
+            'rows' => count($actual), 'expected' => $expected, 'actual' => $actual], JSON_THROW_ON_ERROR);
+    } finally {
+        [$wpdb, $GLOBALS['wp_object_cache'], $GLOBALS['wp_roles'], $GLOBALS['wp_user_roles'], $installing] = $saved;
+        wp_installing($installing);
+        $db->close();
+    }
+    return;
+}
 if ($mode !== 'oracle') { throw new RuntimeException('Unknown schema probe mode'); }
 $actual = $inspect();
 $saved = [$wpdb->prefix, $wpdb->charset, $wpdb->collate];
