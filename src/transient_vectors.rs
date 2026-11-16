@@ -206,6 +206,28 @@ pub fn live_probe(ctx: &mut crate::Ctx) -> Result<Json, Box<dyn std::error::Erro
         "site_transient_deleted".into(),
         serde_json::json!(options::site_transients::delete(ctx, "site_subject")?),
     );
+    out.insert(
+        "admin_email_added".into(),
+        serde_json::json!(options::add(
+            ctx,
+            "admin_email",
+            Value::String(b" user +name@ -example-.com ".to_vec()),
+            &Value::Bool(false)
+        )?),
+    );
+    out.insert(
+        "admin_email_sanitized".into(),
+        crate::option_vectors::transport(&options::get(ctx, "admin_email", None)?),
+    );
+    ctx.cache.flush();
+    out.insert(
+        "admin_email_fresh".into(),
+        crate::option_vectors::transport(&options::get(ctx, "admin_email", None)?),
+    );
+    out.insert(
+        "admin_email_deleted".into(),
+        serde_json::json!(options::delete(ctx, "admin_email")?),
+    );
     let remaining = ctx.database.option_rows(&mut ctx.connection, None)?;
     out.insert(
         "only_anchor_left".into(),

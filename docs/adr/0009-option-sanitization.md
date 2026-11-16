@@ -36,3 +36,12 @@ The corpus exposed numeric strings that parse to infinity: PHP casts them to zer
 while large finite numeric strings saturate. Fix the shared conversion helper and
 append nine direct absint vectors, retaining the original 2048 cases and RNG
 sequence. All dependent existing suites must continue to pass.
+
+
+2026-11-16 extension: valid admin_email/new_admin_email branches now use the
+source-backed sanitize_email/is_email helpers. Their 4,096 direct compact vectors
+compare filter arguments and first-failure contexts; 32 appended setting programs
+and the live temporary-table write/read probe cover integration. Invalid-setting
+settings-error/fallback paths, invalid UTF-8 column handling and non-string
+sanitized hook outputs remain explicit unsupported adapters. Full sanitization
+and i18n are not claimed complete.

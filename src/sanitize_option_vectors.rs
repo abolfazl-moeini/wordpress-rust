@@ -43,9 +43,74 @@ pub fn replay(program: Json) -> Result<Json, String> {
     .map_err(|e| e.to_string())?;
     Ok(json!({"result":crate::option_vectors::transport(&result),"calls":ctx.calls}))
 }
+/// Replay the same hook observation contract used by the native email oracle.
+pub fn replay_email(function: &str, program: Json) -> Result<Json, String> {
+    let mut ctx = Context {
+        hooks: Hooks::default(),
+        calls: Vec::new(),
+    };
+    let replacement = program.get("filter").cloned().map(Value::from_json);
+    ctx.hooks.add(
+        function,
+        "observer",
+        10,
+        Callback {
+            accepted_args: 3,
+            function: Arc::new(move |ctx: &mut Context, args| {
+                ctx.calls.push(json!(
+                    args.iter()
+                        .map(crate::option_vectors::transport)
+                        .collect::<Vec<_>>()
+                ));
+                replacement.clone().unwrap_or_else(|| args[0].clone())
+            }),
+        },
+    );
+    let email = program["email"]
+        .as_str()
+        .ok_or("Missing email string")?
+        .as_bytes();
+    let result = match function {
+        "sanitize_email" => wprs_formatting::email::sanitize_email(&mut ctx, email),
+        "is_email" => wprs_formatting::email::is_email(&mut ctx, email),
+        _ => return Err("Unknown email function".into()),
+    };
+    Ok(json!({"result": crate::option_vectors::transport(&result), "calls": ctx.calls}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pinned_wordpress_email_functions_and_hook_contexts() {
+        for (function, source) in [
+            (
+                "sanitize_email",
+                include_str!("../harness/golden/sanitize_email.json"),
+            ),
+            ("is_email", include_str!("../harness/golden/is_email.json")),
+        ] {
+            let document: Json = serde_json::from_str(source).unwrap();
+            assert_eq!(document["reference_version"], "7.1.4");
+            assert_eq!(document["function"], function);
+            assert_eq!(
+                document["reference"],
+                format!("wp-includes/formatting.php::{function}")
+            );
+            let cases = document["cases"].as_array().unwrap();
+            assert_eq!(cases.len(), 2048);
+            for (index, case) in cases.iter().enumerate() {
+                assert_eq!(case["id"], format!("golden:{function}:{index:04}"));
+                assert_eq!(
+                    replay_email(function, case["input"].clone()).unwrap(),
+                    case["expected"],
+                    "{}",
+                    case["id"]
+                );
+            }
+        }
+    }
+
     #[test]
     fn pinned_wordpress_option_sanitizer_programs() {
         let document: Json =
@@ -56,7 +121,7 @@ mod tests {
             "wp-includes/formatting.php::sanitize_option"
         );
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 2048);
+        assert_eq!(cases.len(), 2080);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("sanitize-option:{i:04}"));
             assert_eq!(

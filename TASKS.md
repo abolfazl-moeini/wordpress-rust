@@ -43,7 +43,8 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [x] Option cache priming and batch reads.
 - [x] Option deletion and request-cache invalidation with final-state evidence.
 - [x] Numeric/charset/status/GMT and custom-option sanitization branches.
-- [ ] Remaining dependent core option sanitizers and diagnostics.
+- [x] Email validation/sanitization helpers and valid administrator-email setting branches.
+- [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.
 - [x] Option updates and request-cache invalidation with complete row/ID evidence.
 - [x] Bulk/single option autoload setters and cache invalidation.

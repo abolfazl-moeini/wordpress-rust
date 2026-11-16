@@ -60,6 +60,12 @@ class GoldenEvidenceTests(unittest.TestCase):
     def test_bool_and_integer_results_are_distinct(self):
         self.assertFalse(self.replay('true\n0\n')[-1]['passed'])
 
+    def test_nested_hook_results_keep_boolean_and_integer_types_distinct(self):
+        self.document['cases'][0]['expected'] = {'result': False, 'calls': [[False, None]]}
+        self.assertTrue(self.replay('{"result":false,"calls":[[false,null]]}\n0\n')[-1]['passed'])
+        self.assertFalse(self.replay('{"result":0,"calls":[[false,null]]}\n0\n')[-1]['passed'])
+        self.assertFalse(self.replay('{"result":false,"calls":[[0,null]]}\n0\n')[-1]['passed'])
+
     def test_truncated_replayer_output_is_an_error(self):
         with self.assertRaises(RuntimeError):
             self.replay('1\n')

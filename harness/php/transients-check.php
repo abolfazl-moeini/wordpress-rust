@@ -55,6 +55,11 @@ try {
     $out['site_transient_update'] = set_site_transient('site_subject', 'changed', 0);
     $out['site_transient_timeout_preserved'] = $site_timeout === $wpdb->get_var("SELECT option_value FROM wprs_live_transient_probe WHERE option_name='_site_transient_timeout_site_subject'");
     $out['site_transient_deleted'] = delete_site_transient('site_subject');
+    $out['admin_email_added'] = add_option('admin_email', ' user +name@ -example-.com ', '', false);
+    $out['admin_email_sanitized'] = get_option('admin_email');
+    wp_cache_flush();
+    $out['admin_email_fresh'] = get_option('admin_email');
+    $out['admin_email_deleted'] = delete_option('admin_email');
     $rows = $wpdb->get_results('SELECT option_name,option_value,autoload FROM wprs_live_transient_probe', ARRAY_A);
     $out['only_anchor_left'] = $rows === [['option_name' => 'anchor', 'option_value' => 'stable', 'autoload' => 'on']];
 } finally {

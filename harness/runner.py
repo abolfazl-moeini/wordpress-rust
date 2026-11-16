@@ -20,7 +20,7 @@ from hook_corpus import programs as hook_programs
 from cache_corpus import programs as cache_programs
 from options_corpus import programs as option_programs
 from autoload_corpus import programs as autoload_programs
-from sanitize_option_corpus import programs as sanitize_option_programs
+from sanitize_option_corpus import programs as sanitize_option_programs, email_programs
 from transient_corpus import programs as transient_programs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +36,8 @@ TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
     'absint': ('wp-includes/load.php', 2057),
     'wp_validate_boolean': ('wp-includes/functions.php', 2048),
+    'sanitize_email': ('wp-includes/formatting.php', 2048),
+    'is_email': ('wp-includes/formatting.php', 2048),
 }
 
 
@@ -120,6 +122,13 @@ def prepare():
     for function, corpus in [('absint', values), ('wp_validate_boolean', boolean_values)]:
         inputs = {'function': function, 'cases': [
             {'id': f'golden:{function}:{i:04}', 'input': value} for i, value in enumerate(corpus)]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function in ['sanitize_email', 'is_email']:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value} for i, value in enumerate(email_programs())]}
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
@@ -209,7 +218,7 @@ def golden_cases(selected):
         else:
             actuals = [{'error': f'{function} not implemented'} for _ in cases]
         vectors = [{'id': c['id'], 'kind': 'golden',
-                    'passed': type(actual) is type(c['expected']) and actual == c['expected'],
+                    'passed': json.dumps(actual, sort_keys=True) == json.dumps(c['expected'], sort_keys=True),
                     'input': c['input'], 'expected': c['expected'], 'actual': actual}
                    for c, actual in zip(cases, actuals)]
         results.extend(vectors)
@@ -488,7 +497,7 @@ def autoload_cases(selected):
 def sanitize_option_cases(selected):
     document = json.loads((ROOT / 'harness/golden/sanitize-option.json').read_text())
     corpus = document['cases']
-    required_count = 2048
+    required_count = 2080
     if (document['reference_version'] != PIN['version']
             or document['source'] != 'wp-includes/formatting.php::sanitize_option'
             or len(corpus) != required_count or {c['id'] for c in corpus} != {f'sanitize-option:{i:04}' for i in range(required_count)}):

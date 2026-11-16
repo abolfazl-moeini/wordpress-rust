@@ -35859,6 +35859,630 @@
                     ]
                 ]
             }
+        },
+        {
+            "id": "sanitize-option:2048",
+            "input": {
+                "name": "admin_email",
+                "value": "you@example.com"
+            },
+            "expected": {
+                "result": "you@example.com",
+                "calls": [
+                    [
+                        "you@example.com",
+                        "admin_email",
+                        "you@example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2049",
+            "input": {
+                "name": "admin_email",
+                "value": "you@example.com",
+                "filter": {
+                    "email": "you@example.com"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "you@example.com"
+                },
+                "calls": [
+                    [
+                        "you@example.com",
+                        "admin_email",
+                        "you@example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2050",
+            "input": {
+                "name": "admin_email",
+                "value": "USER@Example.COM"
+            },
+            "expected": {
+                "result": "USER@Example.COM",
+                "calls": [
+                    [
+                        "USER@Example.COM",
+                        "admin_email",
+                        "USER@Example.COM"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2051",
+            "input": {
+                "name": "admin_email",
+                "value": "USER@Example.COM",
+                "filter": {
+                    "email": "USER@Example.COM"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "USER@Example.COM"
+                },
+                "calls": [
+                    [
+                        "USER@Example.COM",
+                        "admin_email",
+                        "USER@Example.COM"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2052",
+            "input": {
+                "name": "admin_email",
+                "value": " user +name@ -example-.com "
+            },
+            "expected": {
+                "result": "user+name@example.com",
+                "calls": [
+                    [
+                        "user+name@example.com",
+                        "admin_email",
+                        " user +name@ -example-.com "
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2053",
+            "input": {
+                "name": "admin_email",
+                "value": " user +name@ -example-.com ",
+                "filter": {
+                    "email": " user +name@ -example-.com "
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": " user +name@ -example-.com "
+                },
+                "calls": [
+                    [
+                        "user+name@example.com",
+                        "admin_email",
+                        " user +name@ -example-.com "
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2054",
+            "input": {
+                "name": "admin_email",
+                "value": "user name@ex!ample.c?om"
+            },
+            "expected": {
+                "result": "username@example.com",
+                "calls": [
+                    [
+                        "username@example.com",
+                        "admin_email",
+                        "user name@ex!ample.c?om"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2055",
+            "input": {
+                "name": "admin_email",
+                "value": "user name@ex!ample.c?om",
+                "filter": {
+                    "email": "user name@ex!ample.c?om"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "user name@ex!ample.c?om"
+                },
+                "calls": [
+                    [
+                        "username@example.com",
+                        "admin_email",
+                        "user name@ex!ample.c?om"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2056",
+            "input": {
+                "name": "admin_email",
+                "value": "user@ex..ample.com"
+            },
+            "expected": {
+                "result": "user@example.com",
+                "calls": [
+                    [
+                        "user@example.com",
+                        "admin_email",
+                        "user@ex..ample.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2057",
+            "input": {
+                "name": "admin_email",
+                "value": "user@ex..ample.com",
+                "filter": {
+                    "email": "user@ex..ample.com"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "user@ex..ample.com"
+                },
+                "calls": [
+                    [
+                        "user@example.com",
+                        "admin_email",
+                        "user@ex..ample.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2058",
+            "input": {
+                "name": "admin_email",
+                "value": "user@.example.com."
+            },
+            "expected": {
+                "result": "user@example.com",
+                "calls": [
+                    [
+                        "user@example.com",
+                        "admin_email",
+                        "user@.example.com."
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2059",
+            "input": {
+                "name": "admin_email",
+                "value": "user@.example.com.",
+                "filter": {
+                    "email": "user@.example.com."
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "user@.example.com."
+                },
+                "calls": [
+                    [
+                        "user@example.com",
+                        "admin_email",
+                        "user@.example.com."
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2060",
+            "input": {
+                "name": "admin_email",
+                "value": "üser@example.com"
+            },
+            "expected": {
+                "result": "ser@example.com",
+                "calls": [
+                    [
+                        "ser@example.com",
+                        "admin_email",
+                        "üser@example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2061",
+            "input": {
+                "name": "admin_email",
+                "value": "üser@example.com",
+                "filter": {
+                    "email": "üser@example.com"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "üser@example.com"
+                },
+                "calls": [
+                    [
+                        "ser@example.com",
+                        "admin_email",
+                        "üser@example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2062",
+            "input": {
+                "name": "admin_email",
+                "value": "user@例え.example.com"
+            },
+            "expected": {
+                "result": "user@example.com",
+                "calls": [
+                    [
+                        "user@example.com",
+                        "admin_email",
+                        "user@例え.example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2063",
+            "input": {
+                "name": "admin_email",
+                "value": "user@例え.example.com",
+                "filter": {
+                    "email": "user@例え.example.com"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "user@例え.example.com"
+                },
+                "calls": [
+                    [
+                        "user@example.com",
+                        "admin_email",
+                        "user@例え.example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2064",
+            "input": {
+                "name": "new_admin_email",
+                "value": "you@example.com"
+            },
+            "expected": {
+                "result": "you@example.com",
+                "calls": [
+                    [
+                        "you@example.com",
+                        "new_admin_email",
+                        "you@example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2065",
+            "input": {
+                "name": "new_admin_email",
+                "value": "you@example.com",
+                "filter": {
+                    "email": "you@example.com"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "you@example.com"
+                },
+                "calls": [
+                    [
+                        "you@example.com",
+                        "new_admin_email",
+                        "you@example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2066",
+            "input": {
+                "name": "new_admin_email",
+                "value": "USER@Example.COM"
+            },
+            "expected": {
+                "result": "USER@Example.COM",
+                "calls": [
+                    [
+                        "USER@Example.COM",
+                        "new_admin_email",
+                        "USER@Example.COM"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2067",
+            "input": {
+                "name": "new_admin_email",
+                "value": "USER@Example.COM",
+                "filter": {
+                    "email": "USER@Example.COM"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "USER@Example.COM"
+                },
+                "calls": [
+                    [
+                        "USER@Example.COM",
+                        "new_admin_email",
+                        "USER@Example.COM"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2068",
+            "input": {
+                "name": "new_admin_email",
+                "value": " user +name@ -example-.com "
+            },
+            "expected": {
+                "result": "user+name@example.com",
+                "calls": [
+                    [
+                        "user+name@example.com",
+                        "new_admin_email",
+                        " user +name@ -example-.com "
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2069",
+            "input": {
+                "name": "new_admin_email",
+                "value": " user +name@ -example-.com ",
+                "filter": {
+                    "email": " user +name@ -example-.com "
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": " user +name@ -example-.com "
+                },
+                "calls": [
+                    [
+                        "user+name@example.com",
+                        "new_admin_email",
+                        " user +name@ -example-.com "
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2070",
+            "input": {
+                "name": "new_admin_email",
+                "value": "user name@ex!ample.c?om"
+            },
+            "expected": {
+                "result": "username@example.com",
+                "calls": [
+                    [
+                        "username@example.com",
+                        "new_admin_email",
+                        "user name@ex!ample.c?om"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2071",
+            "input": {
+                "name": "new_admin_email",
+                "value": "user name@ex!ample.c?om",
+                "filter": {
+                    "email": "user name@ex!ample.c?om"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "user name@ex!ample.c?om"
+                },
+                "calls": [
+                    [
+                        "username@example.com",
+                        "new_admin_email",
+                        "user name@ex!ample.c?om"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2072",
+            "input": {
+                "name": "new_admin_email",
+                "value": "user@ex..ample.com"
+            },
+            "expected": {
+                "result": "user@example.com",
+                "calls": [
+                    [
+                        "user@example.com",
+                        "new_admin_email",
+                        "user@ex..ample.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2073",
+            "input": {
+                "name": "new_admin_email",
+                "value": "user@ex..ample.com",
+                "filter": {
+                    "email": "user@ex..ample.com"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "user@ex..ample.com"
+                },
+                "calls": [
+                    [
+                        "user@example.com",
+                        "new_admin_email",
+                        "user@ex..ample.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2074",
+            "input": {
+                "name": "new_admin_email",
+                "value": "user@.example.com."
+            },
+            "expected": {
+                "result": "user@example.com",
+                "calls": [
+                    [
+                        "user@example.com",
+                        "new_admin_email",
+                        "user@.example.com."
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2075",
+            "input": {
+                "name": "new_admin_email",
+                "value": "user@.example.com.",
+                "filter": {
+                    "email": "user@.example.com."
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "user@.example.com."
+                },
+                "calls": [
+                    [
+                        "user@example.com",
+                        "new_admin_email",
+                        "user@.example.com."
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2076",
+            "input": {
+                "name": "new_admin_email",
+                "value": "üser@example.com"
+            },
+            "expected": {
+                "result": "ser@example.com",
+                "calls": [
+                    [
+                        "ser@example.com",
+                        "new_admin_email",
+                        "üser@example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2077",
+            "input": {
+                "name": "new_admin_email",
+                "value": "üser@example.com",
+                "filter": {
+                    "email": "üser@example.com"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "üser@example.com"
+                },
+                "calls": [
+                    [
+                        "ser@example.com",
+                        "new_admin_email",
+                        "üser@example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2078",
+            "input": {
+                "name": "new_admin_email",
+                "value": "user@例え.example.com"
+            },
+            "expected": {
+                "result": "user@example.com",
+                "calls": [
+                    [
+                        "user@example.com",
+                        "new_admin_email",
+                        "user@例え.example.com"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "sanitize-option:2079",
+            "input": {
+                "name": "new_admin_email",
+                "value": "user@例え.example.com",
+                "filter": {
+                    "email": "user@例え.example.com"
+                }
+            },
+            "expected": {
+                "result": {
+                    "email": "user@例え.example.com"
+                },
+                "calls": [
+                    [
+                        "user@example.com",
+                        "new_admin_email",
+                        "user@例え.example.com"
+                    ]
+                ]
+            }
         }
     ]
 }

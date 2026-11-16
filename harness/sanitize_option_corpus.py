@@ -26,4 +26,37 @@ def programs():
         if rng.randrange(5) == 0:
             case['filter'] = rng.choice(values)
         cases.append(case)
+    for name in ['admin_email', 'new_admin_email']:
+        for address in ['you@example.com', 'USER@Example.COM', ' user +name@ -example-.com ',
+                        'user name@ex!ample.c?om', 'user@ex..ample.com', 'user@.example.com.',
+                        'üser@example.com', 'user@例え.example.com']:
+            for filtered in [False, True]:
+                case = {'name': name, 'value': address}
+                if filtered:
+                    case['filter'] = {'email': address}
+                cases.append(case)
+    assert len(cases) == 2080
+    return cases
+
+
+def email_programs():
+    """Target each source context, then deterministic byte/Unicode mutations."""
+    values = ['', 'a@b.c', '@a.com', '@@a.com', 'no-at-here', 'a@..', 'a@.',
+              'a@ . ', 'a@localhost', 'a@!.?', 'a@-abc.com', 'a@abc-.com',
+              'a@abc..com', 'a@example.com', 'UPPER@Example.COM', 'a+b@sub.example.com',
+              'a\n@example.com', 'a\r\n@example.com', 'a@exam\nple.com',
+              'a@exam\fple.com', 'é@example.com', 'user@例え.テスト',
+              'a!#$%&\'*+/=?^_`{|}~.-@example.com', '"user"@example.com',
+              'a@.-a!.b?-.', 'a@\0example.com', 'a\0b@example.com']
+    cases = [{'email': value} for value in values]
+    for value in values:
+        for replacement in [False, None, 0, '', 'filtered', [], {'filtered': True}]:
+            cases.append({'email': value, 'filter': replacement})
+    rng = random.Random(20261116)
+    alphabet = 'abcXYZ012.!#$%&\'*+/=?^_`{|}~-@ \t\n\r\0\v\fé☃'
+    while len(cases) < 2048:
+        local = ''.join(rng.choices(alphabet, k=rng.randrange(0, 24)))
+        domain = ''.join(rng.choices(alphabet, k=rng.randrange(0, 24)))
+        cases.append({'email': rng.choice([local + '@' + domain, local + '@' + domain + '.com',
+                                          local + '@example.com', local])})
     return cases

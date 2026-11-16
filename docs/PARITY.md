@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 55 |
+| function | 4383 | 57 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -3864,7 +3864,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_url_in_content | wp-includes/formatting.php | not started |  |
 | function | htmlentities2 | wp-includes/formatting.php | not started |  |
 | function | human_time_diff | wp-includes/formatting.php | not started |  |
-| function | is_email | wp-includes/formatting.php | not started |  |
+| function | is_email | wp-includes/formatting.php | verified | wprs-formatting::email::is_email (byte-string API; deprecated is_email argument adapter remains open); suite:is_email |
 | function | iso8601_timezone_to_offset | wp-includes/formatting.php | not started |  |
 | function | iso8601_to_datetime | wp-includes/formatting.php | not started |  |
 | function | links_add_base_url | wp-includes/formatting.php | not started |  |
@@ -3876,7 +3876,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | print_emoji_detection_script | wp-includes/formatting.php | not started |  |
 | function | rawurlencode_deep | wp-includes/formatting.php | not started |  |
 | function | remove_accents | wp-includes/formatting.php | not started |  |
-| function | sanitize_email | wp-includes/formatting.php | not started |  |
+| function | sanitize_email | wp-includes/formatting.php | verified | wprs-formatting::email::sanitize_email (byte-string API; deprecated is_email argument adapter remains open); suite:sanitize_email |
 | function | sanitize_file_name | wp-includes/formatting.php | not started |  |
 | function | sanitize_hex_color | wp-includes/formatting.php | not started |  |
 | function | sanitize_hex_color_no_hash | wp-includes/formatting.php | not started |  |
@@ -3884,7 +3884,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_key | wp-includes/formatting.php | not started |  |
 | function | sanitize_locale_name | wp-includes/formatting.php | not started |  |
 | function | sanitize_mime_type | wp-includes/formatting.php | not started |  |
-| function | sanitize_option | wp-includes/formatting.php | verified | wprs-formatting::sanitize_option (numeric/charset/status/GMT/custom branches only); suite:sanitize-option |
+| function | sanitize_option | wp-includes/formatting.php | verified | wprs-formatting::sanitize_option (numeric/charset/status/GMT/valid-email/custom branches only); suite:sanitize-option |
 | function | sanitize_sql_orderby | wp-includes/formatting.php | not started |  |
 | function | sanitize_text_field | wp-includes/formatting.php | not started |  |
 | function | sanitize_textarea_field | wp-includes/formatting.php | not started |  |

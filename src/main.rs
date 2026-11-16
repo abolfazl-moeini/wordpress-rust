@@ -376,6 +376,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "transients" => transient_vectors::replay(input_json)?,
                     "autoload" => autoload_vectors::replay(input_json)?,
                     "sanitize-option" => sanitize_option_vectors::replay(input_json)?,
+                    "sanitize_email" | "is_email" => {
+                        sanitize_option_vectors::replay_email(&function, input_json)?
+                    }
                     "db_determine_charset" => {
                         let wprs_php::Value::Array(array) = &input else {
                             return Err("Database charset vector must be an array".into());

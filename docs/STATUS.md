@@ -262,8 +262,8 @@ checks. HTTP entry points remain unfinished.
 - Native environment and official WordPress core checksum checks: passed.
 - Differential HTTP: 0/31 passed.
 - Fixture transfer/NULL discrimination state checks: 2/2 passed.
-- Golden vectors: 4,105/4,105 passed; named function/method suites: 9/9 passed.
-- Supported option sanitizer programs: 2,048/2,048 passed.
+- Golden vectors: 8,201/8,201 passed; named function/method suites: 11/11 passed.
+- Supported option sanitizer programs: 2,080/2,080 passed.
 - Transient programs: 303/303 passed; live production-context/isolation check: 1/1 passed.
 - Autoload write-policy programs: 192/192 passed.
 - Option JSON-contract programs: 992/992 passed; live fixture/cache check: 1/1 passed.
@@ -272,8 +272,8 @@ checks. HTTP entry points remain unfinished.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Fresh-schema matrix: 4/4 configurations pass all 12 table DDLs and installation guards.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 33 passed; Rust tests: 38 passed (including all vector suites).
-- Verified reference symbols: 82/17,036 (coverage limited to named suites).
+- Harness tests: 34 passed; Rust tests: 40 passed (including all vector suites).
+- Verified reference symbols: 84/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
 - Native PHP-storage comparison: 990/992 passed; 2 recorded JSON-size differences.
 - Known failures: 31 HTTP entry point cases return explicit 501. Two raw native
@@ -376,3 +376,29 @@ Full quick regression checks pass implemented suites, 38 Rust tests, 33 Python
 tests, formatting and Clippy warnings denied. The existing 31 HTTP failures and
 two native option-size differences remain visible. This completes the DDL stage,
 not the fresh installer or full M1. Next is the default-state/install and i18n work.
+
+## Email dependencies for default installation state
+
+Ported formatting.php::sanitize_email and is_email as byte-string APIs using the
+pinned ASCII checks, ordered domain cleanup and first-failure filter contexts.
+No RFC/IDNA replacement is used. The source regex's final-LF acceptance in the
+local part is retained. Filters may return arbitrary values. The deprecated
+is_email argument diagnostic adapter remains unimplemented.
+
+4,096 compact native vectors pass, including hook argument/result parity,
+whitespace/control/Unicode inputs, malformed domain/local forms and typed filter
+replacements. These reuse the existing function-vector harness. Also enabled
+valid admin_email/new_admin_email option sanitizers: 32 appended programs bring
+the supported option corpus to 2,080, with all original cases unchanged. The
+production temporary-table probe verifies cleaned values through cached and
+fresh SQL reads and leaves only its anchor row. Invalid email settings, malformed
+column text and non-string sanitized filter results still refuse the unported
+settings-error/fallback adapters before writes.
+
+The generic golden comparator now retains nested scalar types; an evidence test
+rejects bool/int mismatches inside filter results/arguments. Full quick checks
+pass all implemented suites, 40 Rust tests and 34 Python tests, formatting and
+Clippy warnings denied. An isolated live check first detected a stale fixture
+snapshot; the normal quick-run transfer restored exact comparison without masks.
+31 HTTP entry points and the original two native JSON-size differences remain
+failed; fresh-install default population, i18n and complete milestones stay open.

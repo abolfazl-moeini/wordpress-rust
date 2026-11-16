@@ -389,7 +389,7 @@
     ]
   },
   "function:wp-includes/formatting.php:sanitize_option": {
-    "rust": "wprs-formatting::sanitize_option (numeric/charset/status/GMT/custom branches only)",
+    "rust": "wprs-formatting::sanitize_option (numeric/charset/status/GMT/valid-email/custom branches only)",
     "cases": [
       "suite:sanitize-option"
     ]
@@ -510,6 +510,18 @@
     "rust": "wprs-db::schema::single_site (single-site all scope only; other scopes deferred/unimplemented)",
     "cases": [
       "schema:single-site"
+    ]
+  },
+  "function:wp-includes/formatting.php:sanitize_email": {
+    "rust": "wprs-formatting::email::sanitize_email (byte-string API; deprecated is_email argument adapter remains open)",
+    "cases": [
+      "suite:sanitize_email"
+    ]
+  },
+  "function:wp-includes/formatting.php:is_email": {
+    "rust": "wprs-formatting::email::is_email (byte-string API; deprecated is_email argument adapter remains open)",
+    "cases": [
+      "suite:is_email"
     ]
   }
 }

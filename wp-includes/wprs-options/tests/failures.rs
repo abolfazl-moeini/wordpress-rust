@@ -241,3 +241,21 @@ fn unported_legacy_site_transient_hook_refuses_writes_before_side_effects() {
     assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
     assert_eq!(ctx.hooks.did_filter("pre_set_site_transient_subject"), 0);
 }
+
+#[test]
+fn invalid_email_settings_refuse_writes_without_diagnostic_fallback() {
+    use wprs_php::Value;
+    for name in ["admin_email", "new_admin_email"] {
+        let mut ctx = Context::default();
+        assert!(matches!(
+            wprs_options::add(
+                &mut ctx,
+                name,
+                Value::String(b"invalid".to_vec()),
+                &Value::Bool(false)
+            ),
+            Err(OptionError::Unsupported(_))
+        ));
+        assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+    }
+}

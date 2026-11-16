@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 //! Source-backed formatting/sanitization ports; unported branches fail explicitly.
+pub mod email;
+
 use std::{error::Error, fmt};
 use wprs_hooks::{HookContext, apply_filters};
 use wprs_php::{Value, absint, encode_stored};
@@ -21,8 +23,8 @@ fn php_bytes(value: &Value) -> Result<Vec<u8>, SanitizeError> {
     }
 }
 
-/// wp-includes/formatting.php::sanitize_option. Numeric/charset/status branches
-/// and the default custom-option filter are ported. Dependent HTML, URL, email,
+/// wp-includes/formatting.php::sanitize_option. Numeric/charset/status branches,
+/// valid email settings and the default custom-option filter are ported. HTML, URL,
 /// language, timezone and role branches return explicit errors until implemented.
 pub fn sanitize_option<C: HookContext>(
     ctx: &mut C,
@@ -95,9 +97,28 @@ pub fn sanitize_option<C: HookContext>(
         } else {
             Vec::new()
         }),
-        "admin_email"
-        | "new_admin_email"
-        | "blogdescription"
+        "admin_email" | "new_admin_email" => {
+            let Value::String(bytes) = &value else {
+                return Err(SanitizeError(
+                    "email column encoding/type diagnostic adapter",
+                ));
+            };
+            // These supported database configurations store utf8mb4. Invalid
+            // UTF-8 requires wpdb's diagnostic/fallback path, still unported.
+            std::str::from_utf8(bytes)
+                .map_err(|_| SanitizeError("invalid email column text diagnostic adapter"))?;
+            let sanitized = email::sanitize_email(ctx, bytes);
+            let Value::String(bytes) = &sanitized else {
+                return Err(SanitizeError(
+                    "non-string sanitized email diagnostic adapter",
+                ));
+            };
+            if !email::is_email(ctx, bytes).to_bool() {
+                return Err(SanitizeError("invalid email setting diagnostic adapter"));
+            }
+            sanitized
+        }
+        "blogdescription"
         | "blogname"
         | "date_format"
         | "time_format"
