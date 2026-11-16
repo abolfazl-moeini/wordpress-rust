@@ -946,3 +946,22 @@ failed; fresh-install default population, i18n and complete milestones stay open
   enqueued style handles exactly.
 - Ledger: 239/17,036 verified (was 228). Next: wptexturize/convert_smilies,
   the_content/excerpt pipeline and the RSS2 feed route.
+
+## PCRE wrapper and wptexturize — 2026-11-16
+
+- `wprs-php::pcre` wraps PCRE2 (the `pcre2` crate, bundled PCRE2 10.46; the
+  reference PHP uses 10.42) with PHP pattern strings (delimiters, i/m/s/x/u/U
+  modifiers), byte subjects, preg_match/_all, preg_replace(_callback) with
+  `$n`/`${n}`/`\n` references, preg_split (NO_EMPTY/DELIM_CAPTURE) and
+  preg_quote. The D modifier and other rare modifiers are rejected explicitly.
+  Static linking of PCRE2 for release builds is still to be configured.
+- `wprs-formatting::texturize` ports wptexturize, wptexturize_primes,
+  _wptexturize_pushpop_element, wp_spaces_regexp and the split/shortcode
+  regexes using the PCRE source patterns verbatim (English strings; the
+  `$wp_cockneyreplace` global is not ported). Golden suite `wptexturize`: 2,048
+  inputs mixing quotes, primes, dashes, ellipses, cockney contractions,
+  dimensions, entities, NBSP, comments, no-texturize tags and shortcodes all
+  match PHP.
+- Ledger: 245/17,036 verified. Next: wpautop, shortcode_unautop,
+  capital_P_dangit, convert_smilies, convert_chars/ent2ncr, excerpts and the
+  RSS2 feed.

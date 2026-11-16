@@ -9,6 +9,7 @@ pub mod kses;
 pub mod protocols;
 pub mod slug;
 pub mod text;
+pub mod texturize;
 pub mod url;
 pub mod url_parse;
 pub mod utf8;

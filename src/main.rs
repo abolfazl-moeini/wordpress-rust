@@ -12,6 +12,7 @@ mod parity;
 mod render_vectors;
 mod sanitize_option_vectors;
 mod tag_vectors;
+mod texturize_vectors;
 mod transient_vectors;
 mod url_vectors;
 
@@ -684,6 +685,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "WP_HTML_Decoder::decode" => html_vectors::replay(input_json)?,
                     "WP_HTML_Tag_Processor::next_token" => tag_vectors::replay(input_json)?,
                     "do_blocks" => render_vectors::replay(input_json)?,
+                    "wptexturize" => texturize_vectors::replay(input_json)?,
                     "filter_block_content" => block_vectors::replay_filter(input_json)?,
                     "parse_blocks" => block_vectors::replay(input_json)?,
                     "hooks" => hook_vectors::replay(input_json)?,

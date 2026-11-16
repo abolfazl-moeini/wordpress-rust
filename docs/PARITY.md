@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 129 |
+| function | 4383 | 135 |
 | hook | 3110 | 0 |
 | method | 7528 | 110 |
 | rest-route | 257 | 0 |
@@ -3824,8 +3824,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_unregister_font_collection | wp-includes/fonts.php | not started |  |
 | function | _autop_newline_preservation_helper | wp-includes/formatting.php | not started |  |
 | function | _deep_replace | wp-includes/formatting.php | verified | wprs-formatting::protocols::deep_replace (byte/scalar API; coercion diagnostics explicit); suite:_deep_replace |
-| function | _get_wptexturize_shortcode_regex | wp-includes/formatting.php | not started |  |
-| function | _get_wptexturize_split_regex | wp-includes/formatting.php | not started |  |
+| function | _get_wptexturize_shortcode_regex | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
+| function | _get_wptexturize_split_regex | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
 | function | _links_add_base | wp-includes/formatting.php | not started |  |
 | function | _links_add_target | wp-includes/formatting.php | not started |  |
 | function | _make_clickable_rel_attr | wp-includes/formatting.php | not started |  |
@@ -3838,7 +3838,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_emoji_list | wp-includes/formatting.php | not started |  |
 | function | _wp_iso_convert | wp-includes/formatting.php | not started |  |
 | function | _wp_specialchars | wp-includes/formatting.php | verified | wprs-formatting::escaping::specialchars (byte API; charset diagnostics explicit); suite:_wp_specialchars |
-| function | _wptexturize_pushpop_element | wp-includes/formatting.php | not started |  |
+| function | _wptexturize_pushpop_element | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
 | function | antispambot | wp-includes/formatting.php | not started |  |
 | function | backslashit | wp-includes/formatting.php | not started |  |
 | function | balanceTags | wp-includes/formatting.php | not started |  |
@@ -3926,7 +3926,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_remove_targeted_link_rel_filters | wp-includes/formatting.php | not started |  |
 | function | wp_replace_in_html_tags | wp-includes/formatting.php | not started |  |
 | function | wp_slash | wp-includes/formatting.php | not started |  |
-| function | wp_spaces_regexp | wp-includes/formatting.php | not started |  |
+| function | wp_spaces_regexp | wp-includes/formatting.php | verified | wprs-formatting::texturize::spaces_regexp; suite:wptexturize |
 | function | wp_specialchars_decode | wp-includes/formatting.php | not started |  |
 | function | wp_sprintf | wp-includes/formatting.php | not started |  |
 | function | wp_sprintf_l | wp-includes/formatting.php | not started |  |
@@ -3939,8 +3939,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_trim_words | wp-includes/formatting.php | not started |  |
 | function | wp_unslash | wp-includes/formatting.php | not started |  |
 | function | wpautop | wp-includes/formatting.php | not started |  |
-| function | wptexturize | wp-includes/formatting.php | not started |  |
-| function | wptexturize_primes | wp-includes/formatting.php | not started |  |
+| function | wptexturize | wp-includes/formatting.php | verified | wprs-formatting::texturize::wptexturize (English strings; $wp_cockneyreplace override pending); suite:wptexturize |
+| function | wptexturize_primes | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
 | function | zeroise | wp-includes/formatting.php | not started |  |
 | function | __return_empty_array | wp-includes/functions.php | not started |  |
 | function | __return_empty_string | wp-includes/functions.php | not started |  |

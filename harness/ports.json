@@ -1453,5 +1453,41 @@
     "cases": [
       "blocks:registry"
     ]
+  },
+  "function:wp-includes/formatting.php:wptexturize": {
+    "rust": "wprs-formatting::texturize::wptexturize (English strings; $wp_cockneyreplace override pending)",
+    "cases": [
+      "suite:wptexturize"
+    ]
+  },
+  "function:wp-includes/formatting.php:wptexturize_primes": {
+    "rust": "wprs-formatting::texturize",
+    "cases": [
+      "suite:wptexturize"
+    ]
+  },
+  "function:wp-includes/formatting.php:_wptexturize_pushpop_element": {
+    "rust": "wprs-formatting::texturize",
+    "cases": [
+      "suite:wptexturize"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_spaces_regexp": {
+    "rust": "wprs-formatting::texturize::spaces_regexp",
+    "cases": [
+      "suite:wptexturize"
+    ]
+  },
+  "function:wp-includes/formatting.php:_get_wptexturize_split_regex": {
+    "rust": "wprs-formatting::texturize",
+    "cases": [
+      "suite:wptexturize"
+    ]
+  },
+  "function:wp-includes/formatting.php:_get_wptexturize_shortcode_regex": {
+    "rust": "wprs-formatting::texturize",
+    "cases": [
+      "suite:wptexturize"
+    ]
   }
 }
