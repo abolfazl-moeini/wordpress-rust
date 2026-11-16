@@ -2680,5 +2680,35 @@
     "cases": [
       "theme:dynamic-blocks"
     ]
+  },
+  "function:wp-includes/blocks/search.php:render_block_core_search": {
+    "rust": "wprs-theme::search::render (no style/color/typography/width; no button-only)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:classnames_for_block_core_search": {
+    "rust": "wprs-theme::search::render",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/image.php:render_block_core_image": {
+    "rust": "wprs-theme::blocks::render core/image (no data-id, empty figcaption or lightbox)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/image.php:block_core_image_get_lightbox_settings": {
+    "rust": "wprs-theme::blocks::render core/image (theme lightbox settings refuse)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "function:wp-includes/theme.php:get_template_directory_uri": {
+    "rust": "wprs-theme::patterns::template_directory_uri",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
   }
 }

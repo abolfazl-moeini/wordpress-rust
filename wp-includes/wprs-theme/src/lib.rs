@@ -11,6 +11,7 @@ pub mod layout;
 mod navigation;
 pub mod patterns;
 mod query_loop;
+mod search;
 mod supports;
 pub mod template;
 mod terms;

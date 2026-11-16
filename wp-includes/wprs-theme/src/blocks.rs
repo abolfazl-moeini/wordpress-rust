@@ -458,6 +458,55 @@ pub fn render<C: ThemeContext>(
                 &content::replace(&result?, b"]]>", b"]]&gt;"),
             )
         }
+        Some(b"core/search") => crate::search::render(ctx, block)?,
+        Some(b"core/image") => {
+            // render_block_core_image.
+            if !inner.windows(4).any(|w| w.eq_ignore_ascii_case(b"<img")) {
+                return Ok(Some(Vec::new()));
+            }
+            let mut processor = wprs_html::tag_processor::TagProcessor::new(inner);
+            let img = wprs_html::tag_processor::Query {
+                tag_name: Some(b"img".to_vec()),
+                class_name: None,
+                match_offset: 1,
+                visit_closers: false,
+            };
+            let src = processor
+                .next_tag(Some(&img))
+                .then(|| processor.get_attribute(b"src"))
+                .flatten();
+            match src {
+                Some(wprs_html::tag_processor::Attribute::Value(v))
+                    if !v.is_empty() && v != b"0" => {}
+                Some(wprs_html::tag_processor::Attribute::True) => {}
+                _ => return Ok(Some(Vec::new())),
+            }
+            if attribute(block, &["data-id"]).is_some() {
+                return unsupported("image data-id attributes");
+            }
+            let figcaption = wprs_html::tag_processor::Query {
+                tag_name: Some(b"figcaption".to_vec()),
+                class_name: None,
+                match_offset: 1,
+                visit_closers: false,
+            };
+            if processor.next_tag(Some(&figcaption))
+                && attribute(block, &["caption"]).is_none_or(|c| !c.to_bool())
+            {
+                return unsupported("empty image figcaptions");
+            }
+            // block_core_image_get_lightbox_settings: core enables no lightbox.
+            if attribute(block, &["lightbox"]).is_some() {
+                return unsupported("image lightbox attributes");
+            }
+            let data = crate::global_styles::data(ctx)?;
+            if !data["settings"]["lightbox"].is_null()
+                || !data["settings"]["blocks"]["core/image"]["lightbox"]["enabled"].is_null()
+            {
+                return unsupported("theme image lightbox settings");
+            }
+            processor.get_updated_html()
+        }
         Some(b"core/heading") => {
             let mut processor = wprs_html::tag_processor::TagProcessor::new(inner);
             while processor.next_tag(None) {
@@ -491,6 +540,13 @@ pub fn render<C: ThemeContext>(
                 _ => return unsupported("translated theme patterns"),
             }
             let content = crate::patterns::get(&slug)?;
+            // Patterns call get_template_directory_uri() for theme assets.
+            let content = if content.contains("{{template_directory_uri}}") {
+                let uri = crate::patterns::template_directory_uri(ctx)?;
+                content.replace("{{template_directory_uri}}", &uri)
+            } else {
+                content.to_string()
+            };
             ctx.theme_state().rendering_patterns.push(slug);
             let result = wprs_blocks::render::do_blocks(ctx, content.as_bytes());
             ctx.theme_state().rendering_patterns.pop();

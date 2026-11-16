@@ -82,6 +82,12 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:site-title {"level":2,"isLink":false,"fontSize":"small"} /-->',
         '<!-- wp:site-tagline /-->',
         '<!-- wp:pattern {"slug":"twentytwentyfive/template-query-loop"} /-->',
+        '<!-- wp:pattern {"slug":"twentytwentyfive/hidden-404"} /-->',
+        '<!-- wp:search {"label":"Search","showLabel":false,"placeholder":"Type here...","buttonText":"Search"} /-->',
+        '<!-- wp:search {"buttonPosition":"button-inside","buttonUseIcon":true} /-->',
+        '<!-- wp:search {"buttonPosition":"no-button","showLabel":true,"label":"Find"} /-->',
+        '<!-- wp:image {"sizeSlug":"full"} --><figure class="wp-block-image size-full"><img src="http://127.0.0.1:8081/a.png" alt=""/></figure><!-- /wp:image -->',
+        '<!-- wp:image --><figure class="wp-block-image"><img alt=""/></figure><!-- /wp:image -->',
         '<!-- wp:query {"query":{"inherit":true}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- wp:post-terms {"term":"category"} /--><!-- /wp:post-template --><!-- wp:query-no-results --><!-- wp:paragraph --><p>None.</p><!-- /wp:paragraph --><!-- /wp:query-no-results --></div><!-- /wp:query -->',
         '<!-- wp:query {"queryId":7,"query":{"inherit":true},"displayLayout":{"type":"flex","columns":3}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-date /--><!-- /wp:post-template --></div><!-- /wp:query -->',
     ]
@@ -89,7 +95,7 @@ def block_cases(native, root, local, binary, config, selected):
     inputs.write_text(json.dumps(paths))
     differences = []
     for block in blocks:
-        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block
         if fresh_request:
             expected = []
             for path in paths:
