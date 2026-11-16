@@ -1636,6 +1636,11 @@ fn dispatch(
     path: &str,
     query: &str,
 ) -> Result<Option<wprs_feeds::Response>, String> {
+    // Only the index.php front controller is routed here; other entry points
+    // (wp-login.php, xmlrpc.php, wp-admin/*) are not ported.
+    if path != "/" && path != "/index.php" {
+        return Ok(None);
+    }
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
         return Ok(None);
     };
@@ -1681,6 +1686,14 @@ fn dispatch(
         return wprs_feeds::robots::serve(ctx)
             .map(Some)
             .map_err(|error| error.to_string());
+    }
+    // wp_sitemaps renders sitemaps on template_redirect.
+    if wp
+        .query_vars
+        .get(&wprs_php::Key::from_bytes(b"sitemap".to_vec()))
+        .is_some_and(|v| v.to_bool())
+    {
+        return Err("Sitemap rendering is not implemented".into());
     }
     if !main.flags.is_feed {
         return wprs_theme::serve(ctx, &main)

@@ -341,13 +341,19 @@ fn feeds<C: ThemeContext>(
             return Ok(out);
         };
         require_unhooked(ctx, "feed_links_extra_show_post_comments_feed")?;
-        require_unhooked(ctx, "comments_open")?;
-        require_unhooked(ctx, "pings_open")?;
-        if wprs_options::get(ctx, "close_comments_for_old_posts", None)?.to_bool() {
-            return unsupported("close_comments_for_old_posts");
-        }
-        let open = content::field(post, "comment_status") == b"open"
-            || content::field(post, "ping_status") == b"open";
+        let id = post_id(post);
+        let comments = content::field(post, "comment_status") == b"open";
+        let comments = apply_filters(
+            ctx,
+            "comments_open",
+            Value::Bool(comments),
+            &[Value::Int(id)],
+        )
+        .to_bool();
+        let pings = content::field(post, "ping_status") == b"open";
+        let pings =
+            apply_filters(ctx, "pings_open", Value::Bool(pings), &[Value::Int(id)]).to_bool();
+        let open = comments || pings;
         let count = Value::String(content::field(post, "comment_count")).to_int();
         if open || count > 0 {
             let title = content::get_the_title(ctx, post)?;
