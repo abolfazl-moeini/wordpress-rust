@@ -71,7 +71,7 @@
       "failed": 0
     },
     "sanitize-option": {
-      "passed": 2352,
+      "passed": 2592,
       "failed": 0
     },
     "transients": {
@@ -80,5 +80,5 @@
     }
   },
   "verified_symbols": 107,
-  "note": "URL parsing, KSES protocol helpers and request cache, URL escaping and URL setting writes. Live home/siteurl/ping_sites add/read/update/delete agree through production Rust Ctx. Unsupported diagnostics and original HTTP/native-storage failures retained."
+  "note": "URL/protocol/escaping and valid fresh-install URL/path/moderation settings, including live add/read/update/delete. Original HTTP and native-storage failures retained; invalid text/settings diagnostics remain explicit."
 }

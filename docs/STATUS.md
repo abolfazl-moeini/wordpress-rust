@@ -589,3 +589,22 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Next: remaining fresh-install text/KSES settings and default-option population,
   then fresh-install state parity. Database schema remains the pinned WordPress
   schema; the owner's question about redesign did not authorize changing it.
+
+## Verified path and moderation settings (2026-11-16)
+
+- Enabled permalink_structure, category_base and tag_base through source URL
+  sanitization and literal http:// removal. Permalinks require a nonempty
+  `%...%` structure tag without slash/percent inside; invalid structures retain
+  an explicit settings-diagnostic gap and refuse before writes.
+- Enabled moderation_keys/disallowed_keys with PHP trim, truthiness filtering,
+  exact byte-string uniqueness and retained first-occurrence ordering. The
+  common trim helper is also used by ping_sites and protocol parsing.
+- Reused the sanitizer corpus with 240 appended cases and the existing live
+  probe for all five options: add, cached/fresh reads, update, fresh read and
+  delete agree with PHP. Invalid UTF-8 and diagnostic-dependent non-string inputs
+  refuse before cache/database access.
+- Full quick: formatting/clippy/build, 55 Rust tests and 34 Python tests pass.
+  All 39,019 function vectors, 2,592 sanitizer cases and 32 named suites pass;
+  all live checks pass. Verified symbols remain 107/17,036. Original HTTP 0/31
+  and native-storage 0525/0567 failures remain; quick exits 1. No milestone is
+  complete. Next dependency is PHP-compatible tag stripping and text/KSES settings.

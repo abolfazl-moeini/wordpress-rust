@@ -51,7 +51,8 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [x] Site-name/description sanitizers for valid utf8mb4 text/scalars, including filters and live writes.
 - [x] PHP-compatible URL parsing, KSES protocol helpers and request-owned allowed-protocol cache.
 - [x] URL escaping/sanitization and home/siteurl/ping_sites valid-setting branches, with live writes.
-- [ ] Remaining fresh-install setting sanitizers and invalid-text/settings diagnostics.
+- [x] Valid permalink/category/tag paths and moderation/disallowed lists, with native filters and live writes.
+- [ ] Remaining fresh-install text/KSES, role/timezone settings and invalid-text/settings diagnostics.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.
 - [x] Option updates and request-cache invalidation with complete row/ID evidence.
