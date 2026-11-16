@@ -939,8 +939,8 @@ fn avatar_data<C: ThemeContext>(
 }
 
 /// wp_get_loading_optimization_attributes( 'img', $args, 'get_avatar' ) for
-/// an avatar rendered outside the_content and outside the main loop.
-fn avatar_loading<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+/// an avatar rendered outside the_content.
+fn avatar_loading<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(
         ctx,
         &[
@@ -953,10 +953,34 @@ fn avatar_loading<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     if !ctx.theme_state().rendering_content.is_empty() {
         return unsupported("avatars inside the_content");
     }
-    if ctx.theme_state().in_the_loop {
-        return unsupported("avatar loading optimization inside the main loop");
+    let main_loop = ctx.theme_state().in_the_loop
+        && ctx
+            .theme_state()
+            .main
+            .as_ref()
+            .is_some_and(|main| main.main);
+    if !main_loop {
+        return Ok(b"loading='lazy' decoding='async'".to_vec());
     }
-    Ok(b"loading='lazy' decoding='async'".to_vec())
+    // In the main loop the first wp_omit_loading_attr_threshold() media
+    // elements are treated as in the viewport and are not lazy-loaded.
+    require_unhooked(
+        ctx,
+        &[
+            "wp_omit_loading_attr_threshold",
+            "wp_min_priority_img_pixels",
+        ],
+    )?;
+    let count = ctx.theme_state().content_media_count;
+    ctx.theme_state().content_media_count += 1;
+    if count < 3 {
+        if size * size >= 50_000 {
+            return unsupported("fetchpriority for large avatars");
+        }
+        Ok(b"decoding='async'".to_vec())
+    } else {
+        Ok(b"loading='lazy' decoding='async'".to_vec())
+    }
 }
 
 /// get_avatar( $comment, $size, '', $alt, array( 'class' => ... ) ).
@@ -967,7 +991,7 @@ fn get_avatar<C: ThemeContext>(
     alt: &[u8],
     class: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
-    let loading = avatar_loading(ctx)?;
+    let loading = avatar_loading(ctx, if size > 0 { size } else { 96 })?;
     require_unhooked(ctx, &["pre_get_avatar", "get_avatar"])?;
     if !option(ctx, "show_avatars")?.to_bool() {
         return Ok(Vec::new());

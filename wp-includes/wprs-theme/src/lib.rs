@@ -82,6 +82,8 @@ pub struct ThemeState {
     pub comments: comments::CommentState,
     /// in_the_loop() for the main query (the singular block-template loop).
     pub in_the_loop: bool,
+    /// wp_increase_content_media_count() for loading optimization.
+    pub content_media_count: i64,
     /// wp_enqueue_script() requests from rendered blocks, in order.
     pub enqueued_scripts: Vec<String>,
 }

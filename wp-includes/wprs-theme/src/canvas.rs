@@ -123,8 +123,11 @@ pub fn template_html<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec
     }
     // The singular-template loop only sets the loop state; blocks read the
     // global post, which is already the queried post.
-    let (content, _) = wprs_blocks::render::do_blocks(ctx, &content)
-        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    let in_loop = main.flags.is_singular && main.post_count == 1;
+    ctx.theme_state().in_the_loop = in_loop;
+    let rendered = wprs_blocks::render::do_blocks(ctx, &content);
+    ctx.theme_state().in_the_loop = false;
+    let (content, _) = rendered.map_err(|e| ThemeError::Unsupported(e.to_string()))?;
     let content = wprs_formatting::texturize::wptexturize(ctx, &content).map_err(pcre)?;
     let content = wprs_formatting::smilies::convert_smilies(ctx, &content).map_err(pcre)?;
     if wprs_php::pcre::preg_match(b"/<(img|iframe)\\s[^>]+>/", &content)
