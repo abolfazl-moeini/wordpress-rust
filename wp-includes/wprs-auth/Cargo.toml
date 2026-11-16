@@ -1,0 +1,10 @@
+[package]
+name = "wprs-auth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wprs-php = { path = "../wprs-php" }
+wprs-hooks = { path = "../wprs-hooks" }
+wprs-options = { path = "../wprs-options" }

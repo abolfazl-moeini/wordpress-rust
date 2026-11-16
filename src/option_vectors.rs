@@ -516,6 +516,8 @@ pub fn replay(program: Json) -> Result<Json, String> {
     Ok(result)
 }
 
+impl wprs_formatting::OptionSanitizeContext for Context {}
+
 impl wprs_formatting::kses::KsesContext for Context {
     fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
         &mut self.kses

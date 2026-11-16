@@ -51,6 +51,14 @@ impl PhpArray {
         self.entries.insert(key, value);
     }
 
+    pub fn get(&self, key: &Key) -> Option<&Value> {
+        self.entries.get(key)
+    }
+
+    pub fn get_mut(&mut self, key: &Key) -> Option<&mut Value> {
+        self.entries.get_mut(key)
+    }
+
     pub fn remove(&mut self, key: &Key) -> Option<Value> {
         self.entries.shift_remove(key)
     }

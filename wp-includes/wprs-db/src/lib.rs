@@ -231,6 +231,18 @@ impl Database {
     /// MySQL DDL commits implicitly; a failed install leaves an unmarked partial
     /// schema for inspection, and retries refuse it rather than dropping data.
     pub fn create_fresh_schema(config: &DatabaseConfig) -> Result<usize, DbError> {
+        Self::initialize_fresh(config, |_, connection| (connection, Ok(())))
+    }
+
+    /// Hold the installer lock across schema creation and data initialization.
+    /// DDL stays unmarked on failure; data writes are transactional. Returning
+    /// the same connection lets this boundary commit/roll back and release the
+    /// lock even when the initializer fails. Only a full installer may add the
+    /// ownership marker; the defaults stage deliberately does not.
+    pub fn initialize_fresh<F>(config: &DatabaseConfig, initialize: F) -> Result<usize, DbError>
+    where
+        F: FnOnce(Self, Connection) -> (Connection, Result<(), DbError>),
+    {
         config.validate()?;
         let (charset, collate) = determine_charset(&config.charset, &config.collate);
         let statements = schema::single_site(&config.prefix, &charset, &collate)?;
@@ -257,6 +269,26 @@ impl Database {
             }
             Ok(statements.len())
         })();
+        let result = match result {
+            Ok(count) => match connection.query_drop("START TRANSACTION") {
+                Ok(()) => {
+                    let (returned, initialized) = initialize(database.clone(), connection);
+                    connection = returned;
+                    match initialized {
+                        Ok(()) => connection.query_drop("COMMIT").map(|()| count).map_err(|_| {
+                            let _ = connection.query_drop("ROLLBACK");
+                            DbError::Query("Could not commit installer data; no ownership marker was written")
+                        }),
+                        Err(error) => {
+                            let _ = connection.query_drop("ROLLBACK");
+                            Err(error)
+                        }
+                    }
+                }
+                Err(_) => Err(DbError::Query("Could not begin installer data transaction")),
+            },
+            Err(error) => Err(error),
+        };
         let release: Result<Option<u8>, _> = connection
             .query_first("SELECT RELEASE_LOCK(SHA2(CONCAT('wprs-install:', DATABASE()), 256))");
         if result.is_ok() && !matches!(release, Ok(Some(1))) {
@@ -315,12 +347,69 @@ impl Database {
         Ok(())
     }
 
+    pub fn prefix(&self) -> &str {
+        &self.prefix
+    }
+
     /// wp-includes/class-wpdb.php::tables table naming, validated identifiers only.
     pub fn table(&self, name: &str) -> Result<String, DbError> {
         if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
             return Err(DbError::Configuration("Invalid table identifier"));
         }
         Ok(format!("`{}{name}`", self.prefix))
+    }
+
+    /// schema.php::populate_options bulk INSERT. Bind values and names; no
+    /// interpolation of option contents, including custom override keys.
+    pub fn insert_initial_options(
+        &self,
+        connection: &mut Connection,
+        rows: &[(Vec<u8>, Vec<u8>, &'static str)],
+    ) -> Result<(), DbError> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let values = rows
+            .iter()
+            .flat_map(|(name, value, autoload)| {
+                [
+                    mysql::Value::Bytes(name.clone()),
+                    mysql::Value::Bytes(value.clone()),
+                    mysql::Value::Bytes(autoload.as_bytes().to_vec()),
+                ]
+            })
+            .collect();
+        connection
+            .exec_drop(
+                format!(
+                    "INSERT INTO {} (option_name, option_value, autoload) VALUES {}",
+                    self.table("options")?,
+                    vec!["(?,?,?)"; rows.len()].join(",")
+                ),
+                mysql::Params::Positional(values),
+            )
+            .map_err(|_| DbError::Query("Could not insert initial options"))
+    }
+    /// schema.php::populate_options obsolete Magpie RSS cleanup.
+    pub fn delete_obsolete_rss_options(&self, connection: &mut Connection) -> Result<(), DbError> {
+        connection
+            .query_drop(format!(
+                "DELETE FROM {} WHERE option_name REGEXP '^rss_[0-9a-f]{{32}}(_ts)?$'",
+                self.table("options")?
+            ))
+            .map_err(|_| DbError::Query("Could not remove obsolete RSS options"))
+    }
+    /// Integrated installer evidence includes physical row order and autoload.
+    pub fn initial_option_rows(
+        &self,
+        connection: &mut Connection,
+    ) -> Result<Vec<(Vec<u8>, Vec<u8>, Vec<u8>)>, DbError> {
+        connection
+            .query(format!(
+                "SELECT option_name, option_value, autoload FROM {} ORDER BY option_id",
+                self.table("options")?
+            ))
+            .map_err(|_| DbError::Query("Could not inspect installer option rows"))
     }
 
     /// wp-includes/option.php::get_option SQL, using bound name bytes and

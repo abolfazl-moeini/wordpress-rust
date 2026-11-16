@@ -47,6 +47,13 @@ enum Command {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
+    /// Create fresh tables, default options and roles (user/content stages pending).
+    Install {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        #[arg(long)]
+        url: String,
+    },
     /// Check database ownership, schema, session settings and pooled isolation.
     DbCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -84,6 +91,8 @@ enum Command {
 struct Ctx {
     method: String,
     utf8_charset: Option<bool>,
+    installing: bool,
+    roles: wprs_auth::roles::RoleState,
     protocols: wprs_formatting::protocols::ProtocolState,
     kses: wprs_formatting::kses::KsesState<<Self as wprs_formatting::utf8::Utf8Context>::Error>,
     entities: Arc<wprs_formatting::entities::EntityTables>,
@@ -130,7 +139,10 @@ impl wprs_options::OptionsContext for Ctx {
         &mut self.cache
     }
     fn option_flags(&self) -> wprs_options::Flags {
-        wprs_options::Flags::default()
+        wprs_options::Flags {
+            installing: self.installing,
+            ..Default::default()
+        }
     }
     fn option_rows(
         &mut self,
@@ -264,6 +276,8 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         let ctx = Ctx {
             method,
             utf8_charset: None,
+            installing: false,
+            roles: Default::default(),
             protocols: Default::default(),
             kses: Default::default(),
             entities: Arc::clone(&state.entities),
@@ -355,6 +369,71 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "next": "Default options, roles and first-run content are not implemented; no ownership marker was written"})
             );
         }
+        Command::Install { config, url } => {
+            let config = config::Config::read(&config)?;
+            // Until locale/theme discovery is integrated, refuse non-default
+            // choices before creating any schema rather than silently ignoring them.
+            for (name, expected) in [
+                ("WPLANG", "en_US"),
+                ("WP_DEFAULT_THEME", "twentytwentyfive"),
+            ] {
+                if let Some(value) = config.wordpress.get(name) {
+                    match value {
+                        config::Constant::String(value)
+                            if value == expected || (name == "WPLANG" && value.is_empty()) => {}
+                        _ => {
+                            return Err(
+                                format!("Installer {name} selection is not implemented").into()
+                            );
+                        }
+                    }
+                }
+            }
+            let mut count = 0;
+            let tables = wprs_db::Database::initialize_fresh(
+                &config.database,
+                |database, connection| {
+                    let mut hooks = wprs_hooks::Registry::default();
+                    wprs_options::register_autoload_filter(&mut hooks);
+                    wprs_formatting::kses::register_defaults(&mut hooks);
+                    let mut ctx = Ctx {
+                        method: "INSTALL".into(),
+                        utf8_charset: None,
+                        installing: true,
+                        roles: Default::default(),
+                        protocols: Default::default(),
+                        kses: Default::default(),
+                        entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
+                        connection,
+                        database: Arc::new(database),
+                        hooks: wprs_hooks::Hooks::new(Arc::new(hooks)),
+                        cache: wprs_cache::ObjectCache::default(),
+                    };
+                    let result = wprs_admin::install::populate_options(
+                        &mut ctx,
+                        &wprs_admin::install::Defaults {
+                            url: &url,
+                            theme: "twentytwentyfive",
+                        },
+                        &wprs_php::PhpArray::new(),
+                    )
+                    .and_then(|inserted| {
+                        count = inserted;
+                        wprs_auth::roles::populate(&mut ctx)
+                    });
+                    let result = result.map_err(|error| {
+                    tracing::error!(%error, "Installer data initialization failed");
+                    wprs_db::DbError::Query("Default options/roles initialization failed; data rolled back and no ownership marker was written")
+                });
+                    (ctx.connection, result)
+                },
+            )?;
+            println!(
+                "{}",
+                json!({"tables_created": tables, "default_options_created": count, "roles_created": 5,
+                "ready_to_serve": false, "next": "Administrator, first-run content and routing remain unfinished; no ownership marker was written"})
+            );
+        }
         Command::DbCheck { config } => {
             let config = config::Config::read(&config)?;
             let database = wprs_db::Database::connect(&config.database)?;
@@ -366,6 +445,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut ctx = Ctx {
                 method: "OPTIONS_CHECK".into(),
                 utf8_charset: None,
+                installing: false,
+                roles: Default::default(),
                 protocols: Default::default(),
                 kses: Default::default(),
                 entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
@@ -416,6 +497,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut ctx = Ctx {
                 method: "TRANSIENTS_CHECK".into(),
                 utf8_charset: None,
+                installing: false,
+                roles: Default::default(),
                 protocols: Default::default(),
                 kses: Default::default(),
                 entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
@@ -547,5 +630,38 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 impl wprs_formatting::kses::KsesContext for Ctx {
     fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
         &mut self.kses
+    }
+}
+
+impl wprs_auth::roles::RoleContext for Ctx {
+    fn role_state(&mut self) -> &mut wprs_auth::roles::RoleState {
+        &mut self.roles
+    }
+    fn role_key(&self) -> String {
+        format!("{}user_roles", self.database.prefix())
+    }
+}
+impl wprs_formatting::OptionSanitizeContext for Ctx {
+    fn setting_role_exists(
+        &mut self,
+        role: &wprs_php::Value,
+    ) -> Result<bool, wprs_formatting::SanitizeError<Self::Error>> {
+        wprs_auth::roles::exists(self, role).map_err(wprs_formatting::SanitizeError::Context)
+    }
+}
+
+impl wprs_admin::install::InstallContext for Ctx {
+    fn insert_initial_options(
+        &mut self,
+        rows: &[wprs_admin::install::InitialOption],
+    ) -> Result<(), wprs_options::OptionError> {
+        self.database
+            .insert_initial_options(&mut self.connection, rows)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
+    fn delete_obsolete_rss_options(&mut self) -> Result<(), wprs_options::OptionError> {
+        self.database
+            .delete_obsolete_rss_options(&mut self.connection)
+            .map_err(|_| wprs_options::OptionError::Database)
     }
 }

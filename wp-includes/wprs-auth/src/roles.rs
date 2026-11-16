@@ -1,0 +1,200 @@
+//! wp-includes/class-wp-roles.php and wp-admin/includes/schema.php::populate_roles.
+use wprs_hooks::do_action;
+use wprs_options::{OptionError, OptionsContext, OptionsWriteContext};
+use wprs_php::{Key, PhpArray, Value};
+
+pub struct RoleState {
+    data: Option<PhpArray>,
+    pub use_db: bool,
+}
+impl Default for RoleState {
+    fn default() -> Self {
+        Self {
+            data: None,
+            use_db: true,
+        }
+    }
+}
+pub trait RoleContext: OptionsContext {
+    fn role_state(&mut self) -> &mut RoleState;
+    fn role_key(&self) -> String;
+}
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+/// class-wp-roles.php::WP_Roles::for_site/get_roles_data/init_roles. Single-site
+/// requests load the option once; failed reads remain retryable.
+fn load<C: RoleContext>(ctx: &mut C) -> Result<(), OptionError> {
+    if ctx.role_state().data.is_some() {
+        return Ok(());
+    }
+    let name = ctx.role_key();
+    let value = wprs_options::get(ctx, &name, Some(Value::Array(PhpArray::new())))?;
+    let roles = match value {
+        Value::Array(roles) => roles,
+        value if !value.to_bool() => PhpArray::new(),
+        _ => {
+            return Err(OptionError::Unsupported(
+                "malformed role option diagnostic adapter",
+            ));
+        }
+    };
+    let populated = !roles.is_empty();
+    ctx.role_state().data = Some(roles.clone());
+    if populated {
+        let mut properties = PhpArray::new();
+        let mut names = PhpArray::new();
+        let mut objects = PhpArray::new();
+        for (name, role) in roles.iter() {
+            let Value::Array(role) = role else {
+                return Err(OptionError::Unsupported(
+                    "malformed role entry diagnostic adapter",
+                ));
+            };
+            let (Some(display), Some(caps)) =
+                (role.get(&key("name")), role.get(&key("capabilities")))
+            else {
+                return Err(OptionError::Unsupported(
+                    "incomplete role entry diagnostic adapter",
+                ));
+            };
+            names.insert(name.clone(), display.clone());
+            let mut fields = PhpArray::new();
+            fields.insert(
+                key("name"),
+                match name {
+                    Key::Int(n) => Value::Int(*n),
+                    Key::String(s) => Value::String(s.clone()),
+                },
+            );
+            fields.insert(key("capabilities"), caps.clone());
+            objects.insert(
+                name.clone(),
+                Value::Object {
+                    class: "WP_Role".into(),
+                    properties: fields,
+                },
+            );
+        }
+        properties.insert(key("roles"), Value::Array(roles));
+        properties.insert(key("role_objects"), Value::Array(objects));
+        properties.insert(key("role_names"), Value::Array(names));
+        properties.insert(key("role_key"), Value::String(name.into_bytes()));
+        properties.insert(key("use_db"), Value::Bool(ctx.role_state().use_db));
+        do_action(
+            ctx,
+            "wp_roles_init",
+            &[Value::Object {
+                class: "WP_Roles".into(),
+                properties,
+            }],
+        );
+    }
+    Ok(())
+}
+/// class-wp-roles.php::WP_Roles::get_role, exposed as the membership check needed
+/// by sanitize_option('default_role'). Object-reference SDK adapters remain open.
+pub fn exists<C: RoleContext>(ctx: &mut C, name: &Value) -> Result<bool, OptionError> {
+    let name = match name {
+        Value::String(s) => Key::from_bytes(s.clone()),
+        Value::Int(n) => Key::Int(*n),
+        Value::Bool(b) => Key::Int(i64::from(*b)),
+        Value::Null => key(""),
+        Value::Float(n) if n.is_finite() && n.fract() == 0.0 => Key::Int(name.to_int()),
+        _ => {
+            return Err(OptionError::Unsupported(
+                "role array-key diagnostic adapter",
+            ));
+        }
+    };
+    load(ctx)?;
+    Ok(ctx
+        .role_state()
+        .data
+        .as_ref()
+        .expect("loaded roles")
+        .get(&name)
+        .is_some_and(|v| !matches!(v, Value::Null)))
+}
+fn grant(roles: &mut PhpArray, role: &str, caps: &str) -> Result<(), OptionError> {
+    let Some(Value::Array(role)) = roles.get_mut(&key(role)) else {
+        return Err(OptionError::Unsupported(
+            "malformed role entry diagnostic adapter",
+        ));
+    };
+    let Some(Value::Array(capabilities)) = role.get_mut(&key("capabilities")) else {
+        return Err(OptionError::Unsupported(
+            "malformed role capability diagnostic adapter",
+        ));
+    };
+    for cap in caps.split_ascii_whitespace() {
+        capabilities.insert(key(cap), Value::Bool(true));
+    }
+    Ok(())
+}
+/// schema.php::populate_roles and populate_roles_160 through _300. All changes
+/// stay request-owned until the source's single final update_option call.
+pub fn populate<C: RoleContext + OptionsWriteContext>(ctx: &mut C) -> Result<(), OptionError> {
+    load(ctx)?;
+    let mut roles = ctx.role_state().data.clone().expect("loaded roles");
+    for (name, display) in [
+        ("administrator", "Administrator"),
+        ("editor", "Editor"),
+        ("author", "Author"),
+        ("contributor", "Contributor"),
+        ("subscriber", "Subscriber"),
+    ] {
+        if roles
+            .get(&key(name))
+            .is_none_or(|v| matches!(v, Value::Null))
+        {
+            let mut fields = PhpArray::new();
+            fields.insert(key("name"), Value::String(display.as_bytes().to_vec()));
+            fields.insert(key("capabilities"), Value::Array(PhpArray::new()));
+            roles.insert(key(name), Value::Array(fields));
+        }
+    }
+    grant(
+        &mut roles,
+        "administrator",
+        "switch_themes edit_themes activate_plugins edit_plugins edit_users edit_files manage_options moderate_comments manage_categories manage_links upload_files import unfiltered_html edit_posts edit_others_posts edit_published_posts publish_posts edit_pages read level_10 level_9 level_8 level_7 level_6 level_5 level_4 level_3 level_2 level_1 level_0",
+    )?;
+    grant(
+        &mut roles,
+        "editor",
+        "moderate_comments manage_categories manage_links upload_files unfiltered_html edit_posts edit_others_posts edit_published_posts publish_posts edit_pages read level_7 level_6 level_5 level_4 level_3 level_2 level_1 level_0",
+    )?;
+    grant(
+        &mut roles,
+        "author",
+        "upload_files edit_posts edit_published_posts publish_posts read level_2 level_1 level_0",
+    )?;
+    grant(&mut roles, "contributor", "edit_posts read level_1 level_0")?;
+    grant(&mut roles, "subscriber", "read level_0")?;
+    for role in ["administrator", "editor"] {
+        grant(
+            &mut roles,
+            role,
+            "edit_others_pages edit_published_pages publish_pages delete_pages delete_others_pages delete_published_pages delete_posts delete_others_posts delete_published_posts delete_private_posts edit_private_posts read_private_posts delete_private_pages edit_private_pages read_private_pages",
+        )?;
+    }
+    grant(&mut roles, "administrator", "delete_users create_users")?;
+    grant(&mut roles, "author", "delete_posts delete_published_posts")?;
+    grant(&mut roles, "contributor", "delete_posts")?;
+    grant(
+        &mut roles,
+        "administrator",
+        "unfiltered_upload edit_dashboard update_plugins delete_plugins install_plugins update_themes install_themes update_core list_users remove_users promote_users edit_theme_options delete_themes export",
+    )?;
+    ctx.role_state().data = Some(roles.clone());
+    if ctx.role_state().use_db {
+        wprs_options::update(
+            ctx,
+            &ctx.role_key(),
+            Value::Array(roles),
+            &Value::Bool(true),
+        )?;
+    }
+    Ok(())
+}

@@ -1,0 +1,12 @@
+[package]
+name = "wprs-admin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wprs-php = { path = "../../wp-includes/wprs-php" }
+wprs-hooks = { path = "../../wp-includes/wprs-hooks" }
+wprs-options = { path = "../../wp-includes/wprs-options" }
+wprs-formatting = { path = "../../wp-includes/wprs-formatting" }
+wprs-db = { path = "../../wp-includes/wprs-db" }

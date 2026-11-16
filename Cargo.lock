@@ -1835,12 +1835,34 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
+ "wprs-admin",
+ "wprs-auth",
  "wprs-blocks",
  "wprs-cache",
  "wprs-db",
  "wprs-formatting",
  "wprs-hooks",
  "wprs-html",
+ "wprs-options",
+ "wprs-php",
+]
+
+[[package]]
+name = "wprs-admin"
+version = "0.1.0"
+dependencies = [
+ "wprs-db",
+ "wprs-formatting",
+ "wprs-hooks",
+ "wprs-options",
+ "wprs-php",
+]
+
+[[package]]
+name = "wprs-auth"
+version = "0.1.0"
+dependencies = [
+ "wprs-hooks",
  "wprs-options",
  "wprs-php",
 ]

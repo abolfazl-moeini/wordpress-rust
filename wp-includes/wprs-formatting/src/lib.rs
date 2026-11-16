@@ -30,6 +30,12 @@ impl<E: fmt::Display> fmt::Display for SanitizeError<E> {
     }
 }
 impl<E: Error + 'static> Error for SanitizeError<E> {}
+/// Request adapters for settings that depend on installed site state.
+pub trait OptionSanitizeContext: kses::KsesContext {
+    fn setting_role_exists(&mut self, _role: &Value) -> Result<bool, SanitizeError<Self::Error>> {
+        Err(SanitizeError::Unsupported("role lookup adapter"))
+    }
+}
 fn php_bytes<E>(value: &Value) -> Result<Vec<u8>, SanitizeError<E>> {
     match value {
         Value::String(bytes) => Ok(bytes.clone()),
@@ -69,7 +75,7 @@ fn structure_tag(bytes: &[u8]) -> bool {
 /// wp-includes/formatting.php::sanitize_option. Numeric/charset/status branches,
 /// valid email settings, site names/descriptions, URL settings and custom-option filters are ported.
 /// language, timezone and role branches return explicit errors until implemented.
-pub fn sanitize_option<C: kses::KsesContext>(
+pub fn sanitize_option<C: OptionSanitizeContext>(
     ctx: &mut C,
     option: &str,
     value: Value,
@@ -262,12 +268,21 @@ pub fn sanitize_option<C: kses::KsesContext>(
                 EscapeError::Unsupported(part) => SanitizeError::Unsupported(part),
             })?)
         }
+        "default_role" => {
+            if !ctx.setting_role_exists(&value)?
+                && ctx.setting_role_exists(&Value::String(b"subscriber".to_vec()))?
+            {
+                Value::String(b"subscriber".to_vec())
+            } else {
+                value
+            }
+        }
+        "timezone_string" if !value.to_bool() => value,
         "WPLANG"
         | "illegal_names"
         | "limited_email_domains"
         | "banned_email_domains"
-        | "timezone_string"
-        | "default_role" => {
+        | "timezone_string" => {
             return Err(SanitizeError::Unsupported(
                 "dependent core setting sanitizer",
             ));

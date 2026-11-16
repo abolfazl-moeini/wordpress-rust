@@ -423,7 +423,7 @@ pub fn get_many<C: OptionsContext>(ctx: &mut C, names: &[&str]) -> Result<PhpArr
 /// Write adapters extend read contexts with option metadata and affected-row
 /// semantics. Database errors remain explicit; zero rows is a successful miss.
 pub trait OptionsWriteContext:
-    OptionsContext + wprs_formatting::kses::KsesContext<Error = OptionError>
+    OptionsContext + wprs_formatting::OptionSanitizeContext<Error = OptionError>
 {
     fn autoload_candidates(
         &mut self,

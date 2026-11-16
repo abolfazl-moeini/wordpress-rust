@@ -452,6 +452,8 @@ fn text_sanitizer_preserves_charset_database_errors_and_skips_empty_or_array_inp
     assert_eq!(ctx.utf8, None);
 }
 
+impl wprs_formatting::OptionSanitizeContext for Context {}
+
 impl wprs_formatting::kses::KsesContext for Context {
     fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
         &mut self.kses
