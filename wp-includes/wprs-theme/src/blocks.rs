@@ -338,13 +338,21 @@ pub fn render<C: ThemeContext>(
             if block.inner_blocks.is_empty() {
                 return unsupported("navigation fallback");
             }
-            let mut classes = Vec::new();
+            // block_core_navigation_build_css_font_sizes classes come first.
+            let mut classes = match attribute(block, &["fontSize"]) {
+                Some(Value::String(size)) => [b"has-".as_slice(), size, b"-font-size"].concat(),
+                None => Vec::new(),
+                Some(_) => return unsupported("non-string navigation fontSize"),
+            };
             if let Some(Value::String(justify)) = attribute(block, &["layout", "justifyContent"])
                 && matches!(
                     justify.as_slice(),
                     b"left" | b"right" | b"center" | b"space-between"
                 )
             {
+                if !classes.is_empty() {
+                    classes.push(b' ');
+                }
                 classes.extend([b"items-justified-".as_slice(), justify].concat());
             }
             if matches!(attribute(block, &["layout", "orientation"]), Some(Value::String(value)) if value == b"vertical")

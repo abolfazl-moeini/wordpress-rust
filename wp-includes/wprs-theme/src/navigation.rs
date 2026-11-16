@@ -181,7 +181,13 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
     let result = wprs_blocks::render::do_blocks(ctx, &fallback);
     ctx.theme_state().inside_navigation -= 1;
     let (pages, _) = result.map_err(|error| ThemeError::Unsupported(error.to_string()))?;
-    let mut classes = b"is-responsive".to_vec();
+    // block_core_navigation_build_css_font_sizes classes come first.
+    let mut classes = match attribute(block, &["fontSize"]) {
+        Some(Value::String(size)) => [b"has-".as_slice(), size, b"-font-size "].concat(),
+        None => Vec::new(),
+        Some(_) => return unsupported("non-string navigation fontSize"),
+    };
+    classes.extend(b"is-responsive");
     if let Some(Value::String(justify)) = attribute(block, &["layout", "justifyContent"])
         && matches!(
             justify.as_slice(),

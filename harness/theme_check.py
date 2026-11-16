@@ -114,6 +114,8 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:post-excerpt {"fontSize":"medium"} /-->',
         '<!-- wp:post-excerpt {"excerptLength":3,"textAlign":"center"} /-->',
         '<!-- wp:query {"query":{"inherit":true}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-excerpt {"moreText":"","showMoreOnNewLine":false} /--><!-- /wp:post-template --></div><!-- /wp:query -->',
+        '<!-- wp:navigation {"overlayMenu":"never","fontSize":"medium","layout":{"type":"flex","orientation":"vertical"},"ariaLabel":"Stories"} --><!-- wp:navigation-link {"label":"Blog","url":"#"} /--><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"fontSize":"small","layout":{"type":"flex","justifyContent":"right"}} /-->',
     ]
     # Per-process input file: concurrent harness runs share harness/.local.
     inputs = local / f'theme-block-inputs-{os.getpid()}.json'

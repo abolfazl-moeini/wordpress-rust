@@ -4204,5 +4204,11 @@
     "cases": [
       "theme:dynamic-blocks"
     ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_build_css_font_sizes": {
+    "rust": "wprs-theme::navigation (named font size class; customFontSize unsupported)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
   }
 }
