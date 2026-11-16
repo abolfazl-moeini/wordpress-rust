@@ -67,15 +67,23 @@ impl From<wprs_php::pcre::PcreError> for RestError {
     }
 }
 
-pub trait RestContext: FeedContext {
+pub trait RestContext:
+    FeedContext + wprs_auth::cookie::AuthContext + wprs_auth::cookie::SessionStore
+{
     /// get_http_origin(): the request's Origin header, if any.
     fn http_origin(&self) -> Option<Vec<u8>>;
     /// Whether the request carries X-HTTP-Method-Override.
     fn method_override(&self) -> bool;
     /// `$_SERVER['REQUEST_METHOD']`.
     fn request_method(&self) -> &str;
-    /// Names of the request's cookies.
-    fn cookie_names(&self) -> &[Vec<u8>];
+    /// `$_COOKIE[$name]`.
+    fn cookie(&self, name: &[u8]) -> Option<&[u8]>;
+    /// The names of all request cookies.
+    fn cookie_names(&self) -> Vec<&[u8]>;
+    /// `$_SERVER['HTTP_X_WP_NONCE']`.
+    fn wp_nonce_header(&self) -> Option<&[u8]>;
+    /// Whether the request carries an Authorization header.
+    fn has_authorization(&self) -> bool;
 }
 
 pub(crate) fn text(bytes: &[u8]) -> Value {
@@ -458,6 +466,35 @@ fn send_header(headers: &mut Vec<(String, String)>, name: &str, value: String) {
     headers.push((name.to_string(), value));
 }
 
+/// The request's authenticated user and logged-in session token.
+struct Auth {
+    user_id: u64,
+    token: Vec<u8>,
+}
+
+/// wp_get_current_user over the request cookies (front end, plain HTTP GET).
+fn authenticate<C: RestContext>(ctx: &mut C) -> Result<Auth, RestError> {
+    let siteurl = string_of(wprs_options::get(ctx, "siteurl", None)?, "siteurl")?;
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+    let auth_cookie = ctx.cookie(names.auth.as_bytes()).map(<[u8]>::to_vec);
+    let logged_in = ctx.cookie(names.logged_in.as_bytes()).map(<[u8]>::to_vec);
+    let user_id = wprs_auth::cookie::determine_current_user(
+        ctx,
+        auth_cookie.as_deref(),
+        logged_in.as_deref(),
+        false,
+        false,
+    )
+    .map_err(|e| match e {
+        wprs_auth::cookie::AuthError::Database => RestError::Database,
+        other => RestError::Unsupported(other.to_string()),
+    })?;
+    Ok(Auth {
+        user_id,
+        token: wprs_auth::cookie::session_token(logged_in.as_deref()),
+    })
+}
+
 /// rest_api_loaded + WP_REST_Server::serve_request.
 pub fn serve<C: RestContext + 'static>(
     ctx: &mut C,
@@ -477,14 +514,17 @@ pub fn serve<C: RestContext + 'static>(
     if ctx.current_user_id() != 0 {
         return unsupported("authenticated REST requests");
     }
-    // Auth, post-password and commenter cookies change the response; cookie
-    // authentication and wp_get_unapproved_comment_author_email are not ported.
-    if ctx.cookie_names().iter().any(|name| {
-        name.starts_with(b"wordpress_")
-            || name.starts_with(b"wp-postpass_")
-            || name.starts_with(b"comment_author_")
-    }) {
-        return unsupported("WordPress cookies on REST requests");
+    // Post-password and commenter cookies change some responses; their
+    // handling and application-password authentication are not ported.
+    if ctx
+        .cookie_names()
+        .iter()
+        .any(|name| name.starts_with(b"wp-postpass_") || name.starts_with(b"comment_author_"))
+    {
+        return unsupported("post-password and commenter cookies on REST requests");
+    }
+    if ctx.has_authorization() {
+        return unsupported("Authorization headers on REST requests");
     }
     let jsonp_enabled = apply_filters(ctx, "rest_jsonp_enabled", Value::Bool(true), &[]).to_bool();
     let _ = jsonp_enabled;
@@ -549,11 +589,53 @@ pub fn serve<C: RestContext + 'static>(
         let _ = &request;
         send_header(&mut headers, header, defaults.join(", "));
     }
-    match apply_filters(ctx, "rest_authentication_errors", Value::Null, &[]) {
-        Value::Null | Value::Bool(_) => {}
-        _ => return unsupported("REST authentication errors"),
+    // check_authentication: the rest_authentication_errors defaults
+    // (application passwords at 90, rest_cookie_check_errors at 100).
+    require_unhooked(ctx, "rest_authentication_errors")?;
+    let auth = authenticate(ctx)?;
+    let mut logged_in = auth.user_id != 0;
+    let mut force_nocache = false;
+    let mut auth_error = None;
+    match ctx.wp_nonce_header().map(<[u8]>::to_vec) {
+        None => logged_in = false,
+        Some(nonce) => {
+            let action = text(b"wp_rest");
+            match wprs_auth::cookie::wp_verify_nonce(
+                ctx,
+                &nonce,
+                &action,
+                auth.user_id,
+                &auth.token,
+            )
+            .map_err(|e| RestError::Unsupported(e.to_string()))?
+            {
+                None => {
+                    force_nocache = true;
+                    auth_error = Some(RestErrorResponse {
+                        code: "rest_cookie_invalid_nonce",
+                        message: "Cookie check failed",
+                        status: 403,
+                    });
+                }
+                Some(_) if auth.user_id != 0 => {
+                    return unsupported("authenticated REST requests");
+                }
+                Some(_) => {
+                    let fresh = wprs_auth::cookie::wp_create_nonce(ctx, &action, 0, &auth.token)
+                        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+                    send_header(
+                        &mut headers,
+                        "X-WP-Nonce",
+                        String::from_utf8_lossy(&fresh).into_owned(),
+                    );
+                }
+            }
+        }
     }
-    let mut result = dispatch(ctx, &route, &method)?;
+    let mut result = match auth_error {
+        Some(error) => error.into_response(),
+        None => dispatch(ctx, &route, &method)?,
+    };
     // rest_post_dispatch: rest_send_allow_header, then rest_filter_response_fields
     // (a no-op without `_fields`).
     require_unhooked(ctx, "rest_post_dispatch")?;
@@ -569,15 +651,36 @@ pub fn serve<C: RestContext + 'static>(
     for (name, value) in &result.headers {
         send_header(&mut headers, name, value.clone());
     }
-    if apply_filters(ctx, "rest_send_nocache_headers", Value::Bool(false), &[]).to_bool() {
-        return unsupported("REST no-cache headers");
+    let nocache = apply_filters(
+        ctx,
+        "rest_send_nocache_headers",
+        Value::Bool(logged_in),
+        &[],
+    )
+    .to_bool();
+    if nocache || force_nocache {
+        // wp_get_nocache_headers(); Last-Modified => false removes the header.
+        require_unhooked(ctx, "nocache_headers")?;
+        send_header(
+            &mut headers,
+            "Expires",
+            "Wed, 11 Jan 1984 05:00:00 GMT".into(),
+        );
+        send_header(
+            &mut headers,
+            "Cache-Control",
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        );
+        headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Last-Modified"));
     }
     // rest_pre_serve_request: rest_send_cors_headers, _oembed_rest_pre_serve_request.
     require_unhooked(ctx, "rest_pre_serve_request")?;
     if ctx.http_origin().is_some() {
         return unsupported("REST CORS origins");
     }
-    headers.push(("Vary".into(), "Origin".into()));
+    if !logged_in {
+        headers.push(("Vary".into(), "Origin".into()));
+    }
     let mut data = result.data;
     if !result.links.is_empty() {
         let links = compact_links(ctx, &result.links)?;

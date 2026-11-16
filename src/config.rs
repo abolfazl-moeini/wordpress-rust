@@ -120,6 +120,17 @@ impl Config {
         Ok(config)
     }
 
+    /// The defined key/salt string constants for wp_salt.
+    pub fn secrets(&self) -> wprs_auth::cookie::Secrets {
+        wprs_auth::cookie::Secrets::new(|name| match self.wordpress.get(name) {
+            Some(Constant::String(value)) => Some(value.as_bytes().to_vec()),
+            Some(Constant::Integer(value)) => Some(value.to_string().into_bytes()),
+            Some(Constant::Bool(true)) => Some(b"1".to_vec()),
+            Some(Constant::Bool(false)) => Some(Vec::new()),
+            None => None,
+        })
+    }
+
     /// Exact configured value, with absent constants left for their reference
     /// default-constants.php subsystem to resolve. WP_MEMORY_LIMIT is accepted
     /// as a configuration value; Rust has no PHP memory-limit setting.

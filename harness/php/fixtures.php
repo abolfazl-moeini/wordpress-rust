@@ -106,6 +106,21 @@ $add('rest-categories', $base . '/?rest_route=/wp/v2/categories');
 $add('rest-category', $base . '/?rest_route=/wp/v2/categories/' . (int)$category['term_id']);
 $add('rest-tags', $base . '/?rest_route=/wp/v2/tags');
 $add('rest-comments', $base . '/?rest_route=/wp/v2/comments');
+// A fixed, far-future administrator session shared by both databases. The
+// cookie value is derived from the local salts and stays in the ignored corpus.
+$session_token = 'wprs-harness-session-token-0000000000000000';
+update_user_meta(1, 'session_tokens', [hash('sha256', $session_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
+$logged_in_cookie = LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie(1, 2000000000, 'logged_in', $session_token));
+$add('rest-cookie-no-nonce', $base . '/?rest_route=/wp/v2/users');
+$corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $logged_in_cookie];
+$add('rest-cookie-bad-nonce', $base . '/?rest_route=/wp/v2/users');
+$corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $logged_in_cookie, 'X-WP-Nonce' => 'deadbeef00'];
+$add('rest-cookie-bad-hash', $base . '/?rest_route=/wp/v2/users');
+$corpus[array_key_last($corpus)]['headers'] = ['Cookie' => LOGGED_IN_COOKIE . '=wprs_admin%7C2000000000%7C' . $session_token . '%7Cbad', 'X-WP-Nonce' => 'deadbeef00'];
+$add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
+$corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];
+$add('rest-anon-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
+$corpus[array_key_last($corpus)]['wp_nonce'] = 'wp_rest';
 $fixture_comments = get_comments(['post_id' => $ids['published'], 'meta_key' => 'wprs_fixture', 'number' => 0, 'status' => 'all', 'orderby' => 'comment_ID', 'order' => 'ASC']);
 $add('rest-comment', $base . '/?rest_route=/wp/v2/comments/' . $fixture_comments[0]->comment_ID);
 $add('rest-comment-reply', $base . '/?rest_route=/wp/v2/comments/' . $fixture_comments[1]->comment_ID);

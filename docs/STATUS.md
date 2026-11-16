@@ -1081,3 +1081,25 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Added seven REST cases (single/reply/held/missing comment, tag, missing tag,
   page route on a post). HTTP is 27/52; the ledger verifies 342 symbols.
   Other suites are unchanged; native-storage differences remain; quick exits 1.
+
+
+## Salts, nonces, auth cookies and REST cookie authentication — 2026-11-16
+
+- `wprs-auth::cookie` ports wp_salt (configured constants; site-option salt
+  fallback refused), wp_hash, wp_nonce_tick, wp_create_nonce, wp_verify_nonce,
+  wp_generate/parse/validate_auth_cookie, WP_User_Meta_Session_Tokens::verify,
+  determine_current_user's cookie callbacks and wp_get_session_token.
+- The harness target config now uses the reference wp-config keys and salts so
+  salted output is comparable. New live `suite:auth` compares 151 hash, nonce,
+  nonce-verification, auth-cookie and cookie-name vectors against PHP; all pass.
+- REST requests now authenticate from WordPress cookies and apply
+  rest_cookie_check_errors: no nonce means anonymous; a bad nonce returns 403
+  with no-cache headers; a valid logged-out nonce adds a fresh X-WP-Nonce.
+  Authenticated (valid nonce) requests remain Unsupported until capabilities
+  are ported. Authorization headers and post-password/commenter cookies are
+  refused explicitly.
+- Fixtures add a fixed far-future administrator session; five new HTTP cases
+  cover cookie/nonce combinations. HTTP is 32/57; the ledger verifies 355
+  symbols. Other suites unchanged; native-storage differences remain.
+- Next: capabilities (WP_User caps, map_meta_cap, current_user_can), then
+  authenticated REST reads/writes and the login form POST.

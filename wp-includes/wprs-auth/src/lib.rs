@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
-//! Single-site roles needed by the installer. Authentication and capability
-//! resolution are separate, unfinished parts of this crate.
+//! Single-site roles, password hashing, salts, nonces and auth cookies.
+//! Capability resolution and login flows are separate, unfinished parts.
+pub mod cookie;
 pub mod pluggable;
 pub mod roles;

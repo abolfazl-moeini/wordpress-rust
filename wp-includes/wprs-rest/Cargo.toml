@@ -8,6 +8,7 @@ license.workspace = true
 indexmap = "2"
 sha2 = "0.10"
 wprs-php = { path = "../wprs-php" }
+wprs-auth = { path = "../wprs-auth" }
 wprs-hooks = { path = "../wprs-hooks" }
 wprs-options = { path = "../wprs-options" }
 wprs-query = { path = "../wprs-query" }

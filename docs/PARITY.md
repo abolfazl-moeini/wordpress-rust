@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 204 |
+| function | 4383 | 216 |
 | hook | 3110 | 0 |
-| method | 7528 | 127 |
+| method | 7528 | 128 |
 | rest-route | 257 | 11 |
 | xmlrpc-method | 77 | 0 |
 
@@ -4085,7 +4085,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_http_headers | wp-includes/functions.php | not started |  |
 | function | wp_get_image_mime | wp-includes/functions.php | not started |  |
 | function | wp_get_mime_types | wp-includes/functions.php | not started |  |
-| function | wp_get_nocache_headers | wp-includes/functions.php | not started |  |
+| function | wp_get_nocache_headers | wp-includes/functions.php | verified | wprs-rest::serve (no nocache_headers callbacks); http:rest-cookie-bad-nonce |
 | function | wp_get_original_referer | wp-includes/functions.php | not started |  |
 | function | wp_get_raw_referer | wp-includes/functions.php | not started |  |
 | function | wp_get_referer | wp-includes/functions.php | not started |  |
@@ -5000,33 +5000,33 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_authenticate | wp-includes/pluggable.php | not started |  |
 | function | wp_check_password | wp-includes/pluggable.php | verified | wprs-auth::pluggable::check_password ($wp bcrypt and bcrypt; legacy formats intentionally unsupported); installer:fresh-site |
 | function | wp_clear_auth_cookie | wp-includes/pluggable.php | not started |  |
-| function | wp_create_nonce | wp-includes/pluggable.php | not started |  |
-| function | wp_generate_auth_cookie | wp-includes/pluggable.php | not started |  |
+| function | wp_create_nonce | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_create_nonce; suite:auth, http:rest-anon-nonce |
+| function | wp_generate_auth_cookie | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_generate_auth_cookie (existing session token); suite:auth |
 | function | wp_generate_password | wp-includes/pluggable.php | verified | wprs-auth::pluggable::generate_password (letters and digits only); installer:fresh-site |
 | function | wp_get_current_user | wp-includes/pluggable.php | not started |  |
-| function | wp_hash | wp-includes/pluggable.php | not started |  |
+| function | wp_hash | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_hash (md5); suite:auth |
 | function | wp_hash_password | wp-includes/pluggable.php | verified | wprs-auth::pluggable::hash_password (pinned bcrypt default; algorithm/options filters pending); installer:fresh-site |
 | function | wp_logout | wp-includes/pluggable.php | not started |  |
 | function | wp_mail | wp-includes/pluggable.php | not started |  |
 | function | wp_new_user_notification | wp-includes/pluggable.php | not started |  |
-| function | wp_nonce_tick | wp-includes/pluggable.php | not started |  |
+| function | wp_nonce_tick | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_nonce_tick (even integer nonce_life); suite:auth |
 | function | wp_notify_moderator | wp-includes/pluggable.php | not started |  |
 | function | wp_notify_postauthor | wp-includes/pluggable.php | not started |  |
-| function | wp_parse_auth_cookie | wp-includes/pluggable.php | not started |  |
+| function | wp_parse_auth_cookie | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_parse_auth_cookie (explicit cookie); http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash |
 | function | wp_password_change_notification | wp-includes/pluggable.php | not started |  |
 | function | wp_password_needs_rehash | wp-includes/pluggable.php | not started |  |
 | function | wp_rand | wp-includes/pluggable.php | not started |  |
 | function | wp_redirect | wp-includes/pluggable.php | not started |  |
 | function | wp_safe_redirect | wp-includes/pluggable.php | not started |  |
-| function | wp_salt | wp-includes/pluggable.php | not started |  |
+| function | wp_salt | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_salt (configured constants; site-option salts unsupported); suite:auth |
 | function | wp_sanitize_redirect | wp-includes/pluggable.php | not started |  |
 | function | wp_set_auth_cookie | wp-includes/pluggable.php | not started |  |
 | function | wp_set_current_user | wp-includes/pluggable.php | not started |  |
 | function | wp_set_password | wp-includes/pluggable.php | not started |  |
 | function | wp_text_diff | wp-includes/pluggable.php | not started |  |
-| function | wp_validate_auth_cookie | wp-includes/pluggable.php | not started |  |
+| function | wp_validate_auth_cookie | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_validate_auth_cookie; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash |
 | function | wp_validate_redirect | wp-includes/pluggable.php | not started |  |
-| function | wp_verify_nonce | wp-includes/pluggable.php | not started |  |
+| function | wp_verify_nonce | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_verify_nonce; suite:auth, http:rest-anon-bad-nonce |
 | function | _wp_call_all_hook | wp-includes/plugin.php | not started |  |
 | function | _wp_filter_build_unique_id | wp-includes/plugin.php | not started |  |
 | function | add_action | wp-includes/plugin.php | not started |  |
@@ -5323,7 +5323,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_are_values_equal | wp-includes/rest-api.php | not started |  |
 | function | rest_authorization_required_code | wp-includes/rest-api.php | not started |  |
 | function | rest_convert_error_to_response | wp-includes/rest-api.php | not started |  |
-| function | rest_cookie_check_errors | wp-includes/rest-api.php | not started |  |
+| function | rest_cookie_check_errors | wp-includes/rest-api.php | verified | wprs-rest::serve cookie/nonce check; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash, http:rest-anon-nonce, http:rest-anon-bad-nonce |
 | function | rest_cookie_collect_status | wp-includes/rest-api.php | not started |  |
 | function | rest_default_additional_properties_to_false | wp-includes/rest-api.php | not started |  |
 | function | rest_do_request | wp-includes/rest-api.php | not started |  |
@@ -5982,7 +5982,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_generate_user_request_key | wp-includes/user.php | not started |  |
 | function | wp_get_all_sessions | wp-includes/user.php | not started |  |
 | function | wp_get_password_hint | wp-includes/user.php | not started |  |
-| function | wp_get_session_token | wp-includes/user.php | not started |  |
+| function | wp_get_session_token | wp-includes/user.php | verified | wprs-auth::cookie::session_token; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash |
 | function | wp_get_user_contact_methods | wp-includes/user.php | not started |  |
 | function | wp_get_user_request | wp-includes/user.php | not started |  |
 | function | wp_get_users_with_no_role | wp-includes/user.php | not started |  |
@@ -6005,7 +6005,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_user_personal_data_exporter | wp-includes/user.php | not started |  |
 | function | wp_user_request_action_description | wp-includes/user.php | not started |  |
 | function | wp_validate_application_password | wp-includes/user.php | not started |  |
-| function | wp_validate_logged_in_cookie | wp-includes/user.php | not started |  |
+| function | wp_validate_logged_in_cookie | wp-includes/user.php | verified | wprs-auth::cookie::determine_current_user; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash |
 | function | wp_validate_user_request_key | wp-includes/user.php | not started |  |
 | function | wp_has_noncharacters | wp-includes/utf8.php | not started |  |
 | function | wp_is_valid_utf8 | wp-includes/utf8.php | verified | wprs-formatting::utf8::wp_is_valid_utf8; suite:wp_is_valid_utf8 |
@@ -13280,7 +13280,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_User_Meta_Session_Tokens::destroy_all_sessions | wp-includes/class-wp-user-meta-session-tokens.php | not started |  |
 | method | WP_User_Meta_Session_Tokens::destroy_other_sessions | wp-includes/class-wp-user-meta-session-tokens.php | not started |  |
 | method | WP_User_Meta_Session_Tokens::drop_sessions | wp-includes/class-wp-user-meta-session-tokens.php | not started |  |
-| method | WP_User_Meta_Session_Tokens::get_session | wp-includes/class-wp-user-meta-session-tokens.php | not started |  |
+| method | WP_User_Meta_Session_Tokens::get_session | wp-includes/class-wp-user-meta-session-tokens.php | verified | wprs-auth::cookie::verify_session; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash |
 | method | WP_User_Meta_Session_Tokens::get_sessions | wp-includes/class-wp-user-meta-session-tokens.php | not started |  |
 | method | WP_User_Meta_Session_Tokens::prepare_session | wp-includes/class-wp-user-meta-session-tokens.php | not started |  |
 | method | WP_User_Meta_Session_Tokens::update_session | wp-includes/class-wp-user-meta-session-tokens.php | not started |  |

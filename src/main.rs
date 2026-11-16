@@ -99,6 +99,12 @@ enum Command {
         #[arg(long)]
         cleanup_now: Option<i64>,
     },
+    /// Evaluate salts, hashes, nonces and auth cookies for JSON-lines stdin
+    /// requests with the configured secrets (development test tooling).
+    AuthCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+    },
     /// Replay function vectors over JSON-lines stdin (development test tooling).
     Vectors { function: String },
     /// Generate the development parity ledger from the harness's JSON inventory.
@@ -137,7 +143,13 @@ struct Ctx {
     request_host: Vec<u8>,
     http_origin: Option<Vec<u8>>,
     method_override: bool,
-    cookie_names: Vec<Vec<u8>>,
+    /// `$_COOKIE`: names with values URL-decoded as PHP does.
+    cookies: Vec<(Vec<u8>, Vec<u8>)>,
+    /// `$_SERVER['HTTP_X_WP_NONCE']`.
+    wp_nonce: Option<Vec<u8>>,
+    /// Whether an Authorization header (application passwords) was sent.
+    authorization: bool,
+    secrets: Arc<wprs_auth::cookie::Secrets>,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -293,6 +305,7 @@ struct Boot {
     database: Arc<wprs_db::Database>,
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
     entities: Arc<wprs_formatting::entities::EntityTables>,
+    secrets: Arc<wprs_auth::cookie::Secrets>,
 }
 
 async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
@@ -313,15 +326,28 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .get("origin")
         .map(|value| value.as_bytes().to_vec());
     let method_override = request.headers().contains_key("x-http-method-override");
-    let cookie_names: Vec<Vec<u8>> = request
+    // PHP's cookie parser: `;`-separated pairs, URL-decoded values; the first
+    // occurrence of a name wins. Name mangling of `.`/space is not ported and
+    // such names are kept verbatim.
+    let mut cookies: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    for value in request.headers().get_all("cookie") {
+        for pair in value.as_bytes().split(|c| *c == b';') {
+            let pair = pair.trim_ascii();
+            let (name, value) = match pair.iter().position(|c| *c == b'=') {
+                Some(at) => (&pair[..at], &pair[at + 1..]),
+                None => (pair, &b""[..]),
+            };
+            let name = wprs_php::functions::urldecode(name.trim_ascii());
+            if !name.is_empty() && !cookies.iter().any(|(n, _)| *n == name) {
+                cookies.push((name, wprs_php::functions::urldecode(value)));
+            }
+        }
+    }
+    let wp_nonce = request
         .headers()
-        .get_all("cookie")
-        .iter()
-        .flat_map(|value| value.as_bytes().split(|c| *c == b';'))
-        .filter_map(|pair| pair.split(|c| *c == b'=').next())
-        .map(|name| name.trim_ascii().to_vec())
-        .filter(|name| !name.is_empty())
-        .collect();
+        .get("x-wp-nonce")
+        .map(|value| value.as_bytes().to_vec());
+    let authorization = request.headers().contains_key("authorization");
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
@@ -370,7 +396,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             request_host,
             http_origin,
             method_override,
-            cookie_names,
+            cookies,
+            wp_nonce,
+            authorization,
+            secrets: Arc::clone(&state.secrets),
         };
         if ctx.method != "GET" || conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
@@ -440,7 +469,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             wprs_formatting::kses::register_defaults(&mut hooks);
             wprs_blocks::render::register_defaults(&mut hooks);
             wprs_feeds::content::register_defaults(&mut hooks);
+            let secrets = Arc::new(config.secrets());
             let boot = Arc::new(Boot {
+                secrets,
                 database: Arc::new(database),
                 hooks: Arc::new(hooks),
                 entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
@@ -556,7 +587,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         request_uri: Vec::new(),
                         request_host: Vec::new(),
                         http_origin: None,
-                        cookie_names: Vec::new(),
+                        cookies: Vec::new(),
+                        wp_nonce: None,
+                        authorization: false,
+                        secrets: Default::default(),
                         method_override: false,
                     };
                     let result = (|| {
@@ -679,7 +713,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     request_uri: Vec::new(),
                     request_host: Vec::new(),
                     http_origin: None,
-                    cookie_names: Vec::new(),
+                    cookies: Vec::new(),
+                    wp_nonce: None,
+                    authorization: false,
+                    secrets: Default::default(),
                     method_override: false,
                 };
                 out.push(query_check(&mut ctx, &path));
@@ -709,7 +746,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
                 http_origin: None,
-                cookie_names: Vec::new(),
+                cookies: Vec::new(),
+                wp_nonce: None,
+                authorization: false,
+                secrets: Default::default(),
                 method_override: false,
             };
             let mut results = Vec::new();
@@ -771,7 +811,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
                 http_origin: None,
-                cookie_names: Vec::new(),
+                cookies: Vec::new(),
+                wp_nonce: None,
+                authorization: false,
+                secrets: Default::default(),
                 method_override: false,
             };
             let result = transient_vectors::live_probe(&mut ctx);
@@ -785,6 +828,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let rows = original.probe_expired_transient_cleanup(&mut ctx.connection, now)?;
             result["cleanup"] = json!({"now":now,"rows":rows});
             println!("{}", serde_json::to_string(&result)?);
+        }
+        Command::AuthCheck { config } => {
+            let config = config::Config::read(&config)?;
+            auth_check(Arc::new(config.secrets()))?;
         }
         Command::Vectors { function } => {
             use std::io::{BufRead, Write};
@@ -1156,9 +1203,183 @@ impl wprs_rest::RestContext for Ctx {
     fn request_method(&self) -> &str {
         &self.method
     }
-    fn cookie_names(&self) -> &[Vec<u8>] {
-        &self.cookie_names
+    fn cookie(&self, name: &[u8]) -> Option<&[u8]> {
+        self.cookies
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_slice())
     }
+    fn cookie_names(&self) -> Vec<&[u8]> {
+        self.cookies.iter().map(|(n, _)| n.as_slice()).collect()
+    }
+    fn wp_nonce_header(&self) -> Option<&[u8]> {
+        self.wp_nonce.as_deref()
+    }
+    fn has_authorization(&self) -> bool {
+        self.authorization
+    }
+}
+
+impl wprs_auth::cookie::AuthContext for Ctx {
+    fn secrets(&self) -> &wprs_auth::cookie::Secrets {
+        &self.secrets
+    }
+    fn now(&self) -> i64 {
+        use wprs_options::transients::TransientContext;
+        self.unix_time().unwrap_or(0)
+    }
+}
+
+impl wprs_auth::cookie::SessionStore for Ctx {
+    fn user_by_login(
+        &mut self,
+        login: &[u8],
+    ) -> Result<Option<wprs_auth::cookie::CookieUser>, wprs_auth::cookie::AuthError> {
+        use wprs_auth::cookie::AuthError;
+        use wprs_query::QueryContext;
+        // WP_User::get_data_by('login'): trim, sanitize_user, then the lookup.
+        let login = wprs_auth::pluggable::php_trim(login);
+        if login.is_empty() || login == b"0" {
+            return Ok(None);
+        }
+        let plain = login.iter().all(|c| c.is_ascii_graphic() || *c == b' ')
+            && !login.iter().any(|c| matches!(c, b'<' | b'>' | b'%' | b'&'))
+            && !login.windows(2).any(|w| w == b"  ");
+        if !plain {
+            return Err(AuthError::Unsupported(
+                "sanitize_user changes to cookie logins",
+            ));
+        }
+        let filtered = match wprs_hooks::apply_filters(
+            self,
+            "sanitize_user",
+            wprs_php::Value::String(login.to_vec()),
+            &[
+                wprs_php::Value::String(login.to_vec()),
+                wprs_php::Value::Bool(false),
+            ],
+        ) {
+            wprs_php::Value::String(s) => s,
+            _ => return Err(AuthError::Unsupported("non-string sanitize_user")),
+        };
+        let escaped = String::from_utf8(wprs_db::esc_sql(&filtered))
+            .map_err(|_| AuthError::Unsupported("non-UTF-8 cookie logins"))?;
+        let prefix = self.table_prefix();
+        let rows = self
+            .query_rows(&format!(
+                "SELECT ID, user_login, user_pass FROM {prefix}users WHERE user_login = '{escaped}' LIMIT 1"
+            ))
+            .map_err(|_| AuthError::Database)?;
+        Ok(rows.first().map(|row| {
+            let field = |name: &str| {
+                wprs_query::wp_query::post_field(row, name)
+                    .unwrap_or_default()
+                    .to_vec()
+            };
+            wprs_auth::cookie::CookieUser {
+                id: wprs_php::Value::String(field("ID")).to_int().max(0) as u64,
+                login: field("user_login"),
+                pass: field("user_pass"),
+            }
+        }))
+    }
+    fn session_tokens(
+        &mut self,
+        user_id: u64,
+    ) -> Result<wprs_php::Value, wprs_auth::cookie::AuthError> {
+        use wprs_query::QueryContext;
+        let prefix = self.table_prefix();
+        let rows = self
+            .query_column(&format!(
+                "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {user_id} AND meta_key = 'session_tokens' ORDER BY umeta_id ASC LIMIT 1"
+            ))
+            .map_err(|_| wprs_auth::cookie::AuthError::Database)?;
+        Ok(rows.first().map_or(wprs_php::Value::Null, |stored| {
+            wprs_php::decode_stored(stored)
+        }))
+    }
+}
+
+/// Hook-only context for auth oracle checks: no database or request state.
+struct AuthOnly {
+    hooks: wprs_hooks::Hooks<Self>,
+    secrets: Arc<wprs_auth::cookie::Secrets>,
+    now: i64,
+}
+impl wprs_hooks::HookContext for AuthOnly {
+    fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+        &mut self.hooks
+    }
+}
+impl wprs_auth::cookie::AuthContext for AuthOnly {
+    fn secrets(&self) -> &wprs_auth::cookie::Secrets {
+        &self.secrets
+    }
+    fn now(&self) -> i64 {
+        self.now
+    }
+}
+
+fn auth_check(secrets: Arc<wprs_auth::cookie::Secrets>) -> Result<(), Box<dyn std::error::Error>> {
+    use std::io::{BufRead, Write};
+    use wprs_auth::cookie as auth;
+    let stdin = std::io::stdin();
+    let mut stdout = std::io::stdout().lock();
+    for line in stdin.lock().lines() {
+        let request: serde_json::Value = serde_json::from_str(&line?)?;
+        let field = |name: &str| {
+            request[name]
+                .as_str()
+                .unwrap_or_default()
+                .as_bytes()
+                .to_vec()
+        };
+        let mut ctx = AuthOnly {
+            hooks: wprs_hooks::Hooks::default(),
+            secrets: Arc::clone(&secrets),
+            now: request["now"].as_i64().unwrap_or(0),
+        };
+        let scheme: &'static str = match request["scheme"].as_str().unwrap_or("auth") {
+            "secure_auth" => "secure_auth",
+            "logged_in" => "logged_in",
+            "nonce" => "nonce",
+            "auth" => "auth",
+            _ => "other",
+        };
+        let action = match &request["action"] {
+            serde_json::Value::Number(n) => wprs_php::Value::Int(n.as_i64().unwrap_or(-1)),
+            serde_json::Value::String(s) => wprs_php::Value::String(s.clone().into_bytes()),
+            _ => wprs_php::Value::Int(-1),
+        };
+        let uid = request["uid"].as_u64().unwrap_or(0);
+        let result = match request["op"].as_str().unwrap_or_default() {
+            "salt" => auth::wp_salt(&mut ctx, scheme).map(|s| json!(String::from_utf8_lossy(&s))),
+            "hash" => auth::wp_hash(&mut ctx, &field("data"), scheme).map(|h| json!(h)),
+            "nonce" => auth::wp_create_nonce(&mut ctx, &action, uid, &field("token"))
+                .map(|n| json!(String::from_utf8_lossy(&n))),
+            "verify" => {
+                auth::wp_verify_nonce(&mut ctx, &field("nonce"), &action, uid, &field("token"))
+                    .map(|r| r.map_or(json!(false), |n| json!(n)))
+            }
+            "cookie" => auth::wp_generate_auth_cookie(
+                &mut ctx,
+                &auth::CookieUser {
+                    id: uid,
+                    login: field("login"),
+                    pass: field("pass"),
+                },
+                request["expiration"].as_i64().unwrap_or(0),
+                scheme,
+                &field("token"),
+            )
+            .map(|c| json!(String::from_utf8_lossy(&c))),
+            "names" => Ok(json!(auth::CookieNames::new(&field("siteurl")).logged_in)),
+            _ => Ok(json!({"error": "unknown op"})),
+        };
+        let output = result.unwrap_or_else(|error| json!({"error": error.to_string()}));
+        writeln!(stdout, "{output}")?;
+    }
+    Ok(())
 }
 
 /// index.php front controller for GET requests that the ported layers cover.

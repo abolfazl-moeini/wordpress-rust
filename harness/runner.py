@@ -103,15 +103,17 @@ def json_write(path, data, *, compact=False):
 def target_config():
     credentials = json.loads((LOCAL / 'credentials.json').read_text())
     path = LOCAL / 'wprs.toml'
-    if path.exists():
-        return path
+    # The target shares the reference wp-config keys and salts so nonces, auth
+    # cookies and other salted output are comparable byte for byte.
     lines = ['[database]', 'host = "127.0.0.1"', 'port = 3307', 'name = "wprs_test"',
              'user = "wprs_test"', 'password = ' + json.dumps(credentials['wprs_password']),
              'charset = "utf8mb4"', 'prefix = "wp_"', 'pool_max = 1', '[wordpress]']
     for name in ['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
                  'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT']:
-        lines.append(name + ' = ' + json.dumps(secrets.token_urlsafe(64)))
-    native.private_file(path, '\n'.join(lines) + '\n')
+        lines.append(name + ' = ' + json.dumps(credentials['salts'][name]))
+    content = '\n'.join(lines) + '\n'
+    if not path.exists() or path.read_text() != content:
+        native.private_file(path, content)
     return path
 
 
@@ -264,8 +266,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def fetch(base, path):
-    request = urllib.request.Request(base + path, headers={'Host': '127.0.0.1:8081', 'User-Agent': 'wprs-differential/0.1'})
+def fetch(base, path, extra_headers=None):
+    headers = {'Host': '127.0.0.1:8081', 'User-Agent': 'wprs-differential/0.1', **(extra_headers or {})}
+    request = urllib.request.Request(base + path, headers=headers)
     # Ignore proxy environment variables for the local test services.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
@@ -301,11 +304,24 @@ def http_fixture_options(overrides):
             native.sql(f"UPDATE {database}.wp_options SET option_value=UNHEX('{old_hex}') WHERE option_name='{name}'")
 
 
+def case_headers(case):
+    """Request headers for a case. A `wp_nonce` names a logged-out nonce action
+    computed when the case runs, so it stays inside its validity window."""
+    headers = dict(case.get('headers', {}))
+    if 'wp_nonce' in case:
+        action = case['wp_nonce']
+        if not all(c.isalnum() or c in '_-' for c in action):
+            raise RuntimeError('Unsupported nonce action in HTTP case')
+        headers['X-WP-Nonce'] = native.wp('eval', f"echo wp_create_nonce('{action}');").strip()
+    return headers
+
+
 def http_case(case):
     overrides = case.get('option_overrides', {})
+    headers = case_headers(case)
     with http_fixture_options(overrides):
-        reference = normalized(fetch('http://127.0.0.1:8081', case['path']))
-        actual = normalized(fetch('http://127.0.0.1:8080', case['path']))
+        reference = normalized(fetch('http://127.0.0.1:8081', case['path'], headers))
+        actual = normalized(fetch('http://127.0.0.1:8080', case['path'], headers))
     diffs = differences(reference, actual)
     return {'id': case['id'], 'kind': 'http', 'passed': not diffs, 'path': case['path'],
             'option_overrides': overrides,
@@ -418,6 +434,31 @@ def database_vectors(selected):
         if function == 'db_determine_charset' and (selected is None or selected == 'suite:wpdb-determine-charset'):
             results.append({'id': 'suite:wpdb-determine-charset', 'kind': 'golden-suite',
                             'vector_count': len(vectors), 'passed': len(vectors) == 48 and all(c['passed'] for c in vectors)})
+    return results
+
+
+def auth_cases(selected):
+    """Live salts/hashes/nonces/auth-cookie comparison with the shared secrets."""
+    if selected is not None and not selected.startswith(('auth:', 'suite:auth')):
+        return []
+    lines = native.wp('eval-file', str(ROOT / 'harness/php/auth-oracle.php')).splitlines()
+    corpus = [json.loads(line) for line in lines if line.strip()]
+    process = subprocess.run([str(BINARY), 'auth-check', '--config', str(target_config())],
+                             input=''.join(json.dumps(c['request']) + '\n' for c in corpus),
+                             text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Rust auth checker failed: ' + process.stderr)
+    actuals = [json.loads(line) for line in process.stdout.splitlines()]
+    if len(actuals) != len(corpus):
+        raise RuntimeError('Rust auth checker returned the wrong vector count')
+    results = []
+    for i, (case, actual) in enumerate(zip(corpus, actuals)):
+        request = {k: v for k, v in case['request'].items() if k not in ('pass', 'token', 'now')}
+        results.append({'id': f"auth:{case['request']['op']}:{i:04}", 'kind': 'auth',
+                        'passed': actual == case['expected'], 'request': request,
+                        'matches': actual == case['expected']})
+    results.append({'id': 'suite:auth', 'kind': 'auth-suite', 'vector_count': len(results),
+                    'passed': bool(results) and all(r['passed'] for r in results)})
     return results
 
 
@@ -823,6 +864,7 @@ def run(command, selected=None):
         prepare()
     if command == 'prepare':
         return 0
+    target_config()
     if command == 'quick':
         native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json'))
     if command != 'case':
@@ -835,6 +877,7 @@ def run(command, selected=None):
             snapshot = json.loads((LOCAL / 'snapshot.json').read_text())
             report['cases'].append({'id': 'state:fixture-transfer', 'kind': 'state', **snapshot})
         report['cases'].extend(nullable_state_cases(selected))
+        report['cases'].extend(auth_cases(selected))
         report['cases'].extend(config_cases(selected))
         report['cases'].extend(database_cases(selected))
         from schema_check import cases as schema_cases
