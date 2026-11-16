@@ -1046,3 +1046,23 @@ failed; fresh-install default population, i18n and complete milestones stay open
   cases still fail explicitly: canvas/head/footer output, dynamic blocks, block
   supports, patterns and global style generation are not yet implemented.
   No rendering milestone is complete. Continue with singular dynamic blocks.
+
+## Singular dynamic block callbacks — 2026-11-16
+
+- Extended the existing WP_Block renderer with Rust dynamic-callback and
+  theme-aware layout adapters; callbacks retain normal render hooks and ordered
+  asset enqueue/dequeue. Default adapters still reject unported callbacks.
+- `wprs-theme` ports post-title, post-content, site-title and site-tagline,
+  including anonymous protected titles/content, title filters, escaped links and
+  wrappers, supported preset classes, allowed content tags, and request-local
+  post-content recursion guards. Split the existing feed title helper to share
+  get_the_title without applying the RSS-only filters to page content.
+- Added the no-custom-style flow layout branch with the existing tag processor.
+  Style-producing layouts and wrapper support branches remain explicit errors.
+- Harness `theme:dynamic-blocks` passes 77 live PHP comparisons (11 block inputs
+  across seven real main-query contexts), comparing complete HTML and ordered
+  stylesheet handles, including password forms and missing-post early returns.
+- Formatting, clippy and workspace Rust tests pass. Full HTTP page rendering is
+  still unfinished; `http:canonical` remains the only newly passing requested
+  HTTP case. Template parts/patterns, navigation/query/comments, constrained/flex
+  layout CSS, theme.json/global styles and canvas head/footer remain next work.

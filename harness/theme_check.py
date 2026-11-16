@@ -24,3 +24,39 @@ def cases(native, root, local, binary, config, selected):
     return [{'id': suite, 'kind': 'theme',
              'passed': len(actual) == len(expected) == len(names) and not differences,
              'programs': len(expected), 'differences': differences}]
+
+
+def block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:dynamic-blocks'
+    if selected is not None and selected != suite:
+        return []
+    paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2']
+    blocks = [
+        '<!-- wp:post-title /-->',
+        '<!-- wp:post-title {"level":1} /-->',
+        '<!-- wp:post-title {"level":0,"isLink":true,"rel":"nofollow","linkTarget":"_blank"} /-->',
+        '<!-- wp:post-title {"textAlign":"right","className":"custom custom","fontSize":"large","align":"wide","anchor":"post-heading"} /-->',
+        '<!-- wp:post-content /-->',
+        '<!-- wp:post-content {"tagName":"article","align":"full"} /-->',
+        '<!-- wp:post-content {"tagName":"script"} /-->',
+        '<!-- wp:site-title /-->',
+        '<!-- wp:site-title {"level":0} /-->',
+        '<!-- wp:site-title {"level":2,"isLink":false,"fontSize":"small"} /-->',
+        '<!-- wp:site-tagline /-->',
+    ]
+    inputs = local / 'theme-block-inputs.json'
+    inputs.write_text(json.dumps(paths))
+    differences = []
+    for block in blocks:
+        expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block))
+        result = subprocess.run([str(binary), 'query-check', '--block', block, '--config', str(config), str(inputs)],
+                                text=True, capture_output=True, timeout=60)
+        if result.returncode:
+            raise RuntimeError('Dynamic block probe failed: ' + result.stderr)
+        actual = json.loads(result.stdout)
+        if len(actual) != len(expected):
+            differences.append({'block': block, 'count': [len(expected), len(actual)]})
+        differences.extend({'block': block, 'reference': want, 'wprs': got}
+                           for want, got in zip(expected, actual) if want != got)
+    return [{'id': suite, 'kind': 'theme', 'passed': not differences,
+             'programs': len(paths) * len(blocks), 'differences': differences}]

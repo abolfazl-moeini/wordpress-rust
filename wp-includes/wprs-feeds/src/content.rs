@@ -267,8 +267,8 @@ pub fn the_excerpt_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8
     Ok(bytes(&out))
 }
 
-/// post-template.php::get_the_title then feed.php's the_title_rss filter.
-pub fn get_the_title_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+/// post-template.php::get_the_title, including protected/private title filters.
+pub fn get_the_title<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     let mut title = field(post, "post_title");
     if !field(post, "post_password").is_empty() {
         let format = bytes(&apply_filters(
@@ -289,7 +289,13 @@ pub fn get_the_title_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<
     }
     let title = apply_filters(ctx, "the_title", text(&title), &[Value::Int(post_id(post))]);
     take_error(ctx)?;
-    let out = apply_filters(ctx, "the_title_rss", title, &[]);
+    Ok(bytes(&title))
+}
+
+/// feed.php::the_title_rss after get_the_title.
+pub fn get_the_title_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let title = get_the_title(ctx, post)?;
+    let out = apply_filters(ctx, "the_title_rss", text(&title), &[]);
     take_error(ctx)?;
     Ok(bytes(&out))
 }

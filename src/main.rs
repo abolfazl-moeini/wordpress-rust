@@ -89,6 +89,9 @@ enum Command {
         /// Include block-template resolution instead of query diagnostics.
         #[arg(long)]
         templates: bool,
+        /// Render this block document in each main-query context (test tooling).
+        #[arg(long)]
+        block: Option<String>,
     },
     /// Read selected non-secret fixture options and probe temporary-table writes.
     OptionsCheck {
@@ -136,6 +139,7 @@ struct Ctx {
     smilies: wprs_formatting::smilies::SmiliesState,
     render: wprs_blocks::render::RenderState,
     feed: wprs_feeds::FeedState,
+    theme: wprs_theme::ThemeState,
     request_uri: Vec<u8>,
     request_host: Vec<u8>,
 }
@@ -352,6 +356,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             smilies: Default::default(),
             render: Default::default(),
             feed: Default::default(),
+            theme: Default::default(),
             request_uri: request_uri.into_bytes(),
             request_host,
         };
@@ -536,6 +541,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         smilies: Default::default(),
                         render: Default::default(),
                         feed: Default::default(),
+                        theme: Default::default(),
                         request_uri: Vec::new(),
                         request_host: Vec::new(),
                     };
@@ -637,6 +643,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             config,
             paths,
             templates,
+            block,
         } => {
             let config = config::Config::read(&config)?;
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
@@ -660,10 +667,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     smilies: Default::default(),
                     render: Default::default(),
                     feed: Default::default(),
+                    theme: Default::default(),
                     request_uri: Vec::new(),
                     request_host: Vec::new(),
                 };
-                out.push(query_check(&mut ctx, &path, templates));
+                if block.is_some() {
+                    let mut hooks = wprs_hooks::Registry::default();
+                    wprs_blocks::render::register_defaults(&mut hooks);
+                    wprs_feeds::content::register_defaults(&mut hooks);
+                    ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
+                }
+                out.push(query_check(&mut ctx, &path, templates, block.as_deref()));
             }
             println!("{}", serde_json::Value::Array(out));
         }
@@ -687,6 +701,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 smilies: Default::default(),
                 render: Default::default(),
                 feed: Default::default(),
+                theme: Default::default(),
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
             };
@@ -746,6 +761,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 smilies: Default::default(),
                 render: Default::default(),
                 feed: Default::default(),
+                theme: Default::default(),
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
             };
@@ -986,7 +1002,12 @@ fn php_json(value: &wprs_php::Value) -> serde_json::Value {
     }
 }
 
-fn query_check(ctx: &mut Ctx, path: &str, templates: bool) -> serde_json::Value {
+fn query_check(
+    ctx: &mut Ctx,
+    path: &str,
+    templates: bool,
+    block: Option<&str>,
+) -> serde_json::Value {
     let query = path.split_once('?').map_or("", |(_, q)| q);
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
         return json!({"path": path, "error": "array query string keys are not implemented"});
@@ -1010,6 +1031,16 @@ fn query_check(ctx: &mut Ctx, path: &str, templates: bool) -> serde_json::Value 
     })();
     if let Err(error) = result {
         return json!({"path": path, "error": error.to_string()});
+    }
+    if let Some(block) = block {
+        ctx.theme.main = Some(main.clone());
+        ctx.feed.post = main.posts.first().cloned();
+        return match wprs_blocks::render::do_blocks(ctx, block.as_bytes()) {
+            Ok((html, _)) => {
+                json!({"path": path, "html": String::from_utf8_lossy(&html), "styles": ctx.render.enqueued_styles})
+            }
+            Err(error) => json!({"path": path, "error": error.to_string()}),
+        };
     }
     if templates {
         return match wprs_theme::template::select(ctx, &main) {
@@ -1093,7 +1124,30 @@ impl wprs_formatting::smilies::SmiliesContext for Ctx {
         }
     }
 }
+impl wprs_theme::ThemeContext for Ctx {
+    fn theme_state(&mut self) -> &mut wprs_theme::ThemeState {
+        &mut self.theme
+    }
+}
 impl wprs_blocks::render::RenderContext for Ctx {
+    fn render_layout_support(
+        &mut self,
+        block: &wprs_php::Value,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::blocks::layout(self, block, content)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
+    fn render_dynamic_block(
+        &mut self,
+        block: &wprs_blocks::Block,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::blocks::render(self, block, content)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn render_state(&mut self) -> &mut wprs_blocks::render::RenderState {
         &mut self.render
     }

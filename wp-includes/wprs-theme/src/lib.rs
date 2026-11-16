@@ -2,6 +2,7 @@
 //! Block-theme template resolution (template.php, block-template.php and
 //! block-template-utils.php). Bundled HTML is compiled into the Rust product;
 //! no PHP files are loaded. Canvas output remains explicitly unsupported.
+pub mod blocks;
 mod canonical;
 mod files;
 pub mod template;
@@ -42,10 +43,20 @@ impl From<wprs_options::OptionError> for ThemeError {
     }
 }
 
-pub fn serve<C: FeedContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+#[derive(Debug, Default)]
+pub struct ThemeState {
+    pub main: Option<WpQuery>,
+    pub rendering_content: Vec<i64>,
+}
+pub trait ThemeContext: FeedContext {
+    fn theme_state(&mut self) -> &mut ThemeState;
+}
+
+pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
     if let Some(response) = canonical::recover_numeric(ctx, main)? {
         return Ok(response);
     }
+    ctx.theme_state().main = Some(main.clone());
     let resolved = template::select(ctx, main)?;
     Err(ThemeError::Unsupported(format!(
         "block template canvas for {}",
