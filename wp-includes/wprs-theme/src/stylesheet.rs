@@ -242,3 +242,291 @@ pub fn presets(data: &Value) -> Result<String, ThemeError> {
     }
     Ok(css)
 }
+
+fn ruleset(selector: &str, declarations: &[(&str, String)]) -> String {
+    if declarations.is_empty() {
+        return String::new();
+    }
+    let declarations: String = declarations
+        .iter()
+        .map(|(name, value)| format!("{name}: {value};"))
+        .collect();
+    format!("{selector}{{{declarations}}}")
+}
+
+/// Root layout rules for the block-theme canvas. Uses the same bounded CSS
+/// values as block layout rendering; unsupported values refuse explicitly.
+pub fn root_layout(data: &Value) -> Result<String, ThemeError> {
+    let settings = &data["settings"];
+    let styles = &data["styles"];
+    let mut css = String::new();
+    let layout = &settings["layout"];
+    let content = layout.get("contentSize").filter(|v| !v.is_null());
+    let wide = layout.get("wideSize").filter(|v| !v.is_null());
+    if let Some(content) = content.or(wide) {
+        let content = crate::layout::css_value(content)?;
+        let wide = crate::layout::css_value(wide.unwrap_or(&layout["contentSize"]))?;
+        css.push_str(&format!(":root {{ --wp--style--global--content-size: {content};--wp--style--global--wide-size: {wide}; }}"));
+    }
+    css.push_str(":where(body) { margin: 0; }");
+    if settings["useRootPaddingAwareAlignments"] == true {
+        css.push_str(".wp-site-blocks { padding-top: var(--wp--style--root--padding-top); padding-bottom: var(--wp--style--root--padding-bottom); }");
+        css.push_str(".has-global-padding { padding-right: var(--wp--style--root--padding-right); padding-left: var(--wp--style--root--padding-left); }");
+        css.push_str(".has-global-padding > .alignfull { margin-right: calc(var(--wp--style--root--padding-right) * -1); margin-left: calc(var(--wp--style--root--padding-left) * -1); }");
+        css.push_str(".has-global-padding :where(:not(.alignfull.is-layout-flow) > .has-global-padding:not(.wp-block-block, .alignfull)) { padding-right: 0; padding-left: 0; }");
+        css.push_str(".has-global-padding :where(:not(.alignfull.is-layout-flow) > .has-global-padding:not(.wp-block-block, .alignfull)) > .alignfull { margin-left: 0; margin-right: 0; }");
+    }
+    css.push_str(".wp-site-blocks > .alignleft { float: left; margin-right: 2em; }");
+    css.push_str(".wp-site-blocks > .alignright { float: right; margin-left: 2em; }");
+    css.push_str(".wp-site-blocks > .aligncenter { justify-content: center; margin-left: auto; margin-right: auto; }");
+    let gap_support = !settings["spacing"]["blockGap"].is_null();
+    let gap = &styles["spacing"]["blockGap"];
+    if gap_support {
+        let gap = scalar(gap).unwrap_or_default();
+        crate::layout::css_value(&Value::String(gap.clone()))?;
+        css.push_str(&format!(
+            ":where(.wp-site-blocks) > * {{ margin-block-start: {gap}; margin-block-end: 0; }}"
+        ));
+        css.push_str(":where(.wp-site-blocks) > :first-child { margin-block-start: 0; }");
+        css.push_str(":where(.wp-site-blocks) > :last-child { margin-block-end: 0; }");
+        css.push_str(&format!(":root {{ --wp--style--block-gap: {gap}; }}"));
+    }
+    let gap = if gap_support {
+        if gap.is_object() {
+            match (gap.get("top"), gap.get("left")) {
+                (Some(row), Some(column)) => {
+                    let row = crate::layout::css_value(row)?;
+                    let column = crate::layout::css_value(column)?;
+                    Some(if row == column {
+                        row
+                    } else {
+                        format!("{row} {column}")
+                    })
+                }
+                _ => None,
+            }
+        } else {
+            scalar(gap).filter(|v| !v.is_empty())
+        }
+    } else {
+        Some("0.5em".into())
+    };
+    if let Some(gap) = gap {
+        crate::layout::css_value(&Value::String(gap.clone()))?;
+        for kind in ["flow", "constrained", "flex", "grid"] {
+            if !gap_support && matches!(kind, "flow" | "constrained") {
+                continue;
+            }
+            let prefix = if gap_support {
+                format!(":root :where(.is-layout-{kind})")
+            } else {
+                format!(":where(.is-layout-{kind})")
+            };
+            if matches!(kind, "flow" | "constrained") {
+                css.push_str(&ruleset(
+                    &format!("{prefix} > :first-child"),
+                    &[("margin-block-start", "0".into())],
+                ));
+                css.push_str(&ruleset(
+                    &format!("{prefix} > :last-child"),
+                    &[("margin-block-end", "0".into())],
+                ));
+                css.push_str(&ruleset(
+                    &format!("{prefix} > *"),
+                    &[
+                        ("margin-block-start", gap.clone()),
+                        ("margin-block-end", "0".into()),
+                    ],
+                ));
+            } else {
+                css.push_str(&ruleset(&prefix, &[("gap", gap.clone())]));
+            }
+        }
+    }
+    // Static base layout definitions from block-supports/layout.php.
+    for kind in ["flow", "constrained"] {
+        let prefix = format!(".is-layout-{kind}");
+        for (suffix, values) in [
+            (
+                " > .alignleft",
+                vec![
+                    ("float", "left".into()),
+                    ("margin-inline-start", "0".into()),
+                    ("margin-inline-end", "2em".into()),
+                ],
+            ),
+            (
+                " > .alignright",
+                vec![
+                    ("float", "right".into()),
+                    ("margin-inline-start", "2em".into()),
+                    ("margin-inline-end", "0".into()),
+                ],
+            ),
+            (
+                " > .aligncenter",
+                vec![
+                    ("margin-left", "auto !important".into()),
+                    ("margin-right", "auto !important".into()),
+                ],
+            ),
+        ] {
+            css.push_str(&ruleset(&format!("{prefix}{suffix}"), &values));
+        }
+        if kind == "constrained" && (content.is_some() || wide.is_some()) {
+            css.push_str(&ruleset(
+                &format!("{prefix} > :where(:not(.alignleft):not(.alignright):not(.alignfull))"),
+                &[
+                    ("max-width", "var(--wp--style--global--content-size)".into()),
+                    ("margin-left", "auto !important".into()),
+                    ("margin-right", "auto !important".into()),
+                ],
+            ));
+            css.push_str(&ruleset(
+                &format!("{prefix} > .alignwide"),
+                &[("max-width", "var(--wp--style--global--wide-size)".into())],
+            ));
+        } else if kind == "constrained" {
+            // Size declarations disappear, but the alignment rule remains.
+            css.push_str(&ruleset(
+                &format!("{prefix} > :where(:not(.alignleft):not(.alignright):not(.alignfull))"),
+                &[
+                    ("margin-left", "auto !important".into()),
+                    ("margin-right", "auto !important".into()),
+                ],
+            ));
+        }
+    }
+    css.push_str(&ruleset(
+        "body .is-layout-flex",
+        &[("display", "flex".into())],
+    ));
+    css.push_str(&ruleset(
+        ".is-layout-flex",
+        &[
+            ("flex-wrap", "wrap".into()),
+            ("align-items", "center".into()),
+        ],
+    ));
+    css.push_str(&ruleset(
+        ".is-layout-flex > :is(*, div)",
+        &[("margin", "0".into())],
+    ));
+    css.push_str(&ruleset(
+        "body .is-layout-grid",
+        &[("display", "grid".into())],
+    ));
+    css.push_str(&ruleset(
+        ".is-layout-grid > :is(*, div)",
+        &[("margin", "0".into())],
+    ));
+    Ok(css)
+}
+
+fn declarations(
+    data: &Value,
+    node: &Value,
+    root: bool,
+) -> Result<Vec<(String, String)>, ThemeError> {
+    let constants = theme_json::constants();
+    let padding = root && data["settings"]["useRootPaddingAwareAlignments"] == true;
+    let mut declarations = Vec::new();
+    for (property, path) in constants["PROPERTIES_METADATA"].as_object().unwrap() {
+        let is_root = property.starts_with("--wp--style--root--");
+        if is_root && !padding {
+            continue;
+        }
+        if padding
+            && matches!(
+                property.as_str(),
+                "padding" | "padding-top" | "padding-right" | "padding-bottom" | "padding-left"
+            )
+        {
+            continue;
+        }
+        let mut value = path
+            .as_array()
+            .unwrap()
+            .iter()
+            .fold(node, |value, key| &value[key.as_str().unwrap()])
+            .clone();
+        if let Some(reference) = value["ref"].as_str() {
+            let referenced = reference.split('.').fold(data, |value, key| &value[key]);
+            if referenced.is_string() || referenced["url"].is_string() {
+                value = referenced.clone();
+            }
+        }
+        if property == "--wp--style--root--padding" && value.is_string() {
+            continue;
+        }
+        if property == "background-image" {
+            let gradient = node["background"]["gradient"]
+                .as_str()
+                .filter(|v| !v.is_empty());
+            let image = if let Some(url) = value["url"].as_str().filter(|v| !v.is_empty()) {
+                if url.contains(['\'', '\\', '\n', '\r']) {
+                    return Err(ThemeError::Unsupported(
+                        "background image CSS URL escaping".into(),
+                    ));
+                }
+                Some(format!("url('{url}')"))
+            } else {
+                scalar(&value).filter(|v| !v.is_empty())
+            };
+            value = match (image, gradient) {
+                (Some(image), Some(gradient)) => Value::String(format!("{image}, {gradient}")),
+                (Some(image), None) => Value::String(image),
+                (None, Some(gradient)) => Value::String(gradient.to_owned()),
+                _ => Value::Null,
+            };
+        }
+        let Some(mut value) = scalar(&value).filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        if property == "filter" {
+            continue;
+        } // A root node has no duotone selector.
+        if property == "font-size" {
+            value = typography::font_size(
+                &serde_json::json!({"size":value}),
+                &data["settings"],
+                &data["settings"],
+            )
+            .unwrap_or(value);
+        }
+        if value.contains(['<', '>', '{', '}', ';', '\0']) {
+            return Err(ThemeError::Unsupported(
+                "CSS declaration sanitization".into(),
+            ));
+        }
+        if property == "aspect-ratio" {
+            declarations.push(("min-height".into(), "unset".into()));
+        }
+        declarations.push((property.clone(), value));
+    }
+    Ok(declarations)
+}
+
+/// Body declarations for the canvas, including root padding custom properties.
+pub fn body(data: &Value) -> Result<String, ThemeError> {
+    let declarations = declarations(data, &data["styles"], true)?;
+    let mut css = String::new();
+    if declarations
+        .iter()
+        .any(|(name, _)| matches!(name.as_str(), "background" | "background-image"))
+    {
+        css.push_str(&ruleset(
+            "html",
+            &[(
+                "min-height",
+                "calc(100% - var(--wp-admin--admin-bar--height, 0px))".into(),
+            )],
+        ));
+    }
+    let borrowed: Vec<(&str, String)> = declarations
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.clone()))
+        .collect();
+    css.push_str(&ruleset("body", &borrowed));
+    Ok(css)
+}

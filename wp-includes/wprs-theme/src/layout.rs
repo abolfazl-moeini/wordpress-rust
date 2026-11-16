@@ -98,7 +98,7 @@ fn string<'a>(value: &'a Json, key: &str, default: &'a str) -> &'a str {
     value.get(key).and_then(Json::as_str).unwrap_or(default)
 }
 
-fn css_value(value: &Json) -> Result<String, ThemeError> {
+pub(crate) fn css_value(value: &Json) -> Result<String, ThemeError> {
     let Some(value) = value.as_str() else {
         return Err(ThemeError::Unsupported(
             "non-string layout CSS value".into(),

@@ -28,6 +28,8 @@ if (!empty($args[0])) {
         $row['merged'] = $merged->get_raw_data();
         $row['variables'] = $merged->get_stylesheet(['variables']);
         $row['presets'] = $merged->get_stylesheet(['presets']);
+        $row['body'] = $merged->get_styles_for_block(['path' => ['styles'], 'selector' => 'body']);
+        $row['root_layout'] = $merged->get_root_layout_rules('body', ['path' => ['styles'], 'selector' => 'body']);
         $results[] = $row;
     }
     echo wp_json_encode($results, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);

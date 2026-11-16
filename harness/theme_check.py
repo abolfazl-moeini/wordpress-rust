@@ -146,7 +146,7 @@ def pattern_cases(native, root, local, binary, selected):
 
 def json_cases(native, root, local, binary, selected):
     suite = 'theme:json-data'
-    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets'}:
+    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body'}:
         return []
     if selected == 'theme:json-constants':
         expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
@@ -176,6 +176,12 @@ def json_cases(native, root, local, binary, selected):
                                   'fontSizes': [{'slug': 'tiny', 'size': '10px'}, {'slug': 'hero', 'size': '64px'},
                                                 {'slug': 'fixed', 'size': '2rem', 'fluid': False},
                                                 {'slug': 'manual', 'size': '4rem', 'fluid': {'min': '20px', 'max': '4rem'}}]}}},
+        {'version': 3, 'settings': {'useRootPaddingAwareAlignments': False,
+                                  'layout': {'contentSize': None, 'wideSize': None}}},
+        {'version': 3, 'settings': {'layout': {'contentSize': None, 'wideSize': '1000px'}},
+         'styles': {'spacing': {'blockGap': '12px'}}},
+        {'version': 3, 'settings': {'layout': {'contentSize': '40rem', 'wideSize': None}},
+         'styles': {'spacing': {'blockGap': '0'}}},
         None,  # Verify that the preceding custom layers never leak to the next request.
 
     ]
@@ -184,6 +190,8 @@ def json_cases(native, root, local, binary, selected):
     expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-data.php'), str(inputs)))
     variables = [row.pop('variables') for row in expected]
     presets = [row.pop('presets') for row in expected]
+    root_layouts = [row.pop('root_layout') for row in expected]
+    bodies = [row.pop('body') for row in expected]
     result = subprocess.run([str(binary), 'vectors', 'theme-json'],
                             input=''.join(json.dumps(doc) + '\n' for doc in documents),
                             text=True, capture_output=True, timeout=60, check=True)
@@ -202,6 +210,18 @@ def json_cases(native, root, local, binary, selected):
     actual_presets = [json.loads(line) for line in presets_result.stdout.splitlines()]
     preset_differences = [{'document': doc, 'reference': want, 'wprs': got}
                          for doc, want, got in zip(documents, presets, actual_presets) if want != got]
+    layout_result = subprocess.run([str(binary), 'vectors', 'theme-css-root-layout'],
+                                  input=''.join(json.dumps(doc) + '\n' for doc in documents),
+                                  text=True, capture_output=True, timeout=60, check=True)
+    actual_layouts = [json.loads(line) for line in layout_result.stdout.splitlines()]
+    layout_differences = [{'document': doc, 'reference': want, 'wprs': got}
+                          for doc, want, got in zip(documents, root_layouts, actual_layouts) if want != got]
+    body_result = subprocess.run([str(binary), 'vectors', 'theme-css-body'],
+                                input=''.join(json.dumps(doc) + '\n' for doc in documents),
+                                text=True, capture_output=True, timeout=60, check=True)
+    actual_bodies = [json.loads(line) for line in body_result.stdout.splitlines()]
+    body_differences = [{'document': doc, 'reference': want, 'wprs': got}
+                        for doc, want, got in zip(documents, bodies, actual_bodies) if want != got]
     constants = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
     return [{'id': suite, 'kind': 'theme', 'passed': len(actual) == len(documents) and not differences,
              'programs': len(documents), 'differences': differences},
@@ -209,5 +229,9 @@ def json_cases(native, root, local, binary, selected):
              'programs': len(documents), 'differences': css_differences},
             {'id': 'theme:css-presets', 'kind': 'theme', 'passed': len(actual_presets) == len(documents) and not preset_differences,
              'programs': len(documents), 'differences': preset_differences},
+            {'id': 'theme:css-root-layout', 'kind': 'theme', 'passed': len(actual_layouts) == len(documents) and not layout_differences,
+             'programs': len(documents), 'differences': layout_differences},
+            {'id': 'theme:css-body', 'kind': 'theme', 'passed': len(actual_bodies) == len(documents) and not body_differences,
+             'programs': len(documents), 'differences': body_differences},
             {'id': 'theme:json-constants', 'kind': 'theme',
              'passed': constants == json.loads((root / 'wp-includes/wprs-theme/data/theme-json-constants.json').read_text())}]
