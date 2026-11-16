@@ -1439,7 +1439,7 @@ fn query_check(
         ctx.feed.post = main.posts.first().cloned();
         return match wprs_blocks::render::do_blocks(ctx, block.as_bytes()) {
             Ok((html, _)) => {
-                json!({"path": path, "html": String::from_utf8_lossy(&html), "styles": ctx.render.enqueued_styles, "layout_css": ctx.theme.layout_styles.css()})
+                json!({"path": path, "html": String::from_utf8_lossy(&html), "styles": ctx.render.enqueued_styles, "layout_css": ctx.theme.layout_styles.css(), "variation_css": ctx.theme.variation_styles.join("\n")})
             }
             Err(error) => json!({"path": path, "error": error.to_string()}),
         };

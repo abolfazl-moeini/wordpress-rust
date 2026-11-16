@@ -1808,3 +1808,19 @@ failed; fresh-install default population, i18n and complete milestones stay open
   suites pass. Two native-option differences and their aggregate remain visible;
   full quick exits 1 for those and XML-RPC. Compact evidence:
   `harness/baselines/m3-admin-entry.json`.
+
+## Block style variations with block-level styles — 2026-11-17
+
+- wp_render_block_style_variation_support_styles now builds the full
+  variation WP_Theme_JSON (variation elements, inner block styles and the
+  instance variation under its block) and runs the get_stylesheet path with
+  include_block_style_variations, skip_root_layout_styles and scope:
+  get_block_nodes variation entries, get_styles_for_block's style-variation
+  branch (feature selectors, variation declarations, custom CSS, blockGap
+  layout styles), scope_style_node_selectors and ref resolution.
+- theme-blocks-check now reports block-style-variation inline CSS; blocks
+  with variations or patterns render in fresh requests. theme:dynamic-blocks
+  89 blocks x 20 paths, 1780 programs, all match (seven new section and
+  text-style variation cases). 46 TT5 patterns now render and match PHP.
+- Still refused: responsive/pseudo-selector variation nodes, nested
+  variations of inner blocks inside a variation, custom viewports.

@@ -43,8 +43,10 @@ foreach ($paths as $path) {
         $reflection = new ReflectionProperty(WP_Navigation_Block_Renderer::class, $property);
         $reflection->setValue(null, $value);
     }
+    wp_deregister_style('block-style-variation-styles');
     $html = do_blocks($args[1]);
     $out[] = ['path' => $path, 'html' => $html, 'styles' => array_values($GLOBALS['wp_styles']->queue),
-        'layout_css' => wp_style_engine_get_stylesheet_from_context('block-supports', ['prettify' => false])];
+        'layout_css' => wp_style_engine_get_stylesheet_from_context('block-supports', ['prettify' => false]),
+        'variation_css' => implode("\n", (array) ($GLOBALS['wp_styles']->get_data('block-style-variation-styles', 'after') ?: []))];
 }
 echo json_encode($out, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);

@@ -2971,9 +2971,10 @@
     ]
   },
   "function:wp-includes/block-supports/block-style-variations.php:wp_render_block_style_variation_support_styles": {
-    "rust": "wprs-theme::variations::apply (element-only variations)",
+    "rust": "wprs-theme::variations::apply + stylesheet::variation_instance_styles (no responsive/pseudo variation nodes, no nested-block variations)",
     "cases": [
-      "theme:canvas-body"
+      "theme:canvas-body",
+      "theme:dynamic-blocks"
     ]
   },
   "function:wp-includes/block-supports/block-style-variations.php:wp_get_block_style_variation_name_from_class": {
@@ -4257,6 +4258,30 @@
     "rust": "wprs-theme::comment_feed::item (GMT pubDate)",
     "cases": [
       "http:comments-feed"
+    ]
+  },
+  "function:wp-includes/block-supports/block-style-variations.php:wp_resolve_block_style_variation_ref_values": {
+    "rust": "wprs-theme::stylesheet::resolve_variation_refs",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::get_block_style_variation_selector": {
+    "rust": "wprs-theme::stylesheet::block_style_variation_selector",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::get_block_style_variation_feature_selector": {
+    "rust": "wprs-theme::stylesheet::variation_feature_selector",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::scope_style_node_selectors": {
+    "rust": "wprs-theme::stylesheet::variation_instance_styles (scoping loop)",
+    "cases": [
+      "theme:dynamic-blocks"
     ]
   }
 }

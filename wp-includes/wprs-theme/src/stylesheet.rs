@@ -1062,19 +1062,41 @@ struct StyleNode {
     name: Option<String>,
     selectors: Value,
     media_query: Option<String>,
+    /// Block style variation nodes (include_block_style_variations).
+    variations: Vec<VariationNode>,
+    /// The unscoped block selector (`css` in the PHP node metadata).
+    css: String,
+}
+
+/// A get_block_nodes `variations` entry.
+struct VariationNode {
+    name: String,
+    path: Vec<String>,
+    selector: String,
 }
 
 fn style_nodes(data: &Value) -> Result<Vec<StyleNode>, ThemeError> {
+    style_nodes_with(data, None)
+}
+
+/// get_style_nodes; `registered` is the (block, variation) pair registered
+/// in WP_Block_Styles_Registry when include_block_style_variations is set.
+fn style_nodes_with(
+    data: &Value,
+    registered: Option<(&str, &str)>,
+) -> Result<Vec<StyleNode>, ThemeError> {
     let c = theme_json::constants();
     let mut nodes = Vec::new();
     let styles = &data["styles"];
     let element_pseudo = &c["VALID_ELEMENT_PSEUDO_SELECTORS"];
     let node = |path: Vec<&str>, selector: String| StyleNode {
         path: path.into_iter().map(str::to_owned).collect(),
+        css: selector.clone(),
         selector,
         name: None,
         selectors: Value::Null,
         media_query: None,
+        variations: Vec::new(),
     };
     if styles["elements"].is_object() {
         for (element, selector) in c["ELEMENTS"].as_object().unwrap() {
@@ -1116,17 +1138,35 @@ fn style_nodes(data: &Value) -> Result<Vec<StyleNode>, ThemeError> {
                     "block pseudo-selector and state style nodes".into(),
                 ));
             }
-            if key == "variations" && !php_empty(&block["variations"]) {
-                // get_stylesheet does not include variation nodes by default.
-            }
         }
         let meta = block_meta(name);
+        let mut variations = Vec::new();
+        if let Some(registered) = registered
+            && let Some(names) = block["variations"].as_object()
+        {
+            for variation in names.keys() {
+                if registered != (name.as_str(), variation.as_str()) {
+                    return Err(ThemeError::Unsupported(
+                        "nested block style variations inside a variation".into(),
+                    ));
+                }
+                variations.push(VariationNode {
+                    name: variation.clone(),
+                    path: ["styles", "blocks", name.as_str(), "variations", variation.as_str()]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    selector: block_style_variation_selector(variation, &meta.selector),
+                });
+            }
+        }
         nodes.push(StyleNode {
             path: vec!["styles".into(), "blocks".into(), name.clone()],
             selector: meta.selector.clone(),
             name: Some(name.clone()),
             selectors: meta.selectors.clone(),
             media_query: None,
+            variations,
+            css: meta.selector.clone(),
         });
         if let Some(elements) = block["elements"].as_object() {
             for element in elements.keys() {
@@ -1249,6 +1289,9 @@ fn styles_for_node(meta: &StyleNode, data: &Value) -> Result<String, ThemeError>
             feature,
         ));
     }
+    if meta.media_query.is_none() {
+        rules.push_str(&variation_rules(meta, data)?);
+    }
     if let Some(css) = node["css"].as_str() {
         let css_selector = meta.selectors["css"]
             .as_str()
@@ -1313,65 +1356,226 @@ pub fn block_node_styles(data: &Value) -> Result<Vec<(String, String)>, ThemeErr
     Ok(out)
 }
 
-/// The scoped stylesheet wp_render_block_style_variation_support_styles builds
-/// for one variation instance: element rules under `.is-style-{instance}`.
-pub fn variation_instance_styles(variation: &Value, instance: &str) -> Result<String, ThemeError> {
-    let c = theme_json::constants();
-    let Some(map) = variation.as_object() else {
-        return Ok(String::new());
-    };
-    if map.keys().any(|k| k != "elements") {
-        return Err(ThemeError::Unsupported(
-            "block style variations with block-level or nested block styles".into(),
-        ));
+/// WP_Theme_JSON::get_block_style_variation_selector.
+fn block_style_variation_selector(variation: &str, block_selector: &str) -> String {
+    let class = format!(".is-style-{variation}");
+    if block_selector.is_empty() {
+        return class;
     }
-    fn has_ref(value: &Value) -> bool {
-        match value {
-            Value::Object(map) => map.contains_key("ref") || map.values().any(has_ref),
-            Value::Array(items) => items.iter().any(has_ref),
-            _ => false,
+    split_selector_list(block_selector)
+        .into_iter()
+        .map(|part| {
+            // preg_replace_callback('/[^\s:]+/', ..., $part, 1)
+            match part.find(|c: char| !c.is_whitespace() && c != ':') {
+                Some(start) => {
+                    let end = part[start..]
+                        .find(|c: char| c.is_whitespace() || c == ':')
+                        .map_or(part.len(), |i| start + i);
+                    format!("{}{}{}{}", &part[..start], &part[start..end], class, &part[end..])
+                }
+                None => part,
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// WP_Theme_JSON::get_block_style_variation_feature_selector.
+fn variation_feature_selector(variation: &VariationNode, feature_selector: &str) -> String {
+    let prefix = format!(".is-style-{} ", variation.name);
+    let parts: Vec<String> = split_selector_list(feature_selector)
+        .into_iter()
+        .map(|part| part.strip_prefix(&prefix).map_or(part.clone(), str::to_owned))
+        .collect();
+    block_style_variation_selector(&variation.name, &parts.join(", "))
+}
+
+/// The style-variation portion of WP_Theme_JSON::get_styles_for_block.
+fn variation_rules(meta: &StyleNode, data: &Value) -> Result<String, ThemeError> {
+    let mut declarations: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    let mut set = |selector: String, value: Vec<(String, String)>| {
+        match declarations.iter_mut().find(|(s, _)| *s == selector) {
+            Some(slot) => slot.1 = value,
+            None => declarations.push((selector, value)),
+        }
+    };
+    let mut layouts: Vec<(String, String)> = Vec::new();
+    let mut custom: Vec<(String, String)> = Vec::new();
+    for variation in &meta.variations {
+        let mut node = path_get(data, &variation.path).clone();
+        if let Some(map) = node.as_object()
+            && map.keys().any(|k| k.starts_with('@') || k.starts_with(':'))
+        {
+            return Err(ThemeError::Unsupported(
+                "responsive or pseudo-selector block style variation styles".into(),
+            ));
+        }
+        let features = feature_declarations(&meta.selectors, &mut node, data)?;
+        if features
+            .iter()
+            .any(|(s, d)| s == ".wp-block-button" && d.iter().any(|(n, _)| n == "width"))
+        {
+            return Err(ThemeError::Unsupported(
+                "button width feature declarations".into(),
+            ));
+        }
+        if meta.name.as_deref() == Some("core/paragraph") && !features.is_empty() {
+            return Err(ThemeError::Unsupported(
+                "paragraph feature declarations in block style variations".into(),
+            ));
+        }
+        for (feature_selector, value) in features {
+            set(variation_feature_selector(variation, &feature_selector), value);
+        }
+        set(variation.selector.clone(), compute_style_properties(&node, data)?);
+        if let Some(css) = node["css"].as_str() {
+            custom.push((variation.selector.clone(), blocks_custom_css(css, &variation.selector)?));
+        }
+        if !node["spacing"]["blockGap"].is_null()
+            && let Some(name) = &meta.name
+        {
+            let selector = format!("{}{}", variation.selector, meta.css);
+            layouts.push((
+                variation.selector.clone(),
+                block_layout_styles(name, &selector, &node, data)?,
+            ));
         }
     }
-    if has_ref(variation) {
+    let mut rules = String::new();
+    for (selector, value) in &declarations {
+        rules.push_str(&owned_ruleset(&format!(":root :where({selector})"), value));
+        if let Some((_, css)) = layouts.iter().find(|(s, _)| s == selector) {
+            rules.push_str(css);
+        }
+        if let Some((_, css)) = custom.iter().find(|(s, _)| s == selector) {
+            rules.push_str(css);
+        }
+    }
+    Ok(rules)
+}
+
+/// wp_resolve_block_style_variation_ref_values.
+fn resolve_variation_refs(value: &mut Value, theme_json: &Value) {
+    let Some(map) = value.as_object_mut() else {
+        return;
+    };
+    let keys: Vec<String> = map.keys().cloned().collect();
+    for key in keys {
+        let Some(child) = map.get_mut(&key) else {
+            continue;
+        };
+        if !(child.is_object() || child.is_array()) {
+            continue;
+        }
+        if let Some(reference) = child.get("ref").filter(|_| child.is_object()) {
+            let resolved = reference
+                .as_str()
+                .filter(|r| !r.is_empty() && *r != "0")
+                .and_then(|r| {
+                    let path: Vec<String> = r.split('.').map(str::to_owned).collect();
+                    let found = path_get(theme_json, &path);
+                    (!found.is_null()).then(|| found.clone())
+                });
+            match resolved {
+                Some(found) => *child = found,
+                None => {
+                    map.shift_remove(&key);
+                }
+            }
+        } else {
+            resolve_variation_refs(child, theme_json);
+        }
+    }
+}
+
+/// The scoped stylesheet wp_render_block_style_variation_support_styles
+/// builds for one variation instance: a WP_Theme_JSON of the variation's
+/// elements, inner block styles and the instance variation itself, through
+/// get_stylesheet( ['styles'], ['custom'], include_block_style_variations,
+/// skip_root_layout_styles, scope ).
+pub fn variation_instance_styles(
+    variation: &Value,
+    block_name: &str,
+    instance: &str,
+    theme_json: &Value,
+) -> Result<String, ThemeError> {
+    let mut variation = variation.clone();
+    resolve_variation_refs(&mut variation, theme_json);
+    let Some(map) = variation.as_object_mut() else {
+        return Ok(String::new());
+    };
+    let elements = map
+        .shift_remove("elements")
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+    let mut blocks = map
+        .shift_remove("blocks")
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+    let rest = Value::Object(map.clone());
+    let entry = blocks
+        .as_object_mut()
+        .unwrap()
+        .entry(block_name.to_owned())
+        .or_insert_with(|| Value::Object(serde_json::Map::new()));
+    if !entry.is_object() {
+        *entry = Value::Object(serde_json::Map::new());
+    }
+    let variations = entry
+        .as_object_mut()
+        .unwrap()
+        .entry("variations")
+        .or_insert_with(|| Value::Object(serde_json::Map::new()));
+    if !variations.is_object() {
+        *variations = Value::Object(serde_json::Map::new());
+    }
+    variations
+        .as_object_mut()
+        .unwrap()
+        .insert(instance.to_owned(), rest);
+    if let Some(names) = blocks.as_object() {
+        for name in names.keys() {
+            if registry::metadata(name).is_none() {
+                return Err(ThemeError::Unsupported(
+                    "block style variation styles for unregistered blocks".into(),
+                ));
+            }
+        }
+    }
+    if !theme_json["settings"]["viewport"].is_null() {
         return Err(ThemeError::Unsupported(
-            "block style variation ref values".into(),
+            "block style variations with custom viewports".into(),
+        ));
+    }
+    let data = serde_json::json!({
+        "settings": {"spacing": {"blockGap": true}},
+        "styles": {"elements": elements, "blocks": blocks},
+    });
+    if !body(&data)?.is_empty() {
+        return Err(ThemeError::Unsupported(
+            "root styles in block style variation stylesheets".into(),
         ));
     }
     let scope = format!(".is-style-{instance}");
-    let data = serde_json::json!({
-        "settings": {"spacing": {"blockGap": true}},
-        "styles": {"elements": variation["elements"].clone()},
-    });
     let mut css = String::new();
-    let Some(elements) = variation["elements"].as_object() else {
-        return Ok(css);
-    };
-    for (element, selector) in c["ELEMENTS"].as_object().unwrap() {
-        if !elements.contains_key(element) {
-            continue;
-        }
-        let selector = selector.as_str().unwrap();
-        let mut selectors = vec![selector.to_owned()];
-        for pseudo in c["VALID_ELEMENT_PSEUDO_SELECTORS"][element.as_str()]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
-            let pseudo = pseudo.as_str().unwrap();
-            if elements[element.as_str()].get(pseudo).is_some() {
-                selectors.push(append_to_selector(selector, pseudo));
+    for mut node in style_nodes_with(&data, Some((block_name, instance)))? {
+        node.selector = scope_selector(&scope, &node.selector);
+        if let Some(features) = node.selectors.as_object_mut() {
+            for value in features.values_mut() {
+                match value {
+                    Value::String(selector) => *selector = scope_selector(&scope, selector),
+                    Value::Object(subfeatures) => {
+                        for sub in subfeatures.values_mut() {
+                            if let Value::String(selector) = sub {
+                                *selector = scope_selector(&scope, selector);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
-        for selector in selectors {
-            let node = StyleNode {
-                path: vec!["styles".into(), "elements".into(), element.clone()],
-                selector: scope_selector(&scope, &selector),
-                name: None,
-                selectors: Value::Null,
-                media_query: None,
-            };
-            css.push_str(&styles_for_node(&node, &data)?);
-        }
+        css.push_str(&styles_for_node(&node, &data)?);
     }
     Ok(css)
 }
