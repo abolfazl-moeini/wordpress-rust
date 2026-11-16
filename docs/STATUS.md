@@ -1624,3 +1624,25 @@ failed; fresh-install default population, i18n and complete milestones stay open
   treats a null `styles.blocks.core/post-template.spacing.blockGap` as set,
   where PHP's `??` falls back to the root blockGap (1.2rem). Left for the
   layout/stylesheet owner.
+
+## Content image and iframe tag filtering — 2026-11-16
+
+- Ported wp_filter_content_tags with wp_img_tag_add_loading_optimization_attrs,
+  wp_get_loading_optimization_attributes (request-level content media
+  count, high-priority flag and omit threshold; header-enforced
+  template_part_header/get_header_image_tag contexts; in-the-loop main
+  query; the `template` early return), wp_img_tag_add_auto_sizes,
+  wp_iframe_tag_add_loading_attr and wp_lazy_loading_enabled
+  (wprs-feeds::media). Attachment images (wp-image-N) without stored
+  metadata follow the source; stored `_wp_attachment_metadata` refuses
+  explicitly (dimensions/srcset not ported).
+- Callers: the_content/the_excerpt filter (current_filter() context),
+  template parts (`template_part_{area}`), and the block template canvas
+  (`template`). The canvas singular loop and inherited post-template loops
+  set the main query's in_the_loop flag.
+- New media:content-tags suite (`wprs content-tags-check`,
+  harness/php/media-content-tags.php): 511 calls across filter contexts,
+  in/out of the loop, counter progression, the_content and direct
+  attribute calls; all match PHP. theme:canvas-body now matches the 404
+  request (8/13); search stops only at the layout-hash bug above, singles
+  at core/comments.

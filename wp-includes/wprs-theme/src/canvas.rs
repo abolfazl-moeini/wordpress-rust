@@ -122,20 +122,21 @@ pub fn template_html<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec
         return unsupported("shortcodes in block templates");
     }
     // The singular-template loop only sets the loop state; blocks read the
-    // global post, which is already the queried post.
-    let in_loop = main.flags.is_singular && main.post_count == 1;
-    ctx.theme_state().in_the_loop = in_loop;
-    let rendered = wprs_blocks::render::do_blocks(ctx, &content);
-    ctx.theme_state().in_the_loop = false;
-    let (content, _) = rendered.map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    // global post, which is already the queried post. the_post() enters the
+    // main loop and the final have_posts() leaves it.
+    let singular_loop = main.flags.is_singular && main.post_count == 1;
+    if singular_loop {
+        ctx.feed_state().media.in_the_loop = true;
+    }
+    let rendered = wprs_blocks::render::do_blocks(ctx, &content)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()));
+    if singular_loop {
+        ctx.feed_state().media.in_the_loop = false;
+    }
+    let (content, _) = rendered?;
     let content = wprs_formatting::texturize::wptexturize(ctx, &content).map_err(pcre)?;
     let content = wprs_formatting::smilies::convert_smilies(ctx, &content).map_err(pcre)?;
-    if wprs_php::pcre::preg_match(b"/<(img|iframe)\\s[^>]+>/", &content)
-        .map_err(pcre)?
-        .is_some()
-    {
-        return unsupported("image and iframe content tag filtering");
-    }
+    let content = wprs_feeds::media::wp_filter_content_tags(ctx, &content, Some(b"template"))?;
     let content = wprs_feeds::content::replace(&content, b"]]>", b"]]&gt;");
     let html = [
         b"<div class=\"wp-site-blocks\">".as_slice(),

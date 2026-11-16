@@ -230,16 +230,19 @@ pub fn the_content<C: FeedContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8
     Ok(bytes(&out))
 }
 
+/// blocks.php::_wp_apply_block_content_filters; `context` is passed to
+/// wp_filter_content_tags (e.g. `template_part_header`).
 pub fn apply_block_content_filters<C: FeedContext>(
     ctx: &mut C,
     content: &[u8],
+    context: &[u8],
 ) -> Result<Vec<u8>, FeedError> {
     let content = autop::shortcode_unautop(ctx, content)?;
     let content = bytes(&do_shortcode_cb(ctx, &[text(&content)])?);
     let (content, _) = wprs_blocks::render::do_blocks(ctx, &content)?;
     let content = texturize::wptexturize(ctx, &content)?;
     let content = smilies::convert_smilies(ctx, &content)?;
-    let content = bytes(&content_tags_cb(ctx, &[text(&content)])?);
+    let content = crate::media::wp_filter_content_tags(ctx, &content, Some(context))?;
     Ok(bytes(&autoembed_cb(ctx, &[text(&content)])?))
 }
 
@@ -620,12 +623,12 @@ fn do_shortcode_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, Fe
     }
     Ok(text(&content))
 }
-fn content_tags_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
-    let content = arg(a);
-    if pcre::preg_match(b"/<(img|iframe)\\s[^>]+>/", &content)?.is_some() {
-        return unsupported("image and iframe content tag filtering");
-    }
-    Ok(text(&content))
+fn content_tags_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&crate::media::wp_filter_content_tags(
+        ctx,
+        &arg(a),
+        None,
+    )?))
 }
 fn clickable_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&crate::clickable::make_clickable(ctx, &arg(a))?))

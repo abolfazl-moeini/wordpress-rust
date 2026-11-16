@@ -953,34 +953,35 @@ fn avatar_loading<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>, Th
     if !ctx.theme_state().rendering_content.is_empty() {
         return unsupported("avatars inside the_content");
     }
-    let main_loop = ctx.theme_state().in_the_loop
-        && ctx
-            .theme_state()
-            .main
-            .as_ref()
-            .is_some_and(|main| main.main);
-    if !main_loop {
-        return Ok(b"loading='lazy' decoding='async'".to_vec());
+    let mut attr = PhpArray::new();
+    for (name, value) in [
+        ("width", Value::Int(size)),
+        ("height", Value::Int(size)),
+        ("loading", Value::Null),
+        ("fetchpriority", Value::Null),
+        ("decoding", Value::Null),
+    ] {
+        attr.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
     }
-    // In the main loop the first wp_omit_loading_attr_threshold() media
-    // elements are treated as in the viewport and are not lazy-loaded.
-    require_unhooked(
+    let attrs = wprs_feeds::media::wp_get_loading_optimization_attributes(
         ctx,
-        &[
-            "wp_omit_loading_attr_threshold",
-            "wp_min_priority_img_pixels",
-        ],
+        "img",
+        &attr,
+        &text(b"get_avatar"),
     )?;
-    let count = ctx.theme_state().content_media_count;
-    ctx.theme_state().content_media_count += 1;
-    if count < 3 {
-        if size * size >= 50_000 {
-            return unsupported("fetchpriority for large avatars");
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for (name, allowed) in [
+        ("loading", &[b"lazy".as_slice(), b"eager"][..]),
+        ("fetchpriority", &[b"high".as_slice(), b"low", b"auto"][..]),
+        ("decoding", &[b"async".as_slice(), b"sync", b"auto"][..]),
+    ] {
+        if let Some(Value::String(v)) = attrs.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            && allowed.contains(&v.as_slice())
+        {
+            out.push([name.as_bytes(), b"='", v, b"'"].concat());
         }
-        Ok(b"decoding='async'".to_vec())
-    } else {
-        Ok(b"loading='lazy' decoding='async'".to_vec())
     }
+    Ok(out.join(&b' '))
 }
 
 /// get_avatar( $comment, $size, '', $alt, array( 'class' => ... ) ).

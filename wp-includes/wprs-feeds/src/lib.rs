@@ -8,6 +8,7 @@ pub mod canonical;
 pub mod clickable;
 pub mod content;
 pub mod links;
+pub mod media;
 pub mod robots;
 pub mod rss2;
 
@@ -66,6 +67,7 @@ impl From<wprs_blocks::render::RenderError> for FeedError {
 pub struct FeedState {
     pub post: Option<Row>,
     pub error: Option<FeedError>,
+    pub media: media::MediaState,
 }
 
 pub trait FeedContext:

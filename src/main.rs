@@ -97,6 +97,13 @@ enum Command {
         #[arg(long)]
         canvas: bool,
     },
+    /// Run media.php wp_filter_content_tags programs (test tooling).
+    ContentTagsCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON array of programs; each is a list of calls.
+        programs: PathBuf,
+    },
     /// Read selected non-secret fixture options and probe temporary-table writes.
     OptionsCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -784,6 +791,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             println!("{}", serde_json::Value::Array(out));
         }
+        Command::ContentTagsCheck { config, programs } => {
+            let config = config::Config::read(&config)?;
+            let database = Arc::new(wprs_db::Database::connect(&config.database)?);
+            let programs: Vec<Vec<serde_json::Value>> =
+                serde_json::from_str(&std::fs::read_to_string(programs)?)?;
+            let mut out = Vec::new();
+            for program in programs {
+                let mut ctx = tooling_ctx(&database)?;
+                let mut hooks = wprs_hooks::Registry::default();
+                wprs_blocks::render::register_defaults(&mut hooks);
+                wprs_feeds::content::register_defaults(&mut hooks);
+                ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
+                let results: Vec<serde_json::Value> = program
+                    .iter()
+                    .map(|call| content_tags_call(&mut ctx, call))
+                    .collect();
+                out.push(serde_json::Value::Array(results));
+            }
+            println!("{}", serde_json::Value::Array(out));
+        }
         Command::OptionsCheck { config } => {
             let config = config::Config::read(&config)?;
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
@@ -1165,6 +1192,99 @@ fn php_json(value: &wprs_php::Value) -> serde_json::Value {
             }
         }
         Value::Object { properties, .. } => php_json(&Value::Array(properties.clone())),
+    }
+}
+
+/// A request context for test tooling commands.
+fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::error::Error>> {
+    Ok(Ctx {
+        method: "GET".into(),
+        utf8_charset: None,
+        installing: false,
+        roles: Default::default(),
+        protocols: Default::default(),
+        kses: Default::default(),
+        entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
+        connection: database.connection()?,
+        database: Arc::clone(database),
+        hooks: wprs_hooks::Hooks::default(),
+        cache: wprs_cache::ObjectCache::default(),
+        deferred: None,
+        texturize: Default::default(),
+        smilies: Default::default(),
+        render: Default::default(),
+        feed: Default::default(),
+        theme: Default::default(),
+        request_uri: b"/".to_vec(),
+        request_host: Vec::new(),
+        http_origin: None,
+        cookies: Vec::new(),
+        wp_nonce: None,
+        authorization: false,
+        secrets: Default::default(),
+        current_user: 0,
+        caps: Default::default(),
+        rest_body: Default::default(),
+        method_override: false,
+    })
+}
+
+/// One content-tags-check call: `filter` (wp_filter_content_tags with an
+/// optional context), `the_content` (apply_filters) or `attrs`
+/// (wp_get_loading_optimization_attributes). `in_the_loop` sets the main
+/// query's loop flag first.
+fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Value {
+    use wprs_feeds::FeedContext;
+    let text = |name: &str| call[name].as_str().map(|s| s.as_bytes().to_vec());
+    ctx.feed_state().media.in_the_loop = call["in_the_loop"].as_bool().unwrap_or(false);
+    if let Some(id) = call["post"].as_i64() {
+        let prefix = wprs_query::QueryContext::table_prefix(ctx);
+        match wprs_query::QueryContext::query_rows(
+            ctx,
+            &format!("SELECT * FROM {prefix}posts WHERE ID = {id}"),
+        ) {
+            Ok(rows) => ctx.feed_state().post = rows.into_iter().next(),
+            Err(error) => return json!({"error": error.to_string()}),
+        }
+    }
+    let content = text("content").unwrap_or_default();
+    let context = text("context");
+    let result = match call["fn"].as_str() {
+        Some("filter") => {
+            wprs_feeds::media::wp_filter_content_tags(ctx, &content, context.as_deref())
+                .map(|out| json!(String::from_utf8_lossy(&out)))
+        }
+        Some("the_content") => wprs_feeds::content::the_content(ctx, &content)
+            .map(|out| json!(String::from_utf8_lossy(&out))),
+        Some("attrs") => {
+            let attr = match wprs_php::Value::from_json(call["attr"].clone()) {
+                wprs_php::Value::Array(attr) => attr,
+                _ => wprs_php::PhpArray::new(),
+            };
+            let context = context.map_or(wprs_php::Value::Bool(false), wprs_php::Value::String);
+            let tag = call["tag"].as_str().unwrap_or("img");
+            wprs_feeds::media::wp_get_loading_optimization_attributes(ctx, tag, &attr, &context)
+                .map(|attrs| {
+                    let mut map = serde_json::Map::new();
+                    for (key, value) in attrs.iter() {
+                        let key = match key {
+                            wprs_php::Key::String(k) => String::from_utf8_lossy(k).into_owned(),
+                            wprs_php::Key::Int(n) => n.to_string(),
+                        };
+                        let value = match value {
+                            wprs_php::Value::String(v) => json!(String::from_utf8_lossy(v)),
+                            other => json!(format!("{other:?}")),
+                        };
+                        map.insert(key, value);
+                    }
+                    serde_json::Value::Object(map)
+                })
+        }
+        _ => return json!({"error": "unknown call"}),
+    };
+    match result {
+        Ok(value) => value,
+        Err(error) => json!({"error": error.to_string()}),
     }
 }
 

@@ -512,9 +512,15 @@ pub fn post_template<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<
     let attributes = wrapper(ctx, block, &trimmed)?;
     let saved_post = ctx.feed_state().post.clone();
     let saved_context = std::mem::take(&mut ctx.render_state().context);
+    // the_post() on the main query enters its loop; a loop that was already
+    // running iterates a clone and leaves the flag set.
+    let saved_in_loop = ctx.feed_state().media.in_the_loop;
     let result = (|| -> Result<Vec<u8>, ThemeError> {
         let mut out = Vec::new();
         for post in &query.posts {
+            if custom.is_none() {
+                ctx.feed_state().media.in_the_loop = true;
+            }
             ctx.feed_state().post = Some(post.clone());
             let mut instance = block.clone();
             instance.name = Some(b"core/null".to_vec());
@@ -530,6 +536,7 @@ pub fn post_template<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<
         Ok(out)
     })();
     ctx.render_state().context = saved_context;
+    ctx.feed_state().media.in_the_loop = saved_in_loop;
     // wp_reset_postdata restores the main query's current post; without one,
     // the loop's last post stays global.
     ctx.feed_state().post = if main.posts.is_empty() {

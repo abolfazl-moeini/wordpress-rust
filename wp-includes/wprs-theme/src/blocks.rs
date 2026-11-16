@@ -466,7 +466,18 @@ pub fn render<C: ThemeContext>(
                 .map(|tag| String::from_utf8_lossy(&tag).into_owned())
                 .unwrap_or_else(|| default_tag.into());
             ctx.theme_state().rendering_parts.push(id);
-            let result = content::apply_block_content_filters(ctx, part.content.as_bytes());
+            // Areas outside get_allowed_block_template_part_areas() fall back
+            // to uncategorized.
+            let area = match area {
+                "header" | "footer" | "navigation-overlay" => area,
+                _ => "uncategorized",
+            };
+            let context = format!("template_part_{area}");
+            let result = content::apply_block_content_filters(
+                ctx,
+                part.content.as_bytes(),
+                context.as_bytes(),
+            );
             ctx.theme_state().rendering_parts.pop();
             wrap(
                 &tag,
