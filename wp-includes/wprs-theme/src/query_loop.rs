@@ -1,5 +1,6 @@
 //! blocks/query.php, post-template.php, query-no-results.php and the
-//! query-pagination blocks for queries that inherit the main query.
+//! query-pagination blocks, for the main query and for custom (non-inherited)
+//! queries built by blocks.php::build_query_vars_from_query_block.
 use crate::blocks::{attribute, wrap, wrapper};
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
@@ -41,6 +42,202 @@ fn main_query<C: ThemeContext>(ctx: &mut C) -> Result<wprs_query::wp_query::WpQu
         Some(main) => Ok(main),
         None => unsupported("query blocks without a main query"),
     }
+}
+
+/// `$_GET[$name]`, parsed from the request's query string.
+fn get_param<C: ThemeContext>(ctx: &mut C, name: &[u8]) -> Result<Option<Value>, ThemeError> {
+    let uri = ctx.request_uri();
+    let query = match uri.iter().position(|c| *c == b'?') {
+        Some(at) => &uri[at + 1..],
+        None => return Ok(None),
+    };
+    let query = match query.iter().position(|c| *c == b'#') {
+        Some(at) => &query[..at],
+        None => query,
+    };
+    let Some(parsed) = wprs_php::functions::parse_str(query) else {
+        return unsupported("bracketed query-string keys");
+    };
+    Ok(parsed.get(&Key::from_bytes(name.to_vec())).cloned())
+}
+
+/// The `$page_key` and `$page` every query block derives from its context.
+fn query_page<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, i64), ThemeError> {
+    let page_key = match context(ctx, "queryId") {
+        Some(Value::Null) | None => b"query-page".to_vec(),
+        Some(Value::Array(_) | Value::Object { .. }) => {
+            return unsupported("non-scalar queryId context");
+        }
+        Some(id) => [b"query-".as_slice(), &strval(&id), b"-page"].concat(),
+    };
+    let page = match get_param(ctx, &page_key)? {
+        Some(v) if v.to_bool() => v.to_int(),
+        _ => 1,
+    };
+    Ok((page_key, page))
+}
+
+fn int_list(value: &Value, what: &str) -> Result<Vec<i64>, ThemeError> {
+    match value {
+        Value::Array(list) => Ok(list.iter().map(|(_, v)| v.to_int()).collect()),
+        _ => unsupported(&format!("non-array {what}")),
+    }
+}
+
+/// blocks.php::build_query_vars_from_query_block.
+fn build_query_vars<C: ThemeContext>(ctx: &mut C, page: i64) -> Result<PhpArray, ThemeError> {
+    let mut query = PhpArray::new();
+    query.insert(key("post_type"), Value::String(b"post".to_vec()));
+    query.insert(key("order"), Value::String(b"DESC".to_vec()));
+    query.insert(key("orderby"), Value::String(b"date".to_vec()));
+    let mut not_in: Vec<i64> = Vec::new();
+    let mut post_in: Option<Vec<i64>> = None;
+    if let Some(context_query) = context(ctx, "query").filter(|v| !matches!(v, Value::Null)) {
+        let Value::Array(q) = context_query else {
+            return unsupported("non-array query context");
+        };
+        let field = |name: &str| q.get(&key(name)).filter(|v| !matches!(v, Value::Null));
+        if let Some(post_type) = field("postType").filter(|v| v.to_bool()) {
+            let viewable = match post_type {
+                Value::String(name) => wprs_model::registry::post_type(name)
+                    .is_some_and(wprs_model::registry::is_post_type_viewable),
+                _ => false,
+            };
+            if viewable {
+                query.insert(key("post_type"), post_type.clone());
+            }
+        }
+        if let Some(sticky) = field("sticky").filter(|v| v.to_bool()) {
+            let sticky_posts = wprs_options::get(ctx, "sticky_posts", None)?;
+            match sticky {
+                Value::String(mode) if mode == b"only" => {
+                    let ids = if sticky_posts.to_bool() {
+                        int_list(&sticky_posts, "sticky_posts option")?
+                    } else {
+                        vec![0]
+                    };
+                    post_in = Some(ids);
+                    query.insert(key("ignore_sticky_posts"), Value::Int(1));
+                }
+                Value::String(mode) if mode == b"exclude" => {
+                    not_in.extend(int_list(&sticky_posts, "sticky_posts option")?);
+                }
+                Value::String(mode) if mode == b"ignore" => {
+                    query.insert(key("ignore_sticky_posts"), Value::Int(1));
+                }
+                _ => {}
+            }
+        }
+        if let Some(exclude) = field("exclude").filter(|v| v.to_bool()) {
+            not_in.extend(
+                int_list(exclude, "exclude query")?
+                    .into_iter()
+                    .filter(|id| *id != 0),
+            );
+        }
+        if field("excludeCurrent").is_some_and(Value::to_bool) {
+            let current = ctx.feed_state().post.as_ref().map_or(0, post_id);
+            if current != 0 {
+                not_in.push(current);
+            }
+        }
+        if let Some(per_page) = field("perPage").filter(|v| v.numeric_value().is_some()) {
+            let per_page = per_page.to_int().abs();
+            let offset = field("offset")
+                .filter(|v| v.numeric_value().is_some())
+                .map_or(0, |v| v.to_int().abs());
+            query.insert(key("offset"), Value::Int(per_page * (page - 1) + offset));
+            query.insert(key("posts_per_page"), Value::Int(per_page));
+        }
+        for name in ["categoryIds", "tagIds", "taxQuery", "format"] {
+            if field(name).is_some_and(Value::to_bool) {
+                return unsupported(&format!("query loop {name} filters"));
+            }
+        }
+        if let Some(order) = field("order") {
+            let upper = match order {
+                Value::String(s) => s.to_ascii_uppercase(),
+                Value::Array(_) | Value::Object { .. } => {
+                    return unsupported("non-scalar query order");
+                }
+                other => strval(other),
+            };
+            if upper == b"ASC" || upper == b"DESC" {
+                query.insert(key("order"), Value::String(upper));
+            }
+        }
+        if let Some(orderby) = field("orderBy") {
+            query.insert(key("orderby"), orderby.clone());
+        }
+        if let Some(author) = field("author") {
+            match author {
+                Value::Array(_) => {
+                    let ids: Vec<Value> = int_list(author, "author")?
+                        .into_iter()
+                        .filter(|id| *id != 0)
+                        .map(Value::Int)
+                        .collect();
+                    query.insert(key("author__in"), Value::Array(list(ids)));
+                }
+                Value::String(s) => {
+                    let ids: Vec<Value> = s
+                        .split(|c| *c == b',')
+                        .map(|part| Value::String(part.to_vec()).to_int())
+                        .filter(|id| *id != 0)
+                        .map(Value::Int)
+                        .collect();
+                    query.insert(key("author__in"), Value::Array(list(ids)));
+                }
+                Value::Int(id) if *id > 0 => {
+                    query.insert(key("author"), Value::Int(*id));
+                }
+                _ => {}
+            }
+        }
+        if let Some(search) = field("search").filter(|v| v.to_bool()) {
+            query.insert(key("s"), search.clone());
+        }
+        if field("parents").is_some_and(Value::to_bool) {
+            let hierarchical = match query.get(&key("post_type")) {
+                Some(Value::String(name)) => {
+                    wprs_model::registry::post_type(name).is_some_and(|t| t.hierarchical)
+                }
+                _ => false,
+            };
+            if hierarchical {
+                return unsupported("query loop parents filters");
+            }
+        }
+    }
+    if let Some(ids) = post_in {
+        query.insert(
+            key("post__in"),
+            Value::Array(list(ids.into_iter().map(Value::Int).collect())),
+        );
+    }
+    let not_in = list(not_in.into_iter().map(Value::Int).collect());
+    // Keep the source's key order: post__not_in and tax_query follow orderby.
+    let mut ordered = PhpArray::new();
+    for (k, v) in query.iter() {
+        ordered.insert(k.clone(), v.clone());
+        if *k == key("orderby") {
+            ordered.insert(key("post__not_in"), Value::Array(not_in.clone()));
+            ordered.insert(key("tax_query"), Value::Array(PhpArray::new()));
+        }
+    }
+    require_unhooked(ctx, "query_loop_block_query_vars")?;
+    Ok(ordered)
+}
+
+/// `new WP_Query( build_query_vars_from_query_block( $block, $page ) )`.
+fn custom_query<C: ThemeContext>(
+    ctx: &mut C,
+    page: i64,
+) -> Result<wprs_query::wp_query::WpQuery, ThemeError> {
+    let vars = build_query_vars(ctx, page)?;
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    query.query(ctx, vars)?;
+    Ok(query)
 }
 
 /// render_block_core_query.
@@ -260,16 +457,20 @@ fn post_class<C: ThemeContext>(
     Ok(content::esc_attr(ctx, &seen.join(&b' '))?)
 }
 
-/// render_block_core_post_template for a query that inherits the main query.
+/// render_block_core_post_template.
 pub fn post_template<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    if !inherits(ctx) {
-        return unsupported("post-template with a custom query");
-    }
     if context(ctx, "enhancedPagination").is_some_and(|v| v.to_bool()) {
         return unsupported("post-template with enhanced pagination");
     }
+    let (_, page) = query_page(ctx)?;
     let main = main_query(ctx)?;
-    if main.posts.is_empty() {
+    let custom = if inherits(ctx) {
+        None
+    } else {
+        Some(custom_query(ctx, page)?)
+    };
+    let query = custom.as_ref().unwrap_or(&main);
+    if query.posts.is_empty() {
         return Ok(Vec::new());
     }
     for hook in ["loop_start", "the_post", "loop_end"] {
@@ -313,7 +514,7 @@ pub fn post_template<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<
     let saved_context = std::mem::take(&mut ctx.render_state().context);
     let result = (|| -> Result<Vec<u8>, ThemeError> {
         let mut out = Vec::new();
-        for post in &main.posts {
+        for post in &query.posts {
             ctx.feed_state().post = Some(post.clone());
             let mut instance = block.clone();
             instance.name = Some(b"core/null".to_vec());
@@ -329,8 +530,13 @@ pub fn post_template<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<
         Ok(out)
     })();
     ctx.render_state().context = saved_context;
-    // wp_reset_postdata restores the main query's first post.
-    ctx.feed_state().post = saved_post.or_else(|| main.posts.first().cloned());
+    // wp_reset_postdata restores the main query's current post; without one,
+    // the loop's last post stays global.
+    ctx.feed_state().post = if main.posts.is_empty() {
+        query.posts.last().cloned()
+    } else {
+        saved_post.or_else(|| main.posts.first().cloned())
+    };
     let content = result?;
     Ok([b"<ul ".as_slice(), &attributes, b">", &content, b"</ul>"].concat())
 }
@@ -344,10 +550,13 @@ pub fn no_results<C: ThemeContext>(
     if String::from_utf8_lossy(inner).trim().is_empty() {
         return Ok(Vec::new());
     }
-    if !inherits(ctx) {
-        return unsupported("query-no-results with a custom query");
-    }
-    if main_query(ctx)?.post_count > 0 {
+    let (_, page) = query_page(ctx)?;
+    let post_count = if inherits(ctx) {
+        main_query(ctx)?.post_count
+    } else {
+        custom_query(ctx, page)?.post_count
+    };
+    if post_count > 0 {
         return Ok(Vec::new());
     }
     let class: &[u8] = if has_link_color(block) {
@@ -494,111 +703,180 @@ fn escape_label(label: &[u8]) -> Result<Vec<u8>, ThemeError> {
     )
 }
 
-/// render_block_core_query_pagination_{previous,next,numbers} for a query
-/// that inherits the main query, on plain permalinks.
-pub fn pagination_link<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    if !inherits(ctx) {
-        return unsupported("query pagination with a custom query");
+/// general-template.php::paginate_links with `prev_next` false, the default
+/// `end_size` and `type`, on plain permalinks. Returns None for fewer than
+/// two pages.
+fn paginate_links<C: ThemeContext>(
+    ctx: &mut C,
+    base: &[u8],
+    format: &[u8],
+    total: i64,
+    current: i64,
+    mid_size: Option<i64>,
+    mut add_args: Vec<(Vec<u8>, Value)>,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    require_unhooked(ctx, "paginate_links")?;
+    require_unhooked(ctx, "paginate_links_output")?;
+    let pagenum_link = decode_esc_url(&pagenum_link(ctx, 1)?)?;
+    let mut url_parts = pagenum_link.split(|c| *c == b'?');
+    url_parts.next();
+    if let Some(query) = url_parts.next() {
+        if ctx.hooks().has("wp_parse_str", None, None).to_bool() {
+            return unsupported("wp_parse_str filter callbacks");
+        }
+        let format_url = content::replace(base, b"%_%", format);
+        let format_query = format_url
+            .split(|c| *c == b'?')
+            .nth(1)
+            .unwrap_or_default()
+            .to_vec();
+        let (Some(format_args), Some(mut url_args)) = (
+            wprs_php::functions::parse_str(&format_query),
+            wprs_php::functions::parse_str(query),
+        ) else {
+            return unsupported("unparseable pagination query string");
+        };
+        for (name, _) in format_args.iter() {
+            url_args.remove(name);
+        }
+        let encoded =
+            wprs_formatting::query_arg::urlencode_flat(&url_args).map_err(query_arg_error)?;
+        // array_merge: string keys overwrite in place, new keys append.
+        for (k, v) in encoded.iter() {
+            let Key::String(k) = k else {
+                return unsupported("numeric pagination query arguments");
+            };
+            match add_args.iter_mut().find(|(name, _)| name == k) {
+                Some(slot) => slot.1 = v.clone(),
+                None => add_args.push((k.clone(), v.clone())),
+            }
+        }
     }
-    if context(ctx, "enhancedPagination").is_some_and(|v| v.to_bool()) {
-        return unsupported("query pagination with enhanced pagination");
+    if total < 2 {
+        return Ok(None);
     }
-    let main = main_query(ctx)?;
-    let paged = main.vars.get(&key("paged")).map_or(0, Value::to_int);
-    let max_page = match context(ctx, "query") {
-        Some(Value::Array(q)) => q.get(&key("pages")).map_or(0, Value::to_int),
-        _ => 0,
+    if total >= 1000 {
+        return unsupported("number_format_i18n page numbers");
+    }
+    let end = 1;
+    let mid = match mid_size {
+        Some(mid) if mid >= 0 => mid,
+        _ => 2,
     };
-    let name = block.name.as_deref().unwrap_or_default().to_vec();
-    if name == b"core/query-pagination-numbers" {
+    let mut links: Vec<Vec<u8>> = Vec::new();
+    let mut dots = false;
+    for n in 1..=total {
+        if n == current {
+            links.push(
+                format!("<span aria-current=\"page\" class=\"page-numbers current\">{n}</span>")
+                    .into_bytes(),
+            );
+            dots = true;
+        } else if n <= end
+            || (current != 0 && n >= current - mid && n <= current + mid)
+            || n > total - end
+        {
+            let link = content::replace(base, b"%_%", if n == 1 { b"" } else { format });
+            let link = content::replace(&link, b"%#%", n.to_string().as_bytes());
+            let link = if add_args.is_empty() {
+                link
+            } else {
+                add_query_arg(ctx, &add_args, &link)?
+            };
+            let href = content::esc_url(ctx, &link)?;
+            links.push(
+                [
+                    b"<a class=\"page-numbers\" href=\"".as_slice(),
+                    &href,
+                    b"\">",
+                    n.to_string().as_bytes(),
+                    b"</a>",
+                ]
+                .concat(),
+            );
+            dots = true;
+        } else if dots {
+            links.push(b"<span class=\"page-numbers dots\">&hellip;</span>".to_vec());
+            dots = false;
+        }
+    }
+    Ok(Some(links.join(&b'\n')))
+}
+
+/// render_block_core_query_pagination_numbers.
+fn pagination_numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let (page_key, page) = query_page(ctx)?;
+    let max_page = max_page(ctx);
+    let mid_size = attribute(block, &["midSize"]).map(Value::to_int);
+    let content = if inherits(ctx) {
+        let main = main_query(ctx)?;
         let total = if max_page == 0 || max_page > main.max_num_pages {
             main.max_num_pages
         } else {
             max_page
         };
-        if total < 2 {
-            return Ok(Vec::new());
-        }
-        require_unhooked(ctx, "paginate_links")?;
-        require_unhooked(ctx, "paginate_links_output")?;
-        let mid = match attribute(block, &["midSize"]) {
-            Some(v) => v.to_int(),
-            None => 2,
-        };
-        let mid = if mid < 0 { 2 } else { mid };
-        let end = 1;
+        let paged = main.vars.get(&key("paged")).map_or(0, Value::to_int);
         let current = if paged != 0 { paged } else { 1 };
         // paginate_links defaults on plain permalinks.
         let first = decode_esc_url(&pagenum_link(ctx, 1)?)?;
-        let mut url_parts = first.split(|c| *c == b'?');
-        let base_url = url_parts.next().unwrap_or_default().to_vec();
-        let query = url_parts.next().map(<[u8]>::to_vec);
-        let base = [trailingslashit(&base_url).as_slice(), b"%_%"].concat();
-        let mut add_args: Vec<(Vec<u8>, Value)> = Vec::new();
-        if let Some(query) = query {
-            if ctx.hooks().has("wp_parse_str", None, None).to_bool() {
-                return unsupported("wp_parse_str filter callbacks");
-            }
-            let Some(mut parsed) = wprs_php::functions::parse_str(&query) else {
-                return unsupported("unparseable pagination query string");
-            };
-            parsed.remove(&key("paged"));
-            let encoded =
-                wprs_formatting::query_arg::urlencode_flat(&parsed).map_err(query_arg_error)?;
-            for (k, v) in encoded.iter() {
-                let k = match k {
-                    Key::String(s) => s.clone(),
-                    Key::Int(n) => n.to_string().into_bytes(),
-                };
-                add_args.push((k, v.clone()));
-            }
+        let base_url = first.split(|c| *c == b'?').next().unwrap_or_default();
+        let base = [trailingslashit(base_url).as_slice(), b"%_%"].concat();
+        paginate_links(
+            ctx,
+            &base,
+            b"?paged=%#%",
+            total,
+            current,
+            mid_size,
+            Vec::new(),
+        )?
+    } else {
+        let query = custom_query(ctx, page)?;
+        let total = if max_page == 0 || max_page > query.max_num_pages {
+            query.max_num_pages
+        } else {
+            max_page
+        };
+        let format = [b"?".as_slice(), &page_key, b"=%#%"].concat();
+        let mut add_args = Vec::new();
+        if page != 1 {
+            add_args = vec![(b"cst".to_vec(), Value::String(Vec::new()))];
         }
-        let mut links: Vec<Vec<u8>> = Vec::new();
-        let mut dots = false;
-        for n in 1..=total {
-            if n == current {
-                links.push(
-                    format!(
-                        "<span aria-current=\"page\" class=\"page-numbers current\">{n}</span>"
-                    )
-                    .into_bytes(),
-                );
-                dots = true;
-            } else if n <= end || (n >= current - mid && n <= current + mid) || n > total - end {
-                let link = if n == 1 {
-                    content::replace(&base, b"%_%", b"")
-                } else {
-                    content::replace(
-                        &content::replace(&base, b"%_%", b"?paged=%#%"),
-                        b"%#%",
-                        n.to_string().as_bytes(),
-                    )
-                };
-                let link = if add_args.is_empty() {
-                    link
-                } else {
-                    add_query_arg(ctx, &add_args, &link)?
-                };
-                let href = content::esc_url(ctx, &link)?;
-                links.push(
-                    [
-                        b"<a class=\"page-numbers\" href=\"".as_slice(),
-                        &href,
-                        b"\">",
-                        n.to_string().as_bytes(),
-                        b"</a>",
-                    ]
-                    .concat(),
-                );
-                dots = true;
-            } else if dots {
-                links.push(b"<span class=\"page-numbers dots\">&hellip;</span>".to_vec());
-                dots = false;
-            }
+        let paged = get_param(ctx, b"paged")?.filter(Value::to_bool);
+        if let Some(paged) = paged {
+            add_args = vec![(b"paged".to_vec(), Value::Int(paged.to_int()))];
         }
-        let attributes = wrapper(ctx, block, b"")?;
-        return Ok(wrap("div", &attributes, &links.join(&b'\n')));
+        paginate_links(ctx, b"%_%", &format, total, page.max(1), mid_size, add_args)?
+    };
+    match content {
+        Some(content) if !content.is_empty() && content != b"0" => {
+            let attributes = wrapper(ctx, block, b"")?;
+            Ok(wrap("div", &attributes, &content))
+        }
+        _ => Ok(Vec::new()),
     }
+}
+
+/// `(int) ( $block->context['query']['pages'] ?? 0 )`.
+fn max_page<C: ThemeContext>(ctx: &mut C) -> i64 {
+    match context(ctx, "query") {
+        Some(Value::Array(q)) => q.get(&key("pages")).map_or(0, Value::to_int),
+        _ => 0,
+    }
+}
+
+/// render_block_core_query_pagination_{previous,next,numbers} on plain
+/// permalinks.
+pub fn pagination_link<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    if context(ctx, "enhancedPagination").is_some_and(|v| v.to_bool()) {
+        return unsupported("query pagination with enhanced pagination");
+    }
+    let name = block.name.as_deref().unwrap_or_default().to_vec();
+    if name == b"core/query-pagination-numbers" {
+        return pagination_numbers(ctx, block);
+    }
+    let (page_key, page) = query_page(ctx)?;
+    let max_page = max_page(ctx);
     let next = name == b"core/query-pagination-next";
     let mut attributes = wrapper(ctx, block, b"")?;
     let show_label = context(ctx, "showLabel").is_none_or(|v| v.to_bool());
@@ -622,6 +900,46 @@ pub fn pagination_link<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Ve
             [arrow, label].concat()
         };
     }
+    if !inherits(ctx) {
+        let target = if next {
+            if max_page != 0 && max_page <= page {
+                return Ok(Vec::new());
+            }
+            let pages = custom_query(ctx, page)?.max_num_pages;
+            if pages == 0 || pages == page {
+                return Ok(Vec::new());
+            }
+            page + 1
+        } else {
+            let pages = custom_query(ctx, page)?.max_num_pages;
+            let total = if max_page == 0 || max_page > pages {
+                pages
+            } else {
+                max_page
+            };
+            if !(1 < page && page <= total) {
+                return Ok(Vec::new());
+            }
+            page - 1
+        };
+        // wp_reset_postdata after the custom query leaves global $post alone
+        // unless the main query has a current post; WP_Query never set one.
+        let uri = ctx.request_uri();
+        let url = add_query_arg(ctx, &[(page_key, Value::Int(target))], &uri)?;
+        let href = content::esc_url(ctx, &url)?;
+        return Ok([
+            b"<a href=\"".as_slice(),
+            &href,
+            b"\" ",
+            &attributes,
+            b">",
+            &label,
+            b"</a>",
+        ]
+        .concat());
+    }
+    let main = main_query(ctx)?;
+    let paged = main.vars.get(&key("paged")).map_or(0, Value::to_int);
     if main.flags.is_single {
         return Ok(Vec::new());
     }

@@ -1601,3 +1601,26 @@ failed; fresh-install default population, i18n and complete milestones stay open
   pretty-permalink comment pagination and hooked comment query/form filters.
   `ThemeState.enqueued_scripts` records comment-reply for the canvas footer.
 - wp-admin/admin-ajax.php for anonymous GET requests without a no-privilege handler (wp_die('0', 400) via _ajax_wp_die_handler); logged-in cookies, heartbeat/generate-password and array actions refuse.
+
+## Custom-query loops — 2026-11-16
+
+- Ported build_query_vars_from_query_block (postType, sticky only/exclude/
+  ignore, exclude, excludeCurrent, perPage/offset, order, orderBy, author,
+  search) and secondary WP_Query runs for core/post-template,
+  core/query-no-results and the previous/next/numbers pagination blocks when
+  the query does not inherit the main query: query-{id}-page / query-page
+  keys from $_GET, add_query_arg links and paginate_links with base '%_%'
+  (the `cst` and `paged` add_args). paginate_links is now one shared port
+  used by both branches. Taxonomy/format filters, hierarchical parents and
+  the query_loop_block_query_vars filter refuse explicitly.
+- WP_Query: numeric `offset` now takes precedence over `paged` in LIMIT, and
+  sticky posts listed in post__not_in are dropped before the sticky fetch.
+- theme:dynamic-blocks adds four custom-query blocks and four
+  query-page paths: 66 blocks x 20 paths, 1320 programs, all match PHP. The
+  block inputs file is now per process (concurrent runs share
+  harness/.local).
+- Known blocker outside this slice: the TT5 more-posts pattern renders
+  identically except its post-template layout container hash. layout.rs
+  treats a null `styles.blocks.core/post-template.spacing.blockGap` as set,
+  where PHP's `??` falls back to the root blockGap (1.2rem). Left for the
+  layout/stylesheet owner.

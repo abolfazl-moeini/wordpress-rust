@@ -1,5 +1,6 @@
 """Live block-template resolution evidence against the pinned PHP oracle."""
 import json
+import os
 import re
 import subprocess
 
@@ -31,7 +32,7 @@ def block_cases(native, root, local, binary, config, selected):
     suite = 'theme:dynamic-blocks'
     if selected is not None and selected != suite:
         return []
-    paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2', '/?s=zzznomatch', '/?s=Harness', '/?s=Harness&paged=2', '/?cat=2', '/?tag=wprs-tag', '/?author=1', '/?m=202402', '/?m=2024', '/?m=20240229']
+    paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2', '/?s=zzznomatch', '/?s=Harness', '/?s=Harness&paged=2', '/?cat=2', '/?tag=wprs-tag', '/?author=1', '/?m=202402', '/?m=2024', '/?m=20240229', '/?query-3-page=2', '/?query-page=2', '/?paged=2&query-3-page=3', '/?s=Harness&query-3-page=2']
     blocks = [
         '<!-- wp:post-terms {"term":"category","style":{"typography":{"fontWeight":"300"}}} /-->',
         '<!-- wp:post-terms {"term":"post_tag","separator":"  ","prefix":"Tags: ","suffix":" done"} /-->',
@@ -99,8 +100,13 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:image --><figure class="wp-block-image"><img alt=""/></figure><!-- /wp:image -->',
         '<!-- wp:query {"query":{"inherit":true}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- wp:post-terms {"term":"category"} /--><!-- /wp:post-template --><!-- wp:query-no-results --><!-- wp:paragraph --><p>None.</p><!-- /wp:paragraph --><!-- /wp:query-no-results --></div><!-- /wp:query -->',
         '<!-- wp:query {"queryId":7,"query":{"inherit":true},"displayLayout":{"type":"flex","columns":3}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-date /--><!-- /wp:post-template --></div><!-- /wp:query -->',
+        '<!-- wp:query {"queryId":3,"query":{"perPage":2,"pages":0,"offset":"1","postType":"post","order":"desc","orderBy":"date","author":"","search":"","exclude":[],"sticky":"ignore","inherit":false,"taxQuery":null,"parents":[]}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title {"isLink":true} /--><!-- wp:post-date /--><!-- /wp:post-template --><!-- wp:query-pagination --><!-- wp:query-pagination-previous /--><!-- wp:query-pagination-numbers /--><!-- wp:query-pagination-next /--><!-- /wp:query-pagination --><!-- wp:query-no-results --><!-- wp:paragraph --><p>None.</p><!-- /wp:paragraph --><!-- /wp:query-no-results --></div><!-- /wp:query -->',
+        '<!-- wp:query {"query":{"perPage":1,"pages":2,"offset":0,"postType":"post","order":"asc","orderBy":"title","author":"1","search":"","exclude":[1],"sticky":"","inherit":false,"excludeCurrent":true}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --><!-- wp:query-pagination {"paginationArrow":"arrow","showLabel":false} --><!-- wp:query-pagination-previous {"label":"Back"} /--><!-- wp:query-pagination-numbers {"midSize":0} /--><!-- wp:query-pagination-next {"label":"On"} /--><!-- /wp:query-pagination --></div><!-- /wp:query -->',
+        '<!-- wp:query {"queryId":4,"query":{"perPage":3,"offset":0,"postType":"page","order":"desc","orderBy":"date","search":"zzznomatch","sticky":"only","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --><!-- wp:query-no-results --><!-- wp:paragraph --><p>Nothing.</p><!-- /wp:paragraph --><!-- /wp:query-no-results --></div><!-- /wp:query -->',
+        '<!-- wp:query {"queryId":5,"query":{"perPage":"2","postType":"post","sticky":"exclude","author":1,"inherit":false}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- /wp:post-template --><!-- wp:query-pagination --><!-- wp:query-pagination-numbers /--><!-- /wp:query-pagination --></div><!-- /wp:query -->',
     ]
-    inputs = local / 'theme-block-inputs.json'
+    # Per-process input file: concurrent harness runs share harness/.local.
+    inputs = local / f'theme-block-inputs-{os.getpid()}.json'
     inputs.write_text(json.dumps(paths))
     differences = []
     for block in blocks:
@@ -122,6 +128,7 @@ def block_cases(native, root, local, binary, config, selected):
             differences.append({'block': block, 'count': [len(expected), len(actual)]})
         differences.extend({'block': block, 'reference': want, 'wprs': got}
                            for want, got in zip(expected, actual) if want != got)
+    inputs.unlink(missing_ok=True)
     return [{'id': suite, 'kind': 'theme', 'passed': not differences,
              'programs': len(paths) * len(blocks), 'differences': differences}]
 

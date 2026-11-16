@@ -2700,13 +2700,13 @@
     ]
   },
   "function:wp-includes/blocks/post-template.php:render_block_core_post_template": {
-    "rust": "wprs-theme::query_loop::post_template (inherited main query)",
+    "rust": "wprs-theme::query_loop::post_template (main and custom queries; enhanced pagination unsupported)",
     "cases": [
       "theme:dynamic-blocks"
     ]
   },
   "function:wp-includes/blocks/query-no-results.php:render_block_core_query_no_results": {
-    "rust": "wprs-theme::query_loop::no_results (inherited main query)",
+    "rust": "wprs-theme::query_loop::no_results (main and custom queries)",
     "cases": [
       "theme:dynamic-blocks"
     ]
@@ -2718,19 +2718,19 @@
     ]
   },
   "function:wp-includes/blocks/query-pagination-previous.php:render_block_core_query_pagination_previous": {
-    "rust": "wprs-theme::query_loop::pagination_link (inherited, plain permalinks)",
+    "rust": "wprs-theme::query_loop::pagination_link (main and custom queries, plain permalinks)",
     "cases": [
       "theme:dynamic-blocks"
     ]
   },
   "function:wp-includes/blocks/query-pagination-next.php:render_block_core_query_pagination_next": {
-    "rust": "wprs-theme::query_loop::pagination_link (inherited, plain permalinks)",
+    "rust": "wprs-theme::query_loop::pagination_link (main and custom queries, plain permalinks)",
     "cases": [
       "theme:dynamic-blocks"
     ]
   },
   "function:wp-includes/blocks/query-pagination-numbers.php:render_block_core_query_pagination_numbers": {
-    "rust": "wprs-theme::query_loop::pagination_link (inherited, plain permalinks)",
+    "rust": "wprs-theme::query_loop::pagination_numbers (main and custom queries, plain permalinks)",
     "cases": [
       "theme:dynamic-blocks"
     ]
@@ -2760,7 +2760,7 @@
     ]
   },
   "function:wp-includes/general-template.php:paginate_links": {
-    "rust": "wprs-theme::query_loop::pagination_link (prev_next false, plain permalinks)",
+    "rust": "wprs-theme::query_loop::paginate_links (prev_next false, plain type, plain permalinks)",
     "cases": [
       "theme:dynamic-blocks"
     ]
@@ -3435,6 +3435,12 @@
       "http:ajax-anonymous",
       "http:ajax-no-action",
       "http:ajax-empty-action"
+    ]
+  },
+  "function:wp-includes/blocks.php:build_query_vars_from_query_block": {
+    "rust": "wprs-theme::query_loop::build_query_vars (taxonomy, format and hierarchical parents filters unsupported)",
+    "cases": [
+      "theme:dynamic-blocks"
     ]
   }
 }

@@ -570,7 +570,6 @@ impl WpQuery {
             "has_password",
             "perm",
             "caller_get_posts",
-            "offset",
             "comment_status",
             "ping_status",
         ] {
@@ -1131,7 +1130,18 @@ impl WpQuery {
             if page == 0 {
                 page = 1;
             }
-            let start = ((page - 1) * ppp).unsigned_abs();
+            // If 'offset' is provided, it takes precedence over 'paged'.
+            let offset = get(q, "offset")
+                .filter(|v| v.numeric_value().is_some())
+                .cloned();
+            let start = match offset {
+                Some(offset) => {
+                    let offset = absint(Some(&offset));
+                    set(&mut self.vars, "offset", Value::Int(offset));
+                    offset.unsigned_abs()
+                }
+                None => ((page - 1) * ppp).unsigned_abs(),
+            };
             limits = format!("LIMIT {start}, {ppp}");
         }
         if self.flags.is_comment_feed && !self.flags.is_singular {
@@ -1322,8 +1332,17 @@ impl WpQuery {
                 }
                 i += 1;
             }
+            // If any posts have been excluded specifically, ignore those that
+            // are sticky (array_diff compares string forms).
             if !remaining.is_empty() && !var_empty(&self.vars, "post__not_in") {
-                return Err(QueryError::Unsupported("sticky posts with post__not_in"));
+                let excluded: Vec<Vec<u8>> = match get(&self.vars, "post__not_in") {
+                    Some(Value::Array(list)) => list
+                        .iter()
+                        .map(|(_, v)| php_string(Some(v)))
+                        .collect::<Result<_, _>>()?,
+                    _ => return Err(QueryError::Unsupported("non-array post__not_in")),
+                };
+                remaining.retain(|id| !excluded.contains(&id.to_string().into_bytes()));
             }
             if !remaining.is_empty() {
                 let mut args = PhpArray::new();
