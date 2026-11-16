@@ -228,6 +228,50 @@ pub fn live_probe(ctx: &mut crate::Ctx) -> Result<Json, Box<dyn std::error::Erro
         "admin_email_deleted".into(),
         serde_json::json!(options::delete(ctx, "admin_email")?),
     );
+    out.insert(
+        "utf8_charset_added".into(),
+        serde_json::json!(options::add(
+            ctx,
+            "blog_charset",
+            Value::String(b"UTF-8".to_vec()),
+            &Value::Bool(false)
+        )?),
+    );
+    out.insert(
+        "utf8_invalid_empty".into(),
+        crate::option_vectors::transport(&Value::String(
+            wprs_formatting::utf8::wp_check_invalid_utf8(ctx, b"a\xe2\x8cb", false)?,
+        )),
+    );
+    out.insert(
+        "utf8_repaired".into(),
+        crate::option_vectors::transport(&Value::String(
+            wprs_formatting::utf8::wp_check_invalid_utf8(ctx, b"a\xe2\x8cb", true)?,
+        )),
+    );
+    out.insert(
+        "utf8_charset_changed".into(),
+        serde_json::json!(options::update(
+            ctx,
+            "blog_charset",
+            Value::String(b"latin1".to_vec()),
+            &Value::Null
+        )?),
+    );
+    out.insert(
+        "utf8_explicit_current_charset".into(),
+        serde_json::json!(wprs_formatting::utf8::is_utf8_charset(ctx, None)?),
+    );
+    out.insert(
+        "utf8_cached_repair".into(),
+        crate::option_vectors::transport(&Value::String(
+            wprs_formatting::utf8::wp_check_invalid_utf8(ctx, b"a\xe2\x8cb", true)?,
+        )),
+    );
+    out.insert(
+        "utf8_charset_deleted".into(),
+        serde_json::json!(options::delete(ctx, "blog_charset")?),
+    );
     let remaining = ctx.database.option_rows(&mut ctx.connection, None)?;
     out.insert(
         "only_anchor_left".into(),

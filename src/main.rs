@@ -77,10 +77,21 @@ enum Command {
 /// No request state is retained in the worker pool or immutable boot state.
 struct Ctx {
     method: String,
+    utf8_charset: Option<bool>,
     connection: wprs_db::Connection,
     database: Arc<wprs_db::Database>,
     hooks: wprs_hooks::Hooks<Self>,
     cache: wprs_cache::ObjectCache,
+}
+
+impl wprs_formatting::utf8::Utf8Context for Ctx {
+    type Error = wprs_options::OptionError;
+    fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+        &mut self.utf8_charset
+    }
+    fn blog_charset(&mut self) -> Result<wprs_php::Value, Self::Error> {
+        wprs_options::get(self, "blog_charset", None)
+    }
 }
 
 impl wprs_hooks::HookContext for Ctx {
@@ -214,6 +225,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         };
         let ctx = Ctx {
             method,
+            utf8_charset: None,
             connection,
             database: Arc::clone(&state.database),
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
@@ -310,6 +322,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
             let mut ctx = Ctx {
                 method: "OPTIONS_CHECK".into(),
+                utf8_charset: None,
                 connection: database.connection()?,
                 database,
                 hooks: wprs_hooks::Hooks::default(),
@@ -352,6 +365,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             wprs_options::register_autoload_filter(&mut hooks);
             let mut ctx = Ctx {
                 method: "TRANSIENTS_CHECK".into(),
+                utf8_charset: None,
                 connection,
                 database,
                 hooks: wprs_hooks::Hooks::new(Arc::new(hooks)),
@@ -376,6 +390,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "transients" => transient_vectors::replay(input_json)?,
                     "autoload" => autoload_vectors::replay(input_json)?,
                     "sanitize-option" => sanitize_option_vectors::replay(input_json)?,
+                    "wp_check_invalid_utf8" => {
+                        sanitize_option_vectors::replay_utf8_request(input_json)?
+                    }
                     "wp_is_valid_utf8" | "wp_scrub_utf8" | "_is_utf8_charset" => {
                         sanitize_option_vectors::replay_utf8(&function, input_json)?
                     }

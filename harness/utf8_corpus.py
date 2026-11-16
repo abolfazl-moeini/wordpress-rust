@@ -37,3 +37,48 @@ def programs(function):
     while len(values) < 2048:
         values.append(bytes(rng.randrange(256) for _ in range(rng.randrange(1, 40))))
     return [value.hex() for value in values]
+
+
+def request_programs():
+    # Each program is a distinct request; changes after the first nonempty check
+    # must not change its cached charset. Explicit charset checks do not cache.
+    charsets = ['UTF-8', 'utf8', 'UtF-8', 'UTF8', 'latin1', 'utf8mb4', '',
+                ' UTF-8', False, True, None, 1, [], {}, ['UTF-8'], 'UTF-8\0']
+    samples = programs('wp_scrub_utf8')
+    for i, charset in enumerate(charsets):
+        actions = [{'hex': '', 'strip': False}, {'slug': None},
+                   {'slug': False}, {'slug': 'UTF-8'}, {'slug': 'utf8mb4'}]
+        # For some requests, changing the option after the empty call must affect
+        # the first nonempty call; for others, use the initial charset.
+        if i % 2:
+            actions.append({'charset': 'UTF-8' if i % 4 == 1 else 'latin1'})
+        actions.extend([{'hex': 'e28c', 'strip': False},
+                        {'hex': 'e28c', 'strip': True}, {'charset': 'latin1'},
+                        {'slug': None}, {'hex': 'eda080', 'strip': True},
+                        {'charset': 'UTF-8'}, {'slug': None}])
+        for j in range(128):
+            actions.append({'hex': samples[(i * 127 + j) % len(samples)], 'strip': bool(j % 2)})
+        yield {'charset': charset, 'actions': actions}
+
+
+def generate_requests(native, root):
+    import json
+    import subprocess
+    path = root / 'harness/golden/wp_check_invalid_utf8.json'
+    cases = []
+    for i, program in enumerate(request_programs()):
+        process = subprocess.run([native.PHP, str(root / 'harness/php/utf8-request.php'),
+                                  str(root / 'reference/wordpress')],
+                                 input=json.dumps(program), text=True, capture_output=True,
+                                 check=True)
+        if process.stderr:
+            raise RuntimeError('UTF-8 oracle diagnostics: ' + process.stderr)
+        cases.append({'id': f'golden:wp_check_invalid_utf8:{i:04}', 'input': program,
+                      'expected': json.loads(process.stdout)})
+    pin = json.loads((root / 'reference/REFERENCE_VERSION').read_text())
+    document = {'reference_version': pin['version'], 'function': 'wp_check_invalid_utf8',
+                'reference': 'wp-includes/formatting.php::wp_check_invalid_utf8'}
+    header = json.dumps(document, separators=(',', ':'))[:-1]
+    path.write_text(header + ',\n"cases":[\n' + ',\n'.join(
+        json.dumps(case, ensure_ascii=False, separators=(',', ':')) for case in cases) + '\n]}\n')
+    return len(cases)

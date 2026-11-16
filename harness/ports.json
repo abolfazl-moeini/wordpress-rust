@@ -541,5 +541,17 @@
     "cases": [
       "suite:_is_utf8_charset"
     ]
+  },
+  "function:wp-includes/formatting.php:wp_check_invalid_utf8": {
+    "rust": "wprs-formatting::utf8::wp_check_invalid_utf8 (byte-string checker API)",
+    "cases": [
+      "suite:wp_check_invalid_utf8"
+    ]
+  },
+  "function:wp-includes/functions.php:is_utf8_charset": {
+    "rust": "wprs-formatting::utf8::is_utf8_charset (byte-string checker API)",
+    "cases": [
+      "suite:wp_check_invalid_utf8"
+    ]
   }
 }

@@ -421,3 +421,27 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Next: request-owned charset caching and `wp_check_invalid_utf8`, then HTML
   escaping and the dependent fresh-install setting sanitizers. No schema redesign
   has been authorized or applied.
+
+## Verified request-scoped UTF-8 checker (2026-11-16)
+
+- Implemented `is_utf8_charset` and the byte-string API for
+  `wp_check_invalid_utf8`. Empty input does not read settings; the first nonempty
+  call caches charset recognition for its request. Explicit charset queries keep
+  reading the current option. Non-UTF-8 sites retain input bytes, and UTF-8 sites
+  reject or repair malformed input according to the strip flag.
+- The charset cache lives in `Ctx`, initialized for every request; its option
+  adapter uses the existing hooked SQL/cache read path. No thread/global cache.
+- Sixteen fresh PHP-process programs load the actual pinned functions before
+  bootstrap can populate their static cache. The actual `get_option` pre-filter
+  supplies test values and counts lookups. More than 2,000 checks cover null,
+  non-string and alternate charset values, empty input, option mutations and
+  request isolation. This verifies the byte-string API; PHP scalar-to-string
+  diagnostics/coercion are not exposed by that API.
+- Extended the existing live SQL/Ctx probe: create/change/delete `blog_charset`,
+  compare rejection/repair and current-option versus cached-charset behavior,
+  then verify only the untouched anchor row remains. Native and Rust agree.
+- Full quick: 42 Rust tests, 34 Python tests, fmt/clippy/build pass; 14,361 function
+  vectors and 15 named suites pass. Verified symbols 89/17,036. All existing live
+  checks pass. HTTP 0/31 and the original two native-storage differences remain
+  honest failures. Fresh defaults/roles/content, escaping and all milestones remain
+  unfinished.

@@ -60,6 +60,13 @@ try {
     wp_cache_flush();
     $out['admin_email_fresh'] = get_option('admin_email');
     $out['admin_email_deleted'] = delete_option('admin_email');
+    $out['utf8_charset_added'] = add_option('blog_charset', 'UTF-8', '', false);
+    $out['utf8_invalid_empty'] = wp_check_invalid_utf8("a\xe2\x8cb", false);
+    $out['utf8_repaired'] = wp_check_invalid_utf8("a\xe2\x8cb", true);
+    $out['utf8_charset_changed'] = update_option('blog_charset', 'latin1');
+    $out['utf8_explicit_current_charset'] = is_utf8_charset();
+    $out['utf8_cached_repair'] = wp_check_invalid_utf8("a\xe2\x8cb", true);
+    $out['utf8_charset_deleted'] = delete_option('blog_charset');
     $rows = $wpdb->get_results('SELECT option_name,option_value,autoload FROM wprs_live_transient_probe', ARRAY_A);
     $out['only_anchor_left'] = $rows === [['option_name' => 'anchor', 'option_value' => 'stable', 'autoload' => 'on']];
 } finally {

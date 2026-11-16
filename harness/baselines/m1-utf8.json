@@ -31,11 +31,11 @@
       "failed": 31
     },
     "golden": {
-      "passed": 14345,
+      "passed": 14361,
       "failed": 0
     },
     "golden-suite": {
-      "passed": 14,
+      "passed": 15,
       "failed": 0
     },
     "storage": {
@@ -79,6 +79,6 @@
       "failed": 0
     }
   },
-  "verified_symbols": 87,
-  "note": "UTF-8 validity, maximal-subpart repair and strict charset recognition: 6144 native byte/type vectors. Request-scoped checking, escaping, fresh defaults and HTTP remain unfinished. Existing native-storage failures retained."
+  "verified_symbols": 89,
+  "note": "UTF-8 primitives plus 16 request-state programs with over 2000 checks and a live production-Ctx charset option probe. Byte-string API; PHP scalar coercion diagnostics not exposed. Existing HTTP and native-storage failures retained."
 }

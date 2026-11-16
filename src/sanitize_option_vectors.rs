@@ -107,9 +107,95 @@ pub fn replay_utf8(function: &str, program: Json) -> Result<Json, String> {
     }
 }
 
+/// Request-state replay: PHP uses a fresh process for each of these programs.
+pub fn replay_utf8_request(program: Json) -> Result<Json, String> {
+    use wprs_formatting::utf8::{self, Utf8Context};
+    struct Request {
+        cached: Option<bool>,
+        charset: Value,
+        reads: usize,
+    }
+    impl Utf8Context for Request {
+        type Error = std::convert::Infallible;
+        fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+            &mut self.cached
+        }
+        fn blog_charset(&mut self) -> Result<Value, Self::Error> {
+            self.reads += 1;
+            Ok(self.charset.clone())
+        }
+    }
+    let mut ctx = Request {
+        cached: None,
+        charset: Value::from_json(program["charset"].clone()),
+        reads: 0,
+    };
+    let mut output = Vec::new();
+    for action in program["actions"]
+        .as_array()
+        .ok_or("Missing request actions")?
+    {
+        if let Some(charset) = action.get("charset") {
+            ctx.charset = Value::from_json(charset.clone());
+            continue;
+        }
+        let result = if let Some(slug) = action.get("slug") {
+            json!(utf8::is_utf8_charset(&mut ctx, Some(&Value::from_json(slug.clone()))).unwrap())
+        } else {
+            let hex = action["hex"].as_str().ok_or("Missing request hex input")?;
+            if !hex.is_ascii() || hex.len() % 2 != 0 {
+                return Err("Invalid hex input".into());
+            }
+            let bytes = (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| "Invalid hex input")?;
+            let checked = utf8::wp_check_invalid_utf8(
+                &mut ctx,
+                &bytes,
+                action["strip"].as_bool().ok_or("Missing strip flag")?,
+            )
+            .unwrap();
+            json!(
+                checked
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect::<String>()
+            )
+        };
+        output.push(json!({"result":result,"reads":ctx.reads}));
+    }
+    Ok(json!(output))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pinned_wordpress_request_charset_caching() {
+        let document: Json =
+            serde_json::from_str(include_str!("../harness/golden/wp_check_invalid_utf8.json"))
+                .unwrap();
+        assert_eq!(document["reference_version"], "7.1.4");
+        assert_eq!(document["function"], "wp_check_invalid_utf8");
+        assert_eq!(
+            document["reference"],
+            "wp-includes/formatting.php::wp_check_invalid_utf8"
+        );
+        let cases = document["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 16);
+        for (i, case) in cases.iter().enumerate() {
+            assert_eq!(case["id"], format!("golden:wp_check_invalid_utf8:{i:04}"));
+            assert_eq!(
+                replay_utf8_request(case["input"].clone()).unwrap(),
+                case["expected"],
+                "{}",
+                case["id"]
+            );
+        }
+    }
+
     #[test]
     fn pinned_wordpress_utf8_bytes_and_charset_types() {
         for (function, source, path) in [

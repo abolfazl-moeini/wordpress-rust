@@ -22,7 +22,7 @@ from options_corpus import programs as option_programs
 from autoload_corpus import programs as autoload_programs
 from sanitize_option_corpus import programs as sanitize_option_programs, email_programs
 from transient_corpus import programs as transient_programs
-from utf8_corpus import programs as utf8_programs
+from utf8_corpus import programs as utf8_programs, generate_requests as generate_utf8_requests
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / 'harness/.local'
@@ -35,6 +35,7 @@ BINARY = ROOT / 'target/debug/wprs'
 OPTION_CASE_COUNT = 992
 TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
+    'wp_check_invalid_utf8': ('wp-includes/formatting.php', 16),
     'wp_is_valid_utf8': ('wp-includes/utf8.php', 2048),
     'wp_scrub_utf8': ('wp-includes/utf8.php', 2048),
     '_is_utf8_charset': ('wp-includes/compat.php', 2048),
@@ -137,6 +138,7 @@ def prepare():
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
+    print(f'{generate_utf8_requests(native, ROOT)} request-scoped UTF-8 oracle programs generated')
     storage_values = [None, False, True, 0, 1, -1, 0.0, -0.0, 0.00001, 0.0001,
                       1e13, 1e14, 1.2345678901234567, 1e100, -1e-100,
                       '', '0', 'false', 'null', '[]', '{}', '"text"', '[1] trailing',

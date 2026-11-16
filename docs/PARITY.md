@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 60 |
+| function | 4383 | 62 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -3907,7 +3907,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | urlencode_deep | wp-includes/formatting.php | not started |  |
 | function | utf8_uri_encode | wp-includes/formatting.php | not started |  |
 | function | wp_basename | wp-includes/formatting.php | not started |  |
-| function | wp_check_invalid_utf8 | wp-includes/formatting.php | not started |  |
+| function | wp_check_invalid_utf8 | wp-includes/formatting.php | verified | wprs-formatting::utf8::wp_check_invalid_utf8 (byte-string checker API); suite:wp_check_invalid_utf8 |
 | function | wp_encode_emoji | wp-includes/formatting.php | not started |  |
 | function | wp_enqueue_emoji_styles | wp-includes/formatting.php | not started |  |
 | function | wp_html_excerpt | wp-includes/formatting.php | not started |  |
@@ -4025,7 +4025,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | is_serialized | wp-includes/functions.php | not started |  |
 | function | is_serialized_string | wp-includes/functions.php | not started |  |
 | function | is_site_meta_supported | wp-includes/functions.php | not started |  |
-| function | is_utf8_charset | wp-includes/functions.php | not started |  |
+| function | is_utf8_charset | wp-includes/functions.php | verified | wprs-formatting::utf8::is_utf8_charset (byte-string checker API); suite:wp_check_invalid_utf8 |
 | function | is_wp_version_compatible | wp-includes/functions.php | not started |  |
 | function | maybe_serialize | wp-includes/functions.php | not started |  |
 | function | maybe_unserialize | wp-includes/functions.php | not started |  |
