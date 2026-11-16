@@ -11,3 +11,4 @@ serde_json.workspace = true
 serde_stacker = "0.1"
 stacker = "0.1"
 pcre2 = "0.2"
+md-5 = "0.10"

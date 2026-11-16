@@ -965,3 +965,26 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Ledger: 245/17,036 verified. Next: wpautop, shortcode_unautop,
   capital_P_dangit, convert_smilies, convert_chars/ent2ncr, excerpts and the
   RSS2 feed.
+
+
+## RSS2 HTTP and content pipeline — 2026-11-16
+
+- The HTTP front controller now runs the request parser, main query and 404
+  handling, then serves the non-comment RSS2 feed on plain permalinks. Its body
+  and compared response headers match the pinned PHP server for `http:feed`.
+- Added request-owned content/excerpt/title filters, static block rendering in
+  the content pipeline, protected-post output for anonymous visitors, feed item
+  author/category/permalink fields, modified dates and ETags. Unsupported dynamic
+  blocks, media transforms, comment feeds, archive-feed titles, conditional GETs
+  and other branches still fail explicitly instead of returning partial output.
+- Corrected `has_blocks`: the marker was eight bytes but the scan used five-byte
+  windows. Block content now bypasses wpautop at the source callback priority.
+- Minimal UTC date formatting and MD5 support supply the real feed date/header
+  path. These APIs are scoped to implemented formats, not full PHP date parity.
+- Full quick passes formatting, clippy, Rust/Python tests and build. It verifies
+  the new HTTP feed, all 87 query programs, 63,851 function vectors and 52 named
+  suites. The ledger records 279/17,036 symbols with explicit scope labels.
+  HTTP is 1/31; the remaining 30 HTTP cases and the two original native-storage
+  differences plus their aggregate remain failures. Quick exits 1 honestly.
+- Next: continue public core HTTP endpoints, starting with robots.txt and its
+  sitemap declaration; theme-rendered front pages and REST remain unfinished.

@@ -1,0 +1,990 @@
+//! Default callbacks and helpers for the_content, the_content_feed,
+//! get_the_excerpt/the_excerpt_rss, the_title/the_title_rss, the_author,
+//! bloginfo and document_title, plus get_the_content, get_permalink and
+//! post_password_required for anonymous requests.
+use crate::{FeedContext, FeedError, unsupported};
+use std::sync::Arc;
+use wprs_blocks::Block;
+use wprs_formatting::{autop, chars, smilies, texturize};
+use wprs_hooks::{Callback, Registry, apply_filters};
+use wprs_php::pcre;
+use wprs_php::{Key, PhpArray, Value};
+use wprs_query::Row;
+use wprs_query::wp_query::{post_field, post_id};
+
+pub fn field(post: &Row, name: &str) -> Vec<u8> {
+    post_field(post, name).unwrap_or_default().to_vec()
+}
+fn text(v: &[u8]) -> Value {
+    Value::String(v.to_vec())
+}
+fn bytes(v: &Value) -> Vec<u8> {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Int(n) => n.to_string().into_bytes(),
+        _ => Vec::new(),
+    }
+}
+pub fn post_value(post: &Row) -> Value {
+    let mut properties = PhpArray::new();
+    for (name, value) in post {
+        properties.insert(
+            Key::from_bytes(name.as_bytes().to_vec()),
+            value.clone().map_or(Value::Null, Value::String),
+        );
+    }
+    Value::Object {
+        class: "WP_Post".into(),
+        properties,
+    }
+}
+fn current_post<C: FeedContext>(ctx: &mut C) -> Option<Row> {
+    ctx.feed_state().post.clone()
+}
+fn option_bytes<C: FeedContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, FeedError> {
+    Ok(match wprs_options::get(ctx, name, None)? {
+        Value::String(s) => s,
+        Value::Int(n) => n.to_string().into_bytes(),
+        Value::Bool(true) => b"1".to_vec(),
+        _ => Vec::new(),
+    })
+}
+
+/// link-template.php::home_url($path) with the default scheme on an http request.
+pub fn home_url<C: FeedContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let mut url = option_bytes(ctx, "home")?;
+    if url.starts_with(b"https://") {
+        return unsupported("https home URLs");
+    }
+    if !path.is_empty() {
+        let start = path.iter().position(|c| *c != b'/').unwrap_or(path.len());
+        url.push(b'/');
+        url.extend_from_slice(&path[start..]);
+    }
+    Ok(bytes(&apply_filters(
+        ctx,
+        "home_url",
+        text(&url),
+        &[text(path), Value::Null, Value::Null],
+    )))
+}
+
+/// link-template.php::get_permalink for posts and pages on plain permalinks.
+pub fn get_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    if !option_bytes(ctx, "permalink_structure")?.is_empty() {
+        return unsupported("pretty permalinks");
+    }
+    let id = post_id(post);
+    match field(post, "post_type").as_slice() {
+        b"post" => {
+            let link = home_url(ctx, format!("?p={id}").as_bytes())?;
+            Ok(bytes(&apply_filters(
+                ctx,
+                "post_link",
+                text(&link),
+                &[post_value(post), Value::Bool(false)],
+            )))
+        }
+        b"page" => {
+            if option_bytes(ctx, "show_on_front")? == b"page"
+                && option_bytes(ctx, "page_on_front")? == id.to_string().as_bytes()
+            {
+                return unsupported("static front page links");
+            }
+            let link = home_url(ctx, format!("?page_id={id}").as_bytes())?;
+            let link = bytes(&apply_filters(
+                ctx,
+                "_get_page_link",
+                text(&link),
+                &[Value::Int(id)],
+            ));
+            Ok(bytes(&apply_filters(
+                ctx,
+                "page_link",
+                text(&link),
+                &[Value::Int(id), Value::Bool(false)],
+            )))
+        }
+        _ => unsupported("permalinks for other post types"),
+    }
+}
+
+/// post-template.php::post_password_required for a request without the
+/// wp-postpass cookie (password cookies are not ported).
+pub fn post_password_required<C: FeedContext>(ctx: &mut C, post: &Row) -> bool {
+    let required = !field(post, "post_password").is_empty();
+    apply_filters(
+        ctx,
+        "post_password_required",
+        Value::Bool(required),
+        &[post_value(post)],
+    )
+    .to_bool()
+}
+
+/// post-template.php::get_the_password_form for an anonymous visitor.
+fn password_form<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let id = post_id(post);
+    let field_id = format!("pwbox-{id}");
+    let permalink = get_permalink(ctx, post)?;
+    let escaped = esc_attr(ctx, &permalink)?;
+    let redirect = [
+        b"<input type=\"hidden\" name=\"redirect_to\" value=\"".as_slice(),
+        &escaped,
+        b"\" />",
+    ]
+    .concat();
+    let (button_class, open, close): (&[u8], &[u8], &[u8]) = if ctx.is_block_theme() {
+        if !ctx
+            .render_state()
+            .enqueued_styles
+            .iter()
+            .any(|h| h == "wp-block-button")
+        {
+            ctx.render_state()
+                .enqueued_styles
+                .push("wp-block-button".into());
+        }
+        (
+            b" class=\"wp-block-button__link wp-element-button\"",
+            b"<span class=\"wp-block-button\">",
+            b"</span>",
+        )
+    } else {
+        (b"", b"", b"")
+    };
+    let siteurl = option_bytes(ctx, "siteurl")?;
+    let action = esc_url(
+        ctx,
+        &[siteurl.as_slice(), b"/wp-login.php?action=postpass"].concat(),
+    )?;
+    let output = [
+        b"<form action=\"".as_slice(),
+        &action,
+        b"\" class=\"post-password-form\" method=\"post\">",
+        &redirect,
+        b"\n\t<p>This content is password-protected. To view it, please enter the password below.</p>\n\t<p><label for=\"",
+        field_id.as_bytes(),
+        b"\">Password: <input name=\"post_password\" id=\"",
+        field_id.as_bytes(),
+        b"\" type=\"password\" spellcheck=\"false\" required size=\"20\" /></label> ",
+        open,
+        b"<input type=\"submit\" name=\"Submit\"",
+        button_class,
+        b" value=\"Enter\" />",
+        close,
+        b"</p></form>\n\t",
+    ]
+    .concat();
+    Ok(bytes(&apply_filters(
+        ctx,
+        "the_password_form",
+        text(&output),
+        &[post_value(post), text(b"")],
+    )))
+}
+
+pub fn esc_url<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
+    match wprs_formatting::url::esc_url(ctx, text(url), Value::Null, text(b"display")) {
+        Ok(v) => Ok(bytes(&v)),
+        Err(e) => unsupported(e.to_string()),
+    }
+}
+pub fn esc_attr<C: FeedContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, FeedError> {
+    match wprs_formatting::escaping::esc_attr(ctx, value) {
+        Ok(v) => Ok(bytes(&v)),
+        Err(e) => unsupported(e.to_string()),
+    }
+}
+
+/// post-template.php::get_the_content inside the loop with `$more = 1`, a
+/// single-page post and no teaser handling beyond the full content.
+pub fn get_the_content<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    if post_password_required(ctx, post) {
+        return password_form(ctx, post);
+    }
+    let content = field(post, "post_content");
+    if content.windows(15).any(|w| w == b"<!--nextpage-->") {
+        return unsupported("paginated post content");
+    }
+    if pcre::preg_match(b"/<!--more(.*?)?-->/", &content)?.is_some() {
+        return unsupported("more-tag teasers");
+    }
+    Ok(content)
+}
+
+fn take_error<C: FeedContext>(ctx: &mut C) -> Result<(), FeedError> {
+    if let Some(error) = ctx.feed_state().error.take() {
+        return Err(error);
+    }
+    if let Some(error) = ctx.render_state().error.take() {
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+/// apply_filters('the_content', $content).
+pub fn the_content<C: FeedContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let out = apply_filters(ctx, "the_content", text(content), &[]);
+    take_error(ctx)?;
+    Ok(bytes(&out))
+}
+
+/// feed.php::get_the_content_feed.
+pub fn get_the_content_feed<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    feed_type: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let content = get_the_content(ctx, post)?;
+    let content = the_content(ctx, &content)?;
+    let content = replace(&content, b"]]>", b"]]&gt;");
+    let out = apply_filters(ctx, "the_content_feed", text(&content), &[text(feed_type)]);
+    take_error(ctx)?;
+    Ok(bytes(&out))
+}
+
+/// post-template.php::get_the_excerpt (with the wp_trim_excerpt default).
+pub fn get_the_excerpt<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    if post_password_required(ctx, post) {
+        return Ok(b"There is no excerpt because this is a protected post.".to_vec());
+    }
+    let out = apply_filters(
+        ctx,
+        "get_the_excerpt",
+        text(&field(post, "post_excerpt")),
+        &[post_value(post)],
+    );
+    take_error(ctx)?;
+    Ok(bytes(&out))
+}
+
+/// feed.php::the_excerpt_rss output.
+pub fn the_excerpt_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let excerpt = get_the_excerpt(ctx, post)?;
+    let out = apply_filters(ctx, "the_excerpt_rss", text(&excerpt), &[]);
+    take_error(ctx)?;
+    Ok(bytes(&out))
+}
+
+/// post-template.php::get_the_title then feed.php's the_title_rss filter.
+pub fn get_the_title_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let mut title = field(post, "post_title");
+    if !field(post, "post_password").is_empty() {
+        let format = bytes(&apply_filters(
+            ctx,
+            "protected_title_format",
+            text(b"Protected: %s"),
+            &[post_value(post)],
+        ));
+        title = sprintf_s(&format, &title)?;
+    } else if field(post, "post_status") == b"private" {
+        let format = bytes(&apply_filters(
+            ctx,
+            "private_title_format",
+            text(b"Private: %s"),
+            &[post_value(post)],
+        ));
+        title = sprintf_s(&format, &title)?;
+    }
+    let title = apply_filters(ctx, "the_title", text(&title), &[Value::Int(post_id(post))]);
+    take_error(ctx)?;
+    let out = apply_filters(ctx, "the_title_rss", title, &[]);
+    take_error(ctx)?;
+    Ok(bytes(&out))
+}
+
+/// sprintf with a single `%s` (the title formats).
+fn sprintf_s(format: &[u8], value: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let parts: Vec<&[u8]> = format.split(|c| *c == b'%').collect();
+    if format.windows(2).filter(|w| w[0] == b'%').count() != 1
+        || !format.windows(2).any(|w| w == b"%s")
+    {
+        return unsupported("title formats other than a single %s");
+    }
+    let at = format.windows(2).position(|w| w == b"%s").expect("checked");
+    let _ = parts;
+    Ok([&format[..at], value, &format[at + 2..]].concat())
+}
+
+pub fn replace(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        if !from.is_empty() && text[i..].starts_with(from) {
+            out.extend_from_slice(to);
+            i += from.len();
+        } else {
+            out.push(text[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+type Filter<C> = fn(&mut C, &[Value]) -> Result<Value, FeedError>;
+fn callback<C: FeedContext + 'static>(f: Filter<C>, args: i64) -> Callback<C> {
+    Callback {
+        accepted_args: args,
+        function: Arc::new(move |ctx: &mut C, values| match f(ctx, values) {
+            Ok(value) => value,
+            Err(error) => {
+                ctx.feed_state().error.get_or_insert(error);
+                values.first().cloned().unwrap_or(Value::Null)
+            }
+        }),
+    }
+}
+fn add<C: FeedContext + 'static>(
+    registry: &mut Registry<C>,
+    hook: &str,
+    id: &str,
+    priority: i64,
+    args: i64,
+    f: Filter<C>,
+) {
+    registry.add(hook, id, priority, callback(f, args));
+}
+fn arg(a: &[Value]) -> Vec<u8> {
+    a.first().map(bytes).unwrap_or_default()
+}
+
+fn wptexturize_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&texturize::wptexturize(ctx, &arg(a))?))
+}
+fn wpautop_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&autop::wpautop(&arg(a), true)?))
+}
+fn convert_chars_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&chars::convert_chars(&arg(a))?))
+}
+fn ent2ncr_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&chars::ent2ncr(ctx, &arg(a))))
+}
+fn capital_p_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&autop::capital_p_dangit(ctx, &arg(a))))
+}
+fn esc_html_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    match wprs_formatting::escaping::esc_html(ctx, &arg(a)) {
+        Ok(v) => Ok(v),
+        Err(e) => unsupported(e.to_string()),
+    }
+}
+fn strip_tags_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&wprs_php::tags::strip_tags(&arg(a))))
+}
+fn trim_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let s = arg(a);
+    let strip = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = s.iter().position(|c| !strip(c)).unwrap_or(s.len());
+    let end = s.iter().rposition(|c| !strip(c)).map_or(start, |i| i + 1);
+    Ok(text(&s[start..end]))
+}
+
+/// The registered shortcode names present in `content` (do_shortcode's check).
+fn registered_shortcodes_in<C: FeedContext>(
+    ctx: &mut C,
+    content: &[u8],
+    only: Option<&[u8]>,
+) -> Result<bool, FeedError> {
+    if !content.contains(&b'[') {
+        return Ok(false);
+    }
+    let names: Vec<Vec<u8>> = pcre::preg_match_all(b"@\\[([^<>&/\\[\\]\\x00-\\x20=]++)@", content)?
+        .into_iter()
+        .filter_map(|g| {
+            g.get(1)
+                .copied()
+                .flatten()
+                .map(|(s, e)| content[s..e].to_vec())
+        })
+        .collect();
+    let tags: Vec<Vec<u8>> = match only {
+        Some(tag) => vec![tag.to_vec()],
+        None => wprs_formatting::texturize::TexturizeContext::shortcode_tags(ctx),
+    };
+    Ok(tags.iter().any(|t| names.contains(t)))
+}
+
+/// blocks.php::apply_block_hooks_to_content_from_post_object with no hooked
+/// blocks: the content is wrapped, re-serialized and unwrapped.
+fn block_hooks_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let content = arg(a);
+    let Some(post) = current_post(ctx) else {
+        return unsupported("block hooks without a post");
+    };
+    if ctx.hooks().has("hooked_block_types", None, None).to_bool() {
+        return unsupported("hooked block types");
+    }
+    let id = post_id(&post);
+    let prefix = ctx.table_prefix();
+    let meta = ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_ignored_hooked_blocks' LIMIT 1"
+    ))?;
+    if meta.first().is_some_and(|m| !m.is_empty()) {
+        return unsupported("ignored hooked blocks metadata");
+    }
+    let classic = !wprs_blocks::render::has_blocks(&content);
+    let wrapped_classic = if classic {
+        Some(
+            wprs_blocks::serialize::comment_delimited(
+                Some(b"core/freeform"),
+                &PhpArray::new(),
+                &content,
+            )
+            .map_err(|e| FeedError::Unsupported(e.to_string()))?,
+        )
+    } else {
+        None
+    };
+    let inner = wrapped_classic.clone().unwrap_or_else(|| content.clone());
+    let wrapper: &[u8] = match field(&post, "post_type").as_slice() {
+        b"wp_navigation" => b"core/navigation",
+        b"wp_block" => b"core/block",
+        _ => b"core/post-content",
+    };
+    let wrapped =
+        wprs_blocks::serialize::comment_delimited(Some(wrapper), &PhpArray::new(), &inner)
+            .map_err(|e| FeedError::Unsupported(e.to_string()))?;
+    let blocks: Vec<Block> =
+        wprs_blocks::parse_blocks(ctx, &wrapped).map_err(|e| FeedError::Unsupported(e.into()))?;
+    if blocks_contain(&blocks, b"core/template-part") {
+        return unsupported("template-part theme attribute injection");
+    }
+    let serialized = wprs_blocks::serialize::blocks(&blocks)
+        .map_err(|e| FeedError::Unsupported(e.to_string()))?;
+    // remove_serialized_parent_block
+    let start = serialized
+        .windows(3)
+        .position(|w| w == b"-->")
+        .map_or(0, |p| p + 3);
+    let end = serialized
+        .windows(4)
+        .rposition(|w| w == b"<!--")
+        .unwrap_or(serialized.len());
+    let mut out = serialized[start..end.max(start)].to_vec();
+    if let Some(classic_wrapped) = wrapped_classic {
+        out = replace(&out, &classic_wrapped, &content);
+    }
+    Ok(text(&out))
+}
+fn blocks_contain(blocks: &[Block], name: &[u8]) -> bool {
+    blocks
+        .iter()
+        .any(|b| b.name.as_deref() == Some(name) || blocks_contain(&b.inner_blocks, name))
+}
+
+fn run_shortcode_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let content = arg(a);
+    if registered_shortcodes_in(ctx, &content, Some(b"embed"))? {
+        return unsupported("[embed] shortcode");
+    }
+    Ok(text(&content))
+}
+fn autoembed_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let content = autop::replace_in_html_tags(&arg(a), b"\n", b"<!-- wp-line-break -->")?;
+    if pcre::preg_match(b"#(^|\\s|>)https?://#i", &content)?.is_some() {
+        return unsupported("oEmbed auto-embeds");
+    }
+    Ok(text(&replace(&content, b"<!-- wp-line-break -->", b"\n")))
+}
+fn do_blocks_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let content = arg(a);
+    let (output, has_blocks) = wprs_blocks::render::do_blocks(ctx, &content)?;
+    if let Value::Int(priority) = ctx.hooks().has("the_content", Some("wpautop"), None)
+        && ctx.hooks().doing(Some("the_content"))
+        && has_blocks
+    {
+        ctx.hooks().remove("the_content", "wpautop", priority);
+        ctx.hooks().add(
+            "the_content",
+            "_restore_wpautop_hook",
+            priority + 1,
+            callback(restore_wpautop_cb::<C>, 1),
+        );
+    }
+    Ok(text(&output))
+}
+/// blocks.php::_restore_wpautop_hook.
+fn restore_wpautop_cb<C: FeedContext + 'static>(
+    ctx: &mut C,
+    a: &[Value],
+) -> Result<Value, FeedError> {
+    if let Value::Int(priority) =
+        ctx.hooks()
+            .has("the_content", Some("_restore_wpautop_hook"), None)
+    {
+        ctx.hooks().add(
+            "the_content",
+            "wpautop",
+            priority - 1,
+            callback(wpautop_cb::<C>, 1),
+        );
+        ctx.hooks()
+            .remove("the_content", "_restore_wpautop_hook", priority);
+    }
+    Ok(a.first().cloned().unwrap_or(Value::Null))
+}
+fn shortcode_unautop_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&autop::shortcode_unautop(ctx, &arg(a))?))
+}
+fn prepend_attachment_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    if current_post(ctx).is_some_and(|p| field(&p, "post_type") == b"attachment") {
+        return unsupported("attachment content");
+    }
+    Ok(text(&arg(a)))
+}
+fn insecure_home_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    // wp_is_using_https() needs https home and site URLs.
+    let https = option_bytes(ctx, "home")?.starts_with(b"https://")
+        && option_bytes(ctx, "siteurl")?.starts_with(b"https://");
+    let required = wprs_options::get(ctx, "https_migration_required", None)?.to_bool();
+    let should = apply_filters(
+        ctx,
+        "wp_should_replace_insecure_home_url",
+        Value::Bool(https && required),
+        &[],
+    );
+    if should.to_bool() {
+        return unsupported("insecure home URL replacement");
+    }
+    Ok(text(&arg(a)))
+}
+fn do_shortcode_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let content = arg(a);
+    if registered_shortcodes_in(ctx, &content, None)? {
+        return unsupported("shortcode rendering");
+    }
+    Ok(text(&content))
+}
+fn content_tags_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let content = arg(a);
+    if pcre::preg_match(b"/<(img|iframe)\\s[^>]+>/", &content)?.is_some() {
+        return unsupported("image and iframe content tag filtering");
+    }
+    Ok(text(&content))
+}
+fn smilies_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&smilies::convert_smilies(ctx, &arg(a))?))
+}
+fn staticize_emoji_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let content = arg(a);
+    // wp_staticize_emoji returns ASCII and emoji-free text unchanged; any
+    // character in the emoji ranges (or &#x entities) needs the emoji tables.
+    let possible = content.windows(3).any(|w| w == b"&#x")
+        || String::from_utf8_lossy(&content)
+            .chars()
+            .any(|c| matches!(c as u32, 0xa9 | 0xae | 0x2000..=0x3300 | 0xfe0f | 0x1f000..));
+    if possible {
+        return unsupported("emoji staticizing");
+    }
+    Ok(text(&content))
+}
+fn oembed_feed_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let mut p = wprs_html::tag_processor::TagProcessor::new(arg(a));
+    let query = wprs_html::tag_processor::Query {
+        tag_name: Some(b"iframe".to_vec()),
+        ..Default::default()
+    };
+    while p.next_tag(Some(&query)) {
+        if p.has_class(b"wp-embedded-content") == Some(true) {
+            p.remove_attribute(b"style");
+        }
+    }
+    Ok(text(&p.get_updated_html()))
+}
+
+/// formatting.php::wp_trim_excerpt for an empty raw excerpt.
+fn trim_excerpt_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let raw = arg(a);
+    let mut out = raw.clone();
+    if raw
+        .iter()
+        .all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b))
+    {
+        let Some(post) = current_post(ctx) else {
+            return unsupported("excerpts outside the loop");
+        };
+        let mut content = get_the_content(ctx, &post)?;
+        if registered_shortcodes_in(ctx, &content, None)? {
+            return unsupported("strip_shortcodes");
+        }
+        content = excerpt_remove_blocks(ctx, &content)?;
+        if content.windows(8).any(|w| w == b"data-fn=") {
+            content = pcre::preg_replace(b"_<sup data-fn=\"[^\"]+\" class=\"[^\"]+\">\\s*<a href=\"[^\"]+\" id=\"[^\"]+\">\\d+</a>\\s*</sup>_", b"", &content, None)?.0;
+        }
+        let image_removed = ctx
+            .hooks()
+            .remove("the_content", "wp_filter_content_tags", 12);
+        let block_removed = ctx.hooks().remove("the_content", "do_blocks", 9);
+        let filtered = apply_filters(ctx, "the_content", text(&content), &[]);
+        if block_removed {
+            ctx.hooks().add(
+                "the_content",
+                "do_blocks",
+                9,
+                callback(do_blocks_cb::<C>, 1),
+            );
+        }
+        if image_removed {
+            ctx.hooks().add(
+                "the_content",
+                "wp_filter_content_tags",
+                12,
+                callback(content_tags_cb::<C>, 1),
+            );
+        }
+        take_error(ctx)?;
+        let text_value = replace(&bytes(&filtered), b"]]>", b"]]&gt;");
+        let length = apply_filters(ctx, "excerpt_length", Value::Int(55), &[]).to_int();
+        let more = bytes(&apply_filters(
+            ctx,
+            "excerpt_more",
+            text(b" [&hellip;]"),
+            &[],
+        ));
+        out = chars::wp_trim_words(ctx, &text_value, length, Some(&more))?;
+    }
+    Ok(apply_filters(
+        ctx,
+        "wp_trim_excerpt",
+        text(&out),
+        &[text(&raw)],
+    ))
+}
+
+/// blocks.php::excerpt_remove_blocks without wrapper inner-block rendering.
+fn excerpt_remove_blocks<C: FeedContext>(
+    ctx: &mut C,
+    content: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    if !wprs_blocks::render::has_blocks(content) {
+        return Ok(content.to_vec());
+    }
+    if ctx
+        .hooks()
+        .has("excerpt_allowed_wrapper_blocks", None, None)
+        .to_bool()
+        || ctx
+            .hooks()
+            .has("excerpt_allowed_blocks", None, None)
+            .to_bool()
+    {
+        return unsupported("excerpt block allow-list filters");
+    }
+    const INNER: &[&str] = &[
+        "core/freeform",
+        "core/heading",
+        "core/html",
+        "core/list",
+        "core/media-text",
+        "core/paragraph",
+        "core/preformatted",
+        "core/pullquote",
+        "core/quote",
+        "core/table",
+        "core/verse",
+    ];
+    const WRAPPERS: &[&str] = &["core/columns", "core/column", "core/group"];
+    let allowed = |name: &Option<Vec<u8>>| match name {
+        None => true,
+        Some(n) => INNER
+            .iter()
+            .chain(WRAPPERS)
+            .any(|a| a.as_bytes() == n.as_slice()),
+    };
+    let blocks =
+        wprs_blocks::parse_blocks(ctx, content).map_err(|e| FeedError::Unsupported(e.into()))?;
+    let mut output = Vec::new();
+    'blocks: for block in &blocks {
+        if let Value::Array(attrs) = &block.attrs
+            && matches!(
+                wprs_blocks::registry::array_get(attrs, &["metadata", "blockVisibility"]),
+                Some(Value::Bool(false))
+            )
+        {
+            continue;
+        }
+        if !allowed(&block.name) {
+            continue;
+        }
+        if !block.inner_blocks.is_empty() {
+            if block
+                .name
+                .as_ref()
+                .is_some_and(|n| WRAPPERS.iter().any(|w| w.as_bytes() == n.as_slice()))
+            {
+                return unsupported("excerpt wrapper block rendering");
+            }
+            for inner in &block.inner_blocks {
+                let inner_ok = match &inner.name {
+                    None => true,
+                    Some(n) => INNER.iter().any(|a| a.as_bytes() == n.as_slice()),
+                };
+                if !inner_ok || !inner.inner_blocks.is_empty() {
+                    continue 'blocks;
+                }
+            }
+        }
+        output.extend(wprs_blocks::render::render_block(ctx, block)?);
+    }
+    Ok(output)
+}
+
+fn close_comments_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let open = a.first().cloned().unwrap_or(Value::Bool(false));
+    if !open.to_bool() || !wprs_options::get(ctx, "close_comments_for_old_posts", None)?.to_bool() {
+        return Ok(open);
+    }
+    unsupported("closing comments on old posts")
+}
+
+/// default-filters.php registrations used by the feed, in pinned order.
+pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
+    add(
+        registry,
+        "the_content",
+        "apply_block_hooks_to_content_from_post_object",
+        8,
+        1,
+        block_hooks_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content",
+        "WP_Embed::run_shortcode",
+        8,
+        1,
+        run_shortcode_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content",
+        "WP_Embed::autoembed",
+        8,
+        1,
+        autoembed_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content",
+        "do_blocks",
+        9,
+        1,
+        do_blocks_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(registry, "the_content", "wpautop", 10, 1, wpautop_cb::<C>);
+    add(
+        registry,
+        "the_content",
+        "shortcode_unautop",
+        10,
+        1,
+        shortcode_unautop_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content",
+        "prepend_attachment",
+        10,
+        1,
+        prepend_attachment_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content",
+        "wp_replace_insecure_home_url",
+        10,
+        1,
+        insecure_home_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content",
+        "capital_P_dangit",
+        11,
+        1,
+        capital_p_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content",
+        "do_shortcode",
+        11,
+        1,
+        do_shortcode_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content",
+        "wp_filter_content_tags",
+        12,
+        1,
+        content_tags_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content",
+        "convert_smilies",
+        20,
+        1,
+        smilies_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content_feed",
+        "wp_staticize_emoji",
+        10,
+        1,
+        staticize_emoji_cb::<C>,
+    );
+    add(
+        registry,
+        "the_content_feed",
+        "_oembed_filter_feed_content",
+        10,
+        1,
+        oembed_feed_cb::<C>,
+    );
+    add(
+        registry,
+        "the_excerpt_rss",
+        "ent2ncr",
+        8,
+        1,
+        ent2ncr_cb::<C>,
+    );
+    add(
+        registry,
+        "the_excerpt_rss",
+        "convert_chars",
+        10,
+        1,
+        convert_chars_cb::<C>,
+    );
+    add(
+        registry,
+        "get_the_excerpt",
+        "wp_trim_excerpt",
+        10,
+        2,
+        trim_excerpt_cb::<C>,
+    );
+    add(
+        registry,
+        "the_title",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "the_title",
+        "convert_chars",
+        10,
+        1,
+        convert_chars_cb::<C>,
+    );
+    add(registry, "the_title", "trim", 10, 1, trim_cb::<C>);
+    add(
+        registry,
+        "the_title",
+        "capital_P_dangit",
+        11,
+        1,
+        capital_p_cb::<C>,
+    );
+    add(registry, "the_title_rss", "ent2ncr", 8, 1, ent2ncr_cb::<C>);
+    add(
+        registry,
+        "the_title_rss",
+        "strip_tags",
+        10,
+        1,
+        strip_tags_cb::<C>,
+    );
+    add(
+        registry,
+        "the_title_rss",
+        "esc_html",
+        10,
+        1,
+        esc_html_cb::<C>,
+    );
+    add(registry, "the_author", "ent2ncr", 8, 1, ent2ncr_cb::<C>);
+    add(
+        registry,
+        "term_name_rss",
+        "convert_chars",
+        10,
+        1,
+        convert_chars_cb::<C>,
+    );
+    add(
+        registry,
+        "bloginfo",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "bloginfo",
+        "convert_chars",
+        10,
+        1,
+        convert_chars_cb::<C>,
+    );
+    add(registry, "bloginfo", "esc_html", 10, 1, esc_html_cb::<C>);
+    add(registry, "bloginfo_rss", "ent2ncr", 8, 1, ent2ncr_cb::<C>);
+    add(
+        registry,
+        "document_title",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "document_title",
+        "convert_chars",
+        10,
+        1,
+        convert_chars_cb::<C>,
+    );
+    add(
+        registry,
+        "document_title",
+        "esc_html",
+        10,
+        1,
+        esc_html_cb::<C>,
+    );
+    add(
+        registry,
+        "document_title",
+        "capital_P_dangit",
+        11,
+        1,
+        capital_p_cb::<C>,
+    );
+    add(
+        registry,
+        "comments_open",
+        "_close_comments_for_old_post",
+        10,
+        2,
+        close_comments_cb::<C>,
+    );
+}

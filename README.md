@@ -16,8 +16,8 @@ cargo run -- serve --config harness/.local/wprs.toml
 cargo run -- parity
 ```
 
-The HTTP surface currently returns explicit 501 responses for all WordPress
-entry points. The differential suite reports these as failures and exits nonzero.
+The HTTP surface serves the ordinary posts RSS2 feed; unfinished WordPress
+entry points return explicit 501 responses. The differential suite reports these as failures and exits nonzero.
 Detailed reports live in ignored `harness/.local/`; concise milestone baselines
 are versioned under `harness/baselines/`. Development health is available at
 `/__wprs/health`. No PHP is read, interpreted or executed by the Rust server.

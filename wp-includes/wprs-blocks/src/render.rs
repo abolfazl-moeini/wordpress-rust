@@ -369,7 +369,7 @@ pub fn do_blocks<C: RenderContext>(
 
 /// blocks.php::has_blocks for a content string.
 pub fn has_blocks(content: &[u8]) -> bool {
-    content.windows(5).any(|w| w == b"<!-- wp:")
+    content.windows(8).any(|w| w == b"<!-- wp:")
 }
 
 type Hook<C> = fn(&mut C, &[Value]) -> Result<Value, RenderError>;

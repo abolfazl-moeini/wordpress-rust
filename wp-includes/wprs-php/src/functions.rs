@@ -75,3 +75,12 @@ pub fn parse_str(query: &[u8]) -> Option<crate::PhpArray> {
     }
     Some(out)
 }
+
+/// PHP md5() as lowercase hex.
+pub fn md5_hex(data: &[u8]) -> String {
+    use md5::Digest;
+    md5::Md5::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}

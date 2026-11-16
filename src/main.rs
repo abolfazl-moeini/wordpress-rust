@@ -129,6 +129,11 @@ struct Ctx {
     hooks: wprs_hooks::Hooks<Self>,
     cache: wprs_cache::ObjectCache,
     deferred: Option<wprs_model::ModelError>,
+    texturize: wprs_formatting::texturize::TexturizeState,
+    smilies: wprs_formatting::smilies::SmiliesState,
+    render: wprs_blocks::render::RenderState,
+    feed: wprs_feeds::FeedState,
+    request_uri: Vec<u8>,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -288,21 +293,40 @@ struct Boot {
 
 async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
     let method = request.method().to_string();
+    let path = request.uri().path().to_string();
+    let query = request.uri().query().unwrap_or("").to_string();
+    let request_uri = request
+        .uri()
+        .path_and_query()
+        .map_or_else(|| path.clone(), |p| p.as_str().to_string());
+    // Conditional GETs (304 handling) are not ported yet.
+    let conditional = request.headers().contains_key("if-none-match")
+        || request.headers().contains_key("if-modified-since");
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let state = Arc::clone(&boot);
     boot.workers.spawn(move || {
+        let not_implemented = |function: &str| {
+            (
+                StatusCode::NOT_IMPLEMENTED,
+                Json(json!({"code": "wprs_not_implemented", "function": function})),
+            )
+                .into_response()
+        };
         let connection = match state.database.connection() {
             Ok(connection) => connection,
             Err(error) => {
                 tracing::error!(%error, "Database checkout failed");
-                let _ = sender.send((
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    Json(json!({"code":"wprs_database_unavailable"})),
-                ));
+                let _ = sender.send(
+                    (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        Json(json!({"code":"wprs_database_unavailable"})),
+                    )
+                        .into_response(),
+                );
                 return;
             }
         };
-        let ctx = Ctx {
+        let mut ctx = Ctx {
             method,
             utf8_charset: None,
             installing: false,
@@ -315,19 +339,41 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
             cache: wprs_cache::ObjectCache::new(false, 1),
             deferred: None,
+            texturize: Default::default(),
+            smilies: Default::default(),
+            render: Default::default(),
+            feed: Default::default(),
+            request_uri: request_uri.into_bytes(),
         };
-        tracing::warn!(
-            missing_function = "dispatch_entry_point",
-            method = ctx.method,
-            "WordPress entry point is not implemented"
-        );
-        let _ = sender.send((
-            StatusCode::NOT_IMPLEMENTED,
-            Json(json!({"code": "wprs_not_implemented", "function": "dispatch_entry_point"})),
-        ));
+        if ctx.method != "GET" || conditional {
+            let _ = sender.send(not_implemented("dispatch_entry_point"));
+            return;
+        }
+        let response = match dispatch(&mut ctx, &path, &query) {
+            Ok(Some(feed)) => {
+                let mut response = axum::response::Response::new(axum::body::Body::from(feed.body));
+                *response.status_mut() =
+                    StatusCode::from_u16(feed.status).unwrap_or(StatusCode::OK);
+                for (name, value) in feed.headers {
+                    if let (Ok(name), Ok(value)) = (
+                        axum::http::HeaderName::from_bytes(name.as_bytes()),
+                        axum::http::HeaderValue::from_str(&value),
+                    ) {
+                        response.headers_mut().append(name, value);
+                    }
+                }
+                response
+            }
+            Ok(None) => not_implemented("dispatch_entry_point"),
+            Err(error) => {
+                tracing::warn!(%error, path, "WordPress behavior is not implemented");
+                not_implemented("dispatch_entry_point")
+            }
+        };
+        let _ = sender.send(response);
     });
     match receiver.await {
-        Ok(response) => response.into_response(),
+        Ok(response) => response,
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
@@ -365,6 +411,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let mut hooks = wprs_hooks::Registry::default();
             wprs_options::register_autoload_filter(&mut hooks);
             wprs_formatting::kses::register_defaults(&mut hooks);
+            wprs_blocks::render::register_defaults(&mut hooks);
+            wprs_feeds::content::register_defaults(&mut hooks);
             let boot = Arc::new(Boot {
                 database: Arc::new(database),
                 hooks: Arc::new(hooks),
@@ -474,6 +522,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         hooks: wprs_hooks::Hooks::new(Arc::clone(&hooks)),
                         cache: wprs_cache::ObjectCache::default(),
                         deferred: None,
+                        texturize: Default::default(),
+                        smilies: Default::default(),
+                        render: Default::default(),
+                        feed: Default::default(),
+                        request_uri: Vec::new(),
                     };
                     let result = (|| {
                         // The CLI installer validates the address as the setup screen does.
@@ -588,6 +641,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     hooks: wprs_hooks::Hooks::default(),
                     cache: wprs_cache::ObjectCache::default(),
                     deferred: None,
+                    texturize: Default::default(),
+                    smilies: Default::default(),
+                    render: Default::default(),
+                    feed: Default::default(),
+                    request_uri: Vec::new(),
                 };
                 out.push(query_check(&mut ctx, &path));
             }
@@ -609,6 +667,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 hooks: wprs_hooks::Hooks::default(),
                 cache: wprs_cache::ObjectCache::default(),
                 deferred: None,
+                texturize: Default::default(),
+                smilies: Default::default(),
+                render: Default::default(),
+                feed: Default::default(),
+                request_uri: Vec::new(),
             };
             let mut results = Vec::new();
             let names = [
@@ -662,6 +725,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 hooks: wprs_hooks::Hooks::new(Arc::new(hooks)),
                 cache: wprs_cache::ObjectCache::default(),
                 deferred: None,
+                texturize: Default::default(),
+                smilies: Default::default(),
+                render: Default::default(),
+                feed: Default::default(),
+                request_uri: Vec::new(),
             };
             let result = transient_vectors::live_probe(&mut ctx);
             let cleanup = ctx.database.drop_temporary_options(&mut ctx.connection);
@@ -950,6 +1018,122 @@ fn query_check(ctx: &mut Ctx, path: &str) -> serde_json::Value {
         }
     }
     serde_json::Value::Object(row)
+}
+
+impl wprs_formatting::texturize::TexturizeContext for Ctx {
+    fn texturize_state(&mut self) -> &mut wprs_formatting::texturize::TexturizeState {
+        &mut self.texturize
+    }
+    fn shortcode_tags(&self) -> Vec<Vec<u8>> {
+        wprs_formatting::texturize::CORE_SHORTCODES
+            .iter()
+            .map(|s| s.as_bytes().to_vec())
+            .collect()
+    }
+}
+fn option_text(ctx: &mut Ctx, name: &str) -> Vec<u8> {
+    match wprs_options::get(ctx, name, None) {
+        Ok(wprs_php::Value::String(s)) => s,
+        _ => Vec::new(),
+    }
+}
+impl wprs_formatting::smilies::SmiliesContext for Ctx {
+    fn smilies_state(&mut self) -> &mut wprs_formatting::smilies::SmiliesState {
+        &mut self.smilies
+    }
+    fn use_smilies(&mut self) -> bool {
+        wprs_options::get(self, "use_smilies", None).is_ok_and(|v| v.to_bool())
+    }
+    fn site_url(&mut self) -> Vec<u8> {
+        option_text(self, "siteurl")
+    }
+    /// link-template.php::includes_url via get_site_url('wp-includes/').
+    fn includes_url(&mut self, path: &[u8]) -> Vec<u8> {
+        let url = [
+            option_text(self, "siteurl").as_slice(),
+            b"/wp-includes/",
+            path,
+        ]
+        .concat();
+        match wprs_hooks::apply_filters(
+            self,
+            "includes_url",
+            wprs_php::Value::String(url.clone()),
+            &[
+                wprs_php::Value::String(path.to_vec()),
+                wprs_php::Value::Null,
+            ],
+        ) {
+            wprs_php::Value::String(s) => s,
+            _ => url,
+        }
+    }
+}
+impl wprs_blocks::render::RenderContext for Ctx {
+    fn render_state(&mut self) -> &mut wprs_blocks::render::RenderState {
+        &mut self.render
+    }
+    fn current_post(&self) -> Option<(i64, Vec<u8>)> {
+        self.feed.post.as_ref().map(|post| {
+            (
+                wprs_query::wp_query::post_id(post),
+                wprs_query::wp_query::post_field(post, "post_type")
+                    .unwrap_or_default()
+                    .to_vec(),
+            )
+        })
+    }
+}
+impl wprs_feeds::FeedContext for Ctx {
+    fn feed_state(&mut self) -> &mut wprs_feeds::FeedState {
+        &mut self.feed
+    }
+    fn request_uri(&self) -> Vec<u8> {
+        self.request_uri.clone()
+    }
+    /// The only bundled theme is the block theme Twenty Twenty-Five.
+    fn is_block_theme(&self) -> bool {
+        true
+    }
+    fn version(&self) -> &'static str {
+        "7.1.4"
+    }
+}
+
+/// index.php front controller for GET requests that the ported layers cover.
+fn dispatch(
+    ctx: &mut Ctx,
+    path: &str,
+    query: &str,
+) -> Result<Option<wprs_feeds::rss2::Response>, String> {
+    if path != "/" && path != "/index.php" {
+        return Ok(None);
+    }
+    let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
+        return Ok(None);
+    };
+    let post = wprs_php::PhpArray::new();
+    let s_nonempty = get
+        .get(&wprs_php::Key::from_bytes(b"s".to_vec()))
+        .is_some_and(|v| !matches!(v, wprs_php::Value::String(s) if s.is_empty() || s == b"0"));
+    let mut wp = wprs_query::wp::Wp::default();
+    let mut main = wprs_query::wp_query::WpQuery::new_main(s_nonempty);
+    wp.parse_request(
+        ctx,
+        &wprs_query::wp::Request {
+            get: &get,
+            post: &post,
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
+    wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;
+    if !main.flags.is_feed {
+        return Err("non-feed front-end templates".into());
+    }
+    wprs_feeds::rss2::serve(ctx, &wp, &main)
+        .map(Some)
+        .map_err(|e| e.to_string())
 }
 
 impl wprs_model::user::UserContext for Ctx {

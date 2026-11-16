@@ -1,0 +1,15 @@
+[package]
+name = "wprs-feeds"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wprs-php = { path = "../wprs-php" }
+wprs-hooks = { path = "../wprs-hooks" }
+wprs-options = { path = "../wprs-options" }
+wprs-formatting = { path = "../wprs-formatting" }
+wprs-blocks = { path = "../wprs-blocks" }
+wprs-html = { path = "../wprs-html" }
+wprs-query = { path = "../wprs-query" }
+wprs-model = { path = "../wprs-model" }

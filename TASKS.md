@@ -101,6 +101,14 @@ Security and data integrity still apply to every implemented path.
 - [ ] Continue active single-site M2–M12 work, prioritizing data/query and page serving.
 - [x] Reject multisite activation before database connection or HTTP listening.
 
+## Current HTTP delivery queue
+
+- [x] Serve the ordinary posts RSS2 feed through real query/content rendering;
+      `http:feed` matches PHP output and compared headers.
+- [ ] Robots.txt and sitemap routing/output.
+- [ ] Block-theme front page, singular/archive/search templates and canonical redirects.
+- [ ] REST front controller and public content reads, followed by active admin/auth flows.
+
 ## Deferred until owner reactivates
 
 - Multisite/network provisioning, routing, admin, network-only APIs and fixtures.
