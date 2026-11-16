@@ -110,6 +110,10 @@ Security and data integrity still apply to every implemented path.
 - [ ] Sitemap XML index/provider/stylesheet responses and remaining canonical routes.
 - [x] Installed block-theme template selection and scoped numeric page canonical recovery.
 - [x] Scoped singular/site dynamic blocks and nine compiled theme pattern outputs.
+- [x] Bundled version 3 theme.json origin resolution, JSON variation partials,
+      preset variables/classes and fluid font sizes; native data/CSS comparisons.
+- [ ] Finish global style declarations and root layout CSS, then canvas head/footer
+      output (block styles, fonts, skip link, emoji and script modules).
 - [ ] Block-theme front page, singular/archive/search templates and canonical redirects.
 - [x] REST front controller with anonymous GET /wp/v2/posts, /wp/v2/posts/{id},
       /wp/v2/users and rest_no_route matching PHP.

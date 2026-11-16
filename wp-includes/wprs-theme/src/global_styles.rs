@@ -1,21 +1,6 @@
-//! Request-cached theme and user data for block support resolution.
+//! Request-cached resolved style hierarchy for block support rendering.
 use crate::{ThemeContext, ThemeError};
 use serde_json::Value;
-
-fn merge(target: &mut Value, source: &Value) {
-    if let (Some(target), Some(source)) = (target.as_object_mut(), source.as_object()) {
-        for (key, value) in source {
-            match target.get_mut(key) {
-                Some(previous) if previous.is_object() && value.is_object() => {
-                    merge(previous, value)
-                }
-                _ => {
-                    target.insert(key.clone(), value.clone());
-                }
-            }
-        }
-    }
-}
 
 pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Value, ThemeError> {
     if let Some(data) = &ctx.theme_state().global_data {
@@ -28,19 +13,17 @@ pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Value, ThemeError> {
             "global styles for unbundled or child theme".into(),
         ));
     }
-    let mut data: Value = serde_json::from_str(include_str!(
-        "../../../wp-content/themes/twentytwentyfive/theme.json"
-    ))
-    .expect("pinned non-PHP theme.json");
+    let mut user_data = Value::Null;
     let p = ctx.table_prefix();
     let rows = ctx.query_column(&format!("SELECT p.post_content FROM {p}posts p WHERE p.post_type = 'wp_global_styles' AND p.post_status = 'publish' AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = 'twentytwentyfive') ORDER BY p.post_date DESC LIMIT 1"))?;
     if let Some(content) = rows.first() {
         let user: Value = serde_json::from_slice(content)
             .map_err(|_| ThemeError::Unsupported("invalid user global styles JSON".into()))?;
         if user["isGlobalStylesUserThemeJSON"] == Value::Bool(true) {
-            merge(&mut data, &user);
+            user_data = user;
         }
     }
+    let data = crate::theme_json::resolve(user_data)?["merged"].take();
     ctx.theme_state().global_data = Some(data.clone());
     Ok(data)
 }

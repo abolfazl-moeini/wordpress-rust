@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 259 |
+| function | 4383 | 260 |
 | hook | 3110 | 0 |
-| method | 7528 | 153 |
+| method | 7528 | 155 |
 | rest-route | 257 | 18 |
 | xmlrpc-method | 77 | 0 |
 
@@ -3130,7 +3130,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_block_core_term_count | wp-includes/blocks/term-count.php | not started |  |
 | function | render_block_core_term_count | wp-includes/blocks/term-count.php | not started |  |
 | function | register_block_core_term_description | wp-includes/blocks/term-description.php | not started |  |
-| function | render_block_core_term_description | wp-includes/blocks/term-description.php | not started |  |
+| function | render_block_core_term_description | wp-includes/blocks/term-description.php | verified | wprs-theme::query_loop::term_description (queried term, empty descriptions); theme:dynamic-blocks |
 | function | register_block_core_term_name | wp-includes/blocks/term-name.php | not started |  |
 | function | render_block_core_term_name | wp-includes/blocks/term-name.php | not started |  |
 | function | register_block_core_term_template | wp-includes/blocks/term-template.php | not started |  |
@@ -13109,7 +13109,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme_JSON_Resolver::get_core_data | wp-includes/class-wp-theme-json-resolver.php | not started |  |
 | method | WP_Theme_JSON_Resolver::get_fields_to_translate | wp-includes/class-wp-theme-json-resolver.php | not started |  |
 | method | WP_Theme_JSON_Resolver::get_file_path_from_theme | wp-includes/class-wp-theme-json-resolver.php | not started |  |
-| method | WP_Theme_JSON_Resolver::get_merged_data | wp-includes/class-wp-theme-json-resolver.php | not started |  |
+| method | WP_Theme_JSON_Resolver::get_merged_data | wp-includes/class-wp-theme-json-resolver.php | verified | wprs-theme::theme_json::resolve (bundled theme, version 3, no viewport overrides); theme:json-data |
 | method | WP_Theme_JSON_Resolver::get_resolved_theme_uris | wp-includes/class-wp-theme-json-resolver.php | not started |  |
 | method | WP_Theme_JSON_Resolver::get_style_variations | wp-includes/class-wp-theme-json-resolver.php | not started |  |
 | method | WP_Theme_JSON_Resolver::get_theme_data | wp-includes/class-wp-theme-json-resolver.php | not started |  |
@@ -13176,7 +13176,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme_JSON::get_style_nodes | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_styles_block_nodes | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_styles_for_block | wp-includes/class-wp-theme-json.php | not started |  |
-| method | WP_Theme_JSON::get_stylesheet | wp-includes/class-wp-theme-json.php | not started |  |
+| method | WP_Theme_JSON::get_stylesheet | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::{variables,presets} (variables and presets only; bundled core selectors, ASCII names); theme:css-variables, theme:css-presets |
 | method | WP_Theme_JSON::get_svg_filters | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_template_parts | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_valid_block_style_variations | wp-includes/class-wp-theme-json.php | not started |  |

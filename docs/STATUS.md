@@ -1430,3 +1430,31 @@ failed; fresh-install default population, i18n and complete milestones stay open
   per-block inline CSS, core-block-supports, the skip link, emoji, font-face
   and script-module output in wp_head/wp_footer. Block style variations need
   the same stylesheet generator.
+
+
+## Theme hierarchy and preset CSS — 2026-11-16
+
+- Added source-based version 3 theme.json resolution for the bundled theme:
+  default, block, theme and custom origins; JSON block/section variation partials;
+  schema pruning, appearance tools, origin-keyed presets, spacing scale inheritance
+  and preset replacement. The merged hierarchy now feeds block support rendering.
+- Added CSS variables and preset utility classes, including feature selectors,
+  custom properties and fluid font sizes. The data trees and both CSS outputs
+  match PHP for 12 scenarios, including sequential custom/default requests.
+  Only immutable bundled source layers are process-cached; request data stays
+  in the request. Product/build code neither reads nor executes PHP.
+- Full quick validation: formatting, Clippy, Rust/harness tests and build pass;
+  all seven theme suites pass (18 templates, 992 block programs, nine patterns,
+  and three 12-scenario data/CSS comparisons plus schema constants). HTTP remains
+  109/132: 23 existing HTTP failures and the three existing storage failure
+  entries remain visible. The harness exits 1 for those known unfinished cases.
+- Version migration before v3, custom viewport configuration, non-ASCII preset
+  names in CSS generation and complex experimental selector scoping remain
+  explicit unsupported boundaries. This is scoped canvas groundwork, not a
+  completed WP_Theme_JSON class or a working full-page canvas.
+- Next: global style declarations/root layout CSS, then head/footer output and
+  complete block-theme HTTP pages. Keep core delivery ahead of helper parity.
+- Received the separate harness-gate-isolation handoff (4ddeaee); it remains
+  unmerged. This slice adds comparison cases without changing existing oracle
+  expectations or accepting new known failures. Its harness/STATUS edits need
+  reconciliation when the owner authorizes integration of that branch.

@@ -12,9 +12,12 @@ mod navigation;
 pub mod patterns;
 mod query_loop;
 mod search;
+pub mod stylesheet;
 mod supports;
 pub mod template;
 mod terms;
+pub mod theme_json;
+mod typography;
 
 use std::fmt;
 use wprs_feeds::{FeedContext, Response};

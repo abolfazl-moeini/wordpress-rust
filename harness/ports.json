@@ -2746,5 +2746,18 @@
     "cases": [
       "theme:dynamic-blocks"
     ]
+  },
+  "method:wp-includes/class-wp-theme-json-resolver.php:WP_Theme_JSON_Resolver::get_merged_data": {
+    "rust": "wprs-theme::theme_json::resolve (bundled theme, version 3, no viewport overrides)",
+    "cases": [
+      "theme:json-data"
+    ]
+  },
+  "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::get_stylesheet": {
+    "rust": "wprs-theme::stylesheet::{variables,presets} (variables and presets only; bundled core selectors, ASCII names)",
+    "cases": [
+      "theme:css-variables",
+      "theme:css-presets"
+    ]
   }
 }

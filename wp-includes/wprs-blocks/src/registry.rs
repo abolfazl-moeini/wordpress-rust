@@ -166,3 +166,11 @@ pub fn should_skip_serialization(
         None => false,
     }
 }
+
+/// Compiled source metadata used by the global style resolver.
+pub fn metadata(name: &str) -> Option<serde_json::Value> {
+    CORE_BLOCK_JSON
+        .iter()
+        .find(|(registered, _)| *registered == name)
+        .map(|(_, source)| serde_json::from_str(source).expect("pinned block metadata"))
+}

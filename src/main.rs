@@ -888,6 +888,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let input_json: serde_json::Value = serde_json::from_str(&line?)?;
                 let input = wprs_php::Value::from_json(input_json.clone());
                 let value = match function.as_str() {
+                    "theme-css-presets" => json!(wprs_theme::stylesheet::presets(
+                        &wprs_theme::theme_json::resolve(input_json)?["merged"]
+                    )?),
+                    "theme-css-variables" => json!(wprs_theme::stylesheet::variables(
+                        &wprs_theme::theme_json::resolve(input_json)?["merged"]
+                    )?),
+                    "theme-json" => wprs_theme::theme_json::resolve(input_json)?,
+                    "theme-json-constants" => wprs_theme::theme_json::constants(),
                     "theme-pattern" => {
                         let slug = input_json
                             .as_str()

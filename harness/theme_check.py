@@ -142,3 +142,72 @@ def pattern_cases(native, root, local, binary, selected):
                    for slug, want, got in zip(slugs, expected, actual) if want != got]
     return [{'id': suite, 'kind': 'theme', 'passed': len(actual) == len(slugs) and not differences,
              'programs': len(slugs), 'differences': differences}]
+
+
+def json_cases(native, root, local, binary, selected):
+    suite = 'theme:json-data'
+    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets'}:
+        return []
+    if selected == 'theme:json-constants':
+        expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
+        result = subprocess.run([str(binary), 'vectors', 'theme-json-constants'], input='null\n',
+                                text=True, capture_output=True, timeout=60, check=True)
+        return [{'id': selected, 'kind': 'theme', 'passed': json.loads(result.stdout) == expected}]
+    documents = [None,
+        {'version': 3, 'settings': {'appearanceTools': True, 'spacing': {'blockGap': None}}},
+        {'version': 3, 'settings': {'color': {'palette': [{'slug': 'mine', 'name': 'Mine', 'color': '#123456'}]},
+                                  'blocks': {'core/paragraph': {'color': {'palette': []}}}},
+         'styles': {'elements': {'link': {':hover': {'color': {'text': 'var:preset|color|mine'}}}}}},
+        {'version': 3, 'settings': {'spacing': {'units': ['px'], 'spacingScale': {'steps': 4, 'mediumStep': 16, 'unit': 'px', 'operator': '+', 'increment': 2}}}},
+        {'version': 3, 'settings': {'spacing': {'spacingScale': {'increment': 2},
+                                              'spacingSizes': [{'slug': '50', 'name': 'Middle', 'size': '42px'}]}}},
+        {'version': 3, 'settings': {'lightbox': {'enabled': 'invalid', 'allowEditing': False}, 'unknown': True},
+         'styles': {'blocks': {'unknown/block': {'color': {'text': 'red'}},
+                               'core/button': {'variations': {'outline': {'border': {'width': '4px'}}, 'unknown': {'color': {'text': 'red'}}}}}}},
+        {'version': 3, 'settings': {'typography': {'fontFamilies': [{'slug': 'demo', 'name': 'Demo', 'fontFamily': 'Demo',
+                                        'unrecognized': True, 'fontFace': [{'fontFamily': 'Demo', 'src': ['demo.woff2'], 'unrecognized': True}]}]}}},
+        {'version': 3, 'styles': {'background': {'backgroundImage': {'url': 'custom.png'}}}},
+        {'version': 3, 'styles': {'variations': {'text-display': {'color': {'text': 'red'}}},
+                                'blocks': {'core/heading': {'variations': {'text-display': {'color': {'text': 'blue'}}}}}}},
+        {'version': 3, 'settings': {'blocks': {'core/button': {'typography': {'fontFamilies': [{'slug': 'demo', 'fontFamily': 'Demo'}]},
+                                                            'dimensions': {'dimensionSizes': [{'slug': 'cardWidth', 'size': '12rem'}]}}},
+                                  'custom': {'lineHeight': {'tight': 1.1}, 'HTTPServer': 'yes'}}},
+        {'version': 3, 'settings': {'typography': {'fluid': {'minViewportWidth': '400px', 'maxViewportWidth': '1400px'},
+                                  'fontSizes': [{'slug': 'tiny', 'size': '10px'}, {'slug': 'hero', 'size': '64px'},
+                                                {'slug': 'fixed', 'size': '2rem', 'fluid': False},
+                                                {'slug': 'manual', 'size': '4rem', 'fluid': {'min': '20px', 'max': '4rem'}}]}}},
+        None,  # Verify that the preceding custom layers never leak to the next request.
+
+    ]
+    inputs = local / 'theme-json-inputs.json'
+    inputs.write_text(json.dumps(documents))
+    expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-data.php'), str(inputs)))
+    variables = [row.pop('variables') for row in expected]
+    presets = [row.pop('presets') for row in expected]
+    result = subprocess.run([str(binary), 'vectors', 'theme-json'],
+                            input=''.join(json.dumps(doc) + '\n' for doc in documents),
+                            text=True, capture_output=True, timeout=60, check=True)
+    actual = [json.loads(line) for line in result.stdout.splitlines()]
+    differences = [{'document': doc, 'reference': want, 'wprs': got}
+                   for doc, want, got in zip(documents, expected, actual) if want != got]
+    css_result = subprocess.run([str(binary), 'vectors', 'theme-css-variables'],
+                                input=''.join(json.dumps(doc) + '\n' for doc in documents),
+                                text=True, capture_output=True, timeout=60, check=True)
+    actual_css = [json.loads(line) for line in css_result.stdout.splitlines()]
+    css_differences = [{'document': doc, 'reference': want, 'wprs': got}
+                       for doc, want, got in zip(documents, variables, actual_css) if want != got]
+    presets_result = subprocess.run([str(binary), 'vectors', 'theme-css-presets'],
+                                    input=''.join(json.dumps(doc) + '\n' for doc in documents),
+                                    text=True, capture_output=True, timeout=60, check=True)
+    actual_presets = [json.loads(line) for line in presets_result.stdout.splitlines()]
+    preset_differences = [{'document': doc, 'reference': want, 'wprs': got}
+                         for doc, want, got in zip(documents, presets, actual_presets) if want != got]
+    constants = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
+    return [{'id': suite, 'kind': 'theme', 'passed': len(actual) == len(documents) and not differences,
+             'programs': len(documents), 'differences': differences},
+            {'id': 'theme:css-variables', 'kind': 'theme', 'passed': len(actual_css) == len(documents) and not css_differences,
+             'programs': len(documents), 'differences': css_differences},
+            {'id': 'theme:css-presets', 'kind': 'theme', 'passed': len(actual_presets) == len(documents) and not preset_differences,
+             'programs': len(documents), 'differences': preset_differences},
+            {'id': 'theme:json-constants', 'kind': 'theme',
+             'passed': constants == json.loads((root / 'wp-includes/wprs-theme/data/theme-json-constants.json').read_text())}]
