@@ -65,6 +65,16 @@ try {
     $out['utf8_repaired'] = wp_check_invalid_utf8("a\xe2\x8cb", true);
     $out['html_escaped'] = esc_html("<strong>O'Reilly &amp; &#x2E; &bogus;</strong>");
     $out['attribute_escaped'] = esc_attr("\"<& ' &apos; ");
+    foreach (['blogname', 'blogdescription'] as $setting) {
+        $out[$setting . '_added'] = add_option($setting, '<b>Rust & café 😀</b> "quoted"', '', false);
+        $out[$setting . '_cached'] = get_option($setting);
+        wp_cache_flush();
+        $out[$setting . '_fresh'] = get_option($setting);
+        $out[$setting . '_updated'] = update_option($setting, true);
+        wp_cache_flush();
+        $out[$setting . '_updated_fresh'] = get_option($setting);
+        $out[$setting . '_deleted'] = delete_option($setting);
+    }
     $out['utf8_charset_changed'] = update_option('blog_charset', 'latin1');
     $out['utf8_explicit_current_charset'] = is_utf8_charset();
     $out['utf8_cached_repair'] = wp_check_invalid_utf8("a\xe2\x8cb", true);

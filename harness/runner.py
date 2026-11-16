@@ -39,8 +39,8 @@ TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
     '_wp_specialchars': ('wp-includes/formatting.php', 4096),
     '_canonical_charset': ('wp-includes/functions.php', 2048),
-    'esc_html': ('wp-includes/formatting.php', 2048),
-    'esc_attr': ('wp-includes/formatting.php', 2048),
+    'esc_html': ('wp-includes/formatting.php', 2080),
+    'esc_attr': ('wp-includes/formatting.php', 2080),
     'wp_kses_normalize_entities': ('wp-includes/kses.php', 2048),
     'valid_unicode': ('wp-includes/kses.php', 2048),
     'wp_check_invalid_utf8': ('wp-includes/formatting.php', 16),
@@ -527,7 +527,7 @@ def autoload_cases(selected):
 def sanitize_option_cases(selected):
     document = json.loads((ROOT / 'harness/golden/sanitize-option.json').read_text())
     corpus = document['cases']
-    required_count = 2080
+    required_count = 2208
     if (document['reference_version'] != PIN['version']
             or document['source'] != 'wp-includes/formatting.php::sanitize_option'
             or len(corpus) != required_count or {c['id'] for c in corpus} != {f'sanitize-option:{i:04}' for i in range(required_count)}):

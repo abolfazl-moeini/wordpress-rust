@@ -48,7 +48,8 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [x] Request-scoped charset resolution and UTF-8 checking with production Ctx.
 - [x] HTML/XML entity normalization and XML-codepoint validation.
 - [x] HTML escaping, attribute escaping and charset canonicalization (byte APIs).
-- [ ] Site-name/description sanitizers and remaining fresh-install settings.
+- [x] Site-name/description sanitizers for valid utf8mb4 text/scalars, including filters and live writes.
+- [ ] Remaining fresh-install setting sanitizers and invalid-text/settings diagnostics.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.
 - [x] Option updates and request-cache invalidation with complete row/ID evidence.

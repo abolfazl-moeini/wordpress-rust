@@ -48,7 +48,7 @@ function wprs_escaping_golden(string $function, array $input): array {
             $calls[] = [wprs_escape_transport($safe), wprs_escape_transport($original)];
             return array_key_exists('filter', $input) ? $input['filter'] : $safe;
         }, 10, 2);
-        $result = $function(hex2bin($input['hex']));
+        $result = $function(array_key_exists('value', $input) ? $input['value'] : hex2bin($input['hex']));
         return ['result' => wprs_escape_transport($result), 'calls' => $calls];
     } finally { $GLOBALS['wp_filter'] = $saved; }
 }

@@ -495,3 +495,34 @@ failed; fresh-install default population, i18n and complete milestones stay open
   and credentials were preserved. Subsequent builds should disable incremental
   compilation/debug info through command-local environment overrides while space
   is constrained. The completed verification report remains intact.
+
+## Verified site-name/description writes (2026-11-16)
+
+- Enabled `sanitize_option` blogname/blogdescription for valid utf8mb4 strings
+  and ordinary scalar inputs, using the source escaping/filter sequence. Existing
+  fresh schemas use utf8mb4 longtext; changed/invalid column text, emoji retry,
+  array/object coercion warnings and settings-error fallback remain explicit
+  unsupported paths. Existing email behavior and other unported branches remain.
+- Scalar-aware esc_html/esc_attr preserve the original scalar in their filters,
+  including null/boolean/integer/float values. Appended 64 native cases to the
+  prior escaping corpora and 128 site-setting cases with escaping/sanitizer filter
+  observation and arbitrary replacement values. All original cases retain their
+  scalar types, map order and IDs.
+- Option write contexts now provide the same request-owned formatting context.
+  SanitizeError separates context failures from unsupported behavior, preserving
+  database failures through add/update instead of misreporting them as missing
+  implementation. New tests prove invalid text/coercion refuses before cache/SQL
+  access, and failed charset retrieval prevents writes without caching a charset.
+- Extended the existing live probe with add/cached read/fresh SQL read/update/
+  delete for both settings, including markup, quotes, non-ASCII text and emoji.
+  Native PHP and production Rust Ctx agree, and final anchor preservation passes.
+- Reused compact golden output for sanitize-option.json: all 2,080 prior cases
+  are retained and 128 appended, while the file is now approximately 360 KiB.
+- Full quick: 48 Rust tests, 34 Python tests, fmt/clippy/build pass; 28,761 function
+  vectors, 2,208 sanitizer cases and 21 named suites pass. Verified symbols stay
+  95/17,036. All live SQL/schema/state checks pass; HTTP 0/31 and the two original
+  native-storage failures remain. No milestone is complete.
+- Disk-constrained verification used command-local CARGO_INCREMENTAL=0,
+  CARGO_PROFILE_DEV_DEBUG=0 and CARGO_PROFILE_TEST_DEBUG=0. No project profile or
+  machine-wide setting changed. Next core dependencies: URL sanitation for
+  home/siteurl and KSES/plain-text setting sanitizers, then populate_options.

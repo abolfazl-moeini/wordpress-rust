@@ -422,7 +422,9 @@ pub fn get_many<C: OptionsContext>(ctx: &mut C, names: &[&str]) -> Result<PhpArr
 
 /// Write adapters extend read contexts with option metadata and affected-row
 /// semantics. Database errors remain explicit; zero rows is a successful miss.
-pub trait OptionsWriteContext: OptionsContext {
+pub trait OptionsWriteContext:
+    OptionsContext + wprs_formatting::escaping::EscapeContext<Error = OptionError>
+{
     fn autoload_candidates(
         &mut self,
         on: &[Vec<u8>],
@@ -529,8 +531,11 @@ pub fn add<C: OptionsWriteContext>(
         ));
     }
     protect_special(name)?;
-    let value = wprs_formatting::sanitize_option(ctx, name, value)
-        .map_err(|e| OptionError::Unsupported(e.0))?;
+    let value =
+        wprs_formatting::sanitize_option(ctx, name, value).map_err(|error| match error {
+            wprs_formatting::SanitizeError::Unsupported(part) => OptionError::Unsupported(part),
+            wprs_formatting::SanitizeError::Context(error) => error,
+        })?;
     let not = cached(ctx, b"notoptions", false);
     if lookup(&not, name.as_bytes()).is_none() {
         let default = default(ctx, name, Value::Bool(false), false);
@@ -633,8 +638,11 @@ pub fn update<C: OptionsWriteContext>(
         ));
     }
     protect_special(name)?;
-    let value = wprs_formatting::sanitize_option(ctx, name, value)
-        .map_err(|e| OptionError::Unsupported(e.0))?;
+    let value =
+        wprs_formatting::sanitize_option(ctx, name, value).map_err(|error| match error {
+            wprs_formatting::SanitizeError::Unsupported(part) => OptionError::Unsupported(part),
+            wprs_formatting::SanitizeError::Context(error) => error,
+        })?;
     let old = get(ctx, name, None)?;
     let option = string(name.as_bytes());
     let value = apply_filters(

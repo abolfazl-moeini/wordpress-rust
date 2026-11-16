@@ -5,9 +5,25 @@ use wprs_options::{Flags, OptionError, OptionsContext, Rows, get};
 #[derive(Default)]
 struct Context {
     hooks: Hooks<Self>,
+    utf8: Option<bool>,
+    entities: wprs_formatting::entities::EntityTables,
     cache: ObjectCache,
     reads: usize,
     multisite: bool,
+}
+impl wprs_formatting::utf8::Utf8Context for Context {
+    type Error = OptionError;
+    fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+        &mut self.utf8
+    }
+    fn blog_charset(&mut self) -> Result<wprs_php::Value, Self::Error> {
+        get(self, "blog_charset", None)
+    }
+}
+impl wprs_formatting::escaping::EscapeContext for Context {
+    fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.entities
+    }
 }
 impl HookContext for Context {
     fn hooks(&mut self) -> &mut Hooks<Self> {
@@ -257,5 +273,52 @@ fn invalid_email_settings_refuse_writes_without_diagnostic_fallback() {
             Err(OptionError::Unsupported(_))
         ));
         assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+    }
+}
+
+#[test]
+fn site_name_invalid_text_and_coercion_refuse_before_database_or_cache_access() {
+    use wprs_php::{PhpArray, Value};
+    for name in ["blogname", "blogdescription"] {
+        let mut ctx = Context::default();
+        for value in [Value::String(vec![0xff]), Value::Array(PhpArray::new())] {
+            assert!(matches!(
+                wprs_options::add(&mut ctx, name, value.clone(), &Value::Null),
+                Err(OptionError::Unsupported(_))
+            ));
+            assert!(matches!(
+                wprs_options::update(&mut ctx, name, value, &Value::Null),
+                Err(OptionError::Unsupported(_))
+            ));
+        }
+        assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+    }
+}
+
+#[test]
+fn site_name_charset_lookup_failure_keeps_database_error_and_prevents_writes() {
+    use wprs_php::Value;
+    for update in [false, true] {
+        let mut ctx = Context::default();
+        let result = if update {
+            wprs_options::update(
+                &mut ctx,
+                "blogname",
+                Value::String(b"<name>".to_vec()),
+                &Value::Null,
+            )
+        } else {
+            wprs_options::add(
+                &mut ctx,
+                "blogname",
+                Value::String(b"<name>".to_vec()),
+                &Value::Null,
+            )
+        };
+        assert_eq!(result, Err(OptionError::Database));
+        assert_eq!(ctx.reads, 1);
+        assert_eq!(ctx.utf8, None);
+        assert_eq!(ctx.hooks.did_filter("esc_html"), 0);
+        assert_eq!(ctx.hooks.did_filter("sanitize_option_blogname"), 0);
     }
 }

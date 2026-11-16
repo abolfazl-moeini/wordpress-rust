@@ -36,6 +36,21 @@ def programs():
                     case['filter'] = {'email': address}
                 cases.append(case)
     assert len(cases) == 2080
+    for name in ['blogname', 'blogdescription']:
+        for value in [None, False, True, 0, 1, -1, 1.5, '', '0', 'My Site',
+                      '<b>A&B</b>', "O'Reilly \"quoted\"", '&amp; &bogus; &apos;',
+                      '&#039; &#x2E; &amp;#x2E;', '😀 café', 'nul\0name']:
+            for mode in range(4):
+                case = {'name': name, 'value': value, 'observe_escape': True}
+                if mode == 1:
+                    case['escape_filter'] = {'escaped': True}
+                elif mode == 2:
+                    case['filter'] = False
+                elif mode == 3:
+                    case['escape_filter'] = 'filtered<&'
+                    case['filter'] = {'setting': name}
+                cases.append(case)
+    assert len(cases) == 2208
     return cases
 
 

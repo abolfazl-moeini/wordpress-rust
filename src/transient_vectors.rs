@@ -263,6 +263,44 @@ pub fn live_probe(ctx: &mut crate::Ctx) -> Result<Json, Box<dyn std::error::Erro
             b"\"<& ' &apos; ",
         )?),
     );
+    for setting in ["blogname", "blogdescription"] {
+        out.insert(
+            format!("{setting}_added"),
+            serde_json::json!(options::add(
+                ctx,
+                setting,
+                Value::String("<b>Rust & café 😀</b> \"quoted\"".as_bytes().to_vec()),
+                &Value::Bool(false)
+            )?),
+        );
+        out.insert(
+            format!("{setting}_cached"),
+            crate::option_vectors::transport(&options::get(ctx, setting, None)?),
+        );
+        ctx.cache.flush();
+        out.insert(
+            format!("{setting}_fresh"),
+            crate::option_vectors::transport(&options::get(ctx, setting, None)?),
+        );
+        out.insert(
+            format!("{setting}_updated"),
+            serde_json::json!(options::update(
+                ctx,
+                setting,
+                Value::Bool(true),
+                &Value::Null
+            )?),
+        );
+        ctx.cache.flush();
+        out.insert(
+            format!("{setting}_updated_fresh"),
+            crate::option_vectors::transport(&options::get(ctx, setting, None)?),
+        );
+        out.insert(
+            format!("{setting}_deleted"),
+            serde_json::json!(options::delete(ctx, setting)?),
+        );
+    }
     out.insert(
         "utf8_charset_changed".into(),
         serde_json::json!(options::update(

@@ -332,33 +332,54 @@ pub fn specialchars<C: EscapeContext>(
     Ok(htmlspecialchars(text, quotes, charset, double_encode))
 }
 
-fn escaped<C: EscapeContext>(
+fn text_bytes<E>(value: &Value) -> Result<Vec<u8>, EscapeError<E>> {
+    match value {
+        Value::String(bytes) => Ok(bytes.clone()),
+        Value::Null => Ok(Vec::new()),
+        Value::Array(_) | Value::Object { .. } => Err(EscapeError::Unsupported(
+            "text string-coercion diagnostic adapter",
+        )),
+        scalar => Ok(encode_stored(scalar).expect("scalar storage conversion")),
+    }
+}
+fn escaped_value<C: EscapeContext>(
     ctx: &mut C,
-    text: &[u8],
+    original: Value,
     hook: &str,
 ) -> Result<Value, EscapeError<C::Error>> {
-    let checked = utf8::wp_check_invalid_utf8(ctx, text, false).map_err(EscapeError::Context)?;
+    let bytes = text_bytes(&original)?;
+    let checked = utf8::wp_check_invalid_utf8(ctx, &bytes, false).map_err(EscapeError::Context)?;
     let safe = specialchars(ctx, &checked, &Value::Int(3), &Value::Bool(false), false)?;
-    Ok(apply_filters(
-        ctx,
-        hook,
-        Value::String(safe),
-        &[Value::String(text.to_vec())],
-    ))
+    Ok(apply_filters(ctx, hook, Value::String(safe), &[original]))
 }
 /// formatting.php::esc_html, including the original byte string in its filter.
 pub fn esc_html<C: EscapeContext>(
     ctx: &mut C,
     text: &[u8],
 ) -> Result<Value, EscapeError<C::Error>> {
-    escaped(ctx, text, "esc_html")
+    esc_html_value(ctx, Value::String(text.to_vec()))
+}
+/// Scalar-aware esc_html; the filter receives the original scalar type.
+/// Array/object string-coercion diagnostics remain explicit unsupported paths.
+pub fn esc_html_value<C: EscapeContext>(
+    ctx: &mut C,
+    text: Value,
+) -> Result<Value, EscapeError<C::Error>> {
+    escaped_value(ctx, text, "esc_html")
 }
 /// formatting.php::esc_attr uses the legacy attribute_escape filter name.
 pub fn esc_attr<C: EscapeContext>(
     ctx: &mut C,
     text: &[u8],
 ) -> Result<Value, EscapeError<C::Error>> {
-    escaped(ctx, text, "attribute_escape")
+    esc_attr_value(ctx, Value::String(text.to_vec()))
+}
+/// Scalar-aware esc_attr, preserving the original value in attribute_escape.
+pub fn esc_attr_value<C: EscapeContext>(
+    ctx: &mut C,
+    text: Value,
+) -> Result<Value, EscapeError<C::Error>> {
+    escaped_value(ctx, text, "attribute_escape")
 }
 
 #[cfg(test)]

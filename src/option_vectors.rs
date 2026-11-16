@@ -10,6 +10,8 @@ type Row = (Vec<u8>, Vec<u8>, Vec<u8>);
 
 struct Context {
     hooks: Hooks<Self>,
+    utf8: Option<bool>,
+    entities: wprs_formatting::entities::EntityTables,
     cache: ObjectCache,
     rows: Vec<Row>,
     ids: HashMap<Vec<u8>, u64>,
@@ -19,6 +21,20 @@ struct Context {
     calls: Vec<Json>,
     queries: Vec<Json>,
     error: Option<OptionError>,
+}
+impl wprs_formatting::utf8::Utf8Context for Context {
+    type Error = OptionError;
+    fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+        &mut self.utf8
+    }
+    fn blog_charset(&mut self) -> Result<Value, Self::Error> {
+        wprs_options::get(self, "blog_charset", None)
+    }
+}
+impl wprs_formatting::escaping::EscapeContext for Context {
+    fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.entities
+    }
 }
 impl HookContext for Context {
     fn hooks(&mut self) -> &mut Hooks<Self> {
@@ -232,6 +248,8 @@ pub fn replay(program: Json) -> Result<Json, String> {
     let mut ctx = Context {
         ids,
         next_id,
+        utf8: None,
+        entities: wprs_formatting::entities::EntityTables::default(),
         clock: program["oracle_time"].as_i64(),
         hooks: Hooks::new(Arc::new(registry)),
         cache: ObjectCache::default(),

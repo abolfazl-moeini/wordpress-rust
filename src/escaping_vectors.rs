@@ -64,8 +64,8 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
                 .map_err(|e| e.to_string())?,
         ));
     }
-    let text = bytes(&program["hex"])?;
     if function == "_wp_specialchars" {
+        let text = bytes(&program["hex"])?;
         return Ok(json!(hex(&escaping::specialchars(
             &mut ctx,
             &text,
@@ -77,6 +77,11 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         )
         .map_err(|e| e.to_string())?)));
     }
+    let text = if let Some(value) = program.get("value") {
+        Value::from_json(value.clone())
+    } else {
+        Value::String(bytes(&program["hex"])?)
+    };
     let hook = match function {
         "esc_html" => "esc_html",
         "esc_attr" => "attribute_escape",
@@ -97,9 +102,9 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         },
     );
     let result = if function == "esc_html" {
-        escaping::esc_html(&mut ctx, &text)
+        escaping::esc_html_value(&mut ctx, text)
     } else {
-        escaping::esc_attr(&mut ctx, &text)
+        escaping::esc_attr_value(&mut ctx, text)
     }
     .map_err(|e| e.to_string())?;
     Ok(json!({"result":transport(&result),"calls":ctx.calls}))
@@ -126,13 +131,13 @@ mod tests {
             (
                 "esc_html",
                 "formatting.php",
-                2048,
+                2080,
                 include_str!("../harness/golden/esc_html.json"),
             ),
             (
                 "esc_attr",
                 "formatting.php",
-                2048,
+                2080,
                 include_str!("../harness/golden/esc_attr.json"),
             ),
         ] {

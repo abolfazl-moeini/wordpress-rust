@@ -60,4 +60,10 @@ def programs(function):
         if rng.randrange(5) == 0:
             case['filter'] = rng.choice([None, False, 0, 'changed', {'value': 1}])
         cases.append(case)
+    for value in [None, False, True, 0, 1, -1, 1.5, '0']:
+        for mode in range(4):
+            case = {'value': value}
+            if mode:
+                case['filter'] = [None, False, {'filtered': 1}][mode - 1]
+            cases.append(case)
     return cases

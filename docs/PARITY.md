@@ -3847,8 +3847,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | convert_invalid_entities | wp-includes/formatting.php | not started |  |
 | function | convert_smilies | wp-includes/formatting.php | not started |  |
 | function | ent2ncr | wp-includes/formatting.php | not started |  |
-| function | esc_attr | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_attr (byte API; charset diagnostics explicit); suite:esc_attr |
-| function | esc_html | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_html (byte API; charset diagnostics explicit); suite:esc_html |
+| function | esc_attr | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_attr (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_attr |
+| function | esc_html | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_html (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_html |
 | function | esc_js | wp-includes/formatting.php | not started |  |
 | function | esc_sql | wp-includes/formatting.php | not started |  |
 | function | esc_textarea | wp-includes/formatting.php | not started |  |
@@ -3884,7 +3884,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_key | wp-includes/formatting.php | not started |  |
 | function | sanitize_locale_name | wp-includes/formatting.php | not started |  |
 | function | sanitize_mime_type | wp-includes/formatting.php | not started |  |
-| function | sanitize_option | wp-includes/formatting.php | verified | wprs-formatting::sanitize_option (numeric/charset/status/GMT/valid-email/custom branches only); suite:sanitize-option |
+| function | sanitize_option | wp-includes/formatting.php | verified | wprs-formatting::sanitize_option (numeric/charset/status/GMT/valid-email/site-name/custom branches; invalid-setting diagnostics explicit); suite:sanitize-option |
 | function | sanitize_sql_orderby | wp-includes/formatting.php | not started |  |
 | function | sanitize_text_field | wp-includes/formatting.php | not started |  |
 | function | sanitize_textarea_field | wp-includes/formatting.php | not started |  |

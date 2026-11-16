@@ -5,7 +5,24 @@ use wprs_hooks::{Callback, HookContext, Hooks};
 use wprs_php::Value;
 struct Context {
     hooks: Hooks<Self>,
+    utf8: Option<bool>,
+    entities: wprs_formatting::entities::EntityTables,
+    escape_calls: Vec<Json>,
     calls: Vec<Json>,
+}
+impl wprs_formatting::utf8::Utf8Context for Context {
+    type Error = std::convert::Infallible;
+    fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+        &mut self.utf8
+    }
+    fn blog_charset(&mut self) -> Result<Value, Self::Error> {
+        Ok(Value::String(b"UTF-8".to_vec()))
+    }
+}
+impl wprs_formatting::escaping::EscapeContext for Context {
+    fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.entities
+    }
 }
 impl HookContext for Context {
     fn hooks(&mut self) -> &mut Hooks<Self> {
@@ -15,8 +32,30 @@ impl HookContext for Context {
 pub fn replay(program: Json) -> Result<Json, String> {
     let mut ctx = Context {
         hooks: Hooks::default(),
+        utf8: None,
+        entities: wprs_formatting::entities::EntityTables::default(),
+        escape_calls: Vec::new(),
         calls: Vec::new(),
     };
+    if program["observe_escape"].as_bool().unwrap_or(false) {
+        let replacement = program.get("escape_filter").cloned().map(Value::from_json);
+        ctx.hooks.add(
+            "esc_html",
+            "escape-observer",
+            10,
+            Callback {
+                accepted_args: 2,
+                function: Arc::new(move |ctx: &mut Context, args| {
+                    ctx.escape_calls.push(json!(
+                        args.iter()
+                            .map(crate::option_vectors::transport)
+                            .collect::<Vec<_>>()
+                    ));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+    }
     let name = program["name"].as_str().ok_or("Missing option name")?;
     let replacement = program.get("filter").cloned().map(Value::from_json);
     ctx.hooks.add(
@@ -41,12 +80,19 @@ pub fn replay(program: Json) -> Result<Json, String> {
         Value::from_json(program["value"].clone()),
     )
     .map_err(|e| e.to_string())?;
-    Ok(json!({"result":crate::option_vectors::transport(&result),"calls":ctx.calls}))
+    let mut output = json!({"result":crate::option_vectors::transport(&result),"calls":ctx.calls});
+    if program["observe_escape"].as_bool().unwrap_or(false) {
+        output["escape_calls"] = json!(ctx.escape_calls);
+    }
+    Ok(output)
 }
 /// Replay the same hook observation contract used by the native email oracle.
 pub fn replay_email(function: &str, program: Json) -> Result<Json, String> {
     let mut ctx = Context {
         hooks: Hooks::default(),
+        utf8: None,
+        entities: wprs_formatting::entities::EntityTables::default(),
+        escape_calls: Vec::new(),
         calls: Vec::new(),
     };
     let replacement = program.get("filter").cloned().map(Value::from_json);
@@ -337,7 +383,7 @@ mod tests {
             "wp-includes/formatting.php::sanitize_option"
         );
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 2080);
+        assert_eq!(cases.len(), 2208);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("sanitize-option:{i:04}"));
             assert_eq!(

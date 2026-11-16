@@ -6,35 +6,44 @@ mod entity_names;
 pub mod escaping;
 pub mod utf8;
 
+use escaping::{EscapeContext, EscapeError};
 use std::{error::Error, fmt};
-use wprs_hooks::{HookContext, apply_filters};
+use wprs_hooks::apply_filters;
 use wprs_php::{Value, absint, encode_stored};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SanitizeError(pub &'static str);
-impl fmt::Display for SanitizeError {
+pub enum SanitizeError<E> {
+    Unsupported(&'static str),
+    Context(E),
+}
+impl<E: fmt::Display> fmt::Display for SanitizeError<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Option sanitizer is not implemented: {}", self.0)
+        match self {
+            Self::Unsupported(part) => write!(f, "Option sanitizer is not implemented: {part}"),
+            Self::Context(error) => write!(f, "Option sanitizer context failed: {error}"),
+        }
     }
 }
-impl Error for SanitizeError {}
-fn php_bytes(value: &Value) -> Result<Vec<u8>, SanitizeError> {
+impl<E: Error + 'static> Error for SanitizeError<E> {}
+fn php_bytes<E>(value: &Value) -> Result<Vec<u8>, SanitizeError<E>> {
     match value {
         Value::String(bytes) => Ok(bytes.clone()),
         Value::Array(_) => Ok(b"Array".to_vec()),
-        Value::Object { .. } => Err(SanitizeError("object-to-string diagnostic adapter")),
+        Value::Object { .. } => Err(SanitizeError::Unsupported(
+            "object-to-string diagnostic adapter",
+        )),
         value => Ok(encode_stored(value).expect("scalar encoding is infallible")),
     }
 }
 
 /// wp-includes/formatting.php::sanitize_option. Numeric/charset/status branches,
-/// valid email settings and the default custom-option filter are ported. HTML, URL,
+/// valid email settings, site names/descriptions and custom-option filters are ported. URL,
 /// language, timezone and role branches return explicit errors until implemented.
-pub fn sanitize_option<C: HookContext>(
+pub fn sanitize_option<C: EscapeContext>(
     ctx: &mut C,
     option: &str,
     value: Value,
-) -> Result<Value, SanitizeError> {
+) -> Result<Value, SanitizeError<C::Error>> {
     let original = value.clone();
     let value = match option {
         "thumbnail_size_w"
@@ -103,28 +112,45 @@ pub fn sanitize_option<C: HookContext>(
         }),
         "admin_email" | "new_admin_email" => {
             let Value::String(bytes) = &value else {
-                return Err(SanitizeError(
+                return Err(SanitizeError::Unsupported(
                     "email column encoding/type diagnostic adapter",
                 ));
             };
             // These supported database configurations store utf8mb4. Invalid
             // UTF-8 requires wpdb's diagnostic/fallback path, still unported.
-            std::str::from_utf8(bytes)
-                .map_err(|_| SanitizeError("invalid email column text diagnostic adapter"))?;
+            std::str::from_utf8(bytes).map_err(|_| {
+                SanitizeError::Unsupported("invalid email column text diagnostic adapter")
+            })?;
             let sanitized = email::sanitize_email(ctx, bytes);
             let Value::String(bytes) = &sanitized else {
-                return Err(SanitizeError(
+                return Err(SanitizeError::Unsupported(
                     "non-string sanitized email diagnostic adapter",
                 ));
             };
             if !email::is_email(ctx, bytes).to_bool() {
-                return Err(SanitizeError("invalid email setting diagnostic adapter"));
+                return Err(SanitizeError::Unsupported(
+                    "invalid email setting diagnostic adapter",
+                ));
             }
             sanitized
         }
-        "blogdescription"
-        | "blogname"
-        | "date_format"
+        "blogname" | "blogdescription" => {
+            // Fresh wprs schemas use utf8mb4 with longtext option_value. Valid
+            // UTF-8 therefore survives column stripping unchanged. Changed text
+            // requires emoji retry/settings-error adapters, still explicit.
+            if let Value::String(bytes) = &value {
+                std::str::from_utf8(bytes).map_err(|_| {
+                    SanitizeError::Unsupported(
+                        "invalid site-name column text/emoji retry diagnostic adapter",
+                    )
+                })?;
+            }
+            escaping::esc_html_value(ctx, value).map_err(|error| match error {
+                EscapeError::Context(error) => SanitizeError::Context(error),
+                EscapeError::Unsupported(part) => SanitizeError::Unsupported(part),
+            })?
+        }
+        "date_format"
         | "time_format"
         | "mailserver_url"
         | "mailserver_login"
@@ -144,7 +170,9 @@ pub fn sanitize_option<C: HookContext>(
         | "default_role"
         | "moderation_keys"
         | "disallowed_keys" => {
-            return Err(SanitizeError("dependent core setting sanitizer"));
+            return Err(SanitizeError::Unsupported(
+                "dependent core setting sanitizer",
+            ));
         }
         _ => value,
     };

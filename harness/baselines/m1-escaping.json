@@ -31,7 +31,7 @@
       "failed": 31
     },
     "golden": {
-      "passed": 28697,
+      "passed": 28761,
       "failed": 0
     },
     "golden-suite": {
@@ -71,7 +71,7 @@
       "failed": 0
     },
     "sanitize-option": {
-      "passed": 2080,
+      "passed": 2208,
       "failed": 0
     },
     "transients": {
@@ -80,5 +80,5 @@
     }
   },
   "verified_symbols": 95,
-  "note": "HTML/attribute escaping and canonical charset: 10240 native vectors, supported PHP aliases and multibyte validation, production-Ctx live probe. Unsupported charset/coercion diagnostics remain explicit. Existing HTTP/native-storage failures retained."
+  "note": "HTML escaping plus valid site-name/description sanitation: 64 appended scalar escaping cases and 128 setting filter cases; live add/read/update/delete with production Ctx. Invalid-text, coercion and settings diagnostics remain explicit. All original cases and existing HTTP/native-storage failures retained."
 }
