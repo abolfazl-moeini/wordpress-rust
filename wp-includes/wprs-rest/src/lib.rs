@@ -250,14 +250,14 @@ fn permission<C: RestContext>(
     ctx: &mut C,
     matched: &Matched,
     method: &str,
+    q: &params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let route = routes::ROUTES[matched.index].0;
     match (route, method) {
-        (
-            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/users" | "/wp/v2/categories" | "/wp/v2/tags"
-            | "/wp/v2/comments",
-            "GET",
-        ) => Ok(Ok(())),
+        ("/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/users", "GET") => Ok(Ok(())),
+        ("/wp/v2/comments", "GET") => comments::get_items_permission(ctx, q),
+        ("/wp/v2/categories", "GET") => terms::get_items_permission(ctx, &terms::CATEGORY, q),
+        ("/wp/v2/tags", "GET") => terms::get_items_permission(ctx, &terms::POST_TAG, q),
         (r"/wp/v2/comments/(?P<id>[\d]+)", "GET") => comments::get_item_permission(ctx, matched),
         (r"/wp/v2/categories/(?P<id>[\d]+)", "GET") => {
             terms::get_item_permission(ctx, &terms::CATEGORY, matched)
@@ -299,10 +299,11 @@ fn permission<C: RestContext>(
 pub(crate) fn allowed_methods<C: RestContext>(
     ctx: &mut C,
     matched: &Matched,
+    q: &params::Query,
 ) -> Result<Vec<&'static str>, RestError> {
     let mut allowed = Vec::new();
     for method in routes::ROUTES[matched.index].1 {
-        if permission(ctx, matched, method)?.is_ok() {
+        if permission(ctx, matched, method, q)?.is_ok() {
             allowed.push(*method);
         }
     }
@@ -327,7 +328,11 @@ pub(crate) fn target_hints<C: RestContext>(
     let Some(matched) = match_route(&route, "GET")? else {
         return Ok(None);
     };
-    let allowed = allowed_methods(ctx, &matched)?;
+    // from_url keeps the other query arguments; invalid ones give no hints.
+    let Ok(q) = params::validate(routes::ROUTES[matched.index].0, &parsed)? else {
+        return Ok(None);
+    };
+    let allowed = allowed_methods(ctx, &matched, &q)?;
     if allowed.is_empty() {
         return Ok(None);
     }
@@ -445,6 +450,36 @@ pub(crate) fn pagination_links<C: RestContext>(
     Ok(())
 }
 
+/// rest_filter_response_by_context for `context=embed`: keep the listed
+/// top-level fields (and, when given, only the listed sub-fields).
+pub(crate) fn embed_view(data: Value, keep: &[(&str, &[&str])]) -> Value {
+    let Value::Array(array) = data else {
+        return data;
+    };
+    let mut out = PhpArray::new();
+    for (key, value) in array.iter() {
+        let Key::String(name) = key else { continue };
+        let Some((_, sub)) = keep.iter().find(|(k, _)| k.as_bytes() == name.as_slice()) else {
+            continue;
+        };
+        let value = match value {
+            Value::Array(inner) if !sub.is_empty() => {
+                let mut kept = PhpArray::new();
+                for (k, v) in inner.iter() {
+                    if matches!(k, Key::String(n) if sub.iter().any(|s| s.as_bytes() == n.as_slice()))
+                    {
+                        kept.insert(k.clone(), v.clone());
+                    }
+                }
+                Value::Array(kept)
+            }
+            other => other.clone(),
+        };
+        out.insert(key.clone(), value);
+    }
+    Value::Array(out)
+}
+
 /// WP_REST_Server::dispatch and respond_to_request for ported handlers.
 fn dispatch<C: RestContext + 'static>(
     ctx: &mut C,
@@ -476,25 +511,31 @@ fn dispatch<C: RestContext + 'static>(
             return Ok(response);
         }
     };
-    let outcome: Outcome = match permission(ctx, &matched, method)? {
+    let outcome: Outcome = match permission(ctx, &matched, method, &query)? {
         Err(error) => Ok(Err(error)),
         Ok(()) => {
             let route = routes::ROUTES[matched.index].0;
             match route {
                 "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
                 "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
-                r"/wp/v2/posts/(?P<id>[\d]+)" => posts::get_item(ctx, &posts::POST, &matched),
-                r"/wp/v2/pages/(?P<id>[\d]+)" => posts::get_item(ctx, &posts::PAGE, &matched),
+                r"/wp/v2/posts/(?P<id>[\d]+)" => {
+                    posts::get_item(ctx, &posts::POST, &matched, &query)
+                }
+                r"/wp/v2/pages/(?P<id>[\d]+)" => {
+                    posts::get_item(ctx, &posts::PAGE, &matched, &query)
+                }
                 "/wp/v2/users" => users::get_items(ctx, &query),
                 "/wp/v2/comments" => comments::get_items(ctx, &query),
-                r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched),
+                r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
                 "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
                 "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG, &query),
                 r"/wp/v2/categories/(?P<id>[\d]+)" => {
-                    terms::get_item(ctx, &terms::CATEGORY, &matched)
+                    terms::get_item(ctx, &terms::CATEGORY, &matched, &query)
                 }
-                r"/wp/v2/tags/(?P<id>[\d]+)" => terms::get_item(ctx, &terms::POST_TAG, &matched),
-                r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched),
+                r"/wp/v2/tags/(?P<id>[\d]+)" => {
+                    terms::get_item(ctx, &terms::POST_TAG, &matched, &query)
+                }
+                r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
                 _ => unsupported(format!("REST handler {method} {route}")),
             }
         }
@@ -505,6 +546,125 @@ fn dispatch<C: RestContext + 'static>(
     };
     response.matched_route = Some(matched.index);
     Ok(response)
+}
+
+fn params_is_list(array: &PhpArray) -> bool {
+    array
+        .iter()
+        .enumerate()
+        .all(|(i, (k, _))| *k == Key::Int(i as i64))
+}
+
+/// rest_parse_embed_param: None embeds every relation.
+fn parse_embed(value: &Value) -> Result<Option<Vec<Vec<u8>>>, RestError> {
+    let Value::String(s) = value else {
+        return unsupported("non-string _embed");
+    };
+    if s.is_empty() || s == b"0" || s == b"true" || s == b"1" {
+        return Ok(None);
+    }
+    let rels: Vec<Vec<u8>> = s
+        .split(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0c | 0x0b | b','))
+        .filter(|p| !p.is_empty())
+        .map(<[u8]>::to_vec)
+        .collect();
+    Ok(if rels.is_empty() { None } else { Some(rels) })
+}
+
+/// WP_REST_Server::embed_links with a request-local embed cache.
+fn embed_links<C: RestContext + 'static>(
+    ctx: &mut C,
+    data: Value,
+    rels: Option<&[Vec<u8>]>,
+    cache: &mut Vec<(Vec<u8>, Value)>,
+) -> Result<Value, RestError> {
+    let Value::Array(mut data) = data else {
+        return Ok(data);
+    };
+    let links = match data.get(&Key::from_bytes(b"_links".to_vec())) {
+        Some(Value::Array(links)) if !links.is_empty() => links.clone(),
+        _ => return Ok(Value::Array(data)),
+    };
+    let mut embedded = PhpArray::new();
+    for (rel, items) in links.iter() {
+        let Key::String(rel) = rel else { continue };
+        if rels.is_some_and(|r| !r.contains(rel)) {
+            continue;
+        }
+        let Value::Array(items) = items else { continue };
+        let mut embeds = Vec::new();
+        for (_, item) in items.iter() {
+            let Value::Array(item) = item else { continue };
+            let embeddable = item
+                .get(&Key::from_bytes(b"embeddable".to_vec()))
+                .is_some_and(Value::to_bool);
+            let href = match item.get(&Key::from_bytes(b"href".to_vec())) {
+                Some(Value::String(h)) => h.clone(),
+                _ => Vec::new(),
+            };
+            if !embeddable {
+                embeds.push(Value::Array(PhpArray::new()));
+                continue;
+            }
+            if let Some((_, cached)) = cache.iter().find(|(h, _)| *h == href) {
+                embeds.push(cached.clone());
+                continue;
+            }
+            let embedded_data = embed_request(ctx, &href)?;
+            cache.push((href, embedded_data.clone()));
+            embeds.push(embedded_data);
+        }
+        // count(array_filter($embeds)): empty arrays do not count.
+        let has_links = embeds
+            .iter()
+            .any(|e| !matches!(e, Value::Array(a) if a.is_empty()));
+        if has_links {
+            embedded.insert(Key::String(rel.clone()), list(embeds));
+        }
+    }
+    if !embedded.is_empty() {
+        data.insert(
+            Key::from_bytes(b"_embedded".to_vec()),
+            Value::Array(embedded),
+        );
+    }
+    Ok(Value::Array(data))
+}
+
+/// The internal request embed_links dispatches for one href.
+fn embed_request<C: RestContext + 'static>(ctx: &mut C, href: &[u8]) -> Result<Value, RestError> {
+    require_unhooked(ctx, "rest_request_from_url")?;
+    let query = href
+        .iter()
+        .position(|c| *c == b'?')
+        .map_or(&[][..], |at| &href[at + 1..]);
+    let mut get = wprs_php::functions::parse_str(query).unwrap_or_default();
+    let route = match get.remove(&Key::from_bytes(b"rest_route".to_vec())) {
+        Some(Value::String(route)) if !route.is_empty() => route,
+        _ => return Ok(Value::Array(PhpArray::new())),
+    };
+    let context = Key::from_bytes(b"context".to_vec());
+    if !get.get(&context).is_some_and(Value::to_bool) {
+        get.insert(context, text(b"embed"));
+    }
+    let per_page = Key::from_bytes(b"per_page".to_vec());
+    if !get.get(&per_page).is_some_and(Value::to_bool)
+        && let Some(matched) = match_route(&route, "GET")?
+        && params::has_per_page(routes::ROUTES[matched.index].0)
+    {
+        get.insert(per_page, Value::Int(100));
+    }
+    let response = dispatch(ctx, &route, "GET", &get)?;
+    require_unhooked(ctx, "rest_post_dispatch")?;
+    // response_to_data($response, false).
+    let mut data = response.data;
+    if !response.links.is_empty() {
+        let links = compact_links(ctx, &response.links)?;
+        if let Value::Array(a) = &mut data {
+            a.insert(Key::from_bytes(b"_links".to_vec()), links);
+        }
+    }
+    Ok(data)
 }
 
 /// Server-level header() with PHP's default replace semantics.
@@ -684,7 +844,12 @@ pub fn serve<C: RestContext + 'static>(
         let matched = match_route(&route, &method)?
             .filter(|m| m.index == index)
             .ok_or_else(|| RestError::Unsupported("rematching REST route".into()))?;
-        let allowed = allowed_methods(ctx, &matched)?;
+        let q = match params::validate(routes::ROUTES[matched.index].0, get)? {
+            Ok(q) => q,
+            // Invalid parameters: permission callbacks still see the request.
+            Err(_) => params::Query::defaults(get),
+        };
+        let allowed = allowed_methods(ctx, &matched, &q)?;
         if !allowed.is_empty() {
             result.header("Allow", allowed.join(", "), true);
         }
@@ -734,6 +899,26 @@ pub fn serve<C: RestContext + 'static>(
             Value::Array(a) => a.insert(Key::from_bytes(b"_links".to_vec()), links),
             _ => return unsupported("links on a non-array response"),
         }
+    }
+    if let Some(embed) = get.get(&Key::from_bytes(b"_embed".to_vec())) {
+        if get.get(&Key::from_bytes(b"_fields".to_vec())).is_some() {
+            return unsupported("_embed combined with _fields");
+        }
+        let rels = parse_embed(embed)?;
+        let mut cache: Vec<(Vec<u8>, Value)> = Vec::new();
+        data = match data {
+            Value::Array(items) if params_is_list(&items) => {
+                let mut out = PhpArray::new();
+                for (i, (_, item)) in items.iter().enumerate() {
+                    out.insert(
+                        Key::Int(i as i64),
+                        embed_links(ctx, item.clone(), rels.as_deref(), &mut cache)?,
+                    );
+                }
+                Value::Array(out)
+            }
+            other => embed_links(ctx, other, rels.as_deref(), &mut cache)?,
+        };
     }
     require_unhooked(ctx, "rest_pre_echo_response")?;
     let body = json::encode(&data)?;

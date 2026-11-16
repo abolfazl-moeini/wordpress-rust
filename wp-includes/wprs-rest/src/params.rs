@@ -4,18 +4,25 @@
 //! Only `page`, `per_page` and `context=view` are ported among registered
 //! arguments; a request carrying any other registered argument is refused
 //! explicitly. Unregistered arguments are ignored as in PHP, except the
-//! server-level `_embed`, `_envelope`, `_jsonp`, `_method`, `_wpnonce`,
+//! server-level `_envelope`, `_jsonp`, `_method`, `_wpnonce`,
 //! `_locale` and `_pretty`, which are not ported.
 use crate::{RestError, RestResponse, assoc, text, unsupported};
 use wprs_php::{Key, PhpArray, Value};
 
 #[derive(Clone, Copy)]
 enum Arg {
-    Int { min: Option<i64>, max: Option<i64> },
+    Int {
+        min: Option<i64>,
+        max: Option<i64>,
+    },
     Context,
+    /// The terms controller's integer `post` filter.
+    PostId,
+    /// The comments controller's `post` array of integers.
+    PostIds,
     Unported,
 }
-use Arg::{Context, Int, Unported};
+use Arg::{Context, Int, PostId, PostIds, Unported};
 
 const PAGE: (&str, Arg) = (
     "page",
@@ -104,7 +111,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             if route == "/wp/v2/categories" {
                 args.extend(unported(&["parent"]));
             }
-            args.extend(unported(&["post", "slug"]));
+            args.push(("post", PostId));
+            args.extend(unported(&["slug"]));
         }
         "/wp/v2/comments" => {
             args.extend([PAGE, PER_PAGE]);
@@ -122,11 +130,9 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 "orderby",
                 "parent",
                 "parent_exclude",
-                "post",
-                "status",
-                "type",
-                "password",
             ]));
+            args.push(("post", PostIds));
+            args.extend(unported(&["status", "type", "password"]));
         }
         r"/wp/v2/posts/(?P<id>[\d]+)" | r"/wp/v2/pages/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
@@ -146,15 +152,37 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     Some(args)
 }
 
+/// Whether a route registers `per_page` (embed_links raises it to its maximum).
+pub(crate) fn has_per_page(route: &str) -> bool {
+    route_args(route).is_some_and(|args| args.iter().any(|(n, _)| *n == "per_page"))
+}
+
 /// The sanitized collection parameters and the raw `$_GET` for links.
 pub(crate) struct Query {
     pub raw: PhpArray,
     pub page: i64,
     pub per_page: i64,
+    /// `context=embed` (view otherwise).
+    pub embed: bool,
+    /// The sanitized `post` filter, when given.
+    pub post: Option<Vec<i64>>,
 }
 
 fn key(name: &str) -> Key {
     Key::from_bytes(name.as_bytes().to_vec())
+}
+
+impl Query {
+    /// Default parameters with the raw query (used when validation failed).
+    pub(crate) fn defaults(raw: &PhpArray) -> Self {
+        Self {
+            raw: raw.clone(),
+            page: 1,
+            per_page: 10,
+            embed: false,
+            post: None,
+        }
+    }
 }
 
 /// rest_is_integer and the numeric value used for bounds checks.
@@ -229,7 +257,6 @@ pub(crate) fn validate(
     get: &PhpArray,
 ) -> Result<Result<Query, RestResponse>, RestError> {
     for special in [
-        "_embed",
         "_envelope",
         "_jsonp",
         "_method",
@@ -248,6 +275,8 @@ pub(crate) fn validate(
         raw: get.clone(),
         page: 1,
         per_page: 10,
+        embed: false,
+        post: None,
     };
     let mut invalid = Vec::new();
     for (name, arg) in args {
@@ -256,10 +285,30 @@ pub(crate) fn validate(
         };
         match arg {
             Unported => return unsupported(format!("REST query parameter {name} on {route}")),
-            Context => {
-                if !matches!(value, Value::String(s) if s == b"view") {
-                    return unsupported("REST contexts other than view");
+            Context => match value {
+                Value::String(s) if s == b"view" => {}
+                Value::String(s) if s == b"embed" => query.embed = true,
+                _ => return unsupported("REST contexts other than view and embed"),
+            },
+            PostId => match validate_int(name, value, None, None) {
+                Some(error) => invalid.push(error),
+                None => query.post = Some(vec![int_value(value)]),
+            },
+            PostIds => {
+                // rest_sanitize_value_from_schema: wp_parse_list, then integers.
+                let items: Vec<Value> = match value {
+                    Value::String(s) => s
+                        .split(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0c | 0x0b | b','))
+                        .filter(|p| !p.is_empty())
+                        .map(|p| Value::String(p.to_vec()))
+                        .collect(),
+                    Value::Int(_) => vec![value.clone()],
+                    _ => return unsupported("non-scalar post filters"),
+                };
+                if items.iter().any(|item| integer(item).is_none()) {
+                    return unsupported("invalid post filter items");
                 }
+                query.post = Some(items.iter().map(int_value).collect());
             }
             Int { min, max } => match validate_int(name, value, min, max) {
                 Some(error) => invalid.push(error),

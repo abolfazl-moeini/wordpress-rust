@@ -246,7 +246,10 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
         ))?;
         for id in &ids {
             if let Some(row) = rows.iter().find(|r| id_of(r) == *id) {
-                let response = prepare_item(ctx, row)?;
+                let mut response = prepare_item(ctx, row)?;
+                if q.embed {
+                    response.data = crate::embed_view(response.data, EMBED);
+                }
                 users.push(for_collection(ctx, response)?);
             }
         }
@@ -262,7 +265,22 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
 }
 
 /// WP_REST_Users_Controller::get_item (permission already checked).
-pub(crate) fn get_item<C: RestContext>(ctx: &mut C, matched: &Matched) -> Outcome {
+/// Fields the users controller keeps in the embed context.
+const EMBED: &[(&str, &[&str])] = &[
+    ("id", &[]),
+    ("name", &[]),
+    ("url", &[]),
+    ("description", &[]),
+    ("link", &[]),
+    ("slug", &[]),
+    ("avatar_urls", &[]),
+];
+
+pub(crate) fn get_item<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
     let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
     let prefix = ctx.table_prefix();
     let Some(user) = ctx
@@ -278,5 +296,9 @@ pub(crate) fn get_item<C: RestContext>(ctx: &mut C, matched: &Matched) -> Outcom
             status: 404,
         }));
     };
-    Ok(Ok(prepare_item(ctx, &user)?))
+    let mut response = prepare_item(ctx, &user)?;
+    if q.embed {
+        response.data = crate::embed_view(response.data, EMBED);
+    }
+    Ok(Ok(response))
 }

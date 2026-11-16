@@ -122,6 +122,18 @@ foreach ([
     'rest-tags-page-past' => '/wp/v2/tags&page=3',
     'rest-comments-page-two' => '/wp/v2/comments&per_page=2&page=2',
     'rest-comments-page-past' => '/wp/v2/comments&page=40',
+    'rest-post-embed' => '/wp/v2/posts/' . $ids['published'] . '&_embed',
+    'rest-post-embed-author' => '/wp/v2/posts/' . $ids['published'] . '&_embed=author',
+    'rest-posts-embed' => '/wp/v2/posts&_embed=1&per_page=3',
+    'rest-page-embed' => '/wp/v2/pages/' . $ids['page'] . '&_embed',
+    'rest-comment-embed' => '/wp/v2/comments/' . get_comments(['post_id' => $ids['published'], 'meta_key' => 'wprs_fixture', 'number' => 1, 'offset' => 1, 'status' => 'all', 'orderby' => 'comment_ID', 'order' => 'ASC'])[0]->comment_ID . '&_embed',
+    'rest-post-context-embed' => '/wp/v2/posts/' . $ids['published'] . '&context=embed',
+    'rest-user-context-embed' => '/wp/v2/users/1&context=embed',
+    'rest-comments-post' => '/wp/v2/comments&post=' . $ids['published'],
+    'rest-comments-post-draft' => '/wp/v2/comments&post=' . $ids['draft'],
+    'rest-categories-post' => '/wp/v2/categories&post=' . $ids['published'],
+    'rest-tags-post-draft' => '/wp/v2/tags&post=' . $ids['draft'],
+    'rest-tags-post-missing' => '/wp/v2/tags&post=999999999',
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }

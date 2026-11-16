@@ -381,12 +381,65 @@ fn prepare_links<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Links, Re
     Ok(links)
 }
 
-pub(crate) fn get_item<C: RestContext>(ctx: &mut C, matched: &Matched) -> Outcome {
+/// Fields the comments controller keeps in the embed context.
+const EMBED: &[(&str, &[&str])] = &[
+    ("id", &[]),
+    ("author", &[]),
+    ("author_name", &[]),
+    ("author_url", &[]),
+    ("content", &["rendered"]),
+    ("date", &[]),
+    ("link", &[]),
+    ("parent", &[]),
+    ("type", &[]),
+    ("author_avatar_urls", &[]),
+];
+
+/// WP_REST_Comments_Controller::get_items_permissions_check for a logged-out
+/// request whose only filter is `post`.
+pub(crate) fn get_items_permission<C: RestContext>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    for &post_id in q.post.iter().flatten() {
+        let post = if post_id > 0 {
+            get_post(ctx, post_id)?
+        } else {
+            None
+        };
+        if let Some(post) = post {
+            if !check_read_post_permission(ctx, &post)? {
+                return Ok(Err(RestErrorResponse {
+                    code: "rest_cannot_read_post",
+                    message: "Sorry, you are not allowed to read the post for this comment.",
+                    status: crate::UNAUTHORIZED,
+                }));
+            }
+        } else if post_id == 0 {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_cannot_read",
+                message: "Sorry, you are not allowed to read comments without a post.",
+                status: crate::UNAUTHORIZED,
+            }));
+        }
+    }
+    Ok(Ok(()))
+}
+
+pub(crate) fn get_item<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
     let comment = match controller_comment(ctx, matched)? {
         Ok(comment) => comment,
         Err(error) => return Ok(Err(error)),
     };
-    Ok(Ok(prepare_item(ctx, &comment)?))
+    let mut response = prepare_item(ctx, &comment)?;
+    if q.embed {
+        response.data = crate::embed_view(response.data, EMBED);
+    }
+    Ok(Ok(response))
 }
 
 /// WP_REST_Comments_Controller::get_items with default parameters.
@@ -396,7 +449,16 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
     let prefix = ctx.table_prefix();
     let per_page = q.per_page;
     let offset = per_page * (q.page - 1);
-    let where_ = "WHERE ( comment_approved = '1' ) AND comment_type IN ('', 'comment') AND comment_type NOT IN ('note')";
+    let post_in = match &q.post {
+        Some(ids) if !ids.is_empty() => format!(
+            " AND comment_post_ID IN ({})",
+            ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
+        ),
+        _ => String::new(),
+    };
+    let where_ = format!(
+        "WHERE ( comment_approved = '1' ){post_in} AND comment_type IN ('', 'comment') AND comment_type NOT IN ('note')"
+    );
     let ids = ctx.query_column(&format!(
         "SELECT SQL_CALC_FOUND_ROWS {prefix}comments.comment_ID FROM {prefix}comments {where_} ORDER BY {prefix}comments.comment_date_gmt DESC, {prefix}comments.comment_ID DESC LIMIT {offset},{per_page}"
     ))?;
@@ -429,7 +491,10 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
             if !check_read_permission(ctx, comment)? {
                 continue;
             }
-            let response = prepare_item(ctx, comment)?;
+            let mut response = prepare_item(ctx, comment)?;
+            if q.embed {
+                response.data = crate::embed_view(response.data, EMBED);
+            }
             items.push(for_collection(ctx, response)?);
         }
     }

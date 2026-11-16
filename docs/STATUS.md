@@ -1210,3 +1210,16 @@ failed; fresh-install default population, i18n and complete milestones stay open
   `_links` inclusion.
 - 15 new HTTP cases; HTTP is 49/72. Other suites unchanged; native-storage
   differences remain; quick exits 1.
+
+
+## REST `_embed`, embed context and post filters — 2026-11-16
+
+- WP_REST_Server::embed_links with a request-local cache: embeddable links are
+  dispatched internally with context=embed and per_page raised to the route
+  maximum, then embedded via response_to_data; empty embeds are dropped as in
+  PHP. `_embed` with `_fields` remains unsupported.
+- `context=embed` filters every ported controller's fields per schema.
+  Comments accept the `post` filter (with read checks); categories/tags accept
+  `post` through wp_get_object_terms with check_read_terms_permission_for_post.
+- 12 new HTTP cases; HTTP is 61/84. Other suites unchanged; native-storage
+  differences remain; quick exits 1.

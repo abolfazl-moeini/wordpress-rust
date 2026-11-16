@@ -625,10 +625,38 @@ fn prepare_links<C: RestContext>(
 }
 
 /// WP_REST_Posts_Controller::get_item.
+/// Fields the post controllers keep in the embed context.
+const EMBED: &[(&str, &[&str])] = &[
+    ("id", &[]),
+    ("date", &[]),
+    ("slug", &[]),
+    ("type", &[]),
+    ("link", &[]),
+    ("title", &["rendered"]),
+    ("author", &[]),
+    ("excerpt", &["rendered", "protected"]),
+    ("featured_media", &[]),
+];
+
+fn prepare_for<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    post: &Row,
+    data: &PostData,
+    q: &crate::params::Query,
+) -> Result<RestResponse, RestError> {
+    let mut response = prepare_item(ctx, ty, post, data)?;
+    if q.embed {
+        response.data = crate::embed_view(response.data, EMBED);
+    }
+    Ok(response)
+}
+
 pub(crate) fn get_item<C: RestContext + 'static>(
     ctx: &mut C,
     ty: &PostType,
     matched: &Matched,
+    q: &crate::params::Query,
 ) -> Outcome {
     let Some(post) = controller_post(ctx, ty, matched)? else {
         return Ok(Err(invalid_id()));
@@ -636,7 +664,7 @@ pub(crate) fn get_item<C: RestContext + 'static>(
     let id = post_id(&post);
     let terms = object_terms(ctx, ty, &[id])?;
     let data = post_data(ctx, id, terms)?;
-    let mut response = prepare_item(ctx, ty, &post, &data)?;
+    let mut response = prepare_for(ctx, ty, &post, &data, q)?;
     let link = content::get_permalink(ctx, &post)?;
     response.link_header("alternate", &link, &[("type", "text/html")]);
     Ok(Ok(response))
@@ -701,7 +729,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             })
             .collect();
         let data = post_data(ctx, id, terms)?;
-        let response = prepare_item(ctx, ty, &post, &data)?;
+        let response = prepare_for(ctx, ty, &post, &data, q)?;
         items.push(for_collection(ctx, response)?);
     }
     let mut total = query.found_posts;

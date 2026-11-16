@@ -213,12 +213,70 @@ fn prepare_links<C: RestContext>(
     Ok(links)
 }
 
-pub(crate) fn get_item<C: RestContext>(ctx: &mut C, tax: &Taxonomy, matched: &Matched) -> Outcome {
+/// Fields the terms controller keeps in the embed context.
+const EMBED: &[(&str, &[&str])] = &[
+    ("id", &[]),
+    ("link", &[]),
+    ("name", &[]),
+    ("slug", &[]),
+    ("taxonomy", &[]),
+];
+
+/// WP_REST_Terms_Controller::get_items_permissions_check (logged-out).
+pub(crate) fn get_items_permission<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let Some(&post_id) = q.post.as_ref().and_then(|p| p.first()) else {
+        return Ok(Ok(()));
+    };
+    if post_id == 0 {
+        return Ok(Ok(()));
+    }
+    let post = if post_id > 0 {
+        crate::posts::get_post(ctx, post_id)?
+    } else {
+        None
+    };
+    let Some(post) = post else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid post ID.",
+            status: 400,
+        }));
+    };
+    // check_read_terms_permission_for_post: the taxonomy must apply to the
+    // post type and the post must be publicly viewable (read_post needs a
+    // capability a logged-out user lacks).
+    let in_taxonomy = field(&post, "post_type") == b"post";
+    let viewable = field(&post, "post_status") == b"publish";
+    if !(in_taxonomy && viewable) {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_context",
+            message: "Sorry, you are not allowed to view terms for this post.",
+            status: crate::UNAUTHORIZED,
+        }));
+    }
+    let _ = tax;
+    Ok(Ok(()))
+}
+
+pub(crate) fn get_item<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
     let id = int(matched.param("id").unwrap_or_default());
     let Some(term) = get_term(ctx, tax, id)? else {
         return Ok(Err(invalid()));
     };
-    Ok(Ok(prepare_item(ctx, tax, &term)?))
+    let mut response = prepare_item(ctx, tax, &term)?;
+    if q.embed {
+        response.data = crate::embed_view(response.data, EMBED);
+    }
+    Ok(Ok(response))
 }
 
 /// WP_REST_Terms_Controller::get_items with default parameters
@@ -233,6 +291,21 @@ pub(crate) fn get_items<C: RestContext>(
     let prefix = ctx.table_prefix();
     let per_page = q.per_page;
     let offset = (q.page - 1) * per_page;
+    // wp_get_object_terms for a `post` filter (object_ids in WP_Term_Query).
+    let object = q
+        .post
+        .as_ref()
+        .and_then(|p| p.first())
+        .copied()
+        .filter(|id| *id != 0);
+    let object_join = if object.is_some() {
+        format!(
+            " INNER JOIN {prefix}term_relationships AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id"
+        )
+    } else {
+        String::new()
+    };
+    let object_where = object.map_or(String::new(), |id| format!(" AND tr.object_id IN ({id})"));
     // WP_Term_Query only applies LIMIT when it need not walk the hierarchy;
     // hierarchical results are sliced after the query.
     let limit = if tax.hierarchical {
@@ -243,7 +316,7 @@ pub(crate) fn get_items<C: RestContext>(
         format!(" LIMIT {per_page}")
     };
     let ids = ctx.query_column(&format!(
-        "SELECT t.term_id FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('{}') ORDER BY t.name ASC{limit}",
+        "SELECT DISTINCT t.term_id FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id{object_join} WHERE tt.taxonomy IN ('{}'){object_where} ORDER BY t.name ASC{limit}",
         tax.name
     ))?;
     let mut ids: Vec<i64> = ids.iter().map(|id| int(id)).collect();
@@ -257,7 +330,7 @@ pub(crate) fn get_items<C: RestContext>(
     }
     let total = ctx
         .query_column(&format!(
-            "SELECT COUNT(*) FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('{}')",
+            "SELECT COUNT(DISTINCT t.term_id) FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id{object_join} WHERE tt.taxonomy IN ('{}'){object_where}",
             tax.name
         ))?
         .first()
@@ -270,7 +343,10 @@ pub(crate) fn get_items<C: RestContext>(
         ))?;
         for id in &ids {
             if let Some(term) = rows.iter().find(|r| int(&field(r, "term_id")) == *id) {
-                let response = prepare_item(ctx, tax, term)?;
+                let mut response = prepare_item(ctx, tax, term)?;
+                if q.embed {
+                    response.data = crate::embed_view(response.data, EMBED);
+                }
                 items.push(for_collection(ctx, response)?);
             }
         }

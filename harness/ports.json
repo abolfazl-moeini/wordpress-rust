@@ -2282,5 +2282,65 @@
     "cases": [
       "http:rest-posts-per-page-zero"
     ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::embed_links": {
+    "rust": "wprs-rest::embed_links (request-local cache; _embed with _fields unsupported)",
+    "cases": [
+      "http:rest-post-embed",
+      "http:rest-posts-embed",
+      "http:rest-comment-embed",
+      "http:rest-post-embed-author"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::response_to_data": {
+    "rust": "wprs-rest::serve/embed_request",
+    "cases": [
+      "http:rest-post-embed",
+      "http:rest-posts-embed",
+      "http:rest-comment-embed"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_parse_embed_param": {
+    "rust": "wprs-rest::parse_embed",
+    "cases": [
+      "http:rest-post-embed",
+      "http:rest-posts-embed",
+      "http:rest-comment-embed",
+      "http:rest-post-embed-author"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-request.php:WP_REST_Request::from_url": {
+    "rust": "wprs-rest::embed_request/target_hints (plain permalinks)",
+    "cases": [
+      "http:rest-post-embed",
+      "http:rest-posts-embed",
+      "http:rest-comment-embed"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::filter_response_by_context": {
+    "rust": "wprs-rest::embed_view (view and embed contexts)",
+    "cases": [
+      "http:rest-post-context-embed",
+      "http:rest-user-context-embed"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::terms::get_items_permission (logged-out)",
+    "cases": [
+      "http:rest-tags-post-draft",
+      "http:rest-tags-post-missing"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:WP_REST_Comments_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::comments::get_items_permission (logged-out, post filter)",
+    "cases": [
+      "http:rest-comments-post-draft"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_get_object_terms": {
+    "rust": "wprs-rest::terms::get_items object filter (single object, name order)",
+    "cases": [
+      "http:rest-categories-post"
+    ]
   }
 }
