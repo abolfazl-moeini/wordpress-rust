@@ -176,3 +176,8 @@ changes only the known disposable target sentinel to an empty string, requires
 the comparator to detect the mismatch, restores NULL in a finally block, and
 requires an exact restored snapshot. This prevents NULL coercion from hiding
 state differences as the fixture matrix grows.
+
+Option and transient golden files use one complete JSON case per line. This
+keeps generated snapshots compact and localizes future diffs. Inspect the small
+Python corpus builders for scenario intent; the large JSON files are generated
+oracle evidence. Regeneration preserves every case and all JSON scalar types.

@@ -4,7 +4,7 @@ use super::{OptionError, OptionsContext, OptionsWriteContext, lookup, protect_sp
 use wprs_hooks::{apply_filters, do_action};
 use wprs_php::{Key, PhpArray, Value};
 
-fn single_site<C: OptionsContext>(ctx: &C) -> Result<(), OptionError> {
+pub(super) fn single_site<C: OptionsContext>(ctx: &C) -> Result<(), OptionError> {
     if ctx.option_flags().multisite {
         Err(OptionError::Unsupported(
             "multisite site options are deferred",
@@ -12,6 +12,16 @@ fn single_site<C: OptionsContext>(ctx: &C) -> Result<(), OptionError> {
     } else {
         Ok(())
     }
+}
+
+/// wp_prime_site_option_caches -> single-site network-cache primer. Installation
+/// skips priming, unlike calling the ordinary option primer directly.
+pub fn prime<C: OptionsContext>(ctx: &mut C, names: &[&str]) -> Result<(), OptionError> {
+    single_site(ctx)?;
+    if ctx.option_flags().installing {
+        return Ok(());
+    }
+    super::prime(ctx, names)
 }
 
 fn negative<C: OptionsContext>(ctx: &mut C) -> Value {

@@ -477,5 +477,33 @@
       "suite:options",
       "transients:live-ctx"
     ]
+  },
+  "function:wp-includes/option.php:get_site_transient": {
+    "rust": "wprs-options::site_transients::get (single-site; deprecated diagnostic adapter remains open)",
+    "cases": [
+      "suite:transients",
+      "transients:live-ctx"
+    ]
+  },
+  "function:wp-includes/option.php:set_site_transient": {
+    "rust": "wprs-options::site_transients::set (single-site; deprecated diagnostic adapter remains open)",
+    "cases": [
+      "suite:transients",
+      "transients:live-ctx"
+    ]
+  },
+  "function:wp-includes/option.php:delete_site_transient": {
+    "rust": "wprs-options::site_transients::delete (single-site; deprecated diagnostic adapter remains open)",
+    "cases": [
+      "suite:transients",
+      "transients:live-ctx"
+    ]
+  },
+  "function:wp-includes/option.php:wp_prime_site_option_caches": {
+    "rust": "wprs-options::site::prime (single-site only)",
+    "cases": [
+      "suite:transients",
+      "transients:live-ctx"
+    ]
   }
 }

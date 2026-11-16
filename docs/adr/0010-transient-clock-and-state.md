@@ -22,8 +22,10 @@ non-numeric arithmetic adapters remain explicit errors. A registered legacy
 setted_transient callback is rejected before writes until deprecated-hook
 notification support is ported. The default object cache remains request-owned;
 external-cache flag cases verify routing through that reference class, not a
-persistent backend's TTL guarantees. Expired-transient batch cleanup, site
-transients, deprecated diagnostics and process-wide caching remain future work.
+persistent backend's TTL guarantees. Expired-transient batch cleanup, deprecated diagnostics and process-wide
+caching remain future work. Single-site site transients were added on 2026-11-16
+using the same observed-clock/context contract, with their distinct hook,
+priming and timeout behavior preserved. Multisite remains deferred.
 
 ## Evidence
 
@@ -55,3 +57,12 @@ The original database is ownership/version checked before deriving the test stor
 Four Python evidence tests reject unstable clocks, wrong scalar metadata types,
 retry exhaustion, missing/truncated outputs and partial-suite claims. A Rust guard
 test proves the deferred legacy-hook path cannot mutate the database/cache.
+
+
+36 targeted site-transient/priming programs extend the original 267 to 303. They
+cover autoloaded expiry, strict clock equality, the three no-timeout update keys,
+filtered values/expiration, orphan rows, installation/external cache routing and
+site-option priming. Production-Ctx evidence also includes site-transient expiry,
+structured fresh reads and timeout preservation. Generated option/transient
+corpora now use one case per line to reduce storage and review noise; no expected
+values, scalar types, original programs or failures were removed.

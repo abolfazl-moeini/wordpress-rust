@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . "/golden-output.php";
 global $wpdb;
 $programs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $version = get_bloginfo('version');
@@ -48,7 +49,7 @@ try {
                 str_starts_with($hook, 'add_option') || $hook === 'added_option' || str_starts_with($hook, 'pre_update_option') ||
                 str_starts_with($hook, 'update_option') || $hook === 'updated_option' || str_starts_with($hook, 'pre_transient_') || str_starts_with($hook, 'transient_') ||
                 str_starts_with($hook, 'pre_set_transient_') || str_starts_with($hook, 'expiration_of_transient_') ||
-                str_starts_with($hook, 'set_transient') || str_starts_with($hook, 'delete_transient_') || $hook === 'deleted_transient') {
+                str_starts_with($hook, 'set_transient') || str_starts_with($hook, 'delete_transient_') || $hook === 'deleted_transient' || str_contains($hook, 'site_transient') || str_contains($hook, 'site_option')) {
                 $calls[] = ['hook' => $hook, 'args' => $arguments];
             } elseif (in_array($hook, ['pre_wp_load_alloptions', 'pre_cache_alloptions', 'alloptions', 'wp_autoload_values_to_autoload', 'wp_default_autoload_value', 'wp_max_autoloaded_option_size'], true)) {
                 $calls[] = ['hook' => $hook];
@@ -69,6 +70,10 @@ try {
         $results = [];
         foreach ($program['ops'] as $op) {
             switch ($op['op']) {
+                case 'site_prime': $results[] = wp_prime_site_option_caches($op['names']); break;
+                case 'site_transient_get': $results[] = get_site_transient($op['name']); break;
+                case 'site_transient_set': $results[] = set_site_transient($op['name'], $op['value'], $op['expiration'] ?? 0); break;
+                case 'site_transient_delete': $results[] = delete_site_transient($op['name']); break;
                 case 'transient_get': $results[] = get_transient($op['name']); break;
                 case 'transient_set': $results[] = set_transient($op['name'], $op['value'], $op['expiration'] ?? 0); break;
                 case 'transient_delete': $results[] = delete_transient($op['name']); break;
@@ -114,7 +119,6 @@ try {
     wp_using_ext_object_cache($external);
     $wpdb->query('DROP TEMPORARY TABLE wprs_option_oracle');
 }
-file_put_contents($args[1], wp_json_encode(['reference_version' => $version,
-    'source' => 'wp-includes/option.php::transient APIs', 'clock' => 'observed PHP time(), retry on boundary', 'cases' => $output],
-    JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n");
+wprs_write_golden($args[1], ['reference_version' => $version,
+    'source' => 'wp-includes/option.php::transient APIs', 'clock' => 'observed PHP time(), retry on boundary', 'cases' => $output]);
 echo count($output) . " transient oracle programs generated\n";

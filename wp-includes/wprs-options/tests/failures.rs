@@ -195,6 +195,49 @@ fn deferred_site_option_network_paths_refuse_before_hooks_cache_or_sql() {
         Err(OptionError::Unsupported(_))
     ));
     assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+    assert!(matches!(
+        wprs_options::site::prime(&mut ctx, &["subject"]),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert!(matches!(
+        wprs_options::site_transients::get(&mut ctx, "subject"),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert!(matches!(
+        wprs_options::site_transients::set(&mut ctx, "subject", Value::Int(1), &Value::Int(1)),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert!(matches!(
+        wprs_options::site_transients::delete(&mut ctx, "subject"),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+    assert_eq!(ctx.hooks.did_filter("pre_site_transient_subject"), 0);
     assert_eq!(ctx.hooks.did_filter("pre_site_option"), 0);
     assert_eq!(ctx.hooks.did_action("pre_delete_site_option_subject"), 0);
+}
+
+#[test]
+fn unported_legacy_site_transient_hook_refuses_writes_before_side_effects() {
+    let mut ctx = Context::default();
+    ctx.hooks.add(
+        "setted_site_transient",
+        "legacy",
+        10,
+        wprs_hooks::Callback {
+            accepted_args: 3,
+            function: std::sync::Arc::new(|_, _| wprs_php::Value::Null),
+        },
+    );
+    assert!(matches!(
+        wprs_options::site_transients::set(
+            &mut ctx,
+            "subject",
+            wprs_php::Value::Int(1),
+            &wprs_php::Value::Int(1)
+        ),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+    assert_eq!(ctx.hooks.did_filter("pre_set_site_transient_subject"), 0);
 }

@@ -254,7 +254,7 @@ checks. HTTP entry points remain unfinished.
    complete fresh install, i18n and the active M1 gates with source-backed evidence.
 2. Expand the active single-site M0 unit-content/scale, permalink, locale and block-theme
    matrix; keep cheap existing regressions and all genuine core failures.
-3. Complete single-site option aliases, expired cleanup and diagnostics as needed.
+3. Continue fresh-install/i18n foundations, expired cleanup and diagnostics as needed.
    Keep the four approved deferrals out of the active implementation queue.
 
 ## Verification counts
@@ -264,15 +264,15 @@ checks. HTTP entry points remain unfinished.
 - Fixture transfer/NULL discrimination state checks: 2/2 passed.
 - Golden vectors: 4,105/4,105 passed; named function/method suites: 9/9 passed.
 - Supported option sanitizer programs: 2,048/2,048 passed.
-- Transient programs: 267/267 passed; live production-context/isolation check: 1/1 passed.
+- Transient programs: 303/303 passed; live production-context/isolation check: 1/1 passed.
 - Autoload write-policy programs: 192/192 passed.
 - Option JSON-contract programs: 992/992 passed; live fixture/cache check: 1/1 passed.
 - Cache scenario programs: 256/256 passed; value/request-isolation tests pass.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 33 passed; Rust tests: 35 passed (including all vector suites).
-- Verified reference symbols: 77/17,036 (coverage limited to named suites).
+- Harness tests: 33 passed; Rust tests: 36 passed (including all vector suites).
+- Verified reference symbols: 81/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
 - Native PHP-storage comparison: 990/992 passed; 2 recorded JSON-size differences.
 - Known failures: 31 HTTP entry point cases return explicit 501. Two raw native
@@ -318,3 +318,28 @@ creating multisite environments. A live serve-refusal check passes and removes
 its private copied config afterward. Full quick verification still retains the
 31 HTTP failures and original two storage differences; all implemented suites,
 35 Rust tests, 33 Python tests, Clippy and formatting pass.
+
+## Single-site site transients and compact fixtures
+
+Implemented get/set/delete_site_transient and wp_prime_site_option_caches for
+single-site. These reuse site-option storage and preserve the source differences:
+site transients check expiry even when autoloaded, the three update_* keys skip
+timeout checks, the pre-set filter receives two arguments, and adding a first
+timeout updates the existing value rather than deleting/recreating it. Omitted
+expiration preserves existing timeout bytes. Installation skips site-option
+priming. Deferred multisite and registered deprecated hooks refuse side effects.
+
+36 targeted programs were appended to the existing observed-clock corpus (303
+passing total); all original program inputs remain unchanged apart from freshly
+observed clocks. The live production-Ctx probe now also verifies site-transient
+expiry, structured fresh reads and preserved timeout bytes on its temporary
+table. Strict fixture isolation passes. Full quick checks pass all implemented
+suites, 36 Rust tests, 33 Python tests, formatting and Clippy; the same 31 HTTP
+and two native storage-size differences remain recorded.
+
+Following the owner's concern about harness/JSON volume, option and transient
+generators now write one complete case per line. Existing option values and
+scalar types are exactly unchanged. The three generated files shrink from about
+34 MiB to 9 MiB despite the new cases. Future work should reuse the existing
+harness and add targeted compact cases; prioritize completing the single-site
+core rather than duplicating broad test infrastructure.

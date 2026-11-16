@@ -71,4 +71,48 @@ def programs():
                                                    {'op': 'transient_get', 'name': name}, {'op': 'flush'},
                                                    {'op': 'transient_get', 'name': name}, {'op': 'transient_delete', 'name': name}]})
     assert len(cases) == 267
+    # Target the site API differences rather than duplicating the full corpus.
+    start = len(cases)
+    anchor = {'name': 'anchor', 'value': 'stable', 'autoload': 'yes'}
+    for value in [False, None, 0, '0', 'plain', [1, False], {'nested': [1, 'x']}, '[1]']:
+        for expiration in [-1, 3600]:
+            cases.append({'clock': True, 'rows': [anchor], 'snapshot': True, 'ops': [
+                {'op': 'site_transient_get', 'name': 'subject'},
+                {'op': 'site_transient_set', 'name': 'subject', 'value': value, 'expiration': expiration},
+                {'op': 'site_transient_get', 'name': 'subject'},
+                {'op': 'site_transient_set', 'name': 'subject', 'value': 'changed', 'expiration': 0},
+                {'op': 'flush'}, {'op': 'site_transient_get', 'name': 'subject'},
+                {'op': 'site_transient_delete', 'name': 'subject'}]})
+    for name, offset in [('subject', -1), ('subject', 0), ('subject', 1),
+                         ('update_core', -1), ('update_plugins', -1), ('update_themes', -1)]:
+        cases.append({'clock': True, 'rows': [anchor,
+            {'name': '_site_transient_' + name, 'value': 'cached', 'autoload': 'on'},
+            {'name': '_site_transient_timeout_' + name, 'time_offset': offset, 'autoload': 'off'}],
+            'snapshot': True, 'ops': [{'op': 'site_transient_get', 'name': name},
+                                    {'op': 'flush'}, {'op': 'site_transient_get', 'name': name},
+                                    {'op': 'site_transient_delete', 'name': name}]})
+    for installing, external in [(True, False), (False, True), (True, True)]:
+        cases.append({'clock': True, 'rows': [], 'snapshot': True, 'installing': installing, 'external_cache': external,
+                      'ops': [{'op': 'site_transient_set', 'name': 'subject', 'value': ['cached'], 'expiration': -1},
+                              {'op': 'site_transient_get', 'name': 'subject'},
+                              {'op': 'site_transient_delete', 'name': 'subject'}]})
+    for hook in ['pre_site_transient_subject', 'site_transient_subject',
+                 'pre_set_site_transient_subject', 'expiration_of_site_transient_subject']:
+        for value in [False, 1]:
+            cases.append({'clock': True, 'rows': [anchor], 'snapshot': True, 'hooks': [{'hook': hook, 'return': value}],
+                          'ops': [{'op': 'site_transient_set', 'name': 'subject', 'value': 'original', 'expiration': -1},
+                                  {'op': 'site_transient_get', 'name': 'subject'},
+                                  {'op': 'site_transient_set', 'name': 'subject', 'value': ['updated'], 'expiration': 10},
+                                  {'op': 'site_transient_get', 'name': 'subject'},
+                                  {'op': 'site_transient_delete', 'name': 'subject'}]})
+    cases.append({'clock': True, 'rows': [anchor,
+                  {'name': '_site_transient_timeout_subject', 'time_offset': -1, 'autoload': 'off'}],
+                  'snapshot': True, 'ops': [{'op': 'site_transient_delete', 'name': 'subject'},
+                                          {'op': 'site_transient_get', 'name': 'subject'}]})
+    for installing in [False, True]:
+        cases.append({'clock': True, 'rows': [anchor, {'name': 'subject', 'value': 'found', 'autoload': 'off'}],
+                      'installing': installing, 'ops': [{'op': 'site_prime', 'names': []},
+                          {'op': 'site_prime', 'names': ['subject', 'missing', 'subject']},
+                          {'op': 'get_many', 'names': ['subject', 'missing']}]})
+    assert len(cases) - start == 36
     return cases

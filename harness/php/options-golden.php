@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . "/golden-output.php";
 global $wpdb;
 $programs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $version = get_bloginfo('version');
@@ -114,7 +115,6 @@ try {
     wp_installing($installing);
     $wpdb->query('DROP TEMPORARY TABLE wprs_option_oracle');
 }
-file_put_contents($args[1], wp_json_encode(['reference_version' => $version,
-    'source' => 'wp-includes/option.php', 'stored_format_contract' => $storage_contract, 'cases' => $output],
-    JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n");
+wprs_write_golden($args[1], ['reference_version' => $version,
+    'source' => 'wp-includes/option.php', 'stored_format_contract' => $storage_contract, 'cases' => $output]);
 echo count($output) . " options oracle programs generated\n";

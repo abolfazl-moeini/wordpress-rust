@@ -10,13 +10,13 @@ use wprs_php::Value;
 pub trait TransientContext: OptionsWriteContext {
     fn unix_time(&self) -> Result<i64, OptionError>;
 }
-fn invalid_key(_: wprs_cache::InvalidKey) -> OptionError {
+pub(super) fn invalid_key(_: wprs_cache::InvalidKey) -> OptionError {
     OptionError::Unsupported("invalid transient key diagnostic adapter")
 }
 
 /// PHP comparison used by option.php::get_transient for timeout < time().
 /// String/number comparison follows PHP 8's numeric-string classification.
-fn expired(value: &Value, now: i64) -> Result<bool, OptionError> {
+pub(super) fn expired(value: &Value, now: i64) -> Result<bool, OptionError> {
     Ok(match value {
         Value::Bool(value) => !value && now != 0,
         Value::Null => now != 0,
@@ -35,7 +35,10 @@ fn expired(value: &Value, now: i64) -> Result<bool, OptionError> {
         }
     })
 }
-fn timeout<C: TransientContext>(ctx: &C, expiration: &Value) -> Result<Value, OptionError> {
+pub(super) fn timeout<C: TransientContext>(
+    ctx: &C,
+    expiration: &Value,
+) -> Result<Value, OptionError> {
     let now = ctx.unix_time()?;
     let number = match expiration {
         Value::Bool(value) => Value::Int(i64::from(*value)),

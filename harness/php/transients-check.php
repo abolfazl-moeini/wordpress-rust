@@ -46,6 +46,15 @@ try {
     $out['site_shared_option'] = get_option($site_name);
     $out['site_deleted'] = delete_site_option($site_name);
     $out['site_after_delete'] = get_site_option($site_name);
+    $out['site_transient_set_expired'] = set_site_transient('site_subject', 1, -1);
+    $out['site_transient_expired'] = get_site_transient('site_subject');
+    $out['site_transient_set'] = set_site_transient('site_subject', ['nested' => [1, false]], 3600);
+    wp_cache_flush();
+    $out['site_transient_fresh'] = get_site_transient('site_subject');
+    $site_timeout = $wpdb->get_var("SELECT option_value FROM wprs_live_transient_probe WHERE option_name='_site_transient_timeout_site_subject'");
+    $out['site_transient_update'] = set_site_transient('site_subject', 'changed', 0);
+    $out['site_transient_timeout_preserved'] = $site_timeout === $wpdb->get_var("SELECT option_value FROM wprs_live_transient_probe WHERE option_name='_site_transient_timeout_site_subject'");
+    $out['site_transient_deleted'] = delete_site_transient('site_subject');
     $rows = $wpdb->get_results('SELECT option_name,option_value,autoload FROM wprs_live_transient_probe', ARRAY_A);
     $out['only_anchor_left'] = $rows === [['option_name' => 'anchor', 'option_value' => 'stable', 'autoload' => 'on']];
 } finally {

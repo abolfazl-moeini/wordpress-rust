@@ -154,6 +154,58 @@ pub fn live_probe(ctx: &mut crate::Ctx) -> Result<Json, Box<dyn std::error::Erro
         "site_after_delete".into(),
         crate::option_vectors::transport(&options::site::get(ctx, site_name, Value::Bool(false))?),
     );
+    out.insert(
+        "site_transient_set_expired".into(),
+        serde_json::json!(options::site_transients::set(
+            ctx,
+            "site_subject",
+            Value::Int(1),
+            &Value::Int(-1)
+        )?),
+    );
+    out.insert(
+        "site_transient_expired".into(),
+        crate::option_vectors::transport(&options::site_transients::get(ctx, "site_subject")?),
+    );
+    out.insert(
+        "site_transient_set".into(),
+        serde_json::json!(options::site_transients::set(
+            ctx,
+            "site_subject",
+            Value::from_json(serde_json::json!({"nested":[1,false]})),
+            &Value::Int(3600)
+        )?),
+    );
+    ctx.cache.flush();
+    out.insert(
+        "site_transient_fresh".into(),
+        crate::option_vectors::transport(&options::site_transients::get(ctx, "site_subject")?),
+    );
+    let site_timeout = ctx
+        .database
+        .option_value(&mut ctx.connection, b"_site_transient_timeout_site_subject")?;
+    out.insert(
+        "site_transient_update".into(),
+        serde_json::json!(options::site_transients::set(
+            ctx,
+            "site_subject",
+            Value::String(b"changed".to_vec()),
+            &Value::Int(0)
+        )?),
+    );
+    out.insert(
+        "site_transient_timeout_preserved".into(),
+        serde_json::json!(
+            site_timeout
+                == ctx
+                    .database
+                    .option_value(&mut ctx.connection, b"_site_transient_timeout_site_subject")?
+        ),
+    );
+    out.insert(
+        "site_transient_deleted".into(),
+        serde_json::json!(options::site_transients::delete(ctx, "site_subject")?),
+    );
     let remaining = ctx.database.option_rows(&mut ctx.connection, None)?;
     out.insert(
         "only_anchor_left".into(),
@@ -180,7 +232,7 @@ mod tests {
         assert_eq!(document["source"], "wp-includes/option.php::transient APIs");
         assert_eq!(document["clock"], "observed PHP time(), retry on boundary");
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 267);
+        assert_eq!(cases.len(), 303);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("transients:{i:04}"));
             assert_eq!(case["clock_before"], case["input"]["oracle_time"]);

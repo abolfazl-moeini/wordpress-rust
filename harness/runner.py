@@ -32,7 +32,7 @@ loader.exec_module(native)
 PIN = json.loads((ROOT / 'reference/REFERENCE_VERSION').read_text())
 BINARY = ROOT / 'target/debug/wprs'
 OPTION_CASE_COUNT = 992
-TRANSIENT_CASE_COUNT = 267
+TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
     'absint': ('wp-includes/load.php', 2057),
     'wp_validate_boolean': ('wp-includes/functions.php', 2048),

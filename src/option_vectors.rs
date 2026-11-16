@@ -254,7 +254,7 @@ pub fn replay(program: Json) -> Result<Json, String> {
         let Some(Value::String(name)) = args.first() else { return Value::Null };
         let name = std::str::from_utf8(name).unwrap();
         if name.starts_with("pre_option") || name.starts_with("default_option_") || name.starts_with("option_")
-                    || name.starts_with("delete_option") || name == "deleted_option" || name.starts_with("sanitize_option_") || name.starts_with("add_option") || name == "added_option" || name.starts_with("pre_update_option") || name.starts_with("update_option") || name == "updated_option" || name.contains("site_option") || name.starts_with("pre_transient_") || name.starts_with("transient_") || name.starts_with("pre_set_transient_") || name.starts_with("expiration_of_transient_") || name.starts_with("set_transient") || name.starts_with("delete_transient_") || name == "deleted_transient" {
+                    || name.starts_with("delete_option") || name == "deleted_option" || name.starts_with("sanitize_option_") || name.starts_with("add_option") || name == "added_option" || name.starts_with("pre_update_option") || name.starts_with("update_option") || name == "updated_option" || name.contains("site_option") || name.contains("site_transient") || name.starts_with("pre_transient_") || name.starts_with("transient_") || name.starts_with("pre_set_transient_") || name.starts_with("expiration_of_transient_") || name.starts_with("set_transient") || name.starts_with("delete_transient_") || name == "deleted_transient" {
             ctx.calls.push(json!({"hook":name,"args":args[1..].iter().map(transport).collect::<Vec<_>>()}));
         } else if ["pre_wp_load_alloptions", "pre_cache_alloptions", "alloptions", "wp_autoload_values_to_autoload", "wp_default_autoload_value", "wp_max_autoloaded_option_size"].contains(&name) {
             ctx.calls.push(json!({"hook":name}));
@@ -320,6 +320,31 @@ pub fn replay(program: Json) -> Result<Json, String> {
         .ok_or("Missing option operations")?
     {
         let value = match op["op"].as_str().ok_or("Missing operation")? {
+            "site_prime" => {
+                let names = op["names"]
+                    .as_array()
+                    .ok_or("Missing option names")?
+                    .iter()
+                    .map(|v| v.as_str().ok_or("Invalid option name"))
+                    .collect::<Result<Vec<_>, _>>()?;
+                wprs_options::site::prime(&mut ctx, &names).map(|()| Value::Null)
+            }
+            "site_transient_get" => wprs_options::site_transients::get(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing transient name")?,
+            ),
+            "site_transient_set" => wprs_options::site_transients::set(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing transient name")?,
+                Value::from_json(op["value"].clone()),
+                &Value::from_json(op["expiration"].clone()),
+            )
+            .map(Value::Bool),
+            "site_transient_delete" => wprs_options::site_transients::delete(
+                &mut ctx,
+                op["name"].as_str().ok_or("Missing transient name")?,
+            )
+            .map(Value::Bool),
             "site_get" => wprs_options::site::get(
                 &mut ctx,
                 op["name"].as_str().ok_or("Missing option name")?,
