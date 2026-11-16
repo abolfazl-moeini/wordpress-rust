@@ -1,0 +1,93 @@
+"""Live block-template resolution evidence against the pinned PHP oracle."""
+import json
+import subprocess
+
+
+def cases(native, root, local, binary, config, selected):
+    suite = 'theme:templates'
+    if selected is not None and selected != suite:
+        return []
+    corpus = json.loads((local / 'corpus.json').read_text())
+    names = {'home', 'post-published', 'post-second', 'post-third', 'post-private',
+             'post-draft', 'post-future', 'post-password', 'post-page', 'category',
+             'tag', 'author', 'date', 'search', 'page-two', '404', 'canonical', 'malformed'}
+    paths = [row['path'] for row in corpus['cases'] if row['id'].removeprefix('http:') in names]
+    inputs = local / 'theme-inputs.json'
+    inputs.write_text(json.dumps(paths))
+    expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-check.php'), str(inputs)))
+    result = subprocess.run([str(binary), 'query-check', '--templates', '--config', str(config), str(inputs)],
+                            text=True, capture_output=True, timeout=60)
+    if result.returncode:
+        raise RuntimeError('Theme probe failed: ' + result.stderr)
+    actual = json.loads(result.stdout)
+    differences = [{'reference': want, 'wprs': got} for want, got in zip(expected, actual) if want != got]
+    return [{'id': suite, 'kind': 'theme',
+             'passed': len(actual) == len(expected) == len(names) and not differences,
+             'programs': len(expected), 'differences': differences}]
+
+
+def block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:dynamic-blocks'
+    if selected is not None and selected != suite:
+        return []
+    paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2']
+    blocks = [
+        '<!-- wp:post-title /-->',
+        '<!-- wp:pattern {"slug":"twentytwentyfive/hidden-blog-heading"} /-->',
+        '<!-- wp:post-date /-->',
+        '<!-- wp:post-author-name /-->',
+        '<!-- wp:post-author-name {"isLink":true,"textAlign":"right"} /-->',
+        '<!-- wp:post-featured-image {"aspectRatio":"3/2"} /-->',
+        '<!-- wp:post-date {"isLink":true,"textAlign":"right","fontSize":"small"} /-->',
+        '<!-- wp:post-date {"displayType":"modified","format":"Y-m-d"} /-->',
+        '<!-- wp:post-date {"datetime":"2024-02-29T04:00:00+00:00","format":"F j, Y H:i P"} /-->',
+        '<!-- wp:post-date {"datetime":""} /-->',
+        '<!-- wp:post-title {"level":1} /-->',
+        '<!-- wp:post-title {"level":0,"isLink":true,"rel":"nofollow","linkTarget":"_blank"} /-->',
+        '<!-- wp:post-title {"textAlign":"right","className":"custom custom","fontSize":"large","align":"wide","anchor":"post-heading"} /-->',
+        '<!-- wp:post-content /-->',
+        '<!-- wp:post-content {"tagName":"article","align":"full"} /-->',
+        '<!-- wp:post-content {"tagName":"script"} /-->',
+        '<!-- wp:site-title /-->',
+        '<!-- wp:site-title {"level":0} /-->',
+        '<!-- wp:site-title {"level":2,"isLink":false,"fontSize":"small"} /-->',
+        '<!-- wp:site-tagline /-->',
+    ]
+    inputs = local / 'theme-block-inputs.json'
+    inputs.write_text(json.dumps(paths))
+    differences = []
+    for block in blocks:
+        expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block))
+        result = subprocess.run([str(binary), 'query-check', '--block', block, '--config', str(config), str(inputs)],
+                                text=True, capture_output=True, timeout=60)
+        if result.returncode:
+            raise RuntimeError('Dynamic block probe failed: ' + result.stderr)
+        actual = json.loads(result.stdout)
+        if len(actual) != len(expected):
+            differences.append({'block': block, 'count': [len(expected), len(actual)]})
+        differences.extend({'block': block, 'reference': want, 'wprs': got}
+                           for want, got in zip(expected, actual) if want != got)
+    return [{'id': suite, 'kind': 'theme', 'passed': not differences,
+             'programs': len(paths) * len(blocks), 'differences': differences}]
+
+
+def pattern_cases(native, root, local, binary, selected):
+    suite = 'theme:patterns'
+    if selected is not None and selected != suite:
+        return []
+    slugs = ['twentytwentyfive/' + name for name in
+             ['header', 'hidden-written-by', 'post-navigation', 'hidden-blog-heading', 'hidden-search',
+              'comments', 'more-posts', 'template-query-loop', 'footer']]
+    inputs = local / 'theme-pattern-inputs.json'
+    inputs.write_text(json.dumps(slugs))
+    expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-patterns-check.php'), str(inputs)))
+    result = subprocess.run([str(binary), 'vectors', 'theme-pattern'],
+                            input=''.join(json.dumps(slug) + '\n' for slug in slugs),
+                            text=True, capture_output=True, timeout=60)
+    if result.returncode:
+        raise RuntimeError('Pattern probe failed: ' + result.stderr)
+    actual = [json.loads(line) for line in result.stdout.splitlines()]
+    differences = [{'slug': slug, 'reference': want, 'wprs': got}
+                   for slug, want, got in zip(slugs, expected, actual) if want != got]
+    return [{'id': suite, 'kind': 'theme', 'passed': len(actual) == len(slugs) and not differences,
+             'programs': len(slugs), 'differences': differences}]

@@ -44,6 +44,27 @@ pub trait RenderContext: HookContext {
     fn current_post(&self) -> Option<(i64, Vec<u8>)> {
         None
     }
+    /// Whether the active theme/user global styles define duotone filters.
+    /// None means the theme integration has not ported this query.
+    fn global_duotone_enabled(&mut self) -> Result<Option<bool>, RenderError> {
+        Ok(None)
+    }
+    /// Theme-aware layout support. None keeps unported branches explicit.
+    fn render_layout_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
+    /// A registered Rust dynamic callback. None means the callback is unported.
+    fn render_dynamic_block(
+        &mut self,
+        _block: &Block,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
 }
 
 fn key(name: &str) -> Key {
@@ -229,14 +250,6 @@ fn render_inner<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     if attr(&value, &["metadata", "bindings"]).is_some_and(|v| !empty(Some(v))) {
         return unsupported("block bindings");
     }
-    if let (Some(name), Some(t)) = (&block.name, block_type)
-        && t.dynamic
-    {
-        return unsupported(format!(
-            "dynamic render callback for {}",
-            String::from_utf8_lossy(name)
-        ));
-    }
     let mut content = Vec::new();
     let mut index = 0;
     for chunk in &block.inner_content {
@@ -292,6 +305,13 @@ fn render_inner<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
                 index += 1;
             }
         }
+    }
+    if let Some(t) = block_type
+        && t.dynamic
+    {
+        content = ctx.render_dynamic_block(block, &content)?.ok_or_else(|| {
+            RenderError::Unsupported(format!("dynamic render callback for {}", t.name))
+        })?;
     }
     let before = ctx.render_state().enqueued_styles.len();
     if let Some(t) = block_type {
@@ -521,13 +541,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_layout_support_flag",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             let t = block_type_of(block);
             let supports = block_has_support(t, &["layout"], false)
                 || block_has_support(t, &["__experimentalLayout"], false);
             if !supports && empty(attr(block, &["style"])) {
                 return Ok(Value::String(content_of(a)));
+            }
+            if let Some(content) = ctx.render_layout_support(block, &content_of(a))? {
+                return Ok(Value::String(content));
             }
             unsupported("layout block support")
         },
@@ -570,10 +593,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "WP_Duotone::render_duotone_support",
         10,
         3,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             if block_name(block).is_none()
                 || !block_has_support(block_type_of(block), &["filter", "duotone"], false)
+            {
+                return Ok(Value::String(content_of(a)));
+            }
+            if !attr(block, &["style", "color", "duotone"])
+                .is_some_and(|v| !matches!(v, Value::Null))
+                && ctx.global_duotone_enabled()? == Some(false)
             {
                 return Ok(Value::String(content_of(a)));
             }

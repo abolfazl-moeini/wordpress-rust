@@ -86,6 +86,12 @@ enum Command {
         config: PathBuf,
         /// JSON array of request paths, e.g. ["/?p=5"].
         paths: PathBuf,
+        /// Include block-template resolution instead of query diagnostics.
+        #[arg(long)]
+        templates: bool,
+        /// Render this block document in each main-query context (test tooling).
+        #[arg(long)]
+        block: Option<String>,
     },
     /// Read selected non-secret fixture options and probe temporary-table writes.
     OptionsCheck {
@@ -139,6 +145,7 @@ struct Ctx {
     smilies: wprs_formatting::smilies::SmiliesState,
     render: wprs_blocks::render::RenderState,
     feed: wprs_feeds::FeedState,
+    theme: wprs_theme::ThemeState,
     request_uri: Vec<u8>,
     request_host: Vec<u8>,
     http_origin: Option<Vec<u8>>,
@@ -392,6 +399,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             smilies: Default::default(),
             render: Default::default(),
             feed: Default::default(),
+            theme: Default::default(),
             request_uri: request_uri.into_bytes(),
             request_host,
             http_origin,
@@ -584,6 +592,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         smilies: Default::default(),
                         render: Default::default(),
                         feed: Default::default(),
+                        theme: Default::default(),
                         request_uri: Vec::new(),
                         request_host: Vec::new(),
                         http_origin: None,
@@ -687,7 +696,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 })
             );
         }
-        Command::QueryCheck { config, paths } => {
+        Command::QueryCheck {
+            config,
+            paths,
+            templates,
+            block,
+        } => {
             let config = config::Config::read(&config)?;
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
             let paths: Vec<String> = serde_json::from_str(&std::fs::read_to_string(paths)?)?;
@@ -710,6 +724,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     smilies: Default::default(),
                     render: Default::default(),
                     feed: Default::default(),
+                    theme: Default::default(),
                     request_uri: Vec::new(),
                     request_host: Vec::new(),
                     http_origin: None,
@@ -719,7 +734,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     secrets: Default::default(),
                     method_override: false,
                 };
-                out.push(query_check(&mut ctx, &path));
+                if block.is_some() {
+                    let mut hooks = wprs_hooks::Registry::default();
+                    wprs_blocks::render::register_defaults(&mut hooks);
+                    wprs_feeds::content::register_defaults(&mut hooks);
+                    ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
+                }
+                out.push(query_check(&mut ctx, &path, templates, block.as_deref()));
             }
             println!("{}", serde_json::Value::Array(out));
         }
@@ -743,6 +764,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 smilies: Default::default(),
                 render: Default::default(),
                 feed: Default::default(),
+                theme: Default::default(),
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
                 http_origin: None,
@@ -808,6 +830,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 smilies: Default::default(),
                 render: Default::default(),
                 feed: Default::default(),
+                theme: Default::default(),
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
                 http_origin: None,
@@ -840,6 +863,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let input_json: serde_json::Value = serde_json::from_str(&line?)?;
                 let input = wprs_php::Value::from_json(input_json.clone());
                 let value = match function.as_str() {
+                    "theme-pattern" => {
+                        let slug = input_json
+                            .as_str()
+                            .ok_or("theme-pattern needs a slug string")?;
+                        json!(wprs_theme::patterns::get(slug)?)
+                    }
                     "WP_HTML_Decoder::decode" => html_vectors::replay(input_json)?,
                     "WP_HTML_Tag_Processor::next_token" => tag_vectors::replay(input_json)?,
                     "do_blocks" => render_vectors::replay(input_json)?,
@@ -1058,7 +1087,12 @@ fn php_json(value: &wprs_php::Value) -> serde_json::Value {
     }
 }
 
-fn query_check(ctx: &mut Ctx, path: &str) -> serde_json::Value {
+fn query_check(
+    ctx: &mut Ctx,
+    path: &str,
+    templates: bool,
+    block: Option<&str>,
+) -> serde_json::Value {
     let query = path.split_once('?').map_or("", |(_, q)| q);
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
         return json!({"path": path, "error": "array query string keys are not implemented"});
@@ -1082,6 +1116,22 @@ fn query_check(ctx: &mut Ctx, path: &str) -> serde_json::Value {
     })();
     if let Err(error) = result {
         return json!({"path": path, "error": error.to_string()});
+    }
+    if let Some(block) = block {
+        ctx.theme.main = Some(main.clone());
+        ctx.feed.post = main.posts.first().cloned();
+        return match wprs_blocks::render::do_blocks(ctx, block.as_bytes()) {
+            Ok((html, _)) => {
+                json!({"path": path, "html": String::from_utf8_lossy(&html), "styles": ctx.render.enqueued_styles})
+            }
+            Err(error) => json!({"path": path, "error": error.to_string()}),
+        };
+    }
+    if templates {
+        return match wprs_theme::template::select(ctx, &main) {
+            Ok(template) => json!({"path": path, "template": template}),
+            Err(error) => json!({"path": path, "error": error.to_string()}),
+        };
     }
     let mut row = serde_json::Map::new();
     row.insert("path".into(), path.into());
@@ -1159,7 +1209,36 @@ impl wprs_formatting::smilies::SmiliesContext for Ctx {
         }
     }
 }
+impl wprs_theme::ThemeContext for Ctx {
+    fn theme_state(&mut self) -> &mut wprs_theme::ThemeState {
+        &mut self.theme
+    }
+}
 impl wprs_blocks::render::RenderContext for Ctx {
+    fn global_duotone_enabled(&mut self) -> Result<Option<bool>, wprs_blocks::render::RenderError> {
+        wprs_theme::global_styles::duotone_enabled(self)
+            .map(Some)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
+    fn render_layout_support(
+        &mut self,
+        block: &wprs_php::Value,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::blocks::layout(self, block, content)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
+    fn render_dynamic_block(
+        &mut self,
+        block: &wprs_blocks::Block,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::blocks::render(self, block, content)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn render_state(&mut self) -> &mut wprs_blocks::render::RenderState {
         &mut self.render
     }
@@ -1432,7 +1511,9 @@ fn dispatch(
             .map_err(|error| error.to_string());
     }
     if !main.flags.is_feed {
-        return Err("non-feed front-end templates".into());
+        return wprs_theme::serve(ctx, &main)
+            .map(Some)
+            .map_err(|error| error.to_string());
     }
     wprs_feeds::rss2::serve(ctx, &wp, &main)
         .map(Some)

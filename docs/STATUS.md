@@ -1103,3 +1103,92 @@ failed; fresh-install default population, i18n and complete milestones stay open
   symbols. Other suites unchanged; native-storage differences remain.
 - Next: capabilities (WP_User caps, map_meta_cap, current_user_can), then
   authenticated REST reads/writes and the login form POST.
+## Block-theme template resolution and numeric canonical recovery — 2026-11-16
+
+- Added `wprs-theme` and compiled unchanged Twenty Twenty-Five HTML templates,
+  parts and theme.json. No PHP file is loaded or compiled into the product.
+- Replaced only the front-end non-feed fallback with the theme entry point.
+  The anonymous hierarchy resolves singular/page, home, category/tag/author,
+  date, search and 404 templates; more specific candidates precede less
+  specific candidates. Database lookups are scoped to the wp_theme taxonomy.
+  Published custom templates precede files of the same slug; direct part/template
+  lookups also admit the source statuses. Child/unbundled themes and other
+  unported branches remain explicit Unsupported errors.
+- File content receives the source template-part theme attribute injection via
+  the existing block parser/serializer. Added live harness `theme:templates`:
+  selected IDs, source, type, full content and file-presence fields match PHP for
+  all 18 requested front-end paths. This evidence covers the installed theme's
+  file resolution; custom database overrides still need independent oracle cases.
+- `http:canonical` now passes through the source 404 numeric-ID recovery path:
+  a public page requested as `?p=ID` redirects to its real page permalink, with
+  the 404 no-cache headers. Anonymous recovery cannot expose unpublished posts.
+  Retained extra query arguments and custom redirect targets remain Unsupported.
+- Formatting, workspace Rust tests and clippy pass. The other 17 requested HTTP
+  cases still fail explicitly: canvas/head/footer output, dynamic blocks, block
+  supports, patterns and global style generation are not yet implemented.
+  No rendering milestone is complete. Continue with singular dynamic blocks.
+
+## Singular dynamic block callbacks — 2026-11-16
+
+- Extended the existing WP_Block renderer with Rust dynamic-callback and
+  theme-aware layout adapters; callbacks retain normal render hooks and ordered
+  asset enqueue/dequeue. Default adapters still reject unported callbacks.
+- `wprs-theme` ports post-title, post-content, site-title and site-tagline,
+  including anonymous protected titles/content, title filters, escaped links and
+  wrappers, supported preset classes, allowed content tags, and request-local
+  post-content recursion guards. Split the existing feed title helper to share
+  get_the_title without applying the RSS-only filters to page content.
+- Added the no-custom-style flow layout branch with the existing tag processor.
+  Style-producing layouts and wrapper support branches remain explicit errors.
+- Harness `theme:dynamic-blocks` passes 77 live PHP comparisons (11 block inputs
+  across seven real main-query contexts), comparing complete HTML and ordered
+  stylesheet handles, including password forms and missing-post early returns.
+- Formatting, clippy and workspace Rust tests pass. Full HTTP page rendering is
+  still unfinished; `http:canonical` remains the only newly passing requested
+  HTTP case. Template parts/patterns, navigation/query/comments, constrained/flex
+  layout CSS, theme.json/global styles and canvas head/footer remain next work.
+
+## Post date, author and absent featured images — 2026-11-16
+
+- Added post-date's legacy post-data binding path, explicit RFC3339 datetime
+  attributes, site timezone conversion, modified-date visibility and the English
+  date formats needed by the theme. Protected/unpublished post dates are not
+  exposed by the legacy binding. Ambiguous/invalid local dates, human-diff and
+  unported formatting/localization branches fail explicitly.
+- Added post-author-name, plain author links and the source metadata/link filters.
+  Featured-image blocks now implement the real missing-thumbnail early return;
+  image attachments and first-image fallback remain Unsupported.
+- Added a request-cached theme/user global-style declaration lookup solely for
+  the duotone no-declaration early exit. Actual duotone CSS/filter generation
+  remains Unsupported; this is not a claim of WP_Theme_JSON resolver parity.
+- `theme:dynamic-blocks` now passes 133 live PHP programs, including dates,
+  protected-post date suppression, explicit dates and missing featured images.
+  Formatting, clippy and workspace Rust tests pass.
+- Ran all 18 requested HTTP case IDs individually through the runner (never
+  robots-private): only http:canonical passes; the other 17 fail with explicit
+  501 canvas errors. Local combined evidence: target/theme-http-report.json.
+  No page-rendering milestone is complete.
+
+## Compiled block-theme pattern outputs — 2026-11-16
+
+- Ported nine executed Twenty Twenty-Five PHP pattern outputs to compiled,
+  English HTML: header, footer, hidden-written-by, post-navigation, comments,
+  more-posts, template-query-loop, hidden-blog-heading and hidden-search.
+  Harness `theme:patterns` compares the entire raw pattern output to the actual
+  PHP registry, byte for byte; all nine pass. No PHP is read by the product.
+- Added core/pattern's render path and request-local recursion guard. Added
+  core/heading's actual dynamic callback using the shared HTML tag processor.
+  `theme:dynamic-blocks` now passes 140 HTML/ordered-asset comparisons, including
+  a rendered theme pattern. Other patterns/locales remain explicit Unsupported.
+- Final regression checks: formatting, clippy and workspace Rust tests pass;
+  `query:main` passes all 87 programs plus its aggregate; http:feed and
+  http:canonical pass; theme:templates still matches all 18 request paths.
+- This is prerequisite work, not completed page rendering. The HTTP sweep still
+  has http:canonical passing and all other 17 requested case IDs failing with
+  explicit 501 block-template canvas errors. Required remaining implementation:
+  template-part rendering; constrained/flex layout styles and other block
+  supports; navigation/page-list, query/post-template, terms, comments and
+  pagination callbacks; full WP_Theme_JSON/global CSS/font resolution; script and
+  stylesheet dependencies/output; canvas wp_head/wp_footer and compared headers.
+  Database override precedence exists but lacks independent custom-template
+  oracle coverage. Never treat the foundation suites as HTTP page parity.

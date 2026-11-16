@@ -1,0 +1,19 @@
+[package]
+name = "wprs-theme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+wprs-php = { path = "../wprs-php" }
+wprs-hooks = { path = "../wprs-hooks" }
+wprs-options = { path = "../wprs-options" }
+wprs-query = { path = "../wprs-query" }
+wprs-feeds = { path = "../wprs-feeds" }
+wprs-blocks = { path = "../wprs-blocks" }
+wprs-formatting = { path = "../wprs-formatting" }
+wprs-html = { path = "../wprs-html" }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono-tz = "0.10"

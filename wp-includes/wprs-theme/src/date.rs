@@ -1,0 +1,127 @@
+//! Date formats and site timezone resolution needed by post-date blocks.
+use crate::{ThemeContext, ThemeError};
+use chrono::{DateTime, FixedOffset, NaiveDateTime, Offset, TimeZone};
+use chrono_tz::Tz;
+use wprs_php::Value;
+
+fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
+    Err(ThemeError::Unsupported(part.into()))
+}
+fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<String, ThemeError> {
+    match wprs_options::get(ctx, name, None)? {
+        Value::String(s) => String::from_utf8(s)
+            .map_err(|_| ThemeError::Unsupported("non-UTF8 date setting".into())),
+        Value::Int(n) => Ok(n.to_string()),
+        Value::Float(n) => Ok(n.to_string()),
+        Value::Bool(false) => Ok(String::new()),
+        _ => unsupported("non-scalar date setting"),
+    }
+}
+fn offset<C: ThemeContext>(ctx: &mut C, local: NaiveDateTime) -> Result<FixedOffset, ThemeError> {
+    let name = option(ctx, "timezone_string")?;
+    if !name.is_empty() {
+        if let Ok(zone) = name.parse::<Tz>() {
+            return zone
+                .offset_from_local_datetime(&local)
+                .single()
+                .map(|o| o.fix())
+                .ok_or_else(|| {
+                    ThemeError::Unsupported("ambiguous/nonexistent local post datetime".into())
+                });
+        }
+        return unsupported("invalid site timezone identifier");
+    }
+    let hours: f64 = option(ctx, "gmt_offset")?
+        .parse()
+        .map_err(|_| ThemeError::Unsupported("invalid GMT offset".into()))?;
+    if !hours.is_finite() {
+        return unsupported("non-finite GMT offset");
+    }
+    FixedOffset::east_opt((hours * 3600.0) as i32)
+        .ok_or_else(|| ThemeError::Unsupported("site GMT offset outside range".into()))
+}
+pub fn post_datetime<C: ThemeContext>(
+    ctx: &mut C,
+    local: &[u8],
+) -> Result<DateTime<FixedOffset>, ThemeError> {
+    let local = std::str::from_utf8(local)
+        .map_err(|_| ThemeError::Unsupported("invalid post date UTF-8".into()))?;
+    let local = NaiveDateTime::parse_from_str(local, "%Y-%m-%d %H:%M:%S")
+        .map_err(|_| ThemeError::Unsupported("zero/invalid post datetime".into()))?;
+    offset(ctx, local)?
+        .from_local_datetime(&local)
+        .single()
+        .ok_or_else(|| ThemeError::Unsupported("invalid post timezone offset".into()))
+}
+pub fn site_datetime<C: ThemeContext>(
+    ctx: &mut C,
+    input: &str,
+) -> Result<DateTime<FixedOffset>, ThemeError> {
+    let datetime = DateTime::parse_from_rfc3339(input)
+        .map_err(|_| ThemeError::Unsupported("post-date datetime outside RFC3339".into()))?;
+    let name = option(ctx, "timezone_string")?;
+    if !name.is_empty() {
+        let zone: Tz = name
+            .parse()
+            .map_err(|_| ThemeError::Unsupported("invalid site timezone identifier".into()))?;
+        return Ok(datetime.with_timezone(&zone).fixed_offset());
+    }
+    Ok(datetime.with_timezone(&offset(ctx, datetime.naive_local())?))
+}
+/// English date() formats used by the bundled theme. Unsupported characters
+/// fail explicitly instead of being passed to chrono with different semantics.
+pub fn format<C: ThemeContext>(
+    ctx: &mut C,
+    date: &DateTime<FixedOffset>,
+    pattern: &str,
+) -> Result<String, ThemeError> {
+    let locale = option(ctx, "WPLANG")?;
+    if !locale.is_empty() && locale != "en_US" {
+        return unsupported("localized post-date formatting");
+    }
+    let mut out = String::new();
+    let mut chars = pattern.chars();
+    while let Some(ch) = chars.next() {
+        let format = match ch {
+            '\\' => {
+                if let Some(escaped) = chars.next() {
+                    out.push(escaped);
+                }
+                continue;
+            }
+            'd' => "%d",
+            'j' => "%-d",
+            'D' => "%a",
+            'l' => "%A",
+            'F' => "%B",
+            'M' => "%b",
+            'm' => "%m",
+            'n' => "%-m",
+            'Y' => "%Y",
+            'y' => "%y",
+            'H' => "%H",
+            'G' => "%-H",
+            'h' => "%I",
+            'g' => "%-I",
+            'i' => "%M",
+            's' => "%S",
+            'a' => "%P",
+            'A' => "%p",
+            'P' => "%:z",
+            'O' => "%z",
+            'U' => "%s",
+            'c' => "%Y-%m-%dT%H:%M:%S%:z",
+            'r' => "%a, %d %b %Y %H:%M:%S %z",
+            c if c.is_ascii_alphabetic() => return unsupported("post-date format character"),
+            c => {
+                out.push(c);
+                continue;
+            }
+        };
+        out.push_str(&date.format(format).to_string());
+    }
+    Ok(out)
+}
+pub fn date_format<C: ThemeContext>(ctx: &mut C) -> Result<String, ThemeError> {
+    option(ctx, "date_format")
+}
