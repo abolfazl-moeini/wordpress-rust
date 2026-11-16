@@ -81,6 +81,20 @@ $add('feed', get_feed_link('rss2'));
 $add('comments-feed', get_post_comments_feed_link($ids['published']));
 $add('page-two', add_query_arg('paged', 2, $base . '/'));
 $add('sitemap', get_sitemap_url('index'));
+$add('sitemap-posts', get_sitemap_url('posts', 'post', 1));
+$add('sitemap-pages', get_sitemap_url('posts', 'page', 1));
+$add('sitemap-categories', get_sitemap_url('taxonomies', 'category', 1));
+$add('sitemap-tags', get_sitemap_url('taxonomies', 'post_tag', 1));
+$add('sitemap-users', get_sitemap_url('users', '', 1));
+$add('sitemap-users-unpaged', $base . '/?sitemap=users');
+$add('sitemap-posts-out-of-range', $base . '/?sitemap=posts&sitemap-subtype=post&paged=99');
+$add('sitemap-unknown-subtype', $base . '/?sitemap=posts&sitemap-subtype=attachment&paged=1');
+$add('sitemap-unknown-provider', $base . '/?sitemap=wprs-missing');
+$add('sitemap-private', get_sitemap_url('index'));
+$corpus[array_key_last($corpus)]['option_overrides'] = ['blog_public' => '0'];
+$add('sitemap-stylesheet', $base . '/?sitemap-stylesheet=sitemap');
+$add('sitemap-stylesheet-index', $base . '/?sitemap-stylesheet=index');
+$add('sitemap-stylesheet-invalid', $base . '/?sitemap-stylesheet=wprs-missing');
 $add('robots', $base . '/robots.txt');
 // Plain permalinks do not register the robots.txt rewrite; exercise the body
 // through its actual query variable as well as retaining the path/redirect case.

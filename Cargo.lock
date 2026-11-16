@@ -2073,6 +2073,8 @@ dependencies = [
 name = "wprs-feeds"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "chrono-tz",
  "wprs-blocks",
  "wprs-formatting",
  "wprs-hooks",

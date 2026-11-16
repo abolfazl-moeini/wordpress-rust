@@ -1646,3 +1646,25 @@ failed; fresh-install default population, i18n and complete milestones stay open
   attribute calls; all match PHP. theme:canvas-body now matches the 404
   request (8/13); search stops only at the layout-hash bug above, singles
   at core/comments.
+
+## Core XML sitemaps — 2026-11-17
+
+- Ported WP_Sitemaps::render_sitemaps on template_redirect (before robots and
+  the template loader), the registry/index, WP_Sitemaps_Renderer
+  (asXML-equivalent urlset/sitemapindex with the stylesheet processing
+  instruction), WP_Sitemaps_Stylesheet ('sitemap' and 'index' XSL with its CSS)
+  and the posts, taxonomies and users providers (wprs-feeds::sitemaps). Plain
+  permalinks only; wp_sitemaps_enabled follows blog_public. WP_Query now
+  supports `fields => ids` (provider page counts) and exposes set_404.
+- 11 new/existing HTTP cases match PHP: index, posts/pages (including the
+  posts-front-page home entry and W3C lastmod in the site timezone),
+  category/tag, users (paged and unpaged), and both XSL stylesheets.
+- send_404 routes (out-of-range page, unknown subtype/provider, invalid
+  stylesheet, blog_public=0) set the main query to 404 and hand off to the
+  theme's 404 template; those five cases currently stop at the same theme
+  refusal as http:404 ("image and iframe content tag filtering").
+- Explicit refusals: pretty permalinks, non-English output, post-format term
+  links, unsupported entry fields (_doing_it_wrong), and callbacks on filters
+  whose PHP-object arguments are not represented (provider/post type/taxonomy
+  objects, WP_User, term/user query internals, wp_date's DateTimeZone).
+- robots.txt already carried the Sitemap line (WP_Sitemaps::add_robots).

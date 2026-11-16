@@ -219,7 +219,8 @@ impl WpQuery {
         }
     }
 
-    fn set_404<C: QueryContext>(&mut self, ctx: &mut C) {
+    /// WP_Query::set_404.
+    pub fn set_404<C: QueryContext>(&mut self, ctx: &mut C) {
         let is_feed = self.flags.is_feed;
         let is_embed = self.flags.is_embed;
         self.flags = Flags {
@@ -665,7 +666,12 @@ impl WpQuery {
                 set(q, "fields", text(b"all"));
                 format!("{posts}.*")
             }
-            _ => return Err(QueryError::Unsupported("WP_Query fields other than all")),
+            b"ids" => format!("{posts}.ID"),
+            _ => {
+                return Err(QueryError::Unsupported(
+                    "WP_Query fields other than all/ids",
+                ));
+            }
         };
         if !matches!(get(q, "menu_order"), Some(Value::String(s)) if s.is_empty()) {
             where_ += &format!(" AND {posts}.menu_order = {}", int(get(q, "menu_order")));
@@ -1232,6 +1238,23 @@ impl WpQuery {
                 Value::String(v) => sql_text(&v)?,
                 _ => return Err(QueryError::Unsupported("non-string posts_request")),
             };
+        }
+        if fields_var == b"ids" {
+            // `fields => ids` returns the ID column before splitting, sticky
+            // handling and the_posts; rows keep only their ID.
+            self.request = Some(request.clone());
+            self.posts = ctx
+                .query_column(&request)?
+                .into_iter()
+                .map(|id| {
+                    let id = Value::String(id).to_int();
+                    vec![("ID".to_string(), Some(id.to_string().into_bytes()))]
+                })
+                .collect();
+            self.post_count = self.posts.len() as i64;
+            let count = self.posts.len();
+            self.set_found_posts(ctx, &limits, count, no_found_rows, ppp)?;
+            return Ok(());
         }
         let unfiltered = request == old_request;
         let split = unfiltered && !limits.is_empty() && ppp < 500;

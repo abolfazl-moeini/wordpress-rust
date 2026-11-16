@@ -13,3 +13,5 @@ wprs-blocks = { path = "../wprs-blocks" }
 wprs-html = { path = "../wprs-html" }
 wprs-query = { path = "../wprs-query" }
 wprs-model = { path = "../wprs-model" }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono-tz = "0.10"

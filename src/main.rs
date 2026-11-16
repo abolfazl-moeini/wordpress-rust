@@ -1867,18 +1867,19 @@ fn dispatch(
     {
         return Ok(Some(response));
     }
+    // WP_Sitemaps::render_sitemaps on template_redirect (priority 10), before
+    // the template loader's robots and theme output.
+    match wprs_feeds::sitemaps::render_sitemaps(ctx, &main.vars.clone())
+        .map_err(|error| error.to_string())?
+    {
+        Some(wprs_feeds::sitemaps::Outcome::Render(response)) => return Ok(Some(response)),
+        Some(wprs_feeds::sitemaps::Outcome::NotFound) => main.set_404(ctx),
+        None => {}
+    }
     if main.flags.is_robots {
         return wprs_feeds::robots::serve(ctx)
             .map(Some)
             .map_err(|error| error.to_string());
-    }
-    // wp_sitemaps renders sitemaps on template_redirect.
-    if wp
-        .query_vars
-        .get(&wprs_php::Key::from_bytes(b"sitemap".to_vec()))
-        .is_some_and(|v| v.to_bool())
-    {
-        return Err("Sitemap rendering is not implemented".into());
     }
     if !main.flags.is_feed {
         return wprs_theme::serve(ctx, &main)

@@ -11,6 +11,7 @@ pub mod links;
 pub mod media;
 pub mod robots;
 pub mod rss2;
+pub mod sitemaps;
 
 pub struct Response {
     pub status: u16,
