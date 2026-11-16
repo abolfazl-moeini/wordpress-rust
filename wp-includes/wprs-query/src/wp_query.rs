@@ -1771,6 +1771,24 @@ fn term_by<C: QueryContext>(
     value: &Value,
     taxonomy: &str,
 ) -> Result<Option<(i64, Vec<u8>)>, QueryError> {
+    Ok(term_row(ctx, field, value, taxonomy)?.map(|row| {
+        let get = |name: &str| {
+            row.iter()
+                .find(|(n, _)| n == name)
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
+        (Value::String(get("term_id")).to_int(), get("slug"))
+    }))
+}
+
+/// get_term / get_term_by row (terms joined with term_taxonomy), raw filter.
+fn term_row<C: QueryContext>(
+    ctx: &mut C,
+    field: &str,
+    value: &Value,
+    taxonomy: &str,
+) -> Result<Option<Row>, QueryError> {
     let prefix = ctx.table_prefix();
     let condition = match field {
         "slug" => {
@@ -1787,15 +1805,104 @@ fn term_by<C: QueryContext>(
         "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = {} AND {condition} LIMIT 1",
         quote(taxonomy.as_bytes())?
     ))?;
-    Ok(rows.first().map(|row| {
-        let get = |name: &str| {
-            row.iter()
-                .find(|(n, _)| n == name)
-                .and_then(|(_, v)| v.clone())
-                .unwrap_or_default()
+    Ok(rows.into_iter().next())
+}
+
+/// WP_Query::get_queried_object.
+#[derive(Debug, Clone)]
+pub enum QueriedObject {
+    Term(Row),
+    Post(Row),
+    /// A user (get_userdata succeeded) by ID.
+    User(i64),
+}
+
+/// WP_Query::get_queried_object and get_queried_object_id.
+pub fn get_queried_object<C: QueryContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+) -> Result<(Option<QueriedObject>, i64), QueryError> {
+    let f = query.flags;
+    let truthy = |name: &str| get(&query.vars, name).is_some_and(|v| v.to_bool());
+    if f.is_category || f.is_tag || f.is_tax {
+        let term = if f.is_category {
+            if truthy("cat") {
+                term_row(ctx, "term_id", get(&query.vars, "cat").unwrap(), "category")?
+            } else if truthy("category_name") {
+                term_row(
+                    ctx,
+                    "slug",
+                    get(&query.vars, "category_name").unwrap(),
+                    "category",
+                )?
+            } else {
+                None
+            }
+        } else if f.is_tag {
+            if truthy("tag_id") {
+                term_row(
+                    ctx,
+                    "term_id",
+                    get(&query.vars, "tag_id").unwrap(),
+                    "post_tag",
+                )?
+            } else if truthy("tag") {
+                term_row(ctx, "slug", get(&query.vars, "tag").unwrap(), "post_tag")?
+            } else {
+                None
+            }
+        } else if let Some((taxonomy, terms, field)) = query.tax_query.queried_terms.first()
+            && let Some(first) = terms.first()
+        {
+            let field = if field == "term_id" {
+                "term_id"
+            } else {
+                field.as_str()
+            };
+            term_row(ctx, field, first, taxonomy)?
+        } else {
+            None
         };
-        (Value::String(get("term_id")).to_int(), get("slug"))
-    }))
+        return Ok(match term {
+            Some(row) => {
+                let id = row
+                    .iter()
+                    .find(|(n, _)| n == "term_id")
+                    .and_then(|(_, v)| v.clone())
+                    .map_or(0, |v| Value::String(v).to_int());
+                (Some(QueriedObject::Term(row)), id)
+            }
+            None => (None, 0),
+        });
+    }
+    if f.is_post_type_archive {
+        return Err(QueryError::Unsupported("post type archive queried objects"));
+    }
+    if f.is_posts_page {
+        return Err(QueryError::Unsupported("posts page queried objects"));
+    }
+    if f.is_singular
+        && let Some(post) = query.posts.first()
+    {
+        return Ok((Some(QueriedObject::Post(post.clone())), post_id(post)));
+    }
+    if f.is_author {
+        let author = get(&query.vars, "author").map_or(0, |v| v.to_int());
+        if author == 0 {
+            if truthy("author_name") {
+                return Err(QueryError::Unsupported("author_name queried objects"));
+            }
+            return Ok((None, 0));
+        }
+        let prefix = ctx.table_prefix();
+        let exists = !ctx
+            .query_column(&format!(
+                "SELECT ID FROM {prefix}users WHERE ID = {author} LIMIT 1"
+            ))?
+            .is_empty();
+        return Ok((exists.then_some(QueriedObject::User(author)), author));
+    }
+    Ok((None, 0))
 }
 
 /// WP_Query::get_queried_object presence for taxonomy archives (handle_404).

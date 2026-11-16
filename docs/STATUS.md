@@ -1407,3 +1407,18 @@ failed; fresh-install default population, i18n and complete milestones stay open
   page-list on archives (4), and the unported block template canvas.
 - Merged the earlier delegate branch (responsive navigation, post-terms,
   page-list fallback, inline supports) before this work.
+
+
+## Search, image, 404 and archive blocks — 2026-11-16
+
+- Ported core/search (attribute subset used by the bundled theme),
+  core/image (no lightbox, data-id or empty figcaption), the hidden-404
+  pattern with get_template_directory_uri, core/query-title (archive and
+  search), get_the_archive_title for category/tag/author/date archives, and
+  WP_Query::get_queried_object; page-list now marks the queried object on
+  archives instead of refusing.
+- theme:dynamic-blocks: 61 blocks x 16 paths (singular, home, paged, search,
+  category, tag, author, year/month/day) all match PHP.
+- Front-end pages now stop at: block template canvas (9), image/iframe
+  content tag filtering (4), core/term-description (4), block style
+  variations (4), a custom-query post-template (1).

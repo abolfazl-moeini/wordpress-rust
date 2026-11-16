@@ -31,7 +31,7 @@ def block_cases(native, root, local, binary, config, selected):
     suite = 'theme:dynamic-blocks'
     if selected is not None and selected != suite:
         return []
-    paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2', '/?s=zzznomatch', '/?s=Harness', '/?s=Harness&paged=2']
+    paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2', '/?s=zzznomatch', '/?s=Harness', '/?s=Harness&paged=2', '/?cat=2', '/?tag=wprs-tag', '/?author=1', '/?m=202402', '/?m=2024', '/?m=20240229']
     blocks = [
         '<!-- wp:post-terms {"term":"category","style":{"typography":{"fontWeight":"300"}}} /-->',
         '<!-- wp:post-terms {"term":"post_tag","separator":"  ","prefix":"Tags: ","suffix":" done"} /-->',
@@ -83,6 +83,10 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:site-tagline /-->',
         '<!-- wp:pattern {"slug":"twentytwentyfive/template-query-loop"} /-->',
         '<!-- wp:pattern {"slug":"twentytwentyfive/hidden-404"} /-->',
+        '<!-- wp:query-title {"type":"archive","fontSize":"large"} /-->',
+        '<!-- wp:query-title {"type":"archive","showPrefix":false,"textAlign":"center","level":0} /-->',
+        '<!-- wp:query-title {"type":"search","align":"wide","fontSize":"x-large"} /-->',
+        '<!-- wp:query-title {"type":"search","showSearchTerm":false} /-->',
         '<!-- wp:search {"label":"Search","showLabel":false,"placeholder":"Type here...","buttonText":"Search"} /-->',
         '<!-- wp:search {"buttonPosition":"button-inside","buttonUseIcon":true} /-->',
         '<!-- wp:search {"buttonPosition":"no-button","showLabel":true,"label":"Find"} /-->',

@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 251 |
+| function | 4383 | 256 |
 | hook | 3110 | 0 |
 | method | 7528 | 151 |
 | rest-route | 257 | 18 |
@@ -2939,11 +2939,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | render_block_core_home_link | wp-includes/blocks/home-link.php | not started |  |
 | function | register_block_core_icon | wp-includes/blocks/icon.php | not started |  |
 | function | render_block_core_icon | wp-includes/blocks/icon.php | not started |  |
-| function | block_core_image_get_lightbox_settings | wp-includes/blocks/image.php | not started |  |
+| function | block_core_image_get_lightbox_settings | wp-includes/blocks/image.php | verified | wprs-theme::blocks::render core/image (theme lightbox settings refuse); theme:dynamic-blocks |
 | function | block_core_image_print_lightbox_overlay | wp-includes/blocks/image.php | not started |  |
 | function | block_core_image_render_lightbox | wp-includes/blocks/image.php | not started |  |
 | function | register_block_core_image | wp-includes/blocks/image.php | not started |  |
-| function | render_block_core_image | wp-includes/blocks/image.php | not started |  |
+| function | render_block_core_image | wp-includes/blocks/image.php | verified | wprs-theme::blocks::render core/image (no data-id, empty figcaption or lightbox); theme:dynamic-blocks |
 | function | register_core_block_style_handles | wp-includes/blocks/index.php | not started |  |
 | function | register_core_block_types_from_metadata | wp-includes/blocks/index.php | not started |  |
 | function | wp_register_core_block_metadata_collection | wp-includes/blocks/index.php | not started |  |
@@ -3081,13 +3081,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | render_block_core_rss | wp-includes/blocks/rss.php | not started |  |
 | function | apply_block_core_search_border_style | wp-includes/blocks/search.php | not started |  |
 | function | apply_block_core_search_border_styles | wp-includes/blocks/search.php | not started |  |
-| function | classnames_for_block_core_search | wp-includes/blocks/search.php | not started |  |
+| function | classnames_for_block_core_search | wp-includes/blocks/search.php | verified | wprs-theme::search::render; theme:dynamic-blocks |
 | function | get_border_color_classes_for_block_core_search | wp-includes/blocks/search.php | not started |  |
 | function | get_color_classes_for_block_core_search | wp-includes/blocks/search.php | not started |  |
 | function | get_typography_classes_for_block_core_search | wp-includes/blocks/search.php | not started |  |
 | function | get_typography_styles_for_block_core_search | wp-includes/blocks/search.php | not started |  |
 | function | register_block_core_search | wp-includes/blocks/search.php | not started |  |
-| function | render_block_core_search | wp-includes/blocks/search.php | not started |  |
+| function | render_block_core_search | wp-includes/blocks/search.php | verified | wprs-theme::search::render (no style/color/typography/width; no button-only); theme:dynamic-blocks |
 | function | styles_for_block_core_search | wp-includes/blocks/search.php | not started |  |
 | function | register_block_core_shortcode | wp-includes/blocks/shortcode.php | not started |  |
 | function | render_block_core_shortcode | wp-includes/blocks/shortcode.php | not started |  |
@@ -5869,7 +5869,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_stylesheet_uri | wp-includes/theme.php | not started |  |
 | function | get_template | wp-includes/theme.php | not started |  |
 | function | get_template_directory | wp-includes/theme.php | not started |  |
-| function | get_template_directory_uri | wp-includes/theme.php | not started |  |
+| function | get_template_directory_uri | wp-includes/theme.php | verified | wprs-theme::patterns::template_directory_uri; theme:dynamic-blocks |
 | function | get_theme_mod | wp-includes/theme.php | not started |  |
 | function | get_theme_mods | wp-includes/theme.php | not started |  |
 | function | get_theme_root | wp-includes/theme.php | not started |  |

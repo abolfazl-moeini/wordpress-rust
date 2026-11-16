@@ -662,3 +662,198 @@ pub fn pagination_link<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Ve
     ]
     .concat())
 }
+
+/// single_term_title('', false) for the queried category or tag.
+fn single_term_title<C: ThemeContext>(
+    ctx: &mut C,
+    main: &wprs_query::wp_query::WpQuery,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let (object, _) = wprs_query::wp_query::get_queried_object(ctx, main)?;
+    let Some(wprs_query::wp_query::QueriedObject::Term(term)) = object else {
+        return Ok(None);
+    };
+    let hook = if main.flags.is_category {
+        "single_cat_title"
+    } else if main.flags.is_tag {
+        "single_tag_title"
+    } else if main.flags.is_tax {
+        "single_term_title"
+    } else {
+        return Ok(None);
+    };
+    let name = apply_filters(ctx, hook, Value::String(field(&term, "name")), &[]);
+    let name = match name {
+        Value::String(s) => s,
+        Value::Null | Value::Bool(false) => Vec::new(),
+        _ => return unsupported("non-string single term title"),
+    };
+    Ok((!name.is_empty() && name != b"0").then_some(name))
+}
+
+/// general-template.php::get_the_archive_title.
+fn archive_title<C: ThemeContext>(
+    ctx: &mut C,
+    main: &wprs_query::wp_query::WpQuery,
+    show_prefix: bool,
+) -> Result<Vec<u8>, ThemeError> {
+    let f = main.flags;
+    let post = ctx.feed_state().post.clone();
+    let post_date = |ctx: &mut C, pattern: &str| -> Result<Vec<u8>, ThemeError> {
+        let Some(post) = post.clone() else {
+            return Ok(Vec::new());
+        };
+        let date = crate::date::post_datetime(ctx, &field(&post, "post_date"))?;
+        let formatted = crate::date::format(ctx, &date, pattern)?;
+        match apply_filters(
+            ctx,
+            "get_the_date",
+            Value::String(formatted.into_bytes()),
+            &[
+                Value::String(pattern.as_bytes().to_vec()),
+                content::post_value(&post),
+            ],
+        ) {
+            Value::String(s) => Ok(s),
+            _ => unsupported("non-string get_the_date result"),
+        }
+    };
+    let (title, prefix): (Vec<u8>, &[u8]) = if f.is_category {
+        (
+            single_term_title(ctx, main)?.unwrap_or_default(),
+            b"Category:",
+        )
+    } else if f.is_tag {
+        (single_term_title(ctx, main)?.unwrap_or_default(), b"Tag:")
+    } else if f.is_author {
+        // get_the_author(): $authordata from the global post.
+        let name = match &post {
+            Some(post) => {
+                let author = Value::String(field(post, "post_author")).to_int();
+                let prefix = ctx.table_prefix();
+                ctx.query_column(&format!(
+                    "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+                .unwrap_or_default()
+            }
+            None => Vec::new(),
+        };
+        let name = match apply_filters(ctx, "the_author", Value::String(name), &[]) {
+            Value::String(s) => s,
+            _ => return unsupported("non-string the_author result"),
+        };
+        (name, b"Author:")
+    } else if f.is_year {
+        (post_date(ctx, "Y")?, b"Year:")
+    } else if f.is_month {
+        (post_date(ctx, "F Y")?, b"Month:")
+    } else if f.is_day {
+        (post_date(ctx, "F j, Y")?, b"Day:")
+    } else if f.is_tax || f.is_post_type_archive {
+        return unsupported("archive titles for taxonomies and post type archives");
+    } else {
+        (b"Archives".to_vec(), b"")
+    };
+    let original = title.clone();
+    let prefix = if show_prefix {
+        apply_filters(
+            ctx,
+            "get_the_archive_title_prefix",
+            Value::String(prefix.to_vec()),
+            &[],
+        )
+    } else {
+        // __return_empty_string at priority 1 runs before other callbacks.
+        apply_filters(
+            ctx,
+            "get_the_archive_title_prefix",
+            Value::String(Vec::new()),
+            &[],
+        )
+    };
+    let prefix = match prefix {
+        Value::String(s) => s,
+        Value::Null | Value::Bool(false) => Vec::new(),
+        _ => return unsupported("non-string archive title prefix"),
+    };
+    let title = if !prefix.is_empty() && prefix != b"0" {
+        [prefix.as_slice(), b" <span>", &title, b"</span>"].concat()
+    } else {
+        title
+    };
+    match apply_filters(
+        ctx,
+        "get_the_archive_title",
+        Value::String(title),
+        &[Value::String(original), Value::String(prefix)],
+    ) {
+        Value::String(s) => Ok(s),
+        _ => unsupported("non-string get_the_archive_title result"),
+    }
+}
+
+/// render_block_core_query_title.
+pub fn query_title<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let kind = match attribute(block, &["type"]) {
+        Some(Value::String(s)) if !s.is_empty() && s != b"0" => s.clone(),
+        _ => return Ok(Vec::new()),
+    };
+    let main = main_query(ctx)?;
+    let (is_archive, is_search) = (main.flags.is_archive, main.flags.is_search);
+    if kind == b"post-type" {
+        return unsupported("post-type query titles");
+    }
+    if (kind == b"archive" && !is_archive) || (kind == b"search" && !is_search) {
+        return Ok(Vec::new());
+    }
+    let mut title = Vec::new();
+    if is_archive {
+        let show_prefix = attribute(block, &["showPrefix"]).is_none_or(Value::to_bool);
+        if !show_prefix
+            && ctx
+                .hooks()
+                .has("get_the_archive_title_prefix", None, None)
+                .to_bool()
+        {
+            return unsupported("get_the_archive_title_prefix callbacks with showPrefix false");
+        }
+        title = archive_title(ctx, &main, show_prefix)?;
+    }
+    if is_search {
+        title = b"Search results".to_vec();
+        if attribute(block, &["showSearchTerm"]).is_none_or(Value::to_bool) {
+            // get_search_query(): esc_attr of the filtered `s` query var.
+            let search = match main.vars.get(&key("s")) {
+                Some(Value::String(s)) => s.clone(),
+                Some(Value::Null) | None => Vec::new(),
+                Some(_) => return unsupported("non-string search query var"),
+            };
+            let search = match apply_filters(ctx, "get_search_query", Value::String(search), &[]) {
+                Value::String(s) => s,
+                _ => return unsupported("non-string get_search_query result"),
+            };
+            let search = content::esc_attr(ctx, &search)?;
+            title = [
+                b"Search results for: &#8220;".as_slice(),
+                &search,
+                b"&#8221;",
+            ]
+            .concat();
+        }
+    }
+    let level = attribute(block, &["level"]).map_or(1, Value::to_int);
+    let tag = if level == 0 {
+        "p".to_string()
+    } else {
+        format!("h{level}")
+    };
+    let align = match attribute(block, &["textAlign"]) {
+        Some(Value::String(s)) if !s.is_empty() && s != b"0" => {
+            [b"has-text-align-".as_slice(), s].concat()
+        }
+        _ => Vec::new(),
+    };
+    let attributes = wrapper(ctx, block, &align)?;
+    Ok(wrap(&tag, &attributes, &title))
+}

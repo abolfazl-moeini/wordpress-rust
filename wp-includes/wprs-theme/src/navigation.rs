@@ -40,13 +40,8 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
         return unsupported("hierarchical page-list children");
     }
     let main = ctx.theme_state().main.clone().unwrap_or_default();
-    let active_id = if main.flags.is_singular {
-        main.posts.first().map_or(0, post_id)
-    } else if main.flags.is_archive {
-        return unsupported("archive queried-object ID for page-list");
-    } else {
-        0
-    };
+    // get_queried_object_id().
+    let (_, active_id) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
     let front_page = wprs_options::get(ctx, "page_on_front", None)?.to_int();
     let inside_navigation = ctx.theme_state().inside_navigation > 0;
     let mut html = Vec::new();
