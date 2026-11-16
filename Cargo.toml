@@ -21,6 +21,7 @@ serde_json = { version = "1", features = ["preserve_order", "unbounded_depth", "
 [dependencies]
 toml = "1.2"
 axum = "0.8"
+httpdate = "1"
 clap = { version = "4", features = ["derive"] }
 rayon = "1"
 serde.workspace = true

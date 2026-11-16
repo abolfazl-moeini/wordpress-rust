@@ -993,6 +993,8 @@ def run(command, selected=None):
 
         from media_check import cases as media_cases
         report['cases'].extend(media_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        from assets_check import cases as asset_cases
+        report['cases'].extend(asset_cases(target_config(), selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.

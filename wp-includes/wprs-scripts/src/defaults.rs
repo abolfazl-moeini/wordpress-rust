@@ -235,3 +235,7 @@ pub fn styles(base_url: &str, version: &str, rtl: bool) -> Dependencies {
     }
     s
 }
+
+/// Immutable registry from the standalone load-scripts/load-styles bootstrap.
+/// Regenerate with harness/php/asset-registry.php against the pinned checkout.
+pub const ASSET_REGISTRY_JSON: &str = include_str!("../data/asset-registry.json");

@@ -1,0 +1,12 @@
+# Pinned public WordPress assets retain their upstream bytes and whitespace.
+wp-admin/js/** -text -whitespace
+wp-admin/css/** -text -whitespace
+wp-admin/images/** -text -whitespace
+wp-includes/js/** -text -whitespace
+wp-includes/css/** -text -whitespace
+wp-includes/images/** -text -whitespace
+wp-includes/fonts/** -text -whitespace
+wp-includes/blocks/** -text -whitespace
+wp-content/themes/twentytwentyfive/assets/** -text -whitespace
+wp-content/themes/twentytwentyfive/style.css -text -whitespace
+wp-content/themes/twentytwentyfive/screenshot.png -text -whitespace

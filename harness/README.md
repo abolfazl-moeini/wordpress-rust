@@ -189,3 +189,20 @@ installer-lock contention, repeated-install refusal and unmarked startup refusal
 It removes its databases, temporary grants and private configs afterward. This
 checks schema creation only; fresh-install default state and setup screens remain
 unfinished.
+
+
+Static asset and concatenation checks (read-only, existing native reference):
+
+```sh
+harness/.local/with-lock ./harness/run case assets:public
+# Standalone (with a custom temporary listener if needed):
+harness/.local/with-lock python3 harness/assets_check.py --config harness/.local/wprs.toml
+```
+
+The same case runs in quick/full. This compares binary responses, MIME types, all 271 script and 75 style loader
+handles, ETags/304 responses, HEAD and access boundaries. The standalone registry
+oracle is `harness/php/asset-registry.php`; run it with the explicit reference PHP
+binary and the pinned checkout directory, rather than `wp eval-file`, because
+`load-scripts.php` and `load-styles.php` use their own no-op bootstrap. Its JSON is
+compiled into the product. Regeneration is a development harness operation;
+product builds and requests never inspect or execute PHP.

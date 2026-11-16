@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod assets;
 mod autoload_vectors;
 mod block_vectors;
 mod cache_vectors;
@@ -46,6 +47,9 @@ enum Command {
         listen: SocketAddr,
         #[arg(long, default_value = "4", value_parser = clap::value_parser!(u16).range(1..=256))]
         workers: u16,
+        /// Installation directory containing the public WordPress assets.
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
     },
     /// Create the pinned tables in an empty database (schema only; not a full install).
     InstallSchema {
@@ -335,6 +339,7 @@ impl wprs_options::transients::TransientContext for Ctx {
 }
 
 struct Boot {
+    asset_root: PathBuf,
     workers: rayon::ThreadPool,
     database: Arc<wprs_db::Database>,
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
@@ -383,6 +388,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("origin")
         .map(|value| value.as_bytes().to_vec());
+    let asset_etag = request
+        .headers()
+        .get("if-none-match")
+        .map(|v| v.as_bytes().to_vec());
     let method_override = request.headers().contains_key("x-http-method-override");
     // PHP's cookie parser: `;`-separated pairs, URL-decoded values; the first
     // occurrence of a name wins. Name mangling of `.`/space is not ported and
@@ -431,6 +440,16 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             )
                 .into_response()
         };
+        if let Some(response) = assets::serve(
+            &state.asset_root,
+            &method,
+            &path,
+            &query,
+            asset_etag.as_deref(),
+        ) {
+            let _ = sender.send(response);
+            return;
+        }
         let connection = match state.database.connection() {
             Ok(connection) => connection,
             Err(error) => {
@@ -537,6 +556,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             config,
             listen,
             workers,
+            root,
         } => {
             let config = config::Config::read(&config)?;
             let database = wprs_db::Database::connect(&config.database)?;
@@ -552,6 +572,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .copied()
                 .find(|name| config.constant(name).is_some());
             let boot = Arc::new(Boot {
+                asset_root: root.canonicalize()?,
                 secrets,
                 unported_login_constant,
                 database: Arc::new(database),
@@ -1877,7 +1898,8 @@ fn dispatch(
     }
     // Requests that do not map to a file reach index.php through the rewrite
     // rules; other PHP entry points (wp-login.php, xmlrpc.php, wp-admin/*)
-    // and the static asset trees are not served by this front controller.
+    // are not served by this front controller. Public assets were handled
+    // before database checkout.
     let other_entry_point = (path.ends_with(".php") && path != "/index.php")
         || path.starts_with("/wp-admin")
         || path.starts_with("/wp-content/")

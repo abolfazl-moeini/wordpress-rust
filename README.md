@@ -9,17 +9,25 @@ Docker is deferred. Setup and service controls are in [harness/README.md](harnes
 ```sh
 ./harness/run prepare
 cargo run -- db-check --config harness/.local/wprs.toml
-cargo run -- serve --config harness/.local/wprs.toml
+cargo run -- serve --config harness/.local/wprs.toml --root .
 ./harness/run full
 ./harness/run quick
 ./harness/run case http:home
 cargo run -- parity
 ```
 
-The HTTP surface serves the ordinary posts RSS2 feed and robots query endpoint,
-plus the implemented plain-permalink canonical redirects. Unfinished WordPress
-entry points return explicit 501 responses. The differential suite reports these
-as failures and exits nonzero.
+The HTTP surface includes the covered plain-permalink block-theme pages, feeds,
+XML sitemaps, anonymous login screens and implemented REST routes. Unfinished
+WordPress entry points return explicit 501 responses. The differential suite
+reports unfinished cases as failures and exits nonzero.
+
+Public JS, CSS, images, fonts and block metadata ship unchanged from the pinned
+reference. `serve --root /path/to/site` selects their installation directory
+(default: the working directory). The server also handles `load-scripts.php` and
+`load-styles.php`, including RTL CSS and conditional ETags. Source files and
+symlink aliases are excluded from public asset serving. Uploads are served from
+`wp-content/uploads/`; only the compiled-in Twenty Twenty-Five theme is public.
+
 Detailed reports live in ignored `harness/.local/`; concise milestone baselines
 are versioned under `harness/baselines/`. Development health is available at
 `/__wprs/health`. No PHP is read, interpreted or executed by the Rust server.
@@ -45,8 +53,8 @@ Pass `--admin-password-stdin` to supply the password on the first line of stdin;
 otherwise a 12-character password is generated and printed once. `--private`
 discourages search engines. The command requires an empty database and currently
 supports the default English locale/theme. The installed database passes
-`db-check` and `serve` starts against it, but front-end pages are not rendered
-yet (HTTP 501). A failed installation rolls back its data writes; created tables
+`db-check` and `serve` starts against it. Covered Twenty Twenty-Five pages render;
+admin screens, authenticated editing and other unported paths remain unfinished. A failed installation rolls back its data writes; created tables
 remain for inspection and retries refuse them. WXR import/export is deferred, and
 fixture transfer is not a supported migration path.
 

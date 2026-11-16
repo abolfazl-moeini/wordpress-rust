@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated: 2026-11-16.
+Updated: 2026-11-17.
 
 Standing owner instruction: continue implementation across checkpoints and
 automatic continuations, including overnight while the environment is available.
@@ -39,8 +39,10 @@ guards and session initialization are verified on native MySQL. Request-owned
 hook dispatch passes its value/callback scenario suite. Option reads, batch
 priming, deletion and autoload policy pass reference scenarios and live SQL/cache
 checks. Fresh single-site installation includes the administrator, first-run
-content and completion marker. RSS2, robots query output and scoped canonical
-redirects work; theme-rendered pages, REST and admin HTTP flows remain unfinished.
+content and completion marker. Covered block-theme pages, RSS2/comment feeds, XML sitemaps, anonymous login
+screens and scoped REST routes work. Authenticated editing, admin screens and
+remaining core branches are unfinished. The sections below preserve earlier
+checkpoints; use the latest dated entries for current delivery evidence.
 
 ## Completed
 
@@ -1738,3 +1740,41 @@ failed; fresh-install default population, i18n and complete milestones stay open
   singular requests send WP::send_headers' nocache headers. http:post-published,
   post-second, post-third and post-password match PHP end to end;
   theme:canvas-body matches all 13 requests.
+
+
+## Public assets and standalone loaders — 2026-11-17
+
+- Added public file serving before database checkout for core JS/CSS/images/fonts,
+  block metadata, bundled Twenty Twenty-Five assets and uploads. Added 1,864
+  unchanged public files from the pinned source (about 80 MB); an independent
+  comparison verified all 2,068 files present across those reference asset trees.
+  PHP and SCSS sources were excluded. GET/HEAD preserve bytes and MIME types;
+  ver= query parameters do not become filesystem paths. Private extensions,
+  traversal components, symlink aliases and uncompiled plugin/theme assets refuse.
+- Added load-scripts.php/load-styles.php with standard scalar/chunked load
+  arguments, handle sorting/deduplication, RTL files, relative CSS URL rewriting,
+  one-year cache headers, ETags and conditional 304 output. These endpoints use
+  an immutable generated registry from the exact standalone no-op bootstrap:
+  271 scripts and 75 styles. Builds and product requests never read or run PHP.
+- `serve --root /path/to/site` selects the public installation directory; its
+  default is the working directory. The native harness supplies the existing
+  target config; the focused check uses its own temporary listener and releases
+  it in finally. No fixture or oracle expectation changes were needed.
+- Focused evidence: 1,470 asset/loader comparisons pass, including all registered
+  handles, binary bodies, MIME types, HEAD, ETags/304, expiration, registry
+  regeneration and private/missing paths. Three Rust access-boundary tests cover
+  byte-preserving GET/HEAD, traversal/source refusal and symlink aliases.
+- The separate harness-gate-isolation branch remains unmerged. Loader coverage
+  lives in `harness/assets_check.py`, integrated as `assets:public` in quick/full.
+  The runner change adds this case without changing oracle expectations or
+  accepting new known failures.
+
+- Validation checkpoint: full quick passed formatting, Clippy with warnings
+  denied, workspace tests, build and harness comparator tests. HTTP: 189/196;
+  remaining failures are six anonymous admin redirects and the deferred XML-RPC
+  entry point. Two native-option differences and their aggregate also remain.
+  The run exits 1 for those unfinished entries. The integrated `assets:public`
+  replay passes independently (1,470 comparisons). Compact evidence is in
+  `harness/baselines/m3-static-assets.json`; no oracle or known-failure baseline
+  was relaxed. Next core work remains authenticated login/admin and REST writes,
+  alongside the already-assigned comments and remaining template branches.

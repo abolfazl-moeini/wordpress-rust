@@ -1,0 +1,149 @@
+{
+  "reference_version": "7.1.4",
+  "fixture_family": "smoke",
+  "asset_evidence": {
+    "id": "assets:public",
+    "kind": "assets",
+    "comparisons": 1470,
+    "passed": true,
+    "differences": [],
+    "registry": {
+      "scripts": 271,
+      "styles": 75
+    }
+  },
+  "files_added": 1864,
+  "bytes_added": 79951191,
+  "pinned_asset_files_verified": 2068,
+  "full_quick_summary": {
+    "state": {
+      "passed": 2,
+      "failed": 0
+    },
+    "auth": {
+      "passed": 151,
+      "failed": 0
+    },
+    "auth-suite": {
+      "passed": 1,
+      "failed": 0
+    },
+    "caps": {
+      "passed": 37585,
+      "failed": 0
+    },
+    "caps-suite": {
+      "passed": 1,
+      "failed": 0
+    },
+    "config": {
+      "passed": 1,
+      "failed": 0
+    },
+    "database": {
+      "passed": 7,
+      "failed": 0
+    },
+    "schema": {
+      "passed": 1,
+      "failed": 0
+    },
+    "installer": {
+      "passed": 1,
+      "failed": 0
+    },
+    "options-live": {
+      "passed": 1,
+      "failed": 0
+    },
+    "transients-live": {
+      "passed": 1,
+      "failed": 0
+    },
+    "query": {
+      "passed": 87,
+      "failed": 0
+    },
+    "blocks": {
+      "passed": 1,
+      "failed": 0
+    },
+    "query-suite": {
+      "passed": 1,
+      "failed": 0
+    },
+    "theme": {
+      "passed": 13,
+      "failed": 0
+    },
+    "media": {
+      "passed": 1,
+      "failed": 0
+    },
+    "http": {
+      "passed": 189,
+      "failed": 7
+    },
+    "golden": {
+      "passed": 63851,
+      "failed": 0
+    },
+    "golden-suite": {
+      "passed": 52,
+      "failed": 0
+    },
+    "storage": {
+      "passed": 2048,
+      "failed": 0
+    },
+    "db-vector": {
+      "passed": 1072,
+      "failed": 0
+    },
+    "hooks": {
+      "passed": 212,
+      "failed": 0
+    },
+    "cache": {
+      "passed": 256,
+      "failed": 0
+    },
+    "options": {
+      "passed": 992,
+      "failed": 0
+    },
+    "options-native-storage": {
+      "passed": 990,
+      "failed": 2
+    },
+    "native-storage-suite": {
+      "passed": 0,
+      "failed": 1
+    },
+    "autoload": {
+      "passed": 192,
+      "failed": 0
+    },
+    "sanitize-option": {
+      "passed": 2976,
+      "failed": 0
+    },
+    "transients": {
+      "passed": 303,
+      "failed": 0
+    }
+  },
+  "remaining_failures": [
+    "http:admin-anonymous",
+    "http:admin-index",
+    "http:admin-edit-page",
+    "http:admin-post-edit",
+    "http:admin-profile",
+    "http:admin-options-general",
+    "http:xmlrpc-get",
+    "native-options:0525",
+    "native-options:0567",
+    "suite:native-options"
+  ],
+  "note": "Full formatting, Clippy, Rust/harness tests and build pass. Full quick exits 1 for unfinished admin/XML-RPC and original native-storage differences. Focused assets:public runs through the shared harness and passes. No known-failure expectation changed."
+}

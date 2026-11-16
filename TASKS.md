@@ -113,9 +113,10 @@ Security and data integrity still apply to every implemented path.
 - [x] Scoped singular/site dynamic blocks and nine compiled theme pattern outputs.
 - [x] Bundled version 3 theme.json origin resolution, JSON variation partials,
       preset variables/classes and fluid font sizes; native data/CSS comparisons.
-- [ ] Finish global style declarations and root layout CSS, then canvas head/footer
-      output (block styles, fonts, skip link, emoji and script modules).
-- [ ] Block-theme front page, singular/archive/search templates and canonical redirects.
+- [x] Canvas global styles/root layout and head/footer output for the covered
+      Twenty Twenty-Five templates.
+- [x] Covered plain-permalink front page, singular/archive/search and 404 templates.
+- [ ] Remaining block/template branches, patterns and canonical redirects.
 - [x] REST front controller with anonymous GET /wp/v2/posts, /wp/v2/posts/{id},
       /wp/v2/users and rest_no_route matching PHP.
 - [x] Single-site capabilities: map_meta_cap, WP_User::has_cap, user_can/current_user_can
@@ -126,6 +127,9 @@ Security and data integrity still apply to every implemented path.
       parity too. Order: login/auth cookies and nonces, REST writes, admin shell
       (menu, list tables, post/site editor hosts, settings, media library), then
       the remaining admin screens. Serve core JS/CSS assets as static files.
+
+- [x] Serve shipped core/theme static assets, uploads and standalone concatenated
+      script/style endpoints; retain private-source and symlink boundaries.
 
 ## Deferred until owner reactivates
 
