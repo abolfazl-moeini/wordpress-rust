@@ -79,6 +79,6 @@
       "failed": 0
     }
   },
-  "verified_symbols": 95,
-  "note": "HTML escaping plus valid site-name/description sanitation: 64 appended scalar escaping cases and 128 setting filter cases; live add/read/update/delete with production Ctx. Invalid-text, coercion and settings diagnostics remain explicit. All original cases and existing HTTP/native-storage failures retained."
+  "verified_symbols": 96,
+  "note": "HTML/attribute escaping, scalar filter types, live site-name/description writes and single-site expired-transient SQL cleanup. 43 cleanup rows yield identical 15 survivors; zero owned scratch tables remain. Unsupported diagnostics and original HTTP/native-storage failures retained."
 }

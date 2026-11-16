@@ -10,6 +10,10 @@ struct Context {
     cache: ObjectCache,
     reads: usize,
     multisite: bool,
+    external_cache: bool,
+    clock: Option<i64>,
+    cleanup_calls: Vec<(bool, i64)>,
+    cleanup_fail: bool,
 }
 impl wprs_formatting::utf8::Utf8Context for Context {
     type Error = OptionError;
@@ -37,6 +41,7 @@ impl OptionsContext for Context {
     fn option_flags(&self) -> Flags {
         Flags {
             multisite: self.multisite,
+            external_cache: self.external_cache,
             ..Flags::default()
         }
     }
@@ -159,7 +164,7 @@ fn autoload_setters_validate_all_names_before_any_database_write() {
 
 impl wprs_options::transients::TransientContext for Context {
     fn unix_time(&self) -> Result<i64, OptionError> {
-        Err(OptionError::Clock)
+        self.clock.ok_or(OptionError::Clock)
     }
 }
 #[test]
@@ -321,4 +326,49 @@ fn site_name_charset_lookup_failure_keeps_database_error_and_prevents_writes() {
         assert_eq!(ctx.hooks.did_filter("esc_html"), 0);
         assert_eq!(ctx.hooks.did_filter("sanitize_option_blogname"), 0);
     }
+}
+
+impl wprs_options::transients::TransientCleanupContext for Context {
+    fn delete_expired_rows(&mut self, site: bool, before: i64) -> Result<(), OptionError> {
+        self.cleanup_calls.push((site, before));
+        if self.cleanup_fail {
+            Err(OptionError::Database)
+        } else {
+            Ok(())
+        }
+    }
+}
+#[test]
+fn bulk_transient_cleanup_respects_external_cache_force_and_deferred_networks() {
+    use wprs_options::transients::delete_expired;
+    let mut ctx = Context {
+        external_cache: true,
+        ..Context::default()
+    };
+    assert_eq!(delete_expired(&mut ctx, false), Ok(()));
+    assert_eq!(delete_expired(&mut ctx, true), Err(OptionError::Clock));
+    assert!(ctx.cleanup_calls.is_empty());
+    ctx.clock = Some(42);
+    assert_eq!(delete_expired(&mut ctx, true), Ok(()));
+    assert_eq!(ctx.cleanup_calls, [(false, 42), (true, 42)]);
+    assert_eq!((ctx.reads, ctx.cache.hits, ctx.cache.misses), (0, 0, 0));
+    ctx.multisite = true;
+    assert!(matches!(
+        delete_expired(&mut ctx, true),
+        Err(OptionError::Unsupported(_))
+    ));
+    assert_eq!(ctx.cleanup_calls.len(), 2);
+}
+#[test]
+fn bulk_transient_cleanup_attempts_both_source_queries_even_if_first_fails() {
+    let mut ctx = Context {
+        clock: Some(42),
+        cleanup_fail: true,
+        ..Context::default()
+    };
+    assert_eq!(
+        wprs_options::transients::delete_expired(&mut ctx, false),
+        Err(OptionError::Database)
+    );
+    assert_eq!(ctx.cleanup_calls, [(false, 42), (true, 42)]);
 }

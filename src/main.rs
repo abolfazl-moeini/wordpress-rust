@@ -54,10 +54,12 @@ enum Command {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
-    /// Exercise transient APIs against a temporary table through production Ctx.
+    /// Exercise transient APIs through production Ctx and owned scratch SQL stores.
     TransientsCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
+        #[arg(long)]
+        cleanup_now: Option<i64>,
     },
     /// Replay function vectors over JSON-lines stdin (development test tooling).
     Vectors { function: String },
@@ -191,6 +193,18 @@ impl wprs_options::OptionsWriteContext for Ctx {
     fn delete_option_row(&mut self, name: &[u8]) -> Result<bool, wprs_options::OptionError> {
         self.database
             .delete_option_row(&mut self.connection, name)
+            .map_err(|_| wprs_options::OptionError::Database)
+    }
+}
+
+impl wprs_options::transients::TransientCleanupContext for Ctx {
+    fn delete_expired_rows(
+        &mut self,
+        site: bool,
+        before: i64,
+    ) -> Result<(), wprs_options::OptionError> {
+        self.database
+            .delete_expired_transient_rows(&mut self.connection, site, before)
             .map_err(|_| wprs_options::OptionError::Database)
     }
 }
@@ -368,7 +382,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "bulk":option_vectors::transport(&wprs_php::Value::Array(bulk)), "write_sql_probe":write_sql_probe}))?
             );
         }
-        Command::TransientsCheck { config } => {
+        Command::TransientsCheck {
+            config,
+            cleanup_now,
+        } => {
             let config = config::Config::read(&config)?;
             let original = wprs_db::Database::connect(&config.database)?;
             let mut connection = original.connection()?;
@@ -386,8 +403,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             };
             let result = transient_vectors::live_probe(&mut ctx);
             let cleanup = ctx.database.drop_temporary_options(&mut ctx.connection);
-            let result = result?;
+            let mut result = result?;
             cleanup?;
+            let now = match cleanup_now {
+                Some(now) => now,
+                None => wprs_options::transients::TransientContext::unix_time(&ctx)?,
+            };
+            let rows = original.probe_expired_transient_cleanup(&mut ctx.connection, now)?;
+            result["cleanup"] = json!({"now":now,"rows":rows});
             println!("{}", serde_json::to_string(&result)?);
         }
         Command::Vectors { function } => {

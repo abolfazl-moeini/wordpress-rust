@@ -87,4 +87,53 @@ try {
     wp_using_ext_object_cache($external);
     $wpdb->query('DROP TEMPORARY TABLE wprs_live_transient_probe');
 }
+$out['cleanup'] = wprs_cleanup_probe($wpdb);
 echo wp_json_encode($out, JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+// A self-join cannot reopen a MySQL TEMPORARY table. Use a uniquely named,
+// owned scratch table for this source SQL probe and always remove it.
+function wprs_cleanup_probe($db): array {
+    $id = $db->get_var("SELECT REPLACE(UUID(),'-','')");
+    if (!preg_match('/^[a-f0-9]{32}$/D', $id)) { throw new RuntimeException('Invalid cleanup probe identifier'); }
+    $table = '`wprs_cleanup_probe_' . $id . '`';
+    $original = $db->options;
+    $external = wp_using_ext_object_cache();
+    if (false === $db->query("CREATE TABLE $table LIKE $original")) { throw new RuntimeException('Could not create cleanup probe'); }
+    try {
+        $db->options = $table;
+        wp_using_ext_object_cache(false);
+        for ($attempt = 0; $attempt < 3; ++$attempt) {
+            if (false === $db->query("TRUNCATE TABLE $table")) { throw new RuntimeException('Could not reset owned cleanup probe'); }
+            $now = time();
+            $rows = [['anchor', 'stable', 'on']];
+            foreach (['_transient_', '_site_transient_'] as $prefix) {
+                foreach ([['expired', (string) ($now - 1000)], ['equal', (string) $now],
+                    ['future', (string) ($now + 1000)], ['zero', '0'], ['junk', 'not-a-number'],
+                    ['numeric_prefix', '10junk'], ['', (string) ($now - 1000)],
+                    ["q'%_é", (string) ($now - 1000)], ['update_core', (string) ($now - 1000)]] as [$name, $timeout]) {
+                    $rows[] = [$prefix . $name, 'value', 'on'];
+                    $rows[] = [$prefix . 'timeout_' . $name, $timeout, 'off'];
+                }
+                $rows[] = [$prefix . 'orphan_value', 'keep', 'off'];
+                $rows[] = [$prefix . 'timeout_orphan', '0', 'off'];
+            }
+            $rows[] = ['xtransient_decoy', 'keep', 'off'];
+            $rows[] = ['_transient_timeout_decoy', '0', 'off'];
+            foreach ($rows as [$name, $value, $autoload]) {
+                if (false === $db->query($db->prepare("INSERT INTO $table (option_name,option_value,autoload) VALUES (%s,%s,%s)", $name, $value, $autoload))) {
+                    throw new RuntimeException('Could not seed cleanup probe');
+                }
+            }
+            delete_expired_transients(true);
+            $actual = $db->get_results("SELECT option_name,option_value,autoload FROM $table ORDER BY BINARY option_name", ARRAY_N);
+            if (time() === $now) { return ['now' => $now, 'rows' => $actual]; }
+            // Same stable-clock observation rule as the transient golden suite.
+            // Only a clock crossing permits replay; parity failures never do.
+        }
+        throw new RuntimeException('Could not observe cleanup within one clock tick');
+    } finally {
+        $db->options = $original;
+        wp_using_ext_object_cache($external);
+        if (false === $db->query("DROP TABLE $table")) { throw new RuntimeException('Could not remove owned cleanup probe'); }
+    }
+}

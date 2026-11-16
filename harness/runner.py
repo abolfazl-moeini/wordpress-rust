@@ -611,7 +611,8 @@ def transient_live_cases(selected):
     if selected is not None and selected != case_id:
         return []
     expected = json.loads(native.wp('eval-file', str(ROOT / 'harness/php/transients-check.php')))
-    process = subprocess.run([str(BINARY), 'transients-check', '--config', str(target_config())],
+    process = subprocess.run([str(BINARY), 'transients-check', '--config', str(target_config()),
+                              '--cleanup-now', str(expected['cleanup']['now'])],
                              text=True, capture_output=True)
     if process.returncode:
         raise RuntimeError('Live transient probe failed: ' + process.stderr)

@@ -526,3 +526,34 @@ failed; fresh-install default population, i18n and complete milestones stay open
   CARGO_PROFILE_DEV_DEBUG=0 and CARGO_PROFILE_TEST_DEBUG=0. No project profile or
   machine-wide setting changed. Next core dependencies: URL sanitation for
   home/siteurl and KSES/plain-text setting sanitizers, then populate_options.
+
+## Verified single-site expired-transient cleanup (2026-11-16)
+
+- Ported `delete_expired_transients` as a typed, fallible single-site API and wired
+  Ctx to the database batch adapter. External-cache mode skips before clock/SQL
+  unless forced. Network cleanup remains explicitly deferred. The source's two
+  statements are attempted separately, even after the first database error; no
+  transaction, per-transient hooks or cache invalidation is introduced.
+- The database adapter uses the source two-alias delete with bound escaped LIKE
+  prefixes and timestamps. It keeps server numeric/collation semantics: only
+  paired expired rows are deleted; equal deadlines and both kinds of orphan stay.
+- Extended the existing native live probe with 43 rows across ordinary/site
+  namespaces, expired/equal/future/zero/nonnumeric deadlines, quote/wildcard/
+  Unicode keys, empty names, autoload modes, core-update names and prefix decoys.
+  Native WordPress and Rust retain the same 15 complete rows. The PHP observation
+  must fit one clock tick (the existing transient-suite rule); that observed time
+  is passed to the development Rust probe. No parity failure is retried.
+- MySQL cannot self-join a TEMPORARY table, so SQL evidence creates uniquely named
+  owned derived tables and removes them on all result paths. Explicitly verified
+  zero `wprs_cleanup_probe_<uuid>` tables remain in either database. Site tables
+  and the original full-state fixture comparison remain unchanged.
+- Added two control-flow/error tests for external-cache skip/force, deferred
+  network refusal, both SQL attempts and absence of cache/option-read side effects.
+- Full quick: 50 Rust tests, 34 Python tests, fmt/clippy/build pass; 28,761 function
+  vectors, 2,208 sanitizers and 21 named suites pass. 96/17,036 symbols verified.
+  All implemented live checks pass. HTTP 0/31 and native-storage failures 0525/0567
+  remain recorded; no full milestone is complete.
+- Next: remaining fresh-install setting dependencies (URL/KSES/language/timezone/
+  roles) and i18n, then default options/roles/content and the setup flow. Builds
+  currently use command-local CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0 and
+  CARGO_PROFILE_TEST_DEBUG=0 to stay within available disk space.

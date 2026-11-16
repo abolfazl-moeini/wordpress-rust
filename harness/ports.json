@@ -589,5 +589,11 @@
     "cases": [
       "suite:esc_attr"
     ]
+  },
+  "function:wp-includes/option.php:delete_expired_transients": {
+    "rust": "wprs-options::transients::delete_expired (single-site; SQL batch adapter)",
+    "cases": [
+      "transients:live-ctx"
+    ]
   }
 }

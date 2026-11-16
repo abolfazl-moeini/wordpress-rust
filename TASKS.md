@@ -58,7 +58,8 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [x] Ordinary transient get/set/delete, observed-clock and live isolation evidence.
 - [x] Single-site site-option get/add/update/delete with native hook/state evidence.
 - [x] Single-site site-transient APIs and site-option cache priming.
-- [ ] Expired transient batch cleanup and deprecated diagnostics.
+- [x] Single-site expired-transient batch cleanup and native SQL evidence.
+- [ ] Deprecated transient diagnostics.
 - [x] Preserve SQL NULL/empty-string fixture differences and verify corruption detection.
 - [ ] Expand active single-site M0 fixtures/settings: unit content, scale, permalinks, locales and block themes.
 - [x] Pinned single-site fresh-schema DDL, empty-database guard and native DDL matrix.

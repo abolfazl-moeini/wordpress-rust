@@ -454,6 +454,88 @@ impl Database {
         delete_option_sql(connection, &self.table("options")?, name)
     }
 
+    /// option.php::delete_expired_transients SQL, preserving server numeric and
+    /// collation semantics. Caller chooses the ordinary or single-site namespace.
+    pub fn delete_expired_transient_rows(
+        &self,
+        connection: &mut Connection,
+        site: bool,
+        before: i64,
+    ) -> Result<(), DbError> {
+        delete_expired_transient_sql(connection, &self.table("options")?, site, before)
+    }
+
+    /// Development-only SQL evidence on a fresh, uniquely named derived table.
+    /// MySQL forbids reopening a TEMPORARY table for the required self-join, so
+    /// this probe uses an owned persistent scratch table and drops it on exit.
+    pub fn probe_expired_transient_cleanup(
+        &self,
+        connection: &mut Connection,
+        now: i64,
+    ) -> Result<Vec<(String, String, String)>, DbError> {
+        let past = now
+            .checked_sub(1000)
+            .ok_or(DbError::Configuration("Cleanup probe time is out of range"))?;
+        let future = now
+            .checked_add(1000)
+            .ok_or(DbError::Configuration("Cleanup probe time is out of range"))?;
+        let id: String = connection
+            .query_first("SELECT REPLACE(UUID(),'-','')")
+            .map_err(|_| DbError::Query("Could not name transient cleanup probe"))?
+            .ok_or(DbError::Query("Missing cleanup probe identifier"))?;
+        if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(DbError::Query("Invalid cleanup probe identifier"));
+        }
+        let table = format!("`wprs_cleanup_probe_{id}`");
+        connection
+            .query_drop(format!(
+                "CREATE TABLE {table} LIKE {}",
+                self.table("options")?
+            ))
+            .map_err(|_| DbError::Query("Could not create cleanup probe"))?;
+        let result = (|| {
+            let mut rows = vec![("anchor".to_owned(), "stable".to_owned(), "on".to_owned())];
+            for prefix in ["_transient_", "_site_transient_"] {
+                for (name, timeout) in [
+                    ("expired", past.to_string()),
+                    ("equal", now.to_string()),
+                    ("future", future.to_string()),
+                    ("zero", "0".into()),
+                    ("junk", "not-a-number".into()),
+                    ("numeric_prefix", "10junk".into()),
+                    ("", past.to_string()),
+                    ("q'%_é", past.to_string()),
+                    ("update_core", past.to_string()),
+                ] {
+                    rows.push((format!("{prefix}{name}"), "value".into(), "on".into()));
+                    rows.push((format!("{prefix}timeout_{name}"), timeout, "off".into()));
+                }
+                rows.push((format!("{prefix}orphan_value"), "keep".into(), "off".into()));
+                rows.push((format!("{prefix}timeout_orphan"), "0".into(), "off".into()));
+            }
+            rows.push(("xtransient_decoy".into(), "keep".into(), "off".into()));
+            rows.push(("_transient_timeout_decoy".into(), "0".into(), "off".into()));
+            connection
+                .exec_batch(
+                    format!(
+                        "INSERT INTO {table} (option_name,option_value,autoload) VALUES (?,?,?)"
+                    ),
+                    rows,
+                )
+                .map_err(|_| DbError::Query("Could not seed cleanup probe"))?;
+            delete_expired_transient_sql(connection, &table, false, now)?;
+            delete_expired_transient_sql(connection, &table, true, now)?;
+            connection.query(format!("SELECT option_name,option_value,autoload FROM {table} ORDER BY BINARY option_name"))
+                .map_err(|_| DbError::Query("Could not inspect cleanup probe"))
+        })();
+        let cleanup = connection
+            .query_drop(format!("DROP TABLE {table}"))
+            .map_err(|_| DbError::Query("Could not drop owned cleanup probe"));
+        let rows = result?;
+        cleanup?;
+        Ok(rows)
+    }
+
     /// Development-only derived store on a connection-local temporary table.
     /// Use the supplied connection for all probe calls; no pool checkout or site
     /// table is changed. The original database ownership was checked at connect.
@@ -780,6 +862,33 @@ fn supported_server(version: &str) -> bool {
     } else {
         major >= 8
     }
+}
+
+// LIKE prefixes use bound escaped underscores, matching wpdb::esc_like. Keep the
+// two-table delete: orphaned value/timeout rows must survive, as in WordPress.
+fn delete_expired_transient_sql(
+    connection: &mut Connection,
+    table: &str,
+    site: bool,
+    before: i64,
+) -> Result<(), DbError> {
+    let (like, not_like, timeout, substring) = if site {
+        (
+            r"\_site\_transient\_%",
+            r"\_site\_transient\_timeout\_%",
+            "_site_transient_timeout_",
+            17,
+        )
+    } else {
+        (
+            r"\_transient\_%",
+            r"\_transient\_timeout\_%",
+            "_transient_timeout_",
+            12,
+        )
+    };
+    connection.exec_drop(format!("DELETE a, b FROM {table} a, {table} b WHERE a.option_name LIKE ? AND a.option_name NOT LIKE ? AND b.option_name = CONCAT(?, SUBSTRING(a.option_name, {substring})) AND b.option_value < ?"), (like, not_like, timeout, before))
+        .map_err(|_| DbError::Query("Could not clean expired transient rows"))
 }
 
 #[cfg(test)]

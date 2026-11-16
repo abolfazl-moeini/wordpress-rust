@@ -202,3 +202,32 @@ pub fn set<C: TransientContext>(
     }
     Ok(result)
 }
+
+/// Bulk cleanup uses SQL joins rather than get/delete APIs and deliberately does
+/// not invalidate option/object caches or fire per-transient hooks.
+pub trait TransientCleanupContext: TransientContext {
+    fn delete_expired_rows(&mut self, site: bool, before: i64) -> Result<(), OptionError>;
+}
+
+/// option.php::delete_expired_transients, single-site paths. External-cache
+/// bypass precedes clock/SQL access. Both source SQL statements are attempted;
+/// a database failure is reported after the second statement, without rollback.
+pub fn delete_expired<C: TransientCleanupContext>(
+    ctx: &mut C,
+    force_db: bool,
+) -> Result<(), OptionError> {
+    let flags = ctx.option_flags();
+    if !force_db && flags.external_cache {
+        return Ok(());
+    }
+    if flags.multisite {
+        return Err(OptionError::Unsupported(
+            "multisite transient cleanup is deferred",
+        ));
+    }
+    let before = ctx.unix_time()?;
+    let ordinary = ctx.delete_expired_rows(false, before);
+    let before = ctx.unix_time()?;
+    let site = ctx.delete_expired_rows(true, before);
+    ordinary.and(site)
+}
