@@ -462,6 +462,65 @@ def auth_cases(selected):
     return results
 
 
+CAP_OPTIONS = ('page_for_posts', 'page_on_front', 'wp_page_for_privacy_policy', 'link_manager_enabled')
+
+
+@contextmanager
+def capability_fixture_options(overrides):
+    # Integer option values on the two disposable fixture databases only;
+    # restore the exact stored bytes afterwards, preserving IDs/autoload.
+    if set(overrides) - set(CAP_OPTIONS) or any(not str(v).isdigit() for v in overrides.values()):
+        raise RuntimeError('Unsupported capability fixture option override')
+    saved = []
+    try:
+        for name, value in overrides.items():
+            for database in ('wprs_reference', 'wprs_test'):
+                old = native.sql(f"SELECT COUNT(*), COALESCE(MAX(HEX(option_value)), '') FROM {database}.wp_options WHERE option_name='{name}'")
+                count, _, old_hex = old.partition('\t')
+                if count != '1' or any(c not in '0123456789ABCDEFabcdef' for c in old_hex):
+                    raise RuntimeError('Missing or invalid capability fixture option')
+                saved.append((database, name, old_hex))
+                native.sql(f"UPDATE {database}.wp_options SET option_value=UNHEX('{str(value).encode().hex()}') WHERE option_name='{name}'")
+        yield
+    finally:
+        for database, name, old_hex in reversed(saved):
+            native.sql(f"UPDATE {database}.wp_options SET option_value=UNHEX('{old_hex}') WHERE option_name='{name}'")
+
+
+def capability_cases(selected):
+    """Live map_meta_cap/user_can matrix: PHP oracle against `wprs cap-check`,
+    both reading the transferred fixture. The `options` variant temporarily sets
+    the page/privacy/link options that map_meta_cap consults."""
+    if selected is not None and not selected.startswith(('caps:', 'suite:caps')):
+        return []
+    ids = json.loads(native.wp('eval', 'echo wp_json_encode(get_option("wprs_cap_fixture_ids"));'))
+    variants = {'base': {}, 'options': {'page_for_posts': ids['posts']['author-page-publish'], 'page_on_front': 2,
+                                        'wp_page_for_privacy_policy': ids['posts']['editor-page-draft'], 'link_manager_enabled': 1}}
+    results = []
+    for variant, overrides in variants.items():
+        with capability_fixture_options(overrides):
+            lines = native.wp('eval-file', str(ROOT / 'harness/php/caps-oracle.php'), variant).splitlines()
+            corpus = [json.loads(line) for line in lines if line.strip()]
+            process = subprocess.run([str(BINARY), 'cap-check', '--config', str(target_config())],
+                                     input=''.join(json.dumps(c['request']) + '\n' for c in corpus),
+                                     text=True, capture_output=True)
+        if process.returncode:
+            raise RuntimeError('Rust capability checker failed: ' + process.stderr)
+        actuals = [json.loads(line) for line in process.stdout.splitlines()]
+        if len(actuals) != len(corpus):
+            raise RuntimeError('Rust capability checker returned the wrong vector count')
+        for i, (case, actual) in enumerate(zip(corpus, actuals)):
+            passed = actual == case['expected']
+            result = {'id': f"caps:{variant}:{case['request']['op']}:{i:05}", 'kind': 'caps', 'passed': passed,
+                      'request': case['request']}
+            if not passed:
+                result.update(expected=case['expected'], actual=actual)
+            results.append(result)
+    results.append({'id': 'suite:caps', 'kind': 'caps-suite', 'vector_count': len(results),
+                    'passed': bool(results) and all(r['passed'] for r in results)})
+    return results
+
+
 def config_cases(selected):
     case_id = 'config:serve-refuses-multisite'
     if selected is not None and selected != case_id:
@@ -878,6 +937,7 @@ def run(command, selected=None):
             report['cases'].append({'id': 'state:fixture-transfer', 'kind': 'state', **snapshot})
         report['cases'].extend(nullable_state_cases(selected))
         report['cases'].extend(auth_cases(selected))
+        report['cases'].extend(capability_cases(selected))
         report['cases'].extend(config_cases(selected))
         report['cases'].extend(database_cases(selected))
         from schema_check import cases as schema_cases

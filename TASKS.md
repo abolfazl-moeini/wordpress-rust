@@ -113,6 +113,8 @@ Security and data integrity still apply to every implemented path.
 - [ ] Block-theme front page, singular/archive/search templates and canonical redirects.
 - [x] REST front controller with anonymous GET /wp/v2/posts, /wp/v2/posts/{id},
       /wp/v2/users and rest_no_route matching PHP.
+- [x] Single-site capabilities: map_meta_cap, WP_User::has_cap, user_can/current_user_can
+      (`suite:caps`, 36,480 live vectors). Wire into REST permission checks next.
 - [ ] Remaining public REST reads (pages, terms, comments, types, taxonomies,
       index), collection parameters, `_embed`/`_fields`, then auth and writes.
 - [ ] Owner requirement 2026-11-16: launch is Rust-only, so wp-admin must reach

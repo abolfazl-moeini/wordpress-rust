@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 225 |
+| function | 4383 | 235 |
 | hook | 3110 | 0 |
-| method | 7528 | 137 |
+| method | 7528 | 142 |
 | rest-route | 257 | 17 |
 | xmlrpc-method | 77 | 0 |
 
@@ -3222,21 +3222,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | strip_fragment_from_url | wp-includes/canonical.php | not started |  |
 | function | wp_redirect_admin_locations | wp-includes/canonical.php | not started |  |
 | function | add_role | wp-includes/capabilities.php | not started |  |
-| function | author_can | wp-includes/capabilities.php | not started |  |
-| function | current_user_can | wp-includes/capabilities.php | not started |  |
+| function | author_can | wp-includes/capabilities.php | verified | wprs-auth::capabilities::author_can (post ID); suite:caps |
+| function | current_user_can | wp-includes/capabilities.php | verified | wprs-auth::capabilities::current_user_can; suite:caps |
 | function | current_user_can_for_site | wp-includes/capabilities.php | not started |  |
 | function | get_role | wp-includes/capabilities.php | not started |  |
 | function | get_super_admins | wp-includes/capabilities.php | not started |  |
 | function | grant_super_admin | wp-includes/capabilities.php | not started |  |
-| function | is_super_admin | wp-includes/capabilities.php | not started |  |
-| function | map_meta_cap | wp-includes/capabilities.php | not started |  |
+| function | is_super_admin | wp-includes/capabilities.php | verified | wprs-auth::capabilities::is_super_admin (single site: delete_users); suite:caps |
+| function | map_meta_cap | wp-includes/capabilities.php | verified | wprs-auth::capabilities::map_meta_cap (single site; post/term objects by ID; custom_css *_page property warnings unsupported); suite:caps |
 | function | remove_role | wp-includes/capabilities.php | not started |  |
 | function | revoke_super_admin | wp-includes/capabilities.php | not started |  |
-| function | user_can | wp-includes/capabilities.php | not started |  |
+| function | user_can | wp-includes/capabilities.php | verified | wprs-auth::capabilities::user_can (user ID); suite:caps |
 | function | user_can_for_site | wp-includes/capabilities.php | not started |  |
-| function | wp_maybe_grant_install_languages_cap | wp-includes/capabilities.php | not started |  |
-| function | wp_maybe_grant_resume_extensions_caps | wp-includes/capabilities.php | not started |  |
-| function | wp_maybe_grant_site_health_caps | wp-includes/capabilities.php | not started |  |
+| function | wp_maybe_grant_install_languages_cap | wp-includes/capabilities.php | verified | wprs-auth::capabilities::register_defaults; suite:caps |
+| function | wp_maybe_grant_resume_extensions_caps | wp-includes/capabilities.php | verified | wprs-auth::capabilities::register_defaults; suite:caps |
+| function | wp_maybe_grant_site_health_caps | wp-includes/capabilities.php | verified | wprs-auth::capabilities::register_defaults (single site); suite:caps |
 | function | wp_roles | wp-includes/capabilities.php | not started |  |
 | function | _wp_object_count_sort_cb | wp-includes/category-template.php | not started |  |
 | function | _wp_object_name_sort_cb | wp-includes/category-template.php | not started |  |
@@ -4733,10 +4733,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_metadata_by_mid | wp-includes/meta.php | not started |  |
 | function | get_metadata_default | wp-includes/meta.php | not started |  |
 | function | get_metadata_raw | wp-includes/meta.php | not started |  |
-| function | get_object_subtype | wp-includes/meta.php | not started |  |
+| function | get_object_subtype | wp-includes/meta.php | verified | wprs-auth::capabilities::get_object_subtype (post/comment/term/user, private); suite:caps |
 | function | get_registered_meta_keys | wp-includes/meta.php | not started |  |
 | function | get_registered_metadata | wp-includes/meta.php | not started |  |
-| function | is_protected_meta | wp-includes/meta.php | not started |  |
+| function | is_protected_meta | wp-includes/meta.php | verified | wprs-auth::capabilities::is_protected_meta; suite:caps |
 | function | metadata_exists | wp-includes/meta.php | not started |  |
 | function | register_meta | wp-includes/meta.php | not started |  |
 | function | registered_meta_key_exists | wp-includes/meta.php | not started |  |
@@ -12920,7 +12920,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Roles::get_roles_data | wp-includes/class-wp-roles.php | not started |  |
 | method | WP_Roles::get_site_id | wp-includes/class-wp-roles.php | not started |  |
 | method | WP_Roles::init_roles | wp-includes/class-wp-roles.php | not started |  |
-| method | WP_Roles::is_role | wp-includes/class-wp-roles.php | not started |  |
+| method | WP_Roles::is_role | wp-includes/class-wp-roles.php | verified | wprs-auth::roles::role_capabilities; suite:caps |
 | method | WP_Roles::reinit | wp-includes/class-wp-roles.php | not started |  |
 | method | WP_Roles::remove_cap | wp-includes/class-wp-roles.php | not started |  |
 | method | WP_Roles::remove_role | wp-includes/class-wp-roles.php | not started |  |
@@ -13313,15 +13313,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_User::_init_caps | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::add_cap | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::add_role | wp-includes/class-wp-user.php | not started |  |
-| method | WP_User::exists | wp-includes/class-wp-user.php | not started |  |
+| method | WP_User::exists | wp-includes/class-wp-user.php | verified | wprs-auth::capabilities::User::exists; suite:caps |
 | method | WP_User::for_blog | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::for_site | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::get | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::get_caps_data | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::get_data_by | wp-includes/class-wp-user.php | not started |  |
-| method | WP_User::get_role_caps | wp-includes/class-wp-user.php | not started |  |
+| method | WP_User::get_role_caps | wp-includes/class-wp-user.php | verified | wprs-auth::capabilities::get_userdata (single site); suite:caps |
 | method | WP_User::get_site_id | wp-includes/class-wp-user.php | not started |  |
-| method | WP_User::has_cap | wp-includes/class-wp-user.php | not started |  |
+| method | WP_User::has_cap | wp-includes/class-wp-user.php | verified | wprs-auth::capabilities::has_cap; suite:caps |
 | method | WP_User::has_prop | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::init | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::level_reduction | wp-includes/class-wp-user.php | not started |  |
@@ -13330,7 +13330,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_User::remove_role | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::set_role | wp-includes/class-wp-user.php | verified | wprs-model::user::set_role (caps read from usermeta); installer:fresh-site |
 | method | WP_User::to_array | wp-includes/class-wp-user.php | not started |  |
-| method | WP_User::translate_level_to_cap | wp-includes/class-wp-user.php | not started |  |
+| method | WP_User::translate_level_to_cap | wp-includes/class-wp-user.php | verified | wprs-auth::capabilities::has_cap (numeric capabilities); suite:caps |
 | method | WP_User::update_user_level_from_caps | wp-includes/class-wp-user.php | verified | wprs-model::user; installer:fresh-site |
 | method | WP_View_Config_Data::__construct | wp-includes/class-wp-view-config-data.php | not started |  |
 | method | WP_View_Config_Data::apply | wp-includes/class-wp-view-config-data.php | not started |  |
