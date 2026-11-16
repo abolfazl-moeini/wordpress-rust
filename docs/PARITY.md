@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 98 |
+| function | 4383 | 114 |
 | hook | 3110 | 0 |
-| method | 7528 | 36 |
+| method | 7528 | 40 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -2319,8 +2319,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | install_network | wp-admin/includes/schema.php | not started |  |
 | function | populate_network | wp-admin/includes/schema.php | not started |  |
 | function | populate_network_meta | wp-admin/includes/schema.php | not started |  |
-| function | populate_options | wp-admin/includes/schema.php | verified | wprs-admin::install::populate_options (single-site English defaults, resolved URL/theme; broader locale/theme integration remains pending); installer:default-options-roles |
-| function | populate_roles | wp-admin/includes/schema.php | verified | wprs-auth::roles::populate (single-site initial roles and capability state; authentication/capability resolution remains pending); installer:default-options-roles |
+| function | populate_options | wp-admin/includes/schema.php | verified | wprs-admin::install::populate_options (single-site English defaults, resolved URL/theme; broader locale/theme integration remains pending); installer:fresh-site |
+| function | populate_roles | wp-admin/includes/schema.php | verified | wprs-auth::roles::populate (single-site initial roles and capability state; authentication/capability resolution remains pending); installer:fresh-site |
 | function | populate_roles_160 | wp-admin/includes/schema.php | not started |  |
 | function | populate_roles_210 | wp-admin/includes/schema.php | not started |  |
 | function | populate_roles_230 | wp-admin/includes/schema.php | not started |  |
@@ -2516,8 +2516,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | upgrade_network | wp-admin/includes/upgrade.php | not started |  |
 | function | upgrade_old_slugs | wp-admin/includes/upgrade.php | not started |  |
 | function | wp_check_mysql_version | wp-admin/includes/upgrade.php | not started |  |
-| function | wp_install | wp-admin/includes/upgrade.php | not started |  |
-| function | wp_install_defaults | wp-admin/includes/upgrade.php | not started |  |
+| function | wp_install | wp-admin/includes/upgrade.php | verified | wprs-admin::upgrade::wp_install (fresh English single site; update-check cron, permalink loopback probe/rewrite flush and new-site email are recorded deviations); installer:fresh-site |
+| function | wp_install_defaults | wp-admin/includes/upgrade.php | verified | wprs-admin::upgrade::install_defaults (single-site branch; UTC current_time only); installer:fresh-site |
 | function | wp_install_maybe_enable_pretty_permalinks | wp-admin/includes/upgrade.php | not started |  |
 | function | wp_new_blog_notification | wp-admin/includes/upgrade.php | not started |  |
 | function | wp_should_upgrade_global_tables | wp-admin/includes/upgrade.php | not started |  |
@@ -3888,12 +3888,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_sql_orderby | wp-includes/formatting.php | not started |  |
 | function | sanitize_text_field | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_text_field (byte/scalar API; coercion diagnostics explicit); suite:sanitize_text_field |
 | function | sanitize_textarea_field | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_textarea_field (byte/scalar API; coercion diagnostics explicit); suite:sanitize_textarea_field |
-| function | sanitize_title | wp-includes/formatting.php | not started |  |
+| function | sanitize_title | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title (save context, ASCII); installer:fresh-site |
 | function | sanitize_title_for_query | wp-includes/formatting.php | not started |  |
-| function | sanitize_title_with_dashes | wp-includes/formatting.php | not started |  |
+| function | sanitize_title_with_dashes | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title_with_dashes (ASCII; utf8_uri_encode pending); installer:fresh-site |
 | function | sanitize_trackback_urls | wp-includes/formatting.php | not started |  |
 | function | sanitize_url | wp-includes/formatting.php | verified | wprs-formatting::url::sanitize_url (byte/scalar API; coercion diagnostics explicit); suite:sanitize_url |
-| function | sanitize_user | wp-includes/formatting.php | not started |  |
+| function | sanitize_user | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_user (ASCII; remove_accents pending); installer:fresh-site |
 | function | seems_utf8 | wp-includes/formatting.php | not started |  |
 | function | shortcode_unautop | wp-includes/formatting.php | not started |  |
 | function | stripslashes_deep | wp-includes/formatting.php | not started |  |
@@ -4724,7 +4724,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wpview_media_sandbox_styles | wp-includes/media.php | not started |  |
 | function | _get_meta_table | wp-includes/meta.php | not started |  |
 | function | _wp_register_meta_args_allowed_list | wp-includes/meta.php | not started |  |
-| function | add_metadata | wp-includes/meta.php | not started |  |
+| function | add_metadata | wp-includes/meta.php | verified | wprs-model::meta::add (user meta; object cache and registered defaults pending); installer:fresh-site |
 | function | delete_metadata | wp-includes/meta.php | not started |  |
 | function | delete_metadata_by_mid | wp-includes/meta.php | not started |  |
 | function | filter_default_metadata | wp-includes/meta.php | not started |  |
@@ -4743,7 +4743,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_meta | wp-includes/meta.php | not started |  |
 | function | unregister_meta_key | wp-includes/meta.php | not started |  |
 | function | update_meta_cache | wp-includes/meta.php | not started |  |
-| function | update_metadata | wp-includes/meta.php | not started |  |
+| function | update_metadata | wp-includes/meta.php | verified | wprs-model::meta::update (user meta without prev_value); installer:fresh-site |
 | function | update_metadata_by_mid | wp-includes/meta.php | not started |  |
 | function | wp_metadata_lazyloader | wp-includes/meta.php | not started |  |
 | function | _update_blog_date_on_post_delete | wp-includes/ms-blogs.php | not started |  |
@@ -4998,14 +4998,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_userdata | wp-includes/pluggable.php | not started |  |
 | function | is_user_logged_in | wp-includes/pluggable.php | not started |  |
 | function | wp_authenticate | wp-includes/pluggable.php | not started |  |
-| function | wp_check_password | wp-includes/pluggable.php | not started |  |
+| function | wp_check_password | wp-includes/pluggable.php | verified | wprs-auth::pluggable::check_password ($wp bcrypt and bcrypt; legacy formats intentionally unsupported); installer:fresh-site |
 | function | wp_clear_auth_cookie | wp-includes/pluggable.php | not started |  |
 | function | wp_create_nonce | wp-includes/pluggable.php | not started |  |
 | function | wp_generate_auth_cookie | wp-includes/pluggable.php | not started |  |
-| function | wp_generate_password | wp-includes/pluggable.php | not started |  |
+| function | wp_generate_password | wp-includes/pluggable.php | verified | wprs-auth::pluggable::generate_password (letters and digits only); installer:fresh-site |
 | function | wp_get_current_user | wp-includes/pluggable.php | not started |  |
 | function | wp_hash | wp-includes/pluggable.php | not started |  |
-| function | wp_hash_password | wp-includes/pluggable.php | not started |  |
+| function | wp_hash_password | wp-includes/pluggable.php | verified | wprs-auth::pluggable::hash_password (pinned bcrypt default; algorithm/options filters pending); installer:fresh-site |
 | function | wp_logout | wp-includes/pluggable.php | not started |  |
 | function | wp_mail | wp-includes/pluggable.php | not started |  |
 | function | wp_new_user_notification | wp-includes/pluggable.php | not started |  |
@@ -5945,7 +5945,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | count_users | wp-includes/user.php | not started |  |
 | function | delete_user_meta | wp-includes/user.php | not started |  |
 | function | delete_user_option | wp-includes/user.php | not started |  |
-| function | email_exists | wp-includes/user.php | not started |  |
+| function | email_exists | wp-includes/user.php | verified | wprs-model::user::email_exists (uncached); installer:fresh-site |
 | function | get_blogs_of_user | wp-includes/user.php | not started |  |
 | function | get_current_user_id | wp-includes/user.php | not started |  |
 | function | get_password_reset_key | wp-includes/user.php | not started |  |
@@ -5965,7 +5965,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | update_user_caches | wp-includes/user.php | not started |  |
 | function | update_user_meta | wp-includes/user.php | not started |  |
 | function | update_user_option | wp-includes/user.php | not started |  |
-| function | username_exists | wp-includes/user.php | not started |  |
+| function | username_exists | wp-includes/user.php | verified | wprs-model::user::username_exists (uncached); installer:fresh-site |
 | function | validate_username | wp-includes/user.php | not started |  |
 | function | wp_authenticate_application_password | wp-includes/user.php | not started |  |
 | function | wp_authenticate_cookie | wp-includes/user.php | not started |  |
@@ -5973,7 +5973,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_authenticate_spam_check | wp-includes/user.php | not started |  |
 | function | wp_authenticate_username_password | wp-includes/user.php | not started |  |
 | function | wp_cache_set_users_last_changed | wp-includes/user.php | not started |  |
-| function | wp_create_user | wp-includes/user.php | not started |  |
+| function | wp_create_user | wp-includes/user.php | verified | wprs-model::user::create_user; installer:fresh-site |
 | function | wp_create_user_request | wp-includes/user.php | not started |  |
 | function | wp_destroy_all_sessions | wp-includes/user.php | not started |  |
 | function | wp_destroy_current_session | wp-includes/user.php | not started |  |
@@ -5986,14 +5986,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_user_contact_methods | wp-includes/user.php | not started |  |
 | function | wp_get_user_request | wp-includes/user.php | not started |  |
 | function | wp_get_users_with_no_role | wp-includes/user.php | not started |  |
-| function | wp_insert_user | wp-includes/user.php | not started |  |
+| function | wp_insert_user | wp-includes/user.php | verified | wprs-model::user::insert_user (new-user path with login/password/email; updates, meta_input, contact methods and free-text name filters pending); installer:fresh-site |
 | function | wp_is_application_passwords_available | wp-includes/user.php | not started |  |
 | function | wp_is_application_passwords_available_for_user | wp-includes/user.php | not started |  |
 | function | wp_is_application_passwords_supported | wp-includes/user.php | not started |  |
 | function | wp_is_large_user_count | wp-includes/user.php | not started |  |
 | function | wp_is_password_reset_allowed_for_user | wp-includes/user.php | not started |  |
 | function | wp_list_users | wp-includes/user.php | not started |  |
-| function | wp_maybe_update_user_counts | wp-includes/user.php | not started |  |
+| function | wp_maybe_update_user_counts | wp-includes/user.php | verified | wprs-model::user user_register default callback (single site); installer:fresh-site |
 | function | wp_register_persisted_preferences_meta | wp-includes/user.php | not started |  |
 | function | wp_register_user_personal_data_exporter | wp-includes/user.php | not started |  |
 | function | wp_schedule_update_user_counts | wp-includes/user.php | not started |  |
@@ -6001,7 +6001,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_send_user_request | wp-includes/user.php | not started |  |
 | function | wp_signon | wp-includes/user.php | not started |  |
 | function | wp_update_user | wp-includes/user.php | not started |  |
-| function | wp_update_user_counts | wp-includes/user.php | not started |  |
+| function | wp_update_user_counts | wp-includes/user.php | verified | wprs-model::user (single site); installer:fresh-site |
 | function | wp_user_personal_data_exporter | wp-includes/user.php | not started |  |
 | function | wp_user_request_action_description | wp-includes/user.php | not started |  |
 | function | wp_validate_application_password | wp-includes/user.php | not started |  |
@@ -9696,7 +9696,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Importer::set_blog | wp-admin/includes/class-wp-importer.php | not started |  |
 | method | WP_Importer::set_user | wp-admin/includes/class-wp-importer.php | not started |  |
 | method | WP_Importer::stop_the_insanity | wp-admin/includes/class-wp-importer.php | not started |  |
-| method | WP_Internal_Pointers::dismiss_pointers_for_new_users | wp-admin/includes/class-wp-internal-pointers.php | not started |  |
+| method | WP_Internal_Pointers::dismiss_pointers_for_new_users | wp-admin/includes/class-wp-internal-pointers.php | verified | wprs-admin::upgrade::register_admin_defaults; installer:fresh-site |
 | method | WP_Internal_Pointers::enqueue_scripts | wp-admin/includes/class-wp-internal-pointers.php | not started |  |
 | method | WP_Internal_Pointers::pointer_wp330_media_uploader | wp-admin/includes/class-wp-internal-pointers.php | not started |  |
 | method | WP_Internal_Pointers::pointer_wp330_saving_widgets | wp-admin/includes/class-wp-internal-pointers.php | not started |  |
@@ -9956,7 +9956,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Privacy_Policy_Content::_policy_page_updated | wp-admin/includes/class-wp-privacy-policy-content.php | not started |  |
 | method | WP_Privacy_Policy_Content::add | wp-admin/includes/class-wp-privacy-policy-content.php | not started |  |
 | method | WP_Privacy_Policy_Content::add_suggested_content | wp-admin/includes/class-wp-privacy-policy-content.php | not started |  |
-| method | WP_Privacy_Policy_Content::get_default_content | wp-admin/includes/class-wp-privacy-policy-content.php | not started |  |
+| method | WP_Privacy_Policy_Content::get_default_content | wp-admin/includes/class-wp-privacy-policy-content.php | verified | wprs-admin::upgrade (default English block content for the installer; description mode and deprecated filter adapter pending); installer:fresh-site |
 | method | WP_Privacy_Policy_Content::get_suggested_policy_text | wp-admin/includes/class-wp-privacy-policy-content.php | not started |  |
 | method | WP_Privacy_Policy_Content::notice | wp-admin/includes/class-wp-privacy-policy-content.php | not started |  |
 | method | WP_Privacy_Policy_Content::policy_text_changed_notice | wp-admin/includes/class-wp-privacy-policy-content.php | not started |  |
@@ -13328,10 +13328,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_User::remove_all_caps | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::remove_cap | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::remove_role | wp-includes/class-wp-user.php | not started |  |
-| method | WP_User::set_role | wp-includes/class-wp-user.php | not started |  |
+| method | WP_User::set_role | wp-includes/class-wp-user.php | verified | wprs-model::user::set_role (caps read from usermeta); installer:fresh-site |
 | method | WP_User::to_array | wp-includes/class-wp-user.php | not started |  |
 | method | WP_User::translate_level_to_cap | wp-includes/class-wp-user.php | not started |  |
-| method | WP_User::update_user_level_from_caps | wp-includes/class-wp-user.php | not started |  |
+| method | WP_User::update_user_level_from_caps | wp-includes/class-wp-user.php | verified | wprs-model::user; installer:fresh-site |
 | method | WP_View_Config_Data::__construct | wp-includes/class-wp-view-config-data.php | not started |  |
 | method | WP_View_Config_Data::apply | wp-includes/class-wp-view-config-data.php | not started |  |
 | method | WP_View_Config_Data::apply_filters | wp-includes/class-wp-view-config-data.php | not started |  |

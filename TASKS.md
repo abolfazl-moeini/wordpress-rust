@@ -72,7 +72,8 @@ Security and data integrity still apply to every implemented path.
 - [x] Request-owned KSES callback failures, pinned default registration and six installer text settings.
 - [ ] Remaining KSES post policies, CSS and value restrictions, when core paths need them.
 - [x] Installer default options and roles, with default-role lookup and empty timezone settings.
-- [ ] Administrator creation and first-run content, then content queries and rendered page serving.
+- [x] Administrator creation, first-run content and the ownership marker, verified against PHP wp_install().
+- [ ] Content queries and rendered page serving for the installed site.
 - [ ] Remaining invalid-text/settings diagnostics after the working core path.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.
@@ -88,7 +89,8 @@ Security and data integrity still apply to every implemented path.
 - [ ] Expand active single-site M0 fixtures/settings: unit content, scale, permalinks, locales and block themes.
 - [x] Pinned single-site fresh-schema DDL, empty-database guard and native DDL matrix.
 - [x] Fresh installer default options and five persisted roles, verified against PHP in four prefix configurations.
-- [ ] Fresh installer administrator, first-run content, completion marker and setup screens.
+- [x] Fresh installer administrator, first-run content and completion marker (all 12 tables match PHP in four configurations).
+- [ ] Installer setup screens (wp-admin/install.php) and non-English locales/themes.
 - [ ] Finish M1: full fresh-install state parity, options state tests and i18n.
 - [ ] Continue active single-site M2–M12 work, prioritizing data/query and page serving.
 - [x] Reject multisite activation before database connection or HTTP listening.

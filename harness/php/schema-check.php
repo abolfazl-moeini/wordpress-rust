@@ -38,42 +38,98 @@ if ($mode === 'inspect') {
     echo json_encode($inspect(), JSON_THROW_ON_ERROR);
     return;
 }
-if ($mode === 'installer-oracle') {
+if ($mode === 'site-oracle') {
+    // Real wp_install() into side-by-side oracle_ tables of the same disposable
+    // database, then a normalized comparison of all 12 tables. Configured to
+    // match recorded deviations: no update-check cron (SPEC §6.21), external
+    // HTTP blocked (permalink probe falls back to plain), no mail sent.
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
     require_once __DIR__ . '/stored-values.php';
-    $actual = $db->query("SELECT option_id, option_name, option_value, autoload FROM `{$prefix}options` ORDER BY option_id")->fetch_all(MYSQLI_ASSOC);
+    [, , , $url, $started, $password, $public, $rust_password] = $args;
+    $read = static function ($table_prefix) use ($db) {
+        $tables = [];
+        foreach (['commentmeta' => 'meta_id', 'comments' => 'comment_ID', 'links' => 'link_id',
+            'options' => 'option_id', 'postmeta' => 'meta_id', 'posts' => 'ID',
+            'term_relationships' => 'object_id, term_taxonomy_id', 'term_taxonomy' => 'term_taxonomy_id',
+            'termmeta' => 'meta_id', 'terms' => 'term_id', 'usermeta' => 'umeta_id', 'users' => 'ID'] as $table => $order) {
+            $tables[$table] = $db->query("SELECT * FROM `{$table_prefix}{$table}` ORDER BY $order")->fetch_all(MYSQLI_ASSOC);
+        }
+        return $tables;
+    };
+    $actual = $read($prefix);
     $saved = [$wpdb, $GLOBALS['wp_object_cache'], $GLOBALS['wp_roles'] ?? null,
-        $GLOBALS['wp_user_roles'] ?? null, wp_installing()];
+        $GLOBALS['wp_user_roles'] ?? null, $GLOBALS['wp_rewrite'] ?? null, wp_installing()];
+    $filters = [['pre_http_request', static fn() => new WP_Error('wprs_blocked', 'External HTTP blocked')],
+        ['pre_wp_mail', '__return_true'], ['pre_schedule_event', '__return_false']];
     try {
         $wpdb = new wpdb('wprs_test', $credentials['wprs_password'], $name, '127.0.0.1:3307');
         $wpdb->set_prefix('oracle_');
-        $db->query("CREATE TABLE oracle_options LIKE `{$prefix}options`");
         $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
         $GLOBALS['wp_roles'] = null;
         $GLOBALS['wp_user_roles'] = null;
+        $GLOBALS['wp_rewrite'] = new WP_Rewrite();
+        foreach ($filters as [$hook, $callback]) { add_filter($hook, $callback); }
         wp_installing(true);
-        populate_options(['siteurl' => $args[3], 'home' => $args[3]]);
-        populate_roles();
-        $expected = $db->query('SELECT option_id, option_name, option_value, autoload FROM oracle_options ORDER BY option_id')->fetch_all(MYSQLI_ASSOC);
+        $result = wp_install('Rust Site', 'admin', 'admin@example.test', (int) $public, '', $password);
+        $expected = $read('oracle_');
         $end = time();
-        $clock_ok = true;
-        $normalize = static function ($rows, $role_key, $decoder) use ($args, $end, &$clock_ok) {
-            foreach ($rows as &$row) {
-                if ($row['option_name'] === $role_key) { $row['option_name'] = 'PREFIX_user_roles'; }
-                if ($row['option_name'] === 'admin_email_lifespan') {
-                    $at = (int) $row['option_value'] - 6 * MONTH_IN_SECONDS;
-                    $clock_ok = $clock_ok && $at >= (int) $args[4] && $at <= $end;
-                    $row['option_value'] = 'clock-window';
-                } else { $row['option_value'] = $decoder($row['option_value']); }
+        $clock_ok = $result['url'] === $url;
+        $passwords_ok = true;
+        $normalize = static function ($tables, $table_prefix, $decoder, $plain) use ($started, $end, &$clock_ok, &$passwords_ok) {
+            $in_window = static function ($value) use ($started, $end) {
+                $at = strtotime($value . ' UTC');
+                return $at !== false && $at >= (int) $started && $at <= $end;
+            };
+            foreach ($tables as $table => &$rows) {
+                foreach ($rows as &$row) {
+                    foreach ($row as $column => &$value) {
+                        if (is_string($value) && preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D', $value) && $value !== '0000-00-00 00:00:00') {
+                            $clock_ok = $clock_ok && $in_window($value);
+                            $value = 'clock-window';
+                        }
+                    }
+                    unset($value);
+                    if ($table === 'users') {
+                        $passwords_ok = $passwords_ok && str_starts_with($row['user_pass'], '$wp$2y$10$')
+                            && wp_check_password($plain, $row['user_pass']) && !wp_check_password($plain . 'x', $row['user_pass']);
+                        $row['user_pass'] = 'verified';
+                    }
+                    if ($table === 'options') {
+                        if ($row['option_name'] === $table_prefix . 'user_roles') { $row['option_name'] = 'PREFIX_user_roles'; }
+                        if ($row['option_name'] === 'admin_email_lifespan') {
+                            $at = (int) $row['option_value'] - 6 * MONTH_IN_SECONDS;
+                            $clock_ok = $clock_ok && $at >= (int) $started && $at <= $end;
+                            $row['option_value'] = 'clock-window';
+                        } else { $row['option_value'] = $decoder($row['option_value']); }
+                    }
+                    if ($table === 'usermeta') {
+                        if (str_starts_with($row['meta_key'], $table_prefix) && in_array(substr($row['meta_key'], strlen($table_prefix)), ['capabilities', 'user_level'], true)) {
+                            $row['meta_key'] = 'PREFIX_' . substr($row['meta_key'], strlen($table_prefix));
+                        }
+                        $row['meta_value'] = $decoder($row['meta_value']);
+                    }
+                }
+                unset($row);
             }
-            return $rows;
+            return $tables;
         };
-        $actual = $normalize($actual, $prefix . 'user_roles', 'wprs_decode_stored');
-        $expected = $normalize($expected, 'oracle_user_roles', 'maybe_unserialize');
-        echo json_encode(['passed' => $clock_ok && $actual === $expected, 'clock_in_range' => $clock_ok,
-            'rows' => count($actual), 'expected' => $expected, 'actual' => $actual], JSON_THROW_ON_ERROR);
+        $marker = array_values(array_filter($actual['options'], fn($row) => $row['option_name'] === 'wprs_db_version'));
+        $marked = count($marker) === 1 && $marker[0]['option_value'] === '1' && $marker[0]['autoload'] === 'off'
+            && (int) $marker[0]['option_id'] === max(array_map('intval', array_column($actual['options'], 'option_id')));
+        $actual['options'] = array_values(array_filter($actual['options'], fn($row) => $row['option_name'] !== 'wprs_db_version'));
+        $actual = $normalize($actual, $prefix, 'wprs_decode_stored', $rust_password);
+        $expected = $normalize($expected, 'oracle_', 'maybe_unserialize', $result['password']);
+        $differences = [];
+        foreach ($expected as $table => $rows) {
+            if ($rows !== $actual[$table]) { $differences[$table] = ['expected' => $rows, 'actual' => $actual[$table]]; }
+        }
+        $counts = array_map('count', $actual);
+        echo json_encode(['passed' => $clock_ok && $passwords_ok && $marked && !$differences,
+            'clock_in_range' => $clock_ok, 'passwords_verified' => $passwords_ok, 'marker_last' => $marked,
+            'rows' => $counts, 'differences' => $differences], JSON_THROW_ON_ERROR);
     } finally {
-        [$wpdb, $GLOBALS['wp_object_cache'], $GLOBALS['wp_roles'], $GLOBALS['wp_user_roles'], $installing] = $saved;
+        foreach ($filters as [$hook, $callback]) { remove_filter($hook, $callback); }
+        [$wpdb, $GLOBALS['wp_object_cache'], $GLOBALS['wp_roles'], $GLOBALS['wp_user_roles'], $GLOBALS['wp_rewrite'], $installing] = $saved;
         wp_installing($installing);
         $db->close();
     }

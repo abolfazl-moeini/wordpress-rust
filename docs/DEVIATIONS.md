@@ -48,7 +48,26 @@ refuse it. WordPress's separate initialization queries do not provide this
 transactional rollback. The operator therefore gets empty tables instead of a
 partially populated failed installation. ADR 0012 records the choice.
 
-`installer:default-options-roles` denies the final role upsert after the bulk
+`installer:fresh-site` denies the final role upsert after the bulk
 option insert, checks that data is empty despite advanced AUTO_INCREMENT state,
 and verifies that the installer lock was released. Successful data state still
 matches the pinned PHP initializer, apart from the mandated JSON storage codec.
+
+## Fresh install skips update checks, the permalink probe and the setup email
+
+`wprs install` follows wp-admin/includes/upgrade.php::wp_install with three
+recorded differences (ADR 0013):
+
+- The `wp_version_check`, `wp_update_plugins` and `wp_update_themes` events are
+  not scheduled, since update checks against wordpress.org are removed (SPEC §6.21).
+  No `cron` option exists until another event is scheduled.
+- The pretty-permalink loopback probe and rewrite flush are not run. With
+  external HTTP blocked, as the harness reference is configured, WordPress falls
+  back to plain permalinks; that final state is what the Rust installer leaves.
+  Server rewrite files (.htaccess/web.config) are never written.
+- The new-site notification email is not sent; there is no mail subsystem yet.
+  A generated administrator password is printed once by the command instead.
+
+`installer:fresh-site` runs the real `wp_install()` against side-by-side tables
+with those three behaviors disabled and compares every row of all 12 tables,
+apart from the JSON storage codec, bcrypt salts and wall-clock timestamps.

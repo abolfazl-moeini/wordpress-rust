@@ -98,12 +98,19 @@ def schema_cases(native, root, local, binary, config_path, selected):
 
 
 def installer_cases(native, root, local, binary, config_path, selected):
-    case_id = 'installer:default-options-roles'
+    case_id = 'installer:fresh-site'
     if selected is not None and selected != case_id:
         return []
     source = tomllib.loads(config_path.read_text())
+    # The PHP oracle's wp_guess_url() is the reference WP_SITEURL; the Rust
+    # install receives the same resolved address.
+    url = native.wp('eval', 'echo wp_guess_url(), "|", home_url();').strip()
+    url, home = url.split('|')
+    if url != home:
+        raise RuntimeError('Reference WP_SITEURL and WP_HOME differ; installer oracle needs one address')
+    matrix = [('wp_', 'secret-pass', True), ('custom_', '', False), ('', 'secret-pass', True), ('123_', '', True)]
     observations = []
-    for prefix in ['wp_', 'custom_', '', '123_']:
+    for prefix, password, public in matrix:
         database = 'wprs_schema_probe_' + secrets.token_hex(8)
         private = local / (database + '.toml')
         created = granted = False
@@ -116,7 +123,20 @@ def installer_cases(native, root, local, binary, config_path, selected):
             lines = ['[database]'] + [f'{name} = {json.dumps(value)}' for name, value in settings.items()]
             lines += ['[wordpress]'] + [f'{name} = {json.dumps(value)}' for name, value in source['wordpress'].items()]
             native.private_file(private, '\n'.join(lines) + '\n')
-            url = 'https://example.test/site'
+            command_args = ['--url', url, '--title', 'Rust Site', '--admin-user', 'admin',
+                            '--admin-email', 'admin@example.test']
+            if password:
+                command_args.append('--admin-password-stdin')
+            if not public:
+                command_args.append('--private')
+            stdin = password + '\n' if password else ''
+
+            def install(config):
+                return subprocess.run([str(binary), 'install', '--config', str(config)] + command_args,
+                                      input=stdin, text=True, capture_output=True, timeout=60)
+
+            def inspect():
+                return json.loads(native.wp('eval-file', str(root / 'harness/php/schema-check.php'), 'inspect', database, prefix))
             rollback = None
             if prefix == 'wp_':
                 failure_user = 'wprs_init_fail_' + secrets.token_hex(4)
@@ -126,15 +146,15 @@ def installer_cases(native, root, local, binary, config_path, selected):
                 try:
                     native.sql(f"CREATE USER '{failure_user}'@'127.0.0.1' IDENTIFIED BY '{failure_password}'")
                     user_created = True
-                    # Bulk defaults need INSERT; the final role upsert also
-                    # requires UPDATE. Deny that so failure follows real writes.
+                    # Bulk defaults need INSERT; the role upsert also requires
+                    # UPDATE. Deny that so failure follows real writes.
                     native.sql(f"GRANT SELECT, INSERT, DELETE, CREATE ON `{database}`.* TO '{failure_user}'@'127.0.0.1'")
                     failure_settings = dict(settings, user=failure_user, password=failure_password)
                     failure_lines = ['[database]'] + [f'{name} = {json.dumps(value)}' for name, value in failure_settings.items()]
                     failure_lines += ['[wordpress]'] + [f'{name} = {json.dumps(value)}' for name, value in source['wordpress'].items()]
                     native.private_file(failure_private, '\n'.join(failure_lines) + '\n')
-                    failed = subprocess.run([str(binary), 'install', '--config', str(failure_private), '--url', url], text=True, capture_output=True, timeout=30)
-                    empty = json.loads(native.wp('eval-file', str(root / 'harness/php/schema-check.php'), 'inspect', database, prefix))
+                    failed = install(failure_private)
+                    empty = inspect()
                     auto_id = re.search(r'AUTO_INCREMENT=(\d+)', empty[prefix + 'options']['ddl'])
                     rollback = {'failed': failed.returncode == 1 and 'data rolled back' in failed.stderr,
                         'bulk_insert_attempted': bool(auto_id and int(auto_id.group(1)) >= 102),
@@ -151,22 +171,25 @@ def installer_cases(native, root, local, binary, config_path, selected):
                 native.sql(f'CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin')
                 created = True
             started = int(time.time())
-            command = [str(binary), 'install', '--config', str(private), '--url', url]
-            install = subprocess.run(command, text=True, capture_output=True, timeout=30)
-            if install.returncode:
-                raise RuntimeError('Default options/roles initialization failed: ' + install.stderr)
-            output = json.loads(install.stdout)
-            before = json.loads(native.wp('eval-file', str(root / 'harness/php/schema-check.php'), 'inspect', database, prefix))
-            repeat = subprocess.run(command, text=True, capture_output=True, timeout=30)
-            after = json.loads(native.wp('eval-file', str(root / 'harness/php/schema-check.php'), 'inspect', database, prefix))
+            result = install(private)
+            if result.returncode:
+                raise RuntimeError('Fresh install failed: ' + result.stderr)
+            output = json.loads(result.stdout)
+            before = inspect()
+            repeat = install(private)
+            after = inspect()
             serve = subprocess.run([str(binary), 'db-check', '--config', str(private)], text=True, capture_output=True, timeout=30)
-            parity = json.loads(native.wp('eval-file', str(root / 'harness/php/schema-check.php'), 'installer-oracle', database, prefix, url, str(started)))
-            observations.append({'prefix': prefix, 'output': output, 'rollback': rollback,
+            rust_password = password or (output.get('generated_password') or '')
+            parity = json.loads(native.wp('eval-file', str(root / 'harness/php/schema-check.php'), 'site-oracle',
+                                          database, prefix, url, str(started), password, '1' if public else '0', rust_password))
+            observations.append({'prefix': prefix, 'password': 'given' if password else 'generated', 'public': public,
+                'output': dict(output, generated_password='<redacted>' if output.get('generated_password') else None),
+                'rollback': rollback,
                 'twelve_tables': len(before) == 12 and output['tables_created'] == 12,
-                'defaults_and_roles': output['default_options_created'] == 101 and output['roles_created'] == 5 and parity['rows'] == 102,
-                'other_tables_empty': all(not table['rows'] for name, table in before.items() if name != prefix + 'options'),
+                'password_reporting': (output['generated_password'] is None) if password
+                    else bool(re.fullmatch(r'[A-Za-z0-9]{12}', output['generated_password'] or '')),
                 'repeat_refused_unchanged': repeat.returncode == 1 and 'requires an empty database' in repeat.stderr and before == after,
-                'unmarked': output['ready_to_serve'] is False and serve.returncode == 1 and 'no wprs_db_version marker' in serve.stderr,
+                'marked_and_accepted': output['ready_to_serve'] is True and serve.returncode == 0,
                 'oracle': parity})
         finally:
             private.unlink(missing_ok=True)
@@ -177,8 +200,8 @@ def installer_cases(native, root, local, binary, config_path, selected):
                 if created:
                     native.sql(f'DROP DATABASE `{database}`')
     return [{'id': case_id, 'kind': 'installer', 'passed': all(
-        row['twelve_tables'] and row['defaults_and_roles'] and row['other_tables_empty']
-        and row['repeat_refused_unchanged'] and row['unmarked'] and row['oracle']['passed']
+        row['twelve_tables'] and row['password_reporting'] and row['repeat_refused_unchanged']
+        and row['marked_and_accepted'] and row['oracle']['passed']
         and (row['rollback'] is None or all(row['rollback'].values()))
         for row in observations), 'matrix': observations}]
 

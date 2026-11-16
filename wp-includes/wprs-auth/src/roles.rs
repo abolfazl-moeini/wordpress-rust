@@ -118,6 +118,22 @@ pub fn exists<C: RoleContext>(ctx: &mut C, name: &Value) -> Result<bool, OptionE
         .get(&name)
         .is_some_and(|v| !matches!(v, Value::Null)))
 }
+/// class-wp-roles.php::WP_Roles::get_role(...)->capabilities for a string role
+/// name, as WP_User::get_role_caps merges them. Unknown roles yield None.
+pub fn capabilities<C: RoleContext>(
+    ctx: &mut C,
+    role: &[u8],
+) -> Result<Option<PhpArray>, OptionError> {
+    load(ctx)?;
+    let roles = ctx.role_state().data.as_ref().expect("loaded roles");
+    Ok(match roles.get(&Key::from_bytes(role.to_vec())) {
+        Some(Value::Array(entry)) => match entry.get(&key("capabilities")) {
+            Some(Value::Array(caps)) => Some(caps.clone()),
+            _ => Some(PhpArray::new()),
+        },
+        _ => None,
+    })
+}
 fn grant(roles: &mut PhpArray, role: &str, caps: &str) -> Result<(), OptionError> {
     let Some(Value::Array(role)) = roles.get_mut(&key(role)) else {
         return Err(OptionError::Unsupported(

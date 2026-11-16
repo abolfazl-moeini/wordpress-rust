@@ -8,3 +8,8 @@ license.workspace = true
 wprs-php = { path = "../wprs-php" }
 wprs-hooks = { path = "../wprs-hooks" }
 wprs-options = { path = "../wprs-options" }
+bcrypt = "0.17"
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"

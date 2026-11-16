@@ -359,6 +359,88 @@ impl Database {
         Ok(format!("`{}{name}`", self.prefix))
     }
 
+    /// class-wpdb.php::insert with bound values. Column identifiers are
+    /// validated, never escaped; the result is the source's `insert_id`.
+    pub fn insert_row(
+        &self,
+        connection: &mut Connection,
+        table: &str,
+        fields: &[(&str, Field)],
+    ) -> Result<u64, DbError> {
+        let table = self.table(table)?;
+        let columns = identifiers(fields)?;
+        let marks = vec!["?"; fields.len()].join(",");
+        connection
+            .exec_drop(
+                format!("INSERT INTO {table} ({columns}) VALUES ({marks})"),
+                params(fields),
+            )
+            .map_err(|_| DbError::Query("Could not insert row"))?;
+        Ok(connection.last_insert_id())
+    }
+
+    /// class-wpdb.php::update with bound values and AND-joined equality
+    /// conditions. Returns MySQL's changed-row count, as wpdb::update does.
+    pub fn update_rows(
+        &self,
+        connection: &mut Connection,
+        table: &str,
+        set: &[(&str, Field)],
+        conditions: &[(&str, Field)],
+    ) -> Result<u64, DbError> {
+        if set.is_empty() || conditions.is_empty() {
+            return Err(DbError::Query("Refusing an unconditional or empty update"));
+        }
+        let table = self.table(table)?;
+        let assignments = assignments(set, ",")?;
+        let filter = assignments_where(conditions)?;
+        let mut values = params(set);
+        values.extend(params(conditions));
+        connection
+            .exec_drop(
+                format!("UPDATE {table} SET {assignments} WHERE {filter}"),
+                values,
+            )
+            .map_err(|_| DbError::Query("Could not update rows"))?;
+        Ok(connection.affected_rows())
+    }
+
+    /// wpdb::get_col for one validated column with AND-joined equality
+    /// conditions, ordered by a validated column (ascending).
+    pub fn select_column(
+        &self,
+        connection: &mut Connection,
+        table: &str,
+        column: &str,
+        conditions: &[(&str, Field)],
+        order_by: &str,
+    ) -> Result<Vec<Vec<u8>>, DbError> {
+        let table = self.table(table)?;
+        let column = identifier(column)?;
+        let order_by = identifier(order_by)?;
+        let filter = if conditions.is_empty() {
+            "1=1".to_string()
+        } else {
+            assignments_where(conditions)?
+        };
+        let rows: Vec<mysql::Row> = connection
+            .exec(
+                format!("SELECT {column} FROM {table} WHERE {filter} ORDER BY {order_by}"),
+                params(conditions),
+            )
+            .map_err(|_| DbError::Query("Could not select rows"))?;
+        // wpdb returns every column as PHP text; NULL reads as an empty string.
+        rows.into_iter()
+            .map(|mut row| match row.take::<mysql::Value, _>(0) {
+                Some(mysql::Value::Bytes(bytes)) => Ok(bytes),
+                Some(mysql::Value::Int(value)) => Ok(value.to_string().into_bytes()),
+                Some(mysql::Value::UInt(value)) => Ok(value.to_string().into_bytes()),
+                Some(mysql::Value::NULL) => Ok(Vec::new()),
+                _ => Err(DbError::Query("Unsupported selected column type")),
+            })
+            .collect()
+    }
+
     /// schema.php::populate_options bulk INSERT. Bind values and names; no
     /// interpolation of option contents, including custom override keys.
     pub fn insert_initial_options(
@@ -985,4 +1067,51 @@ mod tests {
             assert!(!supported_server(version));
         }
     }
+}
+
+/// A bound wpdb field value: `%s` bytes or `%d` integer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Field {
+    Text(Vec<u8>),
+    Int(i64),
+}
+impl Field {
+    pub fn text(value: impl AsRef<[u8]>) -> Self {
+        Self::Text(value.as_ref().to_vec())
+    }
+}
+fn identifier(name: &str) -> Result<String, DbError> {
+    if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+        return Err(DbError::Configuration("Invalid column identifier"));
+    }
+    Ok(format!("`{name}`"))
+}
+fn identifiers(fields: &[(&str, Field)]) -> Result<String, DbError> {
+    if fields.is_empty() {
+        return Err(DbError::Query("Refusing an empty insert"));
+    }
+    Ok(fields
+        .iter()
+        .map(|(name, _)| identifier(name))
+        .collect::<Result<Vec<_>, _>>()?
+        .join(","))
+}
+fn assignments(fields: &[(&str, Field)], separator: &str) -> Result<String, DbError> {
+    Ok(fields
+        .iter()
+        .map(|(name, _)| identifier(name).map(|name| format!("{name} = ?")))
+        .collect::<Result<Vec<_>, _>>()?
+        .join(separator))
+}
+fn assignments_where(fields: &[(&str, Field)]) -> Result<String, DbError> {
+    assignments(fields, " AND ")
+}
+fn params(fields: &[(&str, Field)]) -> Vec<mysql::Value> {
+    fields
+        .iter()
+        .map(|(_, value)| match value {
+            Field::Text(bytes) => mysql::Value::Bytes(bytes.clone()),
+            Field::Int(value) => mysql::Value::Int(*value),
+        })
+        .collect()
 }

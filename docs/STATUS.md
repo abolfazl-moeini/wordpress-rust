@@ -836,3 +836,35 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - This is an initialization stage, not a usable installed site: the command
   reports `ready_to_serve: false` and writes no ownership marker. Continue with
   administrator creation and first-run content, then content queries/rendering.
+
+## Complete fresh single-site install — 2026-11-16
+
+- `wprs install --config ... --url ... --admin-email ...` now runs the whole
+  fresh-site `wp_install()`: settings, roles, title/email/visibility updates,
+  the administrator (bcrypt `$wp` hash, default meta, administrator role, user
+  count), the Uncategorized category, Hello world! post and comment, Sample Page,
+  draft Privacy Policy page, default block widgets and welcome-panel meta. The
+  `wprs_db_version` marker is written last, so `db-check` and `serve` accept the
+  result. Pages still answer HTTP 501.
+- New `wprs-model` crate: user meta add/update with source hooks, the new-user
+  path of `wp_insert_user`, `WP_User::set_role`, user levels and user counts.
+  `wprs-auth::pluggable` hashes/checks/generates passwords; PHP-written hashes
+  verify in Rust and the reverse. `wprs-formatting::slug` ports `sanitize_user`,
+  `sanitize_title` and `sanitize_title_with_dashes` for ASCII input; a one-off
+  run of 418 inputs (1,254 results) matched PHP, and the tricky cases are now
+  unit tests. Non-ASCII input fails explicitly until remove_accents is ported.
+- `installer:fresh-site` replaces the options/roles case. It runs the real PHP
+  `wp_install()` into side-by-side tables and compares every row of all 12
+  tables under four prefixes, covering given and generated passwords and a
+  private site. Normalization covers only the JSON storage codec, bcrypt salts,
+  table-prefix names and wall-clock timestamps (checked against a clock window).
+  Option IDs and order match too. The rollback/lock-release check still passes.
+- Recorded deviations (ADR 0013): no update-check cron (SPEC §6.21), no
+  permalink loopback probe/rewrite flush (plain-permalink final state, as PHP
+  reaches with blocked HTTP), no setup email. Setup screens remain unfinished.
+- Quick gate: formatting, clippy, tests and build pass; all state, database,
+  schema, installer and live probes pass; 52,843 function vectors, 42 suites and
+  2,976 sanitizer programs pass. The ledger verifies 154/17,036 symbols (was 134).
+  HTTP remains 0/31 and the two native-storage differences remain, so quick
+  still exits 1.
+- Next: query the installed content and serve a rendered front page.

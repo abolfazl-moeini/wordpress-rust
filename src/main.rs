@@ -47,12 +47,26 @@ enum Command {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
-    /// Create fresh tables, default options and roles (user/content stages pending).
+    /// Install a fresh single site: tables, settings, roles, administrator and first content.
     Install {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
+        /// Site address (wp_guess_url); https enables is_ssl for the install.
         #[arg(long)]
         url: String,
+        #[arg(long, default_value = "My WordPress Website")]
+        title: String,
+        #[arg(long, default_value = "admin")]
+        admin_user: String,
+        #[arg(long)]
+        admin_email: String,
+        /// Read the administrator password from the first line of stdin.
+        /// Without it a 12-character password is generated and printed once.
+        #[arg(long)]
+        admin_password_stdin: bool,
+        /// Discourage search engines (blog_public = 0).
+        #[arg(long)]
+        private: bool,
     },
     /// Check database ownership, schema, session settings and pooled isolation.
     DbCheck {
@@ -100,6 +114,7 @@ struct Ctx {
     database: Arc<wprs_db::Database>,
     hooks: wprs_hooks::Hooks<Self>,
     cache: wprs_cache::ObjectCache,
+    deferred: Option<wprs_model::ModelError>,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -285,6 +300,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             database: Arc::clone(&state.database),
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
             cache: wprs_cache::ObjectCache::new(false, 1),
+            deferred: None,
         };
         tracing::warn!(
             missing_function = "dispatch_entry_point",
@@ -369,7 +385,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 "next": "Default options, roles and first-run content are not implemented; no ownership marker was written"})
             );
         }
-        Command::Install { config, url } => {
+        Command::Install {
+            config,
+            url,
+            title,
+            admin_user,
+            admin_email,
+            admin_password_stdin,
+            private,
+        } => {
             let config = config::Config::read(&config)?;
             // Until locale/theme discovery is integrated, refuse non-default
             // choices before creating any schema rather than silently ignoring them.
@@ -389,13 +413,40 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
-            let mut count = 0;
+            let url = url.trim_end_matches('/').to_string();
+            if !(url.starts_with("http://") || url.starts_with("https://"))
+                || url.contains(['\'', '"', '<', '>', '\\', ' '])
+            {
+                return Err("--url must be an absolute http(s) site address".into());
+            }
+            if admin_user.trim().is_empty() {
+                return Err("--admin-user is required".into());
+            }
+            let password = if admin_password_stdin {
+                let mut line = String::new();
+                std::io::stdin().read_line(&mut line)?;
+                let line = line.trim_end_matches(['\r', '\n']).to_string();
+                if line.trim().is_empty() {
+                    return Err("The administrator password read from stdin is empty".into());
+                }
+                line
+            } else {
+                String::new()
+            };
+            let force_ssl_admin = matches!(
+                config.wordpress.get("FORCE_SSL_ADMIN"),
+                Some(config::Constant::Bool(true))
+            );
+            let mut hooks = wprs_hooks::Registry::default();
+            wprs_options::register_autoload_filter(&mut hooks);
+            wprs_formatting::kses::register_defaults(&mut hooks);
+            wprs_model::user::register_defaults(&mut hooks);
+            wprs_admin::upgrade::register_admin_defaults(&mut hooks);
+            let hooks = Arc::new(hooks);
+            let mut installed = None;
             let tables = wprs_db::Database::initialize_fresh(
                 &config.database,
                 |database, connection| {
-                    let mut hooks = wprs_hooks::Registry::default();
-                    wprs_options::register_autoload_filter(&mut hooks);
-                    wprs_formatting::kses::register_defaults(&mut hooks);
                     let mut ctx = Ctx {
                         method: "INSTALL".into(),
                         utf8_charset: None,
@@ -406,32 +457,65 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
                         connection,
                         database: Arc::new(database),
-                        hooks: wprs_hooks::Hooks::new(Arc::new(hooks)),
+                        hooks: wprs_hooks::Hooks::new(Arc::clone(&hooks)),
                         cache: wprs_cache::ObjectCache::default(),
+                        deferred: None,
                     };
-                    let result = wprs_admin::install::populate_options(
-                        &mut ctx,
-                        &wprs_admin::install::Defaults {
-                            url: &url,
-                            theme: "twentytwentyfive",
-                        },
-                        &wprs_php::PhpArray::new(),
-                    )
-                    .and_then(|inserted| {
-                        count = inserted;
-                        wprs_auth::roles::populate(&mut ctx)
-                    });
-                    let result = result.map_err(|error| {
-                    tracing::error!(%error, "Installer data initialization failed");
-                    wprs_db::DbError::Query("Default options/roles initialization failed; data rolled back and no ownership marker was written")
-                });
+                    let result = (|| {
+                        // The CLI installer validates the address as the setup screen does.
+                        if !wprs_formatting::email::is_email(&mut ctx, admin_email.as_bytes())
+                            .to_bool()
+                        {
+                            return Err(wprs_model::ModelError::Invalid(
+                                "invalid_email",
+                                "Sorry, that is not a valid email address.",
+                            ));
+                        }
+                        let done = wprs_admin::upgrade::wp_install(
+                            &mut ctx,
+                            &wprs_admin::upgrade::Install {
+                                title: title.as_bytes(),
+                                user_name: admin_user.as_bytes(),
+                                user_email: admin_email.as_bytes(),
+                                public: !private,
+                                password: password.as_bytes(),
+                                url: &url,
+                                is_ssl: url.starts_with("https://"),
+                                force_ssl_admin,
+                            },
+                        )?;
+                        // SPEC §5.1 ownership marker, written last in the same transaction.
+                        wprs_options::update(
+                            &mut ctx,
+                            "wprs_db_version",
+                            wprs_php::Value::String(wprs_db::WPRS_DB_VERSION.into()),
+                            &wprs_php::Value::Bool(false),
+                        )?;
+                        Ok(done)
+                    })();
+                    let result = match result {
+                        Ok(done) => {
+                            installed = Some(done);
+                            Ok(())
+                        }
+                        Err(error) => {
+                            tracing::error!(%error, "Installer data initialization failed");
+                            eprintln!("Installation failed: {error}");
+                            Err(wprs_db::DbError::Query(
+                                "Installation failed; data rolled back and no ownership marker was written",
+                            ))
+                        }
+                    };
                     (ctx.connection, result)
                 },
             )?;
+            let installed = installed.expect("successful installer result");
             println!(
                 "{}",
-                json!({"tables_created": tables, "default_options_created": count, "roles_created": 5,
-                "ready_to_serve": false, "next": "Administrator, first-run content and routing remain unfinished; no ownership marker was written"})
+                json!({"tables_created": tables, "url": installed.url, "user_id": installed.user_id,
+                "user_created": installed.user_created, "generated_password": installed.generated_password,
+                "ready_to_serve": true,
+                "next": "Front-end page rendering is not implemented yet; serve still answers 501"})
             );
         }
         Command::DbCheck { config } => {
@@ -454,6 +538,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 database,
                 hooks: wprs_hooks::Hooks::default(),
                 cache: wprs_cache::ObjectCache::default(),
+                deferred: None,
             };
             let mut results = Vec::new();
             let names = [
@@ -506,6 +591,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 database,
                 hooks: wprs_hooks::Hooks::new(Arc::new(hooks)),
                 cache: wprs_cache::ObjectCache::default(),
+                deferred: None,
             };
             let result = transient_vectors::live_probe(&mut ctx);
             let cleanup = ctx.database.drop_temporary_options(&mut ctx.connection);
@@ -647,6 +733,47 @@ impl wprs_formatting::OptionSanitizeContext for Ctx {
         role: &wprs_php::Value,
     ) -> Result<bool, wprs_formatting::SanitizeError<Self::Error>> {
         wprs_auth::roles::exists(self, role).map_err(wprs_formatting::SanitizeError::Context)
+    }
+}
+
+impl wprs_model::RowContext for Ctx {
+    fn insert_row(
+        &mut self,
+        table: &str,
+        fields: &[(&str, wprs_model::Field)],
+    ) -> Result<u64, wprs_model::ModelError> {
+        self.database
+            .insert_row(&mut self.connection, table, fields)
+            .map_err(|_| wprs_model::ModelError::Database)
+    }
+    fn update_rows(
+        &mut self,
+        table: &str,
+        set: &[(&str, wprs_model::Field)],
+        conditions: &[(&str, wprs_model::Field)],
+    ) -> Result<u64, wprs_model::ModelError> {
+        self.database
+            .update_rows(&mut self.connection, table, set, conditions)
+            .map_err(|_| wprs_model::ModelError::Database)
+    }
+    fn select_column(
+        &mut self,
+        table: &str,
+        column: &str,
+        conditions: &[(&str, wprs_model::Field)],
+        order_by: &str,
+    ) -> Result<Vec<Vec<u8>>, wprs_model::ModelError> {
+        self.database
+            .select_column(&mut self.connection, table, column, conditions, order_by)
+            .map_err(|_| wprs_model::ModelError::Database)
+    }
+    fn deferred_error(&mut self) -> &mut Option<wprs_model::ModelError> {
+        &mut self.deferred
+    }
+}
+impl wprs_model::user::UserContext for Ctx {
+    fn blog_prefix(&self) -> String {
+        self.database.prefix().to_string()
     }
 }
 

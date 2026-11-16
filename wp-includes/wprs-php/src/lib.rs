@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod date;
 pub mod functions;
 pub mod storage;
 pub mod tags;

@@ -815,13 +815,133 @@
   "function:wp-admin/includes/schema.php:populate_options": {
     "rust": "wprs-admin::install::populate_options (single-site English defaults, resolved URL/theme; broader locale/theme integration remains pending)",
     "cases": [
-      "installer:default-options-roles"
+      "installer:fresh-site"
     ]
   },
   "function:wp-admin/includes/schema.php:populate_roles": {
     "rust": "wprs-auth::roles::populate (single-site initial roles and capability state; authentication/capability resolution remains pending)",
     "cases": [
-      "installer:default-options-roles"
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:wp_install": {
+    "rust": "wprs-admin::upgrade::wp_install (fresh English single site; update-check cron, permalink loopback probe/rewrite flush and new-site email are recorded deviations)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:wp_install_defaults": {
+    "rust": "wprs-admin::upgrade::install_defaults (single-site branch; UTC current_time only)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::get_default_content": {
+    "rust": "wprs-admin::upgrade (default English block content for the installer; description mode and deprecated filter adapter pending)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::dismiss_pointers_for_new_users": {
+    "rust": "wprs-admin::upgrade::register_admin_defaults",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/user.php:wp_create_user": {
+    "rust": "wprs-model::user::create_user",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/user.php:wp_insert_user": {
+    "rust": "wprs-model::user::insert_user (new-user path with login/password/email; updates, meta_input, contact methods and free-text name filters pending)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/user.php:username_exists": {
+    "rust": "wprs-model::user::username_exists (uncached)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/user.php:email_exists": {
+    "rust": "wprs-model::user::email_exists (uncached)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/user.php:wp_maybe_update_user_counts": {
+    "rust": "wprs-model::user user_register default callback (single site)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/user.php:wp_update_user_counts": {
+    "rust": "wprs-model::user (single site)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::set_role": {
+    "rust": "wprs-model::user::set_role (caps read from usermeta)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::update_user_level_from_caps": {
+    "rust": "wprs-model::user",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/meta.php:add_metadata": {
+    "rust": "wprs-model::meta::add (user meta; object cache and registered defaults pending)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/meta.php:update_metadata": {
+    "rust": "wprs-model::meta::update (user meta without prev_value)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/pluggable.php:wp_hash_password": {
+    "rust": "wprs-auth::pluggable::hash_password (pinned bcrypt default; algorithm/options filters pending)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/pluggable.php:wp_check_password": {
+    "rust": "wprs-auth::pluggable::check_password ($wp bcrypt and bcrypt; legacy formats intentionally unsupported)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/pluggable.php:wp_generate_password": {
+    "rust": "wprs-auth::pluggable::generate_password (letters and digits only)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/formatting.php:sanitize_user": {
+    "rust": "wprs-formatting::slug::sanitize_user (ASCII; remove_accents pending)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/formatting.php:sanitize_title": {
+    "rust": "wprs-formatting::slug::sanitize_title (save context, ASCII)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-includes/formatting.php:sanitize_title_with_dashes": {
+    "rust": "wprs-formatting::slug::sanitize_title_with_dashes (ASCII; utf8_uri_encode pending)",
+    "cases": [
+      "installer:fresh-site"
     ]
   }
 }

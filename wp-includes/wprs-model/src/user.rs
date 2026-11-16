@@ -1,0 +1,616 @@
+//! wp-includes/user.php::wp_create_user / wp_insert_user (new-user path) and
+//! class-wp-user.php::set_role. Updating existing users, contact methods,
+//! `meta_input`, multisite spam and the user object cache are not ported.
+use crate::meta::{self, MetaType};
+use crate::{Field, ModelError, defer, take_deferred};
+use wprs_auth::roles::RoleContext;
+use wprs_formatting::kses::KsesContext;
+use wprs_hooks::{HookContext, apply_filters, do_action};
+use wprs_options::{OptionsWriteContext, transients::TransientContext};
+use wprs_php::{Key, PhpArray, Value, decode_stored};
+
+pub trait UserContext:
+    meta::MetaContext + RoleContext + OptionsWriteContext + TransientContext + KsesContext
+{
+    /// wpdb::get_blog_prefix() for the current (only) site.
+    fn blog_prefix(&self) -> String;
+}
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+fn text(value: &[u8]) -> Value {
+    Value::String(value.to_vec())
+}
+fn string(value: Value, hook: &'static str) -> Result<Vec<u8>, ModelError> {
+    match value {
+        Value::String(value) => Ok(value),
+        Value::Null | Value::Bool(false) => Ok(Vec::new()),
+        _ => Err(ModelError::Unsupported(hook)),
+    }
+}
+fn user_object(id: u64) -> Value {
+    let mut properties = PhpArray::new();
+    properties.insert(key("ID"), Value::Int(id as i64));
+    Value::Object {
+        class: "WP_User".into(),
+        properties,
+    }
+}
+fn trim(bytes: &[u8]) -> &[u8] {
+    let strip = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = bytes.iter().position(|c| !strip(c)).unwrap_or(bytes.len());
+    let end = bytes
+        .iter()
+        .rposition(|c| !strip(c))
+        .map_or(start, |i| i + 1);
+    &bytes[start..end]
+}
+fn first_id(rows: Vec<Vec<u8>>) -> Option<u64> {
+    rows.first()
+        .and_then(|id| std::str::from_utf8(id).ok()?.parse().ok())
+}
+
+/// user.php::username_exists, uncached.
+pub fn username_exists<C: UserContext>(
+    ctx: &mut C,
+    login: &[u8],
+) -> Result<Option<u64>, ModelError> {
+    let rows = ctx.select_column("users", "ID", &[("user_login", Field::text(login))], "ID")?;
+    let found = first_id(rows);
+    let value = found.map_or(Value::Bool(false), |id| Value::Int(id as i64));
+    Ok(
+        match apply_filters(ctx, "username_exists", value, &[text(login)]) {
+            Value::Int(id) if id > 0 => Some(id as u64),
+            _ => None,
+        },
+    )
+}
+
+/// user.php::email_exists, uncached.
+pub fn email_exists<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Option<u64>, ModelError> {
+    let rows = ctx.select_column("users", "ID", &[("user_email", Field::text(email))], "ID")?;
+    let found = first_id(rows);
+    let value = found.map_or(Value::Bool(false), |id| Value::Int(id as i64));
+    Ok(
+        match apply_filters(ctx, "email_exists", value, &[text(email)]) {
+            Value::Int(id) if id > 0 => Some(id as u64),
+            _ => None,
+        },
+    )
+}
+
+/// The default `pre_user_email` callbacks (trim, sanitize_email,
+/// wp_filter_kses) then registered filters. wp_slash/wp_unslash around them
+/// cancel out for every value sanitize_email can return.
+fn pre_user_email<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Vec<u8>, ModelError> {
+    let email = string(
+        wprs_formatting::email::sanitize_email(ctx, trim(email)),
+        "non-string sanitize_email result",
+    )?;
+    let email = wprs_formatting::kses::data(ctx, &email)?;
+    string(
+        apply_filters(ctx, "pre_user_email", text(&email), &[]),
+        "non-string pre_user_email",
+    )
+}
+
+/// Login-derived names contain only `[A-Za-z0-9 _.@-]`, for which the default
+/// sanitize_text_field/wp_filter_kses/_wp_specialchars callbacks are identity.
+fn pre_user_name<C: HookContext>(
+    ctx: &mut C,
+    hook: &'static str,
+    value: &[u8],
+) -> Result<Vec<u8>, ModelError> {
+    if !value
+        .iter()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b' ' | b'_' | b'.' | b'@' | b'-'))
+    {
+        return Err(ModelError::Unsupported(
+            "default user name filters for free text",
+        ));
+    }
+    string(apply_filters(ctx, hook, text(value), &[]), hook)
+}
+
+/// user.php::wp_create_user. Returns the new user ID.
+pub fn create_user<C: UserContext>(
+    ctx: &mut C,
+    username: &[u8],
+    password: &[u8],
+    email: &[u8],
+) -> Result<u64, ModelError> {
+    insert_user(ctx, username, password, email)
+}
+
+/// user.php::wp_insert_user for a new user with login, password and email.
+pub fn insert_user<C: UserContext>(
+    ctx: &mut C,
+    login: &[u8],
+    password: &[u8],
+    email: &[u8],
+) -> Result<u64, ModelError> {
+    if password.is_empty() {
+        return Err(ModelError::Unsupported(
+            "creating a user without a password (reset-flow warning)",
+        ));
+    }
+    let user_pass =
+        wprs_auth::pluggable::hash_password(password).map_err(|_| ModelError::Password)?;
+    let sanitized =
+        wprs_formatting::slug::sanitize_user::<_, std::convert::Infallible>(ctx, login, true)?;
+    let user_login = string(
+        apply_filters(ctx, "pre_user_login", text(&sanitized), &[]),
+        "non-string pre_user_login",
+    )?;
+    let user_login = trim(&user_login).to_vec();
+    if user_login.is_empty() {
+        return Err(ModelError::Invalid(
+            "empty_user_login",
+            "Cannot create a user with an empty login name.",
+        ));
+    }
+    if !user_login.is_ascii() {
+        return Err(ModelError::Unsupported("multibyte login lengths"));
+    }
+    if user_login.len() > 60 {
+        return Err(ModelError::Invalid(
+            "user_login_too_long",
+            "Username may not be longer than 60 characters.",
+        ));
+    }
+    if username_exists(ctx, &user_login)?.is_some() {
+        return Err(ModelError::Invalid(
+            "existing_user_login",
+            "Sorry, that username already exists!",
+        ));
+    }
+    let illegal = apply_filters(
+        ctx,
+        "illegal_user_logins",
+        Value::Array(PhpArray::new()),
+        &[],
+    );
+    let lower = user_login.to_ascii_lowercase();
+    let illegal = match illegal {
+        Value::Array(list) => list.iter().any(
+            |(_, name)| matches!(name, Value::String(name) if name.to_ascii_lowercase() == lower),
+        ),
+        Value::String(name) => name.to_ascii_lowercase() == lower,
+        _ => false,
+    };
+    if illegal {
+        return Err(ModelError::Invalid(
+            "invalid_username",
+            "Sorry, that username is not allowed.",
+        ));
+    }
+
+    let base = &user_login[..user_login.len().min(50)];
+    let nicename =
+        wprs_formatting::slug::sanitize_title::<_, std::convert::Infallible>(ctx, base, b"")?;
+    let nicename = string(
+        apply_filters(ctx, "pre_user_nicename", text(&nicename), &[]),
+        "non-string pre_user_nicename",
+    )?;
+    if nicename.is_empty() {
+        return Err(ModelError::Invalid(
+            "empty_user_nicename",
+            "Cannot create a user with an empty nicename.",
+        ));
+    }
+    if !nicename.is_ascii() {
+        return Err(ModelError::Unsupported("multibyte nicename lengths"));
+    }
+    if nicename.len() > 50 {
+        return Err(ModelError::Invalid(
+            "user_nicename_too_long",
+            "Nicename may not be longer than 50 characters.",
+        ));
+    }
+    let nicename = unique_nicename(ctx, nicename, &user_login)?;
+
+    let user_email = pre_user_email(ctx, email)?;
+    if email_exists(ctx, &user_email)?.is_some() {
+        return Err(ModelError::Invalid(
+            "existing_user_email",
+            "Sorry, that email address is already used!",
+        ));
+    }
+    // The empty URL passes wp_strip_all_tags/sanitize_url/wp_filter_kses unchanged.
+    let user_url = string(
+        apply_filters(ctx, "pre_user_url", text(b""), &[]),
+        "non-string pre_user_url",
+    )?;
+    if user_url.len() > 100 {
+        return Err(ModelError::Invalid(
+            "user_url_too_long",
+            "User URL may not be longer than 100 characters.",
+        ));
+    }
+    let user_registered = wprs_php::date::gmdate_mysql(ctx.unix_time()?);
+
+    let mut meta = PhpArray::new();
+    let nickname = pre_user_name(ctx, "pre_user_nickname", &user_login)?;
+    meta.insert(key("nickname"), text(&nickname));
+    let first_name = pre_user_name(ctx, "pre_user_first_name", b"")?;
+    meta.insert(key("first_name"), text(&first_name));
+    let last_name = pre_user_name(ctx, "pre_user_last_name", b"")?;
+    meta.insert(key("last_name"), text(&last_name));
+    // display_name falls back to the login when no first/last name is given.
+    let display_name = match (first_name.is_empty(), last_name.is_empty()) {
+        (true, true) => user_login.clone(),
+        _ => {
+            return Err(ModelError::Unsupported(
+                "translated first/last display names",
+            ));
+        }
+    };
+    let display_name = pre_user_name(ctx, "pre_user_display_name", &display_name)?;
+    let description = string(
+        apply_filters(ctx, "pre_user_description", text(b""), &[]),
+        "non-string pre_user_description",
+    )?;
+    meta.insert(key("description"), text(&description));
+    for (name, value) in [
+        ("rich_editing", "true"),
+        ("syntax_highlighting", "true"),
+        ("infinite_scrolling", "true"),
+        ("comment_shortcuts", "false"),
+        ("admin_color", "modern"),
+        ("use_ssl", "0"),
+        ("show_admin_bar_front", "true"),
+        ("locale", ""),
+    ] {
+        meta.insert(key(name), text(value.as_bytes()));
+    }
+
+    let mut userdata = PhpArray::new();
+    userdata.insert(key("user_login"), text(login));
+    userdata.insert(key("user_email"), text(email));
+    userdata.insert(key("user_pass"), text(password));
+    let mut data = PhpArray::new();
+    for (name, value) in [
+        ("user_pass", user_pass.as_slice()),
+        ("user_nicename", &nicename),
+        ("user_email", &user_email),
+        ("user_url", &user_url),
+        ("user_registered", user_registered.as_bytes()),
+        ("user_activation_key", b""),
+        ("display_name", &display_name),
+        ("user_login", &user_login),
+    ] {
+        data.insert(key(name), text(value));
+    }
+    let data = match apply_filters(
+        ctx,
+        "wp_pre_insert_user_data",
+        Value::Array(data),
+        &[
+            Value::Bool(false),
+            Value::Null,
+            Value::Array(userdata.clone()),
+        ],
+    ) {
+        Value::Array(data) if !data.is_empty() => data,
+        _ => {
+            return Err(ModelError::Invalid(
+                "empty_data",
+                "Not enough data to create this user.",
+            ));
+        }
+    };
+    let mut fields = Vec::new();
+    for (name, value) in data.iter() {
+        let column = match name {
+            Key::String(name) => std::str::from_utf8(name).ok(),
+            Key::Int(_) => None,
+        }
+        .filter(|name| USER_COLUMNS.contains(name))
+        .ok_or(ModelError::Unsupported(
+            "unknown wp_pre_insert_user_data column",
+        ))?;
+        let value = match value {
+            Value::String(value) => Field::Text(value.clone()),
+            Value::Int(value) => Field::Int(*value),
+            _ => return Err(ModelError::Unsupported("non-scalar user column value")),
+        };
+        fields.push((column, value));
+    }
+    let user_id = ctx.insert_row("users", &fields)?;
+    let user = user_object(user_id);
+    do_action(
+        ctx,
+        "wp_set_password",
+        &[text(password), Value::Int(user_id as i64), user.clone()],
+    );
+    let args = [
+        user.clone(),
+        Value::Bool(false),
+        Value::Array(userdata.clone()),
+    ];
+    let meta = match apply_filters(ctx, "insert_user_meta", Value::Array(meta), &args) {
+        Value::Array(meta) => meta,
+        _ => return Err(ModelError::Unsupported("non-array insert_user_meta result")),
+    };
+    match apply_filters(
+        ctx,
+        "insert_custom_user_meta",
+        Value::Array(PhpArray::new()),
+        &args,
+    ) {
+        Value::Array(custom) if custom.is_empty() => {}
+        _ => return Err(ModelError::Unsupported("custom user meta input")),
+    }
+    for (name, value) in meta.iter() {
+        let Key::String(name) = name else {
+            return Err(ModelError::Unsupported("numeric user meta keys"));
+        };
+        meta::add(ctx, MetaType::User, user_id, name, value.clone(), false)?;
+    }
+    let role = wprs_options::get(ctx, "default_role", None)?;
+    let role = match role {
+        Value::String(role) => role,
+        _ => return Err(ModelError::Unsupported("non-string default_role")),
+    };
+    set_role(ctx, user_id, &role)?;
+    do_action(
+        ctx,
+        "user_register",
+        &[Value::Int(user_id as i64), Value::Array(userdata)],
+    );
+    take_deferred(ctx)?;
+    Ok(user_id)
+}
+
+const USER_COLUMNS: &[&str] = &[
+    "user_login",
+    "user_pass",
+    "user_nicename",
+    "user_email",
+    "user_url",
+    "user_registered",
+    "user_activation_key",
+    "user_status",
+    "display_name",
+];
+
+fn unique_nicename<C: UserContext>(
+    ctx: &mut C,
+    nicename: Vec<u8>,
+    login: &[u8],
+) -> Result<Vec<u8>, ModelError> {
+    let taken = |ctx: &mut C, candidate: &[u8]| -> Result<bool, ModelError> {
+        Ok(ctx
+            .select_column(
+                "users",
+                "user_login",
+                &[("user_nicename", Field::text(candidate))],
+                "ID",
+            )?
+            .iter()
+            .any(|other| other.as_slice() != login))
+    };
+    if !taken(ctx, &nicename)? {
+        return Ok(nicename);
+    }
+    let mut suffix = 2usize;
+    loop {
+        let suffix_text = suffix.to_string();
+        let base = 49 - suffix_text.len();
+        let mut candidate = nicename[..nicename.len().min(base)].to_vec();
+        candidate.push(b'-');
+        candidate.extend_from_slice(suffix_text.as_bytes());
+        if !taken(ctx, &candidate)? {
+            return Ok(candidate);
+        }
+        suffix += 1;
+    }
+}
+
+fn capabilities_key<C: UserContext>(ctx: &C) -> Vec<u8> {
+    format!("{}capabilities", ctx.blog_prefix()).into_bytes()
+}
+
+/// class-wp-user.php::WP_User::set_role, with caps read from the database.
+pub fn set_role<C: UserContext>(ctx: &mut C, user_id: u64, role: &[u8]) -> Result<(), ModelError> {
+    let cap_key = capabilities_key(ctx);
+    let stored = ctx.select_column(
+        "usermeta",
+        "meta_value",
+        &[
+            ("user_id", Field::Int(user_id as i64)),
+            ("meta_key", Field::Text(cap_key.clone())),
+        ],
+        "umeta_id",
+    )?;
+    let mut caps = match stored.first().map(|v| decode_stored(v)) {
+        Some(Value::Array(caps)) => caps,
+        _ => PhpArray::new(),
+    };
+    // WP_User::get_role_caps: roles are the caps entries naming a role.
+    let mut roles = Vec::new();
+    for (name, _) in caps.iter() {
+        if let Key::String(name) = name
+            && wprs_auth::roles::capabilities(ctx, name)?.is_some()
+        {
+            roles.push(name.clone());
+        }
+    }
+    if roles.len() == 1 && roles[0] == role {
+        return Ok(());
+    }
+    for old in &roles {
+        caps.remove(&Key::from_bytes(old.clone()));
+    }
+    let new_roles: Vec<Vec<u8>> = if role.is_empty() {
+        Vec::new()
+    } else {
+        caps.insert(Key::from_bytes(role.to_vec()), Value::Bool(true));
+        vec![role.to_vec()]
+    };
+    meta::update(
+        ctx,
+        MetaType::User,
+        user_id,
+        &cap_key,
+        Value::Array(caps.clone()),
+    )?;
+    update_user_level_from_caps(ctx, user_id, &caps, &new_roles)?;
+    for old in &roles {
+        if old.is_empty() || old == role {
+            continue;
+        }
+        do_action(
+            ctx,
+            "remove_user_role",
+            &[Value::Int(user_id as i64), text(old)],
+        );
+    }
+    if !role.is_empty() && !roles.iter().any(|old| old == role) {
+        do_action(
+            ctx,
+            "add_user_role",
+            &[Value::Int(user_id as i64), text(role)],
+        );
+    }
+    let old_roles = roles.iter().fold(PhpArray::new(), |mut list, old| {
+        list.insert(Key::Int(list.iter().count() as i64), text(old));
+        list
+    });
+    do_action(
+        ctx,
+        "set_user_role",
+        &[
+            Value::Int(user_id as i64),
+            text(role),
+            Value::Array(old_roles),
+        ],
+    );
+    Ok(())
+}
+
+fn key_text(name: &Key) -> Vec<u8> {
+    match name {
+        Key::String(name) => name.clone(),
+        Key::Int(n) => n.to_string().into_bytes(),
+    }
+}
+
+/// WP_User::get_role_caps allcaps keys, then update_user_level_from_caps.
+fn update_user_level_from_caps<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+    caps: &PhpArray,
+    roles: &[Vec<u8>],
+) -> Result<(), ModelError> {
+    let mut names: Vec<Vec<u8>> = Vec::new();
+    for role in roles {
+        if let Some(role_caps) = wprs_auth::roles::capabilities(ctx, role)? {
+            names.extend(role_caps.iter().map(|(name, _)| key_text(name)));
+        }
+    }
+    names.extend(caps.iter().map(|(name, _)| key_text(name)));
+    // level_reduction: preg_match('/^level_(10|[0-9])$/i').
+    let level = names
+        .iter()
+        .filter_map(|name| {
+            let lower = name.to_ascii_lowercase();
+            let digits = lower.strip_prefix(b"level_")?;
+            match digits {
+                b"10" => Some(10),
+                [d] if d.is_ascii_digit() => Some(i64::from(d - b'0')),
+                _ => None,
+            }
+        })
+        .max()
+        .unwrap_or(0);
+    let level_key = format!("{}user_level", ctx.blog_prefix()).into_bytes();
+    meta::update(ctx, MetaType::User, user_id, &level_key, Value::Int(level))?;
+    Ok(())
+}
+
+/// The installer's `$user->user_url = $guessurl; wp_update_user($user)`. Other
+/// fields are re-saved unchanged by the source, so only the URL row changes;
+/// the general wp_update_user path is not ported.
+pub fn update_user_url<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+    url: &[u8],
+) -> Result<(), ModelError> {
+    let stripped =
+        wprs_formatting::text::strip_all_tags::<std::convert::Infallible>(&text(url), false)?;
+    let sanitized = wprs_formatting::url::esc_url_raw(ctx, text(&stripped), Value::Null)
+        .map_err(|_| ModelError::Unsupported("URL sanitizer branch"))?;
+    let sanitized = string(sanitized, "non-string sanitize_url result")?;
+    let filtered = wprs_formatting::kses::data(ctx, &sanitized)?;
+    let user_url = string(
+        apply_filters(ctx, "pre_user_url", text(&filtered), &[]),
+        "non-string pre_user_url",
+    )?;
+    if user_url.len() > 100 {
+        return Err(ModelError::Invalid(
+            "user_url_too_long",
+            "User URL may not be longer than 100 characters.",
+        ));
+    }
+    ctx.update_rows(
+        "users",
+        &[("user_url", Field::Text(user_url))],
+        &[("ID", Field::Int(user_id as i64))],
+    )?;
+    do_action(ctx, "profile_update", &[Value::Int(user_id as i64)]);
+    take_deferred(ctx)
+}
+
+/// user.php::wp_maybe_update_user_counts / wp_update_user_counts, single site.
+fn maybe_update_user_counts<C: UserContext>(ctx: &mut C) -> Result<(), ModelError> {
+    let count = match wprs_options::get(ctx, "user_count", Some(Value::Int(-1)))? {
+        Value::Int(count) => count,
+        Value::String(count) => std::str::from_utf8(&count)
+            .ok()
+            .and_then(|c| c.trim().parse().ok())
+            .unwrap_or(0),
+        _ => 0,
+    };
+    let large = apply_filters(
+        ctx,
+        "wp_is_large_user_count",
+        Value::Bool(count > 10_000),
+        &[Value::Int(count), Value::Null],
+    );
+    let live = apply_filters(
+        ctx,
+        "enable_live_network_counts",
+        Value::Bool(!large.to_bool()),
+        &[Value::String(b"users".to_vec())],
+    );
+    if !live.to_bool() {
+        return Ok(());
+    }
+    let users = ctx.select_column("users", "ID", &[], "ID")?.len();
+    wprs_options::update(
+        ctx,
+        "user_count",
+        Value::String(users.to_string().into_bytes()),
+        &Value::Bool(false),
+    )?;
+    Ok(())
+}
+
+/// default-filters.php user callbacks, in pinned order.
+pub fn register_defaults<C: UserContext + 'static>(registry: &mut wprs_hooks::Registry<C>) {
+    registry.add(
+        "user_register",
+        "wp_maybe_update_user_counts",
+        10,
+        wprs_hooks::Callback {
+            accepted_args: 0,
+            function: std::sync::Arc::new(|ctx: &mut C, _| {
+                let result = maybe_update_user_counts(ctx);
+                defer(ctx, result);
+                Value::Null
+            }),
+        },
+    );
+}

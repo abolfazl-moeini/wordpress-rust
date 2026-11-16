@@ -10,3 +10,5 @@ wprs-hooks = { path = "../../wp-includes/wprs-hooks" }
 wprs-options = { path = "../../wp-includes/wprs-options" }
 wprs-formatting = { path = "../../wp-includes/wprs-formatting" }
 wprs-db = { path = "../../wp-includes/wprs-db" }
+wprs-auth = { path = "../../wp-includes/wprs-auth" }
+wprs-model = { path = "../../wp-includes/wprs-model" }

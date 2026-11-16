@@ -1,0 +1,236 @@
+//! wp-includes/meta.php::add_metadata and update_metadata, user meta only.
+//! The metadata object cache, `prev_value` matching and registered-meta
+//! defaults are not ported; reads go to the database on each call.
+use crate::{Field, ModelError, RowContext};
+use wprs_hooks::{HookContext, apply_filters, do_action};
+use wprs_php::{Value, decode_stored, encode_stored};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MetaType {
+    User,
+}
+impl MetaType {
+    fn name(self) -> &'static str {
+        match self {
+            Self::User => "user",
+        }
+    }
+    fn table(self) -> &'static str {
+        match self {
+            Self::User => "usermeta",
+        }
+    }
+    fn object_column(self) -> &'static str {
+        match self {
+            Self::User => "user_id",
+        }
+    }
+    fn id_column(self) -> &'static str {
+        match self {
+            Self::User => "umeta_id",
+        }
+    }
+    /// meta.php::get_object_subtype: an existing user's subtype is 'user'.
+    fn subtype(self) -> &'static str {
+        match self {
+            Self::User => "user",
+        }
+    }
+}
+
+pub trait MetaContext: HookContext + RowContext {}
+impl<C: HookContext + RowContext> MetaContext for C {}
+
+fn key_name(key: &[u8]) -> Result<&str, ModelError> {
+    std::str::from_utf8(key).map_err(|_| ModelError::Unsupported("non-UTF-8 meta key hook names"))
+}
+
+/// meta.php::sanitize_meta: the subtype-specific filter wins when registered.
+fn sanitize<C: MetaContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    key: &[u8],
+    value: Value,
+) -> Result<Value, ModelError> {
+    let name = key_name(key)?;
+    let specific = format!("sanitize_{}_meta_{name}_for_{}", ty.name(), ty.subtype());
+    let hook = if ctx.hooks().has(&specific, None, None).to_bool() {
+        specific
+    } else {
+        format!("sanitize_{}_meta_{name}", ty.name())
+    };
+    let args = [
+        Value::String(key.to_vec()),
+        Value::String(ty.name().into()),
+        Value::String(ty.subtype().into()),
+    ];
+    Ok(apply_filters(ctx, &hook, value, &args))
+}
+
+fn stored(value: &Value) -> Result<Vec<u8>, ModelError> {
+    encode_stored(value).map_err(|_| ModelError::Storage)
+}
+
+/// meta.php::add_metadata. Returns the new meta ID, or None where the source
+/// returns false. A non-null `add_{type}_metadata` short-circuit must be an ID.
+pub fn add<C: MetaContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    object_id: u64,
+    key: &[u8],
+    value: Value,
+    unique: bool,
+) -> Result<Option<u64>, ModelError> {
+    if key.is_empty() || object_id == 0 {
+        return Ok(None);
+    }
+    let value = sanitize(ctx, ty, key, value)?;
+    let id = Value::Int(object_id as i64);
+    let name = Value::String(key.to_vec());
+    let check = apply_filters(
+        ctx,
+        &format!("add_{}_metadata", ty.name()),
+        Value::Null,
+        &[id.clone(), name.clone(), value.clone(), Value::Bool(unique)],
+    );
+    match check {
+        Value::Null => {}
+        Value::Int(id) if id > 0 => return Ok(Some(id as u64)),
+        Value::Bool(false) => return Ok(None),
+        _ => return Err(ModelError::Unsupported("non-ID add_metadata short-circuit")),
+    }
+    if unique && !existing(ctx, ty, object_id, key)?.is_empty() {
+        return Ok(None);
+    }
+    do_action(
+        ctx,
+        &format!("add_{}_meta", ty.name()),
+        &[id.clone(), name.clone(), value.clone()],
+    );
+    let meta_id = ctx.insert_row(
+        ty.table(),
+        &[
+            (ty.object_column(), Field::Int(object_id as i64)),
+            ("meta_key", Field::text(key)),
+            ("meta_value", Field::Text(stored(&value)?)),
+        ],
+    )?;
+    do_action(
+        ctx,
+        &format!("added_{}_meta", ty.name()),
+        &[Value::Int(meta_id as i64), id, name, value],
+    );
+    Ok(Some(meta_id))
+}
+
+fn existing<C: MetaContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    object_id: u64,
+    key: &[u8],
+) -> Result<Vec<Vec<u8>>, ModelError> {
+    ctx.select_column(
+        ty.table(),
+        ty.id_column(),
+        &[
+            ("meta_key", Field::text(key)),
+            (ty.object_column(), Field::Int(object_id as i64)),
+        ],
+        ty.id_column(),
+    )
+}
+
+/// meta.php::update_metadata without `prev_value`. Adds the key when absent;
+/// an identical single stored value is a no-op returning false.
+pub fn update<C: MetaContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    object_id: u64,
+    key: &[u8],
+    value: Value,
+) -> Result<bool, ModelError> {
+    if key.is_empty() || object_id == 0 {
+        return Ok(false);
+    }
+    let raw = value.clone();
+    let value = sanitize(ctx, ty, key, value)?;
+    let id = Value::Int(object_id as i64);
+    let name = Value::String(key.to_vec());
+    let check = apply_filters(
+        ctx,
+        &format!("update_{}_metadata", ty.name()),
+        Value::Null,
+        &[
+            id.clone(),
+            name.clone(),
+            value.clone(),
+            Value::String(Vec::new()),
+        ],
+    );
+    if !matches!(check, Value::Null) {
+        return Ok(check.to_bool());
+    }
+    let values = ctx.select_column(
+        ty.table(),
+        "meta_value",
+        &[
+            ("meta_key", Field::text(key)),
+            (ty.object_column(), Field::Int(object_id as i64)),
+        ],
+        ty.id_column(),
+    )?;
+    // PHP `===` on the unserialized row: database scalars read back as
+    // strings, so a stored "0" is not identical to int 0 (decode_stored agrees).
+    if let [old] = values.as_slice()
+        && decode_stored(old) == value
+    {
+        return Ok(false);
+    }
+    let ids = existing(ctx, ty, object_id, key)?;
+    if ids.is_empty() {
+        // The source re-enters add_metadata with the unsanitized value.
+        return Ok(add(ctx, ty, object_id, key, raw, false)?.is_some());
+    }
+    let ids = ids
+        .iter()
+        .map(|id| {
+            std::str::from_utf8(id)
+                .ok()
+                .and_then(|id| id.parse::<i64>().ok())
+                .ok_or(ModelError::Database)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    for meta_id in &ids {
+        do_action(
+            ctx,
+            &format!("update_{}_meta", ty.name()),
+            &[
+                Value::Int(*meta_id),
+                id.clone(),
+                name.clone(),
+                value.clone(),
+            ],
+        );
+    }
+    ctx.update_rows(
+        ty.table(),
+        &[("meta_value", Field::Text(stored(&value)?))],
+        &[
+            ("meta_key", Field::text(key)),
+            (ty.object_column(), Field::Int(object_id as i64)),
+        ],
+    )?;
+    for meta_id in &ids {
+        do_action(
+            ctx,
+            &format!("updated_{}_meta", ty.name()),
+            &[
+                Value::Int(*meta_id),
+                id.clone(),
+                name.clone(),
+                value.clone(),
+            ],
+        );
+    }
+    Ok(true)
+}
