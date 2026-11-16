@@ -1105,6 +1105,38 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
     add(registry, "the_author", "ent2ncr", 8, 1, ent2ncr_cb::<C>);
     add(
         registry,
+        "comment_author_rss",
+        "ent2ncr",
+        8,
+        1,
+        ent2ncr_cb::<C>,
+    );
+    add(
+        registry,
+        "comment_text_rss",
+        "ent2ncr",
+        8,
+        1,
+        ent2ncr_cb::<C>,
+    );
+    add(
+        registry,
+        "comment_text_rss",
+        "esc_html",
+        10,
+        1,
+        esc_html_cb::<C>,
+    );
+    add(
+        registry,
+        "comment_text_rss",
+        "wp_staticize_emoji",
+        10,
+        1,
+        staticize_emoji_cb::<C>,
+    );
+    add(
+        registry,
         "term_name_rss",
         "convert_chars",
         10,

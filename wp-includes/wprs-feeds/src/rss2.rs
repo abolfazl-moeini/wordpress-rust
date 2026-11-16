@@ -63,7 +63,7 @@ fn get_bloginfo_rss<C: FeedContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, 
     )))
 }
 /// feed.php::bloginfo_rss output.
-fn bloginfo_rss<C: FeedContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, FeedError> {
+pub fn bloginfo_rss<C: FeedContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, FeedError> {
     let info = get_bloginfo_rss(ctx, show)?;
     let out = apply_filters(ctx, "bloginfo_rss", text(&info), &[text(show.as_bytes())]);
     take_error(ctx)?;
@@ -132,7 +132,7 @@ fn document_title<C: FeedContext>(ctx: &mut C, query: &WpQuery) -> Result<Vec<u8
 }
 
 /// post.php::get_lastpostmodified('GMT') for the public post types.
-fn last_post_modified<C: FeedContext>(ctx: &mut C) -> Result<Vec<u8>, FeedError> {
+pub fn last_post_modified<C: FeedContext>(ctx: &mut C) -> Result<Vec<u8>, FeedError> {
     let prefix = ctx.table_prefix();
     let mut best = Vec::new();
     for column in ["post_modified_gmt", "post_date_gmt"] {
@@ -240,7 +240,52 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
     })
 }
 
-fn md5_hex(data: &[u8]) -> String {
+/// feed.php::self_link output (escaped) for an http home URL.
+pub fn self_link<C: FeedContext>(ctx: &mut C) -> Result<Vec<u8>, FeedError> {
+    let home = option(ctx, "home")?;
+    let domain = home.strip_prefix(b"http://").map(|rest| {
+        rest.split(|c| *c == b'/')
+            .next()
+            .unwrap_or_default()
+            .to_vec()
+    });
+    let Some(domain) = domain else {
+        return unsupported("self links for https or relative home URLs");
+    };
+    let link = [b"http://".as_slice(), &domain, &ctx.request_uri()].concat();
+    let link = bytes(&apply_filters(ctx, "self_link", text(&link), &[]));
+    esc_url(ctx, &link)
+}
+
+/// general-template.php::the_generator('rss2') output, with its newline.
+pub fn the_generator<C: FeedContext>(ctx: &mut C) -> Result<Vec<u8>, FeedError> {
+    let version = get_bloginfo_rss(ctx, "version")?;
+    let generator_url = match wprs_formatting::url::sanitize_url(
+        ctx,
+        text(&[b"https://wordpress.org/?v=".as_slice(), &version].concat()),
+        Value::Null,
+    ) {
+        Ok(v) => bytes(&v),
+        Err(e) => return unsupported(e.to_string()),
+    };
+    let generator = [b"<generator>".as_slice(), &generator_url, b"</generator>"].concat();
+    let generator = bytes(&apply_filters(
+        ctx,
+        "get_the_generator_rss2",
+        text(&generator),
+        &[text(b"rss2")],
+    ));
+    let mut out = bytes(&apply_filters(
+        ctx,
+        "the_generator",
+        text(&generator),
+        &[text(b"rss2")],
+    ));
+    out.push(b'\n');
+    Ok(out)
+}
+
+pub fn md5_hex(data: &[u8]) -> String {
     wprs_php::functions::md5_hex(data)
 }
 
@@ -274,19 +319,7 @@ fn render<C: FeedContext>(
     ));
     out.extend_from_slice(&title);
     out.extend_from_slice(b"</title>\n\t<atom:link href=\"");
-    let home = option(ctx, "home")?;
-    let domain = home.strip_prefix(b"http://").map(|rest| {
-        rest.split(|c| *c == b'/')
-            .next()
-            .unwrap_or_default()
-            .to_vec()
-    });
-    let Some(domain) = domain else {
-        return unsupported("self links for https or relative home URLs");
-    };
-    let self_link = [b"http://".as_slice(), &domain, &ctx.request_uri()].concat();
-    let self_link = bytes(&apply_filters(ctx, "self_link", text(&self_link), &[]));
-    out.extend(esc_url(ctx, &self_link)?);
+    out.extend(self_link(ctx)?);
     out.extend_from_slice(b"\" rel=\"self\" type=\"application/rss+xml\" />\n\t<link>");
     out.extend(bloginfo_rss(ctx, "url")?);
     out.extend_from_slice(b"</link>\n\t<description>");
@@ -328,29 +361,7 @@ fn render<C: FeedContext>(
     )));
     out.extend_from_slice(b"\t</sy:updateFrequency>\n\t");
     // rss2_head: the_generator('rss2') then rss2_site_icon.
-    let version = get_bloginfo_rss(ctx, "version")?;
-    let generator_url = match wprs_formatting::url::sanitize_url(
-        ctx,
-        text(&[b"https://wordpress.org/?v=".as_slice(), &version].concat()),
-        Value::Null,
-    ) {
-        Ok(v) => bytes(&v),
-        Err(e) => return unsupported(e.to_string()),
-    };
-    let generator = [b"<generator>".as_slice(), &generator_url, b"</generator>"].concat();
-    let generator = bytes(&apply_filters(
-        ctx,
-        "get_the_generator_rss2",
-        text(&generator),
-        &[text(b"rss2")],
-    ));
-    out.extend(bytes(&apply_filters(
-        ctx,
-        "the_generator",
-        text(&generator),
-        &[text(b"rss2")],
-    )));
-    out.push(b'\n');
+    out.extend(the_generator(ctx)?);
     if wprs_options::get(ctx, "site_icon", None)?.to_int() != 0 {
         return unsupported("RSS2 site icons");
     }

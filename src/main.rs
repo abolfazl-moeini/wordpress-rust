@@ -1945,6 +1945,11 @@ fn dispatch(
             .map(Some)
             .map_err(|error| error.to_string());
     }
+    if main.flags.is_comment_feed {
+        return wprs_theme::comment_feed::serve(ctx, &wp, &main)
+            .map(Some)
+            .map_err(|e| e.to_string());
+    }
     wprs_feeds::rss2::serve(ctx, &wp, &main)
         .map(Some)
         .map_err(|e| e.to_string())

@@ -1717,3 +1717,19 @@ failed; fresh-install default population, i18n and complete milestones stay open
   style variations with block-level styles, element styles, layout support
   branches, core/post-excerpt moreText, block bindings, uncompiled theme
   patterns.
+
+
+## Post comments RSS2 feed — 2026-11-17
+
+- Ported feed-rss2-comments.php for a single post (`?feed=rss2&p=N`) in
+  wprs-theme::comment_feed: WP::send_headers' comment branch
+  (get_lastcommentmodified vs get_lastpostmodified, ETag, X-Pingback),
+  rest/shortlink Link headers, channel title/link/build date with comment
+  dates, the_generator on commentsrss2_head, and items with
+  get_comment_author_rss, comment_link, comment GUIDs, GMT pubDate, the
+  comment-feed "In reply to" prefix, comment_text_rss and comment_text.
+  Registered the comment_author_rss/comment_text_rss default filters.
+- http:comments-feed passes; /?feed=rss2&p=6 (no comments), p=1 and
+  `&cpage=1` also match PHP on a private port.
+- Refusals: site-wide/search/page comment feeds, password-protected posts,
+  non-canonical comment-feed URLs (PHP redirects them), logged-in visitors.

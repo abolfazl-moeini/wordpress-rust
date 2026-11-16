@@ -33,19 +33,19 @@ fn key(name: &str) -> Key {
     Key::from_bytes(name.as_bytes().to_vec())
 }
 
-fn text(value: &[u8]) -> Value {
+pub(crate) fn text(value: &[u8]) -> Value {
     Value::String(value.to_vec())
 }
 
-fn field(row: &Row, name: &str) -> Vec<u8> {
+pub(crate) fn field(row: &Row, name: &str) -> Vec<u8> {
     post_field(row, name).unwrap_or_default().to_vec()
 }
 
-fn int(bytes: &[u8]) -> i64 {
+pub(crate) fn int(bytes: &[u8]) -> i64 {
     Value::String(bytes.to_vec()).to_int()
 }
 
-fn string(value: Value, what: &str) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn string(value: Value, what: &str) -> Result<Vec<u8>, ThemeError> {
     match value {
         Value::String(s) => Ok(s),
         Value::Int(n) => Ok(n.to_string().into_bytes()),
@@ -66,7 +66,7 @@ fn strval(value: &Value) -> Vec<u8> {
     }
 }
 
-fn take_error<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+pub(crate) fn take_error<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     if let Some(error) = ctx.feed_state().error.take() {
         return Err(error.into());
     }
@@ -76,7 +76,7 @@ fn take_error<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     Ok(())
 }
 
-fn filter<C: ThemeContext>(
+pub(crate) fn filter<C: ThemeContext>(
     ctx: &mut C,
     hook: &str,
     value: Value,
@@ -87,7 +87,7 @@ fn filter<C: ThemeContext>(
     Ok(value)
 }
 
-fn filter_string<C: ThemeContext>(
+pub(crate) fn filter_string<C: ThemeContext>(
     ctx: &mut C,
     hook: &str,
     value: &[u8],
@@ -97,7 +97,10 @@ fn filter_string<C: ThemeContext>(
     string(value, hook)
 }
 
-fn require_unhooked<C: ThemeContext>(ctx: &mut C, hooks: &[&str]) -> Result<(), ThemeError> {
+pub(crate) fn require_unhooked<C: ThemeContext>(
+    ctx: &mut C,
+    hooks: &[&str],
+) -> Result<(), ThemeError> {
     for hook in hooks {
         if ctx.hooks().has(hook, None, None).to_bool() {
             return Err(ThemeError::Unsupported(format!("{hook} callbacks")));
@@ -106,11 +109,14 @@ fn require_unhooked<C: ThemeContext>(ctx: &mut C, hooks: &[&str]) -> Result<(), 
     Ok(())
 }
 
-fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<Value, ThemeError> {
+pub(crate) fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<Value, ThemeError> {
     Ok(wprs_options::get(ctx, name, None)?)
 }
 
-fn option_bytes<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn option_bytes<C: ThemeContext>(
+    ctx: &mut C,
+    name: &str,
+) -> Result<Vec<u8>, ThemeError> {
     match option(ctx, name)? {
         Value::String(s) => Ok(s),
         Value::Int(n) => Ok(n.to_string().into_bytes()),
@@ -209,7 +215,7 @@ fn get_params<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, ThemeError> {
 /// The visitor branches implemented here: logged out, no commenter cookies
 /// (wp_get_current_commenter is empty) and no moderation preview link
 /// (wp_get_unapproved_comment_author_email is empty).
-fn require_anonymous_visitor<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+pub(crate) fn require_anonymous_visitor<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     if ctx.current_user_id() != 0 {
         return unsupported("comment blocks for logged-in users");
     }
@@ -229,7 +235,7 @@ fn require_anonymous_visitor<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeEr
     Ok(())
 }
 
-fn comment_value(row: &Row) -> Value {
+pub(crate) fn comment_value(row: &Row) -> Value {
     let mut properties = PhpArray::new();
     for (name, value) in row {
         properties.insert(
@@ -255,7 +261,10 @@ const QUERY_HOOKS: [&str; 8] = [
 ];
 
 /// get_comment.
-fn get_comment<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeError> {
+pub(crate) fn get_comment<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<Row>, ThemeError> {
     if id <= 0 {
         return Ok(None);
     }
@@ -270,7 +279,7 @@ fn get_comment<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, The
 }
 
 /// get_post for a numeric ID.
-fn get_post<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeError> {
+pub(crate) fn get_post<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeError> {
     if id <= 0 {
         return Ok(None);
     }
@@ -289,7 +298,10 @@ fn get_post<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeE
 }
 
 /// comments_open.
-fn comments_open<C: ThemeContext>(ctx: &mut C, post: Option<&Row>) -> Result<bool, ThemeError> {
+pub(crate) fn comments_open<C: ThemeContext>(
+    ctx: &mut C,
+    post: Option<&Row>,
+) -> Result<bool, ThemeError> {
     let open = post.is_some_and(|post| field(post, "comment_status") == b"open");
     let id = post.map_or(0, post_id);
     Ok(filter(ctx, "comments_open", Value::Bool(open), &[Value::Int(id)])?.to_bool())
@@ -321,7 +333,10 @@ fn comment_type<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, 
 }
 
 /// get_comment_author.
-fn comment_author<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn comment_author<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+) -> Result<Vec<u8>, ThemeError> {
     let mut author = field(comment, "comment_author");
     if author.is_empty() || author == b"0" {
         let user = int(&field(comment, "user_id"));
@@ -396,7 +411,7 @@ fn comment_date<C: ThemeContext>(
     )
 }
 
-fn quote_datetime(bytes: &[u8]) -> Result<String, ThemeError> {
+pub(crate) fn quote_datetime(bytes: &[u8]) -> Result<String, ThemeError> {
     if bytes.len() != 19
         || !bytes
             .iter()
@@ -449,7 +464,10 @@ fn page_of_comment<C: ThemeContext>(
 }
 
 /// get_comment_link with default arguments outside the comment loop.
-fn comment_link<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn comment_link<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+) -> Result<Vec<u8>, ThemeError> {
     let post = int(&field(comment, "comment_post_ID"));
     let Some(post) = get_post(ctx, post)? else {
         return unsupported("comment links without a post");

@@ -7,6 +7,7 @@ pub mod blocks;
 mod button;
 mod canonical;
 pub mod canvas;
+pub mod comment_feed;
 pub mod comments;
 mod date;
 mod excerpt;
