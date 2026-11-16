@@ -2011,6 +2011,7 @@ dependencies = [
  "wprs-php",
  "wprs-query",
  "wprs-rest",
+ "wprs-scripts",
  "wprs-theme",
 ]
 
@@ -2175,6 +2176,17 @@ dependencies = [
  "wprs-options",
  "wprs-php",
  "wprs-query",
+]
+
+[[package]]
+name = "wprs-scripts"
+version = "0.1.0"
+dependencies = [
+ "wprs-formatting",
+ "wprs-hooks",
+ "wprs-html",
+ "wprs-options",
+ "wprs-php",
 ]
 
 [[package]]
