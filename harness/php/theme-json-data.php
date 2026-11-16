@@ -28,6 +28,7 @@ if (!empty($args[0])) {
         $row['merged'] = $merged->get_raw_data();
         $row['variables'] = $merged->get_stylesheet(['variables']);
         $row['presets'] = $merged->get_stylesheet(['presets']);
+        $row['styles'] = $merged->get_stylesheet(['styles']);
         $row['body'] = $merged->get_styles_for_block(['path' => ['styles'], 'selector' => 'body']);
         $row['root_layout'] = $merged->get_root_layout_rules('body', ['path' => ['styles'], 'selector' => 'body']);
         $results[] = $row;

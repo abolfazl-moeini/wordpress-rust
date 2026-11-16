@@ -168,6 +168,13 @@ pub fn should_skip_serialization(
 }
 
 /// Compiled source metadata used by the global style resolver.
+/// Registered block types in WP_Block_Type_Registry::get_all_registered order.
+pub fn registration_order() -> impl Iterator<Item = &'static BlockType> {
+    crate::core_blocks::REGISTRATION_ORDER
+        .iter()
+        .filter_map(|name| get_registered(name.as_bytes()))
+}
+
 pub fn metadata(name: &str) -> Option<serde_json::Value> {
     CORE_BLOCK_JSON
         .iter()

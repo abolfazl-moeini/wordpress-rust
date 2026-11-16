@@ -470,7 +470,7 @@ fn bundled() -> Result<Value, ThemeError> {
         sizes,
     );
     let mut blocks = json!({"version":3});
-    for block in registry::all() {
+    for block in registry::registration_order() {
         let metadata = registry::metadata(block.name).unwrap_or(Value::Null);
         if let Some(style) = metadata.pointer("/supports/__experimentalStyle") {
             set(

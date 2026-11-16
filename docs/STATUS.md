@@ -1458,3 +1458,19 @@ failed; fresh-install default population, i18n and complete milestones stay open
   unmerged. This slice adds comparison cases without changing existing oracle
   expectations or accepting new known failures. Its harness/STATUS edits need
   reconciliation when the owner authorizes integration of that branch.
+
+
+## Global styles: element and block style nodes — 2026-11-16
+
+- Ported WP_Theme_JSON::get_block_classes for element and block style nodes:
+  get_style_nodes (elements, element pseudo-states, block nodes and block
+  elements), get_styles_for_block, compute_style_properties with refs and
+  fluid font sizes, feature-level selectors, block layout gap rules,
+  process_blocks_custom_css, the separator and paragraph text-indent
+  adjustments, and the selector helpers (split/append/prepend/scope).
+- theme.json block data now iterates blocks in WP_Block_Type_Registry
+  registration order (wprs_blocks::core_blocks::REGISTRATION_ORDER).
+- theme:css-styles compares $merged->get_stylesheet(['styles']) for 17
+  theme.json documents; all match. Refusals remain for responsive, pseudo and
+  state block nodes, block style variations, duotone, background images and
+  button width declarations.
