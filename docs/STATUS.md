@@ -1667,3 +1667,33 @@ failed; fresh-install default population, i18n and complete milestones stay open
   whose PHP-object arguments are not represented (provider/post type/taxonomy
   objects, WP_User, term/user query internals, wp_date's DateTimeZone).
 - robots.txt already carried the Sitemap line (WP_Sitemaps::add_robots).
+
+## wp-login.php anonymous GET screens — 2026-11-17
+
+- `/wp-login.php` (GET) is routed to `src/login.rs`: the login form
+  (loggedout, interim-login, registration=disabled and about.php?updated
+  messages), lostpassword/retrievepassword (invalidkey/expiredkey errors),
+  checkemail confirm/registered, the action=register redirect when
+  registration is disabled, and action=logout without a valid nonce
+  (check_admin_referer failure, wp_nonce_ays, _default_wp_die_handler, 403).
+  Headers: nocache, the wordpress_test_cookie Set-Cookie (COOKIEPATH and
+  SITECOOKIEPATH), X-Frame-Options/CSP and Referrer-Policy. `$_GET` is
+  slashed as wp_magic_quotes does.
+- New crate `wp-includes/wprs-scripts`: WP_Dependencies/WP_Scripts/WP_Styles
+  dependency resolution, groups, concatenation (load-styles.php and
+  load-scripts.php URLs, concatenated extra scripts, the concat break on
+  inline/translated scripts), localize, wp_get_script_tag,
+  wp_get_inline_script_tag (script-closer escaping), print_admin_styles,
+  print_late_styles, head/footer script printing and script_concat_settings.
+  The registry is the login closure only (login styles; user-profile and
+  wp-tooltip scripts), with versions hardcoded from the 7.1.4 sources.
+  load-styles.php/load-scripts.php endpoints are not served yet.
+- 13 http:login* cases all match PHP (status, headers, DOM, inline scripts,
+  nonces within a tick).
+- Explicit refusals: POST, auth/reset/wp_lang cookies, wp_lang, JSON/XML
+  Accept, HTTPS site URLs, cookie/SSL/script/locale constants, non-default
+  WPLANG, resetpass/rp/postpass/confirmaction/confirm_admin_email/recovery
+  actions, reauth, customize-login, authorize-application messages, valid
+  logout nonces (wp_logout), the registration form, site icons, published
+  privacy policy links, plugin callbacks on object-valued or output hooks,
+  and unported script/style handles, strategies and inline styles.

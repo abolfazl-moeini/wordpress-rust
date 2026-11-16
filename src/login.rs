@@ -1,0 +1,1235 @@
+//! wp-login.php GET screens for anonymous visitors: the login form (with the
+//! loggedout, interim-login, registration-disabled and updated messages), the
+//! lost-password form, the check-email confirmation, the disabled-registration
+//! redirect and the log-out confirmation page (check_admin_referer failure
+//! through wp_nonce_ays and _default_wp_die_handler).
+//!
+//! Core callbacks on login_head, login_init and login_footer are emitted in
+//! their registered priority order. Plugin callbacks on hooks whose arguments
+//! are objects or whose output interleaves with the page are refused, as are
+//! POST, logged-in cookies, password reset/confirm/postpass actions, language
+//! switching and constants that change cookie paths, SSL or script loading.
+use crate::Ctx;
+use wprs_feeds::Response;
+use wprs_hooks::{HookContext, apply_filters, do_action};
+use wprs_php::{Key, PhpArray, Value};
+use wprs_scripts::{ConcatSettings, Dependencies};
+
+type Result<T> = std::result::Result<T, String>;
+
+fn unsupported<T>(part: &str) -> Result<T> {
+    Err(format!("wp-login.php behavior is not implemented: {part}"))
+}
+
+fn text(value: &[u8]) -> Value {
+    Value::String(value.to_vec())
+}
+fn s(value: &str) -> Value {
+    Value::String(value.as_bytes().to_vec())
+}
+fn lossy(value: &[u8]) -> String {
+    String::from_utf8_lossy(value).into_owned()
+}
+
+fn bytes(value: Value, what: &str) -> Result<Vec<u8>> {
+    match value {
+        Value::String(b) => Ok(b),
+        Value::Null | Value::Bool(false) => Ok(Vec::new()),
+        Value::Bool(true) => Ok(b"1".to_vec()),
+        Value::Int(i) => Ok(i.to_string().into_bytes()),
+        _ => unsupported(&format!("non-string {what} values")),
+    }
+}
+
+fn require_unhooked(ctx: &mut Ctx, hook: &str) -> Result<()> {
+    if ctx.hooks().has(hook, None, None).to_bool() {
+        return unsupported(&format!("{hook} callbacks"));
+    }
+    Ok(())
+}
+
+fn option(ctx: &mut Ctx, name: &str) -> Result<Value> {
+    wprs_options::get(ctx, name, None).map_err(|e| e.to_string())
+}
+
+fn option_bytes(ctx: &mut Ctx, name: &str) -> Result<Vec<u8>> {
+    let value = option(ctx, name)?;
+    bytes(value, name)
+}
+
+fn filter(ctx: &mut Ctx, hook: &str, value: &[u8], args: &[Value]) -> Result<Vec<u8>> {
+    bytes(apply_filters(ctx, hook, text(value), args), hook)
+}
+
+fn esc_attr(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
+    wprs_feeds::content::esc_attr(ctx, value).map_err(|e| e.to_string())
+}
+fn esc_url(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
+    wprs_feeds::content::esc_url(ctx, value).map_err(|e| e.to_string())
+}
+fn esc_html(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
+    match wprs_formatting::escaping::esc_html(ctx, value) {
+        Ok(v) => bytes(v, "esc_html"),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// get_bloginfo( $show, 'display' ) for an option-backed field.
+fn bloginfo_display(ctx: &mut Ctx, show: &str, option_name: &str) -> Result<Vec<u8>> {
+    let raw = option_bytes(ctx, option_name)?;
+    filter(ctx, "bloginfo", &raw, &[s(show)])
+}
+
+/// get_bloginfo( 'charset' ).
+fn charset(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let charset = option_bytes(ctx, "blog_charset")?;
+    Ok(if charset.is_empty() {
+        b"UTF-8".to_vec()
+    } else {
+        charset
+    })
+}
+
+/// set_url_scheme for a plain-HTTP request: is_ssl() and force_ssl_admin()
+/// are false (HTTPS site URLs and FORCE_SSL_ADMIN are refused up front).
+fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) -> Result<Vec<u8>> {
+    let effective = match scheme {
+        Some("relative") => "relative",
+        Some("https") => "https",
+        _ => "http",
+    };
+    let mut url = url.trim_ascii().to_vec();
+    if url.starts_with(b"//") {
+        url = [b"http:".as_slice(), &url].concat();
+    }
+    let scheme_end = url
+        .iter()
+        .position(|b| !(b.is_ascii_alphanumeric() || *b == b'_'))
+        .filter(|at| *at > 0 && url[*at..].starts_with(b"://"));
+    let url = match (effective, scheme_end) {
+        ("relative", Some(at)) => {
+            let rest = &url[at + 3..];
+            let path_at = rest.iter().position(|b| *b == b'/').unwrap_or(rest.len());
+            let path = rest[path_at..].trim_ascii_start();
+            if path.first() == Some(&b'/') {
+                let trimmed = path
+                    .iter()
+                    .position(|b| !b"/ \t\n\r\0\x0B".contains(b))
+                    .map_or(&[][..], |i| &path[i..]);
+                [b"/".as_slice(), trimmed].concat()
+            } else {
+                path.to_vec()
+            }
+        }
+        ("relative", None) => return unsupported("relative URLs without a scheme"),
+        (_, Some(at)) => [effective.as_bytes(), &url[at..]].concat(),
+        (_, None) => url,
+    };
+    let original = scheme.map_or(Value::Null, s);
+    filter(ctx, "set_url_scheme", &url, &[s(effective), original])
+}
+
+/// get_site_url( null, $path, $scheme ).
+fn site_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Result<Vec<u8>> {
+    let configured = option_bytes(ctx, "siteurl")?;
+    let mut url = set_url_scheme(ctx, &configured, scheme)?;
+    if !path.is_empty() {
+        url.push(b'/');
+        url.extend(path.trim_start_matches('/').as_bytes());
+    }
+    let scheme_value = scheme.map_or(Value::Null, s);
+    filter(ctx, "site_url", &url, &[s(path), scheme_value, Value::Null])
+}
+
+/// get_admin_url( null, $path, $scheme ).
+fn admin_url(ctx: &mut Ctx, path: &str, scheme: &str) -> Result<Vec<u8>> {
+    let mut url = site_url(ctx, "wp-admin/", Some(scheme))?;
+    if !path.is_empty() {
+        url.extend(path.trim_start_matches('/').as_bytes());
+    }
+    filter(ctx, "admin_url", &url, &[s(path), Value::Null, s(scheme)])
+}
+
+/// includes_url( $path ).
+fn includes_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
+    let mut url = site_url(ctx, "/wp-includes/", None)?;
+    if !path.is_empty() {
+        url.extend(path.trim_start_matches('/').as_bytes());
+    }
+    filter(ctx, "includes_url", &url, &[s(path), Value::Null])
+}
+
+fn home_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
+    wprs_feeds::links::home_url(ctx, path.as_bytes(), Value::Null).map_err(|e| e.to_string())
+}
+
+fn add_query_arg(ctx: &mut Ctx, args: &[(&str, Value)], url: &[u8]) -> Result<Vec<u8>> {
+    let args: Vec<(Vec<u8>, Value)> = args
+        .iter()
+        .map(|(k, v)| (k.as_bytes().to_vec(), v.clone()))
+        .collect();
+    wprs_formatting::query_arg::add_query_arg(ctx, &args, url).map_err(|e| e.0.to_string())
+}
+
+/// wp_login_url() without a redirect or reauth.
+fn wp_login_url(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let url = site_url(ctx, "wp-login.php", Some("login"))?;
+    filter(ctx, "login_url", &url, &[s(""), Value::Bool(false)])
+}
+
+/// wp_lostpassword_url() without a redirect.
+fn wp_lostpassword_url(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let base = site_url(ctx, "wp-login.php", Some("login"))?;
+    let url = add_query_arg(ctx, &[("action", s("lostpassword"))], &base)?;
+    filter(ctx, "lostpassword_url", &url, &[s("")])
+}
+
+/// wp_logout_url( $redirect ).
+fn wp_logout_url(ctx: &mut Ctx, redirect: &[u8]) -> Result<Vec<u8>> {
+    let mut args: Vec<(&str, Value)> = Vec::new();
+    if !redirect.is_empty() && redirect != b"0" {
+        args.push((
+            "redirect_to",
+            text(&wprs_formatting::query_arg::urlencode(redirect)),
+        ));
+    }
+    let base = site_url(ctx, "wp-login.php?action=logout", Some("login"))?;
+    let url = add_query_arg(ctx, &args, &base)?;
+    // wp_nonce_url( $logout_url, 'log-out' ).
+    let url = wprs_formatting::query_arg::replace_all(&url, b"&amp;", b"&");
+    let nonce = nonce(ctx, "log-out")?;
+    let url = add_query_arg(ctx, &[("_wpnonce", text(&nonce))], &url)?;
+    let url = esc_html(ctx, &url)?;
+    filter(ctx, "logout_url", &url, &[text(redirect)])
+}
+
+/// wp_create_nonce( $action ) for the logged-out visitor.
+fn nonce(ctx: &mut Ctx, action: &str) -> Result<Vec<u8>> {
+    wprs_auth::cookie::wp_create_nonce(ctx, &s(action), 0, b"").map_err(|e| e.to_string())
+}
+
+/// wp_sanitize_redirect for URLs it leaves unchanged.
+fn sanitized_redirect(location: &[u8]) -> Result<()> {
+    let safe = location
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || b"-~+_.?#=&;,/:%!*[]()@".contains(b));
+    if !safe
+        || location
+            .windows(3)
+            .any(|w| w.eq_ignore_ascii_case(b"%0d") || w.eq_ignore_ascii_case(b"%0a"))
+    {
+        return unsupported("redirect location sanitization");
+    }
+    Ok(())
+}
+
+/// The WP_Error the login screens build: codes in insertion order, each with
+/// its messages and optional 'message' severity data.
+#[derive(Default)]
+struct WpError {
+    errors: Vec<(&'static str, Vec<Vec<u8>>, bool)>,
+}
+impl WpError {
+    fn add(&mut self, code: &'static str, message: Vec<u8>, is_message: bool) {
+        match self.errors.iter_mut().find(|(c, _, _)| *c == code) {
+            Some(entry) => {
+                entry.1.push(message);
+                if is_message {
+                    entry.2 = true;
+                }
+            }
+            None => self.errors.push((code, vec![message], is_message)),
+        }
+    }
+    fn code(&self) -> Option<&'static str> {
+        self.errors.first().map(|(c, _, _)| *c)
+    }
+    fn has_errors(&self) -> bool {
+        !self.errors.is_empty()
+    }
+}
+
+/// wp_get_admin_notice without custom attributes or dismissal.
+fn admin_notice(
+    message: &[u8],
+    kind: &str,
+    id: &str,
+    classes: &[&str],
+    paragraph_wrap: bool,
+) -> Result<Vec<u8>> {
+    let id = if id.is_empty() {
+        String::new()
+    } else {
+        format!("id=\"{id}\" ")
+    };
+    let mut class = format!("notice notice-{kind}");
+    if !classes.is_empty() {
+        class.push(' ');
+        class.push_str(&classes.join(" "));
+    }
+    let body = if paragraph_wrap {
+        [b"<p>".as_slice(), message, b"</p>"].concat()
+    } else {
+        message.to_vec()
+    };
+    Ok([
+        format!("<div {id}class=\"{class}\">").as_bytes(),
+        &body,
+        b"</div>",
+    ]
+    .concat())
+}
+
+/// The anonymous request's page state (the wp-login.php globals).
+struct Login {
+    action: String,
+    interim_login: bool,
+    get: PhpArray,
+    scripts: Dependencies,
+    styles: Dependencies,
+    settings: Option<ConcatSettings>,
+    out: Vec<u8>,
+}
+
+impl Login {
+    fn w(&mut self, value: &str) {
+        self.out.extend(value.as_bytes());
+    }
+    fn wb(&mut self, value: &[u8]) {
+        self.out.extend(value);
+    }
+    fn get(&self, name: &str) -> Option<&Value> {
+        self.get.get(&Key::from_bytes(name.as_bytes().to_vec()))
+    }
+    fn get_string(&self, name: &str) -> Option<Vec<u8>> {
+        match self.get(name) {
+            Some(Value::String(v)) => Some(v.clone()),
+            _ => None,
+        }
+    }
+
+    fn settings(&mut self, ctx: &mut Ctx) -> Result<ConcatSettings> {
+        if let Some(settings) = self.settings {
+            return Ok(settings);
+        }
+        // CONCATENATE_SCRIPTS defaults to true once login_init has fired.
+        let concatenate = ctx.hooks().did_action("login_init") > 0;
+        let settings =
+            wprs_scripts::script_concat_settings(ctx, concatenate).map_err(|e| e.to_string())?;
+        self.settings = Some(settings);
+        Ok(settings)
+    }
+
+    fn inline_script(&mut self, ctx: &mut Ctx, data: &str) -> Result<()> {
+        let tag = wprs_scripts::wp_get_inline_script_tag(ctx, data, Vec::new())
+            .map_err(|e| e.to_string())?;
+        self.wb(&tag);
+        Ok(())
+    }
+
+    /// wp_robots() with the default filters plus $extra (in order).
+    fn robots(&mut self, ctx: &mut Ctx, extra: &str) -> Result<()> {
+        let public = option(ctx, "blog_public")?.to_bool();
+        let mut directives: Vec<(&str, Option<&str>)> = Vec::new();
+        let set =
+            |d: &mut Vec<(&str, Option<&str>)>, k: &'static str, v: Option<&'static str>| match d
+                .iter_mut()
+                .find(|(key, _)| *key == k)
+            {
+                Some(entry) => entry.1 = v,
+                None => d.push((k, v)),
+            };
+        if !public {
+            // wp_robots_noindex → wp_robots_no_robots.
+            set(&mut directives, "noindex", None);
+            set(&mut directives, "nofollow", None);
+        }
+        if public {
+            set(&mut directives, "max-image-preview", Some("large"));
+        }
+        match extra {
+            "sensitive" => {
+                set(&mut directives, "noindex", None);
+                set(&mut directives, "noarchive", None);
+            }
+            "no_robots" => {
+                set(&mut directives, "noindex", None);
+                if public {
+                    set(&mut directives, "follow", None);
+                } else {
+                    set(&mut directives, "nofollow", None);
+                }
+            }
+            _ => unreachable!(),
+        }
+        let joined: Vec<String> = directives
+            .iter()
+            .map(|(k, v)| v.map_or_else(|| (*k).to_string(), |v| format!("{k}:{v}")))
+            .collect();
+        let content = esc_attr(ctx, joined.join(", ").as_bytes())?;
+        self.w("<meta name='robots' content='");
+        self.wb(&content);
+        self.w("' />\n");
+        Ok(())
+    }
+
+    /// login_header().
+    fn header(
+        &mut self,
+        ctx: &mut Ctx,
+        title: &str,
+        message: &[u8],
+        errors: &WpError,
+    ) -> Result<()> {
+        // shake_error_codes: none of the GET error codes shake the form.
+        let site_name = bloginfo_display(ctx, "name", "blogname")?;
+        let login_title = [
+            title.as_bytes(),
+            b" &lsaquo; ",
+            &site_name,
+            b" &#8212; WordPress",
+        ]
+        .concat();
+        let login_title = filter(ctx, "login_title", &login_title, &[s(title)])?;
+        let html_type = bloginfo_display(ctx, "html_type", "html_type")?;
+        let charset_raw = charset(ctx)?;
+        let charset = filter(ctx, "bloginfo", &charset_raw, &[s("charset")])?;
+        self.w("<!DOCTYPE html>\n\t<html lang=\"en-US\">\n\t<head>\n\t<meta http-equiv=\"Content-Type\" content=\"");
+        self.wb(&html_type);
+        self.w("; charset=");
+        self.wb(&charset);
+        self.w("\" />\n\t<title>");
+        self.wb(&login_title);
+        self.w("</title>\n\t");
+        self.styles.enqueue("login").map_err(|e| e.to_string())?;
+        if errors.code() == Some("loggedout") {
+            let script = wprs_scripts::wp_remove_surrounding_empty_script_tags(
+                "\t\t<script>if(\"sessionStorage\" in window){try{for(var key in sessionStorage){if(key.indexOf(\"wp-autosave-\")!=-1){sessionStorage.removeItem(key)}}}catch(e){}};</script>\n\t\t",
+            )
+            .map_err(|e| e.to_string())?;
+            self.inline_script(ctx, &script)?;
+        }
+        do_action(ctx, "login_enqueue_scripts", &[]);
+        // login_head: wp_robots (1), wp_resource_hints (8),
+        // wp_print_head_scripts (9), print_admin_styles (9),
+        // wp_strict_cross_origin_referrer (10), wp_login_viewport_meta (10),
+        // wp_site_icon (99).
+        self.robots(ctx, "sensitive")?;
+        let settings = self.settings(ctx)?;
+        let mut out = Vec::new();
+        wprs_scripts::wp_print_head_scripts(ctx, &mut self.scripts, &settings, &mut out)
+            .map_err(|e| e.to_string())?;
+        wprs_scripts::print_admin_styles(ctx, &mut self.styles, &settings, &mut out)
+            .map_err(|e| e.to_string())?;
+        self.wb(&out);
+        self.w("\t<meta name='referrer' content='strict-origin-when-cross-origin' />\n");
+        self.w("\t\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n\t\t");
+        if option(ctx, "site_icon")?.to_int() != 0 {
+            return unsupported("site icon links");
+        }
+        let header_url = filter(ctx, "login_headerurl", b"https://wordpress.org/", &[])?;
+        let header_text = filter(ctx, "login_headertext", b"Powered by WordPress", &[])?;
+        let mut classes = vec![
+            format!("login-action-{}", self.action),
+            "wp-core-ui".into(),
+            "admin-color-modern".into(),
+        ];
+        if self.interim_login {
+            classes.push("interim-login".into());
+            self.w("\t<style>html{background-color: transparent;}</style>\n\t\t");
+        }
+        classes.push("locale-en-us".into());
+        let classes = esc_attr(ctx, classes.join(" ").as_bytes())?;
+        self.w("</head>\n\t<body class=\"login no-js ");
+        self.wb(&classes);
+        self.w("\">\n\t");
+        self.inline_script(
+            ctx,
+            "document.body.className = document.body.className.replace('no-js','js');",
+        )?;
+        self.w("\n\t");
+        do_action(ctx, "login_header", &[]);
+        if !title.is_empty() {
+            self.w("\t\t\t\t<h1 class=\"screen-reader-text\">");
+            self.w(title);
+            self.w("</h1>\n\t\t\t");
+        }
+        let header_url = esc_url(ctx, &header_url)?;
+        self.w(
+            "<div id=\"login\">\n\t\t<h1 role=\"presentation\" class=\"wp-login-logo\"><a href=\"",
+        );
+        self.wb(&header_url);
+        self.w("\">");
+        self.wb(&header_text);
+        self.w("</a></h1>\n\t");
+        let message = filter(ctx, "login_message", message, &[])?;
+        if !message.is_empty() && message != b"0" {
+            self.wb(&message);
+            self.w("\n");
+        }
+        if errors.has_errors() {
+            let mut error_list: Vec<Vec<u8>> = Vec::new();
+            let mut messages = Vec::new();
+            for (_, list, is_message) in &errors.errors {
+                for message in list {
+                    if *is_message {
+                        messages.extend(b"<p>");
+                        messages.extend(message);
+                        messages.extend(b"</p>");
+                    } else {
+                        error_list.push(message.clone());
+                    }
+                }
+            }
+            // wp_admin_notice() passes the markup through wp_kses_post; the
+            // core messages here are already post-safe and unchanged by it.
+            if !error_list.is_empty() {
+                let errors = if error_list.len() > 1 {
+                    let items: Vec<u8> = error_list
+                        .iter()
+                        .flat_map(|item| [b"<li>".as_slice(), item, b"</li>"].concat())
+                        .collect();
+                    [
+                        b"<ul class=\"login-error-list\">".as_slice(),
+                        &items,
+                        b"</ul>",
+                    ]
+                    .concat()
+                } else {
+                    [b"<p>".as_slice(), &error_list[0], b"</p>"].concat()
+                };
+                let notice = admin_notice(&errors, "error", "login_error", &[], false)?;
+                self.wb(&notice);
+            }
+            if !messages.is_empty() {
+                let notice = admin_notice(&messages, "info", "login-message", &["message"], false)?;
+                self.wb(&notice);
+            }
+        }
+        Ok(())
+    }
+
+    /// login_footer( $input_id ).
+    fn footer(&mut self, ctx: &mut Ctx, input_id: &str) -> Result<()> {
+        if !self.interim_login {
+            let home = home_url(ctx, "/")?;
+            let home = esc_url(ctx, &home)?;
+            let name = bloginfo_display(ctx, "title", "blogname")?;
+            let link = [
+                b"<a href=\"".as_slice(),
+                &home,
+                b"\">&larr; Go to ",
+                &name,
+                b"</a>",
+            ]
+            .concat();
+            let link = filter(ctx, "login_site_html_link", &link, &[])?;
+            self.w("\t\t<p id=\"backtoblog\">\n\t\t\t");
+            self.wb(&link);
+            self.w("\t\t</p>\n\t\t");
+            self.privacy_policy_link(ctx)?;
+        }
+        self.w("\t</div>\n\t\n\t");
+        if !self.interim_login
+            && apply_filters(
+                ctx,
+                "login_display_language_dropdown",
+                Value::Bool(true),
+                &[],
+            )
+            .to_bool()
+        {
+            // get_available_languages(): no language packs are installed.
+        }
+        if !input_id.is_empty() {
+            let script = wprs_scripts::wp_remove_surrounding_empty_script_tags(&format!(
+                "\t\t<script>\n\t\ttry{{document.getElementById('{input_id}').focus();}}catch(e){{}}\n\t\tif(typeof wpOnload==='function')wpOnload();\n\t\t</script>\n\t\t"
+            ))
+            .map_err(|e| e.to_string())?;
+            self.inline_script(ctx, &script)?;
+        }
+        self.login_footer_action(ctx)?;
+        self.w("\t</body>\n\t</html>\n\t");
+        Ok(())
+    }
+
+    /// do_action( 'login_footer' ): wp_print_footer_scripts (20).
+    fn login_footer_action(&mut self, ctx: &mut Ctx) -> Result<()> {
+        do_action(ctx, "login_footer", &[]);
+        let settings = self.settings(ctx)?;
+        let mut out = Vec::new();
+        wprs_scripts::wp_print_footer_scripts(
+            ctx,
+            &mut self.scripts,
+            &mut self.styles,
+            &settings,
+            &mut out,
+        )
+        .map_err(|e| e.to_string())?;
+        self.wb(&out);
+        Ok(())
+    }
+
+    /// the_privacy_policy_link( '<div class="privacy-policy-page-link">', '</div>' ).
+    fn privacy_policy_link(&mut self, ctx: &mut Ctx) -> Result<()> {
+        let page = option(ctx, "wp_page_for_privacy_policy")?.to_int();
+        if page != 0 {
+            use wprs_query::QueryContext;
+            let prefix = ctx.table_prefix();
+            let rows = ctx
+                .query_rows(&format!(
+                    "SELECT post_status FROM {prefix}posts WHERE ID = {page}"
+                ))
+                .map_err(|e| e.to_string())?;
+            let published = rows.first().is_some_and(|row| {
+                row.iter()
+                    .any(|(_, v)| v.as_deref() == Some(b"publish".as_slice()))
+            });
+            if published {
+                return unsupported("published privacy policy page links");
+            }
+        }
+        Ok(())
+    }
+
+    /// The 'login' action for a GET request without credentials.
+    fn login(&mut self, ctx: &mut Ctx) -> Result<()> {
+        if self.get("customize-login").is_some() {
+            return unsupported("customize-login");
+        }
+        let redirect_to = match self.get("redirect_to") {
+            Some(Value::String(v)) => v.clone(),
+            Some(_) => return unsupported("non-string redirect_to"),
+            None => admin_url(ctx, "", "admin")?,
+        };
+        if self.get("reauth").is_some_and(|v| v.to_bool()) {
+            return unsupported("reauth (wp_clear_auth_cookie)");
+        }
+        // wp_signon() with empty credentials yields empty_username and
+        // empty_password, which an empty $_POST replaces by an empty WP_Error.
+        let mut errors = WpError::default();
+        if self.interim_login {
+            errors.add(
+                "expired",
+                b"Your session has expired. Please log in to continue where you left off.".to_vec(),
+                true,
+            );
+        } else if self.get("loggedout").is_some_and(|v| v.to_bool()) {
+            errors.add("loggedout", b"You are now logged out.".to_vec(), true);
+        } else if self.get_string("registration").as_deref() == Some(b"disabled") {
+            errors.add(
+                "registerdisabled",
+                b"<strong>Error:</strong> User registration is currently not allowed.".to_vec(),
+                false,
+            );
+        } else if redirect_to
+            .windows(b"about.php?updated".len())
+            .any(|w| w == b"about.php?updated")
+        {
+            errors.add(
+                "updated",
+                b"<strong>You have successfully updated WordPress!</strong> Please log back in to see what&#8217;s new.".to_vec(),
+                true,
+            );
+        } else if self.get_string("redirect_to").is_some_and(|r| {
+            let needle = b"wp-admin/authorize-application.php";
+            r.windows(needle.len()).any(|w| w == needle)
+        }) {
+            return unsupported("authorize-application login messages");
+        }
+        self.header(ctx, "Log In", b"", &errors)?;
+        let has_errors = errors.has_errors();
+        let mut aria = "";
+        if has_errors {
+            aria = " aria-describedby=\"login_error\"";
+        }
+        if has_errors && errors.errors[0].2 {
+            aria = " aria-describedby=\"login-message\"";
+        }
+        self.scripts
+            .enqueue("user-profile")
+            .map_err(|e| e.to_string())?;
+        self.scripts
+            .enqueue("wp-tooltip")
+            .map_err(|e| e.to_string())?;
+        let action = site_url(ctx, "wp-login.php", Some("login_post"))?;
+        let action = esc_url(ctx, &action)?;
+        self.w("\n\t\t<form name=\"loginform\" id=\"loginform\" action=\"");
+        self.wb(&action);
+        self.w("\" method=\"post\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"log\" id=\"user_login\"");
+        self.w(aria);
+        self.w(" class=\"input ltr\" value=\"\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\n\t\t\t<div class=\"user-pass-wrap\">\n\t\t\t\t<label for=\"user_pass\">Password</label>\n\t\t\t\t<div class=\"wp-pwd\">\n\t\t\t\t\t<input type=\"password\" name=\"pwd\" id=\"user_pass\"");
+        self.w(aria);
+        self.w(" class=\"input password-input ltr\" value=\"\" size=\"20\" autocomplete=\"current-password\" spellcheck=\"false\" required=\"required\" />\n\t\t\t\t\t<button type=\"button\" class=\"button button-secondary wp-hide-pw hide-if-no-js\" data-toggle=\"0\" aria-label=\"Show password\">\n\t\t\t\t\t\t<span class=\"dashicons dashicons-visibility\" aria-hidden=\"true\"></span>\n\t\t\t\t\t</button>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t");
+        do_action(ctx, "login_form", &[]);
+        let help = filter(
+            ctx,
+            "login_remember_me_help_text",
+            "Selecting \"Remember Me\" increases the length of time until you&#8217;re asked to log in again on this device. To keep your account secure, use this option only on your personal devices.".as_bytes(),
+            &[],
+        )?;
+        self.w("\t\t\t<p class=\"forgetmenot\">\n\t\t\t\t<input name=\"rememberme\" type=\"checkbox\" id=\"rememberme\" value=\"forever\"  />\n\t\t\t\t<label for=\"rememberme\">Remember Me</label>\n\t\t\t\t");
+        let toggletip = toggletip(ctx, &help, "rememberme-help-toggletip", "Help")?;
+        self.wb(&toggletip);
+        self.w("\t\t\t</p>\n\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"Log In\" />\n\t\t\t\t");
+        if self.interim_login {
+            self.w("\t\t\t\t\t<input type=\"hidden\" name=\"interim-login\" value=\"1\" />\n\t\t\t\t\t");
+        } else {
+            let redirect = esc_attr(ctx, &redirect_to)?;
+            self.w("\t\t\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"");
+            self.wb(&redirect);
+            self.w("\" />\n\t\t\t\t\t");
+        }
+        self.w("\t\t\t\t<input type=\"hidden\" name=\"testcookie\" value=\"1\" />\n\t\t\t</p>\n\t\t</form>\n\n\t\t");
+        if !self.interim_login {
+            self.w("\t\t\t<p id=\"nav\">\n\t\t\t\t");
+            if option(ctx, "users_can_register")?.to_bool() {
+                return unsupported("registration links with users_can_register");
+            }
+            let lost = wp_lostpassword_url(ctx)?;
+            let lost = esc_url(ctx, &lost)?;
+            let link = [
+                b"<a class=\"wp-login-lost-password\" href=\"".as_slice(),
+                &lost,
+                b"\">Lost your password?</a>",
+            ]
+            .concat();
+            let link = filter(ctx, "lost_password_html_link", &link, &[])?;
+            self.wb(&link);
+            self.w("\t\t\t</p>\n\t\t\t");
+        }
+        let mut script = String::from(
+            "function wp_attempt_focus() {setTimeout( function() {try {d = document.getElementById( \"user_login\" );d.focus(); d.select();} catch( er ) {}}, 200);}\n",
+        );
+        if apply_filters(ctx, "enable_login_autofocus", Value::Bool(true), &[]).to_bool() {
+            script.push_str("wp_attempt_focus();\n");
+        }
+        script.push_str("if ( typeof wpOnload === 'function' ) { wpOnload() }");
+        self.inline_script(ctx, &script)?;
+        if self.interim_login {
+            let script = wprs_scripts::wp_remove_surrounding_empty_script_tags(
+                "\t\t\t<script>\n\t\t\t( function() {\n\t\t\t\ttry {\n\t\t\t\t\tvar i, links = document.getElementsByTagName( 'a' );\n\t\t\t\t\tfor ( i in links ) {\n\t\t\t\t\t\tif ( links[i].href ) {\n\t\t\t\t\t\t\tlinks[i].target = '_blank';\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\t\t\t\t} catch( er ) {}\n\t\t\t}());\n\t\t\t</script>\n\t\t\t",
+            )
+            .map_err(|e| e.to_string())?;
+            self.inline_script(ctx, &script)?;
+        }
+        self.footer(ctx, "")
+    }
+
+    /// The 'lostpassword' / 'retrievepassword' action on GET.
+    fn lost_password(&mut self, ctx: &mut Ctx) -> Result<()> {
+        let mut errors = WpError::default();
+        match self.get_string("error").as_deref() {
+            Some(b"invalidkey") => errors.add(
+                "invalidkey",
+                b"<strong>Error:</strong> Your password reset link appears to be invalid. Please request a new link below.".to_vec(),
+                false,
+            ),
+            Some(b"expiredkey") => errors.add(
+                "expiredkey",
+                b"<strong>Error:</strong> Your password reset link has expired. Please request a new link below.".to_vec(),
+                false,
+            ),
+            _ => {}
+        }
+        let requested = match self.get("redirect_to") {
+            Some(v) if v.to_bool() => match v {
+                Value::String(v) => v.clone(),
+                _ => return unsupported("non-string redirect_to"),
+            },
+            _ => Vec::new(),
+        };
+        let redirect_to = filter(ctx, "lostpassword_redirect", &requested, &[])?;
+        do_action(ctx, "lost_password", &[]);
+        let notice = admin_notice(
+            b"Please enter your username or email address. You will receive an email message with instructions on how to reset your password.",
+            "info",
+            "",
+            &["message"],
+            true,
+        )?;
+        self.header(ctx, "Lost Password", &notice, &errors)?;
+        let action = site_url(ctx, "wp-login.php?action=lostpassword", Some("login_post"))?;
+        let action = esc_url(ctx, &action)?;
+        self.w("\n\t\t<form name=\"lostpasswordform\" id=\"lostpasswordform\" action=\"");
+        self.wb(&action);
+        self.w("\" method=\"post\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"user_login\" id=\"user_login\" class=\"input ltr\" value=\"\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\t\t\t");
+        do_action(ctx, "lostpassword_form", &[]);
+        let redirect = esc_attr(ctx, &redirect_to)?;
+        self.w("\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"");
+        self.wb(&redirect);
+        self.w("\" />\n\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"Get New Password\" />\n\t\t\t</p>\n\t\t</form>\n\n\t\t<p id=\"nav\">\n\t\t\t<a class=\"wp-login-log-in\" href=\"");
+        let login = wp_login_url(ctx)?;
+        let login = esc_url(ctx, &login)?;
+        self.wb(&login);
+        self.w("\">Log in</a>\n\t\t\t");
+        if option(ctx, "users_can_register")?.to_bool() {
+            return unsupported("registration links with users_can_register");
+        }
+        self.w("\t\t</p>\n\t\t");
+        self.footer(ctx, "user_login")
+    }
+
+    /// The 'checkemail' action.
+    fn check_email(&mut self, ctx: &mut Ctx) -> Result<()> {
+        let mut errors = WpError::default();
+        let login = wp_login_url(ctx)?;
+        let login = esc_url(ctx, &login)?;
+        match self.get_string("checkemail").as_deref() {
+            Some(b"confirm") => errors.add(
+                "confirm",
+                [
+                    b"Check your email for the confirmation link, then visit the <a href=\""
+                        .as_slice(),
+                    &login,
+                    b"\">login page</a>.",
+                ]
+                .concat(),
+                true,
+            ),
+            Some(b"registered") => errors.add(
+                "registered",
+                [
+                    b"Registration complete. Please check your email, then visit the <a href=\""
+                        .as_slice(),
+                    &login,
+                    b"\">login page</a>.",
+                ]
+                .concat(),
+                true,
+            ),
+            Some(_) => {}
+            None => return unsupported("non-string checkemail"),
+        }
+        self.header(ctx, "Check your email", b"", &errors)?;
+        self.footer(ctx, "")
+    }
+}
+
+/// wp_get_toggletip( $content, array( 'id' => $id, 'label' => $label ) ).
+fn toggletip(ctx: &mut Ctx, content: &[u8], id: &str, label: &str) -> Result<Vec<u8>> {
+    use wprs_html::tag_processor::{AttributeValue, Query, TagProcessor};
+    let content = content.trim_ascii();
+    if content.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut processor =
+        TagProcessor::new(b"<button type=\"button\"><span></span></button>".to_vec());
+    let button = Query {
+        tag_name: Some(b"button".to_vec()),
+        ..Default::default()
+    };
+    if !processor.next_tag(Some(&button)) {
+        return unsupported("tooltip button markup");
+    }
+    if processor.get_attribute(b"aria-label").is_none() {
+        processor.set_attribute(
+            b"aria-label",
+            AttributeValue::Text(label.as_bytes().to_vec()),
+        );
+    }
+    processor.add_class(b"wp-tooltip__toggle");
+    processor.set_attribute(
+        b"popovertarget",
+        AttributeValue::Text(id.as_bytes().to_vec()),
+    );
+    processor.set_attribute(b"aria-haspopup", AttributeValue::Text(b"dialog".to_vec()));
+    let span = Query {
+        tag_name: Some(b"span".to_vec()),
+        ..Default::default()
+    };
+    if processor.next_tag(Some(&span)) {
+        processor.set_attribute(
+            b"class",
+            AttributeValue::Text(b"dashicons dashicons-editor-help".to_vec()),
+        );
+        processor.set_attribute(b"aria-hidden", AttributeValue::Text(b"true".to_vec()));
+    }
+    let button = processor.get_updated_html();
+    let classes = esc_attr(ctx, b"wp-tooltip wp-is-toggletip")?;
+    let id = esc_attr(ctx, id.as_bytes())?;
+    let label = esc_attr(ctx, label.as_bytes())?;
+    let content = esc_html(ctx, content)?;
+    let close = esc_attr(ctx, b"Close")?;
+    Ok([
+        b"<span class=\"".as_slice(),
+        &classes,
+        b"\">\n\t\t\t\t",
+        &button,
+        b"\n\t\t\t\t<span popover=\"auto\" id=\"",
+        &id,
+        b"\" class=\"wp-tooltip__bubble\" role=\"dialog\" aria-label=\"",
+        &label,
+        b"\" tabindex=\"-1\" autofocus><span id=\"",
+        &id,
+        b"-text\" class=\"wp-tooltip__text\">",
+        &content,
+        b"</span><button type=\"button\" class=\"wp-tooltip__close\" popovertarget=\"",
+        &id,
+        b"\" popovertargetaction=\"hide\" aria-label=\"",
+        &close,
+        b"\"><span class=\"dashicons dashicons-no-alt\" aria-hidden=\"true\"></span></button></span></span>",
+    ]
+    .concat())
+}
+
+/// add_magic_quotes( $_GET ) from wp_magic_quotes(): addslashes on every
+/// string value, recursively.
+fn add_magic_quotes(array: PhpArray) -> PhpArray {
+    let mut slashed = PhpArray::new();
+    for (key, value) in array.iter() {
+        let value = match value {
+            Value::String(v) => {
+                let mut out = Vec::with_capacity(v.len());
+                for b in v {
+                    match b {
+                        b'\'' | b'"' | b'\\' => out.extend([b'\\', *b]),
+                        0 => out.extend(b"\\0"),
+                        _ => out.push(*b),
+                    }
+                }
+                Value::String(out)
+            }
+            Value::Array(inner) => Value::Array(add_magic_quotes(inner.clone())),
+            other => other.clone(),
+        };
+        slashed.insert(key.clone(), value);
+    }
+    slashed
+}
+
+/// Hooks whose callbacks take objects or interleave output with the page.
+const UNHOOKED: &[&str] = &[
+    "login_head",
+    "login_enqueue_scripts",
+    "login_header",
+    "login_footer",
+    "login_form",
+    "lostpassword_form",
+    "lost_password",
+    "login_body_class",
+    "login_headertitle",
+    "login_errors",
+    "login_messages",
+    "login_redirect",
+    "shake_error_codes",
+    "wp_login_errors",
+    "wp_admin_notice",
+    "wp_admin_notice_args",
+    "wp_admin_notice_markup",
+    "wp_error_added",
+    "authenticate",
+    "wp_authenticate",
+    "secure_signon_cookie",
+    "wp_login_failed",
+    "the_privacy_policy_link",
+    "locale",
+    "determine_locale",
+    "language_attributes",
+    "nocache_headers",
+    "wp_robots",
+    "wp_resource_hints",
+    "logout_redirect",
+    "wp_die_handler",
+];
+
+/// wp-login.php for anonymous GET requests.
+pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
+    if ctx.method != "GET" {
+        return Ok(None);
+    }
+    if let Some(constant) = ctx.unported_login_constant {
+        return unsupported(&format!("the {constant} constant"));
+    }
+    if ctx.cookies.iter().any(|(name, _)| {
+        (name.starts_with(b"wordpress_") && name != b"wordpress_test_cookie")
+            || name.starts_with(b"wp-resetpass-")
+            || name == b"wp_lang"
+    }) {
+        return unsupported("authentication, password-reset or language cookies");
+    }
+    if ctx.accept.as_ref().is_some_and(|accept| {
+        let accept = accept.to_ascii_lowercase();
+        accept.windows(4).any(|w| w == b"json") || accept.windows(3).any(|w| w == b"xml")
+    }) {
+        return unsupported("JSON or XML Accept headers");
+    }
+    let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
+        return Ok(None);
+    };
+    let get = add_magic_quotes(get);
+    for hook in UNHOOKED {
+        require_unhooked(ctx, hook)?;
+    }
+    for name in ["siteurl", "home"] {
+        if !option_bytes(ctx, name)?.starts_with(b"http://") {
+            return unsupported("non-HTTP site URLs (force_ssl_admin)");
+        }
+    }
+    if !option_bytes(ctx, "WPLANG")?.is_empty() {
+        return unsupported("non-default site locales");
+    }
+    if option_bytes(ctx, "html_type")? != b"text/html" {
+        return unsupported("non-HTML html_type");
+    }
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    if get.get(&key("wp_lang")).is_some() {
+        return unsupported("wp_lang language switching");
+    }
+    let mut action = match get.get(&key("action")) {
+        Some(Value::String(a)) => lossy(a),
+        _ => "login".to_string(),
+    };
+    if get.get(&key("key")).is_some() {
+        action = "resetpass".into();
+    }
+    if get.get(&key("checkemail")).is_some() {
+        action = "checkemail".into();
+    }
+    const DEFAULT_ACTIONS: &[&str] = &[
+        "confirm_admin_email",
+        "postpass",
+        "logout",
+        "lostpassword",
+        "retrievepassword",
+        "resetpass",
+        "rp",
+        "register",
+        "checkemail",
+        "confirmaction",
+        "login",
+        "entered_recovery_mode",
+    ];
+    if !DEFAULT_ACTIONS.contains(&action.as_str()) {
+        if ctx
+            .hooks()
+            .has(&format!("login_form_{action}"), None, None)
+            .to_bool()
+        {
+            return unsupported("custom login_form_ actions");
+        }
+        action = "login".into();
+    }
+    if !matches!(
+        action.as_str(),
+        "login" | "lostpassword" | "retrievepassword" | "register" | "logout" | "checkemail"
+    ) {
+        return unsupported(&format!("the {action} action"));
+    }
+
+    let html_type = option_bytes(ctx, "html_type")?;
+    let charset = charset(ctx)?;
+    let mut headers: Vec<(String, String)> = vec![
+        ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
+        (
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ),
+        (
+            "Content-Type".into(),
+            format!("{}; charset={}", lossy(&html_type), lossy(&charset)),
+        ),
+    ];
+    // TEST_COOKIE for COOKIEPATH and, when different, SITECOOKIEPATH. The
+    // login URL is plain HTTP, so the cookie is not secure.
+    let cookie_path = |url: Vec<u8>| -> Vec<u8> {
+        let url = [url.as_slice(), b"/"].concat();
+        let host_end = url[7..]
+            .iter()
+            .position(|b| *b == b'/')
+            .map_or(url.len(), |p| p + 7);
+        url[host_end..].to_vec()
+    };
+    let home = option_bytes(ctx, "home")?;
+    let siteurl = option_bytes(ctx, "siteurl")?;
+    let cookie_path_home = cookie_path(home);
+    let site_cookie_path = cookie_path(siteurl);
+    for path in std::iter::once(&cookie_path_home)
+        .chain((site_cookie_path != cookie_path_home).then_some(&site_cookie_path))
+    {
+        headers.push((
+            "Set-Cookie".into(),
+            format!(
+                "wordpress_test_cookie=WP%20Cookie%20check; path={}; HttpOnly",
+                lossy(path)
+            ),
+        ));
+    }
+    do_action(ctx, "login_init", &[]);
+    // login_init: send_frame_options_header, wp_admin_headers.
+    headers.push(("X-Frame-Options".into(), "SAMEORIGIN".into()));
+    headers.push((
+        "Content-Security-Policy".into(),
+        "frame-ancestors 'self';".into(),
+    ));
+    let policy = filter(
+        ctx,
+        "admin_referrer_policy",
+        b"strict-origin-when-cross-origin",
+        &[],
+    )?;
+    headers.push(("Referrer-Policy".into(), lossy(&policy)));
+    do_action(ctx, &format!("login_form_{action}"), &[]);
+    let interim_login = get.get(&key("interim-login")).is_some();
+    let separator = filter(ctx, "login_link_separator", b" | ", &[])?;
+    let _ = separator;
+
+    if action == "register" {
+        if option(ctx, "users_can_register")?.to_bool() {
+            return unsupported("the registration form");
+        }
+        let location = site_url(ctx, "wp-login.php?registration=disabled", None)?;
+        return redirect(ctx, headers, location, 302).map(Some);
+    }
+    if action == "logout" {
+        return logout(ctx, &get, headers).map(Some);
+    }
+
+    let user_id = get.get(&key("user_id")).map_or(0, Value::to_int);
+    let site = site_url(ctx, "", None)?;
+    let version = {
+        use wprs_feeds::FeedContext;
+        ctx.version().to_string()
+    };
+    let zxcvbn_src = includes_url(ctx, "/js/zxcvbn.min.js")?;
+    let ajax_url = admin_url(ctx, "admin-ajax.php", "relative")?;
+    let reset_nonce = nonce(ctx, &format!("reset-password-for-{user_id}"))?;
+    let scripts = wprs_scripts::defaults::scripts(&wprs_scripts::defaults::ScriptData {
+        base_url: lossy(&site),
+        version: version.clone(),
+        zxcvbn_src: lossy(&zxcvbn_src),
+        ajax_url: lossy(&ajax_url),
+        user_id,
+        reset_password_nonce: lossy(&reset_nonce),
+    })
+    .map_err(|e| e.to_string())?;
+    let styles = wprs_scripts::defaults::styles(&lossy(&site), &version, false);
+    let mut page = Login {
+        action: action.clone(),
+        interim_login,
+        get,
+        scripts,
+        styles,
+        settings: None,
+        out: Vec::new(),
+    };
+    match action.as_str() {
+        "lostpassword" | "retrievepassword" => page.lost_password(ctx)?,
+        "checkemail" => page.check_email(ctx)?,
+        _ => page.login(ctx)?,
+    }
+    Ok(Some(Response {
+        status: 200,
+        headers,
+        body: page.out,
+    }))
+}
+
+/// wp_redirect( $location, $status ).
+fn redirect(
+    ctx: &mut Ctx,
+    mut headers: Vec<(String, String)>,
+    location: Vec<u8>,
+    status: i64,
+) -> Result<Response> {
+    let filtered = filter(ctx, "wp_redirect", &location, &[Value::Int(status)])?;
+    let status = apply_filters(
+        ctx,
+        "wp_redirect_status",
+        Value::Int(status),
+        &[text(&filtered)],
+    )
+    .to_int();
+    if filtered.is_empty() {
+        return unsupported("empty redirect locations");
+    }
+    if !(300..400).contains(&status) {
+        return unsupported("invalid redirect status");
+    }
+    sanitized_redirect(&filtered)?;
+    let by = apply_filters(
+        ctx,
+        "x_redirect_by",
+        s("WordPress"),
+        &[Value::Int(status), text(&filtered)],
+    );
+    if let Value::String(by) = by {
+        headers.push(("X-Redirect-By".into(), lossy(&by)));
+    }
+    headers.push(("Location".into(), lossy(&filtered)));
+    Ok(Response {
+        status: status as u16,
+        headers,
+        body: Vec::new(),
+    })
+}
+
+/// The 'logout' action: check_admin_referer( 'log-out' ) fails without a
+/// valid nonce, so wp_nonce_ays() renders the confirmation through wp_die().
+fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> Result<Response> {
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    let result = match get.get(&key("_wpnonce")) {
+        Some(Value::String(n)) => wprs_auth::cookie::wp_verify_nonce(ctx, n, &s("log-out"), 0, b"")
+            .map_err(|e| e.to_string())?,
+        Some(_) => return unsupported("non-string nonces"),
+        None => None,
+    };
+    do_action(
+        ctx,
+        "check_admin_referer",
+        &[s("log-out"), result.map_or(Value::Bool(false), Value::Int)],
+    );
+    if result.is_some() {
+        return unsupported("logging out (wp_logout)");
+    }
+    let redirect_to = match get.get(&key("redirect_to")) {
+        Some(Value::String(r)) => r.clone(),
+        Some(_) => return unsupported("non-string redirect_to"),
+        None => Vec::new(),
+    };
+    let name = option_bytes(ctx, "blogname")?;
+    let title = [b"You are attempting to log out of ".as_slice(), &name].concat();
+    let logout_url = wp_logout_url(ctx, &redirect_to)?;
+    let message = [
+        title.as_slice(),
+        b"</p><p>Do you really want to <a href=\"",
+        &logout_url,
+        b"\">log out</a>?",
+    ]
+    .concat();
+    // _default_wp_die_handler( $message, $title, array( 'response' => 403 ) ).
+    headers.retain(|(name, _)| {
+        !name.eq_ignore_ascii_case("Content-Type")
+            && !name.eq_ignore_ascii_case("Expires")
+            && !name.eq_ignore_ascii_case("Cache-Control")
+    });
+    headers.push(("Content-Type".into(), "text/html; charset=UTF-8".into()));
+    headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+    headers.push((
+        "Cache-Control".into(),
+        "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+    ));
+    let mut page = Login {
+        action: "logout".into(),
+        interim_login: false,
+        get: PhpArray::new(),
+        scripts: Dependencies::new(wprs_scripts::Kind::Scripts, "", "", &[]),
+        styles: Dependencies::new(wprs_scripts::Kind::Styles, "", "", &[]),
+        settings: None,
+        out: Vec::new(),
+    };
+    page.w("<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t");
+    page.robots(ctx, "no_robots")?;
+    page.w("\t<title>");
+    page.wb(&title);
+    page.w("</title>\n");
+    page.w(include_str!("wp_die_style.html"));
+    page.w("</head>\n<body id=\"error-page\">\n\t<div class=\"wp-die-message\">");
+    page.wb(&message);
+    page.w("</div></body>\n</html>\n\t");
+    Ok(Response {
+        status: 403,
+        headers,
+        body: page.out,
+    })
+}

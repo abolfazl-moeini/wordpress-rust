@@ -8,6 +8,7 @@ pub mod config;
 mod escaping_vectors;
 mod hook_vectors;
 mod html_vectors;
+mod login;
 mod option_vectors;
 mod parity;
 mod render_vectors;
@@ -178,6 +179,11 @@ struct Ctx {
     /// The determined current user (0 when logged out).
     current_user: u64,
     caps: wprs_auth::capabilities::CapState,
+    /// `$_SERVER['HTTP_ACCEPT']`.
+    accept: Option<Vec<u8>>,
+    /// A configured constant that changes wp-login.php cookies, SSL or
+    /// script loading in ways not ported yet.
+    unported_login_constant: Option<&'static str>,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -334,7 +340,31 @@ struct Boot {
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
     entities: Arc<wprs_formatting::entities::EntityTables>,
     secrets: Arc<wprs_auth::cookie::Secrets>,
+    unported_login_constant: Option<&'static str>,
 }
+
+/// Constants whose wp-login.php effects (cookie paths/names, SSL, relocation,
+/// script concatenation and compression, locale) are not ported.
+const LOGIN_CONSTANTS: &[&str] = &[
+    "FORCE_SSL_ADMIN",
+    "FORCE_SSL_LOGIN",
+    "RELOCATE",
+    "COOKIEPATH",
+    "SITECOOKIEPATH",
+    "ADMIN_COOKIE_PATH",
+    "PLUGINS_COOKIE_PATH",
+    "COOKIE_DOMAIN",
+    "COOKIEHASH",
+    "TEST_COOKIE",
+    "CONCATENATE_SCRIPTS",
+    "COMPRESS_SCRIPTS",
+    "COMPRESS_CSS",
+    "ENFORCE_GZIP",
+    "SCRIPT_DEBUG",
+    "WP_CONTENT_URL",
+    "WPLANG",
+    "WP_LANG_DIR",
+];
 
 async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
     let method = request.method().to_string();
@@ -376,6 +406,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .get("x-wp-nonce")
         .map(|value| value.as_bytes().to_vec());
     let authorization = request.headers().contains_key("authorization");
+    let accept = request
+        .headers()
+        .get("accept")
+        .map(|value| value.as_bytes().to_vec());
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
@@ -440,6 +474,8 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             secrets: Arc::clone(&state.secrets),
             current_user: 0,
             caps: Default::default(),
+            accept,
+            unported_login_constant: state.unported_login_constant,
         };
         if conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
@@ -511,8 +547,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             wprs_feeds::content::register_defaults(&mut hooks);
             wprs_auth::capabilities::register_defaults(&mut hooks, database.prefix());
             let secrets = Arc::new(config.secrets());
+            let unported_login_constant = LOGIN_CONSTANTS
+                .iter()
+                .copied()
+                .find(|name| config.constant(name).is_some());
             let boot = Arc::new(Boot {
                 secrets,
+                unported_login_constant,
                 database: Arc::new(database),
                 hooks: Arc::new(hooks),
                 entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
@@ -636,6 +677,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         secrets: Default::default(),
                         current_user: 0,
                         caps: Default::default(),
+                        accept: None,
+                        unported_login_constant: None,
                         method_override: false,
                     };
                     let result = (|| {
@@ -772,6 +815,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     secrets: Default::default(),
                     current_user: 0,
                     caps: Default::default(),
+                    accept: None,
+                    unported_login_constant: None,
                     method_override: false,
                 };
                 ctx.request_uri = path.as_bytes().to_vec();
@@ -842,6 +887,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 secrets: Default::default(),
                 current_user: 0,
                 caps: Default::default(),
+                accept: None,
+                unported_login_constant: None,
                 method_override: false,
             };
             let mut results = Vec::new();
@@ -911,6 +958,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 secrets: Default::default(),
                 current_user: 0,
                 caps: Default::default(),
+                accept: None,
+                unported_login_constant: None,
                 method_override: false,
             };
             let result = transient_vectors::live_probe(&mut ctx);
@@ -1224,6 +1273,8 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         secrets: Default::default(),
         current_user: 0,
         caps: Default::default(),
+        accept: None,
+        unported_login_constant: None,
         rest_body: Default::default(),
         method_override: false,
     })
@@ -1820,6 +1871,9 @@ fn dispatch(
 ) -> Result<Option<wprs_feeds::Response>, String> {
     if path == "/wp-admin/admin-ajax.php" {
         return admin_ajax(ctx, query);
+    }
+    if path == "/wp-login.php" {
+        return login::serve(ctx, query);
     }
     // Only the index.php front controller is routed here; other entry points
     // (wp-login.php, xmlrpc.php, wp-admin/*) are not ported.
