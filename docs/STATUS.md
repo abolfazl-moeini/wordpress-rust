@@ -1021,3 +1021,28 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Continue with content-facing HTTP: the REST public post response and rendered
   block-theme pages remain the main usability gaps; complete sitemap output
   through the public-query infrastructure as needed.
+
+## Block-theme template resolution and numeric canonical recovery — 2026-11-16
+
+- Added `wprs-theme` and compiled unchanged Twenty Twenty-Five HTML templates,
+  parts and theme.json. No PHP file is loaded or compiled into the product.
+- Replaced only the front-end non-feed fallback with the theme entry point.
+  The anonymous hierarchy resolves singular/page, home, category/tag/author,
+  date, search and 404 templates; more specific candidates precede less
+  specific candidates. Database lookups are scoped to the wp_theme taxonomy.
+  Published custom templates precede files of the same slug; direct part/template
+  lookups also admit the source statuses. Child/unbundled themes and other
+  unported branches remain explicit Unsupported errors.
+- File content receives the source template-part theme attribute injection via
+  the existing block parser/serializer. Added live harness `theme:templates`:
+  selected IDs, source, type, full content and file-presence fields match PHP for
+  all 18 requested front-end paths. This evidence covers the installed theme's
+  file resolution; custom database overrides still need independent oracle cases.
+- `http:canonical` now passes through the source 404 numeric-ID recovery path:
+  a public page requested as `?p=ID` redirects to its real page permalink, with
+  the 404 no-cache headers. Anonymous recovery cannot expose unpublished posts.
+  Retained extra query arguments and custom redirect targets remain Unsupported.
+- Formatting, workspace Rust tests and clippy pass. The other 17 requested HTTP
+  cases still fail explicitly: canvas/head/footer output, dynamic blocks, block
+  supports, patterns and global style generation are not yet implemented.
+  No rendering milestone is complete. Continue with singular dynamic blocks.

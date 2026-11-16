@@ -1967,6 +1967,7 @@ dependencies = [
  "wprs-options",
  "wprs-php",
  "wprs-query",
+ "wprs-theme",
 ]
 
 [[package]]
@@ -2106,6 +2107,20 @@ dependencies = [
  "wprs-model",
  "wprs-options",
  "wprs-php",
+]
+
+[[package]]
+name = "wprs-theme"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "wprs-blocks",
+ "wprs-feeds",
+ "wprs-hooks",
+ "wprs-options",
+ "wprs-php",
+ "wprs-query",
 ]
 
 [[package]]

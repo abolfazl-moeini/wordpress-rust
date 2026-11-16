@@ -86,6 +86,9 @@ enum Command {
         config: PathBuf,
         /// JSON array of request paths, e.g. ["/?p=5"].
         paths: PathBuf,
+        /// Include block-template resolution instead of query diagnostics.
+        #[arg(long)]
+        templates: bool,
     },
     /// Read selected non-secret fixture options and probe temporary-table writes.
     OptionsCheck {
@@ -630,7 +633,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 })
             );
         }
-        Command::QueryCheck { config, paths } => {
+        Command::QueryCheck {
+            config,
+            paths,
+            templates,
+        } => {
             let config = config::Config::read(&config)?;
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
             let paths: Vec<String> = serde_json::from_str(&std::fs::read_to_string(paths)?)?;
@@ -656,7 +663,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     request_uri: Vec::new(),
                     request_host: Vec::new(),
                 };
-                out.push(query_check(&mut ctx, &path));
+                out.push(query_check(&mut ctx, &path, templates));
             }
             println!("{}", serde_json::Value::Array(out));
         }
@@ -979,7 +986,7 @@ fn php_json(value: &wprs_php::Value) -> serde_json::Value {
     }
 }
 
-fn query_check(ctx: &mut Ctx, path: &str) -> serde_json::Value {
+fn query_check(ctx: &mut Ctx, path: &str, templates: bool) -> serde_json::Value {
     let query = path.split_once('?').map_or("", |(_, q)| q);
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
         return json!({"path": path, "error": "array query string keys are not implemented"});
@@ -1003,6 +1010,12 @@ fn query_check(ctx: &mut Ctx, path: &str) -> serde_json::Value {
     })();
     if let Err(error) = result {
         return json!({"path": path, "error": error.to_string()});
+    }
+    if templates {
+        return match wprs_theme::template::select(ctx, &main) {
+            Ok(template) => json!({"path": path, "template": template}),
+            Err(error) => json!({"path": path, "error": error.to_string()}),
+        };
     }
     let mut row = serde_json::Map::new();
     row.insert("path".into(), path.into());
@@ -1153,7 +1166,9 @@ fn dispatch(
             .map_err(|error| error.to_string());
     }
     if !main.flags.is_feed {
-        return Err("non-feed front-end templates".into());
+        return wprs_theme::serve(ctx, &main)
+            .map(Some)
+            .map_err(|error| error.to_string());
     }
     wprs_feeds::rss2::serve(ctx, &wp, &main)
         .map(Some)
