@@ -1569,3 +1569,32 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - WordPress CSS/JS assets used inline are copied unchanged into
   wp-includes/blocks/*/style.min.css, wp-includes/css and wp-includes/js.
 - http:home, page-two, category, tag, author and date now match PHP fully.
+## Comments block family — 2026-11-16
+
+- Ported core/comments (non-legacy: WP_Block::render with dynamic false,
+  now `wprs_blocks::render::render_static`), comments-title,
+  comment-template (threaded WP_Comment_Query with comments_per_page,
+  page_comments, default_comments_page, comment_order and cpage; per-comment
+  commentId context; get_comment_class alt/thread/depth globals), avatar
+  (get_avatar/get_avatar_data with SHA-256 Gravatar URLs, 2x srcset,
+  avatar_default/avatar_rating, loading attributes inside and outside the
+  singular template loop), comment-date, comment-author-name,
+  comment-content (comment_text filters), comment-edit-link,
+  comment-reply-link (get_comment_reply_link, get_comment_link,
+  get_page_of_comment), comments-pagination with previous/next/numbers
+  (get_comments_pagenum_link, paginate_comments_links) and
+  post-comments-form (comment_form markup for anonymous visitors with the
+  block-theme submit defaults, cookies consent and replytocom titles).
+- New theme:comment-blocks suite: 12 block strings (including the TT5
+  comments pattern) x 12 paths (paged, replytocom, closed, password,
+  missing and archive requests) all match PHP. theme-blocks-check.php resets
+  the comment globals per simulated request.
+- Single-post canvas bodies now pass the comments pattern and stop at the
+  custom-query post-template (more-posts pattern); avatar images then need
+  the content image filtering.
+- Explicit refusals: legacy core/post-comments (comments_template),
+  logged-in visitors, commenter cookies, unapproved-comment preview links,
+  registered-user comment classes, author avatars outside comments, avatar
+  borders, human-diff dates, initials avatars, login-required comment forms,
+  pretty-permalink comment pagination and hooked comment query/form filters.
+  `ThemeState.enqueued_scripts` records comment-reply for the canvas footer.
