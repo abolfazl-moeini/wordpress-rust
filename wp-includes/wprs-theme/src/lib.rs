@@ -6,6 +6,7 @@ mod assets;
 pub mod blocks;
 mod canonical;
 pub mod canvas;
+pub mod comments;
 mod date;
 mod files;
 pub mod global_styles;
@@ -77,9 +78,17 @@ pub struct ThemeState {
     pub variation_styles: Vec<String>,
     /// Request cache of the merged theme.json raw data.
     pub merged_data: Option<serde_json::Value>,
+    /// Comment-template globals ($comment_alt, $comment_thread_alt, $comment_depth).
+    pub comments: comments::CommentState,
+    /// in_the_loop() for the main query (the singular block-template loop).
+    pub in_the_loop: bool,
+    /// wp_enqueue_script() requests from rendered blocks, in order.
+    pub enqueued_scripts: Vec<String>,
 }
 pub trait ThemeContext: FeedContext {
     fn theme_state(&mut self) -> &mut ThemeState;
+    /// `$_COOKIE` for the current request, as (name, value) pairs.
+    fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)>;
 }
 
 pub fn process_interactivity<C: ThemeContext>(

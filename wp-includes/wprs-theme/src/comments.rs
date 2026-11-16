@@ -1,0 +1,1811 @@
+//! The comments block family (blocks/comments.php, comments-title.php,
+//! comment-template.php, avatar.php, comment-*.php, comments-pagination*.php
+//! and post-comments-form.php) with the comment-template.php, comment.php,
+//! link-template.php and pluggable.php helpers they call, for anonymous
+//! visitors without comment cookies on plain permalinks. Other branches
+//! (logged-in users, commenter cookies, moderation previews, legacy
+//! comments_template output, registered-user comment authors) refuse.
+use crate::blocks::{attribute, escaped, wrap, wrapper, wrapper_with_aria};
+use crate::{ThemeContext, ThemeError};
+use wprs_blocks::{Block, registry};
+use wprs_feeds::content;
+use wprs_hooks::apply_filters;
+use wprs_php::{Key, PhpArray, Value};
+use wprs_query::Row;
+use wprs_query::wp_query::{post_field, post_id};
+
+/// Globals get_comment_class and the comment template share for a request.
+#[derive(Debug, Default)]
+pub struct CommentState {
+    /// `$comment_alt`.
+    pub alt: i64,
+    /// `$comment_thread_alt`.
+    pub thread_alt: i64,
+    /// `$comment_depth` (0 while unset).
+    pub depth: i64,
+}
+
+fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
+    Err(ThemeError::Unsupported(part.into()))
+}
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+fn text(value: &[u8]) -> Value {
+    Value::String(value.to_vec())
+}
+
+fn field(row: &Row, name: &str) -> Vec<u8> {
+    post_field(row, name).unwrap_or_default().to_vec()
+}
+
+fn int(bytes: &[u8]) -> i64 {
+    Value::String(bytes.to_vec()).to_int()
+}
+
+fn string(value: Value, what: &str) -> Result<Vec<u8>, ThemeError> {
+    match value {
+        Value::String(s) => Ok(s),
+        Value::Int(n) => Ok(n.to_string().into_bytes()),
+        Value::Null | Value::Bool(false) => Ok(Vec::new()),
+        _ => Err(ThemeError::Unsupported(format!("non-string {what}"))),
+    }
+}
+
+/// PHP string conversion for scalar attribute values.
+fn strval(value: &Value) -> Vec<u8> {
+    match value {
+        Value::String(s) => s.clone(),
+        Value::Int(n) => n.to_string().into_bytes(),
+        Value::Float(n) if n.fract() == 0.0 && n.abs() < 1e15 => format!("{n:.0}").into_bytes(),
+        Value::Float(n) => n.to_string().into_bytes(),
+        Value::Bool(true) => b"1".to_vec(),
+        _ => Vec::new(),
+    }
+}
+
+fn take_error<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if let Some(error) = ctx.feed_state().error.take() {
+        return Err(error.into());
+    }
+    if let Some(error) = ctx.render_state().error.take() {
+        return Err(ThemeError::Unsupported(error.to_string()));
+    }
+    Ok(())
+}
+
+fn filter<C: ThemeContext>(
+    ctx: &mut C,
+    hook: &str,
+    value: Value,
+    args: &[Value],
+) -> Result<Value, ThemeError> {
+    let value = apply_filters(ctx, hook, value, args);
+    take_error(ctx)?;
+    Ok(value)
+}
+
+fn filter_string<C: ThemeContext>(
+    ctx: &mut C,
+    hook: &str,
+    value: &[u8],
+    args: &[Value],
+) -> Result<Vec<u8>, ThemeError> {
+    let value = filter(ctx, hook, text(value), args)?;
+    string(value, hook)
+}
+
+fn require_unhooked<C: ThemeContext>(ctx: &mut C, hooks: &[&str]) -> Result<(), ThemeError> {
+    for hook in hooks {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return Err(ThemeError::Unsupported(format!("{hook} callbacks")));
+        }
+    }
+    Ok(())
+}
+
+fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<Value, ThemeError> {
+    Ok(wprs_options::get(ctx, name, None)?)
+}
+
+fn option_bytes<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, ThemeError> {
+    match option(ctx, name)? {
+        Value::String(s) => Ok(s),
+        Value::Int(n) => Ok(n.to_string().into_bytes()),
+        Value::Bool(true) => Ok(b"1".to_vec()),
+        Value::Bool(false) | Value::Null => Ok(Vec::new()),
+        _ => unsupported(&format!("non-scalar {name} option")),
+    }
+}
+
+fn esc_html<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    match wprs_formatting::escaping::esc_html(ctx, input)
+        .map_err(|error| ThemeError::Unsupported(format!("HTML escaping: {error:?}")))?
+    {
+        Value::String(s) => Ok(s),
+        _ => unsupported("esc_html filter string coercion"),
+    }
+}
+
+fn add_query_arg<C: ThemeContext>(
+    ctx: &mut C,
+    args: &[(Vec<u8>, Value)],
+    uri: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    wprs_formatting::query_arg::add_query_arg(ctx, args, uri)
+        .map_err(|e| ThemeError::Unsupported(e.0.into()))
+}
+
+/// The block attribute, falling back to the block.json default as
+/// WP_Block::$attributes does.
+fn attr(block: &Block, name: &str) -> Option<Value> {
+    attribute(block, &[name]).cloned().or_else(|| {
+        block
+            .name
+            .as_deref()
+            .and_then(registry::get_registered)
+            .and_then(|t| t.attribute_defaults.get(&key(name)).cloned())
+    })
+}
+
+/// `$block->context[$name]`.
+fn context<C: ThemeContext>(ctx: &mut C, name: &str) -> Option<Value> {
+    ctx.render_state().context.get(&key(name)).cloned()
+}
+
+/// `$block->context['postId']` resolved from the global post, which the
+/// renderer keeps in place of the postId/postType top-level context.
+fn context_post<C: ThemeContext>(ctx: &mut C) -> Option<Row> {
+    ctx.feed_state().post.clone()
+}
+
+fn has_link_color(block: &Block) -> bool {
+    attribute(block, &["style", "elements", "link", "color", "text"]).is_some()
+}
+
+fn align_classes(block: &Block) -> Vec<Vec<u8>> {
+    let mut classes = Vec::new();
+    if let Some(align) = attribute(block, &["textAlign"]) {
+        classes.push([b"has-text-align-".as_slice(), &strval(align)].concat());
+    }
+    if has_link_color(block) {
+        classes.push(b"has-link-color".to_vec());
+    }
+    classes
+}
+
+fn query_var<C: ThemeContext>(ctx: &mut C, name: &str) -> Value {
+    ctx.theme_state()
+        .main
+        .as_ref()
+        .and_then(|main| main.vars.get(&key(name)).cloned())
+        .unwrap_or(Value::String(Vec::new()))
+}
+
+fn is_singular<C: ThemeContext>(ctx: &mut C) -> bool {
+    ctx.theme_state()
+        .main
+        .as_ref()
+        .is_some_and(|main| main.flags.is_singular)
+}
+
+/// `$_GET` for the current request.
+fn get_params<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, ThemeError> {
+    let uri = ctx.request_uri();
+    let query = uri
+        .iter()
+        .position(|c| *c == b'?')
+        .map_or(&[][..], |at| &uri[at + 1..]);
+    let query = query
+        .iter()
+        .position(|c| *c == b'#')
+        .map_or(query, |at| &query[..at]);
+    wprs_php::functions::parse_str(query)
+        .ok_or_else(|| ThemeError::Unsupported("array query string keys".into()))
+}
+
+/// The visitor branches implemented here: logged out, no commenter cookies
+/// (wp_get_current_commenter is empty) and no moderation preview link
+/// (wp_get_unapproved_comment_author_email is empty).
+fn require_anonymous_visitor<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if ctx.current_user_id() != 0 {
+        return unsupported("comment blocks for logged-in users");
+    }
+    if ctx
+        .request_cookies()
+        .iter()
+        .any(|(name, _)| name.starts_with(b"comment_author_"))
+    {
+        return unsupported("commenter cookies");
+    }
+    require_unhooked(ctx, &["wp_get_current_commenter"])?;
+    let get = get_params(ctx)?;
+    let nonempty = |name: &str| get.get(&key(name)).is_some_and(Value::to_bool);
+    if nonempty("unapproved") && nonempty("moderation-hash") {
+        return unsupported("unapproved comment preview links");
+    }
+    Ok(())
+}
+
+fn comment_value(row: &Row) -> Value {
+    let mut properties = PhpArray::new();
+    for (name, value) in row {
+        properties.insert(
+            Key::from_bytes(name.as_bytes().to_vec()),
+            value.clone().map_or(Value::Null, Value::String),
+        );
+    }
+    Value::Object {
+        class: "WP_Comment".into(),
+        properties,
+    }
+}
+
+const QUERY_HOOKS: [&str; 8] = [
+    "get_comment",
+    "pre_get_comments",
+    "comments_pre_query",
+    "comments_clauses",
+    "the_comments",
+    "found_comments_query",
+    "parse_comment_query",
+    "comment_feed_where",
+];
+
+/// get_comment.
+fn get_comment<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeError> {
+    if id <= 0 {
+        return Ok(None);
+    }
+    require_unhooked(ctx, &QUERY_HOOKS)?;
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}comments WHERE comment_ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next())
+}
+
+/// get_post for a numeric ID.
+fn get_post<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeError> {
+    if id <= 0 {
+        return Ok(None);
+    }
+    if let Some(post) = ctx.feed_state().post.clone()
+        && post_id(&post) == id
+    {
+        return Ok(Some(post));
+    }
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}posts WHERE ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next())
+}
+
+/// comments_open.
+fn comments_open<C: ThemeContext>(ctx: &mut C, post: Option<&Row>) -> Result<bool, ThemeError> {
+    let open = post.is_some_and(|post| field(post, "comment_status") == b"open");
+    let id = post.map_or(0, post_id);
+    Ok(filter(ctx, "comments_open", Value::Bool(open), &[Value::Int(id)])?.to_bool())
+}
+
+/// get_comments_number.
+fn get_comments_number<C: ThemeContext>(
+    ctx: &mut C,
+    post: Option<&Row>,
+) -> Result<Value, ThemeError> {
+    let count = post.map_or(Value::Int(0), |post| text(&field(post, "comment_count")));
+    let id = post.map_or(0, post_id);
+    filter(ctx, "get_comments_number", count, &[Value::Int(id)])
+}
+
+/// get_comment_type.
+fn comment_type<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+    let mut kind = field(comment, "comment_type");
+    if kind.is_empty() {
+        kind = b"comment".to_vec();
+    }
+    let id = field(comment, "comment_ID");
+    filter_string(
+        ctx,
+        "get_comment_type",
+        &kind,
+        &[text(&id), comment_value(comment)],
+    )
+}
+
+/// get_comment_author.
+fn comment_author<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+    let mut author = field(comment, "comment_author");
+    if author.is_empty() || author == b"0" {
+        let user = int(&field(comment, "user_id"));
+        author = if user != 0 {
+            let prefix = ctx.table_prefix();
+            match ctx
+                .query_column(&format!(
+                    "SELECT display_name FROM {prefix}users WHERE ID = {user} LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+            {
+                Some(name) => name,
+                None => b"Anonymous".to_vec(),
+            }
+        } else {
+            b"Anonymous".to_vec()
+        };
+    }
+    let id = field(comment, "comment_ID");
+    filter_string(
+        ctx,
+        "get_comment_author",
+        &author,
+        &[text(&id), comment_value(comment)],
+    )
+}
+
+/// get_comment_author_url.
+fn comment_author_url<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+    let mut url = field(comment, "comment_author_url");
+    if url == b"http://" {
+        url.clear();
+    }
+    if !url.is_empty() {
+        let lower = url.to_ascii_lowercase();
+        if !(lower.starts_with(b"http://") || lower.starts_with(b"https://")) {
+            return unsupported("comment author URLs outside http(s)");
+        }
+        url = content::esc_url(ctx, &url)?;
+    }
+    let id = field(comment, "comment_ID");
+    filter_string(
+        ctx,
+        "get_comment_author_url",
+        &url,
+        &[text(&id), comment_value(comment)],
+    )
+}
+
+/// get_comment_date (mysql2date with translation).
+fn comment_date<C: ThemeContext>(
+    ctx: &mut C,
+    format: &str,
+    comment: &Row,
+) -> Result<Vec<u8>, ThemeError> {
+    let pattern = if format.is_empty() || format == "0" {
+        crate::date::date_format(ctx)?
+    } else {
+        format.to_string()
+    };
+    if pattern == "G" || pattern == "U" {
+        return unsupported("timestamp comment date formats");
+    }
+    let date = crate::date::post_datetime(ctx, &field(comment, "comment_date"))?;
+    let formatted = crate::date::format(ctx, &date, &pattern)?;
+    filter_string(
+        ctx,
+        "get_comment_date",
+        formatted.as_bytes(),
+        &[text(format.as_bytes()), comment_value(comment)],
+    )
+}
+
+fn quote_datetime(bytes: &[u8]) -> Result<String, ThemeError> {
+    if bytes.len() != 19
+        || !bytes
+            .iter()
+            .all(|c| c.is_ascii_digit() || matches!(c, b'-' | b':' | b' '))
+    {
+        return unsupported("non-datetime comment dates in date queries");
+    }
+    Ok(format!("'{}'", String::from_utf8_lossy(bytes)))
+}
+
+/// get_page_of_comment for an anonymous visitor (no include_unapproved).
+fn page_of_comment<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    per_page: i64,
+) -> Result<Option<i64>, ThemeError> {
+    let page = if per_page < 1 {
+        1
+    } else {
+        let max_depth = if option(ctx, "thread_comments")?.to_bool() {
+            option(ctx, "thread_comments_depth")?.to_int()
+        } else {
+            -1
+        };
+        if max_depth > 1 && field(comment, "comment_parent") != b"0" {
+            let parent = int(&field(comment, "comment_parent"));
+            return match get_comment(ctx, parent)? {
+                Some(parent) => page_of_comment(ctx, &parent, per_page),
+                None => Ok(None),
+            };
+        }
+        require_unhooked(ctx, &["get_page_of_comment_query_args"])?;
+        let prefix = ctx.table_prefix();
+        let post = int(&field(comment, "comment_post_ID"));
+        let before = quote_datetime(&field(comment, "comment_date_gmt"))?;
+        let older = ctx
+            .query_column(&format!(
+                "SELECT COUNT(*) FROM {prefix}comments WHERE ( comment_approved = '1' ) AND comment_post_ID = {post} AND comment_parent = 0 AND ( {prefix}comments.comment_date_gmt < {before} )"
+            ))?
+            .first()
+            .map_or(0, |n| int(n));
+        if older == 0 {
+            1
+        } else {
+            (older + 1 + per_page - 1) / per_page
+        }
+    };
+    require_unhooked(ctx, &["get_page_of_comment"])?;
+    Ok(Some(page))
+}
+
+/// get_comment_link with default arguments outside the comment loop.
+fn comment_link<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+    let post = int(&field(comment, "comment_post_ID"));
+    let Some(post) = get_post(ctx, post)? else {
+        return unsupported("comment links without a post");
+    };
+    let mut link = content::get_permalink(ctx, &post)?;
+    let page_comments = option(ctx, "page_comments")?.to_bool();
+    let per_page = if page_comments {
+        option(ctx, "comments_per_page")?
+    } else {
+        Value::String(Vec::new())
+    };
+    let mut cpage = if per_page.to_bool() {
+        page_of_comment(ctx, comment, per_page.to_int())?.unwrap_or(0)
+    } else {
+        0
+    };
+    if option_bytes(ctx, "default_comments_page")? == b"oldest" && cpage == 1 {
+        cpage = 0;
+    }
+    if cpage != 0 && page_comments {
+        link = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?;
+    }
+    link.extend_from_slice(b"#comment-");
+    link.extend(field(comment, "comment_ID"));
+    require_unhooked(ctx, &["get_comment_link"])?;
+    Ok(link)
+}
+
+/// get_comment_class + comment_class( '', $id, $post_id, false ).
+fn comment_class<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+    let mut classes = vec![{
+        let kind = field(comment, "comment_type");
+        if kind.is_empty() {
+            b"comment".to_vec()
+        } else {
+            kind
+        }
+    }];
+    if int(&field(comment, "user_id")) != 0 {
+        return unsupported("comment classes for registered-user comments");
+    }
+    let state = &mut ctx.theme_state().comments;
+    if state.depth == 0 {
+        state.depth = 1;
+    }
+    if state.alt % 2 != 0 {
+        classes.push(b"odd".to_vec());
+        classes.push(b"alt".to_vec());
+    } else {
+        classes.push(b"even".to_vec());
+    }
+    state.alt += 1;
+    if state.depth == 1 {
+        if state.thread_alt % 2 != 0 {
+            classes.push(b"thread-odd".to_vec());
+            classes.push(b"thread-alt".to_vec());
+        } else {
+            classes.push(b"thread-even".to_vec());
+        }
+        state.thread_alt += 1;
+    }
+    classes.push(format!("depth-{}", state.depth).into_bytes());
+    require_unhooked(ctx, &["comment_class"])?;
+    let mut escaped_classes = Vec::new();
+    for class in classes {
+        escaped_classes.push(escaped(ctx, &class)?);
+    }
+    Ok([b"class=\"".as_slice(), &escaped_classes.join(&b' '), b"\""].concat())
+}
+
+/// A comment with its threaded children (WP_Comment::get_children).
+struct Thread {
+    comment: Row,
+    children: Vec<Thread>,
+}
+
+/// build_comment_query_vars_from_block for an anonymous visitor.
+struct QueryVars {
+    post: i64,
+    threaded: bool,
+    number: i64,
+    paged: Option<i64>,
+}
+
+const ORDER: &str = "ORDER BY {p}comments.comment_date_gmt ASC, {p}comments.comment_ID ASC";
+
+fn order(prefix: &str) -> String {
+    ORDER.replace("{p}", prefix)
+}
+
+/// WP_Comment_Query found_comments for the top-level query.
+fn found_comments<C: ThemeContext>(ctx: &mut C, vars: &QueryVars) -> Result<i64, ThemeError> {
+    require_unhooked(ctx, &QUERY_HOOKS)?;
+    let prefix = ctx.table_prefix();
+    let mut sql = format!("SELECT COUNT(*) FROM {prefix}comments WHERE ( comment_approved = '1' )");
+    if vars.post != 0 {
+        sql.push_str(&format!(" AND comment_post_ID = {}", vars.post));
+    }
+    if vars.threaded {
+        sql.push_str(" AND comment_parent = 0");
+    }
+    Ok(ctx.query_column(&sql)?.first().map_or(0, |n| int(n)))
+}
+
+/// WP_Comment_Query::$max_num_pages.
+fn max_num_pages<C: ThemeContext>(ctx: &mut C, vars: &QueryVars) -> Result<i64, ThemeError> {
+    let found = found_comments(ctx, vars)?;
+    Ok(if found != 0 && vars.number != 0 {
+        (found + vars.number - 1) / vars.number
+    } else {
+        0
+    })
+}
+
+fn build_query_vars<C: ThemeContext>(
+    ctx: &mut C,
+    post: Option<&Row>,
+) -> Result<QueryVars, ThemeError> {
+    require_anonymous_visitor(ctx)?;
+    let mut vars = QueryVars {
+        post: post.map_or(0, post_id),
+        threaded: option(ctx, "thread_comments")?.to_bool(),
+        number: 0,
+        paged: None,
+    };
+    let page_comments = option(ctx, "page_comments")?;
+    if matches!(&page_comments, Value::String(s) if s == b"1")
+        || matches!(page_comments, Value::Bool(true))
+    {
+        let per_page = option(ctx, "comments_per_page")?;
+        let default_page = option_bytes(ctx, "default_comments_page")?;
+        if !matches!(per_page, Value::Int(_) | Value::String(_)) {
+            return unsupported("non-scalar comments_per_page");
+        }
+        if per_page.to_int() > 0 {
+            vars.number = per_page.to_int();
+            let page = query_var(ctx, "cpage").to_int();
+            if page != 0 {
+                vars.paged = Some(page);
+            } else if default_page == b"oldest" {
+                vars.paged = Some(1);
+            } else if default_page == b"newest" {
+                let max = max_num_pages(ctx, &vars)?;
+                if max != 0 {
+                    vars.paged = Some(max);
+                }
+            }
+        }
+    }
+    Ok(vars)
+}
+
+fn ids(rows: &[Row]) -> String {
+    rows.iter()
+        .map(|row| int(&field(row, "comment_ID")).to_string())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// WP_Comment_Query::get_comments with fill_descendants for 'threaded'.
+fn query_comments<C: ThemeContext>(
+    ctx: &mut C,
+    vars: &QueryVars,
+) -> Result<Vec<Thread>, ThemeError> {
+    require_unhooked(ctx, &QUERY_HOOKS)?;
+    let prefix = ctx.table_prefix();
+    let mut sql = format!("SELECT * FROM {prefix}comments WHERE ( comment_approved = '1' )");
+    if vars.post != 0 {
+        sql.push_str(&format!(" AND comment_post_ID = {}", vars.post));
+    }
+    let base = sql.clone();
+    if vars.threaded {
+        sql.push_str(" AND comment_parent = 0");
+    }
+    sql.push(' ');
+    sql.push_str(&order(&prefix));
+    if vars.number != 0 {
+        let paged = vars.paged.unwrap_or(1).max(0);
+        let offset = vars.number * (paged - 1);
+        if offset < 0 {
+            return unsupported("negative comment query offsets");
+        }
+        sql.push_str(&format!(" LIMIT {offset},{}", vars.number));
+    }
+    let top = ctx.query_rows(&sql)?;
+    if !vars.threaded {
+        return Ok(top
+            .into_iter()
+            .map(|comment| Thread {
+                comment,
+                children: Vec::new(),
+            })
+            .collect());
+    }
+    // fill_descendants: one query per level of the tree.
+    let mut all = top.clone();
+    let mut level = top.clone();
+    while !level.is_empty() {
+        let children = ctx.query_rows(&format!(
+            "{base} AND comment_parent IN ({}) {}",
+            ids(&level),
+            order(&prefix)
+        ))?;
+        all.extend(children.iter().cloned());
+        level = children;
+    }
+    // Build the tree in the order the flat list was assembled.
+    fn insert(threads: &mut [Thread], parent: &[u8], comment: &Row) -> bool {
+        for thread in threads.iter_mut() {
+            if field(&thread.comment, "comment_ID") == parent {
+                thread.children.push(Thread {
+                    comment: comment.clone(),
+                    children: Vec::new(),
+                });
+                return true;
+            }
+            if insert(&mut thread.children, parent, comment) {
+                return true;
+            }
+        }
+        false
+    }
+    let mut threads = Vec::new();
+    for comment in &all {
+        let parent = field(comment, "comment_parent");
+        if !insert(&mut threads, &parent, comment) {
+            threads.push(Thread {
+                comment: comment.clone(),
+                children: Vec::new(),
+            });
+        }
+    }
+    Ok(threads)
+}
+
+fn render_error(error: wprs_blocks::render::RenderError) -> ThemeError {
+    ThemeError::Unsupported(error.to_string())
+}
+
+/// render_block_core_comments (non-legacy).
+pub fn comments<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let Some(post) = context_post(ctx) else {
+        return Ok(Vec::new());
+    };
+    if !comments_open(ctx, Some(&post))? && get_comments_number(ctx, Some(&post))?.to_int() == 0 {
+        return Ok(Vec::new());
+    }
+    let legacy = block.name.as_deref() == Some(b"core/post-comments")
+        || attr(block, "legacy").is_some_and(|v| v.to_bool());
+    if legacy {
+        return unsupported("legacy post comments (comments_template)");
+    }
+    wprs_blocks::render::render_static(ctx, block).map_err(render_error)
+}
+
+/// render_block_core_comments_title.
+pub fn title<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let post = context_post(ctx);
+    if let Some(post) = &post
+        && content::post_password_required(ctx, post)
+    {
+        return Ok(Vec::new());
+    }
+    let align = match attribute(block, &["textAlign"]) {
+        Some(value) if value.to_bool() => [b"has-text-align-".as_slice(), &strval(value)].concat(),
+        _ => Vec::new(),
+    };
+    let show_title = attr(block, "showPostTitle").is_some_and(|v| v.to_bool());
+    let show_count = attr(block, "showCommentsCount").is_some_and(|v| v.to_bool());
+    let attributes = wrapper(ctx, block, &align)?;
+    let count = get_comments_number(ctx, post.as_ref())?;
+    let title = match &post {
+        Some(post) => content::get_the_title(ctx, post)?,
+        None => Vec::new(),
+    };
+    let tag = match attribute(block, &["level"]) {
+        Some(level) => format!("h{}", String::from_utf8_lossy(&strval(level))),
+        None => "h2".into(),
+    };
+    let one = matches!(&count, Value::String(s) if s == b"1");
+    if matches!(&count, Value::String(s) if s == b"0") {
+        return Ok(Vec::new());
+    }
+    let plural = count.to_int() != 1;
+    let number = number_format_i18n(count.to_int());
+    let heading: Vec<u8> = if show_count {
+        if show_title {
+            if one {
+                [b"One response to &#8220;".as_slice(), &title, b"&#8221;"].concat()
+            } else {
+                let noun: &[u8] = if plural { b" responses" } else { b" response" };
+                [number.as_bytes(), noun, b" to &#8220;", &title, b"&#8221;"].concat()
+            }
+        } else if one {
+            b"One response".to_vec()
+        } else {
+            let noun: &[u8] = if plural { b" responses" } else { b" response" };
+            [number.as_bytes(), noun].concat()
+        }
+    } else if show_title {
+        let word: &[u8] = if one { b"Response" } else { b"Responses" };
+        [word, b" to &#8220;", &title, b"&#8221;"].concat()
+    } else if one {
+        b"Response".to_vec()
+    } else {
+        b"Responses".to_vec()
+    };
+    Ok([
+        b"<".as_slice(),
+        tag.as_bytes(),
+        b" id=\"comments\" ",
+        &attributes,
+        b">",
+        &heading,
+        b"</",
+        tag.as_bytes(),
+        b">",
+    ]
+    .concat())
+}
+
+/// number_format_i18n for the en_US locale.
+fn number_format_i18n(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+/// block_core_comment_template_render_comments.
+fn render_comments<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    threads: &[Thread],
+) -> Result<Vec<u8>, ThemeError> {
+    let thread_comments = option(ctx, "thread_comments")?.to_bool();
+    let thread_depth = option(ctx, "thread_comments_depth")?.to_int();
+    if ctx.theme_state().comments.depth == 0 {
+        ctx.theme_state().comments.depth = 1;
+    }
+    let mut out = Vec::new();
+    for thread in threads {
+        let id = field(&thread.comment, "comment_ID");
+        // A fresh WP_Block without ancestor context; the commentId comes from
+        // the render_block_context filter the source adds at priority 1.
+        let mut available = PhpArray::new();
+        available.insert(key("commentId"), text(&id));
+        let saved = std::mem::replace(&mut ctx.render_state().context, available);
+        let result = wprs_blocks::render::render_static(ctx, block);
+        ctx.render_state().context = saved;
+        let mut html = result.map_err(render_error)?;
+        let classes = comment_class(ctx, &thread.comment)?;
+        if !thread.children.is_empty() && thread_comments {
+            let depth = ctx.theme_state().comments.depth;
+            if depth < thread_depth {
+                ctx.theme_state().comments.depth += 1;
+                let inner = render_comments(ctx, block, &thread.children);
+                ctx.theme_state().comments.depth -= 1;
+                html.extend(b"<ol>");
+                html.extend(inner?);
+                html.extend(b"</ol>");
+            } else {
+                html.extend(render_comments(ctx, block, &thread.children)?);
+            }
+        }
+        out.extend(b"<li id=\"comment-");
+        out.extend(&id);
+        out.extend(b"\" ");
+        out.extend(classes);
+        out.extend(b">");
+        out.extend(html);
+        out.extend(b"</li>");
+    }
+    Ok(out)
+}
+
+/// render_block_core_comment_template.
+pub fn template<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let Some(post) = context_post(ctx) else {
+        return Ok(Vec::new());
+    };
+    if content::post_password_required(ctx, &post) {
+        return Ok(Vec::new());
+    }
+    let vars = build_query_vars(ctx, Some(&post))?;
+    let mut threads = query_comments(ctx, &vars)?;
+    if threads.is_empty() {
+        return Ok(Vec::new());
+    }
+    if option_bytes(ctx, "comment_order")? == b"desc" {
+        threads.reverse();
+    }
+    let attributes = wrapper(ctx, block, b"")?;
+    let content = render_comments(ctx, block, &threads)?;
+    Ok([b"<ol ".as_slice(), &attributes, b">", &content, b"</ol>"].concat())
+}
+
+fn context_comment<C: ThemeContext>(ctx: &mut C) -> Result<Option<Row>, ThemeError> {
+    match context(ctx, "commentId") {
+        None | Some(Value::Null) => Ok(None),
+        Some(id) => get_comment(ctx, id.to_int()),
+    }
+}
+
+/// get_avatar_data(...)['url'] and found_avatar for a WP_Comment.
+fn avatar_data<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    size: i64,
+) -> Result<Option<(Vec<u8>, bool)>, ThemeError> {
+    require_unhooked(
+        ctx,
+        &[
+            "pre_get_avatar_data",
+            "get_avatar_data",
+            "get_avatar_url",
+            "get_avatar_comment_types",
+        ],
+    )?;
+    let size = if size > 0 { size } else { 96 };
+    let mut default = wprs_options::get(ctx, "avatar_default", Some(text(b"mystery")))?;
+    if !default.to_bool() {
+        default = wprs_options::get(ctx, "avatar_default", Some(text(b"mystery")))?;
+    }
+    let default: Option<Vec<u8>> = match string(default, "avatar_default")?.as_slice() {
+        b"mm" | b"mystery" | b"mysteryman" => Some(b"mm".to_vec()),
+        b"gravatar_default" => None,
+        b"initials" => return unsupported("initials avatars"),
+        other => Some(other.to_vec()),
+    };
+    let rating = option_bytes(ctx, "avatar_rating")?.to_ascii_lowercase();
+    let kind = comment_type(ctx, comment)?;
+    if kind != b"comment" && kind != b"note" {
+        return Ok(None);
+    }
+    let mut email = Vec::new();
+    let user = int(&field(comment, "user_id"));
+    if user != 0 {
+        let prefix = ctx.table_prefix();
+        if let Some(found) = ctx
+            .query_column(&format!(
+                "SELECT user_email FROM {prefix}users WHERE ID = {user} LIMIT 1"
+            ))?
+            .into_iter()
+            .next()
+        {
+            email = found;
+        } else {
+            email = field(comment, "comment_author_email");
+        }
+    } else {
+        email = [email, field(comment, "comment_author_email")].concat();
+    }
+    let hash = if email.is_empty() || email == b"0" {
+        String::new()
+    } else {
+        use sha2::Digest;
+        let trimmed = wprs_formatting::protocols::trim(&email).to_ascii_lowercase();
+        sha2::Sha256::digest(&trimmed)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    let found = !hash.is_empty();
+    let truthy = |v: &[u8]| !v.is_empty() && v != b"0";
+    let mut args: Vec<(Vec<u8>, Value)> = vec![(b"s".to_vec(), text(size.to_string().as_bytes()))];
+    if let Some(d) = default.filter(|d| truthy(d)) {
+        args.push((
+            b"d".to_vec(),
+            text(&wprs_formatting::query_arg::rawurlencode(&d)),
+        ));
+    }
+    if truthy(&rating) {
+        args.push((
+            b"r".to_vec(),
+            text(&wprs_formatting::query_arg::rawurlencode(&rating)),
+        ));
+    }
+    let base = format!("https://secure.gravatar.com/avatar/{hash}");
+    let url = add_query_arg(ctx, &args, base.as_bytes())?;
+    Ok(Some((url, found)))
+}
+
+/// wp_get_loading_optimization_attributes( 'img', $args, 'get_avatar' ) for
+/// an avatar rendered outside the_content and outside the main loop.
+fn avatar_loading<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    require_unhooked(
+        ctx,
+        &[
+            "pre_wp_get_loading_optimization_attributes",
+            "wp_get_loading_optimization_attributes",
+            "wp_loading_optimization_force_header_contexts",
+            "wp_lazy_loading_enabled",
+        ],
+    )?;
+    if !ctx.theme_state().rendering_content.is_empty() {
+        return unsupported("avatars inside the_content");
+    }
+    if ctx.theme_state().in_the_loop {
+        return unsupported("avatar loading optimization inside the main loop");
+    }
+    Ok(b"loading='lazy' decoding='async'".to_vec())
+}
+
+/// get_avatar( $comment, $size, '', $alt, array( 'class' => ... ) ).
+fn get_avatar<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    size: i64,
+    alt: &[u8],
+    class: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let loading = avatar_loading(ctx)?;
+    require_unhooked(ctx, &["pre_get_avatar", "get_avatar"])?;
+    if !option(ctx, "show_avatars")?.to_bool() {
+        return Ok(Vec::new());
+    }
+    let Some((url2x, _)) = avatar_data(ctx, comment, size * 2)? else {
+        return Ok(Vec::new());
+    };
+    let Some((url, found)) = avatar_data(ctx, comment, size)? else {
+        return Ok(Vec::new());
+    };
+    if url.is_empty() {
+        return Ok(Vec::new());
+    }
+    let size = if size > 0 { size } else { 96 };
+    let mut classes = format!("avatar avatar-{size} photo").into_bytes();
+    if !found {
+        classes.extend(b" avatar-default");
+    }
+    if !class.is_empty() {
+        classes.push(b' ');
+        classes.extend(class);
+    }
+    Ok([
+        b"<img alt='".as_slice(),
+        &escaped(ctx, alt)?,
+        b"' src='",
+        &content::esc_url(ctx, &url)?,
+        b"' srcset='",
+        &content::esc_url(ctx, &url2x)?,
+        b" 2x' class='",
+        &escaped(ctx, &classes)?,
+        format!("' height='{size}' width='{size}' ").as_bytes(),
+        &loading,
+        b"/>",
+    ]
+    .concat())
+}
+
+/// render_block_core_avatar for comments.
+pub fn avatar<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let size = attr(block, "size").map_or(96, |v| v.to_int());
+    if attribute(block, &["style", "border"]).is_some()
+        || attribute(block, &["borderColor"]).is_some()
+    {
+        return unsupported("avatar border styles");
+    }
+    let attributes = wrapper(ctx, block, b"")?;
+    if context(ctx, "commentId").is_none() {
+        return unsupported("author avatars outside comments");
+    }
+    let Some(comment) = context_comment(ctx)? else {
+        return Ok(Vec::new());
+    };
+    let author = field(&comment, "comment_author");
+    let alt = [author.as_slice(), b" Avatar"].concat();
+    let mut image = get_avatar(ctx, &comment, size, &alt, b"wp-block-avatar__image")?;
+    let url = field(&comment, "comment_author_url");
+    if attr(block, "isLink").is_some_and(|v| v.to_bool()) && !url.is_empty() {
+        let target = attr(block, "linkTarget").map_or(Vec::new(), |v| strval(&v));
+        let label = if target == b"_blank" {
+            let label = format!(
+                "({} website link, opens in a new tab)",
+                String::from_utf8_lossy(&author)
+            );
+            [
+                b"aria-label=\"".as_slice(),
+                &escaped(ctx, label.as_bytes())?,
+                b"\"",
+            ]
+            .concat()
+        } else {
+            Vec::new()
+        };
+        image = [
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, &url)?,
+            b"\" target=\"",
+            &escaped(ctx, &target)?,
+            b"\" ",
+            &label,
+            b" class=\"wp-block-avatar__link\">",
+            &image,
+            b"</a>",
+        ]
+        .concat();
+    }
+    Ok(wrap("div", &attributes, &image))
+}
+
+/// render_block_core_comment_date.
+pub fn date<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    if context(ctx, "commentId").is_none() {
+        return Ok(Vec::new());
+    }
+    let Some(comment) = context_comment(ctx)? else {
+        return Ok(Vec::new());
+    };
+    let class: &[u8] = if has_link_color(block) {
+        b"has-link-color"
+    } else {
+        b""
+    };
+    let attributes = wrapper(ctx, block, class)?;
+    let format = match attribute(block, &["format"]) {
+        Some(Value::String(s)) if s == b"human-diff" => {
+            return unsupported("human-diff comment dates");
+        }
+        Some(value) if value.to_bool() => String::from_utf8_lossy(&strval(value)).into_owned(),
+        _ => String::new(),
+    };
+    let mut formatted = comment_date(ctx, &format, &comment)?;
+    let link = comment_link(ctx, &comment)?;
+    if attr(block, "isLink").is_some_and(|v| v.to_bool()) {
+        formatted = [
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, &link)?,
+            b"\">",
+            &formatted,
+            b"</a>",
+        ]
+        .concat();
+    }
+    let datetime = comment_date(ctx, "c", &comment)?;
+    Ok([
+        b"<div ".as_slice(),
+        &attributes,
+        b"><time datetime=\"",
+        &escaped(ctx, &datetime)?,
+        b"\">",
+        &formatted,
+        b"</time></div>",
+    ]
+    .concat())
+}
+
+/// render_block_core_comment_author_name.
+pub fn author_name<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    if context(ctx, "commentId").is_none() {
+        return Ok(Vec::new());
+    }
+    let comment = context_comment(ctx)?;
+    require_anonymous_visitor(ctx)?;
+    let Some(comment) = comment else {
+        return Ok(Vec::new());
+    };
+    let classes = align_classes(block).join(&b' ');
+    let attributes = wrapper(ctx, block, &classes)?;
+    let mut author = comment_author(ctx, &comment)?;
+    let link = comment_author_url(ctx, &comment)?;
+    let target = attr(block, "linkTarget").map_or(Vec::new(), |v| strval(&v));
+    if !link.is_empty()
+        && link != b"0"
+        && attr(block, "isLink").is_some_and(|v| v.to_bool())
+        && !target.is_empty()
+        && target != b"0"
+    {
+        author = [
+            b"<a rel=\"external nofollow ugc\" href=\"".as_slice(),
+            &content::esc_url(ctx, &link)?,
+            b"\" target=\"",
+            &escaped(ctx, &target)?,
+            b"\" >",
+            &author,
+            b"</a>",
+        ]
+        .concat();
+    }
+    if field(&comment, "comment_approved") == b"0" {
+        return unsupported("unapproved comment author KSES stripping");
+    }
+    Ok(wrap("div", &attributes, &author))
+}
+
+/// render_block_core_comment_content.
+pub fn comment_content<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    if context(ctx, "commentId").is_none() {
+        return Ok(Vec::new());
+    }
+    let comment = context_comment(ctx)?;
+    require_anonymous_visitor(ctx)?;
+    let Some(comment) = comment else {
+        return Ok(Vec::new());
+    };
+    let value = comment_value(&comment);
+    let text_value = filter(
+        ctx,
+        "get_comment_text",
+        text(&field(&comment, "comment_content")),
+        &[value.clone(), Value::Array(PhpArray::new())],
+    )?;
+    if !text_value.to_bool() {
+        return Ok(Vec::new());
+    }
+    let text_value = string(text_value, "get_comment_text")?;
+    let rendered = content::comment_text(ctx, &text_value, value)?;
+    if field(&comment, "comment_approved") == b"0" {
+        return unsupported("unapproved comment moderation notes");
+    }
+    let classes = align_classes(block).join(&b' ');
+    let attributes = wrapper(ctx, block, &classes)?;
+    Ok(wrap("div", &attributes, &rendered))
+}
+
+/// render_block_core_comment_edit_link: current_user_can( 'edit_comment' )
+/// is false for anonymous visitors.
+pub fn edit_link<C: ThemeContext>(ctx: &mut C, _block: &Block) -> Result<Vec<u8>, ThemeError> {
+    if context(ctx, "commentId").is_none() {
+        return Ok(Vec::new());
+    }
+    if ctx.current_user_id() != 0 {
+        return unsupported("comment edit links for logged-in users");
+    }
+    Ok(Vec::new())
+}
+
+/// get_comment_reply_link( array( 'depth' => ..., 'max_depth' => ... ), $comment ).
+fn reply_link<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    depth: i64,
+    max_depth: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    if depth == 0 || max_depth <= depth {
+        return Ok(None);
+    }
+    let post = int(&field(comment, "comment_post_ID"));
+    let Some(post) = get_post(ctx, post)? else {
+        return unsupported("reply links without a post");
+    };
+    if !comments_open(ctx, Some(&post))? {
+        return Ok(None);
+    }
+    let permalink = if option(ctx, "page_comments")?.to_bool() {
+        let link = comment_link(ctx, comment)?;
+        let anchor = [b"#comment-".as_slice(), &field(comment, "comment_ID")].concat();
+        content::replace(&link, &anchor, b"")
+    } else {
+        content::get_permalink(ctx, &post)?
+    };
+    require_unhooked(ctx, &["comment_reply_link_args"])?;
+    if option(ctx, "comment_registration")?.to_bool() {
+        return unsupported("comment reply login links");
+    }
+    let id = field(comment, "comment_ID");
+    let author = comment_author(ctx, comment)?;
+    let reply_to = [b"Reply to ".as_slice(), &author].concat();
+    let mut data = Vec::new();
+    for (name, value) in [
+        ("commentid", id.clone()),
+        ("postid", post_id(&post).to_string().into_bytes()),
+        ("belowelement", [b"comment-".as_slice(), &id].concat()),
+        ("respondelement", b"respond".to_vec()),
+        ("replyto", reply_to.clone()),
+    ] {
+        data.extend(format!(" data-{name}=\"").as_bytes());
+        data.extend(escaped(ctx, &value)?);
+        data.push(b'"');
+    }
+    let data = wprs_formatting::protocols::trim(&data).to_vec();
+    let href = add_query_arg(
+        ctx,
+        &[
+            (b"replytocom".to_vec(), text(&id)),
+            (b"unapproved".to_vec(), Value::Bool(false)),
+            (b"moderation-hash".to_vec(), Value::Bool(false)),
+        ],
+        &permalink,
+    )?;
+    let link = [
+        b"<a rel=\"nofollow\" class=\"comment-reply-link\" href=\"".as_slice(),
+        &content::esc_url(ctx, &href)?,
+        b"#respond\" ",
+        &data,
+        b" aria-label=\"",
+        &escaped(ctx, &reply_to)?,
+        b"\">Reply</a>",
+    ]
+    .concat();
+    let args = {
+        let mut args = PhpArray::new();
+        args.insert(key("depth"), Value::Int(depth));
+        args.insert(key("max_depth"), Value::Int(max_depth));
+        Value::Array(args)
+    };
+    let filtered = filter(
+        ctx,
+        "comment_reply_link",
+        text(&link),
+        &[args, comment_value(comment), content::post_value(&post)],
+    )?;
+    Ok(Some(string(filtered, "comment_reply_link")?))
+}
+
+/// render_block_core_comment_reply_link.
+pub fn reply<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    if context(ctx, "commentId").is_none() {
+        return Ok(Vec::new());
+    }
+    if !option(ctx, "thread_comments")?.to_bool() {
+        return Ok(Vec::new());
+    }
+    let Some(comment) = context_comment(ctx)? else {
+        return Ok(Vec::new());
+    };
+    let mut depth = 1;
+    let max_depth = option(ctx, "thread_comments_depth")?.to_int();
+    let mut parent = int(&field(&comment, "comment_parent"));
+    while parent != 0 {
+        depth += 1;
+        let Some(row) = get_comment(ctx, parent)? else {
+            return unsupported("comment reply depth with a missing ancestor");
+        };
+        parent = int(&field(&row, "comment_parent"));
+    }
+    let Some(link) = reply_link(ctx, &comment, depth, max_depth)? else {
+        return Ok(Vec::new());
+    };
+    if link.is_empty() || link == b"0" {
+        return Ok(Vec::new());
+    }
+    let classes = align_classes(block).join(&b' ');
+    let attributes = wrapper(ctx, block, &classes)?;
+    Ok(wrap("div", &attributes, &link))
+}
+
+/// render_block_core_comments_pagination.
+pub fn pagination<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    inner: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    if wprs_formatting::protocols::trim(inner).is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Some(post) = context_post(ctx)
+        && content::post_password_required(ctx, &post)
+    {
+        return Ok(Vec::new());
+    }
+    let class: &[u8] = if has_link_color(block) {
+        b"has-link-color"
+    } else {
+        b""
+    };
+    let attributes = wrapper_with_aria(ctx, block, class, Some(b"Comments pagination"))?;
+    Ok(wrap("nav", &attributes, inner))
+}
+
+/// get_comments_pagination_arrow.
+fn arrow<C: ThemeContext>(ctx: &mut C, next: bool) -> Option<Vec<u8>> {
+    let kind = match context(ctx, "comments/paginationArrow") {
+        Some(Value::String(s)) => s,
+        _ => return None,
+    };
+    let symbol = match (kind.as_slice(), next) {
+        (b"arrow", true) => "→",
+        (b"arrow", false) => "←",
+        (b"chevron", true) => "»",
+        (b"chevron", false) => "«",
+        _ => return None,
+    };
+    let direction = if next { "next" } else { "previous" };
+    let kind = String::from_utf8_lossy(&kind);
+    Some(
+        format!("<span class='wp-block-comments-pagination-{direction}-arrow is-arrow-{kind}' aria-hidden='true'>{symbol}</span>")
+            .into_bytes(),
+    )
+}
+
+/// get_comments_pagenum_link on plain permalinks.
+fn comments_pagenum_link<C: ThemeContext>(
+    ctx: &mut C,
+    pagenum: i64,
+    max_page: i64,
+) -> Result<Vec<u8>, ThemeError> {
+    let Some(post) = ctx.feed_state().post.clone() else {
+        return unsupported("comment page links without a global post");
+    };
+    let mut result = content::get_permalink(ctx, &post)?;
+    let add = if option_bytes(ctx, "default_comments_page")? == b"newest" {
+        pagenum != max_page
+    } else {
+        pagenum > 1
+    };
+    if add {
+        result = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(pagenum))], &result)?;
+    }
+    result.extend(b"#comments");
+    filter_string(ctx, "get_comments_pagenum_link", &result, &[])
+}
+
+/// The `&` escaping get_{next,previous}_comments_link applies to labels.
+fn escape_label(label: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    Ok(
+        wprs_php::pcre::preg_replace(b"/&([^#])(?![a-z]{1,8};)/i", b"&#038;$1", label, None)
+            .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?
+            .0,
+    )
+}
+
+fn label<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    default: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let label = match attribute(block, &["label"]) {
+        Some(value) if value.to_bool() => strval(value),
+        _ => default.to_vec(),
+    };
+    esc_html(ctx, &label)
+}
+
+/// render_block_core_comments_pagination_previous.
+pub fn previous<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let mut label = label(ctx, block, b"Older Comments")?;
+    if let Some(arrow) = arrow(ctx, false) {
+        label = [arrow, label].concat();
+    }
+    require_unhooked(ctx, &["previous_comments_link_attributes"])?;
+    let post = context_post(ctx);
+    let vars = build_query_vars(ctx, post.as_ref())?;
+    if !is_singular(ctx) {
+        return Ok(Vec::new());
+    }
+    let page = match vars.paged {
+        Some(page) => page,
+        None => query_var(ctx, "cpage").to_int(),
+    };
+    if page <= 1 {
+        return Ok(Vec::new());
+    }
+    // The block's filter returns get_block_wrapper_attributes().
+    let attributes = wrapper(ctx, block, b"")?;
+    let href = comments_pagenum_link(ctx, page - 1, 0)?;
+    Ok([
+        b"<a href=\"".as_slice(),
+        &content::esc_url(ctx, &href)?,
+        b"\" ",
+        &attributes,
+        b">",
+        &escape_label(&label)?,
+        b"</a>",
+    ]
+    .concat())
+}
+
+/// render_block_core_comments_pagination_next.
+pub fn next<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let Some(post) = context_post(ctx) else {
+        return Ok(Vec::new());
+    };
+    let vars = build_query_vars(ctx, Some(&post))?;
+    let max_page = max_num_pages(ctx, &vars)?;
+    let mut label = label(ctx, block, b"Newer Comments")?;
+    if let Some(arrow) = arrow(ctx, true) {
+        label.extend(arrow);
+    }
+    require_unhooked(ctx, &["next_comments_link_attributes"])?;
+    if !is_singular(ctx) {
+        return Ok(Vec::new());
+    }
+    let page = match vars.paged {
+        Some(page) => Value::Int(page),
+        None => query_var(ctx, "cpage"),
+    };
+    let page = if page.to_bool() { page.to_int() } else { 1 };
+    let next_page = page + 1;
+    // $wp_query->max_num_comment_pages and get_comment_pages_count() are 0
+    // in block themes, which never run comments_template().
+    if next_page > max_page {
+        return Ok(Vec::new());
+    }
+    let attributes = wrapper(ctx, block, b"")?;
+    let href = comments_pagenum_link(ctx, next_page, max_page)?;
+    Ok([
+        b"<a href=\"".as_slice(),
+        &content::esc_url(ctx, &href)?,
+        b"\" ",
+        &attributes,
+        b">",
+        &escape_label(&label)?,
+        b"</a>",
+    ]
+    .concat())
+}
+
+/// render_block_core_comments_pagination_numbers with paginate_comments_links.
+pub fn numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let Some(post) = context_post(ctx) else {
+        return Ok(Vec::new());
+    };
+    let vars = build_query_vars(ctx, Some(&post))?;
+    let total = max_num_pages(ctx, &vars)?;
+    let current = vars.paged.unwrap_or(0);
+    if !is_singular(ctx) {
+        return Ok(Vec::new());
+    }
+    if !matches!(option(ctx, "permalink_structure")?, Value::String(s) if s.is_empty()) {
+        return unsupported("comment pagination on pretty permalinks");
+    }
+    if total < 2 {
+        return Ok(Vec::new());
+    }
+    require_unhooked(
+        ctx,
+        &[
+            "get_pagenum_link",
+            "wp_parse_str",
+            "paginate_links",
+            "paginate_links_output",
+        ],
+    )?;
+    let uri = ctx.request_uri();
+    let base = add_query_arg(ctx, &[(b"cpage".to_vec(), text(b"%#%"))], &uri)?;
+    // paginate_links merges the query arguments of get_pagenum_link() that
+    // the base does not set; on plain permalinks that is the request query
+    // without `paged`.
+    let request = add_query_arg(ctx, &[(b"paged".to_vec(), Value::Bool(false))], &uri)?;
+    let mut add_args: Vec<(Vec<u8>, Value)> = Vec::new();
+    if let Some(at) = request.iter().position(|c| *c == b'?') {
+        let query = &request[at + 1..];
+        let query = query
+            .iter()
+            .position(|c| *c == b'?')
+            .map_or(query, |end| &query[..end]);
+        let Some(mut url_args) = wprs_php::functions::parse_str(query) else {
+            return unsupported("unparseable pagination query string");
+        };
+        let format_query = base
+            .iter()
+            .position(|c| *c == b'?')
+            .map_or(&[][..], |at| &base[at + 1..]);
+        let format_query = format_query
+            .iter()
+            .position(|c| *c == b'?')
+            .map_or(format_query, |end| &format_query[..end]);
+        let Some(format_args) = wprs_php::functions::parse_str(format_query) else {
+            return unsupported("unparseable pagination base");
+        };
+        for (name, _) in format_args.iter() {
+            url_args.remove(name);
+        }
+        let encoded = wprs_formatting::query_arg::urlencode_flat(&url_args)
+            .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+        for (k, v) in encoded.iter() {
+            let k = match k {
+                Key::String(s) => s.clone(),
+                Key::Int(n) => n.to_string().into_bytes(),
+            };
+            add_args.push((k, v.clone()));
+        }
+    }
+    let (end, mid) = (1, 2);
+    let mut links: Vec<Vec<u8>> = Vec::new();
+    let mut dots = false;
+    for n in 1..=total {
+        if n == current {
+            links.push(
+                format!(
+                    "<span aria-current=\"page\" class=\"page-numbers current\">{}</span>",
+                    number_format_i18n(n)
+                )
+                .into_bytes(),
+            );
+            dots = true;
+        } else if n <= end
+            || (current != 0 && n >= current - mid && n <= current + mid)
+            || n > total - end
+        {
+            let mut link = content::replace(&base, b"%_%", b"");
+            link = content::replace(&link, b"%#%", n.to_string().as_bytes());
+            if !add_args.is_empty() {
+                link = add_query_arg(ctx, &add_args, &link)?;
+            }
+            link.extend(b"#comments");
+            let href = content::esc_url(ctx, &link)?;
+            links.push(
+                [
+                    b"<a class=\"page-numbers\" href=\"".as_slice(),
+                    &href,
+                    b"\">",
+                    number_format_i18n(n).as_bytes(),
+                    b"</a>",
+                ]
+                .concat(),
+            );
+            dots = true;
+        } else if dots {
+            links.push(b"<span class=\"page-numbers dots\">&hellip;</span>".to_vec());
+            dots = false;
+        }
+    }
+    let content = links.join(&b'\n');
+    if content.is_empty() {
+        return Ok(Vec::new());
+    }
+    let attributes = wrapper(ctx, block, b"")?;
+    Ok(wrap("div", &attributes, &content))
+}
+
+/// _get_comment_reply_id.
+fn reply_id<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<i64, ThemeError> {
+    let get = get_params(ctx)?;
+    let Some(value) = get.get(&key("replytocom")) else {
+        return Ok(0);
+    };
+    let raw = strval(value);
+    let numeric = {
+        let s = String::from_utf8_lossy(&raw);
+        let t = s.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+        !t.is_empty() && t.parse::<f64>().is_ok() && !t.ends_with(char::is_whitespace)
+    };
+    if !numeric {
+        return Ok(0);
+    }
+    let id = value.to_int();
+    let Some(comment) = get_comment(ctx, id)? else {
+        return Ok(0);
+    };
+    if int(&field(&comment, "comment_approved")) == 0
+        || post_id(post) != int(&field(&comment, "comment_post_ID"))
+    {
+        return Ok(0);
+    }
+    Ok(id)
+}
+
+/// site_url( $path ) with the default scheme on an http request.
+fn site_url<C: ThemeContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    let mut url = option_bytes(ctx, "siteurl")?;
+    if !url.starts_with(b"http://") {
+        return unsupported("non-HTTP siteurl for site_url");
+    }
+    let start = path.iter().position(|c| *c != b'/').unwrap_or(path.len());
+    url.push(b'/');
+    url.extend_from_slice(&path[start..]);
+    filter_string(
+        ctx,
+        "site_url",
+        &url,
+        &[text(path), Value::Null, Value::Null],
+    )
+}
+
+/// comment_form( array(), $post_id ) with post_comments_form_block_form_defaults
+/// for a block theme (html5 comment-form support), for an anonymous visitor.
+fn comment_form<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
+    if !comments_open(ctx, Some(post))? {
+        require_unhooked(ctx, &["comment_form_comments_closed"])?;
+        return Ok(Vec::new());
+    }
+    require_anonymous_visitor(ctx)?;
+    require_unhooked(
+        ctx,
+        &[
+            "comment_form_default_fields",
+            "comment_form_defaults",
+            "comment_form_before",
+            "comment_form_must_log_in_after",
+            "comment_form_top",
+            "comment_form_fields",
+            "comment_form_before_fields",
+            "comment_form_after_fields",
+            "comment_form_submit_button",
+            "comment_form_submit_field",
+            "comment_form",
+            "comment_form_after",
+            "wp_required_field_indicator",
+            "wp_required_field_message",
+        ],
+    )?;
+    let id = post_id(post);
+    let req = option(ctx, "require_name_email")?.to_bool();
+    let indicator = b"<span class=\"required\">*</span>".as_slice();
+    let required_indicator = [b" ".as_slice(), indicator].concat();
+    let required_text = [
+        b" <span class=\"required-field-message\">Required fields are marked ".as_slice(),
+        indicator,
+        b"</span>",
+    ]
+    .concat();
+    let req_indicator: &[u8] = if req { &required_indicator } else { b"" };
+    let req_attribute: &[u8] = if req { b" required" } else { b"" };
+    let mut fields: Vec<(&str, Vec<u8>)> = vec![
+        (
+            "author",
+            [
+                b"<p class=\"comment-form-author\"><label for=\"author\">Name".as_slice(),
+                req_indicator,
+                b"</label> <input id=\"author\" name=\"author\" type=\"text\" value=\"\" size=\"30\" maxlength=\"245\" autocomplete=\"name\"",
+                req_attribute,
+                b" /></p>",
+            ]
+            .concat(),
+        ),
+        (
+            "email",
+            [
+                b"<p class=\"comment-form-email\"><label for=\"email\">Email".as_slice(),
+                req_indicator,
+                b"</label> <input id=\"email\" name=\"email\" type=\"email\" value=\"\" size=\"30\" maxlength=\"100\" aria-describedby=\"email-notes\" autocomplete=\"email\"",
+                req_attribute,
+                b" /></p>",
+            ]
+            .concat(),
+        ),
+        (
+            "url",
+            b"<p class=\"comment-form-url\"><label for=\"url\">Website</label> <input id=\"url\" name=\"url\" type=\"url\" value=\"\" size=\"30\" maxlength=\"200\" autocomplete=\"url\" /></p>".to_vec(),
+        ),
+    ];
+    // has_action( 'set_comment_cookies', 'wp_set_comment_cookies' ) holds for
+    // the core default registration.
+    if option(ctx, "show_comments_cookies_opt_in")?.to_bool() {
+        fields.push((
+            "cookies",
+            b"<p class=\"comment-form-cookies-consent\"><input id=\"wp-comment-cookies-consent\" name=\"wp-comment-cookies-consent\" type=\"checkbox\" value=\"yes\" /> <label for=\"wp-comment-cookies-consent\">Save my name, email, and website in this browser for the next time I comment.</label></p>".to_vec(),
+        ));
+    }
+    let mut html = b"\t<div id=\"respond\" class=\"comment-respond\">\n\t\t<h3 id=\"reply-title\" class=\"comment-reply-title\">".to_vec();
+    // comment_form_title.
+    let reply_to = reply_id(ctx, post)?;
+    if reply_to == 0 {
+        html.extend(b"Leave a Reply");
+    } else {
+        let Some(parent) = get_comment(ctx, reply_to)? else {
+            return unsupported("reply-to comment disappeared");
+        };
+        let author = comment_author(ctx, &parent)?;
+        html.extend(b"Leave a Reply to <a href=\"#comment-");
+        html.extend(field(&parent, "comment_ID"));
+        html.extend(b"\">");
+        html.extend(author);
+        html.extend(b"</a>");
+    }
+    if option(ctx, "thread_comments")?.to_bool() {
+        html.extend(b" <small>");
+        let uri = ctx.request_uri();
+        let url = add_query_arg(
+            ctx,
+            &[
+                (b"replytocom".to_vec(), Value::Bool(false)),
+                (b"unapproved".to_vec(), Value::Bool(false)),
+                (b"moderation-hash".to_vec(), Value::Bool(false)),
+            ],
+            &uri,
+        )?;
+        let url = [content::esc_url(ctx, &url)?, b"#respond".to_vec()].concat();
+        let style: &[u8] = if reply_to != 0 {
+            b""
+        } else {
+            b" style=\"display:none;\""
+        };
+        let link = [
+            b"<a rel=\"nofollow\" id=\"cancel-comment-reply-link\" href=\"".as_slice(),
+            &url,
+            b"\"",
+            style,
+            b">Cancel reply</a>",
+        ]
+        .concat();
+        let link = filter_string(
+            ctx,
+            "cancel_comment_reply_link",
+            &link,
+            &[text(&url), text(b"Cancel reply")],
+        )?;
+        html.extend(link);
+        html.extend(b"</small>");
+    }
+    html.extend(b"</h3>");
+    if option(ctx, "comment_registration")?.to_bool() {
+        return unsupported("comment forms that require login");
+    }
+    let action = site_url(ctx, b"/wp-comments-post.php")?;
+    html.extend(b"<form action=\"");
+    html.extend(content::esc_url(ctx, &action)?);
+    html.extend(b"\" method=\"post\" id=\"commentform\" class=\"comment-form\">");
+    html.extend(b"<p class=\"comment-notes\"><span id=\"email-notes\">Your email address will not be published.</span>");
+    html.extend(&required_text);
+    html.extend(b"</p>");
+    let comment_field = [
+        b"<p class=\"comment-form-comment\"><label for=\"comment\">Comment".as_slice(),
+        &required_indicator,
+        b"</label> <textarea id=\"comment\" name=\"comment\" cols=\"45\" rows=\"8\" maxlength=\"65525\" required></textarea></p>",
+    ]
+    .concat();
+    html.extend(filter_string(
+        ctx,
+        "comment_form_field_comment",
+        &comment_field,
+        &[],
+    )?);
+    for (name, field_html) in fields {
+        let hook = format!("comment_form_field_{name}");
+        html.extend(filter_string(ctx, &hook, &field_html, &[])?);
+        html.push(b'\n');
+    }
+    let mut id_fields = format!(
+        "<input type='hidden' name='comment_post_ID' value='{id}' id='comment_post_ID' />\n"
+    )
+    .into_bytes();
+    id_fields.extend(
+        format!(
+            "<input type='hidden' name='comment_parent' id='comment_parent' value='{reply_to}' />\n"
+        )
+        .as_bytes(),
+    );
+    let id_fields = filter_string(
+        ctx,
+        "comment_id_fields",
+        &id_fields,
+        &[Value::Int(id), Value::Int(reply_to)],
+    )?;
+    html.extend(b"<p class=\"form-submit wp-block-button\"><input name=\"submit\" type=\"submit\" id=\"submit\" class=\"wp-block-button__link wp-element-button\" value=\"Post Comment\" /> ");
+    html.extend(id_fields);
+    html.extend(b"</p></form>\t</div><!-- #respond -->\n\t");
+    Ok(html)
+}
+
+/// render_block_core_post_comments_form.
+pub fn form<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let Some(post) = context_post(ctx) else {
+        return Ok(Vec::new());
+    };
+    if content::post_password_required(ctx, &post) {
+        return Ok(Vec::new());
+    }
+    let mut classes = vec![b"comment-respond".to_vec()];
+    classes.extend(align_classes(block));
+    let attributes = wrapper(ctx, block, &classes.join(&b' '))?;
+    let form = comment_form(ctx, &post)?;
+    let form = content::replace(&form, b"class=\"comment-respond\"", &attributes);
+    if !wprs_formatting::protocols::trim(&form).is_empty() {
+        let scripts = &mut ctx.theme_state().enqueued_scripts;
+        if !scripts.iter().any(|s| s == "comment-reply") {
+            scripts.push("comment-reply".into());
+        }
+    }
+    Ok(form)
+}

@@ -988,6 +988,8 @@ def run(command, selected=None):
         report['cases'].extend(theme_pattern_cases(native, ROOT, LOCAL, BINARY, selected))
         report['cases'].extend(theme_json_cases(native, ROOT, LOCAL, BINARY, selected))
         report['cases'].extend(theme_canvas_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        from comment_check import cases as comment_block_cases
+        report['cases'].extend(comment_block_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.

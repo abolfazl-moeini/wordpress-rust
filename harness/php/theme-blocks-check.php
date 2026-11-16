@@ -21,6 +21,10 @@ foreach ($paths as $path) {
     $_SERVER['PHP_SELF'] = '/index.php';
     wp_cache_flush();
     wp_set_current_user(0);
+    // Comment-template globals start unset in every request.
+    foreach (['comment_alt', 'comment_thread_alt', 'comment_depth', 'comment'] as $global) {
+        unset($GLOBALS[$global]);
+    }
     $GLOBALS['wp_the_query'] = new WP_Query();
     $GLOBALS['wp_query'] = $GLOBALS['wp_the_query'];
     $wp = new WP();

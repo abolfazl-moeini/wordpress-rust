@@ -260,13 +260,23 @@ pub fn render<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, R
     render_with_value(ctx, block, block_value(block))
 }
 
+/// WP_Block::render( array( 'dynamic' => false ) ): inner blocks render
+/// (even for skip_inner_blocks types) and the render callback is not called;
+/// style enqueueing and the render_block filters still run.
+pub fn render_static<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, RenderError> {
+    let value = block_value(block);
+    stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || {
+        render_inner(ctx, block, value, false)
+    })
+}
+
 fn render_with_value<C: RenderContext>(
     ctx: &mut C,
     block: &Block,
     value: Value,
 ) -> Result<Vec<u8>, RenderError> {
     stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || {
-        render_inner(ctx, block, value)
+        render_inner(ctx, block, value, true)
     })
 }
 
@@ -339,6 +349,7 @@ fn render_inner<C: RenderContext>(
     ctx: &mut C,
     block: &Block,
     value: Value,
+    dynamic: bool,
 ) -> Result<Vec<u8>, RenderError> {
     let block_type = block.name.as_deref().and_then(registry::get_registered);
     let mut interactive = false;
@@ -375,16 +386,17 @@ fn render_inner<C: RenderContext>(
     let before = ctx.render_state().enqueued_styles.len();
     // Dynamic blocks registered with skip_inner_blocks render their own inner
     // blocks from the render callback.
-    let skip_inner = block_type.is_some_and(|t| {
-        t.dynamic
-            && matches!(
-                t.name,
-                "core/post-template"
-                    | "core/comment-template"
-                    | "core/comments"
-                    | "core/post-comments"
-            )
-    });
+    let skip_inner = dynamic
+        && block_type.is_some_and(|t| {
+            t.dynamic
+                && matches!(
+                    t.name,
+                    "core/post-template"
+                        | "core/comment-template"
+                        | "core/comments"
+                        | "core/post-comments"
+                )
+        });
     let children = if skip_inner {
         Ok(Vec::new())
     } else {
@@ -394,7 +406,8 @@ fn render_inner<C: RenderContext>(
         ctx.render_state().context = saved;
     }
     let mut content = children?;
-    if let Some(t) = block_type
+    if dynamic
+        && let Some(t) = block_type
         && t.dynamic
     {
         content = ctx.render_dynamic_block(block, &content)?.ok_or_else(|| {

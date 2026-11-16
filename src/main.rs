@@ -1305,6 +1305,9 @@ impl wprs_theme::ThemeContext for Ctx {
     fn theme_state(&mut self) -> &mut wprs_theme::ThemeState {
         &mut self.theme
     }
+    fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
+        self.cookies.clone()
+    }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
     fn process_interactivity(

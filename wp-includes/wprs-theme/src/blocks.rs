@@ -200,6 +200,20 @@ pub fn render<C: ThemeContext>(
             | b"core/query-pagination-numbers",
         ) => crate::query_loop::pagination_link(ctx, block)?,
         Some(b"core/page-list") => crate::navigation::page_list(ctx, block)?,
+        Some(b"core/comments" | b"core/post-comments") => crate::comments::comments(ctx, block)?,
+        Some(b"core/comments-title") => crate::comments::title(ctx, block)?,
+        Some(b"core/comment-template") => crate::comments::template(ctx, block)?,
+        Some(b"core/avatar") => crate::comments::avatar(ctx, block)?,
+        Some(b"core/comment-date") => crate::comments::date(ctx, block)?,
+        Some(b"core/comment-author-name") => crate::comments::author_name(ctx, block)?,
+        Some(b"core/comment-content") => crate::comments::comment_content(ctx, block)?,
+        Some(b"core/comment-edit-link") => crate::comments::edit_link(ctx, block)?,
+        Some(b"core/comment-reply-link") => crate::comments::reply(ctx, block)?,
+        Some(b"core/comments-pagination") => crate::comments::pagination(ctx, block, inner)?,
+        Some(b"core/comments-pagination-previous") => crate::comments::previous(ctx, block)?,
+        Some(b"core/comments-pagination-next") => crate::comments::next(ctx, block)?,
+        Some(b"core/comments-pagination-numbers") => crate::comments::numbers(ctx, block)?,
+        Some(b"core/post-comments-form") => crate::comments::form(ctx, block)?,
         Some(b"core/site-logo") => {
             let mods = wprs_options::get(ctx, "theme_mods_twentytwentyfive", None)?;
             let logo = if let Value::Array(mods) = mods {
