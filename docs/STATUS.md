@@ -1192,3 +1192,18 @@ failed; fresh-install default population, i18n and complete milestones stay open
   stylesheet dependencies/output; canvas wp_head/wp_footer and compared headers.
   Database override precedence exists but lacks independent custom-template
   oracle coverage. Never treat the foundation suites as HTTP page parity.
+
+## Block-theme layout integration follow-up — 2026-11-16
+
+- Added no-custom-CSS constrained and flex layout classes, including the active
+  theme/user root-padding-aware setting. Unsupported custom layout properties,
+  gaps and child-layout CSS still fail explicitly.
+- Ported the parent-layout render-data filter and preserved its extra parsed
+  field through recursive rendering instead of rejecting every nested layout.
+- `theme:dynamic-blocks` passes 161 live PHP HTML/ordered-asset comparisons,
+  including quotes and nested constrained/flex groups. `http:rest-pages` now
+  passes against PHP without any REST changes. `http:post-published` remains an
+  explicit canvas failure; no front-end page parity is claimed.
+- `cargo fmt --all`, workspace clippy with warnings denied and workspace tests
+  pass. Next work remains template parts, generated CSS, dynamic callbacks and
+  the document canvas/head/footer.

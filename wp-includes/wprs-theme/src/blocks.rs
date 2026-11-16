@@ -509,7 +509,7 @@ pub fn render<C: ThemeContext>(
 /// requiring style engine output remain unsupported. Even an empty block must
 /// pass through this callback without gaining wrapper markup.
 pub fn layout<C: ThemeContext>(
-    _ctx: &mut C,
+    ctx: &mut C,
     value: &Value,
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
@@ -536,20 +536,38 @@ pub fn layout<C: ThemeContext>(
             .or_else(|| registry::array_get(&t.supports, &["__experimentalLayout", "default"]))
     });
     let used = attribute(&block, &["layout"]).or(fallback);
+    let mut layout_type = b"default".as_slice();
     if let Some(used) = used {
         let Value::Array(props) = used else {
             return Ok(None);
         };
-        if props.iter().any(|(key, value)| !matches!(key, wprs_php::Key::String(name) if name == b"type" && matches!(value, Value::String(s) if s == b"default"))) {
+        if props
+            .iter()
+            .any(|(key, _)| !matches!(key, wprs_php::Key::String(name) if name == b"type"))
+        {
             return Ok(None);
         }
+        if let Some(Value::String(name)) = registry::array_get(props, &["type"]) {
+            layout_type = name;
+        }
     }
-    processor.add_class(b"is-layout-flow");
+    let layout_class = match layout_type {
+        b"default" => "is-layout-flow",
+        b"constrained" => {
+            if crate::global_styles::root_padding_aware(ctx)? {
+                processor.add_class(b"has-global-padding");
+            }
+            "is-layout-constrained"
+        }
+        b"flex" => "is-layout-flex",
+        _ => return Ok(None),
+    };
+    processor.add_class(layout_class.as_bytes());
     let name = block.name.as_deref().unwrap_or_default();
     let name = String::from_utf8_lossy(name).replace('/', "-");
     processor.add_class(
         format!(
-            "wp-block-{}-is-layout-flow",
+            "wp-block-{}-{layout_class}",
             name.trim_start_matches("core-")
         )
         .as_bytes(),

@@ -220,7 +220,7 @@ pub fn render_block<C: RenderContext>(ctx: &mut C, parsed: &Block) -> Result<Vec
     {
         return unsupported("block context providers");
     }
-    render(ctx, &parsed)
+    render_with_value(ctx, &parsed, filtered)
 }
 
 fn take_error<C: RenderContext>(ctx: &mut C) -> Result<(), RenderError> {
@@ -232,10 +232,24 @@ fn take_error<C: RenderContext>(ctx: &mut C) -> Result<(), RenderError> {
 
 /// WP_Block::render with the default `dynamic => true` option.
 pub fn render<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, RenderError> {
-    stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || render_inner(ctx, block))
+    render_with_value(ctx, block, block_value(block))
 }
 
-fn render_inner<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, RenderError> {
+fn render_with_value<C: RenderContext>(
+    ctx: &mut C,
+    block: &Block,
+    value: Value,
+) -> Result<Vec<u8>, RenderError> {
+    stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || {
+        render_inner(ctx, block, value)
+    })
+}
+
+fn render_inner<C: RenderContext>(
+    ctx: &mut C,
+    block: &Block,
+    value: Value,
+) -> Result<Vec<u8>, RenderError> {
     let block_type = block.name.as_deref().and_then(registry::get_registered);
     if let Some(t) = block_type {
         let interactivity = registry::array_get(&t.supports, &["interactivity"]);
@@ -246,7 +260,6 @@ fn render_inner<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
             return unsupported(format!("Interactivity API directives ({})", t.name));
         }
     }
-    let value = block_value(block);
     if attr(&value, &["metadata", "bindings"]).is_some_and(|v| !empty(Some(v))) {
         return unsupported("block bindings");
     }
@@ -300,7 +313,7 @@ fn render_inner<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
                     if !matches!(&context, Value::Array(c) if c.is_empty()) {
                         return unsupported("block context providers");
                     }
-                    content.extend(render(ctx, &inner)?);
+                    content.extend(render_with_value(ctx, &inner, filtered)?);
                 }
                 index += 1;
             }
@@ -855,12 +868,14 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         3,
         |_, a| {
-            let block = a.first().cloned().unwrap_or(Value::Null);
+            let mut block = a.first().cloned().unwrap_or(Value::Null);
             if let Some(Value::Object { properties, .. }) = a.get(2)
                 && let Some(parent) = properties.get(&key("parsed_block"))
-                && attr(parent, &["layout"]).is_some_and(|v| !matches!(v, Value::Null))
+                && let Some(layout) =
+                    attr(parent, &["layout"]).filter(|v| !matches!(v, Value::Null))
+                && let Value::Array(fields) = &mut block
             {
-                return unsupported("parent layout propagation");
+                fields.insert(key("parentLayout"), layout.clone());
             }
             Ok(block)
         },

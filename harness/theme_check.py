@@ -32,6 +32,9 @@ def block_cases(native, root, local, binary, config, selected):
         return []
     paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2']
     blocks = [
+        '<!-- wp:quote --><blockquote class="wp-block-quote"><!-- wp:paragraph --><p>A quote.</p><!-- /wp:paragraph --></blockquote><!-- /wp:quote -->',
+        '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Content</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"layout":{"type":"flex"}} --><div class="wp-block-group"><!-- wp:paragraph --><p>Content</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
         '<!-- wp:post-title /-->',
         '<!-- wp:pattern {"slug":"twentytwentyfive/hidden-blog-heading"} /-->',
         '<!-- wp:post-date /-->',
