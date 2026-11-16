@@ -1387,5 +1387,71 @@
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
+  },
+  "function:wp-includes/blocks.php:do_blocks": {
+    "rust": "wprs-blocks::render::do_blocks (static blocks; dynamic callbacks, bindings, interactivity and style-generating supports return explicit errors)",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "function:wp-includes/blocks.php:render_block": {
+    "rust": "wprs-blocks::render::render_block (no context providers)",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-block.php:WP_Block::render": {
+    "rust": "wprs-blocks::render::render (static path, style enqueue/dequeue)",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "function:wp-includes/blocks.php:block_has_support": {
+    "rust": "wprs-blocks::registry::block_has_support",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "function:wp-includes/block-supports/utils.php:wp_should_skip_block_supports_serialization": {
+    "rust": "wprs-blocks::registry::should_skip_serialization",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "function:wp-includes/blocks/paragraph.php:block_core_paragraph_add_class": {
+    "rust": "wprs-blocks::render default render_block_core/paragraph callback",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_strip_inline_note_markers": {
+    "rust": "wprs-blocks::render default render_block callback",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "function:wp-includes/block-supports/elements.php:wp_render_elements_class_name": {
+    "rust": "wprs-blocks::render default render_block callback",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "function:wp-includes/block-supports/custom-css.php:wp_render_custom_css_class_name": {
+    "rust": "wprs-blocks::render default render_block callback",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "function:wp-includes/block-template.php:_block_template_render_without_post_block_context": {
+    "rust": "wprs-blocks::render default render_block_context callback",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "function:wp-includes/blocks.php:register_block_type_from_metadata": {
+    "rust": "wprs-blocks::registry (core block.json metadata, dynamic flags and style handles)",
+    "cases": [
+      "blocks:registry"
+    ]
   }
 }

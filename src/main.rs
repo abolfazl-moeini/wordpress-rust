@@ -9,6 +9,7 @@ mod hook_vectors;
 mod html_vectors;
 mod option_vectors;
 mod parity;
+mod render_vectors;
 mod sanitize_option_vectors;
 mod tag_vectors;
 mod transient_vectors;
@@ -76,6 +77,8 @@ enum Command {
     },
     /// Print the core post type/taxonomy/status registries (test tooling).
     RegistryDump,
+    /// Print the core block type registry (test tooling).
+    BlockRegistryDump,
     /// Run WP::parse_request + main WP_Query for front-end GET paths (test tooling).
     QueryCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -533,6 +536,18 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let database = wprs_db::Database::connect(&config.database)?;
             println!("{}", serde_json::to_string(&database.probe_pool()?)?);
         }
+        Command::BlockRegistryDump => {
+            let mut out = serde_json::Map::new();
+            for t in wprs_blocks::registry::all() {
+                out.insert(
+                    t.name.into(),
+                    json!({"dynamic": t.dynamic,
+                        "supports": php_json(&wprs_php::Value::Array(t.supports.clone())),
+                        "style_handles": t.style_handles}),
+                );
+            }
+            println!("{}", serde_json::Value::Object(out));
+        }
         Command::RegistryDump => {
             use wprs_model::registry::{POST_STATUSES, POST_TYPES, TAXONOMIES};
             println!(
@@ -668,6 +683,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let value = match function.as_str() {
                     "WP_HTML_Decoder::decode" => html_vectors::replay(input_json)?,
                     "WP_HTML_Tag_Processor::next_token" => tag_vectors::replay(input_json)?,
+                    "do_blocks" => render_vectors::replay(input_json)?,
                     "filter_block_content" => block_vectors::replay_filter(input_json)?,
                     "parse_blocks" => block_vectors::replay(input_json)?,
                     "hooks" => hook_vectors::replay(input_json)?,

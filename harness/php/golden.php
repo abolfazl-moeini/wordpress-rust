@@ -11,6 +11,7 @@ foreach ($inputs['cases'] as $case) {
         'wp_kses_hair' => wprs_kses_hair_golden($case['input']),
         'WP_HTML_Decoder::decode' => wprs_html_decoder_golden($case['input']),
         'WP_HTML_Tag_Processor::next_token' => wprs_tag_processor_golden($case['input']),
+        'do_blocks' => wprs_do_blocks_golden($case['input']),
         'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field' => wprs_text_golden($inputs['function'], $case['input']),
         'esc_url', 'sanitize_url', 'esc_url_raw' => wprs_url_escape_golden($inputs['function'], $case['input']),
         '_deep_replace' => wprs_url_transport(_deep_replace(array_map('hex2bin', $case['input']['search']), hex2bin($case['input']['hex']))),
@@ -33,7 +34,7 @@ foreach ($inputs['cases'] as $case) {
     };
     $output[] = ['id' => $case['id'], 'input' => $case['input'], 'expected' => $value];
 }
-wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'filter_block_content' => 'wp-includes/blocks.php::filter_block_content', 'parse_blocks' => 'wp-includes/blocks.php::parse_blocks', 'WP_HTML_Decoder::decode' => 'wp-includes/html-api/class-wp-html-decoder.php::WP_HTML_Decoder::decode', 'WP_HTML_Tag_Processor::next_token' => 'wp-includes/html-api/class-wp-html-tag-processor.php::WP_HTML_Tag_Processor::next_token', 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_data', 'wp_kses_hair', 'wp_kses_no_null', 'wp_kses_decode_entities', 'wp_kses_bad_protocol', 'wp_kses_bad_protocol_once', 'wp_kses_bad_protocol_once2', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'wp_parse_url' => 'wp-includes/http.php::wp_parse_url', '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', 'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field', 'esc_url', 'sanitize_url', 'esc_url_raw', '_deep_replace', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'filter_block_content' => 'wp-includes/blocks.php::filter_block_content', 'parse_blocks' => 'wp-includes/blocks.php::parse_blocks', 'WP_HTML_Decoder::decode' => 'wp-includes/html-api/class-wp-html-decoder.php::WP_HTML_Decoder::decode', 'WP_HTML_Tag_Processor::next_token' => 'wp-includes/html-api/class-wp-html-tag-processor.php::WP_HTML_Tag_Processor::next_token', 'do_blocks' => 'wp-includes/blocks.php::do_blocks', 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_data', 'wp_kses_hair', 'wp_kses_no_null', 'wp_kses_decode_entities', 'wp_kses_bad_protocol', 'wp_kses_bad_protocol_once', 'wp_kses_bad_protocol_once2', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'wp_parse_url' => 'wp-includes/http.php::wp_parse_url', '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', 'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field', 'esc_url', 'sanitize_url', 'esc_url_raw', '_deep_replace', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
 echo count($output) . " golden vectors generated\n";
 
 function wprs_email_golden(string $function, array $input): array {
@@ -253,5 +254,17 @@ function wprs_tag_processor_golden(array $input): array {
         return $out;
     } finally {
         remove_filter('doing_it_wrong_trigger_error', '__return_false');
+    }
+}
+
+function wprs_do_blocks_golden(array $input): array {
+    $styles = wp_styles();
+    $saved = $styles->queue;
+    $styles->queue = [];
+    try {
+        $html = do_blocks(hex2bin($input['hex']));
+        return ['html' => bin2hex($html), 'styles' => array_values($styles->queue)];
+    } finally {
+        $styles->queue = $saved;
     }
 }

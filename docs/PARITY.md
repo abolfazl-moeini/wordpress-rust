@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 119 |
+| function | 4383 | 129 |
 | hook | 3110 | 0 |
-| method | 7528 | 109 |
+| method | 7528 | 110 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -2691,7 +2691,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_custom_css_remove_filters | wp-includes/block-supports/custom-css.php | not started |  |
 | function | wp_enqueue_block_custom_css | wp-includes/block-supports/custom-css.php | not started |  |
 | function | wp_register_custom_css_support | wp-includes/block-supports/custom-css.php | not started |  |
-| function | wp_render_custom_css_class_name | wp-includes/block-supports/custom-css.php | not started |  |
+| function | wp_render_custom_css_class_name | wp-includes/block-supports/custom-css.php | verified | wprs-blocks::render default render_block callback; suite:do_blocks |
 | function | wp_render_custom_css_support_styles | wp-includes/block-supports/custom-css.php | not started |  |
 | function | wp_strip_custom_css_from_blocks | wp-includes/block-supports/custom-css.php | not started |  |
 | function | wp_apply_dimensions_support | wp-includes/block-supports/dimensions.php | not started |  |
@@ -2699,7 +2699,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_register_dimensions_support | wp-includes/block-supports/dimensions.php | not started |  |
 | function | wp_render_dimensions_support | wp-includes/block-supports/dimensions.php | not started |  |
 | function | wp_get_elements_class_name | wp-includes/block-supports/elements.php | not started |  |
-| function | wp_render_elements_class_name | wp-includes/block-supports/elements.php | not started |  |
+| function | wp_render_elements_class_name | wp-includes/block-supports/elements.php | verified | wprs-blocks::render default render_block callback; suite:do_blocks |
 | function | wp_render_elements_support_styles | wp-includes/block-supports/elements.php | not started |  |
 | function | wp_should_add_elements_class_name | wp-includes/block-supports/elements.php | not started |  |
 | function | wp_apply_generated_classname_support | wp-includes/block-supports/generated-classname.php | not started |  |
@@ -2747,7 +2747,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_register_typography_support | wp-includes/block-supports/typography.php | not started |  |
 | function | wp_render_typography_support | wp-includes/block-supports/typography.php | not started |  |
 | function | wp_typography_get_preset_inline_style_value | wp-includes/block-supports/typography.php | not started |  |
-| function | wp_should_skip_block_supports_serialization | wp-includes/block-supports/utils.php | not started |  |
+| function | wp_should_skip_block_supports_serialization | wp-includes/block-supports/utils.php | verified | wprs-blocks::registry::should_skip_serialization; suite:do_blocks |
 | function | _add_block_template_info | wp-includes/block-template-utils.php | not started |  |
 | function | _add_block_template_part_area_info | wp-includes/block-template-utils.php | not started |  |
 | function | _build_block_template_object_from_post_object | wp-includes/block-template-utils.php | not started |  |
@@ -2778,7 +2778,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _add_template_loader_filters | wp-includes/block-template.php | not started |  |
 | function | _block_template_add_skip_link | wp-includes/block-template.php | not started |  |
 | function | _block_template_render_title_tag | wp-includes/block-template.php | not started |  |
-| function | _block_template_render_without_post_block_context | wp-includes/block-template.php | not started |  |
+| function | _block_template_render_without_post_block_context | wp-includes/block-template.php | verified | wprs-blocks::render default render_block_context callback; suite:do_blocks |
 | function | _block_template_viewport_meta_tag | wp-includes/block-template.php | not started |  |
 | function | _resolve_template_for_new_post | wp-includes/block-template.php | not started |  |
 | function | _strip_template_file_suffix | wp-includes/block-template.php | not started |  |
@@ -2800,11 +2800,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_footnotes_remove_filters | wp-includes/blocks.php | not started |  |
 | function | apply_block_hooks_to_content | wp-includes/blocks.php | not started |  |
 | function | apply_block_hooks_to_content_from_post_object | wp-includes/blocks.php | not started |  |
-| function | block_has_support | wp-includes/blocks.php | not started |  |
+| function | block_has_support | wp-includes/blocks.php | verified | wprs-blocks::registry::block_has_support; suite:do_blocks |
 | function | block_version | wp-includes/blocks.php | not started |  |
 | function | build_comment_query_vars_from_block | wp-includes/blocks.php | not started |  |
 | function | build_query_vars_from_query_block | wp-includes/blocks.php | not started |  |
-| function | do_blocks | wp-includes/blocks.php | not started |  |
+| function | do_blocks | wp-includes/blocks.php | verified | wprs-blocks::render::do_blocks (static blocks; dynamic callbacks, bindings, interactivity and style-generating supports return explicit errors); suite:do_blocks |
 | function | excerpt_remove_blocks | wp-includes/blocks.php | not started |  |
 | function | excerpt_remove_footnotes | wp-includes/blocks.php | not started |  |
 | function | extract_serialized_parent_block | wp-includes/blocks.php | not started |  |
@@ -2833,10 +2833,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_block_style | wp-includes/blocks.php | not started |  |
 | function | register_block_style_handle | wp-includes/blocks.php | not started |  |
 | function | register_block_type | wp-includes/blocks.php | not started |  |
-| function | register_block_type_from_metadata | wp-includes/blocks.php | not started |  |
+| function | register_block_type_from_metadata | wp-includes/blocks.php | verified | wprs-blocks::registry (core block.json metadata, dynamic flags and style handles); blocks:registry |
 | function | remove_block_asset_path_prefix | wp-includes/blocks.php | not started |  |
 | function | remove_serialized_parent_block | wp-includes/blocks.php | not started |  |
-| function | render_block | wp-includes/blocks.php | not started |  |
+| function | render_block | wp-includes/blocks.php | verified | wprs-blocks::render::render_block (no context providers); suite:do_blocks |
 | function | resolve_pattern_blocks | wp-includes/blocks.php | not started |  |
 | function | serialize_block | wp-includes/blocks.php | verified | wprs-blocks::serialize::block (parsed block trees; innerContent authoritative); suite:parse_blocks |
 | function | serialize_block_attributes | wp-includes/blocks.php | verified | wprs-blocks::serialize::attributes (valid UTF-8 JSON values; UTF-8 repair adapter remains explicit); suite:parse_blocks |
@@ -3013,7 +3013,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | block_core_page_list_render_nested_page_list | wp-includes/blocks/page-list.php | not started |  |
 | function | register_block_core_page_list | wp-includes/blocks/page-list.php | not started |  |
 | function | render_block_core_page_list | wp-includes/blocks/page-list.php | not started |  |
-| function | block_core_paragraph_add_class | wp-includes/blocks/paragraph.php | not started |  |
+| function | block_core_paragraph_add_class | wp-includes/blocks/paragraph.php | verified | wprs-blocks::render default render_block_core/paragraph callback; suite:do_blocks |
 | function | register_block_core_paragraph | wp-includes/blocks/paragraph.php | not started |  |
 | function | register_block_core_pattern | wp-includes/blocks/pattern.php | not started |  |
 | function | render_block_core_pattern | wp-includes/blocks/pattern.php | not started |  |
@@ -3414,7 +3414,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_set_comment_status | wp-includes/comment.php | not started |  |
 | function | wp_should_disable_pings_for_environment | wp-includes/comment.php | not started |  |
 | function | wp_spam_comment | wp-includes/comment.php | not started |  |
-| function | wp_strip_inline_note_markers | wp-includes/comment.php | not started |  |
+| function | wp_strip_inline_note_markers | wp-includes/comment.php | verified | wprs-blocks::render default render_block callback; suite:do_blocks |
 | function | wp_throttle_comment_flood | wp-includes/comment.php | not started |  |
 | function | wp_transition_comment_status | wp-includes/comment.php | not started |  |
 | function | wp_trash_comment | wp-includes/comment.php | not started |  |
@@ -11962,7 +11962,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Block::process_block_bindings | wp-includes/class-wp-block.php | not started |  |
 | method | WP_Block::refresh_context_dependents | wp-includes/class-wp-block.php | not started |  |
 | method | WP_Block::refresh_parsed_block_dependents | wp-includes/class-wp-block.php | not started |  |
-| method | WP_Block::render | wp-includes/class-wp-block.php | not started |  |
+| method | WP_Block::render | wp-includes/class-wp-block.php | verified | wprs-blocks::render::render (static path, style enqueue/dequeue); suite:do_blocks |
 | method | WP_Block::replace_html | wp-includes/class-wp-block.php | not started |  |
 | method | anonymous@439::replace_rich_text | wp-includes/class-wp-block.php | not started |  |
 | method | WP_Classic_To_Block_Menu_Converter::convert | wp-includes/class-wp-classic-to-block-menu-converter.php | not started |  |

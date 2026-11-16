@@ -1,0 +1,935 @@
+//! blocks.php::render_block/do_blocks and class-wp-block.php::WP_Block::render
+//! for static blocks, with the core default render-hook callbacks.
+//!
+//! Dynamic render callbacks, block bindings, the Interactivity API directive
+//! processor, and block-support branches that generate styles (layout,
+//! typography, position, dimensions, duotone, background, states, presets,
+//! viewport visibility, style variations) are not ported. Reaching one is an
+//! explicit [`RenderError::Unsupported`], never silently skipped output.
+use crate::Block;
+use crate::registry::{self, BlockType, block_has_support, should_skip_serialization};
+use std::fmt;
+use wprs_hooks::{Callback, HookContext, Registry, apply_filters};
+use wprs_html::tag_processor::TagProcessor;
+use wprs_php::{Key, PhpArray, Value};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RenderError {
+    Unsupported(String),
+}
+impl fmt::Display for RenderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unsupported(part) => write!(f, "Block rendering is not implemented: {part}"),
+        }
+    }
+}
+impl std::error::Error for RenderError {}
+fn unsupported<T>(part: impl Into<String>) -> Result<T, RenderError> {
+    Err(RenderError::Unsupported(part.into()))
+}
+
+/// Request-owned rendering state.
+#[derive(Debug, Default)]
+pub struct RenderState {
+    /// First failure raised inside a hook callback.
+    pub error: Option<RenderError>,
+    /// wp_enqueue_style() requests from rendered blocks, in order.
+    pub enqueued_styles: Vec<String>,
+}
+
+pub trait RenderContext: HookContext {
+    fn render_state(&mut self) -> &mut RenderState;
+    /// `global $post` (ID, post_type) for the top-level block context.
+    fn current_post(&self) -> Option<(i64, Vec<u8>)> {
+        None
+    }
+}
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+fn list(values: impl IntoIterator<Item = Value>) -> Value {
+    let mut array = PhpArray::new();
+    for (i, value) in values.into_iter().enumerate() {
+        array.insert(Key::Int(i as i64), value);
+    }
+    Value::Array(array)
+}
+
+/// The PHP parsed-block array.
+pub fn block_value(block: &Block) -> Value {
+    stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || {
+        let mut fields = PhpArray::new();
+        fields.insert(
+            key("blockName"),
+            block.name.clone().map_or(Value::Null, Value::String),
+        );
+        fields.insert(key("attrs"), block.attrs.clone());
+        fields.insert(
+            key("innerBlocks"),
+            list(block.inner_blocks.iter().map(block_value)),
+        );
+        fields.insert(key("innerHTML"), Value::String(block.inner_html.clone()));
+        fields.insert(
+            key("innerContent"),
+            list(
+                block
+                    .inner_content
+                    .iter()
+                    .map(|s| s.clone().map_or(Value::Null, Value::String)),
+            ),
+        );
+        Value::Array(fields)
+    })
+}
+
+/// Back from a (possibly filtered) parsed-block array.
+pub fn block_from_value(value: &Value) -> Result<Block, RenderError> {
+    let Value::Array(fields) = value else {
+        return unsupported("non-array parsed block from render_block_data");
+    };
+    let name = match fields.get(&key("blockName")) {
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(Value::Null) | None => None,
+        _ => return unsupported("non-string blockName"),
+    };
+    let attrs = fields
+        .get(&key("attrs"))
+        .cloned()
+        .unwrap_or(Value::Array(PhpArray::new()));
+    let mut block = Block::freeform(b"");
+    block.name = name;
+    block.attrs = attrs;
+    block.inner_html = match fields.get(&key("innerHTML")) {
+        Some(Value::String(s)) => s.clone(),
+        _ => Vec::new(),
+    };
+    block.inner_content = match fields.get(&key("innerContent")) {
+        Some(Value::Array(list)) => list
+            .iter()
+            .map(|(_, v)| match v {
+                Value::String(s) => Ok(Some(s.clone())),
+                Value::Null => Ok(None),
+                _ => unsupported("non-string innerContent chunk"),
+            })
+            .collect::<Result<_, _>>()?,
+        _ => Vec::new(),
+    };
+    block.inner_blocks = match fields.get(&key("innerBlocks")) {
+        Some(Value::Array(list)) => list
+            .iter()
+            .map(|(_, v)| block_from_value(v))
+            .collect::<Result<_, _>>()?,
+        _ => Vec::new(),
+    };
+    Ok(block)
+}
+
+fn attr<'a>(block: &'a Value, path: &[&str]) -> Option<&'a Value> {
+    let Value::Array(fields) = block else {
+        return None;
+    };
+    let Some(Value::Array(attrs)) = fields.get(&key("attrs")) else {
+        return None;
+    };
+    registry::array_get(attrs, path)
+}
+fn block_name(block: &Value) -> Option<Vec<u8>> {
+    match block {
+        Value::Array(fields) => match fields.get(&key("blockName")) {
+            Some(Value::String(s)) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+fn block_type_of(block: &Value) -> Option<&'static BlockType> {
+    block_name(block).and_then(|n| registry::get_registered(&n))
+}
+/// PHP empty().
+fn empty(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => true,
+        Some(Value::String(s)) => s.is_empty() || s == b"0",
+        Some(v) => !v.to_bool(),
+    }
+}
+fn bytes(value: &Value) -> Vec<u8> {
+    match value {
+        Value::String(s) => s.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// blocks.php::render_block.
+pub fn render_block<C: RenderContext>(ctx: &mut C, parsed: &Block) -> Result<Vec<u8>, RenderError> {
+    let value = block_value(parsed);
+    let pre = apply_filters(
+        ctx,
+        "pre_render_block",
+        Value::Null,
+        &[value.clone(), Value::Null],
+    );
+    take_error(ctx)?;
+    if !matches!(pre, Value::Null) {
+        return Ok(bytes(&pre));
+    }
+    let filtered = apply_filters(
+        ctx,
+        "render_block_data",
+        value.clone(),
+        &[value, Value::Null],
+    );
+    take_error(ctx)?;
+    let parsed = block_from_value(&filtered)?;
+    let mut context = PhpArray::new();
+    if let Some((id, post_type)) = ctx.current_post() {
+        context.insert(key("postId"), Value::Int(id));
+        context.insert(key("postType"), Value::String(post_type));
+    }
+    let context = apply_filters(
+        ctx,
+        "render_block_context",
+        Value::Array(context),
+        &[block_value(&parsed), Value::Null],
+    );
+    take_error(ctx)?;
+    if !matches!(&context, Value::Array(c) if c.iter().all(|(k, _)| matches!(k, Key::String(n) if n == b"postId" || n == b"postType")))
+    {
+        return unsupported("block context providers");
+    }
+    render(ctx, &parsed)
+}
+
+fn take_error<C: RenderContext>(ctx: &mut C) -> Result<(), RenderError> {
+    match ctx.render_state().error.take() {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
+/// WP_Block::render with the default `dynamic => true` option.
+pub fn render<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, RenderError> {
+    stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || render_inner(ctx, block))
+}
+
+fn render_inner<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, RenderError> {
+    let block_type = block.name.as_deref().and_then(registry::get_registered);
+    if let Some(t) = block_type {
+        let interactivity = registry::array_get(&t.supports, &["interactivity"]);
+        let interactive = matches!(interactivity, Some(Value::Bool(true)))
+            || registry::array_get(&t.supports, &["interactivity", "interactive"])
+                .is_some_and(|v| !empty(Some(v)));
+        if interactive {
+            return unsupported(format!("Interactivity API directives ({})", t.name));
+        }
+    }
+    let value = block_value(block);
+    if attr(&value, &["metadata", "bindings"]).is_some_and(|v| !empty(Some(v))) {
+        return unsupported("block bindings");
+    }
+    if let (Some(name), Some(t)) = (&block.name, block_type)
+        && t.dynamic
+    {
+        return unsupported(format!(
+            "dynamic render callback for {}",
+            String::from_utf8_lossy(name)
+        ));
+    }
+    let mut content = Vec::new();
+    let mut index = 0;
+    for chunk in &block.inner_content {
+        match chunk {
+            Some(text) => content.extend_from_slice(text),
+            None => {
+                let Some(inner) = block.inner_blocks.get(index) else {
+                    return unsupported("innerContent without a matching inner block");
+                };
+                let inner_value = block_value(inner);
+                let parent = Value::Object {
+                    class: "WP_Block".into(),
+                    properties: {
+                        let mut p = PhpArray::new();
+                        p.insert(
+                            key("name"),
+                            block.name.clone().map_or(Value::Null, Value::String),
+                        );
+                        p.insert(key("parsed_block"), value.clone());
+                        p
+                    },
+                };
+                let pre = apply_filters(
+                    ctx,
+                    "pre_render_block",
+                    Value::Null,
+                    &[inner_value.clone(), parent.clone()],
+                );
+                take_error(ctx)?;
+                if !matches!(pre, Value::Null) {
+                    content.extend_from_slice(&bytes(&pre));
+                } else {
+                    let filtered = apply_filters(
+                        ctx,
+                        "render_block_data",
+                        inner_value.clone(),
+                        &[inner_value, parent.clone()],
+                    );
+                    take_error(ctx)?;
+                    let inner = block_from_value(&filtered)?;
+                    let context = apply_filters(
+                        ctx,
+                        "render_block_context",
+                        Value::Array(PhpArray::new()),
+                        &[block_value(&inner), parent],
+                    );
+                    take_error(ctx)?;
+                    if !matches!(&context, Value::Array(c) if c.is_empty()) {
+                        return unsupported("block context providers");
+                    }
+                    content.extend(render(ctx, &inner)?);
+                }
+                index += 1;
+            }
+        }
+    }
+    let before = ctx.render_state().enqueued_styles.len();
+    if let Some(t) = block_type {
+        for handle in &t.style_handles {
+            if !ctx.render_state().enqueued_styles.contains(handle) {
+                ctx.render_state().enqueued_styles.push(handle.clone());
+            }
+        }
+    }
+    let wp_block = Value::Object {
+        class: "WP_Block".into(),
+        properties: {
+            let mut p = PhpArray::new();
+            p.insert(
+                key("name"),
+                block.name.clone().map_or(Value::Null, Value::String),
+            );
+            p
+        },
+    };
+    let content = apply_filters(
+        ctx,
+        "render_block",
+        Value::String(content),
+        &[value.clone(), wp_block.clone()],
+    );
+    take_error(ctx)?;
+    let hook = format!(
+        "render_block_{}",
+        block
+            .name
+            .as_deref()
+            .map(String::from_utf8_lossy)
+            .unwrap_or_default()
+    );
+    let content = apply_filters(ctx, &hook, content, &[value, wp_block]);
+    take_error(ctx)?;
+    let content = match content {
+        Value::String(s) => s,
+        Value::Null | Value::Bool(false) => Vec::new(),
+        _ => return unsupported("non-string render_block result"),
+    };
+    // Assets enqueued for blocks that rendered nothing are dequeued again.
+    let state = ctx.render_state();
+    if state.enqueued_styles.len() > before && content.iter().all(|c| b" \t\n\r\0\x0b".contains(c))
+    {
+        let dequeue = !apply_filters(
+            ctx,
+            "enqueue_empty_block_content_assets",
+            Value::Bool(false),
+            &[],
+        )
+        .to_bool();
+        if dequeue {
+            ctx.render_state().enqueued_styles.truncate(before);
+        }
+    }
+    Ok(content)
+}
+
+/// blocks.php::do_blocks. The caller restores wpautop when it reports that
+/// blocks were present (`_restore_wpautop_hook`).
+pub fn do_blocks<C: RenderContext>(
+    ctx: &mut C,
+    content: &[u8],
+) -> Result<(Vec<u8>, bool), RenderError> {
+    let blocks =
+        crate::parse_blocks(ctx, content).map_err(|e| RenderError::Unsupported(e.into()))?;
+    let mut output = Vec::new();
+    for block in &blocks {
+        output.extend(render_block(ctx, block)?);
+    }
+    Ok((output, has_blocks(content)))
+}
+
+/// blocks.php::has_blocks for a content string.
+pub fn has_blocks(content: &[u8]) -> bool {
+    content.windows(5).any(|w| w == b"<!-- wp:")
+}
+
+type Hook<C> = fn(&mut C, &[Value]) -> Result<Value, RenderError>;
+fn add<C: RenderContext + 'static>(
+    registry: &mut Registry<C>,
+    hook: &str,
+    id: &str,
+    priority: i64,
+    args: i64,
+    f: Hook<C>,
+) {
+    registry.add(
+        hook,
+        id,
+        priority,
+        Callback {
+            accepted_args: args,
+            function: std::sync::Arc::new(move |ctx: &mut C, values| match f(ctx, values) {
+                Ok(value) => value,
+                Err(error) => {
+                    ctx.render_state().error.get_or_insert(error);
+                    values.first().cloned().unwrap_or(Value::Null)
+                }
+            }),
+        },
+    );
+}
+
+fn content_of(args: &[Value]) -> Vec<u8> {
+    args.first().map(bytes).unwrap_or_default()
+}
+fn block_of(args: &[Value]) -> &Value {
+    args.get(1).unwrap_or(&Value::Null)
+}
+/// Add a class to the first tag (the processor's next_tag()/add_class).
+fn add_first_class(content: &[u8], class: &[u8]) -> Value {
+    let mut tags = TagProcessor::new(content.to_vec());
+    if tags.next_tag(None) {
+        tags.add_class(class);
+    }
+    Value::String(tags.get_updated_html())
+}
+/// strtok over " \t\f\r\n" for the first class token with a prefix.
+fn class_with_prefix(block: &Value, prefix: &[u8]) -> Option<Vec<u8>> {
+    let Some(Value::String(class)) = attr(block, &["className"]) else {
+        return None;
+    };
+    if !class.windows(prefix.len()).any(|w| w == prefix) {
+        return None;
+    }
+    class
+        .split(|c| b" \t\x0c\r\n".contains(c))
+        .filter(|t| !t.is_empty())
+        .find(|t| t.starts_with(prefix))
+        .map(<[u8]>::to_vec)
+}
+
+/// default-filters.php / block-supports registrations on the render hooks,
+/// in the pinned order (priority, then registration).
+pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>) {
+    add(
+        registry,
+        "render_block",
+        "wp_render_typography_support",
+        10,
+        2,
+        |_, a| {
+            let block = block_of(a);
+            if !empty(attr(block, &["fitText"])) {
+                return unsupported("fit-text typography support");
+            }
+            if attr(block, &["style", "typography", "fontSize"])
+                .is_some_and(|v| !matches!(v, Value::Null))
+            {
+                return unsupported("typography font size support");
+            }
+            Ok(Value::String(content_of(a)))
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "wp_strip_inline_note_markers",
+        10,
+        1,
+        |_, a| {
+            // comment.php::wp_strip_inline_note_markers: unwrap note <mark>s.
+            let content = content_of(a);
+            if !content.windows(7).any(|w| w == b"wp-note") {
+                return Ok(Value::String(content));
+            }
+            let mut processor = TagProcessor::new(content);
+            let query = wprs_html::tag_processor::Query {
+                tag_name: Some(b"MARK".to_vec()),
+                visit_closers: true,
+                ..Default::default()
+            };
+            let mut stack: Vec<bool> = Vec::new();
+            while processor.next_tag(Some(&query)) {
+                let is_note = if processor.is_tag_closer() {
+                    stack.pop().unwrap_or(false)
+                } else {
+                    let is_note = processor.has_class(b"wp-note") == Some(true);
+                    stack.push(is_note);
+                    is_note
+                };
+                if is_note {
+                    processor.remove_current_token();
+                }
+            }
+            Ok(Value::String(processor.get_updated_html()))
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "_wp_add_block_level_presets_class",
+        10,
+        2,
+        |_, a| {
+            let content = content_of(a);
+            let block = block_of(a);
+            if empty(Some(&Value::String(content.clone())))
+                || !block_has_support(block_type_of(block), &["__experimentalSettings"], false)
+                || empty(attr(block, &["settings"]))
+            {
+                return Ok(Value::String(content));
+            }
+            unsupported("block-level preset settings")
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "wp_render_elements_class_name",
+        10,
+        2,
+        |_, a| {
+            let content = content_of(a);
+            match class_with_prefix(block_of(a), b"wp-elements-") {
+                None => Ok(Value::String(content)),
+                Some(class) => Ok(add_first_class(&content, &class)),
+            }
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "wp_render_layout_support_flag",
+        10,
+        2,
+        |_, a| {
+            let block = block_of(a);
+            let t = block_type_of(block);
+            let supports = block_has_support(t, &["layout"], false)
+                || block_has_support(t, &["__experimentalLayout"], false);
+            if !supports && empty(attr(block, &["style"])) {
+                return Ok(Value::String(content_of(a)));
+            }
+            unsupported("layout block support")
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "wp_render_position_support",
+        10,
+        2,
+        |_, a| {
+            let block = block_of(a);
+            if !block_has_support(block_type_of(block), &["position"], false)
+                || empty(attr(block, &["style", "position"]))
+            {
+                return Ok(Value::String(content_of(a)));
+            }
+            unsupported("position block support")
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "wp_render_dimensions_support",
+        10,
+        2,
+        |_, a| {
+            let t = block_type_of(block_of(a));
+            if !block_has_support(t, &["dimensions", "aspectRatio"], false)
+                || should_skip_serialization(t, "dimensions", Some("aspectRatio"))
+            {
+                return Ok(Value::String(content_of(a)));
+            }
+            unsupported("aspect-ratio dimensions support")
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "WP_Duotone::render_duotone_support",
+        10,
+        3,
+        |_, a| {
+            let block = block_of(a);
+            if block_name(block).is_none()
+                || !block_has_support(block_type_of(block), &["filter", "duotone"], false)
+            {
+                return Ok(Value::String(content_of(a)));
+            }
+            unsupported("duotone block support")
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "wp_render_background_support",
+        10,
+        2,
+        |_, a| {
+            let block = block_of(a);
+            let t = block_type_of(block);
+            let image = block_has_support(t, &["background", "backgroundImage"], false);
+            let gradient = block_has_support(t, &["background", "gradient"], false);
+            if (!image && !gradient)
+                || attr(block, &["style", "background"]).is_none_or(|v| matches!(v, Value::Null))
+            {
+                return Ok(Value::String(content_of(a)));
+            }
+            let skip_image =
+                !image || should_skip_serialization(t, "background", Some("backgroundImage"));
+            let skip_gradient =
+                !gradient || should_skip_serialization(t, "background", Some("gradient"));
+            if skip_image && skip_gradient {
+                return Ok(Value::String(content_of(a)));
+            }
+            unsupported("background block support")
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "wp_render_block_style_variation_class_name",
+        10,
+        2,
+        |_, a| {
+            let content = content_of(a);
+            let block = block_of(a);
+            if empty(Some(&Value::String(content.clone()))) || empty(attr(block, &["className"])) {
+                return Ok(Value::String(content));
+            }
+            let Some(Value::String(class)) = attr(block, &["className"]) else {
+                return Ok(Value::String(content));
+            };
+            // preg_match('/\bis-style-(\S+?--\d+)\b/') cannot match without both parts.
+            if !class.windows(9).any(|w| w == b"is-style-") || !class.windows(2).any(|w| w == b"--")
+            {
+                return Ok(Value::String(content));
+            }
+            unsupported("block style variation class names")
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "wp_render_block_visibility_support",
+        10,
+        2,
+        |_, a| {
+            let content = content_of(a);
+            let block = block_of(a);
+            let Some(t) = block_type_of(block) else {
+                return Ok(Value::String(content));
+            };
+            let visibility = attr(block, &["metadata", "blockVisibility"]);
+            if matches!(visibility, Some(Value::Bool(false))) {
+                return Ok(Value::String(Vec::new()));
+            }
+            if !block_has_support(Some(t), &["visibility"], true) {
+                return Ok(Value::String(content));
+            }
+            if let Some(Value::Array(config)) = visibility
+                && !config.is_empty()
+            {
+                let viewport = registry::array_get(config, &["viewport"]);
+                if !matches!(viewport, Some(Value::Array(v)) if !v.is_empty()) {
+                    return Ok(Value::String(content));
+                }
+                return unsupported("viewport block visibility");
+            }
+            Ok(Value::String(content))
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "wp_render_custom_css_class_name",
+        10,
+        2,
+        |_, a| {
+            let content = content_of(a);
+            match class_with_prefix(block_of(a), b"wp-custom-css-") {
+                None => Ok(Value::String(content)),
+                Some(class) => {
+                    let mut tags = TagProcessor::new(content);
+                    if tags.next_tag(None) {
+                        tags.add_class(b"has-custom-css");
+                        tags.add_class(&class);
+                    }
+                    Ok(Value::String(tags.get_updated_html()))
+                }
+            }
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "wp_render_block_states_support",
+        10,
+        2,
+        |_, a| {
+            let content = content_of(a);
+            let block = block_of(a);
+            if block_name(block).is_none() || content.is_empty() || content == b"0" {
+                return Ok(Value::String(content));
+            }
+            let style = attr(block, &["style"]);
+            if !matches!(style, Some(Value::Array(s)) if !s.is_empty())
+                || block_type_of(block).is_none()
+            {
+                return Ok(Value::String(content));
+            }
+            unsupported("block pseudo-state and responsive styles")
+        },
+    );
+    add(
+        registry,
+        "render_block",
+        "block_core_navigation_add_support_classes_to_container",
+        11,
+        2,
+        |_, a| {
+            if block_name(block_of(a)).as_deref() != Some(b"core/navigation") || empty(a.first()) {
+                return Ok(Value::String(content_of(a)));
+            }
+            unsupported("navigation container support classes")
+        },
+    );
+    add(
+        registry,
+        "render_block_core/paragraph",
+        "block_core_paragraph_add_class",
+        10,
+        1,
+        |_, a| {
+            let content = content_of(a);
+            if empty(Some(&Value::String(content.clone()))) {
+                return Ok(a.first().cloned().unwrap_or(Value::Null));
+            }
+            let mut processor = TagProcessor::new(content);
+            let query = wprs_html::tag_processor::Query {
+                tag_name: Some(b"p".to_vec()),
+                ..Default::default()
+            };
+            if processor.next_tag(Some(&query)) {
+                processor.add_class(b"wp-block-paragraph");
+            }
+            Ok(Value::String(processor.get_updated_html()))
+        },
+    );
+
+    // render_block_data.
+    add(
+        registry,
+        "render_block_data",
+        "block_core_gallery_data_id_backcompatibility",
+        10,
+        1,
+        |_, a| {
+            let block = a.first().cloned().unwrap_or(Value::Null);
+            if block_name(&block).as_deref() == Some(b"core/gallery") {
+                return unsupported("gallery data-id back-compatibility");
+            }
+            Ok(block)
+        },
+    );
+    add(
+        registry,
+        "render_block_data",
+        "block_core_latest_posts_migrate_categories",
+        10,
+        1,
+        |_, a| {
+            let block = a.first().cloned().unwrap_or(Value::Null);
+            if block_name(&block).as_deref() == Some(b"core/latest-posts")
+                && !empty(attr(&block, &["categories"]))
+                && matches!(attr(&block, &["categories"]), Some(Value::String(_)))
+            {
+                return unsupported("latest-posts category migration");
+            }
+            Ok(block)
+        },
+    );
+    add(
+        registry,
+        "render_block_data",
+        "block_core_navigation_typographic_presets_backcompatibility",
+        10,
+        1,
+        |_, a| {
+            let block = a.first().cloned().unwrap_or(Value::Null);
+            if block_name(&block).as_deref() == Some(b"core/navigation") {
+                return unsupported("navigation typographic preset migration");
+            }
+            Ok(block)
+        },
+    );
+    add(
+        registry,
+        "render_block_data",
+        "block_core_query_disable_enhanced_pagination",
+        10,
+        1,
+        |_, a| {
+            let block = a.first().cloned().unwrap_or(Value::Null);
+            // The enhanced-query stack is only ever non-empty below a core/query
+            // block with enhanced pagination, which is not ported.
+            let enhanced = matches!(
+                attr(&block, &["enhancedPagination"]),
+                Some(Value::Bool(true))
+            ) && attr(&block, &["queryId"])
+                .is_some_and(|v| !matches!(v, Value::Null));
+            if block_name(&block).as_deref() == Some(b"core/query") && enhanced {
+                return unsupported("query enhanced pagination");
+            }
+            Ok(block)
+        },
+    );
+    add(
+        registry,
+        "render_block_data",
+        "wp_render_elements_support_styles",
+        10,
+        1,
+        |_, a| {
+            let block = a.first().cloned().unwrap_or(Value::Null);
+            if block_type_of(&block).is_none() || empty(attr(&block, &["style", "elements"])) {
+                return Ok(block);
+            }
+            unsupported("element styles")
+        },
+    );
+    add(
+        registry,
+        "render_block_data",
+        "wp_add_parent_layout_to_parsed_block",
+        10,
+        3,
+        |_, a| {
+            let block = a.first().cloned().unwrap_or(Value::Null);
+            if let Some(Value::Object { properties, .. }) = a.get(2)
+                && let Some(parent) = properties.get(&key("parsed_block"))
+                && attr(parent, &["layout"]).is_some_and(|v| !matches!(v, Value::Null))
+            {
+                return unsupported("parent layout propagation");
+            }
+            Ok(block)
+        },
+    );
+    add(
+        registry,
+        "render_block_data",
+        "wp_render_block_style_variation_support_styles",
+        10,
+        1,
+        |_, a| {
+            let block = a.first().cloned().unwrap_or(Value::Null);
+            if let Some(Value::String(class)) = attr(&block, &["className"])
+                && class.windows(9).any(|w| w == b"is-style-")
+            {
+                return unsupported("block style variation styles");
+            }
+            Ok(block)
+        },
+    );
+    add(
+        registry,
+        "render_block_data",
+        "wp_render_custom_css_support_styles",
+        10,
+        1,
+        |_, a| {
+            let block = a.first().cloned().unwrap_or(Value::Null);
+            if let Some(Value::String(css)) = attr(&block, &["style", "css"])
+                && css.iter().any(|c| !b" \t\n\r\0\x0b".contains(c))
+                && block_has_support(block_type_of(&block), &["customCSS"], true)
+            {
+                return unsupported("custom CSS block support");
+            }
+            Ok(block)
+        },
+    );
+
+    // pre_render_block and render_block_context.
+    add(
+        registry,
+        "pre_render_block",
+        "_wp_add_block_level_preset_styles",
+        10,
+        2,
+        |_, a| {
+            let block = block_of(a);
+            if !block_has_support(block_type_of(block), &["__experimentalSettings"], false)
+                || empty(attr(block, &["settings"]))
+            {
+                return Ok(Value::Null);
+            }
+            unsupported("block-level preset styles")
+        },
+    );
+    add(
+        registry,
+        "render_block_context",
+        "_block_template_render_without_post_block_context",
+        10,
+        1,
+        |_, a| {
+            let mut context = match a.first() {
+                Some(Value::Array(c)) => c.clone(),
+                _ => PhpArray::new(),
+            };
+            if matches!(context.get(&key("postType")), Some(Value::String(t)) if t == b"wp_template")
+            {
+                context.remove(&key("postId"));
+                context.remove(&key("postType"));
+            }
+            Ok(Value::Array(context))
+        },
+    );
+    add(
+        registry,
+        "render_block_context",
+        "block_core_gallery_render_context",
+        10,
+        2,
+        |_, a| {
+            if block_name(block_of(a)).as_deref() == Some(b"core/gallery") {
+                return unsupported("gallery render context");
+            }
+            Ok(a.first().cloned().unwrap_or(Value::Null))
+        },
+    );
+    add(
+        registry,
+        "render_block_context",
+        "block_core_tabs_provide_context",
+        10,
+        2,
+        |_, a| {
+            if block_name(block_of(a)).as_deref() == Some(b"core/tabs") {
+                return unsupported("tabs render context");
+            }
+            Ok(a.first().cloned().unwrap_or(Value::Null))
+        },
+    );
+}

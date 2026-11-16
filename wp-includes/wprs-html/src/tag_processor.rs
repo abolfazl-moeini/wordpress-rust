@@ -440,6 +440,20 @@ impl TagProcessor {
         }
         true
     }
+    /// The `remove_token()` of comment.php::wp_strip_inline_note_markers'
+    /// anonymous subclass: bookmark the token as "here", then enqueue an
+    /// empty replacement for its span.
+    pub fn remove_current_token(&mut self) {
+        self.set_bookmark(b"here");
+        if let Some((_, span)) = self.bookmarks.iter().find(|(n, _)| n == b"here") {
+            let update = Replacement {
+                start: span.start,
+                length: span.length,
+                text: Vec::new(),
+            };
+            self.lexical_updates.push((UpdateKey::Index, update));
+        }
+    }
     pub fn release_bookmark(&mut self, name: &[u8]) -> bool {
         let before = self.bookmarks.len();
         self.bookmarks.retain(|(n, _)| n != name);

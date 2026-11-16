@@ -26,6 +26,7 @@ from entity_corpus import programs as entity_programs
 from block_corpus import programs as block_programs, COUNT as BLOCK_COUNT, filter_programs as block_filter_programs, FILTER_COUNT as BLOCK_FILTER_COUNT
 from kses_corpus import hair_programs, data_programs
 from html_corpus import programs as html_programs, FUNCTION as HTML_FUNCTION, SOURCE as HTML_SOURCE, COUNT as HTML_COUNT
+from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
 from tag_processor_corpus import programs as tag_programs, FUNCTION as TAG_FUNCTION, SOURCE as TAG_SOURCE, COUNT as TAG_COUNT
 from text_corpus import programs as text_programs, FUNCTIONS as TEXT_FUNCTIONS
 from url_corpus import escape_programs, generate_protocol_requests, parser_programs, protocol_programs, PROTOCOL_FUNCTIONS
@@ -52,6 +53,7 @@ GOLDENS = {
     'wp_kses_hair': ('wp-includes/kses.php', 1024),
     HTML_FUNCTION: (HTML_SOURCE, HTML_COUNT),
     TAG_FUNCTION: (TAG_SOURCE, TAG_COUNT),
+    RENDER_FUNCTION: (RENDER_SOURCE, RENDER_COUNT),
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),
     **{function: ('wp-includes/formatting.php', 1024) for function in ('esc_url', 'sanitize_url', 'esc_url_raw')},
@@ -210,10 +212,10 @@ def prepare():
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
-    for function in ['filter_block_content', 'parse_blocks', 'wp_kses_data', 'wp_kses_hair', HTML_FUNCTION, TAG_FUNCTION, *TEXT_FUNCTIONS]:
+    for function in ['filter_block_content', 'parse_blocks', 'wp_kses_data', 'wp_kses_hair', HTML_FUNCTION, TAG_FUNCTION, RENDER_FUNCTION, *TEXT_FUNCTIONS]:
         inputs = {'function': function, 'cases': [
             {'id': f'golden:{function}:{i:04}', 'input': value}
-            for i, value in enumerate(block_filter_programs() if function == 'filter_block_content' else block_programs() if function == 'parse_blocks' else data_programs() if function == 'wp_kses_data' else hair_programs() if function == 'wp_kses_hair' else html_programs() if function == HTML_FUNCTION else tag_programs() if function == TAG_FUNCTION else text_programs(function))]}
+            for i, value in enumerate(block_filter_programs() if function == 'filter_block_content' else block_programs() if function == 'parse_blocks' else data_programs() if function == 'wp_kses_data' else hair_programs() if function == 'wp_kses_hair' else html_programs() if function == HTML_FUNCTION else tag_programs() if function == TAG_FUNCTION else render_programs() if function == RENDER_FUNCTION else text_programs(function))]}
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
@@ -676,6 +678,22 @@ def registry_cases(selected):
              'differences': {k: {'reference': expected[k], 'wprs': actual.get(k)} for k in expected if expected[k] != actual.get(k)}}]
 
 
+def block_registry_cases(selected):
+    case_id = 'blocks:registry'
+    if selected is not None and selected != case_id:
+        return []
+    reference = json.loads(native.wp('eval-file', str(ROOT / 'harness/php/block-registry.php')))
+    expected = {name: {'dynamic': t['dynamic'], 'supports': t['supports'] if t['supports'] else [],
+                       'style_handles': t['style_handles']} for name, t in reference.items()}
+    process = subprocess.run([str(BINARY), 'block-registry-dump'], text=True, capture_output=True)
+    if process.returncode:
+        raise RuntimeError('Block registry dump failed: ' + process.stderr)
+    actual = json.loads(process.stdout)
+    differences = {name: {'reference': expected.get(name), 'wprs': actual.get(name)}
+                   for name in sorted(set(expected) | set(actual)) if expected.get(name) != actual.get(name)}
+    return [{'id': case_id, 'kind': 'blocks', 'passed': not differences, 'differences': differences}]
+
+
 def query_cases(selected):
     """WP::parse_request + main WP_Query + handle_404 for anonymous GET paths.
 
@@ -791,6 +809,7 @@ def run(command, selected=None):
         report['cases'].extend(option_live_cases(selected))
         report['cases'].extend(transient_live_cases(selected))
         report['cases'].extend(registry_cases(selected))
+        report['cases'].extend(block_registry_cases(selected))
         report['cases'].extend(query_cases(selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:

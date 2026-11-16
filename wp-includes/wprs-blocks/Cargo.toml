@@ -9,3 +9,4 @@ wprs-php = { path = "../wprs-php" }
 wprs-hooks = { path = "../wprs-hooks" }
 serde_json.workspace = true
 stacker = "0.1"
+wprs-html = { path = "../wprs-html" }

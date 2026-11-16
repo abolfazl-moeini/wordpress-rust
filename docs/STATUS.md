@@ -921,3 +921,28 @@ failed; fresh-install default population, i18n and complete milestones stay open
   and processing instructions (explicit `false` plus an unsupported flag).
 - Ledger: 228/17,036 verified (was 184). Next: block rendering (render_block,
   block supports, paragraph class), then content filters and the RSS2 feed.
+
+## Block registry and static block rendering — 2026-11-16
+
+- The pinned core `block.json` files are copied unchanged into
+  `wp-includes/blocks/`. `wprs-blocks::registry` compiles them in with the
+  dynamic-block list and the core style-handle rules
+  (`generate_block_asset_handle`, the legacy `core/post-comments` metadata).
+  `blocks:registry` matches the PHP runtime registry for all 116 core blocks
+  (dynamic flag, supports, style handles).
+- `wprs-blocks::render` ports `render_block`, `do_blocks` and the static path
+  of `WP_Block::render` (inner blocks, pre_render/render_block_data/
+  render_block_context filters, style enqueue and empty-content dequeue,
+  `render_block` and `render_block_{name}`). All 28 core default callbacks on
+  those hooks are registered in source order: the paragraph class, note-marker
+  unwrapping, elements and custom-CSS class names and the template-context
+  filter are complete; the rest port their exact early exits and raise an
+  explicit error where they would generate styles. Dynamic render callbacks,
+  bindings and Interactivity API directives also raise explicit errors.
+- `WP_HTML_Tag_Processor` gains the note-marker `remove_current_token`.
+- Golden suite `do_blocks`: 1,024 programs of static core blocks, unregistered
+  wrappers with inner blocks, freeform HTML and support-relevant attributes
+  (className prefixes, visibility metadata, note markers) match PHP output and
+  enqueued style handles exactly.
+- Ledger: 239/17,036 verified (was 228). Next: wptexturize/convert_smilies,
+  the_content/excerpt pipeline and the RSS2 feed route.
