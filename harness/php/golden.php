@@ -10,6 +10,7 @@ foreach ($inputs['cases'] as $case) {
         'wp_kses_data' => wprs_kses_data_golden($case['input']),
         'wp_kses_hair' => wprs_kses_hair_golden($case['input']),
         'WP_HTML_Decoder::decode' => wprs_html_decoder_golden($case['input']),
+        'WP_HTML_Tag_Processor::next_token' => wprs_tag_processor_golden($case['input']),
         'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field' => wprs_text_golden($inputs['function'], $case['input']),
         'esc_url', 'sanitize_url', 'esc_url_raw' => wprs_url_escape_golden($inputs['function'], $case['input']),
         '_deep_replace' => wprs_url_transport(_deep_replace(array_map('hex2bin', $case['input']['search']), hex2bin($case['input']['hex']))),
@@ -32,7 +33,7 @@ foreach ($inputs['cases'] as $case) {
     };
     $output[] = ['id' => $case['id'], 'input' => $case['input'], 'expected' => $value];
 }
-wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'filter_block_content' => 'wp-includes/blocks.php::filter_block_content', 'parse_blocks' => 'wp-includes/blocks.php::parse_blocks', 'WP_HTML_Decoder::decode' => 'wp-includes/html-api/class-wp-html-decoder.php::WP_HTML_Decoder::decode', 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_data', 'wp_kses_hair', 'wp_kses_no_null', 'wp_kses_decode_entities', 'wp_kses_bad_protocol', 'wp_kses_bad_protocol_once', 'wp_kses_bad_protocol_once2', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'wp_parse_url' => 'wp-includes/http.php::wp_parse_url', '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', 'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field', 'esc_url', 'sanitize_url', 'esc_url_raw', '_deep_replace', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $inputs['function'], 'reference' => match ($inputs['function']) { 'filter_block_content' => 'wp-includes/blocks.php::filter_block_content', 'parse_blocks' => 'wp-includes/blocks.php::parse_blocks', 'WP_HTML_Decoder::decode' => 'wp-includes/html-api/class-wp-html-decoder.php::WP_HTML_Decoder::decode', 'WP_HTML_Tag_Processor::next_token' => 'wp-includes/html-api/class-wp-html-tag-processor.php::WP_HTML_Tag_Processor::next_token', 'wp_is_valid_utf8', 'wp_scrub_utf8' => 'wp-includes/utf8.php::' . $inputs['function'], '_is_utf8_charset' => 'wp-includes/compat.php::_is_utf8_charset', 'wp_kses_data', 'wp_kses_hair', 'wp_kses_no_null', 'wp_kses_decode_entities', 'wp_kses_bad_protocol', 'wp_kses_bad_protocol_once', 'wp_kses_bad_protocol_once2', 'wp_kses_normalize_entities', 'valid_unicode' => 'wp-includes/kses.php::' . $inputs['function'], 'wp_parse_url' => 'wp-includes/http.php::wp_parse_url', '_canonical_charset' => 'wp-includes/functions.php::_canonical_charset', 'wp_strip_all_tags', 'wp_pre_kses_less_than', '_sanitize_text_fields', 'sanitize_text_field', 'sanitize_textarea_field', 'esc_url', 'sanitize_url', 'esc_url_raw', '_deep_replace', '_wp_specialchars', 'esc_html', 'esc_attr' => 'wp-includes/formatting.php::' . $inputs['function'], 'absint' => 'wp-includes/load.php::absint', 'wp_validate_boolean' => 'wp-includes/functions.php::wp_validate_boolean', 'sanitize_email' => 'wp-includes/formatting.php::sanitize_email', 'is_email' => 'wp-includes/formatting.php::is_email' }, 'cases' => $output]);
 echo count($output) . " golden vectors generated\n";
 
 function wprs_email_golden(string $function, array $input): array {
@@ -196,4 +197,61 @@ function wprs_filter_blocks_golden(array $input): array {
         return ['filtered'=>bin2hex($filtered), 'direct'=>wprs_url_transport($direct),
             'value'=>wprs_url_transport($value), 'calls'=>$calls];
     } finally { $GLOBALS['wp_filter'] = $saved; }
+}
+
+function wprs_tag_processor_token(WP_HTML_Tag_Processor $p): array {
+    $names = $p->get_attribute_names_with_prefix('');
+    $attrs = null;
+    if (is_array($names)) {
+        $attrs = [];
+        foreach ($names as $name) {
+            $value = $p->get_attribute($name);
+            $attrs[] = [bin2hex($name), is_string($value) ? bin2hex($value) : $value];
+        }
+    }
+    $classes = [];
+    foreach ($p->class_list() ?? [] as $class) { $classes[] = bin2hex($class); }
+    $comment = $p->get_full_comment_text();
+    return ['type' => $p->get_token_type(), 'name' => $p->get_token_name(), 'tag' => $p->get_tag(),
+        'closer' => $p->is_tag_closer(), 'self_closing' => $p->has_self_closing_flag(),
+        'text' => bin2hex($p->get_modifiable_text()), 'comment_type' => $p->get_comment_type(),
+        'comment' => null === $comment ? null : bin2hex($comment), 'attrs' => $attrs, 'classes' => $classes];
+}
+function wprs_tag_processor_golden(array $input): array {
+    add_filter('doing_it_wrong_trigger_error', '__return_false');
+    try {
+        $p = new WP_HTML_Tag_Processor(hex2bin($input['hex']));
+        $query = $input['query'];
+        if (is_array($query)) { $query = array_filter($query, fn($v) => null !== $v); }
+        $tokens = [];
+        $index = 0;
+        while ($index < 64 && (null === $query ? $p->next_token() : $p->next_tag($query))) {
+            if ($input['subdivide']) { $p->subdivide_text_appropriately(); }
+            $token = wprs_tag_processor_token($p);
+            $results = [];
+            foreach ($input['ops'][(string) $index] ?? [] as $op) {
+                $results[] = match ($op[0]) {
+                    'add_class' => $p->add_class($op[1]),
+                    'remove_class' => $p->remove_class($op[1]),
+                    'set_attribute' => $p->set_attribute($op[1], $op[2]),
+                    'remove_attribute' => $p->remove_attribute($op[1]),
+                    'set_modifiable_text' => in_array($p->get_token_type(), ['#text', '#comment'], true) ? $p->set_modifiable_text($op[1]) : 'skipped',
+                    'set_bookmark' => $p->set_bookmark($op[1]),
+                };
+            }
+            if ($results) {
+                $token['results'] = $results;
+                $token['after'] = wprs_tag_processor_token($p);
+            }
+            $tokens[] = $token;
+            ++$index;
+        }
+        $out = ['tokens' => $tokens, 'paused' => $p->paused_at_incomplete_token(), 'html' => bin2hex($p->get_updated_html())];
+        if (null !== $input['seek']) {
+            $out['seek'] = $p->has_bookmark($input['seek']) ? ($p->seek($input['seek']) ? wprs_tag_processor_token($p) : false) : null;
+        }
+        return $out;
+    } finally {
+        remove_filter('doing_it_wrong_trigger_error', '__return_false');
+    }
 }

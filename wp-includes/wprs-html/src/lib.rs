@@ -3,3 +3,4 @@
 pub mod attributes;
 pub mod decoder;
 mod named;
+pub mod tag_processor;

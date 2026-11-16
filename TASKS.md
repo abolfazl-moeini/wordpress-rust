@@ -75,6 +75,7 @@ Security and data integrity still apply to every implemented path.
 - [x] Administrator creation, first-run content and the ownership marker, verified against PHP wp_install().
 - [x] Main-query port: WP::parse_request (plain permalinks), WP_Query and WP_Tax_Query for anonymous requests; 86 URLs match PHP (vars, flags, SQL, IDs, counts).
 - [ ] Remaining query branches: date queries, page paths, attachments, meta queries, rewrite rules, logged-in visibility.
+- [x] WP_HTML_Tag_Processor port (tokenizer, attributes, classes, lexical updates, bookmarks, text): 2,048 golden programs match PHP.
 - [ ] Rendered page serving for the installed site (template loading, content filters, block rendering).
 - [ ] Remaining invalid-text/settings diagnostics after the working core path.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.

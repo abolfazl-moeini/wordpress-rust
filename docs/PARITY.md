@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 119 |
 | hook | 3110 | 0 |
-| method | 7528 | 65 |
+| method | 7528 | 109 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -13866,57 +13866,57 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_HTML_Processor::step_initial | wp-includes/html-api/class-wp-html-processor.php | not started |  |
 | method | WP_HTML_Span::__construct | wp-includes/html-api/class-wp-html-span.php | not started |  |
 | method | WP_HTML_Stack_Event::__construct | wp-includes/html-api/class-wp-html-stack-event.php | not started |  |
-| method | WP_HTML_Tag_Processor::__construct | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
+| method | WP_HTML_Tag_Processor::__construct | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::__toString | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
 | method | WP_HTML_Tag_Processor::__wakeup | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::add_class | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::after_tag | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::apply_attributes_updates | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::base_class_next_token | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::change_parsing_namespace | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::class_list | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::class_name_updates_to_attributes_updates | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
+| method | WP_HTML_Tag_Processor::add_class | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::after_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::apply_attributes_updates | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::base_class_next_token | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::change_parsing_namespace | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::class_list | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::class_name_updates_to_attributes_updates | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::escape_javascript_script_contents | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_attribute_names_with_prefix | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_comment_type | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_decoded_attribute_value | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
+| method | WP_HTML_Tag_Processor::get_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_attribute_names_with_prefix | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_comment_type | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_decoded_attribute_value | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::get_doctype_info | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_enqueued_attribute_value | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_full_comment_text | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_modifiable_text | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_namespace | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
+| method | WP_HTML_Tag_Processor::get_enqueued_attribute_value | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_full_comment_text | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_modifiable_text | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_namespace | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::get_qualified_attribute_name | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
 | method | WP_HTML_Tag_Processor::get_qualified_tag_name | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
 | method | WP_HTML_Tag_Processor::get_script_content_type | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_tag | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_token_name | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_token_type | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_updated_html | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::has_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::has_class | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::has_self_closing_flag | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::is_tag_closer | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::matches | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::next_tag | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::next_token | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::parse_next_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::parse_next_tag | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::parse_query | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::paused_at_incomplete_token | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::release_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::remove_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::remove_class | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::seek | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::set_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::set_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::set_modifiable_text | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::skip_rawtext | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::skip_rcdata | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::skip_script_data | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::skip_whitespace | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::sort_start_ascending | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::subdivide_text_appropriately | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
+| method | WP_HTML_Tag_Processor::get_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_token_name | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_token_type | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_updated_html | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::has_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::has_class | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::has_self_closing_flag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::is_tag_closer | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::matches | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::next_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::next_token | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::parse_next_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::parse_next_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::parse_query | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::paused_at_incomplete_token | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::release_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::remove_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::remove_class | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::seek | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::set_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::set_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::set_modifiable_text | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor::set_modifiable_text (text nodes and HTML comments; other branches return false explicitly); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::skip_rawtext | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::skip_rcdata | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::skip_script_data | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::skip_whitespace | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::sort_start_ascending | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::subdivide_text_appropriately | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Text_Replacement::__construct | wp-includes/html-api/class-wp-html-text-replacement.php | not started |  |
 | method | WP_HTML_Token::__construct | wp-includes/html-api/class-wp-html-token.php | not started |  |
 | method | WP_HTML_Token::__destruct | wp-includes/html-api/class-wp-html-token.php | not started |  |

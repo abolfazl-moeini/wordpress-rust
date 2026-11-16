@@ -41,7 +41,7 @@ fn transport_inner(value: &Value) -> Json {
     }
 }
 #[derive(Default)]
-struct Context {
+pub(crate) struct Context {
     hooks: wprs_hooks::Hooks<Self>,
     protocols: wprs_formatting::protocols::ProtocolState,
     kses: wprs_formatting::kses::KsesState<<Self as wprs_formatting::utf8::Utf8Context>::Error>,
