@@ -461,6 +461,7 @@ pub fn render<C: ThemeContext>(
             )
         }
         Some(b"core/search") => crate::search::render(ctx, block)?,
+        Some(b"core/post-navigation-link") => crate::post_navigation::render(ctx, block)?,
         Some(b"core/image") => {
             // render_block_core_image.
             if !inner.windows(4).any(|w| w.eq_ignore_ascii_case(b"<img")) {

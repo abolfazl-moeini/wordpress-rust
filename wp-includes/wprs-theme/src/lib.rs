@@ -11,6 +11,7 @@ pub mod global_styles;
 pub mod layout;
 mod navigation;
 pub mod patterns;
+mod post_navigation;
 mod query_loop;
 mod search;
 pub mod stylesheet;

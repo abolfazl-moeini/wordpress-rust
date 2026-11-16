@@ -1512,3 +1512,4 @@ failed; fresh-install default population, i18n and complete milestones stay open
   input copies and an independent suite rerun pass all dynamic-block programs.
 - Writes and other logged-in controllers remain explicit Unsupported. No
   product PHP execution or loading is introduced.
+- core/post-navigation-link with get_adjacent_post(_link) for anonymous requests; singles now stop at core/comments.

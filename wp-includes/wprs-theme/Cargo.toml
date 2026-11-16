@@ -15,6 +15,7 @@ wprs-feeds = { path = "../wprs-feeds" }
 wprs-blocks = { path = "../wprs-blocks" }
 wprs-formatting = { path = "../wprs-formatting" }
 wprs-html = { path = "../wprs-html" }
+wprs-db = { path = "../wprs-db" }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = "0.10"
 md-5 = "0.10"
