@@ -386,3 +386,43 @@ fn bulk_transient_cleanup_attempts_both_source_queries_even_if_first_fails() {
     );
     assert_eq!(ctx.cleanup_calls, [(false, 42), (true, 42)]);
 }
+
+#[test]
+fn invalid_path_and_list_settings_refuse_before_writes() {
+    use wprs_php::Value;
+    let mut ctx = Context::default();
+    for name in [
+        "permalink_structure",
+        "category_base",
+        "tag_base",
+        "moderation_keys",
+        "disallowed_keys",
+    ] {
+        for value in [
+            Value::String(b"a\xff".to_vec()),
+            Value::Null,
+            Value::Array(Default::default()),
+        ] {
+            assert!(matches!(
+                wprs_options::add(&mut ctx, name, value.clone(), &Value::Null),
+                Err(OptionError::Unsupported(_))
+            ));
+            assert!(matches!(
+                wprs_options::update(&mut ctx, name, value, &Value::Null),
+                Err(OptionError::Unsupported(_))
+            ));
+        }
+    }
+    for value in ["/static/", "%a/b%", "%%", "%missing", "https://example.com"] {
+        assert!(matches!(
+            wprs_options::add(
+                &mut ctx,
+                "permalink_structure",
+                Value::String(value.as_bytes().to_vec()),
+                &Value::Null
+            ),
+            Err(OptionError::Unsupported(_))
+        ));
+    }
+    assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
+}

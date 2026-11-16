@@ -39,6 +39,31 @@ fn php_bytes<E>(value: &Value) -> Result<Vec<u8>, SanitizeError<E>> {
     }
 }
 
+// Fresh schemas use utf8mb4 longtext. Invalid text needs the source's settings
+// error fallback; refuse before a caller can write partially sanitized data.
+fn setting_text<E>(value: &Value) -> Result<&[u8], SanitizeError<E>> {
+    let Value::String(bytes) = value else {
+        return Err(SanitizeError::Unsupported(
+            "setting string-coercion diagnostic adapter",
+        ));
+    };
+    std::str::from_utf8(bytes).map_err(|_| {
+        SanitizeError::Unsupported("invalid setting column text diagnostic adapter")
+    })?;
+    Ok(bytes)
+}
+fn structure_tag(bytes: &[u8]) -> bool {
+    bytes.iter().enumerate().any(|(i, byte)| {
+        if *byte != b'%' {
+            return false;
+        }
+        let tail = &bytes[i + 1..];
+        tail.iter()
+            .position(|b| *b == b'%' || *b == b'/')
+            .is_some_and(|end| end > 0 && tail[end] == b'%')
+    })
+}
+
 /// wp-includes/formatting.php::sanitize_option. Numeric/charset/status branches,
 /// valid email settings, site names/descriptions, URL settings and custom-option filters are ported.
 /// language, timezone and role branches return explicit errors until implemented.
@@ -187,10 +212,7 @@ pub fn sanitize_option<C: EscapeContext + url::UrlContext>(
             };
             let mut sites = Vec::new();
             for line in bytes.split(|b| *b == b'\n') {
-                let trim = |b: &u8| matches!(b, b' ' | b'\t' | b'\r' | b'\n' | b'\0' | b'\x0b');
-                let start = line.iter().position(|b| !trim(b)).unwrap_or(line.len());
-                let end = line.iter().rposition(|b| !trim(b)).map_or(start, |i| i + 1);
-                let line = &line[start..end];
+                let line = protocols::trim(line);
                 if line.is_empty() || line == b"0" {
                     continue;
                 }
@@ -201,6 +223,34 @@ pub fn sanitize_option<C: EscapeContext + url::UrlContext>(
                 }
             }
             Value::String(sites.join(&b'\n'))
+        }
+        "permalink_structure" | "category_base" | "tag_base" => {
+            setting_text(&value)?;
+            let clean = url::sanitize_url(ctx, value, Value::Null)
+                .map_err(|e| SanitizeError::Unsupported(e.0))?;
+            if matches!(clean, Value::Null | Value::Array(_) | Value::Object { .. }) {
+                return Err(SanitizeError::Unsupported(
+                    "path sanitizer filter string-coercion diagnostic adapter",
+                ));
+            }
+            let clean = protocols::replace_all(&php_bytes(&clean)?, b"http://", b"");
+            if option == "permalink_structure" && !clean.is_empty() && !structure_tag(&clean) {
+                return Err(SanitizeError::Unsupported(
+                    "missing permalink structure tag diagnostic adapter",
+                ));
+            }
+            Value::String(clean)
+        }
+        "moderation_keys" | "disallowed_keys" => {
+            let bytes = setting_text(&value)?;
+            let mut lines = Vec::new();
+            let mut seen = std::collections::HashSet::new();
+            for line in bytes.split(|b| *b == b'\n').map(protocols::trim) {
+                if !line.is_empty() && line != b"0" && seen.insert(line) {
+                    lines.push(line);
+                }
+            }
+            Value::String(lines.join(&b'\n'))
         }
         "date_format"
         | "time_format"
@@ -213,12 +263,7 @@ pub fn sanitize_option<C: EscapeContext + url::UrlContext>(
         | "limited_email_domains"
         | "banned_email_domains"
         | "timezone_string"
-        | "permalink_structure"
-        | "category_base"
-        | "tag_base"
-        | "default_role"
-        | "moderation_keys"
-        | "disallowed_keys" => {
+        | "default_role" => {
             return Err(SanitizeError::Unsupported(
                 "dependent core setting sanitizer",
             ));

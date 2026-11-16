@@ -72,6 +72,33 @@ def programs():
                     case['filter'] = {'setting': name}
                 cases.append(case)
     assert len(cases) == 2352
+    for name in ['permalink_structure', 'category_base', 'tag_base', 'moderation_keys', 'disallowed_keys']:
+        if name == 'permalink_structure':
+            values = ['', '/%postname%/', '/%year%/%monthnum%/%day%/%postname%/',
+                      'index.php/%post_id%', '%anything%', 'prefix%two words%',
+                      '/%é%/', '/%a\nb%/', 'http://a/%postname%/',
+                      'https://a/%postname%/', 'http://a/http:///%tag%/', 'javascript:invalid']
+        elif name in ['category_base', 'tag_base']:
+            values = ['', 'category', '/topics/', 'topic name', 'HTTP://a/base',
+                      'https://a/base', 'javascript:invalid', 'http://a/http://b',
+                      'http://[::1]/a[b]', 'café/😀', 'index.php/base', '?x=a&y=b']
+        else:
+            values = ['', '0', 'one', ' one \n two\r\n one ', '0\n00\n0.0\nfalse',
+                      'One\none\nOne', '\0one\0\n\vone\v', '\fone\f\none',
+                      'é\n😀\né', 'a\r b\na\t b', 'a\n\n b\n b ', '1\n01\n1']
+        for value in values:
+            for mode in range(4):
+                case = {'name': name, 'value': value}
+                if name in ['permalink_structure', 'category_base', 'tag_base']:
+                    case['observe_url'] = True
+                    if mode == 1:
+                        case['escape_filter'] = 'http://filtered/%custom%/http://'
+                    elif mode == 2:
+                        case['escape_filter'] = False
+                if mode == 3:
+                    case['filter'] = {'setting': name}
+                cases.append(case)
+    assert len(cases) == 2592
     return cases
 
 

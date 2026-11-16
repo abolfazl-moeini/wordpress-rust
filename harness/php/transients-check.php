@@ -78,6 +78,11 @@ try {
     foreach ([
         ['home', 'HTTPS://example.com/a b?x=1&y=2', 'https://[::1]/a[b]'],
         ['siteurl', 'https://example.com/wp/', 'http://example.com/updated'],
+        ['permalink_structure', '/%year%/%postname%/', 'index.php/%post_id%'],
+        ['category_base', 'topic name', 'https://example.com/categories/'],
+        ['tag_base', 'http://example.com/tags', '/café/😀'],
+        ['moderation_keys', " one \n0\none\n two\r", "updated\nupdated\n0\n00"],
+        ['disallowed_keys', "Blocked\nblocked\nBlocked", " new \nnew\nother"],
         ['ping_sites', "0\n https://a.example \n javascript:bad\nhttp://b.example", "https://updated.example\n0"],
     ] as [$setting, $initial, $updated]) {
         $out[$setting . '_added'] = add_option($setting, $initial, '', false);

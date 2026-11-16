@@ -408,7 +408,7 @@ mod tests {
             "wp-includes/formatting.php::sanitize_option"
         );
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 2352);
+        assert_eq!(cases.len(), 2592);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("sanitize-option:{i:04}"));
             assert_eq!(
