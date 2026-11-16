@@ -57,7 +57,7 @@ fn option_bytes(ctx: &mut Ctx, name: &str) -> Result<Vec<u8>> {
     bytes(value, name)
 }
 
-fn filter(ctx: &mut Ctx, hook: &str, value: &[u8], args: &[Value]) -> Result<Vec<u8>> {
+pub(crate) fn filter(ctx: &mut Ctx, hook: &str, value: &[u8], args: &[Value]) -> Result<Vec<u8>> {
     bytes(apply_filters(ctx, hook, text(value), args), hook)
 }
 
@@ -67,7 +67,7 @@ fn esc_attr(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
 fn esc_url(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
     wprs_feeds::content::esc_url(ctx, value).map_err(|e| e.to_string())
 }
-fn esc_html(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn esc_html(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
     match wprs_formatting::escaping::esc_html(ctx, value) {
         Ok(v) => bytes(v, "esc_html"),
         Err(e) => Err(e.to_string()),
@@ -142,7 +142,7 @@ pub(crate) fn site_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Resul
 }
 
 /// get_admin_url( null, $path, $scheme ).
-fn admin_url(ctx: &mut Ctx, path: &str, scheme: &str) -> Result<Vec<u8>> {
+pub(crate) fn admin_url(ctx: &mut Ctx, path: &str, scheme: &str) -> Result<Vec<u8>> {
     let mut url = site_url(ctx, "wp-admin/", Some(scheme))?;
     if !path.is_empty() {
         url.extend(path.trim_start_matches('/').as_bytes());
@@ -159,11 +159,11 @@ fn includes_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
     filter(ctx, "includes_url", &url, &[s(path), Value::Null])
 }
 
-fn home_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
+pub(crate) fn home_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
     wprs_feeds::links::home_url(ctx, path.as_bytes(), Value::Null).map_err(|e| e.to_string())
 }
 
-fn add_query_arg(ctx: &mut Ctx, args: &[(&str, Value)], url: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn add_query_arg(ctx: &mut Ctx, args: &[(&str, Value)], url: &[u8]) -> Result<Vec<u8>> {
     let args: Vec<(Vec<u8>, Value)> = args
         .iter()
         .map(|(k, v)| (k.as_bytes().to_vec(), v.clone()))
@@ -178,7 +178,7 @@ fn wp_login_url(ctx: &mut Ctx) -> Result<Vec<u8>> {
 }
 
 /// wp_lostpassword_url() without a redirect.
-fn wp_lostpassword_url(ctx: &mut Ctx) -> Result<Vec<u8>> {
+pub(crate) fn wp_lostpassword_url(ctx: &mut Ctx) -> Result<Vec<u8>> {
     let base = site_url(ctx, "wp-login.php", Some("login"))?;
     let url = add_query_arg(ctx, &[("action", s("lostpassword"))], &base)?;
     filter(ctx, "lostpassword_url", &url, &[s("")])
@@ -209,7 +209,7 @@ fn nonce(ctx: &mut Ctx, action: &str) -> Result<Vec<u8>> {
 }
 
 /// wp_sanitize_redirect for URLs it leaves unchanged.
-fn sanitized_redirect(location: &[u8]) -> Result<()> {
+pub(crate) fn sanitized_redirect(location: &[u8]) -> Result<()> {
     let safe = location
         .iter()
         .all(|b| b.is_ascii_alphanumeric() || b"-~+_.?#=&;,/:%!*[]()@".contains(b));
@@ -289,6 +289,9 @@ struct Login {
     styles: Dependencies,
     settings: Option<ConcatSettings>,
     out: Vec<u8>,
+    post: PhpArray,
+    failures: Vec<crate::login_post::Failure>,
+    shake: bool,
 }
 
 impl Login {
@@ -381,7 +384,19 @@ impl Login {
         message: &[u8],
         errors: &WpError,
     ) -> Result<()> {
-        // shake_error_codes: none of the GET error codes shake the form.
+        self.shake = matches!(
+            errors.code(),
+            Some(
+                "empty_password"
+                    | "empty_email"
+                    | "invalid_email"
+                    | "invalidcombo"
+                    | "empty_username"
+                    | "invalid_username"
+                    | "incorrect_password"
+                    | "retrieve_password_email_failure"
+            )
+        );
         let site_name = bloginfo_display(ctx, "name", "blogname")?;
         let login_title = [
             title.as_bytes(),
@@ -556,6 +571,12 @@ impl Login {
     /// do_action( 'login_footer' ): wp_print_footer_scripts (20).
     fn login_footer_action(&mut self, ctx: &mut Ctx) -> Result<()> {
         do_action(ctx, "login_footer", &[]);
+        if self.shake {
+            self.inline_script(
+                ctx,
+                "document.querySelector('form').classList.add('shake');",
+            )?;
+        }
         let settings = self.settings(ctx)?;
         let mut out = Vec::new();
         wprs_scripts::wp_print_footer_scripts(
@@ -605,6 +626,14 @@ impl Login {
         // wp_signon() with empty credentials yields empty_username and
         // empty_password, which an empty $_POST replaces by an empty WP_Error.
         let mut errors = WpError::default();
+        if !self.post.is_empty()
+            && !self.get("loggedout").is_some_and(Value::to_bool)
+            && !self.get("reauth").is_some_and(Value::to_bool)
+        {
+            for failure in std::mem::take(&mut self.failures) {
+                errors.add(failure.code, failure.message, false);
+            }
+        }
         if self.interim_login {
             errors.add(
                 "expired",
@@ -658,7 +687,18 @@ impl Login {
         self.wb(&action);
         self.w("\" method=\"post\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"log\" id=\"user_login\"");
         self.w(aria);
-        self.w(" class=\"input ltr\" value=\"\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\n\t\t\t<div class=\"user-pass-wrap\">\n\t\t\t\t<label for=\"user_pass\">Password</label>\n\t\t\t\t<div class=\"wp-pwd\">\n\t\t\t\t\t<input type=\"password\" name=\"pwd\" id=\"user_pass\"");
+        self.w(" class=\"input ltr\" value=\"");
+        let user_login = if matches!(errors.code(), Some("incorrect_password" | "empty_password")) {
+            self.post
+                .get(&Key::from_bytes(b"log".to_vec()))
+                .cloned()
+                .unwrap_or(Value::String(Vec::new()))
+        } else {
+            Value::String(Vec::new())
+        };
+        let user_login = bytes(user_login, "login field")?;
+        self.wb(&esc_attr(ctx, &user_login)?);
+        self.w("\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\n\t\t\t<div class=\"user-pass-wrap\">\n\t\t\t\t<label for=\"user_pass\">Password</label>\n\t\t\t\t<div class=\"wp-pwd\">\n\t\t\t\t\t<input type=\"password\" name=\"pwd\" id=\"user_pass\"");
         self.w(aria);
         self.w(" class=\"input password-input ltr\" value=\"\" size=\"20\" autocomplete=\"current-password\" spellcheck=\"false\" required=\"required\" />\n\t\t\t\t\t<button type=\"button\" class=\"button button-secondary wp-hide-pw hide-if-no-js\" data-toggle=\"0\" aria-label=\"Show password\">\n\t\t\t\t\t\t<span class=\"dashicons dashicons-visibility\" aria-hidden=\"true\"></span>\n\t\t\t\t\t</button>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t");
         do_action(ctx, "login_form", &[]);
@@ -668,7 +708,15 @@ impl Login {
             "Selecting \"Remember Me\" increases the length of time until you&#8217;re asked to log in again on this device. To keep your account secure, use this option only on your personal devices.".as_bytes(),
             &[],
         )?;
-        self.w("\t\t\t<p class=\"forgetmenot\">\n\t\t\t\t<input name=\"rememberme\" type=\"checkbox\" id=\"rememberme\" value=\"forever\"  />\n\t\t\t\t<label for=\"rememberme\">Remember Me</label>\n\t\t\t\t");
+        self.w("\t\t\t<p class=\"forgetmenot\">\n\t\t\t\t<input name=\"rememberme\" type=\"checkbox\" id=\"rememberme\" value=\"forever\" ");
+        if self
+            .post
+            .get(&Key::from_bytes(b"rememberme".to_vec()))
+            .is_some_and(Value::to_bool)
+        {
+            self.w(" checked='checked'");
+        }
+        self.w(" />\n\t\t\t\t<label for=\"rememberme\">Remember Me</label>\n\t\t\t\t");
         let toggletip = toggletip(ctx, &help, "rememberme-help-toggletip", "Help")?;
         self.wb(&toggletip);
         self.w("\t\t\t</p>\n\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"Log In\" />\n\t\t\t\t");
@@ -698,9 +746,16 @@ impl Login {
             self.wb(&link);
             self.w("\t\t\t</p>\n\t\t\t");
         }
-        let mut script = String::from(
-            "function wp_attempt_focus() {setTimeout( function() {try {d = document.getElementById( \"user_login\" );d.focus(); d.select();} catch( er ) {}}, 200);}\n",
-        );
+        let mut script = String::from("function wp_attempt_focus() {setTimeout( function() {try {");
+        if !user_login.is_empty() && user_login != b"0" {
+            script.push_str("d = document.getElementById( \"user_pass\" ); d.value = \"\";");
+        } else {
+            script.push_str("d = document.getElementById( \"user_login\" );");
+            if errors.code() == Some("invalid_username") {
+                script.push_str("d.value = \"\";");
+            }
+        }
+        script.push_str("d.focus(); d.select();} catch( er ) {}}, 200);}\n");
         if apply_filters(ctx, "enable_login_autofocus", Value::Bool(true), &[]).to_bool() {
             script.push_str("wp_attempt_focus();\n");
         }
@@ -935,7 +990,7 @@ const UNHOOKED: &[&str] = &[
 
 /// wp-login.php for anonymous GET requests.
 pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
-    if ctx.method != "GET" {
+    if !matches!(ctx.method.as_str(), "GET" | "POST") {
         return Ok(None);
     }
     if let Some(constant) = ctx.unported_login_constant {
@@ -957,7 +1012,33 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
         return Ok(None);
     };
-    let get = add_magic_quotes(get);
+    let raw_post = if ctx.method == "POST" {
+        if !ctx.rest_body.1.as_ref().is_some_and(|v| {
+            v.split(|b| *b == b';')
+                .next()
+                .is_some_and(|v| v.eq_ignore_ascii_case(b"application/x-www-form-urlencoded"))
+        }) {
+            return unsupported("non-form POST login");
+        }
+        let Some(post) = wprs_php::functions::parse_str(&ctx.rest_body.0) else {
+            return unsupported("array-valued login form fields");
+        };
+        for (key, _) in post.iter() {
+            if !matches!(key,Key::String(name) if [b"log".as_slice(),b"pwd",b"rememberme",b"redirect_to",b"testcookie",b"wp-submit",b"action",b"reauth",b"interim-login",b"customize-login"].contains(&name.as_slice()))
+            {
+                return unsupported("additional login form fields");
+            }
+        }
+        post
+    } else {
+        PhpArray::new()
+    };
+    let post = add_magic_quotes(raw_post.clone());
+    let mut get = add_magic_quotes(get);
+    for (key, value) in post.iter() {
+        get.insert(key.clone(), value.clone());
+    }
+
     for hook in UNHOOKED {
         require_unhooked(ctx, hook)?;
     }
@@ -1085,6 +1166,33 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         return logout(ctx, &get, headers).map(Some);
     }
 
+    let mut failures = Vec::new();
+    if ctx.method == "POST" {
+        if action != "login" {
+            return unsupported("non-login POST action");
+        }
+        match crate::login_post::authenticate(ctx, &raw_post, &post, &get)? {
+            crate::login_post::Outcome::Failure(errors) => failures = errors,
+            crate::login_post::Outcome::CookieError {
+                user,
+                remember,
+                errors,
+            } => {
+                crate::login_post::issue(ctx, &user, remember, &mut headers)?;
+                failures = errors;
+            }
+            crate::login_post::Outcome::Success {
+                user,
+                location,
+                remember,
+            } => {
+                // Build all redirect headers before the first persistent write.
+                let mut response = redirect(ctx, headers, location, 302)?;
+                crate::login_post::issue(ctx, &user, remember, &mut response.headers)?;
+                return Ok(Some(response));
+            }
+        }
+    }
     let user_id = get.get(&key("user_id")).map_or(0, Value::to_int);
     let site = site_url(ctx, "", None)?;
     let version = {
@@ -1112,6 +1220,9 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         styles,
         settings: None,
         out: Vec::new(),
+        post: raw_post,
+        failures,
+        shake: false,
     };
     match action.as_str() {
         "lostpassword" | "retrievepassword" => page.lost_password(ctx)?,
@@ -1282,6 +1393,9 @@ fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> 
         styles: Dependencies::new(wprs_scripts::Kind::Styles, "", "", &[]),
         settings: None,
         out: Vec::new(),
+        post: PhpArray::new(),
+        failures: Vec::new(),
+        shake: false,
     };
     page.w("<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t");
     page.robots(ctx, "no_robots")?;

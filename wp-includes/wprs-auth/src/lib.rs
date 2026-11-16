@@ -5,3 +5,5 @@ pub mod capabilities;
 pub mod cookie;
 pub mod pluggable;
 pub mod roles;
+
+pub mod sessions;

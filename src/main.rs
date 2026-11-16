@@ -11,6 +11,7 @@ mod escaping_vectors;
 mod hook_vectors;
 mod html_vectors;
 mod login;
+mod login_post;
 mod option_vectors;
 mod parity;
 mod render_vectors;
@@ -171,6 +172,8 @@ struct Ctx {
     theme: wprs_theme::ThemeState,
     request_uri: Vec<u8>,
     request_host: Vec<u8>,
+    request_ip: Option<String>,
+    user_agent: Option<Vec<u8>>,
     http_origin: Option<Vec<u8>>,
     method_override: bool,
     /// `$_COOKIE`: names with values URL-decoded as PHP does.
@@ -382,6 +385,14 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     let method = request.method().to_string();
     let path = request.uri().path().to_string();
     let query = request.uri().query().unwrap_or("").to_string();
+    let request_ip = request
+        .extensions()
+        .get::<axum::extract::ConnectInfo<SocketAddr>>()
+        .map(|peer| peer.0.ip().to_string());
+    let user_agent = request
+        .headers()
+        .get("user-agent")
+        .map(|v| v.as_bytes().to_vec());
     let request_host = request
         .headers()
         .get("host")
@@ -491,6 +502,8 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             theme: Default::default(),
             request_uri: request_uri.into_bytes(),
             request_host,
+            request_ip,
+            user_agent,
             http_origin,
             method_override,
             cookies,
@@ -602,9 +615,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .with_state(boot);
             let listener = tokio::net::TcpListener::bind(listen).await?;
             tracing::info!(%listen, workers, "HTTP front end listening");
-            axum::serve(listener, app)
-                .with_graceful_shutdown(shutdown())
-                .await?;
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<SocketAddr>(),
+            )
+            .with_graceful_shutdown(shutdown())
+            .await?;
         }
         Command::InstallSchema { config } => {
             let config = config::Config::read(&config)?;
@@ -697,6 +713,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         theme: Default::default(),
                         request_uri: Vec::new(),
                         request_host: Vec::new(),
+                        request_ip: None,
+                        user_agent: None,
                         http_origin: None,
                         cookies: Vec::new(),
                         wp_nonce: None,
@@ -835,6 +853,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     theme: Default::default(),
                     request_uri: Vec::new(),
                     request_host: Vec::new(),
+                    request_ip: None,
+                    user_agent: None,
                     http_origin: None,
                     cookies: Vec::new(),
                     wp_nonce: None,
@@ -907,6 +927,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 theme: Default::default(),
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
+                request_ip: None,
+                user_agent: None,
                 http_origin: None,
                 cookies: Vec::new(),
                 wp_nonce: None,
@@ -978,6 +1000,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 theme: Default::default(),
                 request_uri: Vec::new(),
                 request_host: Vec::new(),
+                request_ip: None,
+                user_agent: None,
                 http_origin: None,
                 cookies: Vec::new(),
                 wp_nonce: None,
@@ -1294,6 +1318,8 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         theme: Default::default(),
         request_uri: b"/".to_vec(),
         request_host: Vec::new(),
+        request_ip: None,
+        user_agent: None,
         http_origin: None,
         cookies: Vec::new(),
         wp_nonce: None,
@@ -1747,6 +1773,24 @@ impl wprs_auth::cookie::SessionStore for Ctx {
         Ok(rows.first().map_or(wprs_php::Value::Null, |stored| {
             wprs_php::decode_stored(stored)
         }))
+    }
+}
+
+impl wprs_auth::sessions::SessionWriter for Ctx {
+    fn save_sessions(
+        &mut self,
+        user_id: u64,
+        sessions: wprs_php::Value,
+    ) -> Result<(), wprs_auth::cookie::AuthError> {
+        wprs_model::meta::update(
+            self,
+            wprs_model::meta::MetaType::User,
+            user_id,
+            b"session_tokens",
+            sessions,
+        )
+        .map_err(|_| wprs_auth::cookie::AuthError::Database)?;
+        Ok(())
     }
 }
 
