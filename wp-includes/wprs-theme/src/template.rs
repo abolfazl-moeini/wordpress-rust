@@ -167,6 +167,30 @@ pub fn get_block_template<C: QueryContext>(
         })
         .transpose()
 }
+
+pub fn get_published_part<C: QueryContext>(
+    ctx: &mut C,
+    theme: &str,
+    slug: &str,
+) -> Result<Option<Template>, ThemeError> {
+    if active(ctx)? != theme {
+        return Ok(None);
+    }
+    if let Some(part) = database(ctx, theme, slug, "wp_template_part", true)? {
+        return Ok(Some(part));
+    }
+    files::file("wp_template_part", slug)
+        .map(|content| {
+            Ok(make(
+                theme,
+                slug,
+                "wp_template_part",
+                file_content(content, theme)?,
+                "theme",
+            ))
+        })
+        .transpose()
+}
 fn decode(slug: &str) -> String {
     let mut bytes = Vec::new();
     let input = slug.as_bytes();

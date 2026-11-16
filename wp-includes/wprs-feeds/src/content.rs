@@ -230,6 +230,19 @@ pub fn the_content<C: FeedContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8
     Ok(bytes(&out))
 }
 
+pub fn apply_block_content_filters<C: FeedContext>(
+    ctx: &mut C,
+    content: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let content = autop::shortcode_unautop(ctx, content)?;
+    let content = bytes(&do_shortcode_cb(ctx, &[text(&content)])?);
+    let (content, _) = wprs_blocks::render::do_blocks(ctx, &content)?;
+    let content = texturize::wptexturize(ctx, &content)?;
+    let content = smilies::convert_smilies(ctx, &content)?;
+    let content = bytes(&content_tags_cb(ctx, &[text(&content)])?);
+    Ok(bytes(&autoembed_cb(ctx, &[text(&content)])?))
+}
+
 /// feed.php::get_the_content_feed.
 pub fn get_the_content_feed<C: FeedContext>(
     ctx: &mut C,

@@ -155,6 +155,264 @@ pub fn render<C: ThemeContext>(
     inner: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let result = match block.name.as_deref() {
+        Some(b"core/site-logo") => {
+            let mods = wprs_options::get(ctx, "theme_mods_twentytwentyfive", None)?;
+            let logo = if let Value::Array(mods) = mods {
+                registry::array_get(&mods, &["custom_logo"])
+                    .cloned()
+                    .unwrap_or(Value::Bool(false))
+            } else {
+                Value::Bool(false)
+            };
+            let logo = apply_filters(ctx, "theme_mod_custom_logo", logo, &[]);
+            if logo.to_bool() {
+                return unsupported("custom logo image rendering");
+            }
+            let html = apply_filters(
+                ctx,
+                "get_custom_logo",
+                Value::String(Vec::new()),
+                &[Value::Int(0)],
+            );
+            if html.to_bool() {
+                return unsupported("filtered custom logo rendering");
+            }
+            return Ok(Some(Vec::new()));
+        }
+        Some(b"core/navigation-link") => {
+            if attribute(block, &["id"]).is_some_and(Value::to_bool) {
+                return unsupported("navigation link entity visibility");
+            }
+            if !block.inner_blocks.is_empty() {
+                return unsupported("navigation link submenu");
+            }
+            let Some(label) =
+                string(block, "label").filter(|label| !label.is_empty() && label != b"0")
+            else {
+                return Ok(Some(Vec::new()));
+            };
+            let plain_label = |value: &[u8]| !value.iter().any(|byte| b"<&\\\0".contains(byte));
+            if !plain_label(&label) {
+                return unsupported("navigation label post KSES");
+            }
+            let attrs = wrapper(ctx, block, b"wp-block-navigation-item")?;
+            let mut html = [
+                b"<li ".as_slice(),
+                &attrs,
+                b"><a class=\"wp-block-navigation-item__content\" ",
+            ]
+            .concat();
+            if let Some(url) = string(block, "url") {
+                if url.windows(3).any(|bytes| {
+                    bytes[0] == b'%' && bytes[1].is_ascii_hexdigit() && bytes[2].is_ascii_hexdigit()
+                }) {
+                    return unsupported("navigation URL decoding");
+                }
+                html.extend(
+                    [b" href=\"".as_slice(), &content::esc_url(ctx, &url)?, b"\""].concat(),
+                );
+            }
+            if boolean(block, "opensInNewTab", false) {
+                html.extend(b" target=\"_blank\"  ");
+            }
+            if let Some(rel) = string(block, "rel") {
+                html.extend([b" rel=\"".as_slice(), &escaped(ctx, &rel)?, b"\""].concat());
+            } else if boolean(block, "nofollow", false) {
+                html.extend(b" rel=\"nofollow\"");
+            }
+            if let Some(title) = string(block, "title") {
+                html.extend([b" title=\"".as_slice(), &escaped(ctx, &title)?, b"\""].concat());
+            }
+            html.extend(
+                [
+                    b"><span class=\"wp-block-navigation-item__label\">".as_slice(),
+                    &label,
+                    b"</span>",
+                ]
+                .concat(),
+            );
+            if let Some(description) =
+                string(block, "description").filter(|value| !value.is_empty() && value != b"0")
+            {
+                if !plain_label(&description) {
+                    return unsupported("navigation description post KSES");
+                }
+                html.extend(
+                    [
+                        b"<span class=\"wp-block-navigation-item__description\">".as_slice(),
+                        &description,
+                        b"</span>",
+                    ]
+                    .concat(),
+                );
+            }
+            html.extend(b"</a></li>");
+            html
+        }
+        Some(b"core/navigation") => {
+            if string(block, "overlayMenu").as_deref() != Some(b"never")
+                || boolean(block, "isResponsive", false)
+            {
+                return unsupported("responsive navigation interactivity");
+            }
+            for property in [
+                "ref",
+                "textColor",
+                "customTextColor",
+                "rgbTextColor",
+                "backgroundColor",
+                "customBackgroundColor",
+                "rgbBackgroundColor",
+                "customFontSize",
+                "styles",
+                "__unstableLocation",
+                "_isWithinOverlayTemplatePart",
+            ] {
+                if attribute(block, &[property]).is_some_and(Value::to_bool) {
+                    return unsupported(format!("navigation {property}"));
+                }
+            }
+            if block.inner_blocks.is_empty() {
+                return unsupported("navigation fallback");
+            }
+            let mut classes = Vec::new();
+            if let Some(Value::String(justify)) = attribute(block, &["layout", "justifyContent"])
+                && matches!(
+                    justify.as_slice(),
+                    b"left" | b"right" | b"center" | b"space-between"
+                )
+            {
+                classes.extend([b"items-justified-".as_slice(), justify].concat());
+            }
+            if matches!(attribute(block, &["layout", "orientation"]), Some(Value::String(value)) if value == b"vertical")
+            {
+                if !classes.is_empty() {
+                    classes.push(b' ');
+                }
+                classes.extend(b"is-vertical");
+            }
+            if matches!(attribute(block, &["layout", "flexWrap"]), Some(Value::String(value)) if value == b"nowrap")
+            {
+                if !classes.is_empty() {
+                    classes.push(b' ');
+                }
+                classes.extend(b"no-wrap");
+            }
+            let mut html = Vec::new();
+            for child in &block.inner_blocks {
+                if child.name.as_deref() != Some(b"core/navigation-link") {
+                    return unsupported("non-link navigation children");
+                }
+                html.extend(
+                    wprs_blocks::render::render(ctx, child)
+                        .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
+                );
+            }
+            if !html.is_empty() {
+                html = wrap(
+                    "ul",
+                    &wrapper(
+                        ctx,
+                        block,
+                        &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
+                    )?,
+                    &html,
+                );
+            }
+            let mut attrs = wrapper(ctx, block, &classes)?;
+            let name = string(block, "ariaLabel").unwrap_or_default();
+            let names = &mut ctx.theme_state().navigation_names;
+            let count = if let Some((_, count)) =
+                names.iter_mut().find(|(existing, _)| existing == &name)
+            {
+                *count += 1;
+                *count
+            } else {
+                names.push((name.clone(), 1));
+                1
+            };
+            let name = if count > 1 {
+                [name, format!(" {count}").into_bytes()].concat()
+            } else {
+                name
+            };
+            if !name.is_empty() && name != b"0" {
+                attrs.extend([b" aria-label=\"".as_slice(), &escaped(ctx, &name)?, b"\""].concat());
+            }
+            wrap("nav", &attrs, &html)
+        }
+        Some(b"core/template-part") => {
+            let Some(slug) = string(block, "slug") else {
+                return Ok(Some(Vec::new()));
+            };
+            let slug = String::from_utf8(slug)
+                .map_err(|_| ThemeError::Unsupported("non-UTF8 template part slug".into()))?;
+            let theme = match string(block, "theme") {
+                Some(theme) => theme,
+                None => match wprs_options::get(ctx, "stylesheet", None)? {
+                    Value::String(theme) => theme,
+                    _ => return unsupported("non-string stylesheet"),
+                },
+            };
+            let theme = String::from_utf8(theme)
+                .map_err(|_| ThemeError::Unsupported("non-UTF8 template part theme".into()))?;
+            let id = format!("{theme}//{slug}");
+            if ctx.theme_state().rendering_parts.contains(&id) {
+                return Ok(Some(Vec::new()));
+            }
+            let Some(part) = crate::template::get_published_part(ctx, &theme, &slug)? else {
+                return Ok(Some(Vec::new()));
+            };
+            if part.source != "theme" {
+                return unsupported("database template-part area metadata");
+            }
+            if ctx
+                .hooks()
+                .has("render_block_core_template_part_file", None, None)
+                .to_bool()
+            {
+                return unsupported("template-part file action path");
+            }
+            let data: serde_json::Value = serde_json::from_str(include_str!(
+                "../../../wp-content/themes/twentytwentyfive/theme.json"
+            ))
+            .expect("pinned theme.json");
+            let area = data["templateParts"]
+                .as_array()
+                .and_then(|parts| parts.iter().find(|part| part["name"] == slug))
+                .and_then(|part| part["area"].as_str())
+                .unwrap_or("uncategorized");
+            let default_tag = match area {
+                "header" => "header",
+                "footer" => "footer",
+                _ => "div",
+            };
+            if string(block, "tagName").is_some_and(|tag| !tag.is_empty() && tag != b"0")
+                && ctx.hooks().has("tag_escape", None, None).to_bool()
+            {
+                return unsupported("template-part tag_escape filter");
+            }
+            let tag = string(block, "tagName")
+                .filter(|tag| {
+                    !tag.is_empty()
+                        && tag != b"0"
+                        && tag.iter().all(|byte| {
+                            byte.is_ascii_lowercase()
+                                || byte.is_ascii_digit()
+                                || matches!(byte, b'-' | b'_' | b':')
+                        })
+                })
+                .map(|tag| String::from_utf8_lossy(&tag).into_owned())
+                .unwrap_or_else(|| default_tag.into());
+            ctx.theme_state().rendering_parts.push(id);
+            let result = content::apply_block_content_filters(ctx, part.content.as_bytes());
+            ctx.theme_state().rendering_parts.pop();
+            wrap(
+                &tag,
+                &wrapper(ctx, block, b"")?,
+                &content::replace(&result?, b"]]>", b"]]&gt;"),
+            )
+        }
         Some(b"core/heading") => {
             let mut processor = wprs_html::tag_processor::TagProcessor::new(inner);
             while processor.next_tag(None) {
@@ -503,56 +761,4 @@ pub fn render<C: ThemeContext>(
         _ => return Ok(None),
     };
     Ok(Some(result))
-}
-
-/// The no-custom-style flow branch of wp_render_layout_support_flag. Layouts
-/// requiring style engine output remain unsupported. Even an empty block must
-/// pass through this callback without gaining wrapper markup.
-pub fn layout<C: ThemeContext>(
-    _ctx: &mut C,
-    value: &Value,
-    content: &[u8],
-) -> Result<Option<Vec<u8>>, ThemeError> {
-    let block = wprs_blocks::render::block_from_value(value)
-        .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
-    let block_type = block.name.as_deref().and_then(registry::get_registered);
-    let supports = registry::block_has_support(block_type, &["layout"], false)
-        || registry::block_has_support(block_type, &["__experimentalLayout"], false);
-    if attribute(&block, &["style", "layout"]).is_some_and(Value::to_bool) {
-        return Ok(None);
-    }
-    if !supports {
-        return Ok(Some(content.to_vec()));
-    }
-    let mut processor = wprs_html::tag_processor::TagProcessor::new(content);
-    if !processor.next_tag(None) {
-        return Ok(Some(content.to_vec()));
-    }
-    if attribute(&block, &["style", "spacing", "blockGap"]).is_some() {
-        return Ok(None);
-    }
-    let fallback = block_type.and_then(|t| {
-        registry::array_get(&t.supports, &["layout", "default"])
-            .or_else(|| registry::array_get(&t.supports, &["__experimentalLayout", "default"]))
-    });
-    let used = attribute(&block, &["layout"]).or(fallback);
-    if let Some(used) = used {
-        let Value::Array(props) = used else {
-            return Ok(None);
-        };
-        if props.iter().any(|(key, value)| !matches!(key, wprs_php::Key::String(name) if name == b"type" && matches!(value, Value::String(s) if s == b"default"))) {
-            return Ok(None);
-        }
-    }
-    processor.add_class(b"is-layout-flow");
-    let name = block.name.as_deref().unwrap_or_default();
-    let name = String::from_utf8_lossy(name).replace('/', "-");
-    processor.add_class(
-        format!(
-            "wp-block-{}-is-layout-flow",
-            name.trim_start_matches("core-")
-        )
-        .as_bytes(),
-    );
-    Ok(Some(processor.get_updated_html()))
 }

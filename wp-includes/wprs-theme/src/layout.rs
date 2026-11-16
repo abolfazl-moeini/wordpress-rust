@@ -1,0 +1,592 @@
+//! block-supports/layout.php container layout and request-owned CSS rules.
+use crate::{ThemeContext, ThemeError, global_styles};
+use md5::{Digest, Md5};
+use serde_json::{Map, Value as Json};
+use wprs_blocks::{Block, registry};
+use wprs_html::tag_processor::{Attribute, Query, TagProcessor};
+use wprs_php::{Key, Value};
+
+#[derive(Debug, Default)]
+pub struct StyleStore(Vec<(String, Vec<(String, String)>)>);
+
+impl StyleStore {
+    fn add(&mut self, selector: String, declarations: Vec<(String, String)>) {
+        if declarations.is_empty() {
+            return;
+        }
+        if let Some((_, previous)) = self
+            .0
+            .iter_mut()
+            .find(|(existing, _)| existing == &selector)
+        {
+            for (property, value) in declarations {
+                if let Some((_, previous)) = previous
+                    .iter_mut()
+                    .find(|(existing, _)| existing == &property)
+                {
+                    *previous = value;
+                } else {
+                    previous.push((property, value));
+                }
+            }
+        } else {
+            self.0.push((selector, declarations));
+        }
+    }
+
+    pub fn css(&self) -> String {
+        self.0
+            .iter()
+            .map(|(selector, declarations)| {
+                let declarations: String = declarations
+                    .iter()
+                    .map(|(property, value)| format!("{property}:{value};"))
+                    .collect();
+                format!("{selector}{{{declarations}}}")
+            })
+            .collect()
+    }
+}
+
+fn json(value: &Value) -> Result<Json, ThemeError> {
+    Ok(match value {
+        Value::Null => Json::Null,
+        Value::Bool(value) => Json::Bool(*value),
+        Value::Int(value) => Json::from(*value),
+        Value::String(value) if value.is_ascii() => {
+            Json::String(String::from_utf8_lossy(value).into_owned())
+        }
+        Value::Array(values)
+            if values
+                .iter()
+                .enumerate()
+                .all(|(index, (key, _))| key == &Key::Int(index as i64)) =>
+        {
+            Json::Array(
+                values
+                    .iter()
+                    .map(|(_, value)| json(value))
+                    .collect::<Result<_, _>>()?,
+            )
+        }
+        Value::Array(values) => {
+            let mut result = Map::new();
+            for (key, value) in values.iter() {
+                let key = match key {
+                    Key::String(value) if value.is_ascii() => {
+                        String::from_utf8_lossy(value).into_owned()
+                    }
+                    Key::Int(value) => value.to_string(),
+                    _ => return Err(ThemeError::Unsupported("non-ASCII layout key".into())),
+                };
+                result.insert(key, json(value)?);
+            }
+            Json::Object(result)
+        }
+        _ => return Err(ThemeError::Unsupported("layout value JSON encoding".into())),
+    })
+}
+
+fn attr(block: &Block, path: &[&str]) -> Result<Json, ThemeError> {
+    let Value::Array(attrs) = &block.attrs else {
+        return Ok(Json::Null);
+    };
+    registry::array_get(attrs, path).map_or(Ok(Json::Null), json)
+}
+
+fn string<'a>(value: &'a Json, key: &str, default: &'a str) -> &'a str {
+    value.get(key).and_then(Json::as_str).unwrap_or(default)
+}
+
+fn css_value(value: &Json) -> Result<String, ThemeError> {
+    let Some(value) = value.as_str() else {
+        return Err(ThemeError::Unsupported(
+            "non-string layout CSS value".into(),
+        ));
+    };
+    if let Some(slug) = value
+        .strip_prefix("var(--wp--preset--spacing--")
+        .and_then(|value| value.strip_suffix(')'))
+        && !slug.is_empty()
+        && slug
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    {
+        return Ok(value.into());
+    }
+    if let Some(slug) = value.strip_prefix("var:preset|spacing|") {
+        if !slug.is_empty()
+            && slug
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        {
+            return Ok(format!(
+                "var(--wp--preset--spacing--{})",
+                slug.to_ascii_lowercase()
+            ));
+        }
+    } else if !value.is_empty()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b" .%+-".contains(&byte))
+    {
+        return Ok(value.into());
+    }
+    Err(ThemeError::Unsupported(
+        "layout CSS value sanitization".into(),
+    ))
+}
+
+fn sanitize_gap(value: Json) -> Json {
+    match value {
+        Json::String(ref text)
+            if text.bytes().any(|byte| b"\\(&=}".contains(&byte)) || text.contains("/*") =>
+        {
+            Json::Null
+        }
+        Json::Object(values) => Json::Object(
+            values
+                .into_iter()
+                .map(|(key, value)| {
+                    let value = if value.is_array() || value.is_object() {
+                        Json::Null
+                    } else {
+                        sanitize_gap(value)
+                    };
+                    (key, value)
+                })
+                .collect(),
+        ),
+        value => value,
+    }
+}
+
+fn inner_wrapper(block: &Block) -> Option<Vec<u8>> {
+    if block.inner_content.len() <= 1 {
+        return None;
+    }
+    let first = block.inner_content.first()?.as_deref()?;
+    let mut tags = TagProcessor::new(first);
+    let mut stack = Vec::new();
+    while tags.next_tag(Some(&Query {
+        visit_closers: true,
+        ..Default::default()
+    })) {
+        let name = tags.get_tag().unwrap_or_default();
+        if tags.is_tag_closer() {
+            stack.pop();
+        } else if !matches!(
+            name.as_slice(),
+            b"AREA"
+                | b"BASE"
+                | b"BR"
+                | b"COL"
+                | b"EMBED"
+                | b"HR"
+                | b"IMG"
+                | b"INPUT"
+                | b"LINK"
+                | b"META"
+                | b"PARAM"
+                | b"SOURCE"
+                | b"TRACK"
+                | b"WBR"
+        ) {
+            stack.push(tags.get_attribute(b"class"));
+        }
+    }
+    stack.into_iter().rev().find_map(|value| match value {
+        Some(Attribute::Value(value)) if !value.is_empty() => Some(value),
+        _ => None,
+    })
+}
+
+fn add_gap(store: &mut StyleStore, selector: &str, gap: &Json) -> Result<(), ThemeError> {
+    let gap = if gap.is_object() { &gap["top"] } else { gap };
+    if gap.is_null() {
+        return Ok(());
+    }
+    let gap = css_value(gap)?;
+    store.add(
+        format!("{selector} > *"),
+        vec![
+            ("margin-block-start".into(), "0".into()),
+            ("margin-block-end".into(), "0".into()),
+        ],
+    );
+    store.add(
+        format!("{selector} > * + *"),
+        vec![
+            ("margin-block-start".into(), gap),
+            ("margin-block-end".into(), "0".into()),
+        ],
+    );
+    Ok(())
+}
+
+pub fn states<C: ThemeContext>(
+    _ctx: &mut C,
+    value: &Value,
+    content: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let block = wprs_blocks::render::block_from_value(value)
+        .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
+    let style = attr(&block, &["style"])?;
+    for breakpoint in ["@mobile", "@tablet"] {
+        if style.get(breakpoint).is_some_and(|value| !value.is_null()) {
+            return Ok(None);
+        }
+    }
+    if matches!(
+        block.name.as_deref(),
+        Some(b"core/button" | b"core/navigation-link")
+    ) {
+        for state in [":hover", ":focus", ":focus-visible", ":active"] {
+            if style.get(state).is_some_and(|value| !value.is_null()) {
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some(content.to_vec()))
+}
+
+pub fn render<C: ThemeContext>(
+    ctx: &mut C,
+    value: &Value,
+    content: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let block = wprs_blocks::render::block_from_value(value)
+        .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
+    if !attr(&block, &["style", "layout"])?.is_null() {
+        return Ok(None);
+    }
+    let block_type = block.name.as_deref().and_then(registry::get_registered);
+    let supports = registry::block_has_support(block_type, &["layout"], false)
+        || registry::block_has_support(block_type, &["__experimentalLayout"], false);
+    if !supports {
+        return Ok(Some(content.to_vec()));
+    }
+    let data = global_styles::data(ctx)?;
+    if data["settings"].get("viewport").is_some() {
+        return Ok(None);
+    }
+    for breakpoint in ["@mobile", "@tablet"] {
+        let style = attr(&block, &["style", breakpoint])?;
+        if style.get("layout").is_some() || style["spacing"].get("blockGap").is_some() {
+            return Ok(None);
+        }
+    }
+    let mut tags = TagProcessor::new(content);
+    if !tags.next_tag(None) {
+        return Ok(Some(content.to_vec()));
+    }
+    let explicit = attr(&block, &["layout"])?;
+    let mut used = if explicit.is_null() {
+        block_type
+            .and_then(|block_type| {
+                registry::array_get(&block_type.supports, &["layout", "default"]).or_else(|| {
+                    registry::array_get(&block_type.supports, &["__experimentalLayout", "default"])
+                })
+            })
+            .map_or(Ok(Json::Array(Vec::new())), json)?
+    } else {
+        explicit.clone()
+    };
+    if let Some(properties) = used.as_object() {
+        if properties.keys().any(|key| {
+            !matches!(
+                key.as_str(),
+                "type"
+                    | "inherit"
+                    | "contentSize"
+                    | "wideSize"
+                    | "justifyContent"
+                    | "orientation"
+                    | "verticalAlignment"
+                    | "flexWrap"
+            )
+        }) {
+            return Ok(None);
+        }
+    } else if !used.as_array().is_some_and(Vec::is_empty) {
+        return Ok(None);
+    }
+    if used["inherit"] == Json::Bool(true)
+        || used["contentSize"]
+            .as_str()
+            .is_some_and(|value| !value.is_empty())
+    {
+        used["type"] = Json::String("constrained".into());
+    }
+    let kind = string(&used, "type", "default");
+    let class = match kind {
+        "default" => "is-layout-flow",
+        "constrained" => "is-layout-constrained",
+        "flex" => "is-layout-flex",
+        _ => return Ok(None),
+    };
+    let mut classes = Vec::new();
+    if kind == "constrained" && global_styles::root_padding_aware(ctx)? {
+        classes.push("has-global-padding".to_string());
+    }
+    for (property, prefix) in [
+        ("orientation", "is-"),
+        ("justifyContent", "is-content-justification-"),
+    ] {
+        if let Some(value) = explicit
+            .get(property)
+            .and_then(Json::as_str)
+            .filter(|value| !value.is_empty())
+        {
+            if !value
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte == b'-')
+            {
+                return Ok(None);
+            }
+            classes.push(format!("{prefix}{value}"));
+        }
+    }
+    if explicit["flexWrap"] == "nowrap" {
+        classes.push("is-nowrap".into());
+    }
+    classes.push(class.into());
+    let gap = sanitize_gap(attr(&block, &["style", "spacing", "blockGap"])?);
+    let spacing = attr(&block, &["style", "spacing"])?;
+    let skip_gap = registry::should_skip_serialization(block_type, "spacing", Some("blockGap"));
+    let has_gap = data["settings"]["spacing"]
+        .get("blockGap")
+        .map_or(data["settings"]["appearanceTools"] == true, |value| {
+            !value.is_null()
+        });
+    let name = String::from_utf8_lossy(block.name.as_deref().unwrap_or_default());
+    let mut fallback = data["styles"]["blocks"][name.as_ref()]["spacing"]
+        .get("blockGap")
+        .or_else(|| data["styles"]["spacing"].get("blockGap"))
+        .cloned()
+        .unwrap_or(Json::String("0.5em".into()));
+    if fallback
+        .as_str()
+        .is_some_and(|value| value.starts_with("var:preset|spacing|"))
+    {
+        fallback = Json::String(css_value(&fallback)?);
+    } else if let Some(values) = fallback.as_object_mut() {
+        for value in values.values_mut() {
+            if value
+                .as_str()
+                .is_some_and(|value| value.starts_with("var:preset|spacing|"))
+            {
+                *value = Json::String(css_value(value)?);
+            }
+        }
+    }
+    let input = serde_json::json!([used, has_gap, gap, skip_gap, fallback, spacing]);
+    let input = serde_json::to_string(&input)
+        .expect("layout JSON")
+        .replace('/', "\\/");
+    let hash = format!("{:x}", Md5::digest(input.as_bytes()));
+    let container = format!(
+        "wp-container-{}-is-layout-{}",
+        name.replace('/', "-"),
+        &hash[..8]
+    );
+    let selector = format!(".{container}");
+    let mut styles = StyleStore::default();
+    match kind {
+        "default" => {
+            if has_gap && !skip_gap {
+                add_gap(&mut styles, &selector, &gap)?;
+            }
+        }
+        "constrained" => {
+            let justify = string(&used, "justifyContent", "center");
+            let content_size = used
+                .get("contentSize")
+                .filter(|value| value.as_str().is_some_and(|value| !value.is_empty()));
+            let wide_size = used
+                .get("wideSize")
+                .filter(|value| value.as_str().is_some_and(|value| !value.is_empty()));
+            if content_size.is_some() || wide_size.is_some() {
+                let content_size =
+                    css_value(content_size.or(wide_size).expect("one constrained size"))?;
+                let wide_size = css_value(
+                    wide_size
+                        .or(used.get("contentSize"))
+                        .expect("one constrained size"),
+                )?;
+                styles.add(
+                    format!(
+                        "{selector} > :where(:not(.alignleft):not(.alignright):not(.alignfull))"
+                    ),
+                    vec![
+                        ("max-width".into(), content_size),
+                        (
+                            "margin-left".into(),
+                            if justify == "left" {
+                                "0 !important"
+                            } else {
+                                "auto !important"
+                            }
+                            .into(),
+                        ),
+                        (
+                            "margin-right".into(),
+                            if justify == "right" {
+                                "0 !important"
+                            } else {
+                                "auto !important"
+                            }
+                            .into(),
+                        ),
+                    ],
+                );
+                styles.add(
+                    format!("{selector} > .alignwide"),
+                    vec![("max-width".into(), wide_size)],
+                );
+                styles.add(
+                    format!("{selector} .alignfull"),
+                    vec![("max-width".into(), "none".into())],
+                );
+            } else if matches!(justify, "left" | "right") {
+                styles.add(
+                    format!(
+                        "{selector} > :where(:not(.alignleft):not(.alignright):not(.alignfull))"
+                    ),
+                    vec![(format!("margin-{justify}"), "0 !important".into())],
+                );
+            }
+            let padding = &spacing["padding"];
+            for side in ["right", "left"] {
+                let value = if padding.is_object() {
+                    padding.get(side)
+                } else if padding.is_null() {
+                    None
+                } else {
+                    Some(padding)
+                };
+                if let Some(value) = value {
+                    let mut value = css_value(value)?;
+                    if value == "0" {
+                        value = "0px".into();
+                    }
+                    styles.add(
+                        format!("{selector} > .alignfull"),
+                        vec![(format!("margin-{side}"), format!("calc({value} * -1)"))],
+                    );
+                }
+            }
+            if has_gap && !skip_gap {
+                add_gap(&mut styles, &selector, &gap)?;
+            }
+        }
+        "flex" => {
+            let mut declarations = Vec::new();
+            if used["flexWrap"] == "nowrap" {
+                declarations.push(("flex-wrap".into(), "nowrap".into()));
+            }
+            if has_gap && !gap.is_null() && !skip_gap {
+                let combined = if gap.is_object() {
+                    ["top", "left"]
+                        .iter()
+                        .map(|side| {
+                            css_value(
+                                gap.get(side)
+                                    .filter(|value| !value.is_null())
+                                    .unwrap_or_else(|| {
+                                        fallback
+                                            .get(side)
+                                            .or_else(|| {
+                                                fallback
+                                                    .as_object()
+                                                    .and_then(|values| values.values().next())
+                                            })
+                                            .unwrap_or(&fallback)
+                                    }),
+                            )
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                        .join(" ")
+                } else {
+                    css_value(&gap)?
+                };
+                declarations.push(("gap".into(), combined));
+            }
+            let vertical = string(&used, "orientation", "horizontal") != "horizontal";
+            if vertical {
+                declarations.push(("flex-direction".into(), "column".into()));
+            }
+            let justify = string(&used, "justifyContent", "");
+            let align = string(&used, "verticalAlignment", "");
+            let justify_value = match justify {
+                "left" => Some("flex-start"),
+                "right" => Some("flex-end"),
+                "center" => Some("center"),
+                "space-between" if !vertical => Some("space-between"),
+                "stretch" if vertical => Some("stretch"),
+                _ => None,
+            };
+            if let Some(value) = justify_value {
+                declarations.push((
+                    if vertical {
+                        "align-items"
+                    } else {
+                        "justify-content"
+                    }
+                    .into(),
+                    value.into(),
+                ));
+            } else if vertical && justify.is_empty() {
+                declarations.push(("align-items".into(), "flex-start".into()));
+            }
+            let align_value = match align {
+                "top" => Some("flex-start"),
+                "bottom" => Some("flex-end"),
+                "center" => Some("center"),
+                "stretch" if !vertical => Some("stretch"),
+                "space-between" if vertical => Some("space-between"),
+                _ => None,
+            };
+            if let Some(value) = align_value {
+                declarations.push((
+                    if vertical {
+                        "justify-content"
+                    } else {
+                        "align-items"
+                    }
+                    .into(),
+                    value.into(),
+                ));
+            }
+            styles.add(selector, declarations);
+        }
+        _ => unreachable!(),
+    }
+    if !styles.0.is_empty() {
+        classes.push(container);
+        for (selector, declarations) in styles.0 {
+            ctx.theme_state().layout_styles.add(selector, declarations);
+        }
+    }
+    classes.push(format!(
+        "wp-block-{}-{class}",
+        name.strip_prefix("core/")
+            .unwrap_or(&name)
+            .replace('/', "-")
+    ));
+    if let Some(wrapper) = inner_wrapper(&block) {
+        loop {
+            if matches!(tags.get_attribute(b"class"), Some(Attribute::Value(value)) if value.windows(wrapper.len()).any(|part| part == wrapper))
+            {
+                break;
+            }
+            if !tags.next_tag(None) {
+                break;
+            }
+        }
+    }
+    for class in classes {
+        tags.add_class(class.as_bytes());
+    }
+    Ok(Some(tags.get_updated_html()))
+}
