@@ -279,10 +279,18 @@ pub(crate) fn get_item_permission<C: RestContext>(
     ctx: &mut C,
     ty: &PostType,
     matched: &Matched,
+    q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let Some(post) = controller_post(ctx, ty, matched)? else {
         return Ok(Err(invalid_id()));
     };
+    if q.edit && !crate::can(ctx, b"edit_post", &[Value::Int(post_id(&post))])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_context",
+            message: "Sorry, you are not allowed to edit this post.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
     if check_read_permission(ctx, &post)? {
         Ok(Ok(()))
     } else {
@@ -490,6 +498,7 @@ fn prepare_item<C: RestContext + 'static>(
     ty: &PostType,
     post: &Row,
     data: &PostData,
+    edit: bool,
 ) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, &format!("rest_prepare_{}", ty.name))?;
     require_unhooked(ctx, "rest_block_hooks_post_types")?;
@@ -508,6 +517,20 @@ fn prepare_item<C: RestContext + 'static>(
     the_title_format_override(ctx, false);
     let title = title?;
     let protected = !field(post, "post_password").is_empty();
+    // can_access_password_content: edit context with edit_post (no password
+    // parameter is ported), which adds check_password_required for the post.
+    let password_filter = protected && edit && crate::can(ctx, b"edit_post", &[Value::Int(id)])?;
+    if password_filter {
+        ctx.hooks().add(
+            "post_password_required",
+            "WP_REST_Posts_Controller::check_password_required",
+            10,
+            Callback {
+                accepted_args: 2,
+                function: Arc::new(|_, _| Value::Bool(false)),
+            },
+        );
+    }
     let rendered_content = if content::post_password_required(ctx, post) {
         Vec::new()
     } else {
@@ -520,6 +543,13 @@ fn prepare_item<C: RestContext + 'static>(
     } else {
         excerpt
     };
+    if password_filter {
+        ctx.hooks().remove(
+            "post_password_required",
+            "WP_REST_Posts_Controller::check_password_required",
+            10,
+        );
+    }
     let featured = thumbnail_id(ctx, post, data)?;
     let sticky = ty.formats && is_sticky(ctx, id)?;
     let template = match data.meta(b"_wp_page_template") {
@@ -533,35 +563,79 @@ fn prepare_item<C: RestContext + 'static>(
     let footnotes = data.meta(b"footnotes").unwrap_or_default().to_vec();
     let term_ids = |taxonomy: &[u8]| list(data.terms(taxonomy).map(|t| Value::Int(t.id)).collect());
     let class_list = post_class(ctx, ty, post, data)?;
+    let raw_guid = text(&field(post, "guid"));
+    let raw_content = field(post, "post_content");
     let mut fields = vec![
         ("id", Value::Int(id)),
         ("date", rfc3339(&field(post, "post_date"))?),
         ("date_gmt", gmt_date(&field(post, "post_date_gmt"))?),
-        ("guid", assoc(vec![("rendered", guid)])),
+        (
+            "guid",
+            if edit {
+                assoc(vec![("rendered", guid), ("raw", raw_guid)])
+            } else {
+                assoc(vec![("rendered", guid)])
+            },
+        ),
         ("modified", rfc3339(&field(post, "post_modified"))?),
         ("modified_gmt", gmt_date(&field(post, "post_modified_gmt"))?),
+    ];
+    if edit {
+        fields.push(("password", text(&field(post, "post_password"))));
+    }
+    fields.extend([
         ("slug", text(&field(post, "post_name"))),
         ("status", text(&field(post, "post_status"))),
         ("type", text(&field(post, "post_type"))),
         ("link", text(&link)),
-        ("title", assoc(vec![("rendered", text(&title))])),
+        (
+            "title",
+            if edit {
+                assoc(vec![
+                    ("raw", text(&field(post, "post_title"))),
+                    ("rendered", text(&title)),
+                ])
+            } else {
+                assoc(vec![("rendered", text(&title))])
+            },
+        ),
         (
             "content",
-            assoc(vec![
-                ("rendered", text(&rendered_content)),
-                ("protected", Value::Bool(protected)),
-            ]),
+            if edit {
+                assoc(vec![
+                    ("raw", text(&raw_content)),
+                    ("rendered", text(&rendered_content)),
+                    ("protected", Value::Bool(protected)),
+                    (
+                        "block_version",
+                        Value::Int(i64::from(wprs_blocks::render::has_blocks(&raw_content))),
+                    ),
+                ])
+            } else {
+                assoc(vec![
+                    ("rendered", text(&rendered_content)),
+                    ("protected", Value::Bool(protected)),
+                ])
+            },
         ),
         (
             "excerpt",
-            assoc(vec![
-                ("rendered", text(&excerpt)),
-                ("protected", Value::Bool(protected)),
-            ]),
+            if edit {
+                assoc(vec![
+                    ("raw", text(&field(post, "post_excerpt"))),
+                    ("rendered", text(&excerpt)),
+                    ("protected", Value::Bool(protected)),
+                ])
+            } else {
+                assoc(vec![
+                    ("rendered", text(&excerpt)),
+                    ("protected", Value::Bool(protected)),
+                ])
+            },
         ),
         ("author", Value::Int(int(&field(post, "post_author")))),
         ("featured_media", Value::Int(featured)),
-    ];
+    ]);
     if ty.hierarchical {
         fields.push(("parent", Value::Int(int(&field(post, "post_parent")))));
         fields.push(("menu_order", Value::Int(int(&field(post, "menu_order")))));
@@ -581,10 +655,140 @@ fn prepare_item<C: RestContext + 'static>(
             fields.push((base, term_ids(taxonomy.as_bytes())));
         }
     }
+    if edit {
+        let (template, slug) = sample_permalink(ctx, ty, post)?;
+        fields.push(("permalink_template", text(&template)));
+        fields.push(("generated_slug", text(&slug)));
+    }
     fields.push(("class_list", class_list));
     let mut response = RestResponse::new(assoc(fields));
     response.links = prepare_links(ctx, ty, post, featured)?;
+    if edit {
+        let self_href = response.links["self"][0].0.clone();
+        for rel in available_actions(ctx, ty)? {
+            add_link(&mut response.links, &rel, self_href.clone(), Vec::new());
+        }
+    }
     Ok(response)
+}
+
+fn type_cap(ty: &PostType, name: &str) -> Result<&'static str, RestError> {
+    wprs_auth::capabilities::post_type(ty.name.as_bytes())
+        .and_then(|caps| caps.get(name))
+        .ok_or_else(|| RestError::Unsupported(format!("post type cap {name}")))
+}
+
+/// WP_REST_Posts_Controller::get_available_actions in the edit context.
+fn available_actions<C: RestContext>(ctx: &mut C, ty: &PostType) -> Result<Vec<String>, RestError> {
+    let mut rels = Vec::new();
+    if crate::can(ctx, type_cap(ty, "publish_posts")?.as_bytes(), &[])? {
+        rels.push("https://api.w.org/action-publish".to_string());
+    }
+    if crate::can(ctx, b"unfiltered_html", &[])? {
+        rels.push("https://api.w.org/action-unfiltered-html".to_string());
+    }
+    let edit_others = type_cap(ty, "edit_others_posts")?;
+    if ty.name == "post"
+        && crate::can(ctx, edit_others.as_bytes(), &[])?
+        && crate::can(ctx, type_cap(ty, "publish_posts")?.as_bytes(), &[])?
+    {
+        rels.push("https://api.w.org/action-sticky".to_string());
+    }
+    // post_type_supports($type, 'author') holds for post and page.
+    if crate::can(ctx, edit_others.as_bytes(), &[])? {
+        rels.push("https://api.w.org/action-assign-author".to_string());
+    }
+    for (taxonomy, route) in ty.taxonomies {
+        let Some(base) = route.strip_prefix("/wp/v2/") else {
+            continue;
+        };
+        // The core term caps: edit_terms for hierarchical taxonomies, else assign_terms.
+        let (edit_terms, assign_terms): (&[u8], &[u8]) = match *taxonomy {
+            "category" => (b"edit_categories", b"assign_categories"),
+            "post_tag" => (b"edit_post_tags", b"assign_post_tags"),
+            _ => return unsupported("action links for other taxonomies"),
+        };
+        let create = if *taxonomy == "category" {
+            edit_terms
+        } else {
+            assign_terms
+        };
+        if crate::can(ctx, create, &[])? {
+            rels.push(format!("https://api.w.org/action-create-{base}"));
+        }
+        if crate::can(ctx, assign_terms, &[])? {
+            rels.push(format!("https://api.w.org/action-assign-{base}"));
+        }
+    }
+    Ok(rels)
+}
+
+/// wp-admin/includes/post.php::get_sample_permalink($id, $title, '') on plain
+/// permalinks, with wp_unique_post_slug for a conflict-free slug.
+fn sample_permalink<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    post: &Row,
+) -> Result<(Vec<u8>, Vec<u8>), RestError> {
+    for name in [
+        "pre_wp_unique_post_slug",
+        "wp_unique_post_slug",
+        "editable_slug",
+        "get_sample_permalink",
+    ] {
+        require_unhooked(ctx, name)?;
+    }
+    let id = post_id(post);
+    let mut status = field(post, "post_status");
+    if matches!(
+        status.as_slice(),
+        b"auto-draft" | b"draft" | b"pending" | b"future"
+    ) {
+        status = b"publish".to_vec();
+    }
+    // An empty $name means the title is sanitized, with the ID as fallback.
+    let slug = wprs_formatting::slug::sanitize_title::<C, std::convert::Infallible>(
+        ctx,
+        &field(post, "post_title"),
+        id.to_string().as_bytes(),
+    )
+    .map_err(|e| RestError::Unsupported(format!("{e:?}")))?;
+    // wp_unique_post_slug: drafts keep their slug; others must not collide.
+    if !matches!(status.as_slice(), b"draft" | b"pending" | b"auto-draft") {
+        let escaped = String::from_utf8(wprs_db::esc_sql(&slug))
+            .map_err(|_| RestError::Unsupported("non-UTF-8 slugs".into()))?;
+        let prefix = ctx.table_prefix();
+        let sql = if ty.hierarchical {
+            let parent = int(&field(post, "post_parent"));
+            format!(
+                "SELECT post_name FROM {prefix}posts WHERE post_name = '{escaped}' AND post_type IN ( '{}', 'attachment' ) AND ID != {id} AND post_parent = {parent} LIMIT 1",
+                ty.name
+            )
+        } else {
+            format!(
+                "SELECT post_name FROM {prefix}posts WHERE post_name = '{escaped}' AND post_type = '{}' AND ID != {id} LIMIT 1",
+                ty.name
+            )
+        };
+        let taken = !ctx.query_column(&sql)?.is_empty();
+        let reserved = matches!(
+            slug.as_slice(),
+            b"feed" | b"rdf" | b"rss" | b"rss2" | b"atom" | b"embed"
+        );
+        let numeric = slug.iter().all(u8::is_ascii_digit) && !slug.is_empty();
+        if taken || reserved || numeric {
+            return unsupported("wp_unique_post_slug suffixes and numeric slugs");
+        }
+    }
+    // get_permalink($post, true) on plain permalinks with the sample status.
+    let mut sample = post.clone();
+    for (name, value) in sample.iter_mut() {
+        if name == "post_status" {
+            *value = Some(status.clone());
+        }
+    }
+    let link = content::get_permalink(ctx, &sample)?;
+    Ok((link, slug))
 }
 
 /// wp_get_latest_revision_id_and_total_count.
@@ -717,7 +921,7 @@ fn prepare_for<C: RestContext + 'static>(
     data: &PostData,
     q: &crate::params::Query,
 ) -> Result<RestResponse, RestError> {
-    let mut response = prepare_item(ctx, ty, post, data)?;
+    let mut response = prepare_item(ctx, ty, post, data, q.edit)?;
     if q.embed {
         response.data = crate::embed_view(response.data, EMBED);
     }

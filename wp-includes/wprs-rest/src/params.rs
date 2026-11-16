@@ -198,6 +198,8 @@ pub(crate) struct Query {
     pub per_page: i64,
     /// `context=embed` (view otherwise).
     pub embed: bool,
+    /// `context=edit`, ported only for single posts and pages.
+    pub edit: bool,
     /// The sanitized `post` filter, when given.
     pub post: Option<Vec<i64>>,
     /// Other sanitized arguments that were present, by name.
@@ -231,6 +233,7 @@ impl Query {
             page: 1,
             per_page: 10,
             embed: false,
+            edit: false,
             post: None,
             ints: Vec::new(),
             strings: Vec::new(),
@@ -352,6 +355,7 @@ pub(crate) fn validate(
         page: 1,
         per_page: 10,
         embed: false,
+        edit: false,
         post: None,
         ints: Vec::new(),
         strings: Vec::new(),
@@ -366,6 +370,15 @@ pub(crate) fn validate(
             Context => match value {
                 Value::String(s) if s == b"view" => {}
                 Value::String(s) if s == b"embed" => query.embed = true,
+                Value::String(s)
+                    if s == b"edit"
+                        && matches!(
+                            route,
+                            r"/wp/v2/posts/(?P<id>[\d]+)" | r"/wp/v2/pages/(?P<id>[\d]+)"
+                        ) =>
+                {
+                    query.edit = true
+                }
                 _ => return unsupported("REST contexts other than view and embed"),
             },
             PostId => match validate_int(name, value, None, None) {

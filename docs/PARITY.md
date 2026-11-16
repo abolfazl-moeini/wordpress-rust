@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 225 |
+| function | 4383 | 239 |
 | hook | 3110 | 0 |
-| method | 7528 | 149 |
+| method | 7528 | 151 |
 | rest-route | 257 | 18 |
 | xmlrpc-method | 77 | 0 |
 
@@ -2282,7 +2282,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_default_post_to_edit | wp-admin/includes/post.php | not started |  |
 | function | get_meta_keys | wp-admin/includes/post.php | not started |  |
 | function | get_post_meta_by_id | wp-admin/includes/post.php | not started |  |
-| function | get_sample_permalink | wp-admin/includes/post.php | not started |  |
+| function | get_sample_permalink | wp-admin/includes/post.php | verified | wprs-rest::posts::sample_permalink (plain permalinks; slug suffixes unsupported); http:rest-admin-edit-post, http:rest-admin-edit-draft, http:rest-admin-edit-password, http:rest-admin-edit-page |
 | function | get_sample_permalink_html | wp-admin/includes/post.php | not started |  |
 | function | has_meta | wp-admin/includes/post.php | not started |  |
 | function | post_exists | wp-admin/includes/post.php | not started |  |
@@ -2801,7 +2801,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | apply_block_hooks_to_content | wp-includes/blocks.php | not started |  |
 | function | apply_block_hooks_to_content_from_post_object | wp-includes/blocks.php | not started |  |
 | function | block_has_support | wp-includes/blocks.php | verified | wprs-blocks::registry::block_has_support; suite:do_blocks |
-| function | block_version | wp-includes/blocks.php | not started |  |
+| function | block_version | wp-includes/blocks.php | verified | wprs-rest::posts::prepare_item block_version; http:rest-admin-edit-post, http:rest-admin-edit-draft, http:rest-admin-edit-password, http:rest-admin-edit-page |
 | function | build_comment_query_vars_from_block | wp-includes/blocks.php | not started |  |
 | function | build_query_vars_from_query_block | wp-includes/blocks.php | not started |  |
 | function | do_blocks | wp-includes/blocks.php | verified | wprs-blocks::render::do_blocks (static blocks; dynamic callbacks, bindings, interactivity and style-generating supports return explicit errors); suite:do_blocks |
@@ -4936,14 +4936,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_update_nav_menu_object | wp-includes/nav-menu.php | not started |  |
 | function | add_network_option | wp-includes/option.php | not started |  |
 | function | add_option | wp-includes/option.php | verified | wprs-options::add (string-name API; supported sanitizer branches); suite:options, options:live-reads |
-| function | add_site_option | wp-includes/option.php | implemented | wprs-options::site::add (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
+| function | add_site_option | wp-includes/option.php | verified | wprs-options::site::add (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
 | function | delete_all_user_settings | wp-includes/option.php | not started |  |
-| function | delete_expired_transients | wp-includes/option.php | implemented | wprs-options::transients::delete_expired (single-site; SQL batch adapter); transients:live-ctx |
+| function | delete_expired_transients | wp-includes/option.php | verified | wprs-options::transients::delete_expired (single-site; SQL batch adapter); transients:live-ctx |
 | function | delete_network_option | wp-includes/option.php | not started |  |
 | function | delete_option | wp-includes/option.php | verified | wprs-options::delete (string-name/request-cache API); suite:options, options:live-reads |
-| function | delete_site_option | wp-includes/option.php | implemented | wprs-options::site::delete (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
-| function | delete_site_transient | wp-includes/option.php | implemented | wprs-options::site_transients::delete (single-site; deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
-| function | delete_transient | wp-includes/option.php | implemented | wprs-options::transients::delete (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
+| function | delete_site_option | wp-includes/option.php | verified | wprs-options::site::delete (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
+| function | delete_site_transient | wp-includes/option.php | verified | wprs-options::site_transients::delete (single-site; deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
+| function | delete_transient | wp-includes/option.php | verified | wprs-options::transients::delete (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | delete_user_setting | wp-includes/option.php | not started |  |
 | function | filter_default_option | wp-includes/option.php | not started |  |
 | function | form_option | wp-includes/option.php | not started |  |
@@ -4952,19 +4952,19 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_option | wp-includes/option.php | verified | wprs-options::get (string-name read API); suite:options, options:live-reads |
 | function | get_options | wp-includes/option.php | verified | wprs-options::get_many; suite:options, options:live-reads |
 | function | get_registered_settings | wp-includes/option.php | not started |  |
-| function | get_site_option | wp-includes/option.php | implemented | wprs-options::site::get (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
-| function | get_site_transient | wp-includes/option.php | implemented | wprs-options::site_transients::get (single-site; deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
-| function | get_transient | wp-includes/option.php | implemented | wprs-options::transients::get (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
+| function | get_site_option | wp-includes/option.php | verified | wprs-options::site::get (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
+| function | get_site_transient | wp-includes/option.php | verified | wprs-options::site_transients::get (single-site; deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
+| function | get_transient | wp-includes/option.php | verified | wprs-options::transients::get (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | get_user_setting | wp-includes/option.php | not started |  |
 | function | register_initial_settings | wp-includes/option.php | not started |  |
 | function | register_setting | wp-includes/option.php | not started |  |
-| function | set_site_transient | wp-includes/option.php | implemented | wprs-options::site_transients::set (single-site; deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
-| function | set_transient | wp-includes/option.php | implemented | wprs-options::transients::set (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
+| function | set_site_transient | wp-includes/option.php | verified | wprs-options::site_transients::set (single-site; deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
+| function | set_transient | wp-includes/option.php | verified | wprs-options::transients::set (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | set_user_setting | wp-includes/option.php | not started |  |
 | function | unregister_setting | wp-includes/option.php | not started |  |
 | function | update_network_option | wp-includes/option.php | not started |  |
 | function | update_option | wp-includes/option.php | verified | wprs-options::update (SPEC5.3 string-name API; supported sanitizers); suite:options, options:live-reads |
-| function | update_site_option | wp-includes/option.php | implemented | wprs-options::site::update (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
+| function | update_site_option | wp-includes/option.php | verified | wprs-options::site::update (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
 | function | wp_autoload_values_to_autoload | wp-includes/option.php | verified | wprs-options::autoload_values; suite:options |
 | function | wp_determine_option_autoload_value | wp-includes/option.php | verified | wprs-options::determine_autoload; suite:autoload |
 | function | wp_filter_default_autoload_value_via_option_size | wp-includes/option.php | verified | wprs-options::filter_autoload_size; suite:autoload |
@@ -4973,7 +4973,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_prime_network_option_caches | wp-includes/option.php | not started |  |
 | function | wp_prime_option_caches | wp-includes/option.php | verified | wprs-options::prime; suite:options, options:live-reads |
 | function | wp_prime_option_caches_by_group | wp-includes/option.php | not started |  |
-| function | wp_prime_site_option_caches | wp-includes/option.php | implemented | wprs-options::site::prime (single-site only); suite:transients, transients:live-ctx |
+| function | wp_prime_site_option_caches | wp-includes/option.php | verified | wprs-options::site::prime (single-site only); suite:transients, transients:live-ctx |
 | function | wp_protect_special_option | wp-includes/option.php | not started |  |
 | function | wp_set_all_user_settings | wp-includes/option.php | not started |  |
 | function | wp_set_option_autoload | wp-includes/option.php | verified | wprs-options::set_option_autoload; suite:options, options:live-reads |
@@ -15414,7 +15414,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Post_Types_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-post-types-controller.php | not started |  |
 | method | WP_REST_Post_Types_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-post-types-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
-| method | WP_REST_Posts_Controller::can_access_password_content | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
+| method | WP_REST_Posts_Controller::can_access_password_content | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::prepare_item (edit context; password parameter unsupported); http:rest-admin-edit-password |
 | method | WP_REST_Posts_Controller::check_assign_terms_permission | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::check_create_permission | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::check_delete_permission | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::write_permission; http:rest-admin-post, http:rest-admin-draft, http:rest-subscriber-draft |
@@ -15428,7 +15428,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Posts_Controller::create_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::create_permission (no id/author/sticky/terms); http:rest-posts, http:rest-pages |
 | method | WP_REST_Posts_Controller::delete_item | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::delete_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::write_permission; http:rest-admin-post, http:rest-admin-draft, http:rest-subscriber-draft |
-| method | WP_REST_Posts_Controller::get_available_actions | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
+| method | WP_REST_Posts_Controller::get_available_actions | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::available_actions (post, page); http:rest-admin-edit-post, http:rest-admin-edit-draft, http:rest-admin-edit-password, http:rest-admin-edit-page |
 | method | WP_REST_Posts_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::get_item_permission (logged-out, no password param); http:rest-post-draft, http:rest-post-missing |

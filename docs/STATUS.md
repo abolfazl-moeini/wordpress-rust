@@ -1370,3 +1370,19 @@ failed; fresh-install default population, i18n and complete milestones stay open
   and subscriber reads. HTTP is 102/125. One quick run's transients-live
   failure was the shared-fixture race (another agent changed wp_options); it
   passes after a re-transfer. Native-storage differences remain.
+
+
+## REST post and page edit context — 2026-11-16
+
+- `context=edit` is accepted for single posts and pages. The permission check
+  requires edit_post (rest_forbidden_context otherwise), and the response adds
+  raw guid/title/content/excerpt, password, block_version,
+  permalink_template, generated_slug and the get_available_actions links.
+  Password-protected content is shown to editors via the
+  check_password_required filter, as in PHP.
+- get_sample_permalink covers plain permalinks; wp_unique_post_slug suffixes,
+  reserved and numeric slugs refuse explicitly.
+- 7 new HTTP cases (admin edit of published, draft, password, future, page,
+  Hello World; subscriber forbidden). HTTP is 109/132. Earlier quick runs
+  failed only because the reference PHP server on 8081 had been killed
+  externally; `harness/native start` restored it.

@@ -317,10 +317,10 @@ fn permission<C: RestContext>(
             terms::get_item_permission(ctx, &terms::POST_TAG, matched)
         }
         (r"/wp/v2/posts/(?P<id>[\d]+)", "GET") => {
-            posts::get_item_permission(ctx, &posts::POST, matched)
+            posts::get_item_permission(ctx, &posts::POST, matched, q)
         }
         (r"/wp/v2/pages/(?P<id>[\d]+)", "GET") => {
-            posts::get_item_permission(ctx, &posts::PAGE, matched)
+            posts::get_item_permission(ctx, &posts::PAGE, matched, q)
         }
         (r"/wp/v2/users/(?P<id>[\d]+)", "GET") => users::get_item_permission(ctx, matched),
         ("/wp/v2/users/me", "GET") => Ok(Ok(())),

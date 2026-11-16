@@ -2575,5 +2575,38 @@
       "http:rest-subscriber-admin-user",
       "http:rest-user"
     ]
+  },
+  "function:wp-admin/includes/post.php:get_sample_permalink": {
+    "rust": "wprs-rest::posts::sample_permalink (plain permalinks; slug suffixes unsupported)",
+    "cases": [
+      "http:rest-admin-edit-post",
+      "http:rest-admin-edit-draft",
+      "http:rest-admin-edit-password",
+      "http:rest-admin-edit-page"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_available_actions": {
+    "rust": "wprs-rest::posts::available_actions (post, page)",
+    "cases": [
+      "http:rest-admin-edit-post",
+      "http:rest-admin-edit-draft",
+      "http:rest-admin-edit-password",
+      "http:rest-admin-edit-page"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::can_access_password_content": {
+    "rust": "wprs-rest::posts::prepare_item (edit context; password parameter unsupported)",
+    "cases": [
+      "http:rest-admin-edit-password"
+    ]
+  },
+  "function:wp-includes/blocks.php:block_version": {
+    "rust": "wprs-rest::posts::prepare_item block_version",
+    "cases": [
+      "http:rest-admin-edit-post",
+      "http:rest-admin-edit-draft",
+      "http:rest-admin-edit-password",
+      "http:rest-admin-edit-page"
+    ]
   }
 }

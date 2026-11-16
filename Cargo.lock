@@ -2161,6 +2161,8 @@ dependencies = [
  "indexmap",
  "sha2",
  "wprs-auth",
+ "wprs-blocks",
+ "wprs-db",
  "wprs-feeds",
  "wprs-formatting",
  "wprs-hooks",
