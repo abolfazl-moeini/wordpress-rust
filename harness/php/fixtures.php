@@ -63,6 +63,7 @@ update_post_meta($ids['published'], 'wprs_json_string', '{"must":"remain a strin
 update_post_meta($ids['published'], 'wprs_sql_null', null);
 update_post_meta($ids['published'], 'wprs_sql_empty', '');
 update_option('wprs_fixture_ids', $ids, false);
+require __DIR__ . '/caps-fixtures.php';
 $base = home_url();
 $corpus = [];
 $add = static function (string $id, string $url) use (&$corpus, $base): void {

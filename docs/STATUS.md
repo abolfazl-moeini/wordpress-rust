@@ -1103,3 +1103,48 @@ failed; fresh-install default population, i18n and complete milestones stay open
   symbols. Other suites unchanged; native-storage differences remain.
 - Next: capabilities (WP_User caps, map_meta_cap, current_user_can), then
   authenticated REST reads/writes and the login form POST.
+
+
+## Single-site capabilities (map_meta_cap, has_cap, user_can) — 2026-11-16
+
+- New `wprs-auth::capabilities` ports map_meta_cap (every single-site case:
+  users, post/page/attachment/revision and the 16 core post types' cap objects,
+  `$post_type_meta_caps`, block caps, post/comment/term/user meta caps with
+  is_protected_meta and registered auth callbacks, comments, terms including
+  shared/invalid term IDs and default-term protection, file-mod/constant
+  branches, network caps, app passwords, edit_block_binding with its
+  request-wide meta-cap registration, the `map_meta_cap` filter and the
+  `_doing_it_wrong` action), WP_User role/cap loading (array_merge semantics),
+  has_cap with the `user_has_cap` default callbacks, `exist`/`do_not_allow`,
+  numeric level caps, user_can, current_user_can, author_can and single-site
+  is_super_admin. `roles::role_capabilities` adds WP_Roles::is_role.
+- Data comes through `CapabilityContext`; `src/cap_check.rs` provides SQL
+  adapters (`sql_post`, `sql_comment_post_id`, `sql_term_rows`,
+  `sql_user_exists`, `sql_meta`) a request Ctx can delegate to.
+- Explicit Unsupported: `*_page` meta caps on a post type without map_meta_cap
+  (custom_css; PHP warns and maps to `[null]`), app-password caps and
+  edit_block_binding without an argument (PHP warning), post/comment object
+  arguments, callbacks on get_post_status/get_term/get_comment/metadata
+  short-circuit filters, deprecated `auth_{type}_{subtype}_meta_{key}` filters,
+  non-array filter results, non-UTF-8 hook names. Unregistered post types in
+  edit_block_binding are a PHP fatal and also Unsupported. Global `$post` /
+  `$comment` are context inputs (default none).
+- Fixtures (`harness/php/caps-fixtures.php`): author/contributor/editor posts in
+  every status incl. trash with and without `_wp_trash_meta_status`, attachments
+  (unattached, private, self-parented, missing/trashed/private/draft parents),
+  revisions (incl. orphan), every core post type, an unregistered type/status,
+  terms in all core taxonomies plus ambiguous/shared-invalid/invalid term IDs,
+  held/orphan comments and users with custom caps, two roles, no role and an
+  unknown role. Rows are dated 2001 (or 2099) or non-public; existing case IDs
+  are unchanged. The fixture is idempotent via `_wprs_cap_fixture` markers.
+- New live `suite:caps` (`harness/php/caps-oracle.php` vs `wprs cap-check`):
+  36,480 vectors (32,413 base, 4,067 with page_for_posts/page_on_front/privacy
+  page/link manager temporarily set on both disposable databases). Each vector
+  compares map_meta_cap's array, user_can and current_user_can (or author_can,
+  is_super_admin, and the registered cap objects). All pass.
+- Full quick: caps 36,480/36,480 plus the suite case; HTTP stays 32/57 with the
+  new fixture rows (identical passing set); all other suites unchanged and the
+  two native-storage differences remain. Ledger verifies 370 scoped symbols.
+- Next: implement `CapabilityContext` on the request Ctx (delegating to the
+  `cap_check::sql_*` adapters) and use current_user_can in REST permission
+  callbacks.

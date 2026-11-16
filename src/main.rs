@@ -3,6 +3,7 @@
 mod autoload_vectors;
 mod block_vectors;
 mod cache_vectors;
+mod cap_check;
 pub mod config;
 mod escaping_vectors;
 mod hook_vectors;
@@ -102,6 +103,12 @@ enum Command {
     /// Evaluate salts, hashes, nonces and auth cookies for JSON-lines stdin
     /// requests with the configured secrets (development test tooling).
     AuthCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+    },
+    /// Evaluate map_meta_cap/user_can for JSON-lines stdin requests against
+    /// the configured database (development test tooling).
+    CapCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
@@ -832,6 +839,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::AuthCheck { config } => {
             let config = config::Config::read(&config)?;
             auth_check(Arc::new(config.secrets()))?;
+        }
+        Command::CapCheck { config } => {
+            cap_check::run(&config::Config::read(&config)?)?;
         }
         Command::Vectors { function } => {
             use std::io::{BufRead, Write};

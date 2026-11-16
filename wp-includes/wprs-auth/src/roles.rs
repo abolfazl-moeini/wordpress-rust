@@ -215,3 +215,28 @@ pub fn populate<C: RoleContext + OptionsWriteContext>(ctx: &mut C) -> Result<(),
     }
     Ok(())
 }
+/// class-wp-roles.php::WP_Roles::is_role and get_role($role)->capabilities, as
+/// WP_User::get_role_caps reads them: Some(capabilities) only when
+/// `role_names[$role]` is set (a non-null display name).
+pub fn role_capabilities<C: RoleContext>(
+    ctx: &mut C,
+    role: &Key,
+) -> Result<Option<Value>, OptionError> {
+    load(ctx)?;
+    let roles = ctx.role_state().data.as_ref().expect("loaded roles");
+    Ok(match roles.get(role) {
+        Some(Value::Array(entry))
+            if entry
+                .get(&key("name"))
+                .is_some_and(|name| !matches!(name, Value::Null)) =>
+        {
+            Some(
+                entry
+                    .get(&key("capabilities"))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            )
+        }
+        _ => None,
+    })
+}

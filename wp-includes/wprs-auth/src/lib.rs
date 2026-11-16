@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Single-site roles, password hashing, salts, nonces and auth cookies.
-//! Capability resolution and login flows are separate, unfinished parts.
+//! Capability resolution (single site) is in `capabilities`; login flows remain unfinished.
+pub mod capabilities;
 pub mod cookie;
 pub mod pluggable;
 pub mod roles;

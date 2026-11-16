@@ -2244,5 +2244,95 @@
       "http:rest-cookie-bad-nonce",
       "http:rest-cookie-bad-hash"
     ]
+  },
+  "function:wp-includes/capabilities.php:map_meta_cap": {
+    "rust": "wprs-auth::capabilities::map_meta_cap (single site; post/term objects by ID; custom_css *_page property warnings unsupported)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:user_can": {
+    "rust": "wprs-auth::capabilities::user_can (user ID)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:current_user_can": {
+    "rust": "wprs-auth::capabilities::current_user_can",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:author_can": {
+    "rust": "wprs-auth::capabilities::author_can (post ID)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:is_super_admin": {
+    "rust": "wprs-auth::capabilities::is_super_admin (single site: delete_users)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:wp_maybe_grant_install_languages_cap": {
+    "rust": "wprs-auth::capabilities::register_defaults",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:wp_maybe_grant_resume_extensions_caps": {
+    "rust": "wprs-auth::capabilities::register_defaults",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:wp_maybe_grant_site_health_caps": {
+    "rust": "wprs-auth::capabilities::register_defaults (single site)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/meta.php:is_protected_meta": {
+    "rust": "wprs-auth::capabilities::is_protected_meta",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/meta.php:get_object_subtype": {
+    "rust": "wprs-auth::capabilities::get_object_subtype (post/comment/term/user, private)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::has_cap": {
+    "rust": "wprs-auth::capabilities::has_cap",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::get_role_caps": {
+    "rust": "wprs-auth::capabilities::get_userdata (single site)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::translate_level_to_cap": {
+    "rust": "wprs-auth::capabilities::has_cap (numeric capabilities)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::exists": {
+    "rust": "wprs-auth::capabilities::User::exists",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "method:wp-includes/class-wp-roles.php:WP_Roles::is_role": {
+    "rust": "wprs-auth::roles::role_capabilities",
+    "cases": [
+      "suite:caps"
+    ]
   }
 }
