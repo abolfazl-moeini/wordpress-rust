@@ -12,6 +12,7 @@
 pub mod json;
 mod posts;
 pub mod routes;
+mod terms;
 pub mod url;
 mod users;
 
@@ -240,15 +241,37 @@ fn permission<C: RestContext>(
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let route = routes::ROUTES[matched.index].0;
     match (route, method) {
-        ("/wp/v2/posts", "GET") | ("/wp/v2/users", "GET") => Ok(Ok(())),
-        (r"/wp/v2/posts/(?P<id>[\d]+)", "GET") => posts::get_item_permission(ctx, matched),
+        (
+            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/users" | "/wp/v2/categories" | "/wp/v2/tags",
+            "GET",
+        ) => Ok(Ok(())),
+        (r"/wp/v2/categories/(?P<id>[\d]+)", "GET") => {
+            terms::get_item_permission(ctx, &terms::CATEGORY, matched)
+        }
+        (r"/wp/v2/tags/(?P<id>[\d]+)", "GET") => {
+            terms::get_item_permission(ctx, &terms::POST_TAG, matched)
+        }
+        (r"/wp/v2/posts/(?P<id>[\d]+)", "GET") => {
+            posts::get_item_permission(ctx, &posts::POST, matched)
+        }
+        (r"/wp/v2/pages/(?P<id>[\d]+)", "GET") => {
+            posts::get_item_permission(ctx, &posts::PAGE, matched)
+        }
         (r"/wp/v2/users/(?P<id>[\d]+)", "GET") => users::get_item_permission(ctx, matched),
         // Every write permission check requires a capability (create_posts,
-        // edit_post, delete_post, create_users, edit_user, delete_user); a
+        // edit_post, delete_post, create_users, edit_user, delete_user and the
+        // taxonomy edit/assign/delete term caps); a
         // logged-out user has none, so each returns a WP_Error.
-        ("/wp/v2/posts" | "/wp/v2/users", "POST")
+        (
+            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/users" | "/wp/v2/categories" | "/wp/v2/tags",
+            "POST",
+        )
         | (
-            r"/wp/v2/posts/(?P<id>[\d]+)" | r"/wp/v2/users/(?P<id>[\d]+)",
+            r"/wp/v2/posts/(?P<id>[\d]+)"
+            | r"/wp/v2/pages/(?P<id>[\d]+)"
+            | r"/wp/v2/users/(?P<id>[\d]+)"
+            | r"/wp/v2/categories/(?P<id>[\d]+)"
+            | r"/wp/v2/tags/(?P<id>[\d]+)",
             "POST" | "PUT" | "PATCH" | "DELETE",
         ) => Ok(Err(forbidden())),
         _ => unsupported(format!("REST route {method} {route}")),
@@ -395,9 +418,18 @@ fn dispatch<C: RestContext + 'static>(
         Ok(()) => {
             let route = routes::ROUTES[matched.index].0;
             match route {
-                "/wp/v2/posts" => posts::get_items(ctx),
-                r"/wp/v2/posts/(?P<id>[\d]+)" => posts::get_item(ctx, &matched),
+                "/wp/v2/posts" => posts::get_items(ctx, &posts::POST),
+                "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE),
+                r"/wp/v2/posts/(?P<id>[\d]+)" => posts::get_item(ctx, &posts::POST, &matched),
+                r"/wp/v2/pages/(?P<id>[\d]+)" => posts::get_item(ctx, &posts::PAGE, &matched),
                 "/wp/v2/users" => users::get_items(ctx),
+                "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY),
+                "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG),
+                r"/wp/v2/categories/(?P<id>[\d]+)" => {
+                    terms::get_item(ctx, &terms::CATEGORY, &matched)
+                }
+                r"/wp/v2/tags/(?P<id>[\d]+)" => terms::get_item(ctx, &terms::POST_TAG, &matched),
+                r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched),
                 _ => unsupported(format!("REST handler {method} {route}")),
             }
         }

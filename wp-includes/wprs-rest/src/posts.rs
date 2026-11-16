@@ -1,5 +1,5 @@
-//! WP_REST_Posts_Controller view-context reads of the `post` type for a
-//! logged-out request: get_items with default collection parameters and
+//! WP_REST_Posts_Controller view-context reads of the `post` and `page` types
+//! for a logged-out request: get_items with default collection parameters and
 //! get_item, including prepare_item_for_response and prepare_links.
 use crate::url::{add_query_arg, rest_url};
 use crate::{
@@ -20,6 +20,50 @@ fn int(bytes: &[u8]) -> i64 {
     Value::String(bytes.to_vec()).to_int()
 }
 
+/// A database row as a plain object value (WP_Term, WP_User, ...).
+pub(crate) fn row_object(row: &Row, class: &str) -> Value {
+    let mut properties = PhpArray::new();
+    for (name, value) in row {
+        properties.insert(
+            Key::from_bytes(name.as_bytes().to_vec()),
+            value.clone().map_or(Value::Null, Value::String),
+        );
+    }
+    Value::Object {
+        class: class.into(),
+        properties,
+    }
+}
+
+/// The registration facts of a core post type that its controller reads.
+pub(crate) struct PostType {
+    pub name: &'static str,
+    pub rest_base: &'static str,
+    pub hierarchical: bool,
+    /// post_type_supports('post-formats') and the sticky/format fields.
+    pub formats: bool,
+    /// get_object_taxonomies, with each REST route ('' when not in REST).
+    pub taxonomies: &'static [(&'static str, &'static str)],
+}
+pub(crate) const POST: PostType = PostType {
+    name: "post",
+    rest_base: "posts",
+    hierarchical: false,
+    formats: true,
+    taxonomies: &[
+        ("category", "/wp/v2/categories"),
+        ("post_tag", "/wp/v2/tags"),
+        ("post_format", ""),
+    ],
+};
+pub(crate) const PAGE: PostType = PostType {
+    name: "page",
+    rest_base: "pages",
+    hierarchical: true,
+    formats: false,
+    taxonomies: &[],
+};
+
 /// A term attached to a post, in wp_get_object_terms name order.
 struct Term {
     id: i64,
@@ -28,9 +72,12 @@ struct Term {
     object: i64,
 }
 
-/// update_object_term_cache / get_the_terms for the category, post_tag and
-/// post_format taxonomies of the given posts.
-fn object_terms<C: RestContext>(ctx: &mut C, ids: &[i64]) -> Result<Vec<Term>, RestError> {
+/// update_object_term_cache / get_the_terms for the post type's taxonomies.
+fn object_terms<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    ids: &[i64],
+) -> Result<Vec<Term>, RestError> {
     for name in [
         "get_object_terms",
         "wp_get_object_terms",
@@ -39,9 +86,15 @@ fn object_terms<C: RestContext>(ctx: &mut C, ids: &[i64]) -> Result<Vec<Term>, R
     ] {
         require_unhooked(ctx, name)?;
     }
-    if ids.is_empty() {
+    if ids.is_empty() || ty.taxonomies.is_empty() {
         return Ok(Vec::new());
     }
+    let taxonomies = ty
+        .taxonomies
+        .iter()
+        .map(|(t, _)| format!("'{t}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
     let prefix = ctx.table_prefix();
     let joined = ids
         .iter()
@@ -49,7 +102,7 @@ fn object_terms<C: RestContext>(ctx: &mut C, ids: &[i64]) -> Result<Vec<Term>, R
         .collect::<Vec<_>>()
         .join(", ");
     let rows = ctx.query_rows(&format!(
-        "SELECT DISTINCT t.term_id, tr.object_id, t.slug, tt.taxonomy FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id INNER JOIN {prefix}term_relationships AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ('category', 'post_tag', 'post_format') AND tr.object_id IN ({joined}) ORDER BY t.name ASC"
+        "SELECT DISTINCT t.term_id, tr.object_id, t.slug, tt.taxonomy FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id INNER JOIN {prefix}term_relationships AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ({taxonomies}) AND tr.object_id IN ({joined}) ORDER BY t.name ASC"
     ))?;
     Ok(rows
         .iter()
@@ -139,20 +192,22 @@ fn invalid_id() -> RestErrorResponse {
 /// WP_REST_Posts_Controller::get_post.
 fn controller_post<C: RestContext>(
     ctx: &mut C,
+    ty: &PostType,
     matched: &Matched,
 ) -> Result<Option<Row>, RestError> {
     let id = int(matched.param("id").unwrap_or_default());
     if id <= 0 {
         return Ok(None);
     }
-    Ok(get_post(ctx, id)?.filter(|p| field(p, "post_type") == b"post"))
+    Ok(get_post(ctx, id)?.filter(|p| field(p, "post_type") == ty.name.as_bytes()))
 }
 
 pub(crate) fn get_item_permission<C: RestContext>(
     ctx: &mut C,
+    ty: &PostType,
     matched: &Matched,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
-    let Some(post) = controller_post(ctx, matched)? else {
+    let Some(post) = controller_post(ctx, ty, matched)? else {
         return Ok(Err(invalid_id()));
     };
     if check_read_permission(ctx, &post)? {
@@ -224,6 +279,7 @@ fn sanitize_html_class<C: RestContext>(
 /// with is_home() false (the main query has not run on REST requests).
 fn post_class<C: RestContext>(
     ctx: &mut C,
+    ty: &PostType,
     post: &Row,
     data: &PostData,
 ) -> Result<Value, RestError> {
@@ -235,12 +291,14 @@ fn post_class<C: RestContext>(
         [b"type-".as_slice(), &post_type].concat(),
         [b"status-".as_slice(), &field(post, "post_status")].concat(),
     ];
-    match post_format(data) {
-        Some(format) if !format.is_empty() && format != b"0" => {
-            let class = sanitize_html_class(ctx, &format, b"")?;
-            classes.push([b"format-".as_slice(), &class].concat());
+    if ty.formats {
+        match post_format(data) {
+            Some(format) if !format.is_empty() && format != b"0" => {
+                let class = sanitize_html_class(ctx, &format, b"")?;
+                classes.push([b"format-".as_slice(), &class].concat());
+            }
+            _ => classes.push(b"format-standard".to_vec()),
         }
-        _ => classes.push(b"format-standard".to_vec()),
     }
     let password_required = content::post_password_required(ctx, post);
     if password_required {
@@ -255,7 +313,8 @@ fn post_class<C: RestContext>(
     let _ = is_sticky(ctx, id)?;
     classes.push(b"hentry".to_vec());
     require_unhooked(ctx, "post_class_taxonomies")?;
-    for taxonomy in [b"category".as_slice(), b"post_tag", b"post_format"] {
+    // get_taxonomies(['public' => true]) filtered by is_object_in_taxonomy.
+    for taxonomy in ty.taxonomies.iter().map(|(t, _)| t.as_bytes()) {
         let terms: Vec<(i64, Vec<u8>)> = data
             .terms(taxonomy)
             .map(|t| (t.id, t.slug.clone()))
@@ -353,10 +412,11 @@ fn the_title_format_override<C: RestContext + 'static>(ctx: &mut C, add: bool) {
 /// WP_REST_Posts_Controller::prepare_item_for_response in view context.
 fn prepare_item<C: RestContext + 'static>(
     ctx: &mut C,
+    ty: &PostType,
     post: &Row,
     data: &PostData,
 ) -> Result<RestResponse, RestError> {
-    require_unhooked(ctx, "rest_prepare_post")?;
+    require_unhooked(ctx, &format!("rest_prepare_{}", ty.name))?;
     require_unhooked(ctx, "rest_block_hooks_post_types")?;
     // setup_postdata: the loop's global $post.
     ctx.feed_state().post = Some(post.clone());
@@ -386,7 +446,7 @@ fn prepare_item<C: RestContext + 'static>(
         excerpt
     };
     let featured = thumbnail_id(ctx, post, data)?;
-    let sticky = is_sticky(ctx, id)?;
+    let sticky = ty.formats && is_sticky(ctx, id)?;
     let template = match data.meta(b"_wp_page_template") {
         Some(t) if !t.is_empty() && t != b"0" && t != b"default" => t.to_vec(),
         _ => Vec::new(),
@@ -397,10 +457,8 @@ fn prepare_item<C: RestContext + 'static>(
     require_unhooked(ctx, "default_post_metadata")?;
     let footnotes = data.meta(b"footnotes").unwrap_or_default().to_vec();
     let term_ids = |taxonomy: &[u8]| list(data.terms(taxonomy).map(|t| Value::Int(t.id)).collect());
-    let categories = term_ids(b"category");
-    let tags = term_ids(b"post_tag");
-    let class_list = post_class(ctx, post, data)?;
-    let fields = assoc(vec![
+    let class_list = post_class(ctx, ty, post, data)?;
+    let mut fields = vec![
         ("id", Value::Int(id)),
         ("date", rfc3339(&field(post, "post_date"))?),
         ("date_gmt", gmt_date(&field(post, "post_date_gmt"))?),
@@ -428,18 +486,29 @@ fn prepare_item<C: RestContext + 'static>(
         ),
         ("author", Value::Int(int(&field(post, "post_author")))),
         ("featured_media", Value::Int(featured)),
-        ("comment_status", text(&field(post, "comment_status"))),
-        ("ping_status", text(&field(post, "ping_status"))),
-        ("sticky", Value::Bool(sticky)),
-        ("template", text(&template)),
-        ("format", text(&format)),
-        ("meta", assoc(vec![("footnotes", text(&footnotes))])),
-        ("categories", categories),
-        ("tags", tags),
-        ("class_list", class_list),
-    ]);
-    let mut response = RestResponse::new(fields);
-    response.links = prepare_links(ctx, post, featured)?;
+    ];
+    if ty.hierarchical {
+        fields.push(("parent", Value::Int(int(&field(post, "post_parent")))));
+        fields.push(("menu_order", Value::Int(int(&field(post, "menu_order")))));
+    }
+    fields.push(("comment_status", text(&field(post, "comment_status"))));
+    fields.push(("ping_status", text(&field(post, "ping_status"))));
+    if ty.formats {
+        fields.push(("sticky", Value::Bool(sticky)));
+    }
+    fields.push(("template", text(&template)));
+    if ty.formats {
+        fields.push(("format", text(&format)));
+    }
+    fields.push(("meta", assoc(vec![("footnotes", text(&footnotes))])));
+    for (taxonomy, route) in ty.taxonomies {
+        if let Some(base) = route.strip_prefix("/wp/v2/") {
+            fields.push((base, term_ids(taxonomy.as_bytes())));
+        }
+    }
+    fields.push(("class_list", class_list));
+    let mut response = RestResponse::new(assoc(fields));
+    response.links = prepare_links(ctx, ty, post, featured)?;
     Ok(response)
 }
 
@@ -459,16 +528,18 @@ fn latest_revision<C: RestContext>(ctx: &mut C, id: i64) -> Result<(i64, i64), R
 /// WP_REST_Posts_Controller::prepare_links for the post type.
 fn prepare_links<C: RestContext>(
     ctx: &mut C,
+    ty: &PostType,
     post: &Row,
     featured: i64,
 ) -> Result<Links, RestError> {
     let id = post_id(post);
     let mut links = Links::new();
-    let self_url = rest_url(ctx, format!("/wp/v2/posts/{id}").as_bytes())?;
+    let base = format!("/wp/v2/{}", ty.rest_base);
+    let self_url = rest_url(ctx, format!("{base}/{id}").as_bytes())?;
     add_link(&mut links, "self", self_url, Vec::new());
-    let collection = rest_url(ctx, b"/wp/v2/posts")?;
+    let collection = rest_url(ctx, base.as_bytes())?;
     add_link(&mut links, "collection", collection, Vec::new());
-    let about = rest_url(ctx, b"wp/v2/types/post")?;
+    let about = rest_url(ctx, format!("wp/v2/types/{}", ty.name).as_bytes())?;
     add_link(&mut links, "about", about, Vec::new());
     let author = int(&field(post, "post_author"));
     if author != 0 {
@@ -489,7 +560,7 @@ fn prepare_links<C: RestContext>(
         vec![("embeddable".into(), Value::Bool(true))],
     );
     let (latest, count) = latest_revision(ctx, id)?;
-    let history = rest_url(ctx, format!("/wp/v2/posts/{id}/revisions").as_bytes())?;
+    let history = rest_url(ctx, format!("{base}/{id}/revisions").as_bytes())?;
     add_link(
         &mut links,
         "version-history",
@@ -497,15 +568,29 @@ fn prepare_links<C: RestContext>(
         vec![("count".into(), Value::Int(count))],
     );
     if count > 0 {
-        let href = rest_url(
-            ctx,
-            format!("/wp/v2/posts/{id}/revisions/{latest}").as_bytes(),
-        )?;
+        let href = rest_url(ctx, format!("{base}/{id}/revisions/{latest}").as_bytes())?;
         add_link(
             &mut links,
             "predecessor-version",
             href,
             vec![("id".into(), Value::Int(latest))],
+        );
+    }
+    let parent = int(&field(post, "post_parent"));
+    if ty.hierarchical && parent != 0 {
+        // rest_get_route_for_post of the parent, which must be the same type.
+        let Some(parent_post) = get_post(ctx, parent)? else {
+            return unsupported("links to missing parents");
+        };
+        if field(&parent_post, "post_type") != ty.name.as_bytes() {
+            return unsupported("links to parents of another post type");
+        }
+        let href = rest_url(ctx, format!("{base}/{parent}").as_bytes())?;
+        add_link(
+            &mut links,
+            "up",
+            href,
+            vec![("embeddable".into(), Value::Bool(true))],
         );
     }
     if featured != 0 {
@@ -519,10 +604,7 @@ fn prepare_links<C: RestContext>(
         attachments,
         Vec::new(),
     );
-    for (taxonomy, route) in [
-        ("category", "/wp/v2/categories"),
-        ("post_tag", "/wp/v2/tags"),
-    ] {
+    for (taxonomy, route) in ty.taxonomies.iter().filter(|(_, r)| !r.is_empty()) {
         let base = rest_url(ctx, route.as_bytes())?;
         let href = add_query_arg(ctx, &[(b"post".to_vec(), Value::Int(id))], &base)?;
         add_link(
@@ -540,45 +622,61 @@ fn prepare_links<C: RestContext>(
 }
 
 /// WP_REST_Posts_Controller::get_item.
-pub(crate) fn get_item<C: RestContext + 'static>(ctx: &mut C, matched: &Matched) -> Outcome {
-    let Some(post) = controller_post(ctx, matched)? else {
+pub(crate) fn get_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+) -> Outcome {
+    let Some(post) = controller_post(ctx, ty, matched)? else {
         return Ok(Err(invalid_id()));
     };
     let id = post_id(&post);
-    let terms = object_terms(ctx, &[id])?;
+    let terms = object_terms(ctx, ty, &[id])?;
     let data = post_data(ctx, id, terms)?;
-    let mut response = prepare_item(ctx, &post, &data)?;
+    let mut response = prepare_item(ctx, ty, &post, &data)?;
     let link = content::get_permalink(ctx, &post)?;
     response.link_header("alternate", &link, &[("type", "text/html")]);
     Ok(Ok(response))
 }
 
 /// WP_REST_Posts_Controller::get_items with default parameters.
-pub(crate) fn get_items<C: RestContext + 'static>(ctx: &mut C) -> Outcome {
-    require_unhooked(ctx, "rest_post_query")?;
+pub(crate) fn get_items<C: RestContext + 'static>(ctx: &mut C, ty: &PostType) -> Outcome {
+    require_unhooked(ctx, &format!("rest_{}_query", ty.name))?;
     let empty = || Value::Array(PhpArray::new());
-    let mut vars = PhpArray::new();
-    for (name, value) in [
+    let mut args: Vec<(&str, Value)> = vec![
         ("author__in", empty()),
         ("author__not_in", empty()),
         ("post__not_in", empty()),
         ("post__in", empty()),
-        ("ignore_sticky_posts", Value::Bool(true)),
+    ];
+    // The sticky parameter exists only for the post type.
+    if ty.name == "post" {
+        args.push(("ignore_sticky_posts", Value::Bool(true)));
+    }
+    args.extend([
         ("order", text(b"desc")),
         ("orderby", text(b"date")),
         ("paged", Value::Int(1)),
+    ]);
+    if ty.hierarchical {
+        args.push(("post_parent__in", empty()));
+        args.push(("post_parent__not_in", empty()));
+    }
+    args.extend([
         ("search_columns", empty()),
         ("post_status", crate::list(vec![text(b"publish")])),
         ("date_query", empty()),
         ("posts_per_page", Value::Int(10)),
-        ("post_type", text(b"post")),
-    ] {
+        ("post_type", text(ty.name.as_bytes())),
+    ]);
+    let mut vars = PhpArray::new();
+    for (name, value) in args {
         vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
     }
     let mut query = WpQuery::default();
     query.query(ctx, vars)?;
     let ids: Vec<i64> = query.posts.iter().map(post_id).collect();
-    let all_terms = object_terms(ctx, &ids)?;
+    let all_terms = object_terms(ctx, ty, &ids)?;
     let mut items = Vec::new();
     for post in query.posts.clone() {
         if !check_read_permission(ctx, &post)? {
@@ -596,7 +694,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(ctx: &mut C) -> Outcome {
             })
             .collect();
         let data = post_data(ctx, id, terms)?;
-        let response = prepare_item(ctx, &post, &data)?;
+        let response = prepare_item(ctx, ty, &post, &data)?;
         items.push(for_collection(ctx, response)?);
     }
     let total = query.found_posts;
@@ -605,12 +703,13 @@ pub(crate) fn get_items<C: RestContext + 'static>(ctx: &mut C) -> Outcome {
     response.header("X-WP-Total", total.to_string(), true);
     response.header("X-WP-TotalPages", max_pages.to_string(), true);
     if max_pages > 1 {
-        let collection = rest_url(ctx, b"/wp/v2/posts")?;
+        let route = format!("/wp/v2/{}", ty.rest_base);
+        let collection = rest_url(ctx, route.as_bytes())?;
         let base = add_query_arg(
             ctx,
             &[(
                 b"rest_route".to_vec(),
-                text(&crate::url::urlencode(b"/wp/v2/posts")),
+                text(&crate::url::urlencode(route.as_bytes())),
             )],
             &collection,
         )?;

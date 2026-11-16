@@ -277,3 +277,23 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C) -> Outcome {
     }
     Ok(Ok(response))
 }
+
+/// WP_REST_Users_Controller::get_item (permission already checked).
+pub(crate) fn get_item<C: RestContext>(ctx: &mut C, matched: &Matched) -> Outcome {
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    let prefix = ctx.table_prefix();
+    let Some(user) = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+    else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_user_invalid_id",
+            message: "Invalid user ID.",
+            status: 404,
+        }));
+    };
+    Ok(Ok(prepare_item(ctx, &user)?))
+}

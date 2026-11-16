@@ -1050,3 +1050,17 @@ failed; fresh-install default population, i18n and complete milestones stay open
   Next on this track: remaining public REST reads (pages, categories, tags,
   comments, types, taxonomies, the index), collection parameters, `_embed`,
   then cookie auth and nonces so REST writes and wp-admin can follow.
+
+
+## REST pages, single users and terms — 2026-11-16
+
+- The posts controller is generic over the core post and page registrations
+  (hierarchical parent/menu_order/up links, no sticky/format/terms for pages).
+  Added GET /wp/v2/users/{id}, /wp/v2/categories, /wp/v2/categories/{id} and
+  /wp/v2/tags with get_term_link on plain permalinks and WP_Term_Query's
+  hierarchical no-LIMIT slicing.
+- Added 12 REST harness cases (draft 401, missing 404, password, trailing slash,
+  single user, user without posts, pages, page, categories, category, tags,
+  comments). HTTP is 19/45. `http:rest-pages` fails only on the sample page's
+  quote block, which needs the layout block support being ported on the
+  page-rendering branch. `http:rest-comments` is not yet implemented.

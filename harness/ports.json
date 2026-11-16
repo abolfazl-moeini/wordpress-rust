@@ -1974,5 +1974,71 @@
     "cases": [
       "http:rest-users"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/users/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::users::get_item (view context)",
+    "cases": [
+      "http:rest-user",
+      "http:rest-user-no-posts"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/pages/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::posts::get_item with PAGE (view context)",
+    "cases": [
+      "http:rest-page"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/categories": {
+    "rust": "wprs-rest::terms::get_items CATEGORY (default parameters)",
+    "cases": [
+      "http:rest-categories"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/categories/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::terms::get_item CATEGORY",
+    "cases": [
+      "http:rest-category"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/tags": {
+    "rust": "wprs-rest::terms::get_items POST_TAG (default parameters)",
+    "cases": [
+      "http:rest-tags"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:get_term_link": {
+    "rust": "wprs-rest::terms::term_link (plain permalinks)",
+    "cases": [
+      "http:rest-categories",
+      "http:rest-tags"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_item_permissions_check": {
+    "rust": "wprs-rest::users::get_item_permission (logged-out)",
+    "cases": [
+      "http:rest-user",
+      "http:rest-user-no-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_item_permissions_check": {
+    "rust": "wprs-rest::posts::get_item_permission (logged-out, no password param)",
+    "cases": [
+      "http:rest-post-draft",
+      "http:rest-post-missing"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::prepare_links": {
+    "rust": "wprs-rest::terms::prepare_links",
+    "cases": [
+      "http:rest-categories",
+      "http:rest-tags"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::terms::prepare_item (view context)",
+    "cases": [
+      "http:rest-categories",
+      "http:rest-tags"
+    ]
   }
 }
