@@ -1513,3 +1513,25 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Writes and other logged-in controllers remain explicit Unsupported. No
   product PHP execution or loading is introduced.
 - core/post-navigation-link with get_adjacent_post(_link) for anonymous requests; singles now stop at core/comments.
+
+## REST draft creation and write-state evidence — 2026-11-16
+
+- Enabled cookie/nonce-authenticated JSON writes through the REST front
+  controller. Draft/pending post creation and root-page creation support
+  title/content/excerpt strings or raw objects, dates, conflict-free ASCII
+  slugs, password, comment/ping status and page menu order. Responses include
+  edit fields, action links, HTTP 201 and Location. Generated title slugs
+  include English Latin-1 accent folding; other Unicode/locales still refuse.
+- Added a private harness-only reference checkpoint/restore and paired HTTP
+  write transport. Every write case transfers the starting snapshot and then
+  compares every row and schema/auto-increment field in all 12 tables. Both
+  databases are restored in finally; no clocks, IDs or database fields are
+  masked. Three harness tests verify mismatches fail and errors restore state.
+- All seven new creation cases pass both HTTP and complete database-state
+  comparisons, including subscriber permission failures and empty-content
+  errors. Formatting, Clippy, Rust and harness tests pass. The quick attempt
+  hit a concurrent fixture-transfer race (duplicate category_children option)
+  after those checks; it is not recorded as a green full regression run.
+- Existing draft updates/deletion, publishing/scheduling, author/term/meta/
+  template/sticky/media writes and content writes without unfiltered_html
+  remain explicit Unsupported pending the next slices.

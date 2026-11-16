@@ -504,9 +504,15 @@ pub(crate) fn rfc3339(date: &[u8]) -> Result<Value, RestError> {
 }
 
 /// WP_REST_Posts_Controller::prepare_date_response for a GMT column.
-fn gmt_date(gmt: &[u8]) -> Result<Value, RestError> {
+fn gmt_date<C: RestContext>(ctx: &mut C, gmt: &[u8], local: &[u8]) -> Result<Value, RestError> {
     if gmt == b"0000-00-00 00:00:00" {
-        return unsupported("GMT dates derived from local dates");
+        let date = crate::post_writes::local_datetime(ctx, local)?;
+        return rfc3339(
+            date.with_timezone(&chrono::Utc)
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string()
+                .as_bytes(),
+        );
     }
     rfc3339(gmt)
 }
@@ -606,7 +612,14 @@ fn prepare_item<C: RestContext + 'static>(
     let mut fields = vec![
         ("id", Value::Int(id)),
         ("date", rfc3339(&field(post, "post_date"))?),
-        ("date_gmt", gmt_date(&field(post, "post_date_gmt"))?),
+        (
+            "date_gmt",
+            gmt_date(
+                ctx,
+                &field(post, "post_date_gmt"),
+                &field(post, "post_date"),
+            )?,
+        ),
         (
             "guid",
             if edit {
@@ -616,7 +629,14 @@ fn prepare_item<C: RestContext + 'static>(
             },
         ),
         ("modified", rfc3339(&field(post, "post_modified"))?),
-        ("modified_gmt", gmt_date(&field(post, "post_modified_gmt"))?),
+        (
+            "modified_gmt",
+            gmt_date(
+                ctx,
+                &field(post, "post_modified_gmt"),
+                &field(post, "post_modified"),
+            )?,
+        ),
     ];
     if edit {
         fields.push(("password", text(&field(post, "post_password"))));
@@ -785,12 +805,8 @@ fn sample_permalink<C: RestContext>(
         status = b"publish".to_vec();
     }
     // An empty $name means the title is sanitized, with the ID as fallback.
-    let slug = wprs_formatting::slug::sanitize_title::<C, std::convert::Infallible>(
-        ctx,
-        &field(post, "post_title"),
-        id.to_string().as_bytes(),
-    )
-    .map_err(|e| RestError::Unsupported(format!("{e:?}")))?;
+    let slug =
+        crate::post_writes::title_slug(ctx, &field(post, "post_title"), id.to_string().as_bytes())?;
     // wp_unique_post_slug: drafts keep their slug; others must not collide.
     if !matches!(status.as_slice(), b"draft" | b"pending" | b"auto-draft") {
         let escaped = String::from_utf8(wprs_db::esc_sql(&slug))
@@ -964,6 +980,19 @@ fn prepare_for<C: RestContext + 'static>(
         response.data = crate::embed_view(response.data, EMBED);
     }
     Ok(response)
+}
+
+pub(crate) fn written_response<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    id: i64,
+) -> Result<RestResponse, RestError> {
+    let post = get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let terms = object_terms(ctx, ty, &[id])?;
+    let data = post_data(ctx, id, terms)?;
+    let mut query = crate::params::Query::defaults(&PhpArray::new());
+    query.edit = true;
+    prepare_for(ctx, ty, &post, &data, &query)
 }
 
 pub(crate) fn get_item<C: RestContext + 'static>(

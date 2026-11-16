@@ -266,9 +266,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def fetch(base, path, extra_headers=None):
+def fetch(base, path, extra_headers=None, method=None, data=None):
     headers = {'Host': '127.0.0.1:8081', 'User-Agent': 'wprs-differential/0.1', **(extra_headers or {})}
-    request = urllib.request.Request(base + path, headers=headers)
+    request = urllib.request.Request(base + path, headers=headers, method=method, data=data)
     # Ignore proxy environment variables for the local test services.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
@@ -329,12 +329,37 @@ def case_headers(case):
 def http_case(case):
     overrides = case.get('option_overrides', {})
     headers = case_headers(case)
+    method = case.get('method', 'GET')
+    data = None
+    if 'json' in case:
+        data = json.dumps(case['json'], ensure_ascii=False).encode()
+        headers['Content-Type'] = 'application/json'
+    state = None
+    checkpoint = LOCAL / 'rest-write-checkpoint.json'
     with http_fixture_options(overrides):
-        reference = normalized(fetch('http://127.0.0.1:8081', case['path'], headers))
-        actual = normalized(fetch('http://127.0.0.1:8080', case['path'], headers))
+        if method != 'GET':
+            native.wp('eval-file', str(ROOT / 'harness/php/rest-write-state.php'), 'save', str(checkpoint))
+        try:
+            if method != 'GET':
+                native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'rest-write-before.json'))
+                if not json.loads((LOCAL / 'rest-write-before.json').read_text())['passed']:
+                    raise RuntimeError('REST write precondition snapshots differ')
+                time.sleep(1.05 - time.time() % 1)
+            reference = normalized(fetch('http://127.0.0.1:8081', case['path'], headers, method, data))
+            actual = normalized(fetch('http://127.0.0.1:8080', case['path'], headers, method, data))
+            if method != 'GET':
+                native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'rest-write-after.json'))
+                state = json.loads((LOCAL / 'rest-write-after.json').read_text())
+        finally:
+            if method != 'GET':
+                native.wp('eval-file', str(ROOT / 'harness/php/rest-write-state.php'), 'restore', str(checkpoint))
+                native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json'))
     diffs = differences(reference, actual)
+    if state is not None and not state['passed']:
+        diffs.append({'field': 'database-state', 'differences': state['differences']})
     return {'id': case['id'], 'kind': 'http', 'passed': not diffs, 'path': case['path'],
             'option_overrides': overrides,
+            **({'state': state, 'method': method} if state is not None else {}),
             'reference_status': reference['status'], 'wprs_status': actual['status'], 'differences': diffs}
 
 

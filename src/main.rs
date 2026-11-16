@@ -166,6 +166,7 @@ struct Ctx {
     wp_nonce: Option<Vec<u8>>,
     /// Whether an Authorization header (application passwords) was sent.
     authorization: bool,
+    rest_body: (Vec<u8>, Option<Vec<u8>>),
     secrets: Arc<wprs_auth::cookie::Secrets>,
     /// The determined current user (0 when logged out).
     current_user: u64,
@@ -371,6 +372,14 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
+    let content_type = request
+        .headers()
+        .get("content-type")
+        .map(|value| value.as_bytes().to_vec());
+    let body = match axum::body::to_bytes(request.into_body(), 16 * 1024 * 1024).await {
+        Ok(body) => body.to_vec(),
+        Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+    };
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let state = Arc::clone(&boot);
     boot.workers.spawn(move || {
@@ -420,11 +429,12 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             cookies,
             wp_nonce,
             authorization,
+            rest_body: (body, content_type),
             secrets: Arc::clone(&state.secrets),
             current_user: 0,
             caps: Default::default(),
         };
-        if ctx.method != "GET" || conditional {
+        if conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
             return;
         }
@@ -615,6 +625,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         cookies: Vec::new(),
                         wp_nonce: None,
                         authorization: false,
+                        rest_body: Default::default(),
                         secrets: Default::default(),
                         current_user: 0,
                         caps: Default::default(),
@@ -750,6 +761,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     cookies: Vec::new(),
                     wp_nonce: None,
                     authorization: false,
+                    rest_body: Default::default(),
                     secrets: Default::default(),
                     current_user: 0,
                     caps: Default::default(),
@@ -799,6 +811,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 cookies: Vec::new(),
                 wp_nonce: None,
                 authorization: false,
+                rest_body: Default::default(),
                 secrets: Default::default(),
                 current_user: 0,
                 caps: Default::default(),
@@ -867,6 +880,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 cookies: Vec::new(),
                 wp_nonce: None,
                 authorization: false,
+                rest_body: Default::default(),
                 secrets: Default::default(),
                 current_user: 0,
                 caps: Default::default(),
@@ -1402,6 +1416,9 @@ impl wprs_rest::RestContext for Ctx {
     fn has_authorization(&self) -> bool {
         self.authorization
     }
+    fn request_body(&self) -> (&[u8], Option<&[u8]>) {
+        (&self.rest_body.0, self.rest_body.1.as_deref())
+    }
 }
 
 impl wprs_auth::cookie::AuthContext for Ctx {
@@ -1647,6 +1664,9 @@ fn dispatch(
         return wprs_rest::serve(ctx, &route, &get)
             .map(Some)
             .map_err(|error| error.to_string());
+    }
+    if ctx.method != "GET" {
+        return Ok(None);
     }
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
     wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;

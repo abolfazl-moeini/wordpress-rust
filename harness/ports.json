@@ -1,4 +1,12 @@
 {
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::create_item": {
+    "rust": "wprs-rest::post_writes::create (JSON/query draft/pending posts and root pages; unfiltered_html content; no author/terms/meta/template/sticky/media arguments)",
+    "cases": ["http:rest-create-draft", "http:rest-create-draft-date", "http:rest-create-pending", "http:rest-create-page", "http:rest-create-empty", "http:rest-create-subscriber", "http:rest-create-page-subscriber"]
+  },
+  "function:wp-includes/post.php:wp_insert_post": {
+    "rust": "wprs-rest::post_writes::create (scoped draft/pending insert, default category relationship and GUID, exact write-state comparisons)",
+    "cases": ["http:rest-create-draft", "http:rest-create-draft-date", "http:rest-create-pending", "http:rest-create-page"]
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_items_permissions_check": {
     "rust": "wprs-rest::posts::get_items_permission (view, embed and edit contexts for posts/pages)",
     "cases": ["http:rest-admin-posts-edit", "http:rest-admin-pages-edit", "http:rest-subscriber-posts-edit", "http:rest-subscriber-pages-edit", "http:rest-anon-posts-edit"]

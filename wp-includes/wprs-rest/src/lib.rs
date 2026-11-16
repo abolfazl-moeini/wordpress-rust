@@ -13,6 +13,7 @@ mod comments;
 mod discovery;
 pub mod json;
 mod params;
+mod post_writes;
 mod posts;
 pub mod routes;
 mod terms;
@@ -74,6 +75,7 @@ pub trait RestContext:
     + wprs_auth::cookie::AuthContext
     + wprs_auth::cookie::SessionStore
     + wprs_auth::capabilities::CapabilityContext
+    + wprs_model::RowContext
 {
     /// wp_set_current_user.
     fn set_current_user(&mut self, user_id: u64);
@@ -91,6 +93,9 @@ pub trait RestContext:
     fn wp_nonce_header(&self) -> Option<&[u8]>;
     /// Whether the request carries an Authorization header.
     fn has_authorization(&self) -> bool;
+    fn request_body(&self) -> (&[u8], Option<&[u8]>) {
+        (&[], None)
+    }
 }
 
 pub(crate) fn text(bytes: &[u8]) -> Value {
@@ -562,6 +567,34 @@ fn dispatch<C: RestContext + 'static>(
     method: &str,
     get: &PhpArray,
 ) -> Result<RestResponse, RestError> {
+    let mut arguments = get.clone();
+    let (body, content_type) = ctx.request_body();
+    if !body.is_empty() {
+        if method == "GET"
+            || !content_type.is_some_and(|value| {
+                value
+                    .split(|byte| *byte == b';')
+                    .next()
+                    .is_some_and(|value| {
+                        value.trim_ascii().eq_ignore_ascii_case(b"application/json")
+                    })
+            })
+        {
+            return unsupported("REST bodies outside JSON write requests");
+        }
+        let body: serde_json::Value = serde_json::from_slice(body)
+            .map_err(|_| RestError::Unsupported("malformed REST JSON body".into()))?;
+        if !body.is_object() {
+            return unsupported("REST write bodies outside JSON objects");
+        }
+        let Value::Array(body) = Value::from_json(body) else {
+            unreachable!()
+        };
+        for (key, value) in body.iter() {
+            arguments.insert(key.clone(), value.clone());
+        }
+    }
+    let get = &arguments;
     for name in [
         "rest_pre_dispatch",
         "rest_request_before_callbacks",
@@ -587,7 +620,36 @@ fn dispatch<C: RestContext + 'static>(
         ));
     }
     // has_valid_params and sanitize_params run before the permission check.
-    let query = match params::validate(routes::ROUTES[matched.index].0, get)? {
+    let mut validation_args = get.clone();
+    if method != "GET" {
+        for name in [
+            "id",
+            "title",
+            "content",
+            "excerpt",
+            "status",
+            "slug",
+            "date",
+            "date_gmt",
+            "password",
+            "author",
+            "sticky",
+            "categories",
+            "tags",
+            "meta",
+            "featured_media",
+            "format",
+            "template",
+            "parent",
+            "menu_order",
+            "comment_status",
+            "ping_status",
+            "force",
+        ] {
+            validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+        }
+    }
+    let query = match params::validate(routes::ROUTES[matched.index].0, &validation_args)? {
         Ok(query) => query,
         Err(mut response) => {
             response.matched_route = Some(matched.index);
@@ -595,7 +657,7 @@ fn dispatch<C: RestContext + 'static>(
         }
     };
     let route_pattern = routes::ROUTES[matched.index].0;
-    if matches!(route_pattern, "/wp/v2/posts" | "/wp/v2/pages") {
+    if method == "GET" && matches!(route_pattern, "/wp/v2/posts" | "/wp/v2/pages") {
         let ty = if route_pattern == "/wp/v2/posts" {
             &posts::POST
         } else {
@@ -629,39 +691,47 @@ fn dispatch<C: RestContext + 'static>(
         Err(error) => Ok(Err(error)),
         Ok(()) => {
             let route = routes::ROUTES[matched.index].0;
-            match route {
-                "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
-                "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
-                r"/wp/v2/posts/(?P<id>[\d]+)" => {
-                    posts::get_item(ctx, &posts::POST, &matched, &query)
+            if method != "GET" {
+                match (route, method) {
+                    ("/wp/v2/posts", "POST") => post_writes::create(ctx, &posts::POST, get),
+                    ("/wp/v2/pages", "POST") => post_writes::create(ctx, &posts::PAGE, get),
+                    _ => unsupported(format!("REST handler {method} {route}")),
                 }
-                r"/wp/v2/pages/(?P<id>[\d]+)" => {
-                    posts::get_item(ctx, &posts::PAGE, &matched, &query)
+            } else {
+                match route {
+                    "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
+                    "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
+                    r"/wp/v2/posts/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::POST, &matched, &query)
+                    }
+                    r"/wp/v2/pages/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::PAGE, &matched, &query)
+                    }
+                    "/wp/v2/users" => users::get_items(ctx, &query),
+                    "/wp/v2/comments" => comments::get_items(ctx, &query),
+                    "/wp/v2/types" => discovery::get_types(ctx, &query),
+                    r"/wp/v2/types/(?P<type>[\w-]+)" => discovery::get_type(ctx, &matched, &query),
+                    "/wp/v2/taxonomies" => discovery::get_taxonomies(ctx, &query),
+                    r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)" => {
+                        discovery::get_taxonomy(ctx, &matched, &query)
+                    }
+                    "/wp/v2/statuses" => discovery::get_statuses(ctx, &query),
+                    r"/wp/v2/statuses/(?P<status>[\w-]+)" => {
+                        discovery::get_status(ctx, &matched, &query)
+                    }
+                    r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
+                    "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
+                    "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG, &query),
+                    r"/wp/v2/categories/(?P<id>[\d]+)" => {
+                        terms::get_item(ctx, &terms::CATEGORY, &matched, &query)
+                    }
+                    r"/wp/v2/tags/(?P<id>[\d]+)" => {
+                        terms::get_item(ctx, &terms::POST_TAG, &matched, &query)
+                    }
+                    r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
+                    "/wp/v2/users/me" => users::get_current_item(ctx, &query),
+                    _ => unsupported(format!("REST handler {method} {route}")),
                 }
-                "/wp/v2/users" => users::get_items(ctx, &query),
-                "/wp/v2/comments" => comments::get_items(ctx, &query),
-                "/wp/v2/types" => discovery::get_types(ctx, &query),
-                r"/wp/v2/types/(?P<type>[\w-]+)" => discovery::get_type(ctx, &matched, &query),
-                "/wp/v2/taxonomies" => discovery::get_taxonomies(ctx, &query),
-                r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)" => {
-                    discovery::get_taxonomy(ctx, &matched, &query)
-                }
-                "/wp/v2/statuses" => discovery::get_statuses(ctx, &query),
-                r"/wp/v2/statuses/(?P<status>[\w-]+)" => {
-                    discovery::get_status(ctx, &matched, &query)
-                }
-                r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
-                "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
-                "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG, &query),
-                r"/wp/v2/categories/(?P<id>[\d]+)" => {
-                    terms::get_item(ctx, &terms::CATEGORY, &matched, &query)
-                }
-                r"/wp/v2/tags/(?P<id>[\d]+)" => {
-                    terms::get_item(ctx, &terms::POST_TAG, &matched, &query)
-                }
-                r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
-                "/wp/v2/users/me" => users::get_current_item(ctx, &query),
-                _ => unsupported(format!("REST handler {method} {route}")),
             }
         }
     };
@@ -867,7 +937,7 @@ pub fn serve<C: RestContext + 'static>(
         return unsupported("X-HTTP-Method-Override");
     }
     let method = ctx.request_method().to_string();
-    if method != "GET" {
+    if !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
         return unsupported(format!("REST {method} requests"));
     }
     let mut headers: Vec<(String, String)> = Vec::new();

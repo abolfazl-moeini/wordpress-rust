@@ -235,6 +235,18 @@ foreach ([
 }
 $add('rest-anon-posts-edit', $base . '/?rest_route=/wp/v2/posts&context=edit');
 $add('rest-anon-posts-private', $base . '/?rest_route=/wp/v2/posts&status=private');
+foreach ([
+    'rest-create-draft' => ['/wp/v2/posts', ['title' => 'REST draft & café', 'content' => 'A draft with <strong>content</strong>.'], $logged_in_cookie, 1],
+    'rest-create-draft-date' => ['/wp/v2/posts', ['title' => ['raw' => 'REST dated draft'], 'content' => ['raw' => 'Stored <em>HTML</em> & text.'], 'excerpt' => 'An excerpt.', 'slug' => 'rest-created-draft', 'date' => '2024-02-29T12:34:56'], $logged_in_cookie, 1],
+    'rest-create-pending' => ['/wp/v2/posts', ['title' => 'REST pending', 'status' => 'pending', 'date_gmt' => '2024-02-29T04:34:56', 'comment_status' => 'closed', 'ping_status' => 'closed'], $logged_in_cookie, 1],
+    'rest-create-page' => ['/wp/v2/pages', ['title' => 'REST root page', 'content' => 'Page body.', 'slug' => 'rest-created-page', 'menu_order' => 4, 'parent' => 0], $logged_in_cookie, 1],
+    'rest-create-empty' => ['/wp/v2/posts', [], $logged_in_cookie, 1],
+    'rest-create-subscriber' => ['/wp/v2/posts', ['title' => 'Forbidden draft'], $subscriber_cookie, $subscriber->ID],
+    'rest-create-page-subscriber' => ['/wp/v2/pages', ['title' => 'Forbidden page'], $subscriber_cookie, $subscriber->ID],
+] as $case => [$route, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 $add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
 $corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];
 $add('rest-anon-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);

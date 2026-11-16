@@ -2158,7 +2158,10 @@ dependencies = [
 name = "wprs-rest"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "chrono-tz",
  "indexmap",
+ "serde_json",
  "sha2",
  "wprs-auth",
  "wprs-blocks",
