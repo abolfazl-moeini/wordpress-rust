@@ -2740,5 +2740,11 @@
     "cases": [
       "theme:dynamic-blocks"
     ]
+  },
+  "function:wp-includes/blocks/term-description.php:render_block_core_term_description": {
+    "rust": "wprs-theme::query_loop::term_description (queried term, empty descriptions)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
   }
 }

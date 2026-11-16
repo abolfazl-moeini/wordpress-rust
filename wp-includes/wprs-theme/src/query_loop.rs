@@ -857,3 +857,35 @@ pub fn query_title<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8
     let attributes = wrapper(ctx, block, &align)?;
     Ok(wrap(&tag, &attributes, &title))
 }
+
+/// render_block_core_term_description for the queried term (term_description()).
+pub fn term_description<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<Vec<u8>, ThemeError> {
+    if context(ctx, "termId").is_some() && context(ctx, "taxonomy").is_some() {
+        return unsupported("term-description with term context");
+    }
+    let main = main_query(ctx)?;
+    if !(main.flags.is_category || main.flags.is_tag || main.flags.is_tax) {
+        return Ok(Vec::new());
+    }
+    let (object, _) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
+    let Some(wprs_query::wp_query::QueriedObject::Term(term)) = object else {
+        return Ok(Vec::new());
+    };
+    let taxonomy = String::from_utf8_lossy(&field(&term, "taxonomy")).into_owned();
+    // sanitize_term_field('description', ..., 'display').
+    for hook in [
+        "term_description".to_string(),
+        format!("{taxonomy}_description"),
+    ] {
+        require_unhooked(ctx, &hook)?;
+    }
+    let description = field(&term, "description");
+    if !description.is_empty() {
+        return unsupported("display filters for non-empty term descriptions");
+    }
+    let _ = block;
+    Ok(Vec::new())
+}

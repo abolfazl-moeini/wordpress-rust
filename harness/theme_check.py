@@ -84,6 +84,7 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:pattern {"slug":"twentytwentyfive/template-query-loop"} /-->',
         '<!-- wp:pattern {"slug":"twentytwentyfive/hidden-404"} /-->',
         '<!-- wp:query-title {"type":"archive","fontSize":"large"} /-->',
+        '<!-- wp:term-description /-->',
         '<!-- wp:query-title {"type":"archive","showPrefix":false,"textAlign":"center","level":0} /-->',
         '<!-- wp:query-title {"type":"search","align":"wide","fontSize":"x-large"} /-->',
         '<!-- wp:query-title {"type":"search","showSearchTerm":false} /-->',

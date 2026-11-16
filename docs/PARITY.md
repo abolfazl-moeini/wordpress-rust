@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 256 |
+| function | 4383 | 259 |
 | hook | 3110 | 0 |
-| method | 7528 | 151 |
+| method | 7528 | 153 |
 | rest-route | 257 | 18 |
 | xmlrpc-method | 77 | 0 |
 
@@ -3069,7 +3069,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_block_core_query_pagination | wp-includes/blocks/query-pagination.php | not started |  |
 | function | render_block_core_query_pagination | wp-includes/blocks/query-pagination.php | verified | wprs-theme::query_loop::pagination; theme:dynamic-blocks |
 | function | register_block_core_query_title | wp-includes/blocks/query-title.php | not started |  |
-| function | render_block_core_query_title | wp-includes/blocks/query-title.php | not started |  |
+| function | render_block_core_query_title | wp-includes/blocks/query-title.php | verified | wprs-theme::query_loop::query_title (archive, search); theme:dynamic-blocks |
 | function | register_block_core_query_total | wp-includes/blocks/query-total.php | not started |  |
 | function | render_block_core_query_total | wp-includes/blocks/query-total.php | not started |  |
 | function | block_core_query_disable_enhanced_pagination | wp-includes/blocks/query.php | not started |  |
@@ -4208,7 +4208,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_site_icon_url | wp-includes/general-template.php | not started |  |
 | function | get_template_part | wp-includes/general-template.php | not started |  |
 | function | get_the_archive_description | wp-includes/general-template.php | not started |  |
-| function | get_the_archive_title | wp-includes/general-template.php | not started |  |
+| function | get_the_archive_title | wp-includes/general-template.php | verified | wprs-theme::query_loop::archive_title (category, tag, author, date); theme:dynamic-blocks |
 | function | get_the_date | wp-includes/general-template.php | not started |  |
 | function | get_the_generator | wp-includes/general-template.php | not started |  |
 | function | get_the_modified_date | wp-includes/general-template.php | not started |  |
@@ -4227,7 +4227,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | single_month_title | wp-includes/general-template.php | not started |  |
 | function | single_post_title | wp-includes/general-template.php | not started |  |
 | function | single_tag_title | wp-includes/general-template.php | not started |  |
-| function | single_term_title | wp-includes/general-template.php | not started |  |
+| function | single_term_title | wp-includes/general-template.php | verified | wprs-theme::query_loop::single_term_title; theme:dynamic-blocks |
 | function | site_icon_url | wp-includes/general-template.php | not started |  |
 | function | the_archive_description | wp-includes/general-template.php | not started |  |
 | function | the_archive_title | wp-includes/general-template.php | not started |  |
@@ -12764,8 +12764,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Query::generate_postdata | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::get | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::get_posts | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::WpQuery::get_posts (anonymous, fields=all; meta/date queries, caching and most posts_* filters pending); query:main |
-| method | WP_Query::get_queried_object | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::get_queried_object_id | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::get_queried_object | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::get_queried_object (no post type archives or posts page); theme:dynamic-blocks |
+| method | WP_Query::get_queried_object_id | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::get_queried_object; theme:dynamic-blocks |
 | method | WP_Query::get_search_stopwords | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (pinned English stopwords); query:main |
 | method | WP_Query::have_comments | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::have_posts | wp-includes/class-wp-query.php | not started |  |

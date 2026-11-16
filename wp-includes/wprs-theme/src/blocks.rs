@@ -190,6 +190,7 @@ pub fn render<C: ThemeContext>(
         Some(b"core/post-terms") => crate::terms::render(ctx, block)?,
         Some(b"core/query") => crate::query_loop::query(ctx, block, inner)?,
         Some(b"core/query-title") => crate::query_loop::query_title(ctx, block)?,
+        Some(b"core/term-description") => crate::query_loop::term_description(ctx, block)?,
         Some(b"core/post-template") => crate::query_loop::post_template(ctx, block)?,
         Some(b"core/query-no-results") => crate::query_loop::no_results(ctx, block, inner)?,
         Some(b"core/query-pagination") => crate::query_loop::pagination(ctx, block, inner)?,

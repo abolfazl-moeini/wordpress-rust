@@ -1422,3 +1422,11 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Front-end pages now stop at: block template canvas (9), image/iframe
   content tag filtering (4), core/term-description (4), block style
   variations (4), a custom-query post-template (1).
+- core/term-description for the queried term (empty descriptions; non-empty
+  ones refuse until the display filters are wired). Archive pages now reach
+  the block template canvas.
+- Next gate for every front-end page: the block template canvas. It needs
+  the WP_Theme_JSON stylesheet (global-styles, ~19 KB on the home page),
+  per-block inline CSS, core-block-supports, the skip link, emoji, font-face
+  and script-module output in wp_head/wp_footer. Block style variations need
+  the same stylesheet generator.
