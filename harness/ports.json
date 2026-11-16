@@ -21,15 +21,36 @@
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_items_permissions_check": {
     "rust": "wprs-rest::posts::get_items_permission (view, embed and edit contexts for posts/pages)",
-    "cases": ["http:rest-admin-posts-edit", "http:rest-admin-pages-edit", "http:rest-subscriber-posts-edit", "http:rest-subscriber-pages-edit", "http:rest-anon-posts-edit"]
+    "cases": [
+      "http:rest-admin-posts-edit",
+      "http:rest-admin-pages-edit",
+      "http:rest-subscriber-posts-edit",
+      "http:rest-subscriber-pages-edit",
+      "http:rest-anon-posts-edit"
+    ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::sanitize_post_statuses": {
     "rust": "wprs-rest::posts::sanitize_statuses (core status list, edit_posts/read_private_posts capabilities)",
-    "cases": ["http:rest-admin-posts-draft", "http:rest-admin-posts-private", "http:rest-admin-posts-statuses", "http:rest-admin-posts-invalid-status", "http:rest-subscriber-posts-private", "http:rest-subscriber-posts-draft", "http:rest-anon-posts-private"]
+    "cases": [
+      "http:rest-admin-posts-draft",
+      "http:rest-admin-posts-private",
+      "http:rest-admin-posts-statuses",
+      "http:rest-admin-posts-invalid-status",
+      "http:rest-subscriber-posts-private",
+      "http:rest-subscriber-posts-draft",
+      "http:rest-anon-posts-private"
+    ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_items": {
     "rust": "wprs-rest::posts::get_items (explicit statuses, authenticated read filtering, scoped query parameters)",
-    "cases": ["http:rest-admin-posts", "http:rest-admin-pages", "http:rest-admin-posts-any", "http:rest-admin-posts-search", "http:rest-admin-posts-future-edit", "http:rest-subscriber-posts"]
+    "cases": [
+      "http:rest-admin-posts",
+      "http:rest-admin-pages",
+      "http:rest-admin-posts-any",
+      "http:rest-admin-posts-search",
+      "http:rest-admin-posts-future-edit",
+      "http:rest-subscriber-posts"
+    ]
   },
   "function:wp-includes/load.php:absint": {
     "rust": "wprs-php::absint",
@@ -2976,6 +2997,171 @@
     "rust": "wprs-theme::post_navigation::adjacent_post_link",
     "cases": [
       "theme:dynamic-blocks"
+    ]
+  },
+  "function:wp-includes/general-template.php:feed_links": {
+    "rust": "wprs-theme::page::feeds",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/general-template.php:feed_links_extra": {
+    "rust": "wprs-theme::page::feeds (no post type/custom taxonomy archives)",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/robots-template.php:wp_robots": {
+    "rust": "wprs-theme::page::robots (core filters)",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_output_link_wp_head": {
+    "rust": "wprs-theme::page::render",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_queried_resource_route": {
+    "rust": "wprs-theme::page::resource_route",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/general-template.php:rsd_link": {
+    "rust": "wprs-theme::page::render",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/link-template.php:rel_canonical": {
+    "rust": "wprs-theme::page::render",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/link-template.php:wp_shortlink_wp_head": {
+    "rust": "wprs-theme::page::render",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/post-template.php:get_body_class": {
+    "rust": "wprs-theme::page::body_class",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_maybe_inline_styles": {
+    "rust": "wprs-theme::page::Styles::maybe_inline",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_enqueue_global_styles": {
+    "rust": "wprs-theme::page::render",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/global-styles-and-settings.php:wp_add_global_styles_for_blocks": {
+    "rust": "wprs-theme::page::render",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/formatting.php:_print_emoji_detection_script": {
+    "rust": "wprs-theme::page::render",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "method:wp-includes/class-wp-styles.php:WP_Styles::do_item": {
+    "rust": "wprs-theme::page::style_tag (no concatenation)",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/fonts.php:wp_print_font_faces": {
+    "rust": "wprs-theme::page::font_faces (theme file sources)",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
     ]
   }
 }

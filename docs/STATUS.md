@@ -1554,3 +1554,18 @@ failed; fresh-install default population, i18n and complete milestones stay open
 - Updates of published/private/future posts, slug/author/term/meta/template/
   sticky/media changes, revisioned meta and filtered-author content still
   refuse. No whole-update or full revision API parity claim is made.
+
+## Block template canvas — 2026-11-16
+
+- template-canvas.php is served for block-theme front-end requests
+  (wprs-theme::page): wp_head (viewport, robots, document title, feed links,
+  the WP_Styles queue with dependency order and wp_maybe_inline_styles over
+  the shipped block/common/skip-link/theme stylesheets, global styles base
+  plus per-block CSS, block-supports CSS, REST/RSD/generator links,
+  canonical/shortlink, script-module import map and preloads, theme font
+  faces), body classes, the template body, and the footer script modules and
+  emoji loader. Link/404 response headers follow rest_output_link_header,
+  wp_shortlink_header and nocache_headers.
+- WordPress CSS/JS assets used inline are copied unchanged into
+  wp-includes/blocks/*/style.min.css, wp-includes/css and wp-includes/js.
+- http:home, page-two, category, tag, author and date now match PHP fully.

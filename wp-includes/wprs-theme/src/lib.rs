@@ -2,6 +2,7 @@
 //! Block-theme template resolution (template.php, block-template.php and
 //! block-template-utils.php). Bundled HTML is compiled into the Rust product;
 //! no PHP files are loaded. Canvas output remains explicitly unsupported.
+mod assets;
 pub mod blocks;
 mod canonical;
 pub mod canvas;
@@ -10,6 +11,7 @@ mod files;
 pub mod global_styles;
 pub mod layout;
 mod navigation;
+pub mod page;
 pub mod patterns;
 mod post_navigation;
 mod query_loop;
@@ -94,10 +96,25 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
     }
     ctx.theme_state().main = Some(main.clone());
     ctx.feed_state().post = main.posts.first().cloned();
-    let resolved = template::select(ctx, main)?;
-    wprs_feeds::content::apply_block_content_filters(ctx, resolved.content.as_bytes())?;
-    Err(ThemeError::Unsupported(format!(
-        "block template canvas for {}",
-        resolved.id
-    )))
+    let body = page::render(ctx, main)?;
+    let mut headers = vec![(
+        "Content-Type".to_string(),
+        "text/html; charset=UTF-8".to_string(),
+    )];
+    headers.extend(page::link_headers(ctx, main)?);
+    let status = if main.flags.is_404 {
+        headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+        headers.push((
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ));
+        404
+    } else {
+        200
+    };
+    Ok(Response {
+        status,
+        headers,
+        body,
+    })
 }
