@@ -1520,16 +1520,16 @@
       "suite:wpautop"
     ]
   },
-  "function:wp-includes/shortcodes.php:shortcode_unautop": {
-    "rust": "wprs-formatting::autop",
-    "cases": [
-      "suite:shortcode_unautop"
-    ]
-  },
   "function:wp-includes/formatting.php:capital_P_dangit": {
     "rust": "wprs-formatting::autop",
     "cases": [
       "suite:capital_P_dangit"
+    ]
+  },
+  "function:wp-includes/formatting.php:shortcode_unautop": {
+    "rust": "wprs-formatting::autop",
+    "cases": [
+      "suite:shortcode_unautop"
     ]
   }
 }

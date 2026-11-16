@@ -34,4 +34,4 @@ def programs(function):
 
 
 COUNTS = {'wpautop': 2048, 'shortcode_unautop': 512, 'capital_P_dangit': 256}
-FUNCTIONS = {name: ('wp-includes/shortcodes.php' if name == 'shortcode_unautop' else SOURCE, count) for name, count in COUNTS.items()}
+FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}

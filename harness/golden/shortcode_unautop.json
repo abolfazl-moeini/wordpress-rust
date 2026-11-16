@@ -1,4 +1,4 @@
-{"reference_version":"7.1.4","function":"shortcode_unautop","reference":"wp-includes/shortcodes.php::shortcode_unautop",
+{"reference_version":"7.1.4","function":"shortcode_unautop","reference":"wp-includes/formatting.php::shortcode_unautop",
 "cases":[
 {"id":"golden:shortcode_unautop:0000","input":{"hex":"20"},"expected":"20"},
 {"id":"golden:shortcode_unautop:0001","input":{"hex":"c2a05b656d6265645d755b2f656d6265645d0a0a0a5b756e6b6e6f776e5d3c7461626c653e3c74723e3c74643e633c2f74643e3c2f74723e3c2f7461626c653e2623383232303b576f72647072657373"},"expected":"c2a05b656d6265645d755b2f656d6265645d0a0a0a5b756e6b6e6f776e5d3c7461626c653e3c74723e3c74643e633c2f74643e3c2f74723e3c2f7461626c653e2623383232303b576f72647072657373"},
