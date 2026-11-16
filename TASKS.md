@@ -25,6 +25,16 @@ asks to resume them (SPEC §2.4; ADR 0011). Block themes and their shared core A
 REST, auth/security, media, editor/admin and single-site CLI remain in scope.
 Do not expand multisite environments or classic-theme-only fixtures now.
 
+## Implementation priority
+
+Owner decision 2026-11-16 (SPEC §2.5): get the single-site core working before
+exhaustive granular helper parity or compatibility. Immediate order: installer
+settings, default options and roles, first-run content, content queries, rendered
+page; then continue the remaining active core milestones. Only expand helpers
+when they directly unblock the current integrated capability. Keep broader parity
+work tracked, with honest failures, without making every helper branch a gate.
+Security and data integrity still apply to every implemented path.
+
 ## Active queue
 
 - [x] Native Rust/PHP/MySQL environment and pinned reference.
@@ -91,9 +101,9 @@ partial resources are ignored and inactive; no extra HTTP listener is running.
 
 ## Working loop
 
-1. Read pinned source and the relevant spec contract.
-2. Generate or extend independent oracle/contract cases and observe failures.
-3. Implement a small coherent slice.
+1. Select the next integrated core capability under SPEC §2.5; read its pinned source and contract.
+2. Add or extend the oracle/contract checks needed for that capability; avoid unrelated helper corpus expansion.
+3. Implement a coherent slice that advances that core capability, including only the helpers it needs.
 4. Run appropriate regression checks without suppressing unfinished failures.
 5. Update the ledger, STATUS and this queue; commit the verified slice.
 6. Start the next unblocked slice immediately.

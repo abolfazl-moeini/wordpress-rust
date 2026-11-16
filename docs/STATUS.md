@@ -18,6 +18,15 @@ both existing startup-refusal checks pass with that message. The unfinished mult
 under docs/deferred/multisite; partial private resources are preserved. Port 8082
 has no extra listener; the original reference remains on 8081.
 
+## Delivery priority
+
+Owner decision 2026-11-16 (SPEC §2.5): prioritize a usable single-site core over
+exhaustive granular helper parity and compatibility. The immediate path is
+installer settings → default options/roles and first-run content → content
+queries → a rendered page. Verify the dependencies used by each path; remaining
+unrelated helper branches must not hold up integration. Full active-scope parity
+remains required for final acceptance, with existing failures kept visible.
+
 ## Current milestone
 
 M0 — Harness and reference, in progress. The native smoke differential baseline

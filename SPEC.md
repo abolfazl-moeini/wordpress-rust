@@ -101,6 +101,28 @@ Test-only tooling may still seed the reference with WXR or read PHP serializatio
 
 ---
 
+### 2.5 Owner-approved implementation priority — usable core first
+
+**Owner decision, 2026-11-16:** prioritize completing a working single-site core
+before exhaustive granular helper parity or compatibility coverage. Choose work
+by the user-visible core behavior it unlocks, rather than the number of helper
+symbols or golden vectors it can mark verified.
+
+The immediate delivery path is: initialize a fresh single-site database with
+settings, roles and first-run content; query that content; serve a rendered page;
+then extend the working core through the remaining active-scope milestones.
+Implement and verify helper behavior as required by those integrated paths.
+Do not finish every helper branch, obscure edge case, compatibility adapter or
+large differential corpus before moving on to the next core capability.
+
+This changes implementation order, not the final acceptance criteria or the
+approved feature scope in section 2.4. Preserve security and data integrity on
+implemented paths, verify each integrated slice against the pinned source, and
+keep unimplemented behavior and failing parity cases explicit. Broader helper
+parity and compatibility remain tracked follow-up work; do not claim them done.
+An unfinished subsystem or milestone does not block integration through its
+verified paths merely because unrelated helper branches remain incomplete.
+
 ## 3. Non-goals
 
 - Improving WordPress's design, schema, markup, URL structure or admin UX.
@@ -724,7 +746,7 @@ Use a fixed load tool and settings recorded in `harness/bench/`, a warm-up perio
 
 ## 13. Milestones
 
-Each milestone ends with its active-scope exit criteria met and reported from the harness. Section 2.4 deferrals override the broader eventual-port descriptions: they do not block the current single-site phase, and must not be reported as implemented. Do not start a milestone's dependants on unverified work. The plan assumes one agent working alone, in sequence, over many sessions. Nothing depends on sub-agents or parallel work; if they are available, independent crates within a milestone may be split among them.
+Each milestone ends with its active-scope exit criteria met and reported from the harness. Section 2.4 deferrals override the broader eventual-port descriptions: they do not block the current single-site phase, and must not be reported as implemented. Verify the dependencies exercised by each integrated path before relying on them. Under section 2.5, incomplete unrelated helper coverage does not block progress toward a usable core. The plan assumes one agent working alone, in sequence, over many sessions. Nothing depends on sub-agents or parallel work; if they are available, independent crates within a milestone may be split among them.
 
 | #   | Milestone                    | Exit criteria                                                                                                                                                                                                                                                                                                   |
 | --- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -758,6 +780,7 @@ Scale warning: WordPress core is several hundred thousand lines of PHP plus the 
 8. Small commits scoped to one subsystem. Commit messages state which parity tests moved.
 9. When blocked by a decision that belongs to the project owner (section 15, or anything that changes section 2), stop that thread, write the question with options and a recommendation, and continue on work that does not depend on it.
 10. Report status as numbers from the harness and ledger, including failures. Do not describe a milestone as done while its exit criteria are unmet.
+11. Apply section 2.5 when selecting work: finish integrated single-site core capabilities before exhaustive helper parity or compatibility. Helper work must directly unblock the current core path; track remaining coverage for follow-up.
 
 ### 14.1 Environment the agent needs
 
