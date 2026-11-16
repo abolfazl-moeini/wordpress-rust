@@ -276,5 +276,7 @@ $add('login', $base . '/wp-login.php');
 $add('admin-anonymous', $base . '/wp-admin/');
 $add('xmlrpc-get', $base . '/xmlrpc.php');
 $add('ajax-anonymous', $base . '/wp-admin/admin-ajax.php?action=wprs-missing');
+$add('ajax-no-action', $base . '/wp-admin/admin-ajax.php');
+$add('ajax-empty-action', $base . '/wp-admin/admin-ajax.php?action=');
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

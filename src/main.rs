@@ -1633,12 +1633,74 @@ fn auth_check(secrets: Arc<wprs_auth::cookie::Secrets>) -> Result<(), Box<dyn st
     Ok(())
 }
 
+/// wp-admin/admin-ajax.php for anonymous GET requests whose action has no
+/// wp_ajax_nopriv_ handler: wp_die( '0', 400 ) through _ajax_wp_die_handler.
+fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>, String> {
+    if ctx.method != "GET" {
+        return Ok(None);
+    }
+    // A logged-in request dispatches wp_ajax_{action} after admin_init.
+    if ctx.cookies.iter().any(|(name, _)| {
+        name.starts_with(b"wordpress_logged_in_")
+            || name.starts_with(b"wordpress_sec_")
+            || name.starts_with(b"wordpress_")
+    }) {
+        return Err("admin-ajax.php for requests with authentication cookies".into());
+    }
+    let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
+        return Ok(None);
+    };
+    let action = get
+        .get(&wprs_php::Key::from_bytes(b"action".to_vec()))
+        .cloned();
+    let charset = match wprs_options::get(ctx, "blog_charset", None).map_err(|e| e.to_string())? {
+        wprs_php::Value::String(s) => String::from_utf8_lossy(&s).into_owned(),
+        _ => String::new(),
+    };
+    let empty = match &action {
+        None => true,
+        Some(wprs_php::Value::String(s)) => s.is_empty() || s == b"0",
+        Some(wprs_php::Value::Array(_)) => true,
+        Some(value) => !value.to_bool(),
+    };
+    if !empty {
+        // Core registers these no-privilege handlers before dispatching.
+        if let Some(wprs_php::Value::String(s)) = &action
+            && (s == b"heartbeat" || s == b"generate-password")
+        {
+            return Err("admin-ajax.php no-privilege core actions".into());
+        }
+        if ctx.hooks.has("admin_init", None, None).to_bool() {
+            return Err("admin_init callbacks for admin-ajax.php".into());
+        }
+    }
+    Ok(Some(wprs_feeds::Response {
+        status: 400,
+        headers: vec![
+            (
+                "Content-Type".into(),
+                format!("text/html; charset={charset}"),
+            ),
+            ("X-Robots-Tag".into(), "noindex".into()),
+            ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
+            (
+                "Cache-Control".into(),
+                "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+            ),
+        ],
+        body: b"0".to_vec(),
+    }))
+}
+
 /// index.php front controller for GET requests that the ported layers cover.
 fn dispatch(
     ctx: &mut Ctx,
     path: &str,
     query: &str,
 ) -> Result<Option<wprs_feeds::Response>, String> {
+    if path == "/wp-admin/admin-ajax.php" {
+        return admin_ajax(ctx, query);
+    }
     // Only the index.php front controller is routed here; other entry points
     // (wp-login.php, xmlrpc.php, wp-admin/*) are not ported.
     if path != "/" && path != "/index.php" {

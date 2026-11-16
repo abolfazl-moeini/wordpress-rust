@@ -1600,3 +1600,4 @@ failed; fresh-install default population, i18n and complete milestones stay open
   borders, human-diff dates, initials avatars, login-required comment forms,
   pretty-permalink comment pagination and hooked comment query/form filters.
   `ThemeState.enqueued_scripts` records comment-reply for the canvas footer.
+- wp-admin/admin-ajax.php for anonymous GET requests without a no-privilege handler (wp_die('0', 400) via _ajax_wp_die_handler); logged-in cookies, heartbeat/generate-password and array actions refuse.
