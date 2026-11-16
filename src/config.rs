@@ -21,6 +21,15 @@ pub enum Constant {
     Integer(i64),
     String(String),
 }
+impl Constant {
+    fn to_bool(&self) -> bool {
+        match self {
+            Self::Bool(value) => *value,
+            Self::Integer(value) => *value != 0,
+            Self::String(value) => !value.is_empty() && value != "0",
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum ConfigError {
@@ -94,14 +103,18 @@ impl Config {
         // no MULTISITE, merely defining any legacy switch enables multisite,
         // even when its value is false. Refuse before connecting or listening.
         let multisite = match config.wordpress.get("MULTISITE") {
-            Some(Constant::Bool(value)) => *value,
-            Some(Constant::Integer(value)) => *value != 0,
-            Some(Constant::String(value)) => !value.is_empty() && value != "0",
+            Some(value) => value.to_bool(),
             None => ["SUBDOMAIN_INSTALL", "VHOST", "SUNRISE"]
                 .iter()
                 .any(|name| config.wordpress.contains_key(*name)),
         };
-        if multisite {
+        // schema.php also engages network schemas during network installation,
+        // independently of is_multisite(). Provisioning is deferred as well.
+        let network_install = config
+            .wordpress
+            .get("WP_INSTALLING_NETWORK")
+            .is_some_and(Constant::to_bool);
+        if multisite || network_install {
             return Err(ConfigError::DeferredMultisite);
         }
         Ok(config)
@@ -151,6 +164,24 @@ mod tests {
         ));
         assert!(config.constant("ABSENT").is_none());
     }
+    #[test]
+    fn deferred_network_installation_cannot_enable_network_schemas() {
+        for value in ["true", "1", "'false'"] {
+            let source = format!(
+                "{}MULTISITE=false\nWP_INSTALLING_NETWORK={value}\n",
+                valid()
+            );
+            assert!(matches!(
+                Config::parse(&source),
+                Err(ConfigError::DeferredMultisite)
+            ));
+        }
+        for value in ["false", "0", "'0'", "''"] {
+            let source = format!("{}WP_INSTALLING_NETWORK={value}\n", valid());
+            assert!(Config::parse(&source).is_ok());
+        }
+    }
+
     #[test]
     fn malformed_secret_and_database_debug_are_redacted() {
         let broken = valid().replace("password='SECRET_NEVER_LOG'", "password='SECRET_NEVER_LOG");

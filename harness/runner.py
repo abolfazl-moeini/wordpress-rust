@@ -643,6 +643,8 @@ def run(command, selected=None):
         report['cases'].extend(nullable_state_cases(selected))
         report['cases'].extend(config_cases(selected))
         report['cases'].extend(database_cases(selected))
+        from schema_check import cases as schema_cases
+        report['cases'].extend(schema_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
         report['cases'].extend(option_live_cases(selected))
         report['cases'].extend(transient_live_cases(selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]

@@ -38,6 +38,11 @@ enum Command {
         #[arg(long, default_value = "4", value_parser = clap::value_parser!(u16).range(1..=256))]
         workers: u16,
     },
+    /// Create the pinned tables in an empty database (schema only; not a full install).
+    InstallSchema {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+    },
     /// Check database ownership, schema, session settings and pooled isolation.
     DbCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -285,6 +290,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             axum::serve(listener, app)
                 .with_graceful_shutdown(shutdown())
                 .await?;
+        }
+        Command::InstallSchema { config } => {
+            let config = config::Config::read(&config)?;
+            let count = wprs_db::Database::create_fresh_schema(&config.database)?;
+            println!(
+                "{}",
+                json!({"tables_created": count, "ready_to_serve": false,
+                "next": "Default options, roles and first-run content are not implemented; no ownership marker was written"})
+            );
         }
         Command::DbCheck { config } => {
             let config = config::Config::read(&config)?;

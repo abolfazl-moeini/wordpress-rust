@@ -1,6 +1,8 @@
 # Runtime replacement for wp-config.php. Do not commit your actual wprs.toml.
 # The fresh installer is not implemented yet. For development, use the ignored
 # configuration produced by ./harness/run prepare.
+# install-schema creates only tables in an empty DB; it does not write the
+# ownership marker or produce a ready-to-serve installation.
 [database]
 host = "127.0.0.1"
 port = 3306
@@ -65,6 +67,7 @@ NONCE_SALT = ""
 # MULTISITE=false explicitly overrides these legacy activation switches.
 # MULTISITE = false
 # WP_ALLOW_MULTISITE = false
+# WP_INSTALLING_NETWORK = false     # Truthy network-install activation is refused.
 # SUBDOMAIN_INSTALL = false
 # DOMAIN_CURRENT_SITE = "example.test"
 # PATH_CURRENT_SITE = "/"

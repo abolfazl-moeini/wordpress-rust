@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod date;
+pub mod schema;
 pub mod session;
 
 use mysql::{OptsBuilder, Pool, PoolConstraints, PoolOpts, PooledConn, prelude::Queryable};
@@ -81,12 +82,16 @@ pub enum DbError {
     MissingMarker,
     MarkerVersion,
     SchemaVersion,
+    NonemptyInstall,
+    InstallBusy,
 }
 
 impl fmt::Display for DbError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Configuration(message) => message,
+            Self::NonemptyInstall => "Fresh schema creation requires an empty database; existing tables or views will not be changed",
+            Self::InstallBusy => "Another schema installer holds the database lock",
             Self::Connection => "Could not connect to the configured MySQL database",
             Self::Query(operation) => operation,
             Self::UnsupportedServer => "Requires MySQL 8.0+ or MariaDB 10.6+",
@@ -173,6 +178,16 @@ impl Database {
     /// Boot adaptation of wp-includes/class-wpdb.php::db_connect and SPEC §5.1.
     /// This is read-only: never create, migrate or mark an existing database.
     pub fn connect(config: &DatabaseConfig) -> Result<Self, DbError> {
+        let database = Self::open(config)?;
+        let mut connection = database.connection()?;
+        database.verify_schema(&mut connection)?;
+        drop(connection);
+        Ok(database)
+    }
+
+    /// Installer-only connection. Normal runtime startup must use connect and
+    /// its ownership/version gate; this function is deliberately private.
+    fn open(config: &DatabaseConfig) -> Result<Self, DbError> {
         config.validate()?;
         let timeout = Duration::from_secs(config.timeout_seconds);
         let constraints = PoolConstraints::new(0, config.pool_max)
@@ -206,9 +221,50 @@ impl Database {
         if !supported_server(&version) {
             return Err(DbError::UnsupportedServer);
         }
-        database.verify_schema(&mut connection)?;
         drop(connection);
         Ok(database)
+    }
+
+    /// Fresh-install schema stage of wp-admin/includes/upgrade.php::make_db_current_silent.
+    /// Creates only the pinned single-site DDL in an empty database. Default
+    /// options, roles and content are a later stage: no marker is written here.
+    /// MySQL DDL commits implicitly; a failed install leaves an unmarked partial
+    /// schema for inspection, and retries refuse it rather than dropping data.
+    pub fn create_fresh_schema(config: &DatabaseConfig) -> Result<usize, DbError> {
+        config.validate()?;
+        let (charset, collate) = determine_charset(&config.charset, &config.collate);
+        let statements = schema::single_site(&config.prefix, &charset, &collate)?;
+        let database = Self::open(config)?;
+        let mut connection = database.connection()?;
+        // Lock the entire database, since even an unrelated table disqualifies
+        // it as empty. SHA2 produces a bounded, credential-free lock name.
+        let locked: Option<u8> = connection
+            .query_first("SELECT GET_LOCK(SHA2(CONCAT('wprs-install:', DATABASE()), 256), 0)")
+            .map_err(|_| DbError::Query("Could not acquire fresh installer lock"))?;
+        if locked != Some(1) {
+            return Err(DbError::InstallBusy);
+        }
+        let result = (|| {
+            let tables: Vec<mysql::Row> = connection
+                .query("SHOW FULL TABLES")
+                .map_err(|_| DbError::Query("Could not inspect fresh installer database"))?;
+            if !tables.is_empty() {
+                return Err(DbError::NonemptyInstall);
+            }
+            for statement in &statements {
+                connection.query_drop(statement)
+                    .map_err(|_| DbError::Query("Could not create fresh schema; partial tables may remain and no ownership marker was written"))?;
+            }
+            Ok(statements.len())
+        })();
+        let release: Result<Option<u8>, _> = connection
+            .query_first("SELECT RELEASE_LOCK(SHA2(CONCAT('wprs-install:', DATABASE()), 256))");
+        if result.is_ok() && !matches!(release, Ok(Some(1))) {
+            return Err(DbError::Query(
+                "Fresh schema was created but installer lock release failed",
+            ));
+        }
+        result
     }
 
     /// wp-includes/class-wpdb.php::set_charset and set_sql_mode default behavior.

@@ -270,9 +270,10 @@ checks. HTTP entry points remain unfinished.
 - Cache scenario programs: 256/256 passed; value/request-isolation tests pass.
 - Hook scenario programs: 212/212 passed; request-isolation/worker tests pass.
 - Database vectors: 1,072/1,072 passed; live database checks: 7/7 passed.
+- Fresh-schema matrix: 4/4 configurations pass all 12 table DDLs and installation guards.
 - Storage contract vectors: 2,048/2,048 passed.
-- Harness tests: 33 passed; Rust tests: 36 passed (including all vector suites).
-- Verified reference symbols: 81/17,036 (coverage limited to named suites).
+- Harness tests: 33 passed; Rust tests: 38 passed (including all vector suites).
+- Verified reference symbols: 82/17,036 (coverage limited to named suites).
 - Full milestones completed: 0 of 13 (M0 smoke infrastructure verified).
 - Native PHP-storage comparison: 990/992 passed; 2 recorded JSON-size differences.
 - Known failures: 31 HTTP entry point cases return explicit 501. Two raw native
@@ -343,3 +344,35 @@ scalar types are exactly unchanged. The three generated files shrink from about
 34 MiB to 9 MiB despite the new cases. Future work should reuse the existing
 harness and add targeted compact cases; prioritize completing the single-site
 core rather than duplicating broad test infrastructure.
+
+## Fresh single-site schema stage
+
+Added a product-owned SQL port of wp_get_db_schema's single-site all scope, and
+`wprs install-schema --config <path>`. It creates the twelve pinned tables in an
+already-created empty database, using the resolved WordPress charset/collation,
+191-character index prefixes and unchanged server-default engine selection.
+No PHP source is read by the product. Prefix/identifier limits are checked before
+connecting. Runtime connect still requires both version markers.
+
+The initializer serializes cooperating installers with a database advisory lock,
+refuses any existing tables or views, and never drops or alters them. It writes
+no default rows or ownership marker: full installation still requires options,
+roles, initial content and setup UI. A DDL error can leave partial unmarked tables
+because MySQL DDL commits implicitly; retries refuse rather than deleting them.
+WP_INSTALLING_NETWORK is now also refused when truthy, because schema.php can
+activate network schemas independently of is_multisite.
+
+The native `schema:single-site` matrix creates disposable databases, runs real
+wp_get_db_schema side by side with the Rust schema, and compares SHOW CREATE
+TABLE exactly after changing only the CREATE TABLE identifier. All twelve tables
+match for wp_, custom_, empty and numeric prefixes; default, legacy utf8 and bin/
+unicode collations are covered. Existing populated tables (including SQL NULL)
+and views stay unchanged, a held live installer lock prevents any table creation,
+repeat initialization is refused without changes, and unmarked startup fails.
+Temporary databases, grants and private configs are removed in finally blocks.
+No large tracked oracle corpus was added; the small live report is the evidence.
+
+Full quick regression checks pass implemented suites, 38 Rust tests, 33 Python
+tests, formatting and Clippy warnings denied. The existing 31 HTTP failures and
+two native option-size differences remain visible. This completes the DDL stage,
+not the fresh installer or full M1. Next is the default-state/install and i18n work.

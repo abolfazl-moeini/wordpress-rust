@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 54 |
+| function | 4383 | 55 |
 | hook | 3110 | 0 |
 | method | 7528 | 27 |
 | rest-route | 257 | 0 |
@@ -2330,7 +2330,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | populate_roles_280 | wp-admin/includes/schema.php | not started |  |
 | function | populate_roles_300 | wp-admin/includes/schema.php | not started |  |
 | function | populate_site_meta | wp-admin/includes/schema.php | not started |  |
-| function | wp_get_db_schema | wp-admin/includes/schema.php | not started |  |
+| function | wp_get_db_schema | wp-admin/includes/schema.php | verified | wprs-db::schema::single_site (single-site all scope only; other scopes deferred/unimplemented); schema:single-site |
 | function | add_screen_option | wp-admin/includes/screen.php | not started |  |
 | function | get_column_headers | wp-admin/includes/screen.php | not started |  |
 | function | get_current_screen | wp-admin/includes/screen.php | not started |  |

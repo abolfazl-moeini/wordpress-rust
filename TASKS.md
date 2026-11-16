@@ -54,7 +54,9 @@ Do not expand multisite environments or classic-theme-only fixtures now.
 - [ ] Expired transient batch cleanup and deprecated diagnostics.
 - [x] Preserve SQL NULL/empty-string fixture differences and verify corruption detection.
 - [ ] Expand active single-site M0 fixtures/settings: unit content, scale, permalinks, locales and block themes.
-- [ ] Finish M1: fresh install/schema parity, options state tests and i18n.
+- [x] Pinned single-site fresh-schema DDL, empty-database guard and native DDL matrix.
+- [ ] Fresh installer default options, roles, first-run content and setup screens.
+- [ ] Finish M1: full fresh-install state parity, options state tests and i18n.
 - [ ] Continue active single-site M2–M12 work, prioritizing data/query and page serving.
 - [x] Reject multisite activation before database connection or HTTP listening.
 

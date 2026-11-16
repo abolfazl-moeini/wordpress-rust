@@ -181,3 +181,11 @@ Option and transient golden files use one complete JSON case per line. This
 keeps generated snapshots compact and localizes future diffs. Inspect the small
 Python corpus builders for scenario intent; the large JSON files are generated
 oracle evidence. Regeneration preserves every case and all JSON scalar types.
+
+The fresh-schema check (`./harness/run case schema:single-site`) uses four
+short-lived native databases and compares the product DDL to actual
+`wp_get_db_schema` output. It also verifies existing-row/view preservation,
+installer-lock contention, repeated-install refusal and unmarked startup refusal.
+It removes its databases, temporary grants and private configs afterward. This
+checks schema creation only; fresh-install default state and setup screens remain
+unfinished.

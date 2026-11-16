@@ -505,5 +505,11 @@
       "suite:transients",
       "transients:live-ctx"
     ]
+  },
+  "function:wp-admin/includes/schema.php:wp_get_db_schema": {
+    "rust": "wprs-db::schema::single_site (single-site all scope only; other scopes deferred/unimplemented)",
+    "cases": [
+      "schema:single-site"
+    ]
   }
 }
