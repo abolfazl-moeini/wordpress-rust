@@ -360,9 +360,15 @@ pub fn render<C: ThemeContext>(
             !value.is_null()
         });
     let name = String::from_utf8_lossy(block.name.as_deref().unwrap_or_default());
+    // `??` treats a null block-level blockGap as unset.
     let mut fallback = data["styles"]["blocks"][name.as_ref()]["spacing"]
         .get("blockGap")
-        .or_else(|| data["styles"]["spacing"].get("blockGap"))
+        .filter(|value| !value.is_null())
+        .or_else(|| {
+            data["styles"]["spacing"]
+                .get("blockGap")
+                .filter(|value| !value.is_null())
+        })
         .cloned()
         .unwrap_or(Json::String("0.5em".into()));
     if fallback
