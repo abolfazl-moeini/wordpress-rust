@@ -188,6 +188,15 @@ pub fn render<C: ThemeContext>(
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let result = match block.name.as_deref() {
         Some(b"core/post-terms") => crate::terms::render(ctx, block)?,
+        Some(b"core/query") => crate::query_loop::query(ctx, block, inner)?,
+        Some(b"core/post-template") => crate::query_loop::post_template(ctx, block)?,
+        Some(b"core/query-no-results") => crate::query_loop::no_results(ctx, block, inner)?,
+        Some(b"core/query-pagination") => crate::query_loop::pagination(ctx, block, inner)?,
+        Some(
+            b"core/query-pagination-previous"
+            | b"core/query-pagination-next"
+            | b"core/query-pagination-numbers",
+        ) => crate::query_loop::pagination_link(ctx, block)?,
         Some(b"core/page-list") => crate::navigation::page_list(ctx, block)?,
         Some(b"core/site-logo") => {
             let mods = wprs_options::get(ctx, "theme_mods_twentytwentyfive", None)?;

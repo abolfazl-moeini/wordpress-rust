@@ -15,6 +15,10 @@ pub struct BlockType {
     pub dynamic: bool,
     /// Front-end style handles from block.json `style`.
     pub style_handles: Vec<String>,
+    /// block.json `providesContext`: (context name, attribute name).
+    pub provides_context: Vec<(String, String)>,
+    /// block.json attribute defaults (attribute name => default).
+    pub attribute_defaults: PhpArray,
 }
 
 fn registry() -> &'static Vec<BlockType> {
@@ -48,11 +52,32 @@ fn registry() -> &'static Vec<BlockType> {
                         .collect(),
                     _ => vec![base],
                 };
+                let provides_context = json["providesContext"]
+                    .as_object()
+                    .map(|map| {
+                        map.iter()
+                            .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string())))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut attribute_defaults = PhpArray::new();
+                if let Some(attributes) = json["attributes"].as_object() {
+                    for (attribute, schema) in attributes {
+                        if let Some(default) = schema.get("default") {
+                            attribute_defaults.insert(
+                                wprs_php::Key::from_bytes(attribute.as_bytes().to_vec()),
+                                Value::from_json(default.clone()),
+                            );
+                        }
+                    }
+                }
                 BlockType {
                     name,
                     supports,
                     dynamic: DYNAMIC.contains(name),
                     style_handles,
+                    provides_context,
+                    attribute_defaults,
                 }
             })
             .collect();
@@ -71,6 +96,8 @@ fn registry() -> &'static Vec<BlockType> {
                     _ => PhpArray::new(),
                 },
                 dynamic: DYNAMIC.contains(name),
+                provides_context: Vec::new(),
+                attribute_defaults: PhpArray::new(),
                 style_handles: vec![
                     "wp-block-post-comments".into(),
                     "wp-block-buttons".into(),

@@ -751,6 +751,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     caps: Default::default(),
                     method_override: false,
                 };
+                ctx.request_uri = path.as_bytes().to_vec();
                 if block.is_some() {
                     let mut hooks = wprs_hooks::Registry::default();
                     wprs_blocks::render::register_defaults(&mut hooks);

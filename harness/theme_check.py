@@ -31,7 +31,7 @@ def block_cases(native, root, local, binary, config, selected):
     suite = 'theme:dynamic-blocks'
     if selected is not None and selected != suite:
         return []
-    paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2']
+    paths = ['/?p=5', '/?p=6', '/?p=11', '/?page_id=12', '/?p=999999999', '/', '/?paged=2', '/?s=zzznomatch']
     blocks = [
         '<!-- wp:post-terms {"term":"category","style":{"typography":{"fontWeight":"300"}}} /-->',
         '<!-- wp:post-terms {"term":"post_tag","separator":"  ","prefix":"Tags: ","suffix":" done"} /-->',
@@ -81,6 +81,9 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:site-title {"level":0} /-->',
         '<!-- wp:site-title {"level":2,"isLink":false,"fontSize":"small"} /-->',
         '<!-- wp:site-tagline /-->',
+        '<!-- wp:pattern {"slug":"twentytwentyfive/template-query-loop"} /-->',
+        '<!-- wp:query {"query":{"inherit":true}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- wp:post-terms {"term":"category"} /--><!-- /wp:post-template --><!-- wp:query-no-results --><!-- wp:paragraph --><p>None.</p><!-- /wp:paragraph --><!-- /wp:query-no-results --></div><!-- /wp:query -->',
+        '<!-- wp:query {"queryId":7,"query":{"inherit":true},"displayLayout":{"type":"flex","columns":3}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-date /--><!-- /wp:post-template --></div><!-- /wp:query -->',
     ]
     inputs = local / 'theme-block-inputs.json'
     inputs.write_text(json.dumps(paths))

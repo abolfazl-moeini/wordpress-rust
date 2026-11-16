@@ -36,6 +36,12 @@ pub struct RenderState {
     pub error: Option<RenderError>,
     /// wp_enqueue_style() requests from rendered blocks, in order.
     pub enqueued_styles: Vec<String>,
+    /// WP_Block::$available_context provided by ancestor blocks
+    /// (providesContext), excluding the postId/postType of the global post.
+    pub context: PhpArray,
+    /// Style handles removed from a block type's style_handles during the
+    /// request (render_block_core_query), as (block name, handle).
+    pub removed_styles: Vec<(&'static str, String)>,
 }
 
 pub trait RenderContext: HookContext {
@@ -259,22 +265,12 @@ fn render_with_value<C: RenderContext>(
     })
 }
 
-fn render_inner<C: RenderContext>(
+/// The inner-block loop of WP_Block::render.
+fn render_children<C: RenderContext>(
     ctx: &mut C,
     block: &Block,
-    value: Value,
+    value: &Value,
 ) -> Result<Vec<u8>, RenderError> {
-    let block_type = block.name.as_deref().and_then(registry::get_registered);
-    let mut interactive = false;
-    if let Some(t) = block_type {
-        let interactivity = registry::array_get(&t.supports, &["interactivity"]);
-        interactive = matches!(interactivity, Some(Value::Bool(true)))
-            || registry::array_get(&t.supports, &["interactivity", "interactive"])
-                .is_some_and(|v| !empty(Some(v)));
-    }
-    if attr(&value, &["metadata", "bindings"]).is_some_and(|v| !empty(Some(v))) {
-        return unsupported("block bindings");
-    }
     let mut content = Vec::new();
     let mut index = 0;
     for chunk in &block.inner_content {
@@ -331,6 +327,68 @@ fn render_inner<C: RenderContext>(
             }
         }
     }
+    Ok(content)
+}
+
+fn render_inner<C: RenderContext>(
+    ctx: &mut C,
+    block: &Block,
+    value: Value,
+) -> Result<Vec<u8>, RenderError> {
+    let block_type = block.name.as_deref().and_then(registry::get_registered);
+    let mut interactive = false;
+    if let Some(t) = block_type {
+        let interactivity = registry::array_get(&t.supports, &["interactivity"]);
+        interactive = matches!(interactivity, Some(Value::Bool(true)))
+            || registry::array_get(&t.supports, &["interactivity", "interactive"])
+                .is_some_and(|v| !empty(Some(v)));
+    }
+    if attr(&value, &["metadata", "bindings"]).is_some_and(|v| !empty(Some(v))) {
+        return unsupported("block bindings");
+    }
+    // WP_Block::__construct: children see the available context plus the
+    // attributes (with block.json defaults) this block type provides.
+    let saved_context = match block_type {
+        Some(t) if !t.provides_context.is_empty() => {
+            let mut child = ctx.render_state().context.clone();
+            for (name, attribute) in &t.provides_context {
+                let given = match &block.attrs {
+                    Value::Array(attrs) => attrs.get(&key(attribute)).cloned(),
+                    _ => None,
+                };
+                if let Some(value) =
+                    given.or_else(|| t.attribute_defaults.get(&key(attribute)).cloned())
+                {
+                    child.insert(key(name), value);
+                }
+            }
+            Some(std::mem::replace(&mut ctx.render_state().context, child))
+        }
+        _ => None,
+    };
+    // WP_Block::render captures the style queue before inner blocks render.
+    let before = ctx.render_state().enqueued_styles.len();
+    // Dynamic blocks registered with skip_inner_blocks render their own inner
+    // blocks from the render callback.
+    let skip_inner = block_type.is_some_and(|t| {
+        t.dynamic
+            && matches!(
+                t.name,
+                "core/post-template"
+                    | "core/comment-template"
+                    | "core/comments"
+                    | "core/post-comments"
+            )
+    });
+    let children = if skip_inner {
+        Ok(Vec::new())
+    } else {
+        render_children(ctx, block, &value)
+    };
+    if let Some(saved) = saved_context {
+        ctx.render_state().context = saved;
+    }
+    let mut content = children?;
     if let Some(t) = block_type
         && t.dynamic
     {
@@ -338,10 +396,14 @@ fn render_inner<C: RenderContext>(
             RenderError::Unsupported(format!("dynamic render callback for {}", t.name))
         })?;
     }
-    let before = ctx.render_state().enqueued_styles.len();
     if let Some(t) = block_type {
         for handle in &t.style_handles {
-            if !ctx.render_state().enqueued_styles.contains(handle) {
+            let removed = ctx
+                .render_state()
+                .removed_styles
+                .iter()
+                .any(|(name, h)| *name == t.name && h == handle);
+            if !removed && !ctx.render_state().enqueued_styles.contains(handle) {
                 ctx.render_state().enqueued_styles.push(handle.clone());
             }
         }

@@ -1386,3 +1386,24 @@ failed; fresh-install default population, i18n and complete milestones stay open
   Hello World; subscriber forbidden). HTTP is 109/132. Earlier quick runs
   failed only because the reference PHP server on 8081 had been killed
   externally; `harness/native start` restored it.
+
+
+## Query loop blocks — 2026-11-16
+
+- Block context: the renderer now propagates block.json `providesContext`
+  (with attribute defaults) to descendants, honours `skip_inner_blocks`
+  (post-template, comment-template, comments), and captures the style queue
+  before inner blocks so empty blocks dequeue their children's styles, as
+  WP_Block::render does.
+- Ported core/query (non-interactive; drops the wp-block-query style handle),
+  core/post-template, core/query-no-results, core/query-pagination and the
+  previous/next/numbers blocks for queries that inherit the main query, with
+  get_post_class, get_pagenum_link (plain permalinks, paged-only requests),
+  paginate_links and get_query_pagination_arrow.
+- theme:dynamic-blocks adds the TT5 template-query-loop pattern and two query
+  loops, plus a no-results search path; all 47 blocks x 8 paths match PHP.
+- Front-end pages now stop at: pagination links for requests with other query
+  arguments (6), hidden-404 pattern (4), block style variations (4),
+  page-list on archives (4), and the unported block template canvas.
+- Merged the earlier delegate branch (responsive navigation, post-terms,
+  page-list fallback, inline supports) before this work.
