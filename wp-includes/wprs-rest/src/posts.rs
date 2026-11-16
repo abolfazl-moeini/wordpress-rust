@@ -643,7 +643,11 @@ pub(crate) fn get_item<C: RestContext + 'static>(
 }
 
 /// WP_REST_Posts_Controller::get_items with default parameters.
-pub(crate) fn get_items<C: RestContext + 'static>(ctx: &mut C, ty: &PostType) -> Outcome {
+pub(crate) fn get_items<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    q: &crate::params::Query,
+) -> Outcome {
     require_unhooked(ctx, &format!("rest_{}_query", ty.name))?;
     let empty = || Value::Array(PhpArray::new());
     let mut args: Vec<(&str, Value)> = vec![
@@ -659,7 +663,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(ctx: &mut C, ty: &PostType) ->
     args.extend([
         ("order", text(b"desc")),
         ("orderby", text(b"date")),
-        ("paged", Value::Int(1)),
+        ("paged", Value::Int(q.page)),
     ]);
     if ty.hierarchical {
         args.push(("post_parent__in", empty()));
@@ -669,7 +673,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(ctx: &mut C, ty: &PostType) ->
         ("search_columns", empty()),
         ("post_status", crate::list(vec![text(b"publish")])),
         ("date_query", empty()),
-        ("posts_per_page", Value::Int(10)),
+        ("posts_per_page", Value::Int(q.per_page)),
         ("post_type", text(ty.name.as_bytes())),
     ]);
     let mut vars = PhpArray::new();
@@ -677,7 +681,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(ctx: &mut C, ty: &PostType) ->
         vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
     }
     let mut query = WpQuery::default();
-    query.query(ctx, vars)?;
+    query.query(ctx, vars.clone())?;
     let ids: Vec<i64> = query.posts.iter().map(post_id).collect();
     let all_terms = object_terms(ctx, ty, &ids)?;
     let mut items = Vec::new();
@@ -700,24 +704,26 @@ pub(crate) fn get_items<C: RestContext + 'static>(ctx: &mut C, ty: &PostType) ->
         let response = prepare_item(ctx, ty, &post, &data)?;
         items.push(for_collection(ctx, response)?);
     }
-    let total = query.found_posts;
-    let max_pages = (total + 9) / 10;
+    let mut total = query.found_posts;
+    if total < 1 && q.page > 1 {
+        // Out of bounds: count again without paging.
+        vars.remove(&Key::from_bytes(b"paged".to_vec()));
+        let mut count = WpQuery::default();
+        count.query(ctx, vars)?;
+        total = count.found_posts;
+    }
+    let max_pages = (total + q.per_page - 1) / q.per_page;
+    if q.page > max_pages && total > 0 {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_page_number",
+            message: "The page number requested is larger than the number of pages available.",
+            status: 400,
+        }));
+    }
     let mut response = RestResponse::new(list(items));
     response.header("X-WP-Total", total.to_string(), true);
     response.header("X-WP-TotalPages", max_pages.to_string(), true);
-    if max_pages > 1 {
-        let route = format!("/wp/v2/{}", ty.rest_base);
-        let collection = rest_url(ctx, route.as_bytes())?;
-        let base = add_query_arg(
-            ctx,
-            &[(
-                b"rest_route".to_vec(),
-                text(&crate::url::urlencode(route.as_bytes())),
-            )],
-            &collection,
-        )?;
-        let next = add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(2))], &base)?;
-        response.link_header("next", &next, &[]);
-    }
+    let route = format!("/wp/v2/{}", ty.rest_base);
+    crate::pagination_links(ctx, &mut response, q, route.as_bytes(), q.page, max_pages)?;
     Ok(Ok(response))
 }

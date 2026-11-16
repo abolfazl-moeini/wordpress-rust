@@ -1192,3 +1192,21 @@ failed; fresh-install default population, i18n and complete milestones stay open
   stylesheet dependencies/output; canvas wp_head/wp_footer and compared headers.
   Database override precedence exists but lacks independent custom-template
   oracle coverage. Never treat the foundation suites as HTTP page parity.
+
+
+## REST pagination, parameter validation and `_fields` — 2026-11-16
+
+- Added WP_REST_Request::has_valid_params/sanitize_params for the ported
+  routes: `page`/`per_page` with PHP's integer type and bounds errors
+  (rest_invalid_param with params/details), `context=view`, and registered-arg
+  tables so any other registered argument fails explicitly. Unregistered
+  arguments are ignored as in PHP; server-level `_embed`, `_envelope`,
+  `_jsonp`, `_method`, `_wpnonce`, `_locale`, `_pretty` remain unsupported.
+- All six collections page with prev/next Link headers built from the raw
+  query. Posts re-count out-of-range pages and return
+  rest_post_invalid_page_number; comments re-count when a page is empty;
+  hierarchical term queries slice after the query.
+- rest_filter_response_fields implements `_fields`, including nested keys and
+  `_links` inclusion.
+- 15 new HTTP cases; HTTP is 49/72. Other suites unchanged; native-storage
+  differences remain; quick exits 1.

@@ -1,0 +1,426 @@
+//! WP_REST_Request::has_valid_params/sanitize_params for the ported routes'
+//! registered arguments, plus rest_filter_response_fields (`_fields`).
+//!
+//! Only `page`, `per_page` and `context=view` are ported among registered
+//! arguments; a request carrying any other registered argument is refused
+//! explicitly. Unregistered arguments are ignored as in PHP, except the
+//! server-level `_embed`, `_envelope`, `_jsonp`, `_method`, `_wpnonce`,
+//! `_locale` and `_pretty`, which are not ported.
+use crate::{RestError, RestResponse, assoc, text, unsupported};
+use wprs_php::{Key, PhpArray, Value};
+
+#[derive(Clone, Copy)]
+enum Arg {
+    Int { min: Option<i64>, max: Option<i64> },
+    Context,
+    Unported,
+}
+use Arg::{Context, Int, Unported};
+
+const PAGE: (&str, Arg) = (
+    "page",
+    Int {
+        min: Some(1),
+        max: None,
+    },
+);
+const PER_PAGE: (&str, Arg) = (
+    "per_page",
+    Int {
+        min: Some(1),
+        max: Some(100),
+    },
+);
+
+/// Registered GET arguments, in registration order (validation order).
+fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
+    let unported =
+        |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
+    let mut args = vec![("context", Context)];
+    match route {
+        "/wp/v2/posts" | "/wp/v2/pages" => {
+            args.extend([PAGE, PER_PAGE]);
+            args.extend(unported(&[
+                "search",
+                "after",
+                "modified_after",
+                "author",
+                "author_exclude",
+                "before",
+                "modified_before",
+                "exclude",
+                "include",
+            ]));
+            if route == "/wp/v2/pages" {
+                args.extend(unported(&["menu_order"]));
+            }
+            args.extend(unported(&[
+                "search_semantics",
+                "offset",
+                "order",
+                "orderby",
+            ]));
+            if route == "/wp/v2/pages" {
+                args.extend(unported(&["parent", "parent_exclude"]));
+            }
+            args.extend(unported(&["search_columns", "slug", "status"]));
+            if route == "/wp/v2/posts" {
+                args.extend(unported(&[
+                    "tax_relation",
+                    "categories",
+                    "categories_exclude",
+                    "tags",
+                    "tags_exclude",
+                    "sticky",
+                    "ignore_sticky",
+                    "format",
+                ]));
+            }
+        }
+        "/wp/v2/users" => {
+            args.extend([PAGE, PER_PAGE]);
+            args.extend(unported(&[
+                "search",
+                "exclude",
+                "include",
+                "offset",
+                "order",
+                "orderby",
+                "slug",
+                "roles",
+                "capabilities",
+                "who",
+                "has_published_posts",
+                "search_columns",
+            ]));
+        }
+        "/wp/v2/categories" | "/wp/v2/tags" => {
+            args.extend([PAGE, PER_PAGE]);
+            args.extend(unported(&["search", "exclude", "include"]));
+            if route == "/wp/v2/tags" {
+                args.extend(unported(&["offset"]));
+            }
+            args.extend(unported(&["order", "orderby", "hide_empty"]));
+            if route == "/wp/v2/categories" {
+                args.extend(unported(&["parent"]));
+            }
+            args.extend(unported(&["post", "slug"]));
+        }
+        "/wp/v2/comments" => {
+            args.extend([PAGE, PER_PAGE]);
+            args.extend(unported(&[
+                "search",
+                "after",
+                "author",
+                "author_exclude",
+                "author_email",
+                "before",
+                "exclude",
+                "include",
+                "offset",
+                "order",
+                "orderby",
+                "parent",
+                "parent_exclude",
+                "post",
+                "status",
+                "type",
+                "password",
+            ]));
+        }
+        r"/wp/v2/posts/(?P<id>[\d]+)" | r"/wp/v2/pages/(?P<id>[\d]+)" => {
+            args.insert(0, ("id", Unported));
+            args.extend(unported(&["excerpt_length", "password"]));
+        }
+        r"/wp/v2/comments/(?P<id>[\d]+)" => {
+            args.insert(0, ("id", Unported));
+            args.extend(unported(&["password"]));
+        }
+        r"/wp/v2/users/(?P<id>[\d]+)"
+        | r"/wp/v2/categories/(?P<id>[\d]+)"
+        | r"/wp/v2/tags/(?P<id>[\d]+)" => {
+            args.insert(0, ("id", Unported));
+        }
+        _ => return None,
+    }
+    Some(args)
+}
+
+/// The sanitized collection parameters and the raw `$_GET` for links.
+pub(crate) struct Query {
+    pub raw: PhpArray,
+    pub page: i64,
+    pub per_page: i64,
+}
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+/// rest_is_integer and the numeric value used for bounds checks.
+fn integer(value: &Value) -> Option<f64> {
+    let number = match value {
+        Value::Int(n) => *n as f64,
+        Value::Float(f) => *f,
+        Value::String(_) => match value.numeric_value()? {
+            Value::Int(n) => n as f64,
+            Value::Float(f) => f,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    (number.round() == number).then_some(number)
+}
+
+/// (int) of a value accepted by rest_is_integer.
+fn int_value(value: &Value) -> i64 {
+    match value {
+        Value::String(_) => value.numeric_value().map_or(0, |v| v.to_int()),
+        other => other.to_int(),
+    }
+}
+
+struct Invalid {
+    name: &'static str,
+    code: &'static str,
+    message: String,
+    data: Value,
+}
+
+/// rest_validate_value_from_schema for the ported integer schemas.
+fn validate_int(
+    name: &'static str,
+    value: &Value,
+    min: Option<i64>,
+    max: Option<i64>,
+) -> Option<Invalid> {
+    let Some(number) = integer(value) else {
+        return Some(Invalid {
+            name,
+            code: "rest_invalid_type",
+            message: format!("{name} is not of type integer."),
+            data: assoc(vec![("param", text(name.as_bytes()))]),
+        });
+    };
+    let message = match (min, max) {
+        (Some(min), None) if number < min as f64 => {
+            format!("{name} must be greater than or equal to {min}")
+        }
+        (None, Some(max)) if number > max as f64 => {
+            format!("{name} must be less than or equal to {max}")
+        }
+        (Some(min), Some(max)) if number < min as f64 || number > max as f64 => {
+            format!("{name} must be between {min} (inclusive) and {max} (inclusive)")
+        }
+        _ => return None,
+    };
+    Some(Invalid {
+        name,
+        code: "rest_out_of_bounds",
+        message,
+        data: Value::Null,
+    })
+}
+
+/// Validate and sanitize the request's parameters for a matched route.
+/// Ok(Err(response)) is the rest_invalid_param error response.
+pub(crate) fn validate(
+    route: &str,
+    get: &PhpArray,
+) -> Result<Result<Query, RestResponse>, RestError> {
+    for special in [
+        "_embed",
+        "_envelope",
+        "_jsonp",
+        "_method",
+        "_wpnonce",
+        "_locale",
+        "_pretty",
+    ] {
+        if get.get(&key(special)).is_some() {
+            return unsupported(format!("REST query parameter {special}"));
+        }
+    }
+    let Some(args) = route_args(route) else {
+        return unsupported(format!("REST parameters for {route}"));
+    };
+    let mut query = Query {
+        raw: get.clone(),
+        page: 1,
+        per_page: 10,
+    };
+    let mut invalid = Vec::new();
+    for (name, arg) in args {
+        let Some(value) = get.get(&key(name)) else {
+            continue;
+        };
+        match arg {
+            Unported => return unsupported(format!("REST query parameter {name} on {route}")),
+            Context => {
+                if !matches!(value, Value::String(s) if s == b"view") {
+                    return unsupported("REST contexts other than view");
+                }
+            }
+            Int { min, max } => match validate_int(name, value, min, max) {
+                Some(error) => invalid.push(error),
+                None => {
+                    let n = int_value(value);
+                    match name {
+                        "page" => query.page = n,
+                        _ => query.per_page = n,
+                    }
+                }
+            },
+        }
+    }
+    if invalid.is_empty() {
+        return Ok(Ok(query));
+    }
+    let names: Vec<&str> = invalid.iter().map(|i| i.name).collect();
+    let mut params = PhpArray::new();
+    let mut details = PhpArray::new();
+    for item in invalid {
+        params.insert(key(item.name), text(item.message.as_bytes()));
+        details.insert(
+            key(item.name),
+            assoc(vec![
+                ("code", text(item.code.as_bytes())),
+                ("message", text(item.message.as_bytes())),
+                ("data", item.data),
+            ]),
+        );
+    }
+    let message = format!("Invalid parameter(s): {}", names.join(", "));
+    let mut response = RestResponse::new(assoc(vec![
+        ("code", text(b"rest_invalid_param")),
+        ("message", text(message.as_bytes())),
+        (
+            "data",
+            assoc(vec![
+                ("status", Value::Int(400)),
+                ("params", Value::Array(params)),
+                ("details", Value::Array(details)),
+            ]),
+        ),
+    ]));
+    response.status = 400;
+    Ok(Err(response))
+}
+
+/// wp_parse_list for a `_fields` value.
+fn parse_list(value: &Value) -> Result<Vec<Vec<u8>>, RestError> {
+    match value {
+        Value::String(s) => Ok(s
+            .split(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0c | 0x0b | b','))
+            .filter(|p| !p.is_empty())
+            .map(<[u8]>::to_vec)
+            .collect()),
+        _ => unsupported("non-string _fields"),
+    }
+}
+
+/// A `_fields` hierarchy: name => (true | nested).
+enum Keep {
+    All,
+    Some(Vec<(Vec<u8>, Keep)>),
+}
+
+fn keyed_fields(fields: &[Vec<u8>]) -> Vec<(Vec<u8>, Keep)> {
+    let mut root: Vec<(Vec<u8>, Keep)> = Vec::new();
+    'fields: for field in fields {
+        let parts: Vec<&[u8]> = field.split(|c| *c == b'.').collect();
+        let mut level = &mut root;
+        for part in &parts[..parts.len() - 1] {
+            let at = match level.iter().position(|(k, _)| k == part) {
+                Some(at) => {
+                    if matches!(level[at].1, Keep::All) {
+                        continue 'fields;
+                    }
+                    at
+                }
+                None => {
+                    level.push((part.to_vec(), Keep::Some(Vec::new())));
+                    level.len() - 1
+                }
+            };
+            let Keep::Some(next) = &mut level[at].1 else {
+                unreachable!("checked above")
+            };
+            level = next;
+        }
+        let last = parts[parts.len() - 1].to_vec();
+        match level.iter().position(|(k, _)| *k == last) {
+            Some(at) => level[at].1 = Keep::All,
+            None => level.push((last, Keep::All)),
+        }
+    }
+    root
+}
+
+/// _rest_array_intersect_key_recursive.
+fn intersect(value: Value, keep: &[(Vec<u8>, Keep)]) -> Value {
+    let Value::Array(array) = value else {
+        return value;
+    };
+    let mut out = PhpArray::new();
+    for (k, v) in array.iter() {
+        let name = match k {
+            Key::Int(n) => n.to_string().into_bytes(),
+            Key::String(s) => s.clone(),
+        };
+        if let Some((_, rule)) = keep.iter().find(|(n, _)| *n == name) {
+            let v = match (v, rule) {
+                (Value::Array(_), Keep::Some(nested)) => intersect(v.clone(), nested),
+                _ => v.clone(),
+            };
+            out.insert(k.clone(), v);
+        }
+    }
+    Value::Array(out)
+}
+
+fn is_list(array: &PhpArray) -> bool {
+    array
+        .iter()
+        .enumerate()
+        .all(|(i, (k, _))| *k == Key::Int(i as i64))
+}
+
+/// Whether `_fields` includes `_links` (rest_is_field_included).
+pub(crate) fn includes_links(get: &PhpArray) -> Result<bool, RestError> {
+    match get.get(&key("_fields")) {
+        None => Ok(true),
+        Some(value) => {
+            let fields = parse_list(value)?;
+            Ok(fields.is_empty()
+                || fields
+                    .iter()
+                    .any(|f| f == b"_links" || f.starts_with(b"_links.")))
+        }
+    }
+}
+
+/// rest_filter_response_fields on non-error response data.
+pub(crate) fn filter_fields(get: &PhpArray, data: Value) -> Result<Value, RestError> {
+    let Some(value) = get.get(&key("_fields")) else {
+        return Ok(data);
+    };
+    let fields: Vec<Vec<u8>> = parse_list(value)?
+        .into_iter()
+        .map(|f| wprs_auth::pluggable::php_trim(&f).to_vec())
+        .collect();
+    if fields.is_empty() {
+        return Ok(data);
+    }
+    let keep = keyed_fields(&fields);
+    Ok(match data {
+        Value::Array(items) if is_list(&items) => {
+            let mut out = PhpArray::new();
+            for (i, (_, item)) in items.iter().enumerate() {
+                out.insert(Key::Int(i as i64), intersect(item.clone(), &keep));
+            }
+            Value::Array(out)
+        }
+        other => intersect(other, &keep),
+    })
+}

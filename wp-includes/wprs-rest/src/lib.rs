@@ -11,6 +11,7 @@
 //! so an unported endpoint is never reported as `rest_no_route`.
 mod comments;
 pub mod json;
+mod params;
 mod posts;
 pub mod routes;
 mod terms;
@@ -407,11 +408,49 @@ pub(crate) fn for_collection<C: RestContext>(
     Ok(Value::Array(data))
 }
 
+/// The prev/next Link headers every core collection adds:
+/// add_query_arg(urlencode_deep($request->get_query_params()), $collection_url).
+pub(crate) fn pagination_links<C: RestContext>(
+    ctx: &mut C,
+    response: &mut RestResponse,
+    q: &params::Query,
+    route: &[u8],
+    page: i64,
+    max_pages: i64,
+) -> Result<(), RestError> {
+    if page <= 1 && max_pages <= page {
+        return Ok(());
+    }
+    let collection = url::rest_url(ctx, route)?;
+    let encoded: Vec<(Vec<u8>, Value)> = url::urlencode_flat(&q.raw)?
+        .iter()
+        .map(|(k, v)| {
+            let key = match k {
+                Key::Int(n) => n.to_string().into_bytes(),
+                Key::String(s) => s.clone(),
+            };
+            (key, v.clone())
+        })
+        .collect();
+    let base = url::add_query_arg(ctx, &encoded, &collection)?;
+    if page > 1 {
+        let prev = (page - 1).min(max_pages);
+        let link = url::add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(prev))], &base)?;
+        response.link_header("prev", &link, &[]);
+    }
+    if max_pages > page {
+        let link = url::add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(page + 1))], &base)?;
+        response.link_header("next", &link, &[]);
+    }
+    Ok(())
+}
+
 /// WP_REST_Server::dispatch and respond_to_request for ported handlers.
 fn dispatch<C: RestContext + 'static>(
     ctx: &mut C,
     route: &[u8],
     method: &str,
+    get: &PhpArray,
 ) -> Result<RestResponse, RestError> {
     for name in [
         "rest_pre_dispatch",
@@ -429,20 +468,28 @@ fn dispatch<C: RestContext + 'static>(
         }
         .into_response());
     };
+    // has_valid_params and sanitize_params run before the permission check.
+    let query = match params::validate(routes::ROUTES[matched.index].0, get)? {
+        Ok(query) => query,
+        Err(mut response) => {
+            response.matched_route = Some(matched.index);
+            return Ok(response);
+        }
+    };
     let outcome: Outcome = match permission(ctx, &matched, method)? {
         Err(error) => Ok(Err(error)),
         Ok(()) => {
             let route = routes::ROUTES[matched.index].0;
             match route {
-                "/wp/v2/posts" => posts::get_items(ctx, &posts::POST),
-                "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE),
+                "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
+                "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
                 r"/wp/v2/posts/(?P<id>[\d]+)" => posts::get_item(ctx, &posts::POST, &matched),
                 r"/wp/v2/pages/(?P<id>[\d]+)" => posts::get_item(ctx, &posts::PAGE, &matched),
-                "/wp/v2/users" => users::get_items(ctx),
-                "/wp/v2/comments" => comments::get_items(ctx),
+                "/wp/v2/users" => users::get_items(ctx, &query),
+                "/wp/v2/comments" => comments::get_items(ctx, &query),
                 r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched),
-                "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY),
-                "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG),
+                "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
+                "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG, &query),
                 r"/wp/v2/categories/(?P<id>[\d]+)" => {
                     terms::get_item(ctx, &terms::CATEGORY, &matched)
                 }
@@ -528,14 +575,8 @@ pub fn serve<C: RestContext + 'static>(
     }
     let jsonp_enabled = apply_filters(ctx, "rest_jsonp_enabled", Value::Bool(true), &[]).to_bool();
     let _ = jsonp_enabled;
-    for (key, _) in get.iter() {
-        if *key != Key::from_bytes(b"rest_route".to_vec()) {
-            let name = match key {
-                Key::Int(n) => n.to_string(),
-                Key::String(s) => String::from_utf8_lossy(s).into_owned(),
-            };
-            return unsupported(format!("REST query parameter {name}"));
-        }
+    if get.get(&Key::from_bytes(b"_jsonp".to_vec())).is_some() {
+        return unsupported("REST query parameter _jsonp");
     }
     if ctx.method_override() {
         return unsupported("X-HTTP-Method-Override");
@@ -634,7 +675,7 @@ pub fn serve<C: RestContext + 'static>(
     }
     let mut result = match auth_error {
         Some(error) => error.into_response(),
-        None => dispatch(ctx, &route, &method)?,
+        None => dispatch(ctx, &route, &method, get)?,
     };
     // rest_post_dispatch: rest_send_allow_header, then rest_filter_response_fields
     // (a no-op without `_fields`).
@@ -681,8 +722,13 @@ pub fn serve<C: RestContext + 'static>(
     if !logged_in {
         headers.push(("Vary".into(), "Origin".into()));
     }
-    let mut data = result.data;
-    if !result.links.is_empty() {
+    let is_error = result.status >= 400;
+    let mut data = if is_error {
+        result.data
+    } else {
+        params::filter_fields(get, result.data)?
+    };
+    if !result.links.is_empty() && (is_error || params::includes_links(get)?) {
         let links = compact_links(ctx, &result.links)?;
         match &mut data {
             Value::Array(a) => a.insert(Key::from_bytes(b"_links".to_vec()), links),

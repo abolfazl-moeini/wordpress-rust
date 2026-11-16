@@ -2,7 +2,7 @@
 //! with default collection parameters, plus get_comment_link and
 //! get_page_of_comment on plain permalinks.
 use crate::posts::{check_read_permission as check_post_read, get_post, row_object};
-use crate::url::{add_query_arg, rest_url, urlencode};
+use crate::url::{add_query_arg, rest_url};
 use crate::{
     Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
     assoc, for_collection, list, require_unhooked, string_of, text, unsupported,
@@ -390,18 +390,31 @@ pub(crate) fn get_item<C: RestContext>(ctx: &mut C, matched: &Matched) -> Outcom
 }
 
 /// WP_REST_Comments_Controller::get_items with default parameters.
-pub(crate) fn get_items<C: RestContext>(ctx: &mut C) -> Outcome {
+pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     require_unhooked(ctx, "rest_comment_query")?;
     require_comment_filters_unhooked(ctx)?;
     let prefix = ctx.table_prefix();
-    let per_page = 10;
+    let per_page = q.per_page;
+    let offset = per_page * (q.page - 1);
+    let where_ = "WHERE ( comment_approved = '1' ) AND comment_type IN ('', 'comment') AND comment_type NOT IN ('note')";
     let ids = ctx.query_column(&format!(
-        "SELECT SQL_CALC_FOUND_ROWS {prefix}comments.comment_ID FROM {prefix}comments WHERE ( comment_approved = '1' ) AND comment_type IN ('', 'comment') AND comment_type NOT IN ('note') ORDER BY {prefix}comments.comment_date_gmt DESC, {prefix}comments.comment_ID DESC LIMIT 0,{per_page}"
+        "SELECT SQL_CALC_FOUND_ROWS {prefix}comments.comment_ID FROM {prefix}comments {where_} ORDER BY {prefix}comments.comment_date_gmt DESC, {prefix}comments.comment_ID DESC LIMIT {offset},{per_page}"
     ))?;
-    let total = ctx
-        .query_column("SELECT FOUND_ROWS()")?
-        .first()
-        .map_or(0, |n| int(n));
+    // WP_Comment_Query reads FOUND_ROWS() only when the page has comments.
+    let mut total = if ids.is_empty() {
+        0
+    } else {
+        ctx.query_column("SELECT FOUND_ROWS()")?
+            .first()
+            .map_or(0, |n| int(n))
+    };
+    if total < 1 {
+        // Out of bounds: count without paging.
+        total = ctx
+            .query_column(&format!("SELECT COUNT(*) FROM {prefix}comments {where_} "))?
+            .first()
+            .map_or(0, |n| int(n));
+    }
     let ids: Vec<i64> = ids.iter().map(|id| int(id)).collect();
     let mut items = Vec::new();
     if !ids.is_empty() {
@@ -420,20 +433,10 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C) -> Outcome {
             items.push(for_collection(ctx, response)?);
         }
     }
-    // A zero total re-counts without pagination, which yields the same zero.
     let max_pages = (total + per_page - 1) / per_page;
     let mut response = RestResponse::new(list(items));
     response.header("X-WP-Total", total.to_string(), true);
     response.header("X-WP-TotalPages", max_pages.to_string(), true);
-    if max_pages > 1 {
-        let collection = rest_url(ctx, b"wp/v2/comments")?;
-        let base = add_query_arg(
-            ctx,
-            &[(b"rest_route".to_vec(), text(&urlencode(b"/wp/v2/comments")))],
-            &collection,
-        )?;
-        let next = add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(2))], &base)?;
-        response.link_header("next", &next, &[]);
-    }
+    crate::pagination_links(ctx, &mut response, q, b"wp/v2/comments", q.page, max_pages)?;
     Ok(Ok(response))
 }

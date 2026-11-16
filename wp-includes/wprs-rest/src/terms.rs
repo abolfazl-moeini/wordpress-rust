@@ -1,7 +1,7 @@
 //! WP_REST_Terms_Controller view-context reads of the category and post_tag
 //! taxonomies for a logged-out request with default collection parameters,
 //! including get_terms/wp_count_terms and get_term_link on plain permalinks.
-use crate::url::{add_query_arg, rest_url, urlencode};
+use crate::url::{add_query_arg, rest_url};
 use crate::{
     Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
     assoc, for_collection, list, require_unhooked, string_of, text,
@@ -223,15 +223,22 @@ pub(crate) fn get_item<C: RestContext>(ctx: &mut C, tax: &Taxonomy, matched: &Ma
 
 /// WP_REST_Terms_Controller::get_items with default parameters
 /// (get_terms ordered by name, hide_empty false, ten per page).
-pub(crate) fn get_items<C: RestContext>(ctx: &mut C, tax: &Taxonomy) -> Outcome {
+pub(crate) fn get_items<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    q: &crate::params::Query,
+) -> Outcome {
     require_unhooked(ctx, &format!("rest_{}_query", tax.name))?;
     require_term_filters_unhooked(ctx, tax)?;
     let prefix = ctx.table_prefix();
-    let per_page = 10;
+    let per_page = q.per_page;
+    let offset = (q.page - 1) * per_page;
     // WP_Term_Query only applies LIMIT when it need not walk the hierarchy;
     // hierarchical results are sliced after the query.
     let limit = if tax.hierarchical {
         String::new()
+    } else if offset != 0 {
+        format!(" LIMIT {offset},{per_page}")
     } else {
         format!(" LIMIT {per_page}")
     };
@@ -239,11 +246,15 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, tax: &Taxonomy) -> Outcome 
         "SELECT t.term_id FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('{}') ORDER BY t.name ASC{limit}",
         tax.name
     ))?;
-    let ids: Vec<i64> = ids
-        .iter()
-        .map(|id| int(id))
-        .take(per_page as usize)
-        .collect();
+    let mut ids: Vec<i64> = ids.iter().map(|id| int(id)).collect();
+    // Hierarchical queries are not limited, so offset/number apply now.
+    if tax.hierarchical {
+        ids = ids
+            .into_iter()
+            .skip(offset as usize)
+            .take(per_page as usize)
+            .collect();
+    }
     let total = ctx
         .query_column(&format!(
             "SELECT COUNT(*) FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('{}')",
@@ -268,16 +279,8 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, tax: &Taxonomy) -> Outcome 
     response.header("X-WP-Total", total.to_string(), true);
     let max_pages = (total + per_page - 1) / per_page;
     response.header("X-WP-TotalPages", max_pages.to_string(), true);
-    if max_pages > 1 {
-        let route = format!("/wp/v2/{}", tax.rest_base);
-        let collection = rest_url(ctx, route.as_bytes())?;
-        let base = add_query_arg(
-            ctx,
-            &[(b"rest_route".to_vec(), text(&urlencode(route.as_bytes())))],
-            &collection,
-        )?;
-        let next = add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(2))], &base)?;
-        response.link_header("next", &next, &[]);
-    }
+    let page = (offset as f64 / per_page as f64 + 1.0).ceil() as i64;
+    let route = format!("/wp/v2/{}", tax.rest_base);
+    crate::pagination_links(ctx, &mut response, q, route.as_bytes(), page, max_pages)?;
     Ok(Ok(response))
 }

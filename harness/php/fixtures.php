@@ -106,6 +106,25 @@ $add('rest-categories', $base . '/?rest_route=/wp/v2/categories');
 $add('rest-category', $base . '/?rest_route=/wp/v2/categories/' . (int)$category['term_id']);
 $add('rest-tags', $base . '/?rest_route=/wp/v2/tags');
 $add('rest-comments', $base . '/?rest_route=/wp/v2/comments');
+foreach ([
+    'rest-posts-per-page' => '/wp/v2/posts&per_page=2',
+    'rest-posts-page-two' => '/wp/v2/posts&per_page=2&page=2',
+    'rest-posts-last-page' => '/wp/v2/posts&page=2&per_page=5',
+    'rest-posts-page-past' => '/wp/v2/posts&page=99',
+    'rest-posts-per-page-zero' => '/wp/v2/posts&per_page=0',
+    'rest-posts-per-page-type' => '/wp/v2/posts&per_page=abc&page=0',
+    'rest-posts-fields' => '/wp/v2/posts&_fields=id,title.rendered',
+    'rest-post-fields-links' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id,_links',
+    'rest-post-context-view' => '/wp/v2/posts/' . $ids['published'] . '&context=view&unknown=1',
+    'rest-users-per-page' => '/wp/v2/users&per_page=1&page=1',
+    'rest-categories-page-two' => '/wp/v2/categories&per_page=1&page=2',
+    'rest-categories-page-past' => '/wp/v2/categories&page=5',
+    'rest-tags-page-past' => '/wp/v2/tags&page=3',
+    'rest-comments-page-two' => '/wp/v2/comments&per_page=2&page=2',
+    'rest-comments-page-past' => '/wp/v2/comments&page=40',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 // A fixed, far-future administrator session shared by both databases. The
 // cookie value is derived from the local salts and stays in the ignored corpus.
 $session_token = 'wprs-harness-session-token-0000000000000000';

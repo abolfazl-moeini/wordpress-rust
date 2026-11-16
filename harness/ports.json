@@ -2244,5 +2244,43 @@
       "http:rest-cookie-bad-nonce",
       "http:rest-cookie-bad-hash"
     ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-request.php:WP_REST_Request::has_valid_params": {
+    "rust": "wprs-rest::params::validate (page, per_page, context=view; other registered args unsupported)",
+    "cases": [
+      "http:rest-posts-per-page-zero",
+      "http:rest-posts-per-page-type"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-request.php:WP_REST_Request::sanitize_params": {
+    "rust": "wprs-rest::params::validate (integer sanitizing)",
+    "cases": [
+      "http:rest-posts-page-two"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_filter_response_fields": {
+    "rust": "wprs-rest::params::filter_fields",
+    "cases": [
+      "http:rest-posts-fields",
+      "http:rest-post-fields-links"
+    ]
+  },
+  "function:wp-includes/rest-api.php:_rest_array_intersect_key_recursive": {
+    "rust": "wprs-rest::params::intersect",
+    "cases": [
+      "http:rest-posts-fields"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_is_integer": {
+    "rust": "wprs-rest::params::integer",
+    "cases": [
+      "http:rest-posts-per-page-type"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_validate_number_value_from_schema": {
+    "rust": "wprs-rest::params::validate_int (minimum/maximum)",
+    "cases": [
+      "http:rest-posts-per-page-zero"
+    ]
   }
 }

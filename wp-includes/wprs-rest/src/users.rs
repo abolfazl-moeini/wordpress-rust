@@ -1,6 +1,6 @@
 //! WP_REST_Users_Controller view-context reads for a logged-out request with
 //! default collection parameters, and link-template.php::get_avatar_data.
-use crate::url::{add_query_arg, rawurlencode, rest_url, urlencode_flat};
+use crate::url::{add_query_arg, rawurlencode, rest_url};
 use crate::{
     Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
     assoc, for_collection, list, require_unhooked, string_of, text, unsupported,
@@ -213,7 +213,7 @@ fn prepare_item<C: RestContext>(ctx: &mut C, user: &Row) -> Result<RestResponse,
 }
 
 /// WP_REST_Users_Controller::get_items with default parameters.
-pub(crate) fn get_items<C: RestContext>(ctx: &mut C) -> Outcome {
+pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     require_unhooked(ctx, "rest_user_query")?;
     for name in [
         "pre_get_users",
@@ -224,9 +224,10 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C) -> Outcome {
         require_unhooked(ctx, name)?;
     }
     let prefix = ctx.table_prefix();
-    let per_page = 10;
+    let per_page = q.per_page;
+    let offset = per_page * (q.page - 1);
     let ids = ctx.query_column(&format!(
-        "SELECT SQL_CALC_FOUND_ROWS {prefix}users.ID\n\t\t\t\t FROM {prefix}users\n\t\t\t\t WHERE 1=1 AND {prefix}users.ID IN ( SELECT DISTINCT {prefix}posts.post_author FROM {prefix}posts WHERE {prefix}posts.post_status = 'publish' AND {prefix}posts.post_type IN ( {} ) )\n\t\t\t\t ORDER BY display_name ASC\n\t\t\t\t LIMIT 0, {per_page}",
+        "SELECT SQL_CALC_FOUND_ROWS {prefix}users.ID\n\t\t\t\t FROM {prefix}users\n\t\t\t\t WHERE 1=1 AND {prefix}users.ID IN ( SELECT DISTINCT {prefix}posts.post_author FROM {prefix}posts WHERE {prefix}posts.post_status = 'publish' AND {prefix}posts.post_type IN ( {} ) )\n\t\t\t\t ORDER BY display_name ASC\n\t\t\t\t LIMIT {offset}, {per_page}",
         quoted_types()
     ))?;
     let total = ctx
@@ -254,27 +255,9 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C) -> Outcome {
     response.header("X-WP-Total", total.to_string(), true);
     let max_pages = (total + per_page - 1) / per_page;
     response.header("X-WP-TotalPages", max_pages.to_string(), true);
-    if max_pages > 1 {
-        let mut query = PhpArray::new();
-        query.insert(
-            Key::from_bytes(b"rest_route".to_vec()),
-            text(b"/wp/v2/users"),
-        );
-        let encoded: Vec<(Vec<u8>, Value)> = urlencode_flat(&query)?
-            .iter()
-            .map(|(k, v)| {
-                let key = match k {
-                    Key::Int(n) => n.to_string().into_bytes(),
-                    Key::String(s) => s.clone(),
-                };
-                (key, v.clone())
-            })
-            .collect();
-        let collection = rest_url(ctx, b"wp/v2/users")?;
-        let base = add_query_arg(ctx, &encoded, &collection)?;
-        let next = add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(2))], &base)?;
-        response.link_header("next", &next, &[]);
-    }
+    // A zero total re-counts without paging, which yields the same zero.
+    let page = (offset as f64 / per_page as f64 + 1.0).ceil() as i64;
+    crate::pagination_links(ctx, &mut response, q, b"wp/v2/users", page, max_pages)?;
     Ok(Ok(response))
 }
 
