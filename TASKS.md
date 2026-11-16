@@ -63,14 +63,16 @@ Security and data integrity still apply to every implemented path.
 - [x] URL escaping/sanitization and home/siteurl/ping_sites valid-setting branches, with live writes.
 - [x] Valid permalink/category/tag paths and moderation/disallowed lists, with native filters and live writes.
 - [x] Shared HTML character-reference decoder, all named spellings and numeric/attribute rules.
-- [ ] HTML attribute tokenization and KSES parsing for installer settings.
+- [x] HTML attribute tokenization and KSES parsing for installer settings.
 - [x] KSES attribute scanning/normalization with HTML5 decoding, URI filter and protocol cleanup.
 - [x] KSES data-content pipeline for default/strip/user-description contexts and boolean attribute policies.
 - [x] Pinned block parser/token offsets and block serialization, including malformed-document recovery.
 - [ ] Block parser replacement factories and attribute JSON UTF-8 repair diagnostics.
 - [x] Recursive block-attribute KSES filtering, malformed comment repair and template-part tagName rules.
-- [ ] KSES fallible callback/error propagation, default registration, post policies, CSS and value restrictions.
-- [ ] Remaining fresh-install text/KSES, role/timezone settings and invalid-text/settings diagnostics.
+- [x] Request-owned KSES callback failures, pinned default registration and six installer text settings.
+- [ ] Remaining KSES post policies, CSS and value restrictions, when core paths need them.
+- [ ] Installer default options/roles and first-run content; role/timezone setting integration.
+- [ ] Remaining invalid-text/settings diagnostics after the working core path.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.
 - [x] Option addition/upsert, typed cache entries and missing-cache invalidation.
 - [x] Option updates and request-cache invalidation with complete row/ID evidence.
@@ -107,3 +109,12 @@ partial resources are ignored and inactive; no extra HTTP listener is running.
 4. Run appropriate regression checks without suppressing unfinished failures.
 5. Update the ledger, STATUS and this queue; commit the verified slice.
 6. Start the next unblocked slice immediately.
+
+## Follow-up oracle edge case
+
+A newly explored malformed KSES input (`<!-- unfinished></! weird><!a <b>>`)
+with explicit tags `{a: {href: true, data-*: true}, b: true, strong: {}, custom: {}}`
+spins in the pinned PHP oracle when default pre_kses callbacks are disabled.
+The exploratory batch was stopped; the committed corpus retains its original
+inputs and adds default-callback coverage. Investigate with a bounded oracle
+case after the core path, without blocking installer integration.

@@ -293,7 +293,16 @@ pub fn live_probe(ctx: &mut crate::Ctx) -> Result<Json, Box<dyn std::error::Erro
             wprs_formatting::text::pre_kses_less_than(ctx, b"a < b & c <strong>d</strong> <")?,
         )),
     );
-    for setting in ["blogname", "blogdescription"] {
+    for setting in [
+        "blogname",
+        "blogdescription",
+        "date_format",
+        "time_format",
+        "mailserver_url",
+        "mailserver_login",
+        "mailserver_pass",
+        "upload_path",
+    ] {
         out.insert(
             format!("{setting}_added"),
             serde_json::json!(options::add(
@@ -317,7 +326,11 @@ pub fn live_probe(ctx: &mut crate::Ctx) -> Result<Json, Box<dyn std::error::Erro
             serde_json::json!(options::update(
                 ctx,
                 setting,
-                Value::Bool(true),
+                if matches!(setting, "blogname" | "blogdescription") {
+                    Value::Bool(true)
+                } else {
+                    Value::String(b"updated <b>text</b> & raw <".to_vec())
+                },
                 &Value::Null
             )?),
         );

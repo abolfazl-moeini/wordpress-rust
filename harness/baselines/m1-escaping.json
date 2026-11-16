@@ -71,7 +71,7 @@
       "failed": 0
     },
     "sanitize-option": {
-      "passed": 2592,
+      "passed": 2976,
       "failed": 0
     },
     "transients": {
@@ -80,5 +80,5 @@
     }
   },
   "verified_symbols": 132,
-  "note": "Block parser/serialization and recursive block-attribute KSES filtering verified with native output and hook observations. Default KSES callback error/registration adapters and installer text integration remain pending; original HTTP/native-storage failures retained."
+  "note": "Installer text settings now use request-owned KSES defaults with typed callback errors and verified live writes. Original HTTP/native-storage failures retained. Next: installer defaults, roles and first-run content, then queries and page serving under SPEC section 2.5."
 }

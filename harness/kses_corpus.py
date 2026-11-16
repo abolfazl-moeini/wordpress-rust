@@ -35,6 +35,7 @@ def data_programs():
     for i in range(1024):
         text=seeds[i%len(seeds)] if i<256 else rng.choice(seeds)+rng.choice([b'',b' ',b'<',b'>'])+rng.choice(seeds)
         case={'hex':text.hex()}
+        if i%4==0: case['defaults']=True
         if i%9==0: case['context'] = ['user_description', 'pre_term_description', 'pre_user_description', 'strip', 'sanitize_option_date_format'][i//9%5]
         if i%13==0: case['pre']='injected <a href="javascript:bad">x</a><strong>safe</strong>'
         if i%11==0: case['tags'] = {'a': {'href':True,'data-*':True},'b':True,'strong':{},'custom':{}}

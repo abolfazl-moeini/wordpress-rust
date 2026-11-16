@@ -582,7 +582,7 @@ def autoload_cases(selected):
 def sanitize_option_cases(selected):
     document = json.loads((ROOT / 'harness/golden/sanitize-option.json').read_text())
     corpus = document['cases']
-    required_count = 2592
+    required_count = 2976
     if (document['reference_version'] != PIN['version']
             or document['source'] != 'wp-includes/formatting.php::sanitize_option'
             or len(corpus) != required_count or {c['id'] for c in corpus} != {f'sanitize-option:{i:04}' for i in range(required_count)}):

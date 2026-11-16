@@ -12,6 +12,7 @@ struct Context {
     hooks: Hooks<Self>,
     utf8: Option<bool>,
     protocols: wprs_formatting::protocols::ProtocolState,
+    kses: wprs_formatting::kses::KsesState<<Self as wprs_formatting::utf8::Utf8Context>::Error>,
     entities: wprs_formatting::entities::EntityTables,
     cache: ObjectCache,
     rows: Vec<Row>,
@@ -261,6 +262,7 @@ pub fn replay(program: Json) -> Result<Json, String> {
         next_id,
         utf8: None,
         protocols: Default::default(),
+        kses: Default::default(),
         entities: wprs_formatting::entities::EntityTables::default(),
         clock: program["oracle_time"].as_i64(),
         hooks: Hooks::new(Arc::new(registry)),
@@ -513,6 +515,13 @@ pub fn replay(program: Json) -> Result<Json, String> {
     }
     Ok(result)
 }
+
+impl wprs_formatting::kses::KsesContext for Context {
+    fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
+        &mut self.kses
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

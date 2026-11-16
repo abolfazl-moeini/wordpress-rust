@@ -1,8 +1,92 @@
-//! KSES attribute normalization. The complete allowed-HTML policy and split
-//! pipeline are separate dependencies still being ported.
+//! KSES data policies, block attributes and request-owned default callbacks.
+//! Post policies, CSS and restricted attribute values remain explicit gaps.
+use crate::escaping::{EscapeContext, EscapeError};
 use crate::protocols::{self, ProtocolError};
+use std::sync::Arc;
+use wprs_hooks::{Callback, Registry};
 use wprs_hooks::{HookContext, apply_filters};
 use wprs_php::{Key, PhpArray, Value};
+
+/// Pending callback failures belong to the request, preserving the original
+/// database error across the value-only WordPress hook interface.
+pub struct KsesState<E> {
+    failure: Option<EscapeError<E>>,
+}
+impl<E> Default for KsesState<E> {
+    fn default() -> Self {
+        Self { failure: None }
+    }
+}
+pub trait KsesContext: EscapeContext + crate::url::UrlContext {
+    fn kses_state(&mut self) -> &mut KsesState<Self::Error>;
+}
+fn fail<C: KsesContext>(ctx: &mut C, error: EscapeError<C::Error>) -> Value {
+    if ctx.kses_state().failure.is_none() {
+        ctx.kses_state().failure = Some(error);
+    }
+    ctx.hooks().abort();
+    Value::Null
+}
+/// formatting.php::wp_pre_kses_less_than default-filter adapter.
+fn less_than_callback<C: KsesContext>() -> Callback<C> {
+    Callback {
+        accepted_args: 1,
+        function: Arc::new(|ctx, args| {
+            let Some(Value::String(text)) = args.first() else {
+                return fail(
+                    ctx,
+                    EscapeError::Unsupported("KSES callback string coercion"),
+                );
+            };
+            match crate::text::pre_kses_less_than(ctx, text) {
+                Ok(text) => Value::String(text),
+                Err(error) => fail(ctx, error),
+            }
+        }),
+    }
+}
+/// formatting.php::wp_pre_kses_block_attributes, including remove/re-add order.
+fn block_attributes_callback<C: KsesContext>() -> Callback<C> {
+    Callback {
+        accepted_args: 3,
+        function: Arc::new(|ctx, args| {
+            let [Value::String(text), context, Value::Array(allowed)] = args else {
+                return fail(
+                    ctx,
+                    EscapeError::Unsupported("KSES block callback arguments"),
+                );
+            };
+            ctx.hooks()
+                .remove("pre_kses", "wp_pre_kses_block_attributes", 10);
+            let result = filter_block_content(ctx, text, context, allowed);
+            ctx.hooks().add(
+                "pre_kses",
+                "wp_pre_kses_block_attributes",
+                10,
+                block_attributes_callback(),
+            );
+            match result {
+                Ok(text) => Value::String(text),
+                Err(error) => fail(ctx, EscapeError::Unsupported(error.0)),
+            }
+        }),
+    }
+}
+/// default-filters.php registrations, in pinned insertion order.
+pub fn register_defaults<C: KsesContext + 'static>(registry: &mut Registry<C>) {
+    registry.add(
+        "pre_kses",
+        "wp_pre_kses_less_than",
+        10,
+        less_than_callback(),
+    );
+    registry.add(
+        "pre_kses",
+        "wp_pre_kses_block_attributes",
+        10,
+        block_attributes_callback(),
+    );
+}
 
 pub fn uri_attributes<C: HookContext>(ctx: &mut C) -> Value {
     let mut names = PhpArray::new();
@@ -266,14 +350,19 @@ fn attributes<C: HookContext>(
 /// wp_kses_data using request-owned current-filter context and protocol state.
 /// Post policies, CSS and restricted attribute-value policies return errors until
 /// their dependencies are ported. Data defaults and boolean attribute maps work.
-pub fn data<C: crate::url::UrlContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<u8>, ProtocolError> {
+pub fn data<C: KsesContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<u8>, EscapeError<C::Error>> {
     let context = ctx
         .hooks()
         .current()
         .map(|s| Value::String(s.as_bytes().to_vec()))
         .unwrap_or(Value::Bool(false));
-    let allowed = protocols::allowed_protocols(ctx)?;
-    content(ctx, text, &context, &allowed, 0)
+    let result = protocols::allowed_protocols(ctx)
+        .and_then(|allowed| content(ctx, text, &context, &allowed, 0));
+    if let Some(error) = ctx.kses_state().failure.take() {
+        ctx.hooks().resume();
+        return Err(error);
+    }
+    result.map_err(|error| EscapeError::Unsupported(error.0))
 }
 fn content<C: crate::url::UrlContext>(
     ctx: &mut C,
@@ -296,6 +385,9 @@ fn content<C: crate::url::UrlContext>(
         Value::String(normalized),
         &[context.clone(), Value::Array(allowed.clone())],
     );
+    if ctx.hooks().is_aborted() {
+        return Err(ProtocolError("KSES callback failed"));
+    }
     let Value::String(text) = filtered else {
         return Err(ProtocolError(
             "KSES non-string pre-filter diagnostic adapter",

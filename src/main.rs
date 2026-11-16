@@ -85,6 +85,7 @@ struct Ctx {
     method: String,
     utf8_charset: Option<bool>,
     protocols: wprs_formatting::protocols::ProtocolState,
+    kses: wprs_formatting::kses::KsesState<<Self as wprs_formatting::utf8::Utf8Context>::Error>,
     entities: Arc<wprs_formatting::entities::EntityTables>,
     connection: wprs_db::Connection,
     database: Arc<wprs_db::Database>,
@@ -264,6 +265,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             method,
             utf8_charset: None,
             protocols: Default::default(),
+            kses: Default::default(),
             entities: Arc::clone(&state.entities),
             connection,
             database: Arc::clone(&state.database),
@@ -318,6 +320,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let database = wprs_db::Database::connect(&config.database)?;
             let mut hooks = wprs_hooks::Registry::default();
             wprs_options::register_autoload_filter(&mut hooks);
+            wprs_formatting::kses::register_defaults(&mut hooks);
             let boot = Arc::new(Boot {
                 database: Arc::new(database),
                 hooks: Arc::new(hooks),
@@ -364,6 +367,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 method: "OPTIONS_CHECK".into(),
                 utf8_charset: None,
                 protocols: Default::default(),
+                kses: Default::default(),
                 entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
                 connection: database.connection()?,
                 database,
@@ -408,10 +412,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let database = Arc::new(original.temporary_options_database(&mut connection)?);
             let mut hooks = wprs_hooks::Registry::default();
             wprs_options::register_autoload_filter(&mut hooks);
+            wprs_formatting::kses::register_defaults(&mut hooks);
             let mut ctx = Ctx {
                 method: "TRANSIENTS_CHECK".into(),
                 utf8_charset: None,
                 protocols: Default::default(),
+                kses: Default::default(),
                 entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
                 connection,
                 database,
@@ -536,4 +542,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+impl wprs_formatting::kses::KsesContext for Ctx {
+    fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
+        &mut self.kses
+    }
 }

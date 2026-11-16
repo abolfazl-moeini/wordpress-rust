@@ -44,7 +44,9 @@ fn transport_inner(value: &Value) -> Json {
 struct Context {
     hooks: wprs_hooks::Hooks<Self>,
     protocols: wprs_formatting::protocols::ProtocolState,
+    kses: wprs_formatting::kses::KsesState<<Self as wprs_formatting::utf8::Utf8Context>::Error>,
     tables: wprs_formatting::entities::EntityTables,
+    utf8: Option<bool>,
     calls: Vec<Json>,
     error: Option<String>,
 }
@@ -137,6 +139,11 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
     }
     if function == "wp_kses_data" {
         let mut ctx = Context::default();
+        if program["defaults"].as_bool().unwrap_or(false) {
+            let mut registry = wprs_hooks::Registry::default();
+            wprs_formatting::kses::register_defaults(&mut registry);
+            ctx.hooks = wprs_hooks::Hooks::new(std::sync::Arc::new(registry));
+        }
         wprs_hooks::do_action(&mut ctx, "wp_loaded", &[]);
         for (hook, field) in [
             ("kses_allowed_protocols", "protocols"),
@@ -258,6 +265,28 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
     };
     Ok(transport(&Value::String(result)))
 }
+
+impl wprs_formatting::kses::KsesContext for Context {
+    fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
+        &mut self.kses
+    }
+}
+
+impl wprs_formatting::utf8::Utf8Context for Context {
+    type Error = std::convert::Infallible;
+    fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+        &mut self.utf8
+    }
+    fn blog_charset(&mut self) -> Result<Value, Self::Error> {
+        Ok(Value::String(b"UTF-8".to_vec()))
+    }
+}
+impl wprs_formatting::escaping::EscapeContext for Context {
+    fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.tables
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -775,3 +775,26 @@ failed; fresh-install default population, i18n and complete milestones stay open
   All live state/SQL checks pass; 132/17,036 symbols are verified. HTTP stays
   0/31, and original `native-options:0525`, `native-options:0567` and their
   aggregate remain failures. Quick exits 1 honestly. No milestone is complete.
+
+
+## Installer text settings integration — 2026-11-16
+
+- Registered pinned `pre_kses` defaults in production request registries, in
+  source order, including the block callback's remove/re-add behavior. The
+  current KSES corpus now compares both isolated and default-callback behavior.
+- Enabled `date_format`, `time_format`, `mailserver_url`, `mailserver_login`,
+  `mailserver_pass` and `upload_path`: validate column text, strip tags, run
+  KSES, then apply the option's final filter. All six are exercised through
+  live add/update, cached reads and fresh SQL reads, with PHP defaults enabled.
+- Typed charset database failures survive the value-only hook interface in
+  request-owned state. Dispatch stops callbacks, unwinds hook frames and resumes
+  after the KSES boundary consumes the error. Failure tests cover both option
+  add/update for all six settings and prohibit SQL writes and later callbacks.
+- Full quick passes formatting, clippy, build, 68 Rust and 34 Python tests;
+  52,843 function vectors, 42 named suites and 2,976 sanitizer programs pass.
+  Existing live state/SQL checks pass; 132/17,036 symbols are verified. HTTP
+  remains 0/31; `native-options:0525`, `native-options:0567` and their aggregate
+  remain explicit failures. Quick exits 1; no milestone is complete.
+- Per owner priority in SPEC §2.5, proceed to installer initialization and the
+  rendered-content path. Post/CSS policy expansion and compatibility diagnostics
+  remain queued for when active core behavior requires them.

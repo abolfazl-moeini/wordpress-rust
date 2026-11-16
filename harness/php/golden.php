@@ -130,8 +130,11 @@ function wprs_kses_data_golden(array $input): array {
     $saved = array_map(static fn($hook) => clone $hook, $GLOBALS['wp_filter']);
     $calls = [];
     try {
-        // Isolate pipeline callbacks from core default block/parser adapters.
         remove_all_filters('pre_kses');
+        if (!empty($input['defaults'])) {
+            add_filter('pre_kses', 'wp_pre_kses_less_than');
+            add_filter('pre_kses', 'wp_pre_kses_block_attributes', 10, 3);
+        }
         foreach (['kses_allowed_protocols' => 'protocols', 'pre_kses' => 'pre', 'wp_kses_allowed_html' => 'tags', 'wp_kses_uri_attributes' => 'uris'] as $hook => $field) {
             add_filter($hook, static function(...$args) use (&$calls, $input, $hook, $field) {
                 $calls[] = [$hook, array_map('wprs_url_transport', $args)];

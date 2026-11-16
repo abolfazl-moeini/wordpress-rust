@@ -7,6 +7,7 @@ struct Context {
     hooks: Hooks<Self>,
     utf8: Option<bool>,
     protocols: wprs_formatting::protocols::ProtocolState,
+    kses: wprs_formatting::kses::KsesState<<Self as wprs_formatting::utf8::Utf8Context>::Error>,
     entities: wprs_formatting::entities::EntityTables,
     escape_calls: Vec<Json>,
     calls: Vec<Json>,
@@ -45,10 +46,16 @@ pub fn replay(program: Json) -> Result<Json, String> {
         hooks: Hooks::default(),
         utf8: None,
         protocols: Default::default(),
+        kses: Default::default(),
         entities: wprs_formatting::entities::EntityTables::default(),
         escape_calls: Vec::new(),
         calls: Vec::new(),
     };
+    if program["defaults"].as_bool().unwrap_or(false) {
+        let mut registry = wprs_hooks::Registry::default();
+        wprs_formatting::kses::register_defaults(&mut registry);
+        ctx.hooks = Hooks::new(Arc::new(registry));
+    }
     if program["observe_escape"].as_bool().unwrap_or(false)
         || program["observe_url"].as_bool().unwrap_or(false)
     {
@@ -116,6 +123,7 @@ pub fn replay_email(function: &str, program: Json) -> Result<Json, String> {
         hooks: Hooks::default(),
         utf8: None,
         protocols: Default::default(),
+        kses: Default::default(),
         entities: wprs_formatting::entities::EntityTables::default(),
         escape_calls: Vec::new(),
         calls: Vec::new(),
@@ -271,6 +279,12 @@ pub fn replay_entities(function: &str, program: Json) -> Result<Json, String> {
     ))
 }
 
+impl wprs_formatting::kses::KsesContext for Context {
+    fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
+        &mut self.kses
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -408,7 +422,7 @@ mod tests {
             "wp-includes/formatting.php::sanitize_option"
         );
         let cases = document["cases"].as_array().unwrap();
-        assert_eq!(cases.len(), 2592);
+        assert_eq!(cases.len(), 2976);
         for (i, case) in cases.iter().enumerate() {
             assert_eq!(case["id"], format!("sanitize-option:{i:04}"));
             assert_eq!(

@@ -99,6 +99,24 @@ def programs():
                     case['filter'] = {'setting': name}
                 cases.append(case)
     assert len(cases) == 2592
+    for name in ['date_format', 'time_format', 'mailserver_url', 'mailserver_login',
+                 'mailserver_pass', 'upload_path']:
+        for value in ['', '0', 'Y-m-d', 'g:i a', '<b>safe</b> & raw',
+                      'a < b & c <', '<<b>x</b>>', '<script>x</script>tail',
+                      '<!-- wp:paragraph {"text":"<b>x</b>"} /-->',
+                      'café 😀', '&amp; &#x41; &bogus;', 'nul\0value',
+                      '<a title="a>b">x</a>', '<?php echo "x";?>tail',
+                      ' a\r\nb\t ', 'user"pass\\path']:
+            for mode in range(4):
+                case = {'name': name, 'value': value, 'defaults': True, 'observe_escape': True}
+                if mode == 1:
+                    case['escape_filter'] = 'filtered<&'
+                elif mode == 2:
+                    case['filter'] = False
+                elif mode == 3:
+                    case['filter'] = {'setting': name}
+                cases.append(case)
+    assert len(cases) == 2976
     return cases
 
 

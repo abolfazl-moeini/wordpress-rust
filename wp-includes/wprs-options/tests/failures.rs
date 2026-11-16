@@ -7,6 +7,7 @@ struct Context {
     hooks: Hooks<Self>,
     utf8: Option<bool>,
     protocols: wprs_formatting::protocols::ProtocolState,
+    kses: wprs_formatting::kses::KsesState<<Self as wprs_formatting::utf8::Utf8Context>::Error>,
     entities: wprs_formatting::entities::EntityTables,
     cache: ObjectCache,
     reads: usize,
@@ -449,4 +450,78 @@ fn text_sanitizer_preserves_charset_database_errors_and_skips_empty_or_array_inp
         wprs_formatting::escaping::EscapeError::Context(OptionError::Database)
     ));
     assert_eq!(ctx.utf8, None);
+}
+
+impl wprs_formatting::kses::KsesContext for Context {
+    fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
+        &mut self.kses
+    }
+}
+
+#[test]
+fn kses_callback_database_failure_stops_filters_and_option_writes() {
+    use std::sync::Arc;
+    use wprs_hooks::{Callback, Registry};
+    use wprs_php::Value;
+    for name in [
+        "date_format",
+        "time_format",
+        "mailserver_url",
+        "mailserver_login",
+        "mailserver_pass",
+        "upload_path",
+    ] {
+        for update in [false, true] {
+            let mut registry = Registry::default();
+            wprs_formatting::kses::register_defaults(&mut registry);
+            // Force the charset-dependent less-than callback after strip_tags,
+            // then exercise both same-priority and later-priority aborts.
+            registry.add(
+                "pre_kses",
+                "inject",
+                1,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, _| Value::String(b"<".to_vec())),
+                },
+            );
+            for priority in [10, 20] {
+                registry.add(
+                    "pre_kses",
+                    "must-not-run",
+                    priority,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_, _| {
+                            panic!("callbacks must stop after charset failure")
+                        }),
+                    },
+                );
+            }
+            let mut ctx = Context {
+                hooks: Hooks::new(Arc::new(registry)),
+                ..Context::default()
+            };
+            let value = Value::String(b"setting".to_vec());
+            let result = if update {
+                wprs_options::update(&mut ctx, name, value, &Value::Null)
+            } else {
+                wprs_options::add(&mut ctx, name, value, &Value::Null)
+            };
+            assert_eq!(
+                result,
+                Err(OptionError::Database),
+                "{name}, update={update}"
+            );
+            assert_eq!(ctx.reads, 1);
+            assert!(!ctx.hooks.is_aborted());
+            assert!(!ctx.hooks.doing(None));
+            assert_eq!(ctx.hooks.did_filter("block_parser_class"), 0);
+            assert_eq!(ctx.hooks.did_filter(&format!("sanitize_option_{name}")), 0);
+            assert_eq!(
+                wprs_hooks::apply_filters(&mut ctx, "unrelated", Value::Int(3), &[]),
+                Value::Int(3)
+            );
+        }
+    }
 }

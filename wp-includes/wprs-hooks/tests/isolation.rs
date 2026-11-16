@@ -149,3 +149,53 @@ fn action_unwraps_the_legacy_single_object_array_argument() {
     do_action(&mut ctx, "action", &[Value::Array(wrapper)]);
     assert_eq!(ctx.seen, 1);
 }
+
+#[test]
+fn abort_from_all_skips_named_callbacks_and_unwinds_nested_dispatch() {
+    use wprs_hooks::apply_filters;
+    let mut registry = Registry::default();
+    registry.add(
+        "all",
+        "abort",
+        10,
+        Callback {
+            accepted_args: 1,
+            function: Arc::new(|ctx: &mut Ctx, _| {
+                ctx.hooks.abort();
+                do_action(ctx, "nested", &[]);
+                Value::Null
+            }),
+        },
+    );
+    for name in ["subject", "nested"] {
+        registry.add(
+            name,
+            "must-not-run",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|_, _| panic!("aborted callbacks must not run")),
+            },
+        );
+    }
+    let registry = Arc::new(registry);
+    let mut ctx = Ctx {
+        hooks: Hooks::new(Arc::clone(&registry)),
+        seen: 0,
+    };
+    assert_eq!(
+        apply_filters(&mut ctx, "subject", Value::Int(7), &[]),
+        Value::Int(7)
+    );
+    assert!(ctx.hooks.is_aborted());
+    assert!(!ctx.hooks.doing(None));
+    assert_eq!(ctx.hooks.did_action("nested"), 0);
+    assert!(!Hooks::new(registry).is_aborted());
+    ctx.hooks.resume();
+    ctx.hooks.remove_all("all", None);
+    assert_eq!(
+        apply_filters(&mut ctx, "other", Value::Int(8), &[]),
+        Value::Int(8)
+    );
+    assert!(!ctx.hooks.doing(None));
+}

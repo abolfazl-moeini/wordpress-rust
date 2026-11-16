@@ -11,7 +11,7 @@ pub mod url;
 pub mod url_parse;
 pub mod utf8;
 
-use escaping::{EscapeContext, EscapeError};
+use escaping::EscapeError;
 use std::{error::Error, fmt};
 use wprs_hooks::apply_filters;
 use wprs_php::{Value, absint, encode_stored};
@@ -69,7 +69,7 @@ fn structure_tag(bytes: &[u8]) -> bool {
 /// wp-includes/formatting.php::sanitize_option. Numeric/charset/status branches,
 /// valid email settings, site names/descriptions, URL settings and custom-option filters are ported.
 /// language, timezone and role branches return explicit errors until implemented.
-pub fn sanitize_option<C: EscapeContext + url::UrlContext>(
+pub fn sanitize_option<C: kses::KsesContext>(
     ctx: &mut C,
     option: &str,
     value: Value,
@@ -254,13 +254,15 @@ pub fn sanitize_option<C: EscapeContext + url::UrlContext>(
             }
             Value::String(lines.join(&b'\n'))
         }
-        "date_format"
-        | "time_format"
-        | "mailserver_url"
-        | "mailserver_login"
-        | "mailserver_pass"
-        | "upload_path"
-        | "WPLANG"
+        "date_format" | "time_format" | "mailserver_url" | "mailserver_login"
+        | "mailserver_pass" | "upload_path" => {
+            let text = wprs_php::tags::strip_tags(setting_text(&value)?);
+            Value::String(kses::data(ctx, &text).map_err(|error| match error {
+                EscapeError::Context(error) => SanitizeError::Context(error),
+                EscapeError::Unsupported(part) => SanitizeError::Unsupported(part),
+            })?)
+        }
+        "WPLANG"
         | "illegal_names"
         | "limited_email_domains"
         | "banned_email_domains"

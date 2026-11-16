@@ -7,6 +7,10 @@ $output = [];
 try {
     foreach ($programs as $i => $program) {
         $GLOBALS['wp_filter'] = [];
+        if (!empty($program['defaults'])) {
+            add_filter('pre_kses', 'wp_pre_kses_less_than');
+            add_filter('pre_kses', 'wp_pre_kses_block_attributes', 10, 3);
+        }
         $calls = [];
         $escape_calls = [];
         if (!empty($program['observe_escape']) || !empty($program['observe_url'])) {

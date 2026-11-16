@@ -134,6 +134,7 @@ pub struct Hooks<C> {
     stack: Vec<String>,
     action_counts: HashMap<String, u64>,
     filter_counts: HashMap<String, u64>,
+    aborted: bool,
 }
 impl<C> Default for Hooks<C> {
     fn default() -> Self {
@@ -149,7 +150,20 @@ impl<C> Hooks<C> {
             stack: Vec::new(),
             action_counts: HashMap::new(),
             filter_counts: HashMap::new(),
+            aborted: false,
         }
+    }
+    /// Stop callbacks while a request-owned subsystem carries a typed failure.
+    /// Active dispatch frames still unwind normally; the subsystem boundary
+    /// resumes dispatch after taking its error.
+    pub fn abort(&mut self) {
+        self.aborted = true;
+    }
+    pub fn is_aborted(&self) -> bool {
+        self.aborted
+    }
+    pub fn resume(&mut self) {
+        self.aborted = false;
     }
     fn exists(&self, name: &str) -> bool {
         match self.overlay.get(name) {
@@ -290,6 +304,9 @@ pub fn apply_filters<C: HookContext>(
     value: Value,
     extra: &[Value],
 ) -> Value {
+    if ctx.hooks().is_aborted() {
+        return value;
+    }
     *ctx.hooks().filter_counts.entry(name.into()).or_default() += 1;
     let mut args = Vec::with_capacity(extra.len() + 1);
     args.push(value.clone());
@@ -319,6 +336,9 @@ pub fn apply_filters<C: HookContext>(
 /// Port of wp-includes/plugin.php::do_action, including its PHP4-style
 /// single-element array wrapping of the first object argument.
 pub fn do_action<C: HookContext>(ctx: &mut C, name: &str, args: &[Value]) {
+    if ctx.hooks().is_aborted() {
+        return;
+    }
     *ctx.hooks().action_counts.entry(name.into()).or_default() += 1;
     if ctx.hooks().exists("all") {
         ctx.hooks().stack.push(name.into());
@@ -382,7 +402,7 @@ fn dispatch<C: HookContext>(
     if kind == Dispatch::Action {
         hook.doing_action = true;
     }
-    if hook.callbacks.is_empty() {
+    if hook.callbacks.is_empty() || hooks.aborted {
         if kind == Dispatch::Action && hook.iterations.is_empty() {
             hook.doing_action = false;
         }
@@ -395,6 +415,9 @@ fn dispatch<C: HookContext>(
         current_priority: None,
     });
     loop {
+        if ctx.hooks().is_aborted() {
+            break;
+        }
         let hooks = ctx.hooks();
         let hook = &mut hooks.instances[id];
         let frame = &mut hook.iterations[level];
@@ -410,6 +433,9 @@ fn dispatch<C: HookContext>(
             .map(|group| group.values().cloned().collect())
             .unwrap_or_default();
         for callback in callbacks {
+            if ctx.hooks().is_aborted() {
+                break;
+            }
             if kind != Dispatch::All && !ctx.hooks().instances[id].doing_action && !args.is_empty()
             {
                 args[0] = value.clone();

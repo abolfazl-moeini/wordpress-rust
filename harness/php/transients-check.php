@@ -9,6 +9,8 @@ try {
     $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
     $GLOBALS['wp_filter'] = [];
     add_filter('wp_default_autoload_value', 'wp_filter_default_autoload_value_via_option_size', 5, 4);
+    add_filter('pre_kses', 'wp_pre_kses_less_than');
+    add_filter('pre_kses', 'wp_pre_kses_block_attributes', 10, 3);
     wp_installing(false);
     wp_using_ext_object_cache(false);
     $out = [];
@@ -70,12 +72,12 @@ try {
     $out['textarea_sanitized'] = sanitize_textarea_field($text);
     $out['all_tags_stripped'] = wp_strip_all_tags($text, true);
     $out['lone_less_than'] = wp_pre_kses_less_than('a < b & c <strong>d</strong> <');
-    foreach (['blogname', 'blogdescription'] as $setting) {
+    foreach (['blogname', 'blogdescription', 'date_format', 'time_format', 'mailserver_url', 'mailserver_login', 'mailserver_pass', 'upload_path'] as $setting) {
         $out[$setting . '_added'] = add_option($setting, '<b>Rust & café 😀</b> "quoted"', '', false);
         $out[$setting . '_cached'] = get_option($setting);
         wp_cache_flush();
         $out[$setting . '_fresh'] = get_option($setting);
-        $out[$setting . '_updated'] = update_option($setting, true);
+        $out[$setting . '_updated'] = update_option($setting, in_array($setting, ['blogname', 'blogdescription'], true) ? true : 'updated <b>text</b> & raw <');
         wp_cache_flush();
         $out[$setting . '_updated_fresh'] = get_option($setting);
         $out[$setting . '_deleted'] = delete_option($setting);
