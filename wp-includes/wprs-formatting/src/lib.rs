@@ -10,6 +10,7 @@ pub mod escaping;
 pub mod html_api;
 pub mod kses;
 pub mod protocols;
+pub mod query_arg;
 pub mod slug;
 pub mod smilies;
 pub mod text;

@@ -376,43 +376,92 @@ pub fn pagination<C: ThemeContext>(
     Ok(wrap("nav", &attributes, inner))
 }
 
-/// get_pagenum_link($pagenum) on plain permalinks for a request whose only
-/// query argument is `paged`.
-fn pagenum_link<C: ThemeContext>(ctx: &mut C, pagenum: i64) -> Result<Vec<u8>, ThemeError> {
+fn query_arg_error(e: wprs_formatting::query_arg::QueryArgError) -> ThemeError {
+    ThemeError::Unsupported(e.0.into())
+}
+
+fn add_query_arg<C: ThemeContext>(
+    ctx: &mut C,
+    args: &[(Vec<u8>, Value)],
+    uri: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    wprs_formatting::query_arg::add_query_arg(ctx, args, uri).map_err(query_arg_error)
+}
+
+fn trailingslashit(url: &[u8]) -> Vec<u8> {
+    let mut url = url.to_vec();
+    while matches!(url.last(), Some(b'/' | b'\\')) {
+        url.pop();
+    }
+    url.push(b'/');
+    url
+}
+
+/// get_pagenum_link($pagenum, false) on plain permalinks, before escaping.
+fn pagenum_url<C: ThemeContext>(ctx: &mut C, pagenum: i64) -> Result<Vec<u8>, ThemeError> {
     if !matches!(wprs_options::get(ctx, "permalink_structure", None)?, Value::String(s) if s.is_empty())
     {
         return unsupported("pagination links on pretty permalinks");
     }
     let uri = ctx.request_uri();
-    let (path, query) = match uri.iter().position(|c| *c == b'?') {
-        Some(i) => (uri[..i].to_vec(), uri[i + 1..].to_vec()),
-        None => (uri.clone(), Vec::new()),
-    };
-    let only_paged = query.is_empty()
-        || query
-            .split(|c| *c == b'&')
-            .all(|pair| pair.starts_with(b"paged=") || pair == b"paged");
-    if path != b"/" || !only_paged {
-        return unsupported("pagination links for requests with other query arguments");
-    }
+    // remove_query_arg('paged') on REQUEST_URI.
+    let request = add_query_arg(ctx, &[(b"paged".to_vec(), Value::Bool(false))], &uri)?;
     let home = content::home_url(ctx, b"")?;
-    let mut url = home;
-    if !url.ends_with(b"/") {
-        url.push(b'/');
-    }
-    if pagenum > 1 {
-        url.extend(format!("?paged={pagenum}").into_bytes());
-    }
-    let url = match apply_filters(
+    let without_scheme = home.strip_prefix(b"http://").unwrap_or(&home);
+    let home_root = without_scheme
+        .iter()
+        .position(|c| *c == b'/')
+        .map_or(Vec::new(), |at| without_scheme[at..].to_vec());
+    let request = if !home_root.is_empty()
+        && request.len() >= home_root.len()
+        && request[..home_root.len()].eq_ignore_ascii_case(&home_root)
+    {
+        request[home_root.len()..].to_vec()
+    } else {
+        request
+    };
+    let start = request
+        .iter()
+        .position(|c| *c != b'/')
+        .unwrap_or(request.len());
+    let url = [trailingslashit(&home).as_slice(), &request[start..]].concat();
+    let url = if pagenum > 1 {
+        add_query_arg(ctx, &[(b"paged".to_vec(), Value::Int(pagenum))], &url)?
+    } else {
+        url
+    };
+    match apply_filters(
         ctx,
         "get_pagenum_link",
         Value::String(url),
         &[Value::Int(pagenum)],
     ) {
-        Value::String(s) => s,
-        _ => return unsupported("non-string get_pagenum_link result"),
-    };
+        Value::String(s) => Ok(s),
+        _ => unsupported("non-string get_pagenum_link result"),
+    }
+}
+
+/// get_pagenum_link($pagenum) (escaped).
+fn pagenum_link<C: ThemeContext>(ctx: &mut C, pagenum: i64) -> Result<Vec<u8>, ThemeError> {
+    let url = pagenum_url(ctx, pagenum)?;
     Ok(content::esc_url(ctx, &url)?)
+}
+
+/// html_entity_decode for the entities esc_url produces.
+fn decode_esc_url(url: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    let decoded = content::replace(
+        &content::replace(&content::replace(url, b"&#038;", b"&"), b"&amp;", b"&"),
+        b"&#039;",
+        b"'",
+    );
+    if decoded
+        .windows(2)
+        .any(|w| w[0] == b'&' && (w[1] == b'#' || w[1].is_ascii_alphabetic()))
+        && decoded.contains(&b';')
+    {
+        return unsupported("html_entity_decode of other entities in pagination URLs");
+    }
+    Ok(decoded)
 }
 
 /// get_query_pagination_arrow.
@@ -479,6 +528,31 @@ pub fn pagination_link<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Ve
         let mid = if mid < 0 { 2 } else { mid };
         let end = 1;
         let current = if paged != 0 { paged } else { 1 };
+        // paginate_links defaults on plain permalinks.
+        let first = decode_esc_url(&pagenum_link(ctx, 1)?)?;
+        let mut url_parts = first.split(|c| *c == b'?');
+        let base_url = url_parts.next().unwrap_or_default().to_vec();
+        let query = url_parts.next().map(<[u8]>::to_vec);
+        let base = [trailingslashit(&base_url).as_slice(), b"%_%"].concat();
+        let mut add_args: Vec<(Vec<u8>, Value)> = Vec::new();
+        if let Some(query) = query {
+            if ctx.hooks().has("wp_parse_str", None, None).to_bool() {
+                return unsupported("wp_parse_str filter callbacks");
+            }
+            let Some(mut parsed) = wprs_php::functions::parse_str(&query) else {
+                return unsupported("unparseable pagination query string");
+            };
+            parsed.remove(&key("paged"));
+            let encoded =
+                wprs_formatting::query_arg::urlencode_flat(&parsed).map_err(query_arg_error)?;
+            for (k, v) in encoded.iter() {
+                let k = match k {
+                    Key::String(s) => s.clone(),
+                    Key::Int(n) => n.to_string().into_bytes(),
+                };
+                add_args.push((k, v.clone()));
+            }
+        }
         let mut links: Vec<Vec<u8>> = Vec::new();
         let mut dots = false;
         for n in 1..=total {
@@ -491,7 +565,21 @@ pub fn pagination_link<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Ve
                 );
                 dots = true;
             } else if n <= end || (n >= current - mid && n <= current + mid) || n > total - end {
-                let href = pagenum_link(ctx, n)?;
+                let link = if n == 1 {
+                    content::replace(&base, b"%_%", b"")
+                } else {
+                    content::replace(
+                        &content::replace(&base, b"%_%", b"?paged=%#%"),
+                        b"%#%",
+                        n.to_string().as_bytes(),
+                    )
+                };
+                let link = if add_args.is_empty() {
+                    link
+                } else {
+                    add_query_arg(ctx, &add_args, &link)?
+                };
+                let href = content::esc_url(ctx, &link)?;
                 links.push(
                     [
                         b"<a class=\"page-numbers\" href=\"".as_slice(),
