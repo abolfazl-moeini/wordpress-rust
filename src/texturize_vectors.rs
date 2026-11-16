@@ -24,11 +24,17 @@ impl TexturizeContext for Context {
     }
 }
 
-pub fn replay(input: Json) -> Result<Json, String> {
+pub fn replay(function: &str, input: Json) -> Result<Json, String> {
     let text = crate::url_vectors::bytes(&input["hex"])?;
     let mut ctx = Context::default();
-    let out =
-        wprs_formatting::texturize::wptexturize(&mut ctx, &text).map_err(|e| e.to_string())?;
+    let out = match function {
+        "wptexturize" => wprs_formatting::texturize::wptexturize(&mut ctx, &text),
+        "wpautop" => wprs_formatting::autop::wpautop(&text, input["br"].as_bool().unwrap_or(true)),
+        "shortcode_unautop" => wprs_formatting::autop::shortcode_unautop(&mut ctx, &text),
+        "capital_P_dangit" => Ok(wprs_formatting::autop::capital_p_dangit(&mut ctx, &text)),
+        _ => return Err("Unknown text filter".into()),
+    }
+    .map_err(|e| e.to_string())?;
     Ok(json!(
         out.iter().map(|b| format!("{b:02x}")).collect::<String>()
     ))

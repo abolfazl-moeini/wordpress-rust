@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Source-backed formatting/sanitization ports; unported branches fail explicitly.
+pub mod autop;
 pub mod email;
 pub mod entities;
 mod entity_names;
