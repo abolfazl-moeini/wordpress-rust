@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 390 |
 | hook | 3110 | 0 |
-| method | 7528 | 216 |
+| method | 7528 | 217 |
 | rest-route | 257 | 18 |
 | xmlrpc-method | 77 | 0 |
 
@@ -15426,7 +15426,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Posts_Controller::check_update_permission | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::write_permission; http:rest-admin-post, http:rest-admin-draft, http:rest-subscriber-draft |
 | method | WP_REST_Posts_Controller::create_item | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::post_writes::create (JSON/query draft/pending posts and root pages; unfiltered_html content; no author/terms/meta/template/sticky/media arguments); http:rest-create-draft, http:rest-create-draft-date, http:rest-create-pending, http:rest-create-page, http:rest-create-empty, http:rest-create-subscriber, http:rest-create-page-subscriber |
 | method | WP_REST_Posts_Controller::create_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::create_permission (no id/author/sticky/terms); http:rest-posts, http:rest-pages |
-| method | WP_REST_Posts_Controller::delete_item | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
+| method | WP_REST_Posts_Controller::delete_item | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::post_deletes::delete (DELETE trash/force-delete for draft/pending/trash posts and pages without comments, children, menu items or site-setting roles); http:rest-trash-draft, http:rest-trash-draft-page, http:rest-force-draft, http:rest-force-draft-page, http:rest-trash-already, http:rest-force-trashed, http:rest-delete-subscriber, http:rest-delete-missing |
 | method | WP_REST_Posts_Controller::delete_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::write_permission; http:rest-admin-post, http:rest-admin-draft, http:rest-subscriber-draft |
 | method | WP_REST_Posts_Controller::get_available_actions | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::available_actions (post, page); http:rest-admin-edit-post, http:rest-admin-edit-draft, http:rest-admin-edit-password, http:rest-admin-edit-page |
 | method | WP_REST_Posts_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |

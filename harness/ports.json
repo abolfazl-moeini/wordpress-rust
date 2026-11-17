@@ -4283,5 +4283,18 @@
     "cases": [
       "theme:dynamic-blocks"
     ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::delete_item": {
+    "rust": "wprs-rest::post_deletes::delete (DELETE trash/force-delete for draft/pending/trash posts and pages without comments, children, menu items or site-setting roles)",
+    "cases": [
+      "http:rest-trash-draft",
+      "http:rest-trash-draft-page",
+      "http:rest-force-draft",
+      "http:rest-force-draft-page",
+      "http:rest-trash-already",
+      "http:rest-force-trashed",
+      "http:rest-delete-subscriber",
+      "http:rest-delete-missing"
+    ]
   }
 }

@@ -8,7 +8,7 @@ $prefix = $args[2];
 if (!preg_match('/^wprs_schema_probe_[a-f0-9]+$/D', $name) || !preg_match('/^[a-zA-Z0-9_]*$/D', $prefix)) {
     throw new RuntimeException('Invalid schema probe identifiers');
 }
-$credentials = json_decode(file_get_contents((getenv('WPRS_HARNESS_SHARED') ?: dirname(__DIR__) . '/.local') . '/credentials.json'), true, 512, JSON_THROW_ON_ERROR);
+$credentials = json_decode(file_get_contents(dirname(__DIR__) . '/.local/credentials.json'), true, 512, JSON_THROW_ON_ERROR);
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $db = new mysqli('127.0.0.1', 'wprs_test', $credentials['wprs_password'], $name, 3307);
 $db->set_charset('utf8mb4');

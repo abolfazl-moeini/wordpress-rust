@@ -193,6 +193,9 @@ struct Ctx {
     /// A configured constant that changes wp-login.php cookies, SSL or
     /// script loading in ways not ported yet.
     unported_login_constant: Option<&'static str>,
+    /// A configured constant that changes REST post writes (trash, revisions)
+    /// in ways not ported yet.
+    unported_write_constant: Option<&'static str>,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -351,7 +354,17 @@ struct Boot {
     entities: Arc<wprs_formatting::entities::EntityTables>,
     secrets: Arc<wprs_auth::cookie::Secrets>,
     unported_login_constant: Option<&'static str>,
+    unported_write_constant: Option<&'static str>,
 }
+
+/// Constants whose REST post-write effects (trash lifetime, revision limits,
+/// media trash, autosaves) are not ported; their defaults are.
+const WRITE_CONSTANTS: &[&str] = &[
+    "EMPTY_TRASH_DAYS",
+    "WP_POST_REVISIONS",
+    "MEDIA_TRASH",
+    "AUTOSAVE_INTERVAL",
+];
 
 /// Constants whose wp-login.php effects (cookie paths/names, SSL, relocation,
 /// script concatenation and compression, locale) are not ported.
@@ -516,6 +529,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             caps: Default::default(),
             accept,
             unported_login_constant: state.unported_login_constant,
+            unported_write_constant: state.unported_write_constant,
         };
         if conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
@@ -596,6 +610,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 asset_root: root.canonicalize()?,
                 secrets,
                 unported_login_constant,
+                unported_write_constant: WRITE_CONSTANTS
+                    .iter()
+                    .copied()
+                    .find(|name| config.constant(name).is_some()),
                 database: Arc::new(database),
                 hooks: Arc::new(hooks),
                 entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
@@ -726,6 +744,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         caps: Default::default(),
                         accept: None,
                         unported_login_constant: None,
+                        unported_write_constant: None,
                         method_override: false,
                     };
                     let result = (|| {
@@ -866,6 +885,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     caps: Default::default(),
                     accept: None,
                     unported_login_constant: None,
+                    unported_write_constant: None,
                     method_override: false,
                 };
                 ctx.request_uri = path.as_bytes().to_vec();
@@ -940,6 +960,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 caps: Default::default(),
                 accept: None,
                 unported_login_constant: None,
+                unported_write_constant: None,
                 method_override: false,
             };
             let mut results = Vec::new();
@@ -1013,6 +1034,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 caps: Default::default(),
                 accept: None,
                 unported_login_constant: None,
+                unported_write_constant: None,
                 method_override: false,
             };
             let result = transient_vectors::live_probe(&mut ctx);
@@ -1330,6 +1352,7 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         caps: Default::default(),
         accept: None,
         unported_login_constant: None,
+        unported_write_constant: None,
         rest_body: Default::default(),
         method_override: false,
     })
@@ -1647,6 +1670,9 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn request_body(&self) -> (&[u8], Option<&[u8]>) {
         (&self.rest_body.0, self.rest_body.1.as_deref())
+    }
+    fn unported_write_constant(&self) -> Option<&'static str> {
+        self.unported_write_constant
     }
 }
 

@@ -4,7 +4,6 @@ import subprocess
 import time
 from urllib.parse import urlsplit
 
-import instance
 from compare import differences, normalized
 
 
@@ -12,8 +11,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     suite = 'admin:anonymous-entry'
     if selected is not None and selected != suite:
         return []
-    # Per-instance port: 18081 for the main checkout, offset for worktrees.
-    port = instance.ports()[1] + 10001
+    port = 18081
     native.available(port)
     base = f'http://127.0.0.1:{port}'
     paths = ['/wp-admin/', '/wp-admin/index.php', '/wp-admin/edit.php?post_type=page',
@@ -36,7 +34,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             else:
                 raise RuntimeError('Admin test server did not become ready')
             for path in paths:
-                reference = fetch(instance.reference_base(), path)
+                reference = fetch('http://127.0.0.1:8081', path)
                 actual = fetch(base, path)
                 results.append({'path': path, 'differences': differences(normalized(reference), normalized(actual))})
                 if reference['status'] != 302:
@@ -44,7 +42,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 location = next(value for name, value in reference['headers'] if name.lower() == 'location')
                 parts = urlsplit(location)
                 follow = parts.path + ('?' + parts.query if parts.query else '')
-                reference = fetch(instance.reference_base(), follow)
+                reference = fetch('http://127.0.0.1:8081', follow)
                 actual = fetch(base, follow)
                 # Cookie names, values, flags, paths and ordering must match.
                 # Compare the live clock expression (time()-YEAR_IN_SECONDS)

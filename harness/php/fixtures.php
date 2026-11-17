@@ -208,6 +208,12 @@ $subscriber_token = 'wprs-harness-subscriber-token-00000000000000';
 update_user_meta($subscriber->ID, 'session_tokens', [hash('sha256', $subscriber_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
 $subscriber_cookie = LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($subscriber->ID, 2000000000, 'logged_in', $subscriber_token));
 $rest_draft_page = $ensure_post('wprs-rest-draft-page', ['post_type' => 'page', 'post_status' => 'draft']);
+$rest_trash_id = (int)get_option('wprs_rest_trash_fixture', 0);
+if (!$rest_trash_id || !get_post($rest_trash_id)) {
+    $rest_trash_id = $ensure_post('wprs-rest-already-trash', ['post_status' => 'draft']);
+    wp_trash_post($rest_trash_id);
+    update_option('wprs_rest_trash_fixture', $rest_trash_id, false);
+}
 foreach ([
     'rest-admin-post' => ['/wp/v2/posts/' . $ids['published'], $logged_in_cookie, 1],
     'rest-admin-draft' => ['/wp/v2/posts/' . $ids['draft'], $logged_in_cookie, 1],
@@ -255,6 +261,7 @@ foreach ([
     'rest-create-draft-date' => ['/wp/v2/posts', ['title' => ['raw' => 'REST dated draft'], 'content' => ['raw' => 'Stored <em>HTML</em> & text.'], 'excerpt' => 'An excerpt.', 'slug' => 'rest-created-draft', 'date' => '2024-02-29T12:34:56'], $logged_in_cookie, 1],
     'rest-create-pending' => ['/wp/v2/posts', ['title' => 'REST pending', 'status' => 'pending', 'date_gmt' => '2024-02-29T04:34:56', 'comment_status' => 'closed', 'ping_status' => 'closed'], $logged_in_cookie, 1],
     'rest-create-page' => ['/wp/v2/pages', ['title' => 'REST root page', 'content' => 'Page body.', 'slug' => 'rest-created-page', 'menu_order' => 4, 'parent' => 0], $logged_in_cookie, 1],
+    'rest-create-save-filters' => ['/wp/v2/posts', ['title' => " \tTrim title\n\v", 'content' => 'Convert &#128; &#129; &#159; but keep &#160;.', 'excerpt' => '&#145;Excerpt&#146;'], $logged_in_cookie, 1],
     'rest-create-empty' => ['/wp/v2/posts', [], $logged_in_cookie, 1],
     'rest-create-subscriber' => ['/wp/v2/posts', ['title' => 'Forbidden draft'], $subscriber_cookie, $subscriber->ID],
     'rest-create-page-subscriber' => ['/wp/v2/pages', ['title' => 'Forbidden page'], $subscriber_cookie, $subscriber->ID],
@@ -266,6 +273,7 @@ foreach ([
     'rest-update-draft-post' => ['/wp/v2/posts/' . $ids['draft'], 'POST', ['title' => 'An updated draft', 'content' => 'Updated <strong>body</strong>.', 'excerpt' => 'Updated excerpt.'], $logged_in_cookie, 1],
     'rest-update-draft-put' => ['/wp/v2/posts/' . $ids['draft'], 'PUT', ['title' => ['raw' => 'PUT draft'], 'status' => 'pending'], $logged_in_cookie, 1],
     'rest-update-draft-patch' => ['/wp/v2/posts/' . $ids['draft'], 'PATCH', ['comment_status' => 'closed', 'ping_status' => 'closed', 'date' => '2024-03-01T12:00:00'], $logged_in_cookie, 1],
+    'rest-update-save-filters' => ['/wp/v2/posts/' . $ids['draft'], 'PATCH', ['title' => "\tSaved title \n", 'content' => '&#128; &#130; &#157; &#159;', 'excerpt' => '&#147;Excerpt&#148;'], $logged_in_cookie, 1],
     'rest-update-draft-noop' => ['/wp/v2/posts/' . $ids['draft'], 'POST', [], $logged_in_cookie, 1],
     'rest-update-draft-page' => ['/wp/v2/pages/' . $rest_draft_page, 'POST', ['title' => 'Updated draft page', 'content' => 'Updated page body.'], $logged_in_cookie, 1],
     'rest-update-subscriber' => ['/wp/v2/posts/' . $ids['draft'], 'PATCH', ['title' => 'Forbidden edit'], $subscriber_cookie, $subscriber->ID],
@@ -273,6 +281,19 @@ foreach ([
 ] as $case => [$route, $method, $body, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+foreach ([
+    'rest-trash-draft' => ['/wp/v2/posts/' . $ids['draft'], [], $logged_in_cookie, 1],
+    'rest-trash-draft-page' => ['/wp/v2/pages/' . $rest_draft_page, [], $logged_in_cookie, 1],
+    'rest-force-draft' => ['/wp/v2/posts/' . $ids['draft'] . '&force=true', [], $logged_in_cookie, 1],
+    'rest-force-draft-page' => ['/wp/v2/pages/' . $rest_draft_page, ['force' => true], $logged_in_cookie, 1],
+    'rest-trash-already' => ['/wp/v2/posts/' . $rest_trash_id, [], $logged_in_cookie, 1],
+    'rest-force-trashed' => ['/wp/v2/posts/' . $rest_trash_id, ['force' => true], $logged_in_cookie, 1],
+    'rest-delete-subscriber' => ['/wp/v2/posts/' . $ids['draft'], [], $subscriber_cookie, $subscriber->ID],
+    'rest-delete-missing' => ['/wp/v2/posts/999999999', [], $logged_in_cookie, 1],
+] as $case => [$route, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
 $add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
 $corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];

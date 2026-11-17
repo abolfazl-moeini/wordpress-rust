@@ -85,6 +85,63 @@ pub(crate) fn bytes(args: &PhpArray, name: &str) -> Result<Option<Vec<u8>>, Rest
     }
 }
 
+/// sanitize_post( 'db' ) on every saved post row: wp_update_post merges the
+/// stored fields, so existing title/content/excerpt are filtered again.
+pub(crate) fn sanitize_saved_row(row: &mut Row) {
+    for name in ["title", "content", "excerpt"] {
+        let column = format!("post_{name}");
+        let value = sanitize_saved_text(name, &field(row, &column));
+        set(row, &column, value);
+    }
+}
+
+/// The core title_save_pre (trim) and content_save_pre/excerpt_save_pre
+/// (convert_invalid_entities) defaults; balanceTags refuses earlier.
+pub(crate) fn sanitize_saved_text(name: &str, value: &[u8]) -> Vec<u8> {
+    if name == "title" {
+        let trim = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\r' | b'\n' | 0 | 11);
+        let start = value
+            .iter()
+            .position(|byte| !trim(byte))
+            .unwrap_or(value.len());
+        let end = value
+            .iter()
+            .rposition(|byte| !trim(byte))
+            .map_or(start, |at| at + 1);
+        return value[start..end].to_vec();
+    }
+    if !matches!(name, "content" | "excerpt") {
+        return value.to_vec();
+    }
+    let replacements = [
+        "&#8364;", "", "&#8218;", "&#402;", "&#8222;", "&#8230;", "&#8224;", "&#8225;", "&#710;",
+        "&#8240;", "&#352;", "&#8249;", "&#338;", "", "&#381;", "", "", "&#8216;", "&#8217;",
+        "&#8220;", "&#8221;", "&#8226;", "&#8211;", "&#8212;", "&#732;", "&#8482;", "&#353;",
+        "&#8250;", "&#339;", "", "&#382;", "&#376;",
+    ];
+    let mut saved = Vec::new();
+    let mut offset = 0;
+    while offset < value.len() {
+        if value[offset..].starts_with(b"&#1") && offset + 6 <= value.len() {
+            let entity = &value[offset..offset + 6];
+            if entity[3].is_ascii_digit() && entity[4].is_ascii_digit() && entity[5] == b';' {
+                let number = 100 + (entity[3] - b'0') as usize * 10 + (entity[4] - b'0') as usize;
+                if let Some(replacement) = number
+                    .checked_sub(128)
+                    .and_then(|index| replacements.get(index))
+                {
+                    saved.extend_from_slice(replacement.as_bytes());
+                    offset += 6;
+                    continue;
+                }
+            }
+        }
+        saved.push(value[offset]);
+        offset += 1;
+    }
+    saved
+}
+
 fn integer(args: &PhpArray, name: &str) -> Result<i64, RestError> {
     match param(args, name) {
         None | Some(Value::Null) => Ok(0),
@@ -297,7 +354,11 @@ pub(crate) fn create<C: RestContext + 'static>(
             if !crate::can(ctx, b"unfiltered_html", &[])? {
                 return unsupported("REST content writes without unfiltered_html");
             }
-            set(&mut row, &format!("post_{name}"), value);
+            set(
+                &mut row,
+                &format!("post_{name}"),
+                sanitize_saved_text(name, &value),
+            );
         }
     }
     if ty.name == "post"

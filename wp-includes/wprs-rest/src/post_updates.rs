@@ -1,7 +1,8 @@
 //! class-wp-rest-posts-controller.php::update_item, post.php::wp_update_post,
 //! and revision.php::wp_save_post_revision for draft/pending posts and pages.
 use crate::post_writes::{
-    bytes, dates, field, model_error, param, row_fields, set, site_time, title_slug,
+    bytes, dates, field, model_error, param, row_fields, sanitize_saved_row, set, site_time,
+    title_slug,
 };
 use crate::{Matched, Outcome, RestContext, RestError, RestErrorResponse, posts, unsupported};
 use wprs_db::Field;
@@ -61,6 +62,7 @@ pub(crate) fn update<C: RestContext + 'static>(
             set(&mut post, &format!("post_{name}"), value);
         }
     }
+    sanitize_saved_row(&mut post);
     if ty.name == "post"
         && ["post_title", "post_content", "post_excerpt"]
             .iter()
@@ -105,11 +107,13 @@ pub(crate) fn update<C: RestContext + 'static>(
         "_wp_post_revision_fields",
         "wp_save_post_revision_check_for_changes",
         "wp_save_post_revision_post_has_changed",
+        "wp_revisions_to_keep",
         "sanitize_title",
     ] {
         crate::require_unhooked(ctx, hook)?;
     }
     crate::require_unhooked(ctx, &format!("rest_pre_insert_{}", ty.name))?;
+    crate::require_unhooked(ctx, &format!("wp_{}_revisions_to_keep", ty.name))?;
     title_slug(ctx, &field(&post, "post_title"), id.to_string().as_bytes())?;
     let prefix = ctx.table_prefix();
     let revision_meta = ctx.query_rows(&format!("SELECT meta_key, meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') ORDER BY meta_id"))?;

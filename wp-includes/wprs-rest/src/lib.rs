@@ -13,6 +13,7 @@ mod comments;
 mod discovery;
 pub mod json;
 mod params;
+mod post_deletes;
 mod post_updates;
 mod post_writes;
 mod posts;
@@ -96,6 +97,11 @@ pub trait RestContext:
     fn has_authorization(&self) -> bool;
     fn request_body(&self) -> (&[u8], Option<&[u8]>) {
         (&[], None)
+    }
+    /// A configured EMPTY_TRASH_DAYS/WP_POST_REVISIONS-style constant whose
+    /// write behaviour is not ported; writes refuse while one is set.
+    fn unported_write_constant(&self) -> Option<&'static str> {
+        None
     }
 }
 
@@ -696,9 +702,18 @@ fn dispatch<C: RestContext + 'static>(
         Ok(()) => {
             let route = routes::ROUTES[matched.index].0;
             if method != "GET" {
+                if let Some(name) = ctx.unported_write_constant() {
+                    return unsupported(format!("REST writes with {name} configured"));
+                }
                 match (route, method) {
                     ("/wp/v2/posts", "POST") => post_writes::create(ctx, &posts::POST, get),
                     ("/wp/v2/pages", "POST") => post_writes::create(ctx, &posts::PAGE, get),
+                    (r"/wp/v2/posts/(?P<id>[\d]+)", "DELETE") => {
+                        post_deletes::delete(ctx, &posts::POST, &matched, get)
+                    }
+                    (r"/wp/v2/pages/(?P<id>[\d]+)", "DELETE") => {
+                        post_deletes::delete(ctx, &posts::PAGE, &matched, get)
+                    }
                     (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         post_updates::update(ctx, &posts::POST, &matched, get)
                     }

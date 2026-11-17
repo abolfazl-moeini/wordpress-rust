@@ -1,7 +1,6 @@
 # Native harness tools, databases, credentials, logs and disposable reference site.
-# No trailing slash: worktrees may hold these as links to the main checkout.
-/harness/.local
-/reference/wordpress
+/harness/.local/
+/reference/wordpress/
 /target/
 
 # Python harness bytecode.
