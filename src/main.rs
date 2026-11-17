@@ -2082,6 +2082,19 @@ fn wp_redirect_admin_locations(
         requested = rest;
     }
     let requested = requested.to_vec();
+    // Headers already sent: WP::send_headers (Content-Type, 404 nocache) and
+    // the priority-11 rest_output_link_header / wp_shortlink_header.
+    let charset = String::from_utf8_lossy(&option_text(ctx, "blog_charset")).into_owned();
+    let mut headers = vec![(
+        "Content-Type".to_string(),
+        format!("text/html; charset={charset}"),
+    )];
+    headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+    headers.push((
+        "Cache-Control".into(),
+        "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+    ));
+    headers.extend(wprs_theme::page::link_headers(ctx, main).map_err(|e| e.to_string())?);
     let admins = [
         login::home_url_relative(ctx, "wp-admin")?,
         login::home_url_relative(ctx, "dashboard")?,
@@ -2091,7 +2104,7 @@ fn wp_redirect_admin_locations(
     ];
     if admins.contains(&requested) {
         let location = login::admin_url(ctx, "", "admin")?;
-        return login::redirect(ctx, Vec::new(), location, 302).map(Some);
+        return login::redirect(ctx, headers, location, 302).map(Some);
     }
     let logins = [
         login::home_url_relative(ctx, "wp-login.php")?,
@@ -2101,7 +2114,7 @@ fn wp_redirect_admin_locations(
     ];
     if logins.contains(&requested) {
         let location = login::wp_login_url(ctx)?;
-        return login::redirect(ctx, Vec::new(), location, 302).map(Some);
+        return login::redirect(ctx, headers, location, 302).map(Some);
     }
     Ok(None)
 }
@@ -2186,6 +2199,20 @@ fn dispatch(
     .map_err(|e| e.to_string())?;
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
     wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;
+    {
+        // WP::send_headers: status_header( (int) $query_vars['error'] ).
+        let error = wp
+            .query_vars
+            .get(&wprs_php::Key::from_bytes(b"error".to_vec()))
+            .map_or(0, wprs_php::Value::to_int);
+        if error != 0 && error != 404 {
+            return Err(format!(
+                "Theme rendering is not implemented: error={error} status headers"
+            ));
+        }
+        let state = wprs_theme::ThemeContext::theme_state(ctx);
+        state.sent_404 = wp.status == 404 || error == 404;
+    }
     if main.flags.is_home
         && query.is_empty()
         && let Some(response) =
@@ -2205,7 +2232,11 @@ fn dispatch(
         .map_err(|error| error.to_string())?
     {
         Some(wprs_feeds::sitemaps::Outcome::Render(response)) => return Ok(Some(response)),
-        Some(wprs_feeds::sitemaps::Outcome::NotFound) => main.set_404(ctx),
+        Some(wprs_feeds::sitemaps::Outcome::NotFound) => {
+            // WP_Sitemaps::send_404: set_404, status_header( 404 ), nocache_headers.
+            main.set_404(ctx);
+            wprs_theme::ThemeContext::theme_state(ctx).sent_404 = true;
+        }
         None => {}
     }
     if let Some(response) = wp_redirect_admin_locations(ctx, &main)? {

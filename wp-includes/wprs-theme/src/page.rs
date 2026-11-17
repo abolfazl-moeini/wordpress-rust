@@ -1218,19 +1218,43 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         require_unhooked(ctx, "get_canonical_url")?;
         require_unhooked(ctx, "pre_get_shortlink")?;
         require_unhooked(ctx, "get_shortlink")?;
-        if paged(main, "page") >= 2 || paged(main, "cpage") > 0 {
-            return unsupported("canonical URLs for paginated singular requests");
+        // rel_canonical: wp_get_canonical_url( get_queried_object_id() ).
+        if content::field(post, "post_status") == b"publish" {
+            let mut canonical = content::get_permalink(ctx, post)?;
+            // The canonical is for the current page: add its pagination.
+            let page = paged(main, "page");
+            if page >= 2 {
+                if option(ctx, "permalink_structure")?.is_empty() {
+                    canonical = wprs_formatting::query_arg::add_query_arg(
+                        ctx,
+                        &[(b"page".to_vec(), Value::Int(page))],
+                        &canonical,
+                    )
+                    .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+                } else {
+                    let tail = wprs_feeds::permalinks::user_trailingslashit(
+                        ctx,
+                        page.to_string().into_bytes(),
+                        "single_paged",
+                    )?;
+                    canonical = wprs_feeds::permalinks::trailingslashit(canonical);
+                    canonical.extend(tail);
+                }
+            }
+            let cpage = paged(main, "cpage");
+            if cpage != 0 {
+                canonical = crate::comments::comments_pagenum_link(ctx, cpage, 0)?;
+            }
+            let canonical = esc_url(ctx, &canonical)?;
+            head.extend(
+                [
+                    b"<link rel=\"canonical\" href=\"".as_slice(),
+                    &canonical,
+                    b"\" />\n",
+                ]
+                .concat(),
+            );
         }
-        let canonical = content::get_permalink(ctx, post)?;
-        let canonical = esc_url(ctx, &canonical)?;
-        head.extend(
-            [
-                b"<link rel=\"canonical\" href=\"".as_slice(),
-                &canonical,
-                b"\" />\n",
-            ]
-            .concat(),
-        );
         let id = post_id(post);
         let shortlink = home(ctx, &format!("?p={id}"))?;
         let shortlink = esc_url(ctx, &shortlink)?;

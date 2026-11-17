@@ -1594,8 +1594,8 @@ fn arrow<C: ThemeContext>(ctx: &mut C, next: bool) -> Option<Vec<u8>> {
     )
 }
 
-/// get_comments_pagenum_link on plain permalinks.
-fn comments_pagenum_link<C: ThemeContext>(
+/// link-template.php::get_comments_pagenum_link for the global post.
+pub(crate) fn comments_pagenum_link<C: ThemeContext>(
     ctx: &mut C,
     pagenum: i64,
     max_page: i64,

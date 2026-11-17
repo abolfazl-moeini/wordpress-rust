@@ -85,6 +85,11 @@ impl From<wprs_options::OptionError> for ThemeError {
 #[derive(Debug, Default)]
 pub struct ThemeState {
     pub main: Option<WpQuery>,
+    /// status_header( 404 ) and the no-cache headers were issued for this
+    /// request (WP::send_headers for `error=404`, WP::handle_404 or
+    /// WP_Sitemaps::send_404). A WP_Query that set is_404 itself makes
+    /// handle_404 bail, leaving the 200 status.
+    pub sent_404: bool,
     pub template_id: String,
     pub admin_bar: bool,
     pub mobile: bool,
@@ -176,7 +181,8 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
     )];
     headers.extend(page::link_headers(ctx, main)?);
     // WP::send_headers: nocache for logged-in viewers and protected singulars.
-    if main.flags.is_404
+    let sent_404 = ctx.theme_state().sent_404;
+    if sent_404
         || ctx.current_user_id() != 0
         || main.flags.is_singular
             && !main.flags.is_404
@@ -191,7 +197,7 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
             "no-cache, must-revalidate, max-age=0, no-store, private".into(),
         ));
     }
-    let status = if main.flags.is_404 { 404 } else { 200 };
+    let status = if sent_404 { 404 } else { 200 };
     Ok(Response {
         status,
         headers,
