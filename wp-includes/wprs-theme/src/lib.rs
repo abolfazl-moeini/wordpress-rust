@@ -86,6 +86,11 @@ impl From<wprs_options::OptionError> for ThemeError {
 #[derive(Debug, Default)]
 pub struct ThemeState {
     pub main: Option<WpQuery>,
+    /// status_header( 404 ) and the no-cache headers were issued for this
+    /// request (WP::send_headers for `error=404`, WP::handle_404 or
+    /// WP_Sitemaps::send_404). A WP_Query that set is_404 itself makes
+    /// handle_404 bail, leaving the 200 status.
+    pub sent_404: bool,
     pub template_id: String,
     pub admin_bar: bool,
     pub mobile: bool,
@@ -158,12 +163,20 @@ pub fn process_interactivity<C: ThemeContext>(
     navigation::process(ctx, block, content)
 }
 
-pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+/// The priority-10 template_redirect callbacks that can end the request with
+/// a redirect: redirect_canonical (wp_old_slug_redirect is not ported and
+/// refuses where it would act). render_sitemaps follows in the caller.
+pub fn template_redirect<C: ThemeContext>(
+    ctx: &mut C,
+    main: &mut WpQuery,
+) -> Result<Option<Response>, ThemeError> {
     // WP_Query::get_posts: update_post_caches() primes the main query's terms.
     wprs_feeds::terms::prime_post_terms(ctx, &main.posts)?;
-    if let Some(response) = redirect::redirect_canonical(ctx, main)? {
-        return Ok(response);
-    }
+    redirect::redirect_canonical(ctx, main)
+}
+
+/// template-loader.php for the theme document, after template_redirect.
+pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
     ctx.theme_state().main = Some(main.clone());
     ctx.feed_state().post = main.posts.first().cloned();
     ctx.feed_state().wp_query = Some(std::sync::Arc::new(main.clone()));
@@ -177,13 +190,111 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
     }
     ctx.theme_state().admin_bar = admin_bar::showing(ctx)?;
     let body = page::render(ctx, main)?;
+    let headers = document_headers(ctx, main)?;
+    let status = if ctx.theme_state().sent_404 { 404 } else { 200 };
+    Ok(Response {
+        status,
+        headers,
+        body,
+    })
+}
+
+/// wp-trackback.php for a GET request (no trackback fields posted): the
+/// redirect to the post's permalink.
+pub fn trackback<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+    // Without $_GET['tb_id'] the post ID is the last REQUEST_URI segment.
+    let uri = ctx.request_uri();
+    let tb_id = wprs_php::functions::parse_str(
+        uri.iter()
+            .position(|c| *c == b'?')
+            .map_or(&b""[..], |at| &uri[at + 1..]),
+    )
+    .and_then(|get| {
+        get.get(&wprs_php::Key::from_bytes(b"tb_id".to_vec()))
+            .cloned()
+    });
+    if tb_id.is_some_and(|v| v.to_bool()) {
+        return Err(ThemeError::Unsupported("trackback tb_id requests".into()));
+    }
+    let last = uri.rsplit(|c| *c == b'/').next().unwrap_or_default();
+    let mut post_id = Value::String(last.to_vec()).to_int();
+    if main.flags.is_single || main.flags.is_page {
+        post_id = main.posts.first().map_or(0, wprs_query::wp_query::post_id);
+    }
+    if post_id == 0 {
+        return Err(ThemeError::Unsupported(
+            "trackback responses without a post ID".into(),
+        ));
+    }
+    let Some(post) = crate::comments::get_post(ctx, post_id)? else {
+        return Err(ThemeError::Unsupported(
+            "trackback redirects for missing posts".into(),
+        ));
+    };
+    // If it doesn't look like a trackback at all: wp_redirect( get_permalink() ).
+    ctx.theme_state().main = Some(main.clone());
+    let mut headers = document_headers(ctx, main)?;
+    let location = wprs_feeds::content::get_permalink(ctx, &post)?;
+    let location = match wprs_hooks::apply_filters(
+        ctx,
+        "wp_redirect",
+        Value::String(location.clone()),
+        &[Value::Int(302)],
+    ) {
+        Value::String(filtered) if filtered == location => filtered,
+        _ => {
+            return Err(ThemeError::Unsupported(
+                "filtered trackback redirects".into(),
+            ));
+        }
+    };
+    if wprs_hooks::apply_filters(
+        ctx,
+        "wp_redirect_status",
+        Value::Int(302),
+        &[Value::String(location.clone())],
+    ) != Value::Int(302)
+    {
+        return Err(ThemeError::Unsupported(
+            "filtered trackback redirect status".into(),
+        ));
+    }
+    if let Value::String(by) = wprs_hooks::apply_filters(
+        ctx,
+        "x_redirect_by",
+        Value::String(b"WordPress".to_vec()),
+        &[Value::Int(302), Value::String(location.clone())],
+    ) {
+        headers.push((
+            "X-Redirect-By".into(),
+            String::from_utf8_lossy(&by).into_owned(),
+        ));
+    }
+    headers.push((
+        "Location".into(),
+        String::from_utf8_lossy(&location).into_owned(),
+    ));
+    Ok(Response {
+        status: 302,
+        headers,
+        body: Vec::new(),
+    })
+}
+
+/// WP::send_headers and the priority-11 template_redirect Link headers for a
+/// theme document.
+fn document_headers<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+) -> Result<Vec<(String, String)>, ThemeError> {
     let mut headers = vec![(
         "Content-Type".to_string(),
         "text/html; charset=UTF-8".to_string(),
     )];
     headers.extend(page::link_headers(ctx, main)?);
     // WP::send_headers: nocache for logged-in viewers and protected singulars.
-    if main.flags.is_404
+    let sent_404 = ctx.theme_state().sent_404;
+    if sent_404
         || ctx.current_user_id() != 0
         || main.flags.is_singular
             && !main.flags.is_404
@@ -217,10 +328,5 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
             "max-age=600, must-revalidate".into(),
         ));
     }
-    let status = if main.flags.is_404 { 404 } else { 200 };
-    Ok(Response {
-        status,
-        headers,
-        body,
-    })
+    Ok(headers)
 }

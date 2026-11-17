@@ -1617,22 +1617,39 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         require_unhooked(ctx, "get_canonical_url")?;
         require_unhooked(ctx, "pre_get_shortlink")?;
         require_unhooked(ctx, "get_shortlink")?;
-        if paged(main, "page") >= 2 {
-            return unsupported("canonical URLs for paginated singular requests");
-        }
-        // wp_get_canonical_url: only published posts have one.
-        let published = content::field(post, "post_status") == b"publish";
-        let mut canonical = content::get_permalink(ctx, post)?;
-        // wp_get_canonical_url: comment pages link to get_comments_pagenum_link.
-        let cpage = main
-            .vars
-            .get(&Key::from_bytes(b"cpage".to_vec()))
-            .cloned()
-            .unwrap_or(Value::Int(0));
-        if cpage.to_bool() {
-            canonical = crate::comments::comments_pagenum_link_for(ctx, post, cpage.to_int(), 0)?;
-        }
-        if published {
+        // rel_canonical: wp_get_canonical_url( get_queried_object_id() ).
+        if content::field(post, "post_status") == b"publish" {
+            let mut canonical = content::get_permalink(ctx, post)?;
+            // The canonical is for the current page: add its pagination.
+            let page = paged(main, "page");
+            if page >= 2 {
+                if option(ctx, "permalink_structure")?.is_empty() {
+                    canonical = wprs_formatting::query_arg::add_query_arg(
+                        ctx,
+                        &[(b"page".to_vec(), Value::Int(page))],
+                        &canonical,
+                    )
+                    .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+                } else {
+                    let tail = wprs_feeds::permalinks::user_trailingslashit(
+                        ctx,
+                        page.to_string().into_bytes(),
+                        "single_paged",
+                    )?;
+                    canonical = wprs_feeds::permalinks::trailingslashit(canonical);
+                    canonical.extend(tail);
+                }
+            }
+            // Comment pages link to get_comments_pagenum_link.
+            let cpage = main
+                .vars
+                .get(&Key::from_bytes(b"cpage".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Int(0));
+            if cpage.to_bool() {
+                canonical =
+                    crate::comments::comments_pagenum_link_for(ctx, post, cpage.to_int(), 0)?;
+            }
             let canonical = esc_url(ctx, &canonical)?;
             head.extend(
                 [

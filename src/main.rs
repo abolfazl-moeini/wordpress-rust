@@ -2267,6 +2267,90 @@ fn show_post_preview(
 }
 
 /// index.php front controller for GET requests that the ported layers cover.
+/// functions.php::do_favicon: redirect to the site icon or the default
+/// WordPress logo, after WP::send_headers and the template_redirect Link headers.
+fn do_favicon(
+    ctx: &mut Ctx,
+    main: &wprs_query::wp_query::WpQuery,
+) -> Result<wprs_feeds::Response, String> {
+    wprs_hooks::do_action(ctx, "do_faviconico", &[]);
+    if option_text(ctx, "site_icon") != b"" && option_text(ctx, "site_icon") != b"0" {
+        return Err("Theme rendering is not implemented: site icon favicons".into());
+    }
+    let fallback = login::includes_url(ctx, "images/w-logo-gray-white-bg.png")?;
+    let url = match wprs_hooks::apply_filters(
+        ctx,
+        "get_site_icon_url",
+        wprs_php::Value::String(fallback),
+        &[wprs_php::Value::Int(32), wprs_php::Value::Int(0)],
+    ) {
+        wprs_php::Value::String(url) => url,
+        _ => return Err("Theme rendering is not implemented: non-string site icon URLs".into()),
+    };
+    let charset = String::from_utf8_lossy(&option_text(ctx, "blog_charset")).into_owned();
+    let mut headers = vec![(
+        "Content-Type".to_string(),
+        format!("text/html; charset={charset}"),
+    )];
+    headers.extend(wprs_theme::page::link_headers(ctx, main).map_err(|e| e.to_string())?);
+    login::redirect(ctx, headers, url, 302)
+}
+
+/// canonical.php::wp_redirect_admin_locations.
+fn wp_redirect_admin_locations(
+    ctx: &mut Ctx,
+    main: &wprs_query::wp_query::WpQuery,
+) -> Result<Option<wprs_feeds::Response>, String> {
+    let rw = wprs_query::rewrite::Rewrite::load(ctx).map_err(|e| e.to_string())?;
+    if !(main.flags.is_404 && rw.using_permalinks()) {
+        return Ok(None);
+    }
+    let uri = ctx.request_uri.clone();
+    let mut requested = uri.as_slice();
+    while let Some(rest) = requested
+        .strip_suffix(b"/")
+        .or_else(|| requested.strip_suffix(b"\\"))
+    {
+        requested = rest;
+    }
+    let requested = requested.to_vec();
+    // Headers already sent: WP::send_headers (Content-Type, 404 nocache) and
+    // the priority-11 rest_output_link_header / wp_shortlink_header.
+    let charset = String::from_utf8_lossy(&option_text(ctx, "blog_charset")).into_owned();
+    let mut headers = vec![(
+        "Content-Type".to_string(),
+        format!("text/html; charset={charset}"),
+    )];
+    headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+    headers.push((
+        "Cache-Control".into(),
+        "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+    ));
+    headers.extend(wprs_theme::page::link_headers(ctx, main).map_err(|e| e.to_string())?);
+    let admins = [
+        login::home_url_relative(ctx, "wp-admin")?,
+        login::home_url_relative(ctx, "dashboard")?,
+        login::home_url_relative(ctx, "admin")?,
+        login::site_url(ctx, "dashboard", Some("relative"))?,
+        login::site_url(ctx, "admin", Some("relative"))?,
+    ];
+    if admins.contains(&requested) {
+        let location = login::admin_url(ctx, "", "admin")?;
+        return login::redirect(ctx, headers, location, 302).map(Some);
+    }
+    let logins = [
+        login::home_url_relative(ctx, "wp-login.php")?,
+        login::home_url_relative(ctx, "login.php")?,
+        login::home_url_relative(ctx, "login")?,
+        login::site_url(ctx, "login", Some("relative"))?,
+    ];
+    if logins.contains(&requested) {
+        let location = login::wp_login_url(ctx)?;
+        return login::redirect(ctx, headers, location, 302).map(Some);
+    }
+    Ok(None)
+}
+
 fn dispatch(
     ctx: &mut Ctx,
     path: &str,
@@ -2368,6 +2452,20 @@ fn dispatch(
     }
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
     wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;
+    {
+        // WP::send_headers: status_header( (int) $query_vars['error'] ).
+        let error = wp
+            .query_vars
+            .get(&wprs_php::Key::from_bytes(b"error".to_vec()))
+            .map_or(0, wprs_php::Value::to_int);
+        if error != 0 && error != 404 {
+            return Err(format!(
+                "Theme rendering is not implemented: error={error} status headers"
+            ));
+        }
+        let state = wprs_theme::ThemeContext::theme_state(ctx);
+        state.sent_404 = wp.status == 404 || error == 404;
+    }
     if main.flags.is_home
         && query.is_empty()
         && let Some(response) =
@@ -2375,17 +2473,38 @@ fn dispatch(
     {
         return Ok(Some(response));
     }
-    // WP_Sitemaps::render_sitemaps on template_redirect (priority 10), before
-    // the template loader's robots and theme output.
+    // template_redirect: redirect_canonical, then WP_Sitemaps::render_sitemaps
+    // (both priority 10), then wp_redirect_admin_locations (priority 1000),
+    // before the template loader's robots, feed and theme output.
+    if let Some(response) =
+        wprs_theme::template_redirect(ctx, &mut main).map_err(|error| error.to_string())?
+    {
+        return Ok(Some(response));
+    }
     match wprs_feeds::sitemaps::render_sitemaps(ctx, &main.vars.clone())
         .map_err(|error| error.to_string())?
     {
         Some(wprs_feeds::sitemaps::Outcome::Render(response)) => return Ok(Some(response)),
-        Some(wprs_feeds::sitemaps::Outcome::NotFound) => main.set_404(ctx),
+        Some(wprs_feeds::sitemaps::Outcome::NotFound) => {
+            // WP_Sitemaps::send_404: set_404, status_header( 404 ), nocache_headers.
+            main.set_404(ctx);
+            wprs_theme::ThemeContext::theme_state(ctx).sent_404 = true;
+        }
         None => {}
+    }
+    if let Some(response) = wp_redirect_admin_locations(ctx, &main)? {
+        return Ok(Some(response));
     }
     if main.flags.is_robots {
         return wprs_feeds::robots::serve(ctx)
+            .map(Some)
+            .map_err(|error| error.to_string());
+    }
+    if main.flags.is_favicon {
+        return do_favicon(ctx, &main).map(Some);
+    }
+    if main.flags.is_trackback && !main.flags.is_feed {
+        return wprs_theme::trackback(ctx, &main)
             .map(Some)
             .map_err(|error| error.to_string());
     }

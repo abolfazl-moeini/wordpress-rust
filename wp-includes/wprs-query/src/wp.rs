@@ -139,7 +139,7 @@ impl Wp {
             return Ok(false);
         }
         self.query_vars = PhpArray::new();
-        let (perma_query_vars, mut error) = self.match_rewrite(ctx, request)?;
+        let (perma_query_vars, mut error, unset_get_error) = self.match_rewrite(ctx, request)?;
         let mut list = PhpArray::new();
         for (i, name) in PUBLIC_QUERY_VARS.iter().enumerate() {
             list.insert(Key::Int(i as i64), text(name.as_bytes()));
@@ -165,7 +165,13 @@ impl Wp {
             .collect();
         for var in &public {
             let name = Key::from_bytes(var.clone());
-            let from_get = request.get.get(&name).filter(|v| !matches!(v, Value::Null));
+            // match_rewrite unset( $_GET['error'] ) for a matched rule or an
+            // empty (or self) request path.
+            let from_get = request
+                .get
+                .get(&name)
+                .filter(|v| !matches!(v, Value::Null))
+                .filter(|_| !(unset_get_error && var.as_slice() == b"error"));
             let from_post = request
                 .post
                 .get(&name)
@@ -290,18 +296,18 @@ impl Wp {
         &mut self,
         ctx: &mut C,
         request: &Request<'_>,
-    ) -> Result<(Option<PhpArray>, Option<&'static str>), QueryError> {
+    ) -> Result<(Option<PhpArray>, Option<&'static str>, bool), QueryError> {
         self.request.clear();
         self.matched_rule = None;
         self.matched_query = None;
         self.did_permalink = false;
         let rw = Rewrite::load(ctx)?;
         if !rw.using_permalinks() {
-            return Ok((None, None));
+            return Ok((None, None, false));
         }
         let rewrite = wp_rewrite_rules(ctx, &rw)?;
         if rewrite.0.is_empty() {
-            return Ok((None, None));
+            return Ok((None, None, false));
         }
         let mut error = Some("404");
         let mut perma: Option<PhpArray> = None;
@@ -409,7 +415,8 @@ impl Wp {
             error = None;
             self.did_permalink = false;
         }
-        Ok((perma, error))
+        let unset_get_error = error.is_none();
+        Ok((perma, error, unset_get_error))
     }
 
     /// WP::build_query_string.

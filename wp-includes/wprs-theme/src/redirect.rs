@@ -190,6 +190,83 @@ fn is_front_page<C: FeedContext>(
     Ok(queried(ctx, main, cache)?.1 == front)
 }
 
+/// category.php::get_category_by_path( $path ) with a full match: the
+/// category's term ID, or None.
+fn get_category_by_path<C: ThemeContext>(
+    ctx: &mut C,
+    path: &[u8],
+) -> Result<Option<i64>, ThemeError> {
+    for hook in [
+        "get_terms_args",
+        "get_terms",
+        "terms_clauses",
+        "get_term",
+        "get_category",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported("get_category_by_path term filters");
+        }
+    }
+    let sanitize = |ctx: &mut C, title: &[u8]| -> Result<Vec<u8>, ThemeError> {
+        wprs_formatting::slug::sanitize_title::<C, std::convert::Infallible>(ctx, title, b"")
+            .map_err(|e| ThemeError::Unsupported(format!("sanitize_title: {e:?}")))
+    };
+    let encoded = wprs_formatting::query_arg::rawurlencode(&wprs_php::functions::urldecode(path));
+    let encoded = String::from_utf8_lossy(&encoded)
+        .replace("%2F", "/")
+        .replace("%20", " ");
+    let paths = format!("/{}", encoded.trim_matches('/'));
+    let leaf = paths.rsplit('/').next().unwrap_or_default();
+    let leaf = sanitize(ctx, leaf.as_bytes())?;
+    let mut full_path = Vec::new();
+    for dir in paths.split('/') {
+        if !dir.is_empty() {
+            full_path.push(b'/');
+        }
+        full_path.extend(sanitize(ctx, dir.as_bytes())?);
+    }
+    let p = ctx.table_prefix();
+    let slug = String::from_utf8(wprs_db::esc_sql(&leaf))
+        .map_err(|_| ThemeError::Unsupported("non-UTF-8 category slugs".into()))?;
+    let rows = ctx.query_rows(&format!(
+        "SELECT t.term_id, t.slug, tt.parent FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('category') AND t.slug IN ('{slug}') ORDER BY t.name ASC"
+    ))?;
+    let int = |row: &Row, name: &str| {
+        Value::String(post_field(row, name).unwrap_or_default().to_vec()).to_int()
+    };
+    for category in &rows {
+        let mut path = [b"/".as_slice(), &leaf].concat();
+        let (mut id, mut parent) = (int(category, "term_id"), int(category, "parent"));
+        let mut depth = 0;
+        while parent != 0 && parent != id {
+            depth += 1;
+            if depth > 64 {
+                return unsupported("cyclic category parents");
+            }
+            let Some(row) = ctx
+                .query_rows(&format!(
+                    "SELECT t.term_id, t.slug, tt.parent FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = 'category' AND t.term_id = {parent} LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+            else {
+                return unsupported("get_category_by_path with a missing parent");
+            };
+            path = [
+                b"/".as_slice(),
+                post_field(&row, "slug").unwrap_or_default(),
+                &path,
+            ]
+            .concat();
+            (id, parent) = (int(&row, "term_id"), int(&row, "parent"));
+        }
+        if path == full_path {
+            return Ok(Some(int(category, "term_id")));
+        }
+    }
+    Ok(None)
+}
+
 /// post.php::get_post_status for a loaded post row.
 fn get_post_status<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
     let kind = post_field(post, "post_type").unwrap_or_default();
@@ -416,43 +493,30 @@ fn strip_comment_page(path: &[u8], base: &str) -> Option<Vec<u8>> {
 /// plain permalinks, as in the source.
 pub fn redirect_canonical<C: ThemeContext>(
     ctx: &mut C,
-    main: &WpQuery,
+    main: &mut WpQuery,
 ) -> Result<Option<Response>, ThemeError> {
-    let f = main.flags;
-    // A published post's preview without a preview_id/preview_nonce pair is
-    // not a preview (an invalid pair already died in _show_post_preview).
-    let mut is_preview = f.is_preview;
-    let p = var_int(main, "p");
-    if is_preview && p != 0 {
-        let get = crate::comments::get_params(ctx)?;
-        let isset = |name: &str| {
-            get.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
-                .is_some()
-        };
-        if !(isset("preview_id") && isset("preview_nonce")) {
-            let prefix = ctx.table_prefix();
-            let status = ctx
-                .query_rows(&format!(
-                    "SELECT post_type, post_status, post_parent FROM {prefix}posts WHERE ID = {p} LIMIT 1"
-                ))?
-                .into_iter()
-                .next();
-            if let Some(row) = status {
-                let field = |name: &str| {
-                    wprs_query::wp_query::post_field(&row, name)
-                        .unwrap_or_default()
-                        .to_vec()
-                };
-                if field("post_type") == b"attachment" || field("post_status") == b"inherit" {
-                    return unsupported("preview status of attachments");
-                }
-                if field("post_status") == b"publish" {
-                    is_preview = false;
-                }
+    // Outside wp-admin, a published post needs no preview without a valid
+    // preview nonce: $wp_query->is_preview = false. A preview_id and
+    // preview_nonce pair that reaches here is valid: _show_post_preview()
+    // already died on an invalid one.
+    if main.flags.is_preview && var_int(main, "p") != 0 {
+        let id = var_int(main, "p");
+        if let Some(post) = load_post(ctx, id)?
+            && get_post_status(ctx, &post)? == b"publish"
+        {
+            let get = crate::comments::get_params(ctx)?;
+            let isset = |name: &str| {
+                get.get(&Key::from_bytes(name.as_bytes().to_vec()))
+                    .is_some_and(|v| !matches!(v, Value::Null))
+            };
+            if !(isset("preview_id") && isset("preview_nonce")) {
+                main.flags.is_preview = false;
             }
         }
     }
-    if f.is_admin || f.is_search || is_preview || f.is_trackback || f.is_favicon {
+    let main: &WpQuery = main;
+    let f = main.flags;
+    if f.is_admin || f.is_search || f.is_preview || f.is_trackback || f.is_favicon {
         return Ok(None);
     }
     let host = ctx.request_host();
@@ -654,24 +718,25 @@ fn canonical_url<C: ThemeContext>(
         }
     } else if rw.using_permalinks() {
         let (queried_obj, queried_id) = queried(ctx, main, &mut cache)?.clone();
-        let only_attachment_vars = main
-            .query
-            .iter()
-            .all(|(k, _)| matches!(key_bytes(k).as_slice(), b"attachment" | b"attachment_id"));
-        if f.is_attachment && only_attachment_vars && redirect_url.is_none() {
-            // get_attachment_link( attachment_id ), or of the global post.
-            let post = if get_has(&get, "attachment_id") {
-                load_post(ctx, var_int(main, "attachment_id"))?
-            } else {
-                main.posts.first().cloned()
-            };
-            if let Some(post) = post {
-                let url = pl::get_attachment_link(ctx, &post)?;
-                if get_has(&get, "attachment_id") && !php_empty(&url) {
-                    redirect.query = remove_args(ctx, &["attachment_id"], &redirect.query)?;
+        if f.is_attachment
+            && main.query.iter().all(
+                |(k, _)| matches!(k, Key::String(k) if k == b"attachment" || k == b"attachment_id"),
+            )
+            && redirect_url.is_none()
+        {
+            if get_has(&get, "attachment_id") {
+                if let Some(post) = load_post(ctx, var_int(main, "attachment_id"))? {
+                    let url = pl::get_attachment_link(ctx, &post)?;
+                    if !url.is_empty() {
+                        redirect.query = remove_args(ctx, &["attachment_id"], &redirect.query)?;
+                    }
+                    redirect_obj = Some(post);
+                    redirect_url = Some(url).filter(|u| !u.is_empty());
                 }
+            } else if let Some(post) = main.posts.first().cloned() {
+                // get_attachment_link() and get_post() for the global post.
+                redirect_url = Some(pl::get_attachment_link(ctx, &post)?).filter(|u| !u.is_empty());
                 redirect_obj = Some(post);
-                redirect_url = Some(url);
             }
         } else if f.is_single && get_has(&get, "p") && redirect_url.is_none() {
             let id = var_int(main, "p");
@@ -815,7 +880,23 @@ fn canonical_url<C: ThemeContext>(
             && rw.permalink_structure.contains("%category%")
             && truthy(var(main, "category_name"))
         {
-            return unsupported("canonical %category% permalink checks");
+            let category = get_category_by_path(ctx, &var_bytes(main, "category_name"))?;
+            let in_term = match category {
+                Some(term_id) => wprs_feeds::terms::get_the_terms(ctx, queried_id, "category")?
+                    .iter()
+                    .any(|row| {
+                        post_field(row, "term_id")
+                            .is_some_and(|id| Value::String(id.to_vec()).to_int() == term_id)
+                    }),
+                None => false,
+            };
+            if !in_term && let Some(post) = load_post(ctx, queried_id)? {
+                redirect_url = Some(pl::get_permalink(ctx, &post)?);
+                redirect_obj = Some(post);
+            } else if !in_term {
+                // get_permalink( 0 ) / get_post( 0 ) fall back to the global post.
+                return unsupported("canonical %category% checks without a queried post");
+            }
         }
         if f.is_singular && truthy(var(main, "page")) {
             let page = var_int(main, "page");
@@ -847,7 +928,17 @@ fn canonical_url<C: ThemeContext>(
             redirect.query = remove_args(ctx, &["page"], &redirect.query)?;
         }
         if truthy(var(main, "sitemap")) {
-            return unsupported("canonical sitemap redirects");
+            redirect_url = wprs_feeds::sitemaps::get_sitemap_url(
+                ctx,
+                &var_bytes(main, "sitemap"),
+                &var_bytes(main, "sitemap-subtype"),
+                var(main, "paged").unwrap_or(&Value::Null),
+            )?;
+            redirect.query = remove_args(
+                ctx,
+                &["sitemap", "sitemap-subtype", "paged"],
+                &redirect.query,
+            )?;
         } else if truthy(var(main, "paged")) || f.is_feed || truthy(var(main, "cpage")) {
             let paged = var_int(main, "paged");
             let feed = var_bytes(main, "feed");
@@ -984,24 +1075,21 @@ fn canonical_url<C: ThemeContext>(
     }
     let mut is_attachment_redirect = false;
     if f.is_attachment && !wprs_options::get(ctx, "wp_attachment_pages_enabled", None)?.to_bool() {
-        // get_post( 0 ) and wp_get_attachment_url( 0 ) read the global post.
-        let attachment_id = var_int(main, "attachment_id");
-        let attachment_post = if attachment_id != 0 {
-            load_post(ctx, attachment_id)?
-        } else {
-            main.posts.first().cloned()
+        // get_post( 0 ) is the global post: the main query's first post.
+        let attachment_id = match var_int(main, "attachment_id") {
+            0 => main.posts.first().map_or(0, post_id),
+            id => id,
         };
-        let parent_id = attachment_post.as_ref().map_or(0, |post| {
-            Value::String(post_field(post, "post_parent").unwrap_or_default().to_vec()).to_int()
+        let attachment_post = load_post(ctx, attachment_id)?;
+        let attachment_parent_id = attachment_post.as_ref().map_or(0, |p| {
+            Value::String(post_field(p, "post_parent").unwrap_or_default().to_vec()).to_int()
         });
-        let attachment_url = match &attachment_post {
-            Some(post) => crate::attachment::wp_get_attachment_url(ctx, post_id(post))?,
-            None => None,
-        };
+        let attachment_url = crate::attachment::wp_get_attachment_url(ctx, attachment_id)?;
         if attachment_url != redirect_url {
-            // An attached attachment inherits the parent post's status.
-            if parent_id != 0 {
-                redirect_obj = load_post(ctx, parent_id)?;
+            // If an attachment is attached to a post, it inherits the parent
+            // post's status. Fetch the parent post to check its status later.
+            if attachment_parent_id != 0 {
+                redirect_obj = load_post(ctx, attachment_parent_id)?;
             }
             redirect_url = attachment_url;
         }

@@ -877,6 +877,38 @@ fn truthy(value: &[u8]) -> bool {
     !value.is_empty() && value != b"0"
 }
 
+/// sitemaps.php::get_sitemap_url( $name, $subtype_name, $page ): false (None)
+/// for an unknown provider or object subtype.
+pub fn get_sitemap_url<C: FeedContext>(
+    ctx: &mut C,
+    name: &[u8],
+    subtype: &[u8],
+    page: &Value,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    if name == b"index" {
+        // WP_Sitemaps_Index::get_index_url.
+        let path: &[u8] = if option_bytes(ctx, "permalink_structure")?.is_empty() {
+            b"/?sitemap=index"
+        } else {
+            b"/wp-sitemap.xml"
+        };
+        return home_url(ctx, path).map(Some);
+    }
+    let Some(provider) = providers(ctx)?
+        .into_iter()
+        .find(|p| p.name().as_bytes() == name)
+    else {
+        return Ok(None);
+    };
+    let subtype = String::from_utf8_lossy(subtype).into_owned();
+    if truthy(subtype.as_bytes()) && !provider.subtypes(ctx)?.contains(&subtype.as_str()) {
+        return Ok(None);
+    }
+    let page = page.to_int().unsigned_abs().min(i64::MAX as u64) as i64;
+    let page = if page <= 0 { 1 } else { page };
+    provider.sitemap_url(ctx, &subtype, page).map(Some)
+}
+
 /// WP_Sitemaps::render_sitemaps, hooked to template_redirect. `vars` are the
 /// main query's query_vars. Returns None when the request is not a sitemap
 /// route.

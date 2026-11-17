@@ -93,6 +93,78 @@ pub fn post_id(post: &Row) -> i64 {
     post_field(post, "ID").map_or(0, |id| Value::String(id.to_vec()).to_int())
 }
 
+fn int_field(post: &Row, name: &str) -> i64 {
+    post_field(post, name).map_or(0, |v| Value::String(v.to_vec()).to_int())
+}
+
+/// post.php::get_post_status: attachments with the inherit status take
+/// their parent's status (or publish); other attachments publish unless
+/// private, trashed or auto-drafts.
+fn get_post_status<C: QueryContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, QueryError> {
+    if ctx.hooks().has("get_post_status", None, None).to_bool() {
+        return Err(QueryError::Unsupported("get_post_status callbacks"));
+    }
+    post_status_depth(ctx, post, 0)
+}
+
+fn post_status_depth<C: QueryContext>(
+    ctx: &mut C,
+    post: &Row,
+    depth: usize,
+) -> Result<Vec<u8>, QueryError> {
+    if depth > 64 {
+        return Err(QueryError::Unsupported(
+            "cyclic attachment parents in get_post_status",
+        ));
+    }
+    let status = post_field(post, "post_status").unwrap_or_default().to_vec();
+    if post_field(post, "post_type") != Some(b"attachment") {
+        return Ok(status);
+    }
+    if status != b"inherit" {
+        return Ok(
+            if matches!(status.as_slice(), b"private" | b"trash" | b"auto-draft") {
+                status
+            } else {
+                b"publish".to_vec()
+            },
+        );
+    }
+    let parent = int_field(post, "post_parent");
+    let posts = format!("{}posts", ctx.table_prefix());
+    let parent_row = if parent == 0 || post_id(post) == parent {
+        None
+    } else {
+        ctx.query_rows(&format!(
+            "SELECT {posts}.* FROM {posts} WHERE ID = {parent} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+    };
+    // Unattached attachments with inherit status are assumed to be published.
+    let Some(parent_row) = parent_row else {
+        return Ok(b"publish".to_vec());
+    };
+    let parent_status = post_status_depth(ctx, &parent_row, depth + 1)?;
+    if parent_status != b"trash" {
+        return Ok(parent_status);
+    }
+    // Get parent status prior to trashing.
+    let prefix = ctx.table_prefix();
+    let stored = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {parent} AND meta_key = '_wp_trash_meta_status' ORDER BY meta_id ASC LIMIT 1"
+        ))?
+        .into_iter()
+        .next();
+    match stored.map(|v| wprs_php::storage::decode_stored(&v)) {
+        None => Ok(b"publish".to_vec()),
+        Some(v) if !v.to_bool() => Ok(b"publish".to_vec()),
+        Some(Value::String(st)) => Ok(st),
+        Some(_) => Err(QueryError::Unsupported("non-string trash status meta")),
+    }
+}
+
 fn set(vars: &mut PhpArray, name: &str, value: Value) {
     vars.insert(key(name), value);
 }
@@ -1671,19 +1743,17 @@ impl WpQuery {
         // Singular visibility for anonymous users.
         if !self.posts.is_empty() && (self.flags.is_single || self.flags.is_page) {
             let first = &self.posts[0];
-            let status = post_field(first, "post_status")
-                .unwrap_or_default()
-                .to_vec();
-            let status = get_post_status(ctx, first, &status)?;
-            if post_field(first, "post_type") == Some(b"attachment")
-                && post_field(first, "post_parent")
-                    .is_some_and(|p| Value::String(p.to_vec()).to_int() == 0)
+            let first = first.clone();
+            let status = get_post_status(ctx, &first)?;
+            if post_field(&first, "post_type") == Some(b"attachment")
+                && int_field(&first, "post_parent") == 0
             {
-                self.flags.is_page = false;
-                self.flags.is_single = true;
-                self.flags.is_attachment = true;
+                let f = &mut self.flags;
+                f.is_page = false;
+                f.is_single = true;
+                f.is_attachment = true;
             }
-            let first = &self.posts[0];
+            let first = &first;
             if !q_status.contains(&status) {
                 match registry::post_status(&status) {
                     Some(obj) if !obj.public => {
@@ -2252,63 +2322,6 @@ pub(crate) fn sanitize_title_for_query<C: QueryContext>(
         Value::String(v) => Ok(v),
         _ => Err(QueryError::Unsupported("non-string sanitize_title result")),
     }
-}
-
-/// post.php::get_post_status for a loaded row whose raw status is `raw`.
-pub fn get_post_status<C: QueryContext>(
-    ctx: &mut C,
-    post: &Row,
-    raw: &[u8],
-) -> Result<Vec<u8>, QueryError> {
-    let kind = post_field(post, "post_type").unwrap_or_default();
-    let mut status = raw.to_vec();
-    if kind == b"attachment" && status == b"inherit" {
-        let parent =
-            Value::String(post_field(post, "post_parent").unwrap_or_default().to_vec()).to_int();
-        let prefix = ctx.table_prefix();
-        let parent_post = if parent == 0 {
-            None
-        } else {
-            ctx.query_rows(&format!(
-                "SELECT * FROM {prefix}posts WHERE ID = {parent} LIMIT 1"
-            ))?
-            .into_iter()
-            .next()
-        };
-        status = match parent_post {
-            None => b"publish".to_vec(),
-            Some(_) if post_id(post) == parent => b"publish".to_vec(),
-            Some(parent_post) => {
-                let parent_raw = post_field(&parent_post, "post_status")
-                    .unwrap_or_default()
-                    .to_vec();
-                let parent_status = get_post_status(ctx, &parent_post, &parent_raw)?;
-                if parent_status == b"trash" {
-                    // get_post_meta( ..., true ): the first value, or ''.
-                    let meta = ctx
-                        .query_column(&format!(
-                            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {parent} AND meta_key = '_wp_trash_meta_status' ORDER BY meta_id ASC LIMIT 1"
-                        ))?
-                        .into_iter()
-                        .next()
-                        .unwrap_or_default();
-                    if Value::String(meta.clone()).to_bool() {
-                        meta
-                    } else {
-                        b"publish".to_vec()
-                    }
-                } else {
-                    parent_status
-                }
-            }
-        };
-    } else if kind == b"attachment" && !matches!(raw, b"private" | b"trash" | b"auto-draft") {
-        status = b"publish".to_vec();
-    }
-    if ctx.hooks().has("get_post_status", None, None).to_bool() {
-        return Err(QueryError::Unsupported("get_post_status filter adapters"));
-    }
-    Ok(status)
 }
 
 /// Load full post rows for split-query IDs in the requested order

@@ -1,6 +1,6 @@
 //! wp_redirect() for the URL redirect_canonical (redirect.rs) chose.
 use crate::ThemeError;
-use wprs_feeds::{FeedContext, Response};
+use wprs_feeds::Response;
 use wprs_hooks::apply_filters;
 use wprs_php::Value;
 use wprs_query::wp_query::WpQuery;
@@ -18,7 +18,7 @@ fn string(value: Value) -> Result<Vec<u8>, ThemeError> {
     }
 }
 /// wp_redirect() with status 301 after redirect_canonical chose `target`.
-pub fn redirect_response<C: FeedContext>(
+pub fn redirect_response<C: crate::ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     target: &[u8],
@@ -58,9 +58,10 @@ pub fn redirect_response<C: FeedContext>(
             String::from_utf8_lossy(&charset)
         ),
     )];
-    // WP::send_headers ran before template_redirect: nocache for 404s and
-    // logged-in viewers.
-    if main.flags.is_404 || ctx.current_user_id() != 0 {
+    // WP::send_headers ran before template_redirect: nocache for the 404s
+    // WP::handle_404 sent and for logged-in viewers.
+    let _ = main;
+    if ctx.theme_state().sent_404 || ctx.current_user_id() != 0 {
         headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
         headers.push((
             "Cache-Control".into(),
