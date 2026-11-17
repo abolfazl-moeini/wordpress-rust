@@ -248,6 +248,7 @@ pub fn render<C: ThemeContext>(
         Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
         Some(b"core/breadcrumbs") => crate::breadcrumbs::render(ctx, block)?,
         Some(b"core/block") => crate::reusable_block::render(ctx, block)?,
+        Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
         // render_block_core_file: the saved markup unless the PDF preview
         // needs the file view script module and its directives.
         Some(b"core/file") => {

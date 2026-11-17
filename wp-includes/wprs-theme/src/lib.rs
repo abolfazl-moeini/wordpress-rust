@@ -24,6 +24,7 @@ pub mod global_styles;
 mod latest_comments;
 mod latest_posts;
 pub mod layout;
+mod media_text;
 mod navigation;
 mod navigation_items;
 pub mod page;

@@ -20,6 +20,7 @@ def block(name, attrs=None):
     return f'<!-- wp:{name} ' + json.dumps(attrs) + ' /-->' if attrs else f'<!-- wp:{name} /-->'
 
 
+MEDIA_TEXT = ('<!-- wp:media-text {"mediaId":12,"mediaType":"image"} --><div class="wp-block-media-text is-stacked-on-mobile"><figure class="wp-block-media-text__media"><img src="http://127.0.0.1:8081/a.png" alt="" class="wp-image-12 size-full"/></figure><div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Beside the media.</p><!-- /wp:paragraph --></div></div><!-- /wp:media-text -->')
 BLOCKS = {
     'breadcrumbs': [
         block('breadcrumbs'),
@@ -48,6 +49,18 @@ BLOCKS = {
         block('block', {'ref': 90001, 'content': {'x': {'values': {'a': 1}}}}),
         block('block', {'ref': 90001}) + block('block', {'ref': 90001}),
     ],
+    'media-text': [
+        MEDIA_TEXT,
+        MEDIA_TEXT.replace('"mediaType":"image"', '"mediaType":"image","useFeaturedImage":true'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"mediaPosition":"right"').replace(' is-stacked-on-mobile', ' has-media-on-the-right is-stacked-on-mobile'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"imageFill":true,"focalPoint":{"x":0.25,"y":0.755}').replace(' is-stacked-on-mobile', ' is-stacked-on-mobile is-image-fill'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"imageFill":true,"mediaSizeSlug":"large"'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"imageFill":true,"focalPoint":{"x":-0.001}'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":"false"'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true').replace('<figure class="wp-block-media-text__media">', '<figure class="wp-block-media-text__media" style="x">'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"mediaPosition":"right"') + MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true'),
+        '<!-- wp:media-text {"useFeaturedImage":true,"align":"wide","className":"custom"} --><div class="wp-block-media-text alignwide custom"><figure class="wp-block-media-text__media"></figure><div class="wp-block-media-text__content"></div></div><!-- /wp:media-text -->',
+    ],
 }
 PATHS = {
     'breadcrumbs': ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
@@ -56,6 +69,7 @@ PATHS = {
                     '/?s=a+b+c+d+e+f+g+h+i+j+k+l', '/?s=zzznomatch&paged=2', '/?p=999', '/?author=1',
                     '/?p=1&page=2', '/?p=1&cpage=2'],
     'block': ['/', '/?p=1', '/?page_id=2'],
+    'media-text': ['/', '/?p=1', '/?p=999'],
 }
 # Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
 # static front page pair and posts in nested categories.
@@ -63,6 +77,8 @@ UNIT_PATHS = {
     'breadcrumbs': ['/?page_id=1986', '/?page_id=1986&page=2', '/?page_id=172', '/?page_id=1813', '/?page_id=1991',
                     '/?cat=68', '/?cat=61', '/?cat=68&paged=2', '/?p=1152', '/?p=1151', '/?p=1152&cpage=2',
                     '/?tag=8bit', '/?author=6', '/?author=6&paged=2'],
+    # Posts with featured images (image attachments, alt text) and without.
+    'media-text': ['/?p=1983', '/?p=1839', '/?p=1011', '/?p=1163', '/?p=1152', '/', '/?cat=7'],
 }
 # Fixed-ID wp_block rows for the core/block probes. They are inserted into
 # this instance's reference database only for the probe run (and copied to
