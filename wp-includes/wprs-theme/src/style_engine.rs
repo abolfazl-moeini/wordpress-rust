@@ -883,6 +883,10 @@ pub fn store_rule<C: ThemeContext>(
     let mut stored = Vec::new();
     for (property, value) in declarations {
         let filtered = filter_declaration(ctx, property, value)?;
+        // get_declarations_string skips declarations safecss removes.
+        if filtered.is_empty() {
+            continue;
+        }
         if filtered != [property.as_slice(), b":", value].concat() {
             return unsupported("stored style declaration changed by safecss");
         }

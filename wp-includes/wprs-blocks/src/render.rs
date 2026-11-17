@@ -992,8 +992,26 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         |_, a| {
             let block = a.first().cloned().unwrap_or(Value::Null);
             if block_name(&block).as_deref() == Some(b"core/navigation") {
-                for property in ["fontStyle", "fontWeight", "textDecoration", "textTransform"] {
-                    if !empty(attr(&block, &["style", "typography", property])) {
+                for (property, prefix) in [
+                    ("fontStyle", b"var:preset|font-style|".as_slice()),
+                    ("fontWeight", b"var:preset|font-weight|"),
+                    ("textDecoration", b"var:preset|text-decoration|"),
+                    ("textTransform", b"var:preset|text-transform|"),
+                ] {
+                    let value = attr(&block, &["style", "typography", property]);
+                    if empty(value) {
+                        continue;
+                    }
+                    // Values without the preset prefix (and not the legacy
+                    // strikethrough decoration) are left as they are.
+                    let changes = match value {
+                        Some(Value::String(v)) => {
+                            v.starts_with(prefix)
+                                || (property == "textDecoration" && v == b"strikethrough")
+                        }
+                        _ => true,
+                    };
+                    if changes {
                         return unsupported("navigation typographic preset migration");
                     }
                 }

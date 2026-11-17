@@ -132,3 +132,60 @@ pub(crate) fn twentytwentythree(slug: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
+pub(crate) fn twentytwentyfour(slug: &str) -> Option<&'static str> {
+    match slug {
+        "twentytwentyfour/footer" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/footer.html"
+        )),
+        "twentytwentyfour/hidden-404" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-404.html"
+        )),
+        "twentytwentyfour/hidden-comments" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-comments.html"
+        )),
+        "twentytwentyfour/hidden-post-meta" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-post-meta.html"
+        )),
+        "twentytwentyfour/hidden-post-navigation" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-post-navigation.html"
+        )),
+        "twentytwentyfour/hidden-posts-heading" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-posts-heading.html"
+        )),
+        "twentytwentyfour/hidden-search" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-search.html"
+        )),
+        "twentytwentyfour/hidden-sidebar" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-sidebar.html"
+        )),
+        "twentytwentyfour/page-home-business" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/page-home-business.html"
+        )),
+        "twentytwentyfour/posts-3-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/posts-3-col.html"
+        )),
+        "twentytwentyfour/banner-hero" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/banner-hero.html"
+        )),
+        "twentytwentyfour/text-feature-grid-3-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/text-feature-grid-3-col.html"
+        )),
+        "twentytwentyfour/text-alternating-images" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/text-alternating-images.html"
+        )),
+        "twentytwentyfour/testimonial-centered" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/testimonial-centered.html"
+        )),
+        "twentytwentyfour/posts-list" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/posts-list.html"
+        )),
+        "twentytwentyfour/cta-subscribe-centered" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/cta-subscribe-centered.html"
+        )),
+        "twentytwentyfour/hidden-no-results" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-no-results.html"
+        )),
+        _ => None,
+    }
+}

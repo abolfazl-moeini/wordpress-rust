@@ -1254,12 +1254,37 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
 
     // Styles enqueued while rendering the template.
     let mut styles = Styles::default();
+    let theme = crate::bundled::active(ctx)?;
     for handle in ctx.render_state().enqueued_styles.clone() {
-        let Some(style) = block_style(&handle, &site) else {
+        let Some(mut style) = block_style(&handle, &site) else {
             return unsupported(&format!("style handle {handle}"));
         };
+        // enqueue_block_styles_assets: register_block_style() inline CSS is
+        // added to the block's own style handle.
+        for (block, css) in theme.block_styles {
+            if handle.strip_prefix("wp-block-") == block.strip_prefix("core/") {
+                style.after.push((*css).into());
+            }
+        }
         styles.register(style);
         styles.enqueue(&handle);
+        // wp_enqueue_block_style(): the render_block_{$block} filter
+        // enqueues the theme stylesheet after the block's own handle.
+        for (block, sheet) in theme.block_stylesheets {
+            if handle.strip_prefix("wp-block-") == block.strip_prefix("core/") {
+                let theme_uri = crate::patterns::template_directory_uri(ctx)?;
+                styles.register(Style {
+                    handle: sheet.handle.into(),
+                    src: Some(format!("{theme_uri}/{}", sheet.path).into_bytes()),
+                    file: Some(sheet.css),
+                    ver: sheet.ver.into(),
+                    deps: Vec::new(),
+                    after: Vec::new(),
+                    inlined_src: None,
+                });
+                styles.enqueue(sheet.handle);
+            }
+        }
     }
     let block_handles: Vec<String> = styles.queue.clone();
 

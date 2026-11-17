@@ -68,6 +68,7 @@ fn public(path: &str) -> bool {
         "/wp-content/uploads/",
         "/wp-content/themes/twentytwentyfive/assets/",
         "/wp-content/themes/twentytwentythree/assets/",
+        "/wp-content/themes/twentytwentyfour/assets/",
     ]
     .iter()
     .any(|prefix| path.starts_with(prefix))
@@ -77,6 +78,8 @@ fn public(path: &str) -> bool {
                 | "/wp-content/themes/twentytwentyfive/screenshot.png"
                 | "/wp-content/themes/twentytwentythree/style.css"
                 | "/wp-content/themes/twentytwentythree/screenshot.png"
+                | "/wp-content/themes/twentytwentyfour/style.css"
+                | "/wp-content/themes/twentytwentyfour/screenshot.png"
         )
 }
 

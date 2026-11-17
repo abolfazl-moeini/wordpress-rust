@@ -101,3 +101,54 @@ pub(crate) fn twentytwentythree(kind: &str, slug: &str) -> Option<&'static str> 
         _ => None,
     }
 }
+
+pub(crate) fn twentytwentyfour(kind: &str, slug: &str) -> Option<&'static str> {
+    match (kind, slug) {
+        ("wp_template", "404") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/404.html"
+        )),
+        ("wp_template", "archive") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/archive.html"
+        )),
+        ("wp_template", "home") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/home.html"
+        )),
+        ("wp_template", "index") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/index.html"
+        )),
+        ("wp_template", "page-no-title") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/page-no-title.html"
+        )),
+        ("wp_template", "page-wide") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/page-wide.html"
+        )),
+        ("wp_template", "page-with-sidebar") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/page-with-sidebar.html"
+        )),
+        ("wp_template", "page") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/page.html"
+        )),
+        ("wp_template", "search") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/search.html"
+        )),
+        ("wp_template", "single-with-sidebar") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/single-with-sidebar.html"
+        )),
+        ("wp_template", "single") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/templates/single.html"
+        )),
+        ("wp_template_part", "footer") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/parts/footer.html"
+        )),
+        ("wp_template_part", "header") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/parts/header.html"
+        )),
+        ("wp_template_part", "post-meta") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/parts/post-meta.html"
+        )),
+        ("wp_template_part", "sidebar") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/parts/sidebar.html"
+        )),
+        _ => None,
+    }
+}

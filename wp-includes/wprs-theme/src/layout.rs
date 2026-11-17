@@ -257,15 +257,9 @@ pub fn render<C: ThemeContext>(
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let block = wprs_blocks::render::block_from_value(value)
         .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
-    if !attr(&block, &["style", "layout"])?.is_null() {
-        return Ok(None);
-    }
     let block_type = block.name.as_deref().and_then(registry::get_registered);
     let supports = registry::block_has_support(block_type, &["layout"], false)
         || registry::block_has_support(block_type, &["__experimentalLayout"], false);
-    if !supports {
-        return Ok(Some(content.to_vec()));
-    }
     let data = global_styles::data(ctx)?;
     if data["settings"].get("viewport").is_some() {
         return Ok(None);
@@ -276,9 +270,82 @@ pub fn render<C: ThemeContext>(
             return Ok(None);
         }
     }
+    // Child layout: the block's own flex/grid child sizing.
+    let mut outer: Vec<String> = Vec::new();
+    let child = attr(&block, &["style", "layout"])?;
+    if !is_empty(Some(&child)) {
+        let Some(child) = child.as_object() else {
+            return Ok(None);
+        };
+        // wp_get_layout_child_values keeps the layout's own key order.
+        let base: Map<String, Json> = child
+            .iter()
+            .filter(|(key, _)| {
+                matches!(
+                    key.as_str(),
+                    "selfStretch"
+                        | "flexSize"
+                        | "columnStart"
+                        | "columnSpan"
+                        | "rowStart"
+                        | "rowSpan"
+                )
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        if ["columnStart", "columnSpan", "rowStart", "rowSpan"]
+            .iter()
+            .any(|key| !is_empty(base.get(*key)))
+        {
+            return Ok(None);
+        }
+        // wp_get_child_layout_style_rules without viewport overrides.
+        let stretch = base.get("selfStretch").and_then(Json::as_str);
+        let flex_size = base.get("flexSize").filter(|value| !value.is_null());
+        let mut declarations: Vec<(String, String)> = Vec::new();
+        if let (Some("fixed" | "fixedNoShrink"), Some(size)) = (stretch, flex_size) {
+            declarations.push(("flex-basis".into(), php_string(size)?));
+            if stretch == Some("fixedNoShrink") {
+                declarations.push(("flex-shrink".into(), "0".into()));
+            }
+            declarations.push(("box-sizing".into(), "border-box".into()));
+        } else if stretch == Some("fill") {
+            declarations.push(("flex-grow".into(), "1".into()));
+        }
+        if !declarations.is_empty() {
+            let input = serde_json::json!({"layout": base, "parentLayout": []});
+            let input = serde_json::to_string(&input)
+                .expect("layout JSON")
+                .replace('/', "\\/");
+            if !input.is_ascii() {
+                return Ok(None);
+            }
+            let hash = format!("{:x}", Md5::digest(input.as_bytes()));
+            let class = format!("wp-container-content-{}", &hash[..8]);
+            let declarations: Vec<crate::style_engine::Declaration> = declarations
+                .into_iter()
+                .map(|(property, value)| (property.into_bytes(), value.into_bytes()))
+                .collect();
+            crate::style_engine::store_rule(ctx, &format!(".{class}"), &declarations)?;
+            outer.push(class);
+        }
+    }
     let mut tags = TagProcessor::new(content);
     if !tags.next_tag(None) {
         return Ok(Some(content.to_vec()));
+    }
+    if !supports {
+        for class in &outer {
+            tags.add_class(class.as_bytes());
+        }
+        return Ok(Some(if outer.is_empty() {
+            content.to_vec()
+        } else {
+            tags.get_updated_html()
+        }));
+    }
+    for class in &outer {
+        tags.add_class(class.as_bytes());
     }
     let explicit = attr(&block, &["layout"])?;
     let mut used = if explicit.is_null() {
