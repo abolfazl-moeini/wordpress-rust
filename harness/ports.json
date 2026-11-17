@@ -5042,5 +5042,70 @@
       "http:rest-comments-orderby-type",
       "http:rest-comments-orderby-include"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/menu-locations": {
+    "rust": "wprs-rest::registries::menu_locations (bundled block theme: none registered)",
+    "cases": [
+      "http:rest-menu-locations-anonymous",
+      "http:rest-admin-menu-locations",
+      "http:rest-subscriber-menu-locations"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/menu-locations/(?P<location>[\\w-]+)": {
+    "rust": "wprs-rest::registries::menu_location (bundled block theme: none registered)",
+    "cases": [
+      "http:rest-menu-location-anonymous",
+      "http:rest-admin-menu-location-missing"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/block-patterns/categories": {
+    "rust": "wprs-rest::registries::pattern_categories (core + Twenty Twenty-Five, en_US)",
+    "cases": [
+      "http:rest-pattern-categories-anonymous",
+      "http:rest-admin-pattern-categories",
+      "http:rest-admin-pattern-categories-fields",
+      "http:rest-subscriber-pattern-categories"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::get_items": {
+    "rust": "wprs-rest::registries::menu_locations",
+    "cases": [
+      "http:rest-admin-menu-locations"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::get_item": {
+    "rust": "wprs-rest::registries::menu_location",
+    "cases": [
+      "http:rest-admin-menu-location-missing"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::check_has_read_only_access": {
+    "rust": "wprs-rest::registries::menu_locations_permission",
+    "cases": [
+      "http:rest-menu-locations-anonymous",
+      "http:rest-subscriber-menu-locations",
+      "http:rest-admin-menu-locations"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::get_items": {
+    "rust": "wprs-rest::registries::pattern_categories",
+    "cases": [
+      "http:rest-admin-pattern-categories",
+      "http:rest-admin-pattern-categories-fields"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::registries::pattern_categories_permission",
+    "cases": [
+      "http:rest-pattern-categories-anonymous",
+      "http:rest-subscriber-pattern-categories",
+      "http:rest-admin-pattern-categories"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::registries::pattern_categories",
+    "cases": [
+      "http:rest-admin-pattern-categories"
+    ]
   }
 }

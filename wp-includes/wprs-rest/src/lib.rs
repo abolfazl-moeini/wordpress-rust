@@ -19,6 +19,7 @@ mod post_deletes;
 mod post_updates;
 mod post_writes;
 mod posts;
+mod registries;
 pub mod routes;
 mod search;
 mod settings;
@@ -260,6 +261,9 @@ fn logged_in_ported(route: &str) -> bool {
             route,
             "/wp/v2/users/me"
                 | "/wp/v2/settings"
+                | "/wp/v2/menu-locations"
+                | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
+                | "/wp/v2/block-patterns/categories"
                 | "/wp/v2/media"
                 | r"/wp/v2/media/(?P<id>[\d]+)"
                 | "/wp/v2/posts"
@@ -338,6 +342,12 @@ fn permission<C: RestContext>(
             "GET",
         ) => Ok(Ok(())),
         ("/wp/v2/settings", "GET" | "POST" | "PUT" | "PATCH") => settings::permission(ctx),
+        ("/wp/v2/menu-locations" | r"/wp/v2/menu-locations/(?P<location>[\w-]+)", "GET") => {
+            registries::menu_locations_permission(ctx)
+        }
+        ("/wp/v2/block-patterns/categories", "GET") => {
+            registries::pattern_categories_permission(ctx)
+        }
         ("/wp/v2/posts", "GET") => posts::get_items_permission(ctx, &posts::POST, q),
         ("/wp/v2/pages", "GET") => posts::get_items_permission(ctx, &posts::PAGE, q),
         ("/wp/v2/media", "GET") => posts::get_items_permission(ctx, &posts::ATTACHMENT, q),
@@ -825,6 +835,11 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp/v2/users" => users::get_items(ctx, &query),
                     "/wp/v2/search" => search::get_items(ctx, &query),
                     "/wp/v2/settings" => settings::get_item(ctx),
+                    "/wp/v2/menu-locations" => registries::menu_locations(ctx),
+                    r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
+                        registries::menu_location(ctx, &matched)
+                    }
+                    "/wp/v2/block-patterns/categories" => registries::pattern_categories(ctx),
                     "/wp/v2/comments" => comments::get_items(ctx, &query),
                     "/wp/v2/types" => discovery::get_types(ctx, &query),
                     r"/wp/v2/types/(?P<type>[\w-]+)" => discovery::get_type(ctx, &matched, &query),

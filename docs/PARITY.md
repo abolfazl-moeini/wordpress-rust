@@ -14,8 +14,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 402 |
 | hook | 3110 | 0 |
-| method | 7528 | 254 |
-| rest-route | 257 | 29 |
+| method | 7528 | 260 |
+| rest-route | 257 | 32 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -15130,9 +15130,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Block_Directory_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | not started |  |
 | method | WP_REST_Block_Pattern_Categories_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | not started |  |
 | method | WP_REST_Block_Pattern_Categories_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | not started |  |
-| method | WP_REST_Block_Pattern_Categories_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | not started |  |
-| method | WP_REST_Block_Pattern_Categories_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | not started |  |
-| method | WP_REST_Block_Pattern_Categories_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | not started |  |
+| method | WP_REST_Block_Pattern_Categories_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | verified | wprs-rest::registries::pattern_categories; http:rest-admin-pattern-categories, http:rest-admin-pattern-categories-fields |
+| method | WP_REST_Block_Pattern_Categories_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | verified | wprs-rest::registries::pattern_categories_permission; http:rest-pattern-categories-anonymous, http:rest-subscriber-pattern-categories, http:rest-admin-pattern-categories |
+| method | WP_REST_Block_Pattern_Categories_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | verified | wprs-rest::registries::pattern_categories; http:rest-admin-pattern-categories |
 | method | WP_REST_Block_Pattern_Categories_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | not started |  |
 | method | WP_REST_Block_Patterns_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-block-patterns-controller.php | not started |  |
 | method | WP_REST_Block_Patterns_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-block-patterns-controller.php | not started |  |
@@ -15328,12 +15328,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Menu_Items_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-menu-items-controller.php | not started |  |
 | method | WP_REST_Menu_Items_Controller::update_item | wp-includes/rest-api/endpoints/class-wp-rest-menu-items-controller.php | not started |  |
 | method | WP_REST_Menu_Locations_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
-| method | WP_REST_Menu_Locations_Controller::check_has_read_only_access | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
+| method | WP_REST_Menu_Locations_Controller::check_has_read_only_access | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | verified | wprs-rest::registries::menu_locations_permission; http:rest-menu-locations-anonymous, http:rest-subscriber-menu-locations, http:rest-admin-menu-locations |
 | method | WP_REST_Menu_Locations_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
-| method | WP_REST_Menu_Locations_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
+| method | WP_REST_Menu_Locations_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | verified | wprs-rest::registries::menu_location; http:rest-admin-menu-location-missing |
 | method | WP_REST_Menu_Locations_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
 | method | WP_REST_Menu_Locations_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
-| method | WP_REST_Menu_Locations_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
+| method | WP_REST_Menu_Locations_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | verified | wprs-rest::registries::menu_locations; http:rest-admin-menu-locations |
 | method | WP_REST_Menu_Locations_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
 | method | WP_REST_Menu_Locations_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
 | method | WP_REST_Menu_Locations_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
@@ -16774,7 +16774,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp-site-health/v1/tests/page-cache | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2 | wp-includes/rest-api/ | verified | wprs-rest::index::get_namespace_index (anonymous, view context, en_US); http:rest-namespace-wp, http:rest-namespace-param, http:rest-namespace-invalid |
 | rest-route | GET /wp/v2/block-directory/search | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/block-patterns/categories | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/block-patterns/categories | wp-includes/rest-api/ | verified | wprs-rest::registries::pattern_categories (core + Twenty Twenty-Five, en_US); http:rest-pattern-categories-anonymous, http:rest-admin-pattern-categories, http:rest-admin-pattern-categories-fields, http:rest-subscriber-pattern-categories |
 | rest-route | GET /wp/v2/block-patterns/patterns | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/block-renderer/(?P<name>[a-z0-9-]+/[a-z0-9-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/block-types | wp-includes/rest-api/ | not started |  |
@@ -16812,8 +16812,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/menu-items/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/menu-locations | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/menu-locations/(?P<location>[\w-]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/menu-locations | wp-includes/rest-api/ | verified | wprs-rest::registries::menu_locations (bundled block theme: none registered); http:rest-menu-locations-anonymous, http:rest-admin-menu-locations, http:rest-subscriber-menu-locations |
+| rest-route | GET /wp/v2/menu-locations/(?P<location>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::registries::menu_location (bundled block theme: none registered); http:rest-menu-location-anonymous, http:rest-admin-menu-location-missing |
 | rest-route | GET /wp/v2/menus | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/navigation | wp-includes/rest-api/ | not started |  |

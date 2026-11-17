@@ -565,5 +565,22 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// Menu locations and block pattern categories.
+foreach (['rest-menu-locations-anonymous' => '/wp/v2/menu-locations', 'rest-menu-location-anonymous' => '/wp/v2/menu-locations/primary', 'rest-pattern-categories-anonymous' => '/wp/v2/block-patterns/categories'] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+foreach ([
+    'rest-admin-menu-locations' => ['/wp/v2/menu-locations', $logged_in_cookie, 1],
+    'rest-admin-menu-location-missing' => ['/wp/v2/menu-locations/primary', $logged_in_cookie, 1],
+    'rest-admin-pattern-categories' => ['/wp/v2/block-patterns/categories', $logged_in_cookie, 1],
+    'rest-admin-pattern-categories-fields' => ['/wp/v2/block-patterns/categories&_fields=name', $logged_in_cookie, 1],
+    'rest-subscriber-menu-locations' => ['/wp/v2/menu-locations', $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-pattern-categories' => ['/wp/v2/block-patterns/categories', $subscriber_cookie, $subscriber->ID],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
