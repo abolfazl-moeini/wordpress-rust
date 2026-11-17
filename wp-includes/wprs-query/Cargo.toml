@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono-tz = "0.10"
 wprs-php = { path = "../wprs-php" }
 wprs-hooks = { path = "../wprs-hooks" }
 wprs-options = { path = "../wprs-options" }

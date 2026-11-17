@@ -40,6 +40,9 @@ enum Arg {
     Terms,
     /// A string argument with the sanitize_key sanitize callback.
     Key,
+    /// A `string` argument with `format: date-time` (rest_parse_date), as
+    /// the before/after collection filters register it.
+    DateTime,
     /// An argument registered without a type or validation callback
     /// (the index routes' `context` and `namespace`): any string.
     Free,
@@ -111,9 +114,13 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             };
             args.extend([PAGE, PER_PAGE]);
             // Attachment searches also match file names (not ported).
-            args.extend(unported(&["search", "after", "modified_after"]));
+            args.extend(unported(&["search"]));
+            args.extend([("after", Arg::DateTime), ("modified_after", Arg::DateTime)]);
             args.extend([("author", IntArray), ("author_exclude", IntArray)]);
-            args.extend(unported(&["before", "modified_before"]));
+            args.extend([
+                ("before", Arg::DateTime),
+                ("modified_before", Arg::DateTime),
+            ]);
             args.extend([("exclude", IntArray), ("include", IntArray)]);
             args.extend(unported(&["search_semantics"]));
             args.push(("offset", any_int));
@@ -127,9 +134,12 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         }
         "/wp/v2/posts" | "/wp/v2/pages" => {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
-            args.extend(unported(&["after", "modified_after"]));
+            args.extend([("after", Arg::DateTime), ("modified_after", Arg::DateTime)]);
             args.extend([("author", IntArray), ("author_exclude", IntArray)]);
-            args.extend(unported(&["before", "modified_before"]));
+            args.extend([
+                ("before", Arg::DateTime),
+                ("modified_before", Arg::DateTime),
+            ]);
             args.extend([("exclude", IntArray), ("include", IntArray)]);
             if route == "/wp/v2/pages" {
                 args.push((
@@ -241,9 +251,10 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         }
         "/wp/v2/comments" => {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
-            args.extend(unported(&["after"]));
+            args.push(("after", Arg::DateTime));
             args.extend([("author", IntArray), ("author_exclude", IntArray)]);
-            args.extend(unported(&["author_email", "before"]));
+            args.extend(unported(&["author_email"]));
+            args.push(("before", Arg::DateTime));
             args.extend([("exclude", IntArray), ("include", IntArray)]);
             args.push((
                 "offset",
@@ -583,6 +594,28 @@ pub(crate) fn validate<C: crate::RestContext>(
                     query.raw.insert(key(name), text(&clean));
                     query.strings.push((name, clean));
                 }
+                _ => return unsupported(format!("non-string {name} on {route}")),
+            },
+            Arg::DateTime => match value {
+                // rest_validate_value_from_schema: the string type, then the
+                // date-time format; sanitize_text_field leaves a valid
+                // date-time unchanged.
+                Value::String(s) => match wprs_query::date_query::rest_date_valid(s) {
+                    Some(true) => query.strings.push((name, s.clone())),
+                    Some(false) => invalid.push(Invalid {
+                        name,
+                        code: "rest_invalid_date",
+                        message: "Invalid date.".into(),
+                        data: Value::Null,
+                    }),
+                    None => return unsupported(format!("{name} with a trailing newline")),
+                },
+                Value::Array(_) => invalid.push(Invalid {
+                    name,
+                    code: "rest_invalid_type",
+                    message: format!("{name} is not of type string."),
+                    data: assoc(vec![("param", text(name.as_bytes()))]),
+                }),
                 _ => return unsupported(format!("non-string {name} on {route}")),
             },
             Arg::Free => match value {

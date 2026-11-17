@@ -105,6 +105,13 @@ enum Command {
         #[arg(long)]
         canvas: bool,
     },
+    /// Run WP_Date_Query cases against temporary tables (test tooling).
+    DateQueryCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON object with `setup` SQL statements and `cases`.
+        input: PathBuf,
+    },
     /// Run media.php wp_filter_content_tags programs (test tooling).
     ContentTagsCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -927,6 +934,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             println!("{}", serde_json::Value::Array(out));
         }
+        Command::DateQueryCheck { config, input } => {
+            let config = config::Config::read(&config)?;
+            let database = Arc::new(wprs_db::Database::connect(&config.database)?);
+            let input: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(input)?)?;
+            println!("{}", date_query_check(&database, &input)?);
+        }
         Command::ContentTagsCheck { config, programs } => {
             let config = config::Config::read(&config)?;
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
@@ -1310,6 +1323,10 @@ impl wprs_query::QueryContext for Ctx {
     fn current_user_id(&self) -> u64 {
         self.current_user
     }
+    fn query_time(&self) -> Result<i64, wprs_query::QueryError> {
+        wprs_options::transients::TransientContext::unix_time(self)
+            .map_err(wprs_query::QueryError::Option)
+    }
 }
 
 /// PHP json_encode shape for development comparisons: list arrays become JSON
@@ -1445,6 +1462,130 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
         Ok(value) => value,
         Err(error) => json!({"error": error.to_string()}),
     }
+}
+
+/// `date-query-check`: each case builds `new WP_Date_Query( $date_query,
+/// $column )` and records its SQL, the `doing_it_wrong_run` notices, the IDs
+/// the SQL selects from the temporary tables and, for post columns, the
+/// request and posts of a WP_Query given the same `date_query`.
+fn date_query_check(
+    database: &Arc<wprs_db::Database>,
+    input: &serde_json::Value,
+) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    use std::sync::Mutex;
+    use wprs_php::{Key, PhpArray, Value};
+    let mut ctx = tooling_ctx(database)?;
+    let prefix = database.prefix().to_string();
+    for statement in input["setup"].as_array().into_iter().flatten() {
+        let sql = statement
+            .as_str()
+            .unwrap_or_default()
+            .replace("{prefix}", &prefix);
+        database.query_rows(&mut ctx.connection, &sql)?;
+    }
+    let mut out = Vec::new();
+    for case in input["cases"].as_array().into_iter().flatten() {
+        let notices: Arc<Mutex<Vec<serde_json::Value>>> = Arc::default();
+        let mut hooks = wprs_hooks::Registry::<Ctx>::default();
+        let sink = Arc::clone(&notices);
+        hooks.add(
+            "doing_it_wrong_run",
+            "wprs_date_query_check_notices",
+            10,
+            wprs_hooks::Callback {
+                function: Arc::new(move |_, args: &[Value]| {
+                    if let Ok(mut list) = sink.lock() {
+                        list.push(serde_json::Value::Array(
+                            args.iter().map(php_json).collect(),
+                        ));
+                    }
+                    Value::Null
+                }),
+                accepted_args: 3,
+            },
+        );
+        for (name, value) in case["options"].as_object().into_iter().flatten() {
+            let value = Value::from_json(value.clone());
+            hooks.add(
+                &format!("pre_option_{name}"),
+                "wprs_date_query_check_option",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, _: &[Value]| value.clone()),
+                    accepted_args: 1,
+                },
+            );
+        }
+        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
+        ctx.cache = Default::default();
+        let column = case["column"].as_str().unwrap_or("post_date");
+        let date_query = Value::from_json(case["date_query"].clone());
+        let mut row = serde_json::Map::new();
+        row.insert("id".into(), case["id"].clone());
+        let built = wprs_query::date_query::DateQuery::new(&mut ctx, &date_query, column)
+            .and_then(|query| query.get_sql(&mut ctx));
+        match built {
+            Ok(sql) => {
+                let (table, id) = match column {
+                    "comment_date" => ("comments", "comment_ID"),
+                    "user_registered" => ("users", "ID"),
+                    _ => ("posts", "ID"),
+                };
+                let select =
+                    format!("SELECT {id} FROM {prefix}{table} WHERE 1=1 {sql} ORDER BY {id}");
+                row.insert(
+                    "ids".into(),
+                    match database.query_column(&mut ctx.connection, &select) {
+                        Ok(ids) => ids
+                            .iter()
+                            .map(|id| String::from_utf8_lossy(id).into_owned().into())
+                            .collect::<Vec<serde_json::Value>>()
+                            .into(),
+                        Err(_) => "database error".into(),
+                    },
+                );
+                row.insert("sql".into(), sql.into());
+            }
+            Err(error) => {
+                row.insert("error".into(), error.to_string().into());
+            }
+        }
+        if case["wp_query"].as_bool() == Some(true) {
+            let mut vars = PhpArray::new();
+            let mut var = |name: &str, value: Value| {
+                vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+            };
+            var("date_query", date_query.clone());
+            var("posts_per_page", Value::Int(-1));
+            var("ignore_sticky_posts", Value::Bool(true));
+            var("no_found_rows", Value::Bool(true));
+            let mut query = wprs_query::wp_query::WpQuery::default();
+            match query.query(&mut ctx, vars) {
+                Ok(()) => {
+                    row.insert("request".into(), query.request.clone().into());
+                    row.insert(
+                        "posts".into(),
+                        query
+                            .posts
+                            .iter()
+                            .map(wprs_query::wp_query::post_id)
+                            .collect::<Vec<_>>()
+                            .into(),
+                    );
+                }
+                Err(wprs_query::QueryError::Database) => {
+                    row.insert("query_error".into(), "database error".into());
+                }
+                Err(error) => {
+                    row.insert("query_error".into(), error.to_string().into());
+                }
+            }
+        }
+        let notices = notices.lock().map(|list| list.clone()).unwrap_or_default();
+        row.insert("notices".into(), notices.into());
+        out.push(serde_json::Value::Object(row));
+    }
+    Ok(serde_json::Value::Array(out))
 }
 
 fn query_check(

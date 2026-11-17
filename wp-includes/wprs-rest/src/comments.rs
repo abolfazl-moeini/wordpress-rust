@@ -591,6 +591,27 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
             .collect();
         where_ += &format!(" AND ({})", searches.join(" OR "));
     }
+    // `date_query[0]` from before/after, WP_Comment_Query's date_query
+    // clause (column comment_date) with its leading AND removed.
+    let mut bounds = Vec::new();
+    for name in ["before", "after"] {
+        if let Some(value) = q.string(name) {
+            bounds.push((name, text(value)));
+        }
+    }
+    if !bounds.is_empty() {
+        let date_query = crate::list(vec![crate::assoc(bounds)]);
+        let sql = wprs_query::date_query::DateQuery::new(ctx, &date_query, "comment_date")?
+            .get_sql(ctx)?;
+        // preg_replace( '/^\s*AND\s*/', '', ... ).
+        let space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r');
+        let trimmed = sql.trim_start_matches(space);
+        let trimmed = match trimmed.strip_prefix("AND") {
+            Some(rest) => rest.trim_start_matches(space),
+            None => sql.as_str(),
+        };
+        where_ += &format!(" AND {trimmed}");
+    }
     let order = match q.string("order").unwrap_or(b"desc") {
         o if o.eq_ignore_ascii_case(b"ASC") => "ASC",
         _ => "DESC",
