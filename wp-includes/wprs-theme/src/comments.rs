@@ -1163,7 +1163,31 @@ pub fn get_avatar<C: ThemeContext>(
     alt: &[u8],
     class: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
-    let loading = avatar_loading(ctx, if size > 0 { size } else { 96 })?;
+    get_avatar_with(ctx, comment, size, alt, class, b"")
+}
+
+/// The `extra_attr` argument precedes the loading optimization attributes.
+fn extra_attributes(extra: &[u8], loading: Vec<u8>) -> Vec<u8> {
+    match (extra.is_empty(), loading.is_empty()) {
+        (true, _) => loading,
+        (false, true) => extra.to_vec(),
+        (false, false) => [extra, b" ", &loading].concat(),
+    }
+}
+
+/// get_avatar with `extra_attr`.
+fn get_avatar_with<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    size: i64,
+    alt: &[u8],
+    class: &[u8],
+    extra: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let loading = extra_attributes(
+        extra,
+        avatar_loading(ctx, if size > 0 { size } else { 96 })?,
+    );
     require_unhooked(ctx, &["pre_get_avatar", "get_avatar"])?;
     if !option(ctx, "show_avatars")?.to_bool() {
         return Ok(Vec::new());
@@ -1211,7 +1235,21 @@ pub fn get_user_avatar<C: ThemeContext>(
     alt: &[u8],
     class: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
-    let loading = avatar_loading(ctx, if size > 0 { size } else { 96 })?;
+    get_user_avatar_with(ctx, user, size, alt, class, b"")
+}
+
+fn get_user_avatar_with<C: ThemeContext>(
+    ctx: &mut C,
+    user: i64,
+    size: i64,
+    alt: &[u8],
+    class: &[u8],
+    extra: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let loading = extra_attributes(
+        extra,
+        avatar_loading(ctx, if size > 0 { size } else { 96 })?,
+    );
     require_unhooked(ctx, &["pre_get_avatar", "get_avatar"])?;
     if !option(ctx, "show_avatars")?.to_bool() {
         return Ok(Vec::new());
@@ -1246,24 +1284,86 @@ pub fn get_user_avatar<C: ThemeContext>(
     .concat())
 }
 
+/// get_block_core_avatar_border_attributes: the image classes and the
+/// ` style="..."` extra attribute.
+fn avatar_border<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
+    let border = attribute(block, &["style", "border"]).cloned();
+    let get = |path: &[&str]| -> Value {
+        let mut value = border.clone().unwrap_or(Value::Null);
+        for key in path {
+            value = match value {
+                Value::Array(a) => a
+                    .get(&Key::from_bytes(key.as_bytes().to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+        }
+        value
+    };
+    let mut styles = PhpArray::new();
+    let k = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    for name in ["radius", "style", "width"] {
+        let value = get(&[name]);
+        if !matches!(value, Value::Null) {
+            styles.insert(k(name), value);
+        }
+    }
+    let preset = match attribute(block, &["borderColor"]) {
+        Some(value) => {
+            let mut preset = b"var:preset|color|".to_vec();
+            preset.extend(strval(value));
+            Value::String(preset)
+        }
+        None => Value::Null,
+    };
+    let color = if preset.to_bool() {
+        preset
+    } else {
+        get(&["color"])
+    };
+    styles.insert(k("color"), color);
+    for side in ["top", "right", "bottom", "left"] {
+        let mut entry = PhpArray::new();
+        for name in ["color", "style", "width"] {
+            entry.insert(k(name), get(&[side, name]));
+        }
+        styles.insert(k(side), Value::Array(entry));
+    }
+    let mut input = PhpArray::new();
+    input.insert(k("border"), Value::Array(styles));
+    let styles = crate::style_engine::get_styles(ctx, &Value::Array(input), None, false, false)?;
+    let class = if styles.classnames.is_empty() {
+        b"wp-block-avatar__image".to_vec()
+    } else {
+        [b"wp-block-avatar__image ".as_slice(), &styles.classnames].concat()
+    };
+    let extra = if styles.css.is_empty() {
+        Vec::new()
+    } else {
+        [b" style=\"".as_slice(), &escaped(ctx, &styles.css)?, b"\""].concat()
+    };
+    Ok((class, extra))
+}
+
 /// render_block_core_avatar for comments.
 pub fn avatar<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     let size = attr(block, "size").map_or(96, |v| v.to_int());
-    if attribute(block, &["style", "border"]).is_some()
-        || attribute(block, &["borderColor"]).is_some()
-    {
-        return unsupported("avatar border styles");
-    }
     let attributes = wrapper(ctx, block, b"")?;
+    // get_block_core_avatar_border_attributes.
+    let (class, extra) = avatar_border(ctx, block)?;
     if context(ctx, "commentId").is_none() {
-        return author_avatar(ctx, block, size, &attributes);
+        return author_avatar(ctx, block, size, &attributes, &class, &extra);
     }
     let Some(comment) = context_comment(ctx)? else {
         return Ok(Vec::new());
     };
     let author = field(&comment, "comment_author");
     let alt = [author.as_slice(), b" Avatar"].concat();
-    let mut image = get_avatar(ctx, &comment, size, &alt, b"wp-block-avatar__image")?;
+    let mut image = get_avatar_with(ctx, &comment, size, &alt, &class, &extra)?;
     let url = field(&comment, "comment_author_url");
     if attr(block, "isLink").is_some_and(|v| v.to_bool()) && !url.is_empty() {
         let target = attr(block, "linkTarget").map_or(Vec::new(), |v| strval(&v));
@@ -1304,6 +1404,8 @@ fn author_avatar<C: ThemeContext>(
     block: &Block,
     size: i64,
     attributes: &[u8],
+    class: &[u8],
+    extra: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
     // isset( $attributes['userId'] ).
     let user = attr(block, "userId").filter(|v| !matches!(v, Value::Null));
@@ -1356,7 +1458,7 @@ fn author_avatar<C: ThemeContext>(
         _ => return unsupported("author display name coercion"),
     };
     let alt = [name.as_slice(), b" Avatar"].concat();
-    let mut image = get_user_avatar(ctx, author_id, size, &alt, b"wp-block-avatar__image")?;
+    let mut image = get_user_avatar_with(ctx, author_id, size, &alt, class, extra)?;
     if attr(block, "isLink").is_some_and(|v| v.to_bool()) {
         let target = attr(block, "linkTarget").map_or(Vec::new(), |v| strval(&v));
         let label = if target == b"_blank" {
@@ -1858,9 +1960,6 @@ pub fn numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, T
     if !is_singular(ctx) {
         return Ok(Vec::new());
     }
-    if !matches!(option(ctx, "permalink_structure")?, Value::String(s) if s.is_empty()) {
-        return unsupported("comment pagination on pretty permalinks");
-    }
     if total < 2 {
         return Ok(Vec::new());
     }
@@ -1874,7 +1973,20 @@ pub fn numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, T
         ],
     )?;
     let uri = ctx.request_uri();
-    let base = add_query_arg(ctx, &[(b"cpage".to_vec(), text(b"%#%"))], &uri)?;
+    let rewrite = wprs_feeds::permalinks::rewrite(ctx)?;
+    let base = if rewrite.using_permalinks() {
+        // trailingslashit( get_permalink() ) . 'comment-page-%#%'.
+        let permalink = content::get_permalink(ctx, &post)?;
+        let link = [
+            wprs_feeds::permalinks::trailingslashit(permalink).as_slice(),
+            rewrite.comments_pagination_base.as_bytes(),
+            b"-%#%",
+        ]
+        .concat();
+        wprs_feeds::permalinks::user_trailingslashit(ctx, link, "commentpaged")?
+    } else {
+        add_query_arg(ctx, &[(b"cpage".to_vec(), text(b"%#%"))], &uri)?
+    };
     // paginate_links merges the query arguments of get_pagenum_link() that
     // the base does not set; on plain permalinks that is the request query
     // without `paged`.

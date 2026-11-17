@@ -270,7 +270,8 @@ pub fn render<C: ThemeContext>(
         Some(b"core/comments-pagination-numbers") => crate::comments::numbers(ctx, block)?,
         Some(b"core/post-comments-form") => crate::comments::form(ctx, block)?,
         Some(b"core/site-logo") => {
-            let mods = wprs_options::get(ctx, "theme_mods_twentytwentyfive", None)?;
+            let stylesheet = crate::bundled::active(ctx)?.stylesheet;
+            let mods = wprs_options::get(ctx, &format!("theme_mods_{stylesheet}"), None)?;
             let logo = if let Value::Array(mods) = mods {
                 registry::array_get(&mods, &["custom_logo"])
                     .cloned()
@@ -541,10 +542,9 @@ pub fn render<C: ThemeContext>(
             }
             let theme_area;
             let area = if part.source == "theme" {
-                let data: serde_json::Value = serde_json::from_str(include_str!(
-                    "../../../wp-content/themes/twentytwentyfive/theme.json"
-                ))
-                .expect("pinned theme.json");
+                let data: serde_json::Value =
+                    serde_json::from_str(crate::bundled::active(ctx)?.theme_json)
+                        .expect("pinned theme.json");
                 theme_area = data["templateParts"]
                     .as_array()
                     .and_then(|parts| parts.iter().find(|part| part["name"] == slug))
@@ -679,7 +679,10 @@ pub fn render<C: ThemeContext>(
                 Value::String(s) if s.is_empty() || s == b"en_US" => (),
                 _ => return unsupported("translated theme patterns"),
             }
-            let content = crate::patterns::get(&slug)?;
+            let theme = crate::bundled::active(ctx)?;
+            let Some(content) = crate::patterns::registered(theme, &slug)? else {
+                return Ok(Some(Vec::new()));
+            };
             // Patterns call get_template_directory_uri() for theme assets.
             let content = if content.contains("{{template_directory_uri}}") {
                 let uri = crate::patterns::template_directory_uri(ctx)?;
@@ -889,9 +892,6 @@ pub fn render<C: ThemeContext>(
             if ctx.current_user_id() != 0 {
                 return unsupported("loginout for logged-in users");
             }
-            if boolean(block, "displayLoginAsForm", false) {
-                return unsupported("loginout login form");
-            }
             for hook in ["login_url", "loginout", "site_url"] {
                 if ctx.hooks().has(hook, None, None).to_bool() {
                     return unsupported(format!("{hook} callbacks"));
@@ -925,7 +925,45 @@ pub fn render<C: ThemeContext>(
                 b"\">Log in</a>",
             ]
             .concat();
-            wrap("div", &wrapper(ctx, block, b"logged-out")?, &link)
+            if boolean(block, "displayLoginAsForm", false) {
+                // wp_login_form( array( 'echo' => false ) ), with the block
+                // theme's button classes added to the submit input.
+                for hook in [
+                    "login_form_defaults",
+                    "login_form_top",
+                    "login_form_middle",
+                    "login_form_bottom",
+                ] {
+                    if ctx.hooks().has(hook, None, None).to_bool() {
+                        return unsupported(format!("{hook} callbacks"));
+                    }
+                }
+                let Value::String(mut action) = wprs_options::get(ctx, "siteurl", None)? else {
+                    return unsupported("non-string siteurl");
+                };
+                action.extend(b"/wp-login.php");
+                let current = [
+                    b"http://".as_slice(),
+                    &ctx.request_host(),
+                    &ctx.request_uri(),
+                ]
+                .concat();
+                let form = [
+                    b"<form name=\"loginform\" id=\"loginform\" action=\"".as_slice(),
+                    &content::esc_url(ctx, &action)?,
+                    b"\" method=\"post\"><p class=\"login-username\">\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"log\" id=\"user_login\" autocomplete=\"username\" class=\"input\" value=\"\" size=\"20\" />\n\t\t\t</p><p class=\"login-password\">\n\t\t\t\t<label for=\"user_pass\">Password</label>\n\t\t\t\t<input type=\"password\" name=\"pwd\" id=\"user_pass\" autocomplete=\"current-password\" spellcheck=\"false\" class=\"input\" value=\"\" size=\"20\" />\n\t\t\t</p><p class=\"login-remember\"><label><input name=\"rememberme\" type=\"checkbox\" id=\"rememberme\" value=\"forever\" /> Remember Me</label></p><p class=\"login-submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary wp-block-button__link wp-element-button\" value=\"Log In\" />\n\t\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"",
+                    &content::esc_url(ctx, &current)?,
+                    b"\" />\n\t\t\t</p></form>",
+                ]
+                .concat();
+                wrap(
+                    "div",
+                    &wrapper(ctx, block, b"logged-out has-login-form")?,
+                    &form,
+                )
+            } else {
+                wrap("div", &wrapper(ctx, block, b"logged-out")?, &link)
+            }
         }
         Some(b"core/read-more") => {
             // render_block_core_read_more.
@@ -1188,23 +1226,20 @@ pub fn render<C: ThemeContext>(
                 &[content::post_value(&post)],
             )
             .to_int();
+            // Without a thumbnail get_the_post_thumbnail() is '' and the block
+            // renders nothing, whatever its size and overlay attributes.
+            if id == 0 && !ctx.hooks().has("post_thumbnail_html", None, None).to_bool() {
+                return Ok(Some(Vec::new()));
+            }
             // render_block_core_post_featured_image.
-            for property in [
-                "width",
-                "height",
-                "borderColor",
-                "overlayColor",
-                "customOverlayColor",
-                "gradient",
-                "customGradient",
-            ] {
-                if attribute(block, &[property]).is_some_and(|v| v.to_bool()) {
-                    return unsupported(format!("featured image {property}"));
-                }
+            // get_block_core_post_featured_image_border_attributes and the
+            // overlay markup (which only renders with a dimRatio).
+            if attribute(block, &["borderColor"]).is_some() {
+                return unsupported("featured image borderColor");
             }
             if attribute(block, &["style", "border"]).is_some()
                 || attribute(block, &["style", "shadow"]).is_some_and(Value::to_bool)
-                || attribute(block, &["dimRatio"]).is_some_and(|v| v.to_int() != 0)
+                || attribute(block, &["dimRatio"]).is_some_and(Value::to_bool)
             {
                 return unsupported("featured image border, shadow or overlay");
             }
@@ -1223,31 +1258,46 @@ pub fn render<C: ThemeContext>(
                 attr.push((b"alt".to_vec(), alt));
             }
             let mut style = Vec::new();
-            let safe = |value: &[u8]| {
-                value
-                    .iter()
-                    .all(|b| b.is_ascii_alphanumeric() || b"/. ".contains(b))
+            // esc_attr( safecss_filter_attr( "$property:$value" ) ) . ';'.
+            let declaration =
+                |ctx: &mut C, property: &[u8], value: &Value| -> Result<Vec<u8>, ThemeError> {
+                    let value = match value {
+                        Value::String(s) => s.clone(),
+                        Value::Int(n) => n.to_string().into_bytes(),
+                        _ => return unsupported("non-string featured image dimensions"),
+                    };
+                    let css =
+                        crate::style_engine::safecss(ctx, &[property, b":", &value].concat())?;
+                    Ok([escaped(ctx, &css)?, b";".to_vec()].concat())
+                };
+            let present = |name: &str| {
+                attribute(block, &[name])
+                    .filter(|v| {
+                        !matches!(v, Value::Null) && !matches!(v, Value::String(s) if s.is_empty())
+                    })
+                    .cloned()
             };
-            if let Some(ratio) = string(block, "aspectRatio").filter(|r| !r.is_empty() && r != b"0")
-            {
-                if ratio != b"auto" {
-                    if !safe(&ratio) {
-                        return unsupported("featured image aspect ratio CSS");
-                    }
-                    style.extend(b"aspect-ratio:");
-                    style.extend(&ratio);
-                    style.push(b';');
+            if let Some(ratio) = attribute(block, &["aspectRatio"]).filter(|v| v.to_bool()) {
+                if !matches!(ratio, Value::String(r) if r == b"auto") {
+                    let ratio = ratio.clone();
+                    style.extend(declaration(ctx, b"aspect-ratio", &ratio)?);
                 }
                 style.extend(b"width:100%;");
             }
-            let scale = string(block, "scale").unwrap_or_else(|| b"cover".to_vec());
-            if !scale.is_empty() && scale != b"0" {
-                if !safe(&scale) {
-                    return unsupported("featured image scale CSS");
-                }
-                style.extend(b"object-fit:");
-                style.extend(&scale);
-                style.push(b';');
+            let (width, height) = (present("width"), present("height"));
+            if let Some(height) = &height {
+                style.extend(declaration(ctx, b"height", height)?);
+            } else if width.is_some() {
+                style.extend(b"height:auto;");
+            }
+            if let Some(width) = &width {
+                style.extend(declaration(ctx, b"width", width)?);
+            }
+            let scale = attribute(block, &["scale"])
+                .cloned()
+                .unwrap_or_else(|| Value::String(b"cover".to_vec()));
+            if scale.to_bool() {
+                style.extend(declaration(ctx, b"object-fit", &scale)?);
             }
             if !style.is_empty() {
                 attr.push((b"style".to_vec(), style));

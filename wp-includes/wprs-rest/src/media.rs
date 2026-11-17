@@ -38,7 +38,7 @@ fn attachment_link<C: RestContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, R
     let Some(url) = wprs_theme::attachment::wp_get_attachment_url(ctx, id)? else {
         return unsupported("links to missing attachments");
     };
-    let image = wprs_theme::attachment::wp_get_attachment_image(ctx, id, b"medium", &[])?;
+    let image = wprs_theme::attachment::wp_get_attachment_image(ctx, id, b"medium", &[], false)?;
     let mut link_text = image;
     if wprs_formatting::protocols::trim(&link_text).is_empty() {
         link_text = content::field(post, "post_title");

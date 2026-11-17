@@ -1,8 +1,9 @@
 //! Version 3 theme.json resolution for the bundled block theme. Inputs are
 //! compiled JSON sources; neither resolution nor builds read or execute PHP.
 use crate::ThemeError;
+use crate::bundled::Bundled;
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use wprs_blocks::registry;
 
 pub fn constants() -> Value {
@@ -52,212 +53,22 @@ fn get<'a>(tree: &'a Value, path: &[&str]) -> &'a Value {
     path.iter().fold(tree, |value, key| &value[*key])
 }
 
-/// Every JSON file under the bundled theme's styles/ directory, in the
-/// ksort()ed path order WP_Theme_JSON_Resolver::get_style_variations uses.
-pub fn style_variation_files() -> &'static [(&'static str, &'static str)] {
-    &[
-        (
-            "styles/01-evening.json",
-            include_str!("../../../wp-content/themes/twentytwentyfive/styles/01-evening.json"),
-        ),
-        (
-            "styles/02-noon.json",
-            include_str!("../../../wp-content/themes/twentytwentyfive/styles/02-noon.json"),
-        ),
-        (
-            "styles/03-dusk.json",
-            include_str!("../../../wp-content/themes/twentytwentyfive/styles/03-dusk.json"),
-        ),
-        (
-            "styles/04-afternoon.json",
-            include_str!("../../../wp-content/themes/twentytwentyfive/styles/04-afternoon.json"),
-        ),
-        (
-            "styles/05-twilight.json",
-            include_str!("../../../wp-content/themes/twentytwentyfive/styles/05-twilight.json"),
-        ),
-        (
-            "styles/06-morning.json",
-            include_str!("../../../wp-content/themes/twentytwentyfive/styles/06-morning.json"),
-        ),
-        (
-            "styles/07-sunrise.json",
-            include_str!("../../../wp-content/themes/twentytwentyfive/styles/07-sunrise.json"),
-        ),
-        (
-            "styles/08-midnight.json",
-            include_str!("../../../wp-content/themes/twentytwentyfive/styles/08-midnight.json"),
-        ),
-        (
-            "styles/blocks/01-display.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/blocks/01-display.json"
-            ),
-        ),
-        (
-            "styles/blocks/02-subtitle.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/blocks/02-subtitle.json"
-            ),
-        ),
-        (
-            "styles/blocks/03-annotation.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/blocks/03-annotation.json"
-            ),
-        ),
-        (
-            "styles/blocks/post-terms-1.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/blocks/post-terms-1.json"
-            ),
-        ),
-        (
-            "styles/colors/01-evening.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/colors/01-evening.json"
-            ),
-        ),
-        (
-            "styles/colors/02-noon.json",
-            include_str!("../../../wp-content/themes/twentytwentyfive/styles/colors/02-noon.json"),
-        ),
-        (
-            "styles/colors/03-dusk.json",
-            include_str!("../../../wp-content/themes/twentytwentyfive/styles/colors/03-dusk.json"),
-        ),
-        (
-            "styles/colors/04-afternoon.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/colors/04-afternoon.json"
-            ),
-        ),
-        (
-            "styles/colors/05-twilight.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/colors/05-twilight.json"
-            ),
-        ),
-        (
-            "styles/colors/06-morning.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/colors/06-morning.json"
-            ),
-        ),
-        (
-            "styles/colors/07-sunrise.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/colors/07-sunrise.json"
-            ),
-        ),
-        (
-            "styles/colors/08-midnight.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/colors/08-midnight.json"
-            ),
-        ),
-        (
-            "styles/sections/section-1.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/sections/section-1.json"
-            ),
-        ),
-        (
-            "styles/sections/section-2.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/sections/section-2.json"
-            ),
-        ),
-        (
-            "styles/sections/section-3.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/sections/section-3.json"
-            ),
-        ),
-        (
-            "styles/sections/section-4.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/sections/section-4.json"
-            ),
-        ),
-        (
-            "styles/sections/section-5.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/sections/section-5.json"
-            ),
-        ),
-        (
-            "styles/typography/typography-preset-1.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/typography/typography-preset-1.json"
-            ),
-        ),
-        (
-            "styles/typography/typography-preset-2.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/typography/typography-preset-2.json"
-            ),
-        ),
-        (
-            "styles/typography/typography-preset-3.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/typography/typography-preset-3.json"
-            ),
-        ),
-        (
-            "styles/typography/typography-preset-4.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/typography/typography-preset-4.json"
-            ),
-        ),
-        (
-            "styles/typography/typography-preset-5.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/typography/typography-preset-5.json"
-            ),
-        ),
-        (
-            "styles/typography/typography-preset-6.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/typography/typography-preset-6.json"
-            ),
-        ),
-        (
-            "styles/typography/typography-preset-7.json",
-            include_str!(
-                "../../../wp-content/themes/twentytwentyfive/styles/typography/typography-preset-7.json"
-            ),
-        ),
-    ]
+fn partials(theme: &Bundled) -> Vec<Value> {
+    theme
+        .partials
+        .iter()
+        .map(|source| serde_json::from_str(source).expect("pinned variation"))
+        .collect()
 }
 
-fn partials() -> Vec<Value> {
-    [
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/blocks/01-display.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/blocks/02-subtitle.json"),
-        include_str!(
-            "../../../wp-content/themes/twentytwentyfive/styles/blocks/03-annotation.json"
-        ),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/blocks/post-terms-1.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/sections/section-1.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/sections/section-2.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/sections/section-3.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/sections/section-4.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/sections/section-5.json"),
-    ]
-    .into_iter()
-    .map(|source| serde_json::from_str(source).expect("pinned variation"))
-    .collect()
-}
-
-fn variation_names(block: &str) -> Vec<String> {
+fn variation_names(block: &str, partials: &[Value]) -> Vec<String> {
     let mut names: Vec<String> = registry::metadata(block)
         .and_then(|v| v["styles"].as_array().cloned())
         .unwrap_or_default()
         .iter()
         .filter_map(|v| v["name"].as_str().map(str::to_owned))
         .collect();
-    for partial in partials() {
+    for partial in partials {
         if partial["blockTypes"]
             .as_array()
             .is_some_and(|blocks| blocks.iter().any(|b| b == block))
@@ -268,7 +79,13 @@ fn variation_names(block: &str) -> Vec<String> {
     names
 }
 
-fn style_schema(c: &Value, input: &Value, block: Option<&str>, nested: bool) -> Value {
+fn style_schema(
+    c: &Value,
+    input: &Value,
+    block: Option<&str>,
+    nested: bool,
+    partials: &[Value],
+) -> Value {
     let base = &c["VALID_STYLES"];
     let mut schema = base.clone();
     if let Some(elements) = input["elements"].as_object() {
@@ -298,9 +115,9 @@ fn style_schema(c: &Value, input: &Value, block: Option<&str>, nested: bool) -> 
             }
         }
         if !nested && let Some(variations) = input["variations"].as_object() {
-            let valid = variation_names(block);
+            let valid = variation_names(block, partials);
             for (name, styles) in variations.iter().filter(|(name, _)| valid.contains(name)) {
-                let variation = style_schema(c, styles, Some(block), true);
+                let variation = style_schema(c, styles, Some(block), true, partials);
                 set(&mut schema, &["variations", name], variation);
             }
         }
@@ -310,7 +127,7 @@ fn style_schema(c: &Value, input: &Value, block: Option<&str>, nested: bool) -> 
             .iter()
             .filter(|(name, _)| registry::get_registered(name.as_bytes()).is_some())
         {
-            let child = style_schema(c, styles, Some(name), nested);
+            let child = style_schema(c, styles, Some(name), nested, partials);
             set(&mut schema, &["blocks", name], child);
         }
     }
@@ -374,10 +191,52 @@ fn setting_nodes(tree: &Value) -> Vec<Vec<String>> {
     nodes
 }
 
-fn normalize(mut tree: Value, origin: &str, c: &Value) -> Result<Value, ThemeError> {
+/// WP_Theme_JSON_Schema::migrate from version 2 (migrate_v2_to_v3).
+fn migrate(mut tree: Value, origin: &str) -> Result<Value, ThemeError> {
+    if tree["version"] != 2 {
+        return Ok(tree);
+    }
+    let old = tree.clone();
+    tree["version"] = json!(3);
+    // Remaining changes only apply to the theme origin; user data keeps
+    // the version 2 defaults it was saved with.
+    if origin == "custom" {
+        return Ok(tree);
+    }
+    if !old["settings"]["typography"]["fontSizes"].is_null() {
+        set(
+            &mut tree,
+            &["settings", "typography", "defaultFontSizes"],
+            json!(false),
+        );
+    }
+    if !old["settings"]["spacing"]["spacingSizes"].is_null()
+        || !old["settings"]["spacing"]["spacingScale"].is_null()
+    {
+        set(
+            &mut tree,
+            &["settings", "spacing", "defaultSpacingSizes"],
+            json!(false),
+        );
+    }
+    if !old["settings"]["spacing"]["spacingSizes"].is_null()
+        && let Some(spacing) = tree["settings"]["spacing"].as_object_mut()
+    {
+        spacing.remove("spacingScale");
+    }
+    Ok(tree)
+}
+
+fn normalize(
+    tree: Value,
+    origin: &str,
+    c: &Value,
+    partials: &[Value],
+) -> Result<Value, ThemeError> {
+    let mut tree = migrate(tree, origin)?;
     if tree["version"] != 3 {
         return Err(ThemeError::Unsupported(
-            "theme.json schema migration before version 3".into(),
+            "theme.json schema migration before version 2".into(),
         ));
     }
     if !tree["settings"]["viewport"].is_null() {
@@ -391,7 +250,7 @@ fn normalize(mut tree: Value, origin: &str, c: &Value) -> Result<Value, ThemeErr
         .cloned()
     {
         for block in registry::all() {
-            for name in variation_names(block.name) {
+            for name in variation_names(block.name, partials) {
                 if let Some(styles) = shared.get(&name) {
                     let mut styles = styles.clone();
                     if let Some(local) =
@@ -426,7 +285,10 @@ fn normalize(mut tree: Value, origin: &str, c: &Value) -> Result<Value, ThemeErr
     family["0"] = font_schema[0].clone();
     settings["typography"]["fontFamilies"] = family;
     for (key, schema) in [
-        ("styles", style_schema(c, &tree["styles"], None, false)),
+        (
+            "styles",
+            style_schema(c, &tree["styles"], None, false, partials),
+        ),
         ("settings", settings),
     ] {
         if let Some(subtree) = tree.get_mut(key) {
@@ -635,12 +497,14 @@ fn merge(target: &mut Value, source: &Value, c: &Value) -> Result<(), ThemeError
 
 /// Resolve the source layers separately as well as the final hierarchy. This
 /// makes the input to stylesheet generation inspectable by the native harness.
-fn bundled() -> Result<Value, ThemeError> {
+fn bundled(bundled: &Bundled) -> Result<Value, ThemeError> {
     let c = constants();
+    let partials = partials(bundled);
     let mut core = normalize(
         serde_json::from_str(include_str!("../../theme.json")).expect("pinned core theme.json"),
         "default",
         &c,
+        &partials,
     )?;
     let scale = &core["settings"]["spacing"]["spacingScale"]["default"];
     let sizes = spacing_sizes(scale)?;
@@ -673,12 +537,11 @@ fn bundled() -> Result<Value, ThemeError> {
             );
         }
     }
-    let blocks = normalize(blocks, "blocks", &c)?;
-    let mut theme: Value = serde_json::from_str(include_str!(
-        "../../../wp-content/themes/twentytwentyfive/theme.json"
-    ))
-    .expect("pinned theme.json");
-    for partial in partials() {
+    let blocks = normalize(blocks, "blocks", &c, &partials)?;
+    let mut theme: Value = serde_json::from_str(bundled.theme_json).expect("pinned theme.json");
+    // Version 2 sources migrate before partials are merged into them.
+    theme = migrate(theme, "theme")?;
+    for partial in &partials {
         let slug = partial["slug"].as_str().unwrap();
         let mut styles = partial["styles"].clone();
         for block in partial["blockTypes"].as_array().unwrap() {
@@ -696,11 +559,12 @@ fn bundled() -> Result<Value, ThemeError> {
             );
         }
     }
-    let theme = normalize(theme, "theme", &c)?;
+    let theme = normalize(theme, "theme", &c, &partials)?;
     let mut supported = normalize(
         json!({"version":3,"settings":{"color":{"custom":true,"customGradient":true},"typography":{"customFontSize":true,"lineHeight":false},"spacing":{"units":false,"padding":false}}}),
         "theme",
         &c,
+        &partials,
     )?;
     merge(&mut supported, &theme, &c)?;
     let mut merged = core.clone();
@@ -710,14 +574,16 @@ fn bundled() -> Result<Value, ThemeError> {
     Ok(json!({"core":core,"blocks":blocks,"theme":supported,"merged":merged}))
 }
 
-fn bundled_data() -> &'static Value {
-    static BUNDLED: OnceLock<Value> = OnceLock::new();
-    BUNDLED.get_or_init(|| bundled().expect("pinned theme sources resolve"))
+fn bundled_data(theme: &'static Bundled) -> &'static Value {
+    theme
+        .data
+        .get_or_init(|| bundled(theme).expect("pinned theme sources resolve"))
 }
 
 /// Resolve all origins for the differential theme.json API.
 pub fn resolve(user: Value) -> Result<Value, ThemeError> {
-    let mut result = bundled_data().clone();
+    let theme = &crate::bundled::TWENTY_TWENTY_FIVE;
+    let mut result = bundled_data(theme).clone();
     let c = constants();
     let user = normalize(
         if user.is_null() {
@@ -727,6 +593,7 @@ pub fn resolve(user: Value) -> Result<Value, ThemeError> {
         },
         "custom",
         &c,
+        &partials(theme),
     )?;
     merge(&mut result["merged"], &user, &c)?;
     result["user"] = user;
@@ -740,10 +607,14 @@ pub fn resolve(user: Value) -> Result<Value, ThemeError> {
 struct MergedCache(Option<(String, Arc<Value>)>);
 
 impl MergedCache {
-    fn resolve(&mut self, user: Value) -> Result<Arc<Value>, ThemeError> {
+    fn resolve(&mut self, theme: &'static Bundled, user: Value) -> Result<Arc<Value>, ThemeError> {
         // Object order can affect generated CSS. Value equality ignores that
         // order, so compare the ordered JSON representation instead.
-        let input = serde_json::to_string(&user).expect("theme.json value serializes");
+        let input = format!(
+            "{}\n{}",
+            theme.stylesheet,
+            serde_json::to_string(&user).expect("theme.json value serializes")
+        );
         if let Some((key, merged)) = &self.0
             && key == &input
         {
@@ -751,7 +622,7 @@ impl MergedCache {
         }
         // Resolve only the merged origin; cloning the other bundled origins
         // here would allocate trees which front-end rendering never reads.
-        let mut merged = bundled_data()["merged"].clone();
+        let mut merged = bundled_data(theme)["merged"].clone();
         let c = constants();
         let normalized = normalize(
             if user.is_null() {
@@ -761,6 +632,7 @@ impl MergedCache {
             },
             "custom",
             &c,
+            &partials(theme),
         )?;
         merge(&mut merged, &normalized, &c)?;
         let merged = Arc::new(merged);
@@ -769,9 +641,15 @@ impl MergedCache {
     }
 }
 
-pub(crate) fn resolve_merged(user: Value) -> Result<Arc<Value>, ThemeError> {
+pub(crate) fn resolve_merged(
+    theme: &'static Bundled,
+    user: Value,
+) -> Result<Arc<Value>, ThemeError> {
     static CACHE: Mutex<MergedCache> = Mutex::new(MergedCache(None));
-    CACHE.lock().expect("merged theme.json cache").resolve(user)
+    CACHE
+        .lock()
+        .expect("merged theme.json cache")
+        .resolve(theme, user)
 }
 
 fn spacing_sizes(scale: &Value) -> Result<Value, ThemeError> {
@@ -858,21 +736,28 @@ mod cache_tests {
     #[test]
     fn merged_cache_tracks_edits_deletion_and_rejected_updates() {
         let mut cache = MergedCache::default();
-        let original = cache.resolve(Value::Null).unwrap();
+        let tt5 = &crate::bundled::TWENTY_TWENTY_FIVE;
+        let original = cache.resolve(tt5, Value::Null).unwrap();
         assert_eq!(*original, resolve(Value::Null).unwrap()["merged"]);
-        assert!(Arc::ptr_eq(&original, &cache.resolve(Value::Null).unwrap()));
+        assert!(Arc::ptr_eq(
+            &original,
+            &cache.resolve(tt5, Value::Null).unwrap()
+        ));
 
         for color in ["#123456", "#abcdef"] {
             let user = json!({"version": 3, "styles": {"color": {"text": color}}});
-            let edited = cache.resolve(user.clone()).unwrap();
+            let edited = cache.resolve(tt5, user.clone()).unwrap();
             assert_eq!(*edited, resolve(user.clone()).unwrap()["merged"]);
             assert_eq!(edited["styles"]["color"]["text"], color);
-            assert!(Arc::ptr_eq(&edited, &cache.resolve(user.clone()).unwrap()));
-            assert!(cache.resolve(json!({"version": 2})).is_err());
+            assert!(Arc::ptr_eq(
+                &edited,
+                &cache.resolve(tt5, user.clone()).unwrap()
+            ));
+            assert!(cache.resolve(tt5, json!({"version": 1})).is_err());
             // Rejected edits must not replace the last valid cache entry.
-            assert!(Arc::ptr_eq(&edited, &cache.resolve(user).unwrap()));
+            assert!(Arc::ptr_eq(&edited, &cache.resolve(tt5, user).unwrap()));
         }
-        assert_eq!(*cache.resolve(Value::Null).unwrap(), *original);
+        assert_eq!(*cache.resolve(tt5, Value::Null).unwrap(), *original);
 
         let first: Value = serde_json::from_str(
             r##"{"version":3,"settings":{"custom":{"first":"a","second":"b"}}}"##,
@@ -882,8 +767,8 @@ mod cache_tests {
             r##"{"version":3,"settings":{"custom":{"second":"b","first":"a"}}}"##,
         )
         .unwrap();
-        let first = cache.resolve(first).unwrap();
-        let second = cache.resolve(reordered.clone()).unwrap();
+        let first = cache.resolve(tt5, first).unwrap();
+        let second = cache.resolve(tt5, reordered.clone()).unwrap();
         assert!(!Arc::ptr_eq(&first, &second));
         assert_eq!(
             serde_json::to_string(&*second).unwrap(),

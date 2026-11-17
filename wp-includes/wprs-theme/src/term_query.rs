@@ -19,6 +19,8 @@ pub(crate) struct TermArgs<'a> {
     pub parent: Option<i64>,
     /// 0 for no limit.
     pub number: i64,
+    /// Pad each term's count with its descendants' (_pad_term_counts).
+    pub pad_counts: bool,
 }
 
 fn int(row: &Row, name: &str) -> i64 {
@@ -89,6 +91,107 @@ fn descendants(hierarchy: &[(i64, Vec<i64>)], term: i64, seen: &mut Vec<i64>) ->
         }
     }
     out
+}
+
+/// _pad_term_counts(): each term's count becomes the number of distinct
+/// published objects in it and in its descendants among `terms`.
+fn pad_term_counts<C: ThemeContext>(
+    ctx: &mut C,
+    terms: &mut [Row],
+    taxonomy: &wprs_model::registry::Taxonomy,
+) -> Result<(), ThemeError> {
+    use std::collections::BTreeSet;
+    if !taxonomy.hierarchical || terms.is_empty() {
+        return Ok(());
+    }
+    if term_hierarchy(ctx, taxonomy.name)?.is_empty() {
+        return Ok(());
+    }
+    // $terms_by_id (term_id => parent) and $term_ids (tt_id => term_id),
+    // keyed as PHP arrays: a later duplicate key keeps its first position.
+    let mut by_id: Vec<(i64, i64)> = Vec::new();
+    let mut term_ids: Vec<(i64, i64)> = Vec::new();
+    for term in terms.iter() {
+        let (id, tt_id, parent) = (
+            int(term, "term_id"),
+            int(term, "term_taxonomy_id"),
+            int(term, "parent"),
+        );
+        match by_id.iter_mut().find(|(t, _)| *t == id) {
+            Some(entry) => entry.1 = parent,
+            None => by_id.push((id, parent)),
+        }
+        match term_ids.iter_mut().find(|(t, _)| *t == tt_id) {
+            Some(entry) => entry.1 = id,
+            None => term_ids.push((tt_id, id)),
+        }
+    }
+    if !taxonomy.object_type.iter().all(|t| {
+        t.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    }) {
+        return unsupported("object type quoting");
+    }
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT object_id, term_taxonomy_id FROM {prefix}term_relationships INNER JOIN {prefix}posts ON object_id = ID WHERE term_taxonomy_id IN ({}) AND post_type IN ('{}') AND post_status = 'publish'",
+        term_ids.iter().map(|(tt, _)| tt.to_string()).collect::<Vec<_>>().join(","),
+        taxonomy.object_type.join("', '")
+    ))?;
+    let mut items: Vec<(i64, BTreeSet<i64>)> = Vec::new();
+    fn entry(items: &mut Vec<(i64, BTreeSet<i64>)>, id: i64) -> &mut BTreeSet<i64> {
+        let at = match items.iter().position(|(t, _)| *t == id) {
+            Some(at) => at,
+            None => {
+                items.push((id, BTreeSet::new()));
+                items.len() - 1
+            }
+        };
+        &mut items[at].1
+    }
+    for row in &rows {
+        let tt_id = int(row, "term_taxonomy_id");
+        let Some((_, id)) = term_ids.iter().find(|(tt, _)| *tt == tt_id) else {
+            continue;
+        };
+        entry(&mut items, *id).insert(int(row, "object_id"));
+    }
+    // Touch every ancestor's lookup row for each post in each term.
+    for (_, term_id) in &term_ids {
+        let mut child = *term_id;
+        let mut ancestors: Vec<i64> = Vec::new();
+        while let Some(&(_, parent)) = by_id.iter().find(|(t, _)| *t == child) {
+            if parent == 0 {
+                break;
+            }
+            ancestors.push(child);
+            let own: Vec<i64> = items
+                .iter()
+                .find(|(t, _)| t == term_id)
+                .map(|(_, set)| set.iter().copied().collect())
+                .unwrap_or_default();
+            if !own.is_empty() {
+                entry(&mut items, parent).extend(own);
+            }
+            child = parent;
+            if ancestors.contains(&parent) {
+                break;
+            }
+        }
+    }
+    // Transfer the touched cells.
+    for (id, set) in &items {
+        for term in terms.iter_mut() {
+            if int(term, "term_id") == *id {
+                for (name, value) in term.iter_mut() {
+                    if name == "count" {
+                        *value = Some(set.len().to_string().into_bytes());
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// get_terms( $args ): full term rows (t.*, tt.*) in query order.
@@ -166,6 +269,9 @@ pub(crate) fn get_terms<C: ThemeContext>(
         .iter()
         .filter_map(|id| rows.iter().find(|row| int(row, "term_id") == *id).cloned())
         .collect();
+    if args.pad_counts {
+        pad_term_counts(ctx, &mut terms, taxonomy)?;
+    }
     if hierarchical && args.hide_empty {
         let hierarchy = term_hierarchy(ctx, taxonomy.name)?;
         let counts: Vec<(i64, i64)> = if hierarchy.is_empty() {

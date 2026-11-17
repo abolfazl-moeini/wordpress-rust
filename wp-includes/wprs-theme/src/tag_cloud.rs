@@ -210,6 +210,7 @@ fn wp_tag_cloud<C: ThemeContext>(
             hierarchical: true,
             parent: None,
             number: cloud.number.abs(),
+            pad_counts: false,
         },
     )?;
     if tags.is_empty() {

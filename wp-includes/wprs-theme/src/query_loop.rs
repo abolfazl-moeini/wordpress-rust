@@ -1129,10 +1129,11 @@ fn archive_title<C: ThemeContext>(
     } else if f.is_tag {
         (single_term_title(ctx, main)?.unwrap_or_default(), b"Tag:")
     } else if f.is_author {
-        // get_the_author(): $authordata from the global post.
-        let name = match &post {
-            Some(post) => {
-                let author = Value::String(field(post, "post_author")).to_int();
+        // get_the_author(): WP::register_globals set $authordata to the
+        // queried author (get_userdata( get_queried_object_id() )).
+        let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, main)?;
+        let name = match queried {
+            Some(wprs_query::wp_query::QueriedObject::User(author)) => {
                 let prefix = ctx.table_prefix();
                 ctx.query_column(&format!(
                     "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
@@ -1141,7 +1142,7 @@ fn archive_title<C: ThemeContext>(
                 .next()
                 .unwrap_or_default()
             }
-            None => Vec::new(),
+            _ => Vec::new(),
         };
         let name = match apply_filters(ctx, "the_author", Value::String(name), &[]) {
             Value::String(s) => s,
@@ -1154,6 +1155,25 @@ fn archive_title<C: ThemeContext>(
         (post_date(ctx, "F Y")?, b"Month:")
     } else if f.is_day {
         (post_date(ctx, "F j, Y")?, b"Day:")
+    } else if f.is_tax
+        && let (Some(wprs_query::wp_query::QueriedObject::Term(term)), _) =
+            wprs_query::wp_query::get_queried_object(ctx, main)?
+        && field(&term, "taxonomy") == b"post_format"
+    {
+        // is_tax( 'post_format', 'post-format-*' ) compares the term's slug.
+        let title: &[u8] = match field(&term, "slug").as_slice() {
+            b"post-format-aside" => b"Asides",
+            b"post-format-gallery" => b"Galleries",
+            b"post-format-image" => b"Images",
+            b"post-format-video" => b"Videos",
+            b"post-format-quote" => b"Quotes",
+            b"post-format-link" => b"Links",
+            b"post-format-status" => b"Statuses",
+            b"post-format-audio" => b"Audio",
+            b"post-format-chat" => b"Chats",
+            _ => b"Archives",
+        };
+        (title.to_vec(), b"")
     } else if f.is_tax || f.is_post_type_archive {
         return unsupported("archive titles for taxonomies and post type archives");
     } else {

@@ -183,6 +183,25 @@ fn attachment_url<C: ThemeContext>(
     Ok(url)
 }
 
+/// wp_get_attachment_url: the uploads URL of the attached file, else the
+/// GUID; `None` stands for PHP's false.
+pub fn wp_get_attachment_url<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let Some(attachment) = attachment(ctx, id)? else {
+        return Ok(None);
+    };
+    let url = if attachment.file.is_empty() || attachment.file == b"0" {
+        // get_the_guid( $post->ID ).
+        require_unhooked(ctx, &["get_the_guid"])?;
+        content::field(&attachment.post, "guid")
+    } else {
+        attachment_url(ctx, &attachment)?
+    };
+    Ok((!url.is_empty() && url != b"0").then_some(url))
+}
+
 /// wp_get_additional_image_sizes() at the front end: only the two sizes core
 /// registers on init (the bundled themes add none).
 fn additional_size(size: &[u8]) -> Option<(i64, i64)> {
@@ -453,6 +472,7 @@ pub fn wp_get_attachment_image<C: ThemeContext>(
     id: i64,
     size: &[u8],
     attr: &[(Vec<u8>, Vec<u8>)],
+    post_thumbnail: bool,
 ) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(
         ctx,
@@ -549,6 +569,11 @@ pub fn wp_get_attachment_image<C: ThemeContext>(
     {
         *sizes = [b"auto, ".as_slice(), sizes].concat();
     }
+    // wp_get_attachment_image_attributes: inside get_the_post_thumbnail()
+    // _wp_post_thumbnail_class_filter appends the post image class.
+    if post_thumbnail && let Some((_, class)) = attrs.iter_mut().find(|(n, _)| n == b"class") {
+        class.extend(b" wp-post-image");
+    }
     width = width.abs();
     height = height.abs();
     let mut html = b"<img".to_vec();
@@ -589,7 +614,7 @@ pub(crate) fn get_the_post_thumbnail<C: ThemeContext>(
     if thumbnail_id == 0 {
         return Ok(Vec::new());
     }
-    wp_get_attachment_image(ctx, thumbnail_id, size, attr)
+    wp_get_attachment_image(ctx, thumbnail_id, size, attr, true)
 }
 
 /// get_attached_file()'s stored relative path (_wp_attached_file), for an
@@ -612,18 +637,6 @@ pub fn wp_attachment_is_image<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<b
     match attachment(ctx, id)? {
         Some(attachment) => is_image(&attachment),
         None => Ok(false),
-    }
-}
-
-/// wp_get_attachment_url for the default upload directory.
-pub fn wp_get_attachment_url<C: ThemeContext>(
-    ctx: &mut C,
-    id: i64,
-) -> Result<Option<Vec<u8>>, ThemeError> {
-    match attachment(ctx, id)? {
-        // An empty URL (no file and no GUID) is false.
-        Some(attachment) => Ok(Some(attachment_url(ctx, &attachment)?).filter(|u| !u.is_empty())),
-        None => Ok(None),
     }
 }
 

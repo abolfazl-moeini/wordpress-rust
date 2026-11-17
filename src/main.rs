@@ -2410,6 +2410,10 @@ fn dispatch(
         let title = wprs_theme::page::feed_document_title(ctx, &main).map_err(|e| e.to_string())?;
         wprs_feeds::FeedContext::feed_state(ctx).document_title = Some(title);
     }
+    // The feed template reads the global $wp_query, which is the feed's query.
+    ctx.theme.main = Some(main.clone());
+    let links = wprs_theme::page::link_headers(ctx, &main).map_err(|e| e.to_string())?;
+    wprs_feeds::FeedContext::feed_state(ctx).link_headers = Some(links);
     wprs_feeds::rss2::serve(ctx, &wp, &main)
         .map(Some)
         .map_err(|e| e.to_string())

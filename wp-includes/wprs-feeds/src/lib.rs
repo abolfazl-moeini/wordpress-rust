@@ -87,6 +87,9 @@ pub struct FeedState {
     /// wp_get_document_title() for archive, search and singular posts feeds,
     /// computed by the theme before the feed renders.
     pub document_title: Option<Vec<u8>>,
+    /// The template_redirect Link headers (rest_output_link_header with the
+    /// queried resource route), computed by the theme before the feed renders.
+    pub link_headers: Option<Vec<(String, String)>>,
 }
 
 pub trait FeedContext:

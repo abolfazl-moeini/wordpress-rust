@@ -69,7 +69,8 @@ fn require_term_write_hooks<C: RestContext>(ctx: &mut C, tax: &Taxonomy) -> Resu
         "pre_term_count",
         "pre_term_taxonomy",
         "pre_term_alias_of",
-        "wp_kses_allowed_html",
+        // wp_kses_allowed_html runs inside wprs_formatting::kses::data, which
+        // applies its callbacks (the default _wp_kses_allow_note_mention_span).
         "wp_insert_term_data",
         "wp_insert_term_duplicate_term_check",
         "term_id_filter",
