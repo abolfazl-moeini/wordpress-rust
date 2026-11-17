@@ -582,5 +582,64 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// REST post writes beyond drafts: publishing, scheduling, private posts,
+// sticky, terms, slugs, authors and status transitions, by role.
+$role_cookie = static function (string $role, string $token): array {
+    $user = get_user_by('login', 'wprs_' . $role);
+    return [LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($user->ID, 2000000000, 'logged_in', $token)), $user->ID];
+};
+[$editor_cookie, $editor_id] = $role_cookie('editor', 'wprs-harness-front-editor-token-00000000');
+[$author_cookie, $author_id] = $role_cookie('author', 'wprs-harness-front-author-token-00000000');
+[$contributor_cookie, $contributor_id] = $role_cookie('contributor', $hidden_token);
+$cat_term = (int)$category['term_id'];
+$tag_term = (int)$tag['term_id'];
+foreach ([
+    'rest-publish-create' => ['/wp/v2/posts', 'POST', ['title' => 'REST published', 'content' => 'Published <em>body</em>.', 'status' => 'publish', 'categories' => [$cat_term], 'tags' => [$tag_term], 'sticky' => true], $logged_in_cookie, 1],
+    'rest-publish-create-default-category' => ['/wp/v2/posts', 'POST', ['title' => 'REST default category', 'status' => 'publish'], $logged_in_cookie, 1],
+    'rest-publish-create-slug-collision' => ['/wp/v2/posts', 'POST', ['title' => 'WPRS Second', 'status' => 'publish'], $logged_in_cookie, 1],
+    'rest-publish-create-explicit-slug' => ['/wp/v2/posts', 'POST', ['title' => 'Explicit slug', 'slug' => 'wprs-third', 'status' => 'publish'], $logged_in_cookie, 1],
+    'rest-publish-create-draft-slug-collision' => ['/wp/v2/posts', 'POST', ['title' => 'Draft slug', 'slug' => 'wprs-third'], $logged_in_cookie, 1],
+    'rest-publish-create-future' => ['/wp/v2/posts', 'POST', ['title' => 'REST scheduled', 'status' => 'publish', 'date' => '2099-06-01T10:00:00'], $logged_in_cookie, 1],
+    'rest-publish-create-future-past' => ['/wp/v2/posts', 'POST', ['title' => 'REST past future', 'status' => 'future', 'date_gmt' => '2020-01-01T00:00:00'], $logged_in_cookie, 1],
+    'rest-publish-create-private-password' => ['/wp/v2/posts', 'POST', ['title' => 'REST private', 'status' => 'private', 'password' => 'secret'], $logged_in_cookie, 1],
+    'rest-publish-create-password' => ['/wp/v2/posts', 'POST', ['title' => 'REST protected', 'status' => 'publish', 'password' => 'secret', 'comment_status' => 'closed'], $logged_in_cookie, 1],
+    'rest-publish-create-sticky-password' => ['/wp/v2/posts', 'POST', ['title' => 'Sticky secret', 'sticky' => true, 'password' => 'secret'], $logged_in_cookie, 1],
+    'rest-publish-create-empty-categories' => ['/wp/v2/posts', 'POST', ['title' => 'No categories', 'status' => 'publish', 'categories' => []], $logged_in_cookie, 1],
+    'rest-publish-create-missing-term' => ['/wp/v2/posts', 'POST', ['title' => 'Missing term', 'status' => 'publish', 'tags' => [999999]], $logged_in_cookie, 1],
+    'rest-publish-create-other-author' => ['/wp/v2/posts', 'POST', ['title' => 'For the editor', 'status' => 'publish', 'author' => $editor_id], $logged_in_cookie, 1],
+    'rest-publish-create-invalid-author' => ['/wp/v2/posts', 'POST', ['title' => 'Nobody', 'author' => 999999], $logged_in_cookie, 1],
+    'rest-publish-create-page' => ['/wp/v2/pages', 'POST', ['title' => 'REST published page', 'status' => 'publish', 'parent' => $ids['page'], 'menu_order' => 2], $logged_in_cookie, 1],
+    'rest-publish-create-page-numeric' => ['/wp/v2/pages', 'POST', ['title' => '2024', 'status' => 'publish'], $logged_in_cookie, 1],
+    'rest-publish-create-page-invalid-parent' => ['/wp/v2/pages', 'POST', ['title' => 'Orphan', 'parent' => 999999], $logged_in_cookie, 1],
+    'rest-publish-editor-create' => ['/wp/v2/posts', 'POST', ['title' => 'Editor published', 'content' => 'Editor body.', 'status' => 'publish', 'categories' => [$cat_term], 'sticky' => true], $editor_cookie, $editor_id],
+    'rest-publish-editor-other-author' => ['/wp/v2/posts', 'POST', ['title' => 'Editor as admin', 'status' => 'draft', 'author' => 1], $editor_cookie, $editor_id],
+    'rest-publish-author-sticky' => ['/wp/v2/posts', 'POST', ['title' => 'Author sticky', 'status' => 'publish', 'sticky' => true], $author_cookie, $author_id],
+    'rest-publish-author-other-author' => ['/wp/v2/posts', 'POST', ['title' => 'Author as admin', 'author' => 1], $author_cookie, $author_id],
+    'rest-publish-contributor-publish' => ['/wp/v2/posts', 'POST', ['title' => 'Contributor publish', 'status' => 'publish'], $contributor_cookie, $contributor_id],
+    'rest-publish-contributor-private' => ['/wp/v2/posts', 'POST', ['title' => 'Contributor private', 'status' => 'private'], $contributor_cookie, $contributor_id],
+    'rest-publish-contributor-page' => ['/wp/v2/pages', 'POST', ['title' => 'Contributor page', 'status' => 'publish'], $contributor_cookie, $contributor_id],
+    'rest-publish-update-draft' => ['/wp/v2/posts/' . $ids['draft'], 'POST', ['status' => 'publish'], $logged_in_cookie, 1],
+    'rest-publish-update-draft-dated' => ['/wp/v2/posts/' . $ids['draft'], 'PATCH', ['status' => 'publish', 'date' => '2024-03-02T08:00:00', 'tags' => [$tag_term]], $logged_in_cookie, 1],
+    'rest-publish-update-title' => ['/wp/v2/posts/' . $ids['second'], 'POST', ['title' => 'Edited second', 'content' => 'Edited <strong>content</strong>.'], $logged_in_cookie, 1],
+    'rest-publish-update-slug' => ['/wp/v2/posts/' . $ids['second'], 'PUT', ['slug' => 'wprs-second-renamed'], $logged_in_cookie, 1],
+    'rest-publish-update-date' => ['/wp/v2/posts/' . $ids['third'], 'PATCH', ['date' => '2024-03-05T10:00:00'], $logged_in_cookie, 1],
+    'rest-publish-update-unstick' => ['/wp/v2/posts/' . $ids['published'], 'POST', ['sticky' => false], $logged_in_cookie, 1],
+    'rest-publish-update-stick' => ['/wp/v2/posts/' . $ids['third'], 'POST', ['sticky' => true], $logged_in_cookie, 1],
+    'rest-publish-update-sticky-password' => ['/wp/v2/posts/' . $ids['password'], 'POST', ['sticky' => true], $logged_in_cookie, 1],
+    'rest-publish-update-password-sticky' => ['/wp/v2/posts/' . $ids['published'], 'POST', ['password' => 'secret'], $logged_in_cookie, 1],
+    'rest-publish-update-terms' => ['/wp/v2/posts/' . $ids['published'], 'POST', ['categories' => [1, $cat_term], 'tags' => []], $logged_in_cookie, 1],
+    'rest-publish-update-unpublish' => ['/wp/v2/posts/' . $ids['second'], 'POST', ['status' => 'draft'], $logged_in_cookie, 1],
+    'rest-publish-update-private' => ['/wp/v2/posts/' . $ids['third'], 'POST', ['status' => 'private'], $logged_in_cookie, 1],
+    'rest-publish-update-reschedule' => ['/wp/v2/posts/' . $ids['future'], 'POST', ['date' => '2099-02-01T12:00:00'], $logged_in_cookie, 1],
+    'rest-publish-update-future-publish' => ['/wp/v2/posts/' . $ids['future'], 'POST', ['status' => 'publish', 'date' => '2024-01-01T00:00:00'], $logged_in_cookie, 1],
+    'rest-publish-update-page' => ['/wp/v2/pages/' . $rest_draft_page, 'POST', ['status' => 'publish', 'title' => 'Published draft page'], $logged_in_cookie, 1],
+    'rest-publish-update-page-same-status' => ['/wp/v2/pages/' . $ids['page'], 'PATCH', ['status' => 'publish', 'menu_order' => 3], $logged_in_cookie, 1],
+    'rest-publish-editor-update-other' => ['/wp/v2/posts/' . $ids['second'], 'POST', ['title' => 'Editor edit'], $editor_cookie, $editor_id],
+    'rest-publish-author-update-others' => ['/wp/v2/posts/' . $ids['second'], 'POST', ['title' => 'Author edit'], $author_cookie, $author_id],
+    'rest-publish-author-unstick' => ['/wp/v2/posts/' . $ids['published'], 'POST', ['sticky' => false], $author_cookie, $author_id],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
