@@ -2,8 +2,9 @@
 //! Request parsing and the main post query: wp-includes/class-wp.php,
 //! class-wp-query.php and class-wp-tax-query.php. Ported for anonymous
 //! front-end requests on a plain-permalink single site; unported query
-//! features (meta/date queries, page paths, attachments, rewrite rules,
+//! features (meta queries, page paths, attachments, rewrite rules,
 //! logged-in visibility) fail explicitly rather than guessing.
+pub mod date_query;
 pub mod rewrite;
 pub mod tax_query;
 pub mod wp;
@@ -67,6 +68,19 @@ pub trait QueryContext: HookContext + OptionsWriteContext {
     /// get_current_user_id().
     fn current_user_id(&self) -> u64 {
         0
+    }
+    /// time(): the request's current Unix time.
+    fn query_time(&self) -> Result<i64, QueryError> {
+        Err(QueryError::Unsupported("request time in query context"))
+    }
+    /// current_time( 'mysql' ) for the request (draft previews show it).
+    fn query_current_time(&mut self) -> Result<Vec<u8>, QueryError> {
+        Err(QueryError::Unsupported("current time in the query context"))
+    }
+    /// Whether _show_post_preview() added _set_preview to the_preview (a
+    /// verified preview_id/preview_nonce pair on this request).
+    fn show_post_preview(&self) -> bool {
+        false
     }
 }
 

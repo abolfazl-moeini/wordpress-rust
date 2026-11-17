@@ -86,6 +86,36 @@ pub fn register_defaults<C: KsesContext + 'static>(registry: &mut Registry<C>) {
         10,
         block_attributes_callback(),
     );
+    registry.add(
+        "wp_kses_allowed_html",
+        "_wp_kses_allow_note_mention_span",
+        10,
+        note_mention_span_callback(),
+    );
+}
+/// kses.php::_wp_kses_allow_note_mention_span: `span[class]` for the
+/// pre_comment_content context; non-array policies become empty arrays.
+fn note_mention_span_callback<C: KsesContext>() -> Callback<C> {
+    Callback {
+        accepted_args: 2,
+        function: Arc::new(|_ctx, args| {
+            let mut allowed = match args.first() {
+                Some(Value::Array(allowed)) => allowed.clone(),
+                _ => PhpArray::new(),
+            };
+            if !matches!(args.get(1), Some(Value::String(context)) if context == b"pre_comment_content")
+            {
+                return Value::Array(allowed);
+            }
+            let mut span = match allowed.get(&Key::String(b"span".to_vec())) {
+                Some(Value::Array(span)) => span.clone(),
+                _ => PhpArray::new(),
+            };
+            span.insert(Key::String(b"class".to_vec()), Value::Bool(true));
+            allowed.insert(Key::String(b"span".to_vec()), Value::Array(span));
+            Value::Array(allowed)
+        }),
+    }
 }
 
 pub fn uri_attributes<C: HookContext>(ctx: &mut C) -> Value {
@@ -358,6 +388,21 @@ pub fn data<C: KsesContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<u8>, EscapeE
         .unwrap_or(Value::Bool(false));
     let result = protocols::allowed_protocols(ctx)
         .and_then(|allowed| content(ctx, text, &context, &allowed, 0));
+    if let Some(error) = ctx.kses_state().failure.take() {
+        ctx.hooks().resume();
+        return Err(error);
+    }
+    result.map_err(|error| EscapeError::Unsupported(error.0))
+}
+/// kses.php::wp_kses( $content, $context ) for an explicit context: a filter
+/// name (wp_filter_kses passes current_filter()) or an allowed-tags array.
+pub fn kses_context<C: KsesContext>(
+    ctx: &mut C,
+    text: &[u8],
+    context: &Value,
+) -> Result<Vec<u8>, EscapeError<C::Error>> {
+    let result = protocols::allowed_protocols(ctx)
+        .and_then(|allowed| content(ctx, text, context, &allowed, 0));
     if let Some(error) = ctx.kses_state().failure.take() {
         ctx.hooks().resume();
         return Err(error);

@@ -216,62 +216,68 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
     }
     do_action(ctx, "send_headers", &[]);
     do_action(ctx, "wp", &[]);
-    // template_redirect: rest_output_link_header (non-singular).
-    if let Some(header) = crate::links::rest_link_header(ctx)? {
-        headers.push(header);
-        // rest_get_queried_resource_route() for a non-singular feed.
-        if ctx
-            .hooks()
-            .has("rest_queried_resource_route", None, None)
-            .to_bool()
-        {
-            return unsupported("rest_queried_resource_route callbacks");
-        }
-        let route = if f.is_category || f.is_tag || f.is_tax {
-            // rest_get_route_for_term( get_queried_object() ).
-            let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, query)
-                .map_err(|e| FeedError::Unsupported(e.to_string()))?;
-            match queried {
-                Some(wprs_query::wp_query::QueriedObject::Term(term)) => {
-                    if ctx.hooks().has("rest_route_for_term", None, None).to_bool() {
-                        return unsupported("rest_route_for_term callbacks");
-                    }
-                    let field = |name: &str| {
-                        term.iter()
-                            .find(|(n, _)| n == name)
-                            .and_then(|(_, v)| v.clone())
-                            .unwrap_or_default()
-                    };
-                    let base = match field("taxonomy").as_slice() {
-                        b"category" => "categories",
-                        b"post_tag" => "tags",
-                        _ => return unsupported("REST routes for other taxonomies"),
-                    };
-                    let id = Value::String(field("term_id")).to_int();
-                    format!("/wp/v2/{base}/{id}")
+    // template_redirect: rest_output_link_header (and wp_shortlink_header).
+    match ctx.feed_state().link_headers.clone() {
+        Some(links) => headers.extend(links),
+        None => {
+            // rest_output_link_header (non-singular).
+            if let Some(header) = crate::links::rest_link_header(ctx)? {
+                headers.push(header);
+                // rest_get_queried_resource_route() for a non-singular feed.
+                if ctx
+                    .hooks()
+                    .has("rest_queried_resource_route", None, None)
+                    .to_bool()
+                {
+                    return unsupported("rest_queried_resource_route callbacks");
                 }
-                _ => String::new(),
+                let route = if f.is_category || f.is_tag || f.is_tax {
+                    // rest_get_route_for_term( get_queried_object() ).
+                    let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, query)
+                        .map_err(|e| FeedError::Unsupported(e.to_string()))?;
+                    match queried {
+                        Some(wprs_query::wp_query::QueriedObject::Term(term)) => {
+                            if ctx.hooks().has("rest_route_for_term", None, None).to_bool() {
+                                return unsupported("rest_route_for_term callbacks");
+                            }
+                            let field = |name: &str| {
+                                term.iter()
+                                    .find(|(n, _)| n == name)
+                                    .and_then(|(_, v)| v.clone())
+                                    .unwrap_or_default()
+                            };
+                            let base = match field("taxonomy").as_slice() {
+                                b"category" => "categories",
+                                b"post_tag" => "tags",
+                                _ => return unsupported("REST routes for other taxonomies"),
+                            };
+                            let id = Value::String(field("term_id")).to_int();
+                            format!("/wp/v2/{base}/{id}")
+                        }
+                        _ => String::new(),
+                    }
+                } else if f.is_author {
+                    let (_, id) = wprs_query::wp_query::get_queried_object(ctx, query)
+                        .map_err(|e| FeedError::Unsupported(e.to_string()))?;
+                    format!("/wp/v2/users/{id}")
+                } else {
+                    String::new()
+                };
+                if !route.is_empty() {
+                    let href = crate::permalinks::rest_url(ctx, &route)?;
+                    let href = bytes(
+                        &wprs_formatting::url::sanitize_url(ctx, text(&href), Value::Null)
+                            .map_err(|error| FeedError::Unsupported(error.to_string()))?,
+                    );
+                    headers.push((
+                        "Link".into(),
+                        format!(
+                            "<{}>; rel=\"alternate\"; title=\"JSON\"; type=\"application/json\"",
+                            String::from_utf8_lossy(&href)
+                        ),
+                    ));
+                }
             }
-        } else if f.is_author {
-            let (_, id) = wprs_query::wp_query::get_queried_object(ctx, query)
-                .map_err(|e| FeedError::Unsupported(e.to_string()))?;
-            format!("/wp/v2/users/{id}")
-        } else {
-            String::new()
-        };
-        if !route.is_empty() {
-            let href = crate::permalinks::rest_url(ctx, &route)?;
-            let href = bytes(
-                &wprs_formatting::url::sanitize_url(ctx, text(&href), Value::Null)
-                    .map_err(|error| FeedError::Unsupported(error.to_string()))?,
-            );
-            headers.push((
-                "Link".into(),
-                format!(
-                    "<{}>; rel=\"alternate\"; title=\"JSON\"; type=\"application/json\"",
-                    String::from_utf8_lossy(&href)
-                ),
-            ));
         }
     }
     let content_type = bytes(&apply_filters(

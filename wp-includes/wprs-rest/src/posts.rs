@@ -864,33 +864,8 @@ fn sample_permalink<C: RestContext>(
     // An empty $name means the title is sanitized, with the ID as fallback.
     let slug =
         crate::post_writes::title_slug(ctx, &field(post, "post_title"), id.to_string().as_bytes())?;
-    // wp_unique_post_slug: drafts keep their slug; others must not collide.
-    if !matches!(status.as_slice(), b"draft" | b"pending" | b"auto-draft") {
-        let escaped = String::from_utf8(wprs_db::esc_sql(&slug))
-            .map_err(|_| RestError::Unsupported("non-UTF-8 slugs".into()))?;
-        let prefix = ctx.table_prefix();
-        let sql = if ty.hierarchical {
-            let parent = int(&field(post, "post_parent"));
-            format!(
-                "SELECT post_name FROM {prefix}posts WHERE post_name = '{escaped}' AND post_type IN ( '{}', 'attachment' ) AND ID != {id} AND post_parent = {parent} LIMIT 1",
-                ty.name
-            )
-        } else {
-            format!(
-                "SELECT post_name FROM {prefix}posts WHERE post_name = '{escaped}' AND post_type = '{}' AND ID != {id} LIMIT 1",
-                ty.name
-            )
-        };
-        let taken = !ctx.query_column(&sql)?.is_empty();
-        let reserved = matches!(
-            slug.as_slice(),
-            b"feed" | b"rdf" | b"rss" | b"rss2" | b"atom" | b"embed"
-        );
-        let numeric = slug.iter().all(u8::is_ascii_digit) && !slug.is_empty();
-        if taken || reserved || numeric {
-            return unsupported("wp_unique_post_slug suffixes and numeric slugs");
-        }
-    }
+    let parent = int(&field(post, "post_parent"));
+    let slug = crate::post_save::unique_post_slug(ctx, slug, id, &status, ty, parent)?;
     // get_permalink($post, true) on plain permalinks with the sample status.
     let mut sample = post.clone();
     for (name, value) in sample.iter_mut() {
@@ -1166,7 +1141,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(
                 |statuses| statuses.iter().map(|status| text(status)).collect(),
             )),
         ),
-        ("date_query", empty()),
+        ("date_query", date_query(q)),
         ("posts_per_page", Value::Int(q.per_page)),
     ]);
     let arg = |args: &Vec<(&str, Value)>, name: &str| {
@@ -1330,4 +1305,24 @@ pub(crate) fn get_items<C: RestContext + 'static>(
     let route = format!("/wp/v2/{}", ty.rest_base);
     crate::pagination_links(ctx, &mut response, q, route.as_bytes(), q.page, max_pages)?;
     Ok(Ok(response))
+}
+
+/// The posts controller's `date_query` from before/modified_before/after/
+/// modified_after, in that order.
+fn date_query(q: &crate::params::Query) -> Value {
+    let mut clauses = Vec::new();
+    for (param, bound, column) in [
+        ("before", "before", "post_date"),
+        ("modified_before", "before", "post_modified"),
+        ("after", "after", "post_date"),
+        ("modified_after", "after", "post_modified"),
+    ] {
+        if let Some(value) = q.string(param) {
+            clauses.push(crate::assoc(vec![
+                (bound, text(value)),
+                ("column", text(column.as_bytes())),
+            ]));
+        }
+    }
+    list(clauses)
 }

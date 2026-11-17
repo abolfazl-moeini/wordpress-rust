@@ -58,9 +58,10 @@ pub fn redirect_response<C: crate::ThemeContext>(
             String::from_utf8_lossy(&charset)
         ),
     )];
-    // Headers WP::handle_404 / WP::send_headers already sent.
+    // WP::send_headers ran before template_redirect: nocache for the 404s
+    // WP::handle_404 sent and for logged-in viewers.
     let _ = main;
-    if ctx.theme_state().sent_404 {
+    if ctx.theme_state().sent_404 || ctx.current_user_id() != 0 {
         headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
         headers.push((
             "Cache-Control".into(),

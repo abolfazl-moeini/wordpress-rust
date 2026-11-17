@@ -3,6 +3,7 @@
 //! Capability resolution (single site) is in `capabilities`; login flows remain unfinished.
 pub mod capabilities;
 pub mod cookie;
+pub mod fast_hash;
 pub mod pluggable;
 pub mod roles;
 

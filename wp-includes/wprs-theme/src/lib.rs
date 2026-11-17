@@ -7,6 +7,7 @@ mod archives;
 mod assets;
 pub mod attachment;
 pub mod blocks;
+pub mod bundled;
 mod button;
 mod calendar;
 mod canonical;
@@ -14,7 +15,7 @@ pub mod canvas;
 mod categories;
 pub mod comment_feed;
 pub mod comments;
-mod date;
+pub mod date;
 pub mod elements;
 mod excerpt;
 mod files;
@@ -93,6 +94,8 @@ pub struct ThemeState {
     pub template_id: String,
     pub admin_bar: bool,
     pub mobile: bool,
+    /// The User-Agent matches /Macintosh|Mac OS X|Mac_PowerPC/i.
+    pub apple_os: bool,
     pub rendering_content: Vec<i64>,
     pub rendering_patterns: Vec<String>,
     pub rendering_parts: Vec<String>,
@@ -119,7 +122,7 @@ pub struct ThemeState {
     /// wp_enqueue_script() requests from rendered blocks, in order.
     pub enqueued_scripts: Vec<String>,
 }
-pub trait ThemeContext: FeedContext {
+pub trait ThemeContext: FeedContext + wprs_formatting::kses::KsesContext {
     fn theme_state(&mut self) -> &mut ThemeState;
     /// `$_COOKIE` for the current request, as (name, value) pairs.
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)>;
@@ -138,6 +141,18 @@ pub trait ThemeContext: FeedContext {
             "authenticated nonce context".into(),
         ))
     }
+    /// pluggable.php::wp_hash( $data ) with the default auth scheme.
+    fn theme_hash(&mut self, _data: &[u8]) -> Result<Vec<u8>, ThemeError> {
+        Err(ThemeError::Unsupported("wp_hash context".into()))
+    }
+}
+
+/// The wp_get_current_commenter() array.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Commenter {
+    pub author: Vec<u8>,
+    pub email: Vec<u8>,
+    pub url: Vec<u8>,
 }
 
 pub fn process_interactivity<C: ThemeContext>(
@@ -292,6 +307,25 @@ fn document_headers<C: ThemeContext>(
         headers.push((
             "Cache-Control".into(),
             "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ));
+    } else if ctx.current_user_id() == 0 && {
+        // Unmoderated comments are only visible for 10 minutes via the hash.
+        let get = comments::get_params(ctx)?;
+        let nonempty = |name: &str| {
+            get.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+                .is_some_and(Value::to_bool)
+        };
+        nonempty("unapproved") && nonempty("moderation-hash")
+    } {
+        let expires = chrono::DateTime::from_timestamp(ctx.request_time()? + 600, 0)
+            .ok_or_else(|| ThemeError::Unsupported("request time outside range".into()))?;
+        headers.push((
+            "Expires".into(),
+            expires.format("%a, %d %b %Y %H:%M:%S").to_string(),
+        ));
+        headers.push((
+            "Cache-Control".into(),
+            "max-age=600, must-revalidate".into(),
         ));
     }
     Ok(headers)

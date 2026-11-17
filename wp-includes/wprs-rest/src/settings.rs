@@ -182,3 +182,81 @@ pub(crate) fn get_item<C: RestContext>(ctx: &mut C) -> Outcome {
     }
     Ok(Ok(RestResponse::new(Value::Array(data))))
 }
+
+/// The settings whose update path is ported: update_option with the core
+/// sanitize_option and no default update_option_{$name} callbacks.
+const WRITABLE: &[&str] = &[
+    "title",
+    "description",
+    "date_format",
+    "time_format",
+    "start_of_week",
+    "use_smilies",
+    "default_category",
+    "posts_per_page",
+    "show_on_front",
+    "page_on_front",
+    "page_for_posts",
+    "default_ping_status",
+    "default_comment_status",
+];
+
+/// rest_parse_request_arg for a setting value: the schema type check, then
+/// rest_sanitize_value_from_schema. Invalid values refuse (the
+/// rest_invalid_param details are not ported).
+fn parse_arg(value: &Value, setting: &Setting) -> Result<Value, RestError> {
+    let invalid = || crate::unsupported(format!("invalid REST setting value for {}", setting.name));
+    match setting.ty {
+        Type::Integer => match integer(value) {
+            Some(n) => Ok(Value::Int(n)),
+            None => invalid(),
+        },
+        Type::Boolean => match value {
+            Value::Bool(b) => Ok(Value::Bool(*b)),
+            Value::Int(0) => Ok(Value::Bool(false)),
+            Value::Int(1) => Ok(Value::Bool(true)),
+            Value::String(s) => match s.to_ascii_lowercase().as_slice() {
+                b"true" | b"1" => Ok(Value::Bool(true)),
+                b"false" | b"0" | b"" => Ok(Value::Bool(false)),
+                _ => invalid(),
+            },
+            _ => invalid(),
+        },
+        Type::String => match value {
+            Value::String(text)
+                if setting.choices.is_empty()
+                    || setting
+                        .choices
+                        .iter()
+                        .any(|c| c.as_bytes() == text.as_slice()) =>
+            {
+                Ok(Value::String(text.clone()))
+            }
+            _ => invalid(),
+        },
+    }
+}
+
+/// WP_REST_Settings_Controller::update_item.
+pub(crate) fn update_item<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
+    require_unhooked(ctx, "rest_pre_update_setting")?;
+    require_unhooked(ctx, "register_setting_args")?;
+    // The arguments are validated and sanitized before any option changes.
+    let mut updates = Vec::new();
+    for setting in settings() {
+        let Some(value) = args.get(&Key::from_bytes(setting.name.as_bytes().to_vec())) else {
+            continue;
+        };
+        if !WRITABLE.contains(&setting.name) {
+            return crate::unsupported(format!("REST updates of the {} setting", setting.name));
+        }
+        if matches!(value, Value::Null) {
+            return crate::unsupported("REST setting resets to null (delete_option)");
+        }
+        updates.push((setting.option, parse_arg(value, &setting)?));
+    }
+    for (option, value) in updates {
+        wprs_options::update(ctx, option, value, &Value::Null)?;
+    }
+    get_item(ctx)
+}

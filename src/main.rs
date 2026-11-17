@@ -6,6 +6,7 @@ mod autoload_vectors;
 mod block_vectors;
 mod cache_vectors;
 mod cap_check;
+mod comment_post;
 pub mod config;
 mod escaping_vectors;
 mod hook_vectors;
@@ -105,6 +106,13 @@ enum Command {
         #[arg(long)]
         canvas: bool,
     },
+    /// Run WP_Date_Query cases against temporary tables (test tooling).
+    DateQueryCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON object with `setup` SQL statements and `cases`.
+        input: PathBuf,
+    },
     /// Run media.php wp_filter_content_tags programs (test tooling).
     ContentTagsCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -196,6 +204,8 @@ struct Ctx {
     /// A configured constant that changes REST post writes (trash, revisions)
     /// in ways not ported yet.
     unported_write_constant: Option<&'static str>,
+    /// _show_post_preview() verified the preview nonce on this request.
+    show_post_preview: bool,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -549,6 +559,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             accept,
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
+            show_post_preview: false,
         };
         ctx.theme.mobile = mobile;
         if conditional {
@@ -767,6 +778,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         accept: None,
                         unported_login_constant: None,
                         unported_write_constant: None,
+                        show_post_preview: false,
                         method_override: false,
                     };
                     let result = (|| {
@@ -908,6 +920,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     accept: None,
                     unported_login_constant: None,
                     unported_write_constant: None,
+                    show_post_preview: false,
                     method_override: false,
                 };
                 ctx.request_uri = path.as_bytes().to_vec();
@@ -926,6 +939,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 ));
             }
             println!("{}", serde_json::Value::Array(out));
+        }
+        Command::DateQueryCheck { config, input } => {
+            let config = config::Config::read(&config)?;
+            let database = Arc::new(wprs_db::Database::connect(&config.database)?);
+            let input: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(input)?)?;
+            println!("{}", date_query_check(&database, &input)?);
         }
         Command::ContentTagsCheck { config, programs } => {
             let config = config::Config::read(&config)?;
@@ -983,6 +1002,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 accept: None,
                 unported_login_constant: None,
                 unported_write_constant: None,
+                show_post_preview: false,
                 method_override: false,
             };
             let mut results = Vec::new();
@@ -1057,6 +1077,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 accept: None,
                 unported_login_constant: None,
                 unported_write_constant: None,
+                show_post_preview: false,
                 method_override: false,
             };
             let result = transient_vectors::live_probe(&mut ctx);
@@ -1310,6 +1331,18 @@ impl wprs_query::QueryContext for Ctx {
     fn current_user_id(&self) -> u64 {
         self.current_user
     }
+    fn query_time(&self) -> Result<i64, wprs_query::QueryError> {
+        wprs_options::transients::TransientContext::unix_time(self)
+            .map_err(wprs_query::QueryError::Option)
+    }
+    fn query_current_time(&mut self) -> Result<Vec<u8>, wprs_query::QueryError> {
+        wprs_theme::date::current_time_mysql(self, false)
+            .map(String::into_bytes)
+            .map_err(|_| wprs_query::QueryError::Unsupported("site time zone for previews"))
+    }
+    fn show_post_preview(&self) -> bool {
+        self.show_post_preview
+    }
 }
 
 /// PHP json_encode shape for development comparisons: list arrays become JSON
@@ -1383,6 +1416,7 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         accept: None,
         unported_login_constant: None,
         unported_write_constant: None,
+        show_post_preview: false,
         rest_body: Default::default(),
         method_override: false,
     })
@@ -1445,6 +1479,130 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
         Ok(value) => value,
         Err(error) => json!({"error": error.to_string()}),
     }
+}
+
+/// `date-query-check`: each case builds `new WP_Date_Query( $date_query,
+/// $column )` and records its SQL, the `doing_it_wrong_run` notices, the IDs
+/// the SQL selects from the temporary tables and, for post columns, the
+/// request and posts of a WP_Query given the same `date_query`.
+fn date_query_check(
+    database: &Arc<wprs_db::Database>,
+    input: &serde_json::Value,
+) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    use std::sync::Mutex;
+    use wprs_php::{Key, PhpArray, Value};
+    let mut ctx = tooling_ctx(database)?;
+    let prefix = database.prefix().to_string();
+    for statement in input["setup"].as_array().into_iter().flatten() {
+        let sql = statement
+            .as_str()
+            .unwrap_or_default()
+            .replace("{prefix}", &prefix);
+        database.query_rows(&mut ctx.connection, &sql)?;
+    }
+    let mut out = Vec::new();
+    for case in input["cases"].as_array().into_iter().flatten() {
+        let notices: Arc<Mutex<Vec<serde_json::Value>>> = Arc::default();
+        let mut hooks = wprs_hooks::Registry::<Ctx>::default();
+        let sink = Arc::clone(&notices);
+        hooks.add(
+            "doing_it_wrong_run",
+            "wprs_date_query_check_notices",
+            10,
+            wprs_hooks::Callback {
+                function: Arc::new(move |_, args: &[Value]| {
+                    if let Ok(mut list) = sink.lock() {
+                        list.push(serde_json::Value::Array(
+                            args.iter().map(php_json).collect(),
+                        ));
+                    }
+                    Value::Null
+                }),
+                accepted_args: 3,
+            },
+        );
+        for (name, value) in case["options"].as_object().into_iter().flatten() {
+            let value = Value::from_json(value.clone());
+            hooks.add(
+                &format!("pre_option_{name}"),
+                "wprs_date_query_check_option",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, _: &[Value]| value.clone()),
+                    accepted_args: 1,
+                },
+            );
+        }
+        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
+        ctx.cache = Default::default();
+        let column = case["column"].as_str().unwrap_or("post_date");
+        let date_query = Value::from_json(case["date_query"].clone());
+        let mut row = serde_json::Map::new();
+        row.insert("id".into(), case["id"].clone());
+        let built = wprs_query::date_query::DateQuery::new(&mut ctx, &date_query, column)
+            .and_then(|query| query.get_sql(&mut ctx));
+        match built {
+            Ok(sql) => {
+                let (table, id) = match column {
+                    "comment_date" => ("comments", "comment_ID"),
+                    "user_registered" => ("users", "ID"),
+                    _ => ("posts", "ID"),
+                };
+                let select =
+                    format!("SELECT {id} FROM {prefix}{table} WHERE 1=1 {sql} ORDER BY {id}");
+                row.insert(
+                    "ids".into(),
+                    match database.query_column(&mut ctx.connection, &select) {
+                        Ok(ids) => ids
+                            .iter()
+                            .map(|id| String::from_utf8_lossy(id).into_owned().into())
+                            .collect::<Vec<serde_json::Value>>()
+                            .into(),
+                        Err(_) => "database error".into(),
+                    },
+                );
+                row.insert("sql".into(), sql.into());
+            }
+            Err(error) => {
+                row.insert("error".into(), error.to_string().into());
+            }
+        }
+        if case["wp_query"].as_bool() == Some(true) {
+            let mut vars = PhpArray::new();
+            let mut var = |name: &str, value: Value| {
+                vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+            };
+            var("date_query", date_query.clone());
+            var("posts_per_page", Value::Int(-1));
+            var("ignore_sticky_posts", Value::Bool(true));
+            var("no_found_rows", Value::Bool(true));
+            let mut query = wprs_query::wp_query::WpQuery::default();
+            match query.query(&mut ctx, vars) {
+                Ok(()) => {
+                    row.insert("request".into(), query.request.clone().into());
+                    row.insert(
+                        "posts".into(),
+                        query
+                            .posts
+                            .iter()
+                            .map(wprs_query::wp_query::post_id)
+                            .collect::<Vec<_>>()
+                            .into(),
+                    );
+                }
+                Err(wprs_query::QueryError::Database) => {
+                    row.insert("query_error".into(), "database error".into());
+                }
+                Err(error) => {
+                    row.insert("query_error".into(), error.to_string().into());
+                }
+            }
+        }
+        let notices = notices.lock().map(|list| list.clone()).unwrap_or_default();
+        row.insert("notices".into(), notices.into());
+        out.push(serde_json::Value::Object(row));
+    }
+    Ok(serde_json::Value::Array(out))
 }
 
 fn query_check(
@@ -1616,6 +1774,11 @@ impl wprs_theme::ThemeContext for Ctx {
             &token,
         )
         .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
+    }
+    fn theme_hash(&mut self, data: &[u8]) -> Result<Vec<u8>, wprs_theme::ThemeError> {
+        wprs_auth::cookie::wp_hash(self, data, "auth")
+            .map(String::into_bytes)
+            .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
     }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
@@ -2063,6 +2226,46 @@ fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>
     }))
 }
 
+/// revision.php::_show_post_preview.
+fn show_post_preview(
+    ctx: &mut Ctx,
+    get: &wprs_php::PhpArray,
+    logged_in: Option<&[u8]>,
+) -> Result<Option<wprs_feeds::Response>, String> {
+    use wprs_php::{Key, Value};
+    let (Some(id), Some(nonce)) = (
+        get.get(&Key::from_bytes(b"preview_id".to_vec())),
+        get.get(&Key::from_bytes(b"preview_nonce".to_vec())),
+    ) else {
+        return Ok(None);
+    };
+    let Value::String(nonce) = nonce else {
+        return Err("non-string preview nonces".into());
+    };
+    let action = Value::String(format!("post_preview_{}", id.to_int()).into_bytes());
+    let token = if ctx.current_user == 0 {
+        Vec::new()
+    } else {
+        wprs_auth::cookie::session_token(logged_in)
+    };
+    let user = ctx.current_user;
+    let valid = wprs_auth::cookie::wp_verify_nonce(ctx, nonce, &action, user, &token)
+        .map_err(|e| e.to_string())?;
+    if valid.is_none() {
+        // wp_die( __( 'Sorry, you are not allowed to preview drafts.' ), 403 ).
+        return login::die_page(
+            ctx,
+            b"WordPress &rsaquo; Error",
+            b"<div class=\"wp-die-message\">Sorry, you are not allowed to preview drafts.</div>",
+            403,
+            Vec::new(),
+        )
+        .map(Some);
+    }
+    ctx.show_post_preview = true;
+    Ok(None)
+}
+
 /// index.php front controller for GET requests that the ported layers cover.
 /// functions.php::do_favicon: redirect to the site icon or the default
 /// WordPress logo, after WP::send_headers and the template_redirect Link headers.
@@ -2162,7 +2365,10 @@ fn dispatch(
     if path == "/wp-login.php" {
         return login::serve(ctx, query);
     }
-    if let Some(response) = admin::serve(ctx, path)? {
+    if path == "/wp-comments-post.php" {
+        return comment_post::serve(ctx);
+    }
+    if let Some(response) = admin::serve(ctx, path, query)? {
         return Ok(Some(response));
     }
     // Requests that do not map to a file reach index.php through the rewrite
@@ -2195,6 +2401,19 @@ fn dispatch(
         },
     )
     .map_err(|e| e.to_string())?;
+    if get
+        .get(&wprs_php::Key::from_bytes(b"preview_id".to_vec()))
+        .is_some()
+        && get
+            .get(&wprs_php::Key::from_bytes(b"preview_nonce".to_vec()))
+            .is_some()
+        && wp
+            .query_vars
+            .get(&wprs_php::Key::from_bytes(b"rest_route".to_vec()))
+            .is_some_and(|route| route.to_bool())
+    {
+        return Err("preview nonces on REST requests".into());
+    }
     // rest_api_loaded runs on the parse_request action.
     if let Some(route) = wp
         .query_vars
@@ -2226,6 +2445,11 @@ fn dispatch(
         false,
     )
     .map_err(|e| e.to_string())?;
+    // _show_post_preview() on init: a preview_id/preview_nonce pair must
+    // verify for the current session, or the request dies.
+    if let Some(response) = show_post_preview(ctx, &get, logged.as_deref())? {
+        return Ok(Some(response));
+    }
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
     wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;
     {
@@ -2305,6 +2529,10 @@ fn dispatch(
         let title = wprs_theme::page::feed_document_title(ctx, &main).map_err(|e| e.to_string())?;
         wprs_feeds::FeedContext::feed_state(ctx).document_title = Some(title);
     }
+    // The feed template reads the global $wp_query, which is the feed's query.
+    ctx.theme.main = Some(main.clone());
+    let links = wprs_theme::page::link_headers(ctx, &main).map_err(|e| e.to_string())?;
+    wprs_feeds::FeedContext::feed_state(ctx).link_headers = Some(links);
     wprs_feeds::rss2::serve(ctx, &wp, &main)
         .map(Some)
         .map_err(|e| e.to_string())

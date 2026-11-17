@@ -3,6 +3,7 @@
 pub mod autop;
 pub mod balance;
 pub mod chars;
+pub mod comment;
 pub mod css;
 pub mod email;
 pub mod emoji;
@@ -288,6 +289,8 @@ pub fn sanitize_option<C: OptionSanitizeContext>(
             }
         }
         "timezone_string" if !value.to_bool() => value,
+        // An empty language is kept without get_available_languages().
+        "WPLANG" if !value.to_bool() => value,
         "WPLANG"
         | "illegal_names"
         | "limited_email_domains"

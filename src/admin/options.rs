@@ -1,0 +1,390 @@
+//! wp-admin/options.php: the settings form handler (action=update) for the
+//! General Settings page.
+use super::page::{Admin, lossy, option};
+use super::{Result, require_unhooked, unsupported};
+use crate::Ctx;
+use wprs_feeds::Response;
+use wprs_php::{Key, PhpArray, Value};
+
+fn get(array: &PhpArray, name: &str) -> Option<Value> {
+    array
+        .get(&Key::from_bytes(name.as_bytes().to_vec()))
+        .cloned()
+}
+
+fn bytes(array: &PhpArray, name: &str) -> Option<Vec<u8>> {
+    match get(array, name) {
+        Some(Value::String(s)) => Some(s),
+        _ => None,
+    }
+}
+
+/// PHP empty() of a request string.
+fn empty(value: Option<&Vec<u8>>) -> bool {
+    value.is_none_or(|v| v.is_empty() || v == b"0")
+}
+
+/// stripslashes() for values wp_magic_quotes() slashed.
+fn unslash(value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(value.len());
+    let mut i = 0;
+    while i < value.len() {
+        if value[i] == b'\\' {
+            i += 1;
+            match value.get(i) {
+                Some(b'0') => out.push(0),
+                Some(&b) => out.push(b),
+                None => {}
+            }
+        } else {
+            out.push(value[i]);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// PHP trim()'s default character list.
+fn trim(value: &[u8]) -> &[u8] {
+    let ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0B);
+    let start = value.iter().position(|b| !ws(b)).unwrap_or(value.len());
+    let end = value.iter().rposition(|b| !ws(b)).map_or(start, |e| e + 1);
+    &value[start..end]
+}
+
+/// The options of the General Settings page in $allowed_options['general'],
+/// single site without WP_SITEURL/WP_HOME.
+const GENERAL: [&str; 14] = [
+    "blogname",
+    "blogdescription",
+    "site_icon",
+    "gmt_offset",
+    "date_format",
+    "time_format",
+    "start_of_week",
+    "timezone_string",
+    "WPLANG",
+    "new_admin_email",
+    "siteurl",
+    "home",
+    "users_can_register",
+    "default_role",
+];
+
+/// $allowed_options['reading'] for a UTF-8 site.
+const READING: [&str; 7] = [
+    "posts_per_page",
+    "posts_per_rss",
+    "rss_use_excerpt",
+    "show_on_front",
+    "page_on_front",
+    "page_for_posts",
+    "blog_public",
+];
+
+/// The request arguments, the POST form slashed as wp_magic_quotes() does.
+pub(crate) struct Request {
+    pub get: PhpArray,
+    pub post: PhpArray,
+}
+
+impl Request {
+    pub(crate) fn parse(ctx: &Ctx, query: &str) -> Result<Self> {
+        let get =
+            wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query string")?;
+        let post = if ctx.method == "POST" {
+            if !ctx.rest_body.1.as_ref().is_some_and(|v| {
+                v.split(|b| *b == b';')
+                    .next()
+                    .is_some_and(|v| v.eq_ignore_ascii_case(b"application/x-www-form-urlencoded"))
+            }) {
+                return unsupported("non-form options.php requests");
+            }
+            let post = wprs_php::functions::parse_str(&ctx.rest_body.0)
+                .ok_or("unparseable options.php form")?;
+            crate::login::add_magic_quotes(post)
+        } else {
+            PhpArray::new()
+        };
+        for array in [&get, &post] {
+            if array.iter().any(|(_, v)| !matches!(v, Value::String(_))) {
+                return unsupported("array options.php fields");
+            }
+        }
+        Ok(Self { get, post })
+    }
+    /// $_REQUEST (request_order "GP": POST overrides GET).
+    fn request(&self, name: &str) -> Option<Vec<u8>> {
+        bytes(&self.post, name).or_else(|| bytes(&self.get, name))
+    }
+}
+
+/// What options.php does once admin.php has run: Ok(response) for the
+/// redirect or a wp_die() page.
+pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) -> Result<Response> {
+    admin.title = "Settings".into();
+    admin.parent_file = "options-general.php".into();
+    // sanitize_text_field() of plain identifiers.
+    let plain = |v: &Option<Vec<u8>>| {
+        v.as_ref().is_none_or(|v| {
+            v.iter()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        })
+    };
+    let action = request.request("action").filter(|v| !v.is_empty());
+    let option_page = request.request("option_page").filter(|v| !v.is_empty());
+    if !plain(&action) || !plain(&option_page) {
+        return unsupported("options.php actions or pages outside plain identifiers");
+    }
+    let option_page = option_page.map_or("options".to_string(), |v| lossy(&v));
+    require_unhooked(ctx, &format!("option_page_capability_{option_page}"))?;
+    if !admin.can(ctx, "manage_options")? {
+        return super::screens::die(
+            ctx,
+            admin,
+            "<h1>You need a higher level of permission.</h1><p>Sorry, you are not allowed to manage options for this site.</p>",
+            None,
+            403,
+        );
+    }
+    if !empty(bytes(&request.get, "adminhash").as_ref())
+        || bytes(&request.get, "dismiss").is_some_and(|d| d == b"new_admin_email")
+    {
+        return unsupported("admin email change confirmations");
+    }
+    for hook in [
+        "whitelist_options",
+        "allowed_options",
+        "enable_post_by_email_configuration",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if action.as_deref() != Some(b"update") {
+        return unsupported("the All Settings screen");
+    }
+    let allowed: &[&str] = match option_page.as_str() {
+        "general" => &GENERAL,
+        "reading" => &READING,
+        _ => return unsupported(&format!("saving the {option_page} settings page")),
+    };
+    // check_admin_referer( "{$option_page}-options" ).
+    require_unhooked(ctx, "check_admin_referer")?;
+    let referer = raw_referer(request)?;
+    if !verify_nonce(ctx, request, &format!("{option_page}-options"))? {
+        return nonce_ays(ctx, admin, referer.as_deref());
+    }
+    let post = &mut request.post;
+    let set = |post: &mut PhpArray, name: &str, value: Vec<u8>| {
+        post.insert(
+            Key::from_bytes(name.as_bytes().to_vec()),
+            Value::String(value),
+        );
+    };
+    let general = option_page == "general";
+    // Custom date and time formats.
+    for name in ["date_format", "time_format"] {
+        if !general {
+            break;
+        }
+        let custom = format!("{name}_custom");
+        if !empty(bytes(post, name).as_ref())
+            && bytes(post, &custom).is_some()
+            && unslash(&bytes(post, name).unwrap_or_default()) == br"\c\u\s\t\o\m"
+        {
+            let value = bytes(post, &custom).unwrap_or_default();
+            set(post, name, value);
+        }
+    }
+    // Map UTC+- timezones to gmt_offsets and set timezone_string to empty.
+    let timezone = bytes(post, "timezone_string").filter(|_| general);
+    if !empty(timezone.as_ref())
+        && timezone
+            .as_ref()
+            .is_some_and(|t| t.starts_with(b"UTC+") || t.starts_with(b"UTC-"))
+    {
+        let tz = timezone.unwrap_or_default();
+        let offset = if tz.starts_with(b"UTC+") {
+            tz[4..].to_vec()
+        } else {
+            tz[3..].to_vec()
+        };
+        if offset.windows(4).any(|w| w == b"UTC+") || offset.windows(3).any(|w| w == b"UTC") {
+            return unsupported("repeated UTC prefixes in timezone offsets");
+        }
+        set(post, "gmt_offset", offset);
+        set(post, "timezone_string", Vec::new());
+    } else if timezone.is_some() {
+        // in_array( timezone_identifiers_list( ALL_WITH_BC ) ) and the
+        // invalid-timezone settings error.
+        return unsupported("saving named or invalid timezones");
+    }
+    if general && !empty(bytes(post, "WPLANG").as_ref()) {
+        return unsupported("installing or selecting site languages");
+    }
+    // update_option() for each allowed option. Every refusal happens before
+    // the first write, so an unported branch never leaves a partial save.
+    let mut updates = Vec::new();
+    for &name in allowed {
+        let value = match bytes(post, name) {
+            Some(v) => Value::String(unslash(trim(&v))),
+            None => Value::Null,
+        };
+        let old = option(ctx, name)?;
+        match name {
+            "page_on_front" => {
+                // update_home_siteurl() flushes the rewrite rules whenever
+                // update_option() reports a change (absint() against the
+                // stored string almost always does); only the plain
+                // permalink flush is ported.
+                if option(ctx, "permalink_structure")?.to_bool() {
+                    return unsupported("flushing rewrite rules for pretty permalinks");
+                }
+                require_unhooked(ctx, "flush_rewrite_rules_hard")?;
+            }
+            "siteurl" | "home" => {
+                if let Value::String(new) = &value
+                    && Value::String(new.clone()) != old
+                {
+                    // update_home_siteurl() flushes rewrite rules and
+                    // wp_update_https_migration_required() runs for home.
+                    return unsupported("changing the site or home URL");
+                }
+            }
+            "new_admin_email" => {
+                // update_option_new_admin_email() mails a confirmation when
+                // the address differs from admin_email.
+                let admin_email = option(ctx, "admin_email")?;
+                if !matches!(&value, Value::String(v) if Value::String(v.clone()) == admin_email) {
+                    return unsupported("admin email change requests");
+                }
+            }
+            _ => {}
+        }
+        wprs_formatting::sanitize_option(ctx, name, value.clone()).map_err(|e| match e {
+            wprs_formatting::SanitizeError::Unsupported(part) => {
+                format!("wp-admin behavior is not implemented: sanitize_option {part}")
+            }
+            other => other.to_string(),
+        })?;
+        updates.push((name, value));
+    }
+    for (name, value) in updates {
+        let changed =
+            wprs_options::update(ctx, name, value, &Value::Null).map_err(|e| e.to_string())?;
+        if changed && name == "page_on_front" {
+            // flush_rewrite_rules(): WP_Rewrite::refresh_rewrite_rules() with
+            // no permalink structure stores empty rules; no .htaccess or
+            // web.config is written without mod_rewrite permalinks.
+            wprs_options::update(
+                ctx,
+                "rewrite_rules",
+                Value::String(Vec::new()),
+                &Value::Null,
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        // delete_get_calendar_cache() for start_of_week and gmt_offset only
+        // clears the request's object cache entry.
+    }
+    // No settings errors were registered: the general 'updated' message.
+    let mut error = PhpArray::new();
+    for (key, value) in [
+        ("setting", "general"),
+        ("code", "settings_updated"),
+        ("message", "Settings saved."),
+        ("type", "success"),
+    ] {
+        error.insert(
+            Key::from_bytes(key.as_bytes().to_vec()),
+            Value::String(value.as_bytes().to_vec()),
+        );
+    }
+    let mut errors = PhpArray::new();
+    errors.insert(Key::Int(0), Value::Array(error));
+    wprs_options::transients::set(
+        ctx,
+        "settings_errors",
+        Value::Array(errors),
+        &Value::Int(30),
+    )
+    .map_err(|e| e.to_string())?;
+    // Redirect back to the settings page that was submitted.
+    let referer = wp_get_referer(ctx, referer)?.ok_or("options.php without a referer")?;
+    let goback = wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[(
+            b"settings-updated".to_vec(),
+            Value::String(b"true".to_vec()),
+        )],
+        &referer,
+    )
+    .map_err(|e| e.to_string())?;
+    let headers = super::page::response_headers(ctx, admin)?;
+    crate::login::redirect(ctx, headers, goback, 302)
+}
+
+/// wp_get_raw_referer() from the form field.
+fn raw_referer(request: &Request) -> Result<Option<Vec<u8>>> {
+    match request.request("_wp_http_referer") {
+        Some(r) if !r.is_empty() => Ok(Some(unslash(&r))),
+        _ => unsupported("options.php without _wp_http_referer (the HTTP Referer header)"),
+    }
+}
+
+/// wp_get_referer() for an admin-relative referer.
+fn wp_get_referer(ctx: &Ctx, referer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>> {
+    let Some(referer) = referer else {
+        return Ok(None);
+    };
+    if referer == ctx.request_uri {
+        return Ok(None);
+    }
+    // wp_validate_redirect() keeps a root-relative path as it is.
+    if !referer.starts_with(b"/")
+        || referer.starts_with(b"//")
+        || !referer
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || b"/._-?=&".contains(b))
+    {
+        return unsupported("referers other than plain site paths");
+    }
+    Ok(Some(referer))
+}
+
+/// wp_verify_nonce( $_REQUEST['_wpnonce'], $action ) for the current user.
+fn verify_nonce(ctx: &mut Ctx, request: &Request, action: &str) -> Result<bool> {
+    let Some(nonce) = request.request("_wpnonce") else {
+        return Ok(false);
+    };
+    let siteurl = super::page::option_bytes(ctx, "siteurl")?;
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+    let cookie = ctx
+        .cookies
+        .iter()
+        .find(|(n, _)| n == names.logged_in.as_bytes())
+        .map(|(_, v)| v.clone());
+    let token = wprs_auth::cookie::session_token(cookie.as_deref());
+    let user = ctx.current_user;
+    let result = wprs_auth::cookie::wp_verify_nonce(
+        ctx,
+        &unslash(&nonce),
+        &Value::String(action.as_bytes().to_vec()),
+        user,
+        &token,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(result.is_some())
+}
+
+/// wp_nonce_ays( $action ) for an action other than log-out.
+fn nonce_ays(ctx: &mut Ctx, admin: &Admin, referer: Option<&[u8]>) -> Result<Response> {
+    let mut html = String::from("The link you followed has expired.");
+    if let Some(referer) = wp_get_referer(ctx, referer.map(<[u8]>::to_vec))? {
+        if referer.windows(7).any(|w| w == b"updated") {
+            return unsupported("referers with an updated argument");
+        }
+        let url = super::page::esc_url(ctx, &referer)?;
+        html.push_str(&format!("</p><p><a href=\"{url}\">Please try again.</a>"));
+    }
+    super::screens::die(ctx, admin, &html, Some("An error occurred."), 403)
+}

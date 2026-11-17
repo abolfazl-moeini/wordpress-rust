@@ -58,11 +58,7 @@ fn option<C: QueryContext>(ctx: &mut C, name: &str) -> Result<String, ThemeError
     }
 }
 fn active<C: QueryContext>(ctx: &mut C) -> Result<String, ThemeError> {
-    let stylesheet = option(ctx, "stylesheet")?;
-    if stylesheet != "twentytwentyfive" || option(ctx, "template")? != stylesheet {
-        return unsupported(format!("unbundled or child theme {stylesheet}"));
-    }
-    Ok(stylesheet)
+    Ok(crate::bundled::active(ctx)?.stylesheet.to_string())
 }
 fn make(theme: &str, slug: &str, kind: &str, content: String, source: &str) -> Template {
     Template {
@@ -72,7 +68,7 @@ fn make(theme: &str, slug: &str, kind: &str, content: String, source: &str) -> T
         r#type: kind.into(),
         source: source.into(),
         content,
-        has_theme_file: files::file(kind, slug).is_some(),
+        has_theme_file: files::file(theme, kind, slug).is_some(),
         area: None,
     }
 }
@@ -189,7 +185,7 @@ pub fn get_block_template<C: QueryContext>(
     if theme != stylesheet {
         return Ok(None);
     }
-    files::file(kind, slug)
+    files::file(&stylesheet, kind, slug)
         .map(|content| {
             Ok(make(
                 theme,
@@ -213,7 +209,7 @@ pub fn get_published_part<C: QueryContext>(
     if let Some(part) = database(ctx, theme, slug, "wp_template_part", true)? {
         return Ok(Some(part));
     }
-    files::file("wp_template_part", slug)
+    files::file(theme, "wp_template_part", slug)
         .map(|content| {
             Ok(make(
                 theme,
@@ -307,13 +303,13 @@ fn resolve<C: QueryContext>(
         if let Some(mut template) = database(ctx, theme, slug, "wp_template", true)? {
             // locate_block_template's anonymous empty-custom-template fallback.
             if template.content.is_empty()
-                && let Some(file) = files::file("wp_template", slug)
+                && let Some(file) = files::file(theme, "wp_template", slug)
             {
                 template.content = file.into();
             }
             return Ok(Some(template));
         }
-        if let Some(file) = files::file("wp_template", slug) {
+        if let Some(file) = files::file(theme, "wp_template", slug) {
             return Ok(Some(make(
                 theme,
                 slug,
@@ -325,14 +321,33 @@ fn resolve<C: QueryContext>(
     }
     Ok(None)
 }
+/// WP_Query::is_front_page(): is_page( page_on_front ) compares the queried
+/// object's ID, title and name with the option value.
+fn is_front_page<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<bool, ThemeError> {
+    let show = option(ctx, "show_on_front")?;
+    if show == "posts" && query.flags.is_home {
+        return Ok(true);
+    }
+    let front = option(ctx, "page_on_front")?;
+    if show != "page" || !text(&front).to_bool() || !query.flags.is_page {
+        return Ok(false);
+    }
+    let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, query)?;
+    Ok(match queried {
+        Some(wprs_query::wp_query::QueriedObject::Post(post)) => {
+            field(&post, "ID") == front
+                || field(&post, "post_title") == front
+                || field(&post, "post_name") == front
+        }
+        _ => false,
+    })
+}
 /// template-loader.php condition order for supported anonymous query branches.
 pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template, ThemeError> {
     let theme = active(ctx)?;
     let f = &query.flags;
-    if f.is_embed || f.is_attachment || f.is_tax || f.is_post_type_archive || f.is_privacy_policy {
-        return unsupported(
-            "embed/attachment/custom taxonomy/post type/privacy template hierarchy",
-        );
+    if f.is_embed || f.is_post_type_archive {
+        return unsupported("embed/post type archive template hierarchy");
     }
     let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
     let one = |name: &str| vec![format!("{name}.php")];
@@ -342,11 +357,50 @@ pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template,
     if f.is_search {
         groups.push(("search", one("search")));
     }
-    if f.is_home && option(ctx, "show_on_front")? == "posts" {
+    if is_front_page(ctx, query)? {
         groups.push(("frontpage", one("front-page")));
     }
     if f.is_home {
         groups.push(("home", vec!["home.php".into(), "index.php".into()]));
+    }
+    if f.is_privacy_policy {
+        groups.push(("privacypolicy", one("privacy-policy")));
+    }
+    if f.is_tax {
+        // get_taxonomy_template: the queried term's slug and ID.
+        let mut names = Vec::new();
+        let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, query)?;
+        if let Some(wprs_query::wp_query::QueriedObject::Term(term)) = queried {
+            let slug = field(&term, "slug");
+            if !slug.is_empty() && slug != "0" {
+                let taxonomy = field(&term, "taxonomy");
+                slug_candidates(&format!("taxonomy-{taxonomy}-"), &slug, &mut names);
+                names.push(format!(
+                    "taxonomy-{taxonomy}-{}.php",
+                    field(&term, "term_id")
+                ));
+                names.push(format!("taxonomy-{taxonomy}.php"));
+            }
+        }
+        names.push("taxonomy.php".into());
+        groups.push(("taxonomy", names));
+    }
+    if f.is_attachment {
+        // get_attachment_template: the queried attachment's MIME type parts.
+        let mut names = Vec::new();
+        if let Some(post) = query.posts.first() {
+            let mime = field(post, "post_mime_type");
+            let (kind, subtype) = mime.split_once('/').unwrap_or((mime.as_str(), ""));
+            // list( $type, $subtype ) = explode( '/', ... ) keeps only two parts.
+            let subtype = subtype.split('/').next().unwrap_or("");
+            if !subtype.is_empty() && subtype != "0" {
+                names.push(format!("{kind}-{subtype}.php"));
+                names.push(format!("{subtype}.php"));
+            }
+            names.push(format!("{kind}.php"));
+        }
+        names.push("attachment.php".into());
+        groups.push(("attachment", names));
     }
     if f.is_single || f.is_page {
         let post = query

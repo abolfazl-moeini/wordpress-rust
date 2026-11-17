@@ -1,0 +1,368 @@
+//! admin.php's authenticated bootstrap and the ported screens.
+use super::page::{self, Admin, lossy, option, option_bytes};
+use super::{Result, cron, menu, require_unhooked, unsupported};
+use crate::{Ctx, login};
+use wprs_feeds::Response;
+use wprs_php::Value;
+use wprs_query::QueryContext as _;
+
+pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
+    if pagenow == "options.php" {
+        let mut request = super::options::Request::parse(ctx, query)?;
+        let mut admin = match bootstrap(ctx, pagenow, "")? {
+            Ok(admin) => admin,
+            Err(denied) => return Ok(denied),
+        };
+        return super::options::handle(ctx, &mut admin, &mut request);
+    }
+    let mut settings_updated = false;
+    let args = if pagenow == "edit.php" {
+        super::edit::Args::parse(query)?
+    } else if pagenow.starts_with("options-") && !query.is_empty() {
+        // options-head.php reads settings-updated; other arguments refuse.
+        let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+        for (key, value) in get.iter() {
+            if !matches!(key, wprs_php::Key::String(k) if k == b"settings-updated")
+                || !matches!(value, Value::String(_))
+            {
+                return unsupported("settings screens with query arguments");
+            }
+            settings_updated = value.to_bool();
+        }
+        super::edit::Args::default()
+    } else if !query.is_empty() {
+        return unsupported("admin screens with query arguments");
+    } else {
+        super::edit::Args::default()
+    };
+    if !matches!(
+        pagenow,
+        "tools.php"
+            | "index.php"
+            | "profile.php"
+            | "edit.php"
+            | "options-general.php"
+            | "options-reading.php"
+    ) {
+        return unsupported(&format!("the {pagenow} screen"));
+    }
+    let typenow = if pagenow == "edit.php" {
+        super::edit::typenow(&args)?
+    } else {
+        String::new()
+    };
+    let mut admin = match bootstrap(ctx, pagenow, &typenow)? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    // The screen file up to admin-header.php.
+    let mut profile = None;
+    let mut list_table = None;
+    match pagenow {
+        "tools.php" => tools_prepare(ctx, &mut admin)?,
+        "index.php" => super::dashboard::prepare(ctx, &mut admin)?,
+        "profile.php" => profile = Some(super::profile::prepare(ctx, &mut admin)?),
+        "options-reading.php" => {
+            if let Err(message) = super::settings::reading_prepare(ctx, &mut admin)? {
+                return die(ctx, &admin, &message, None, 500);
+            }
+        }
+        "options-general.php" => {
+            if !admin.can(ctx, "manage_options")? {
+                return die(
+                    ctx,
+                    &admin,
+                    "Sorry, you are not allowed to manage options for this site.",
+                    None,
+                    500,
+                );
+            }
+            // wp_enqueue_media(), the media templates and the timezone choice.
+            return unsupported("the General Settings form");
+        }
+        "edit.php" => match super::edit::prepare(ctx, &mut admin, &args)? {
+            Ok(table) => {
+                if let Some(location) = table.redirect.clone() {
+                    // set_pagination_args(): a page past the end redirects.
+                    let headers = page::response_headers(ctx, &admin)?;
+                    return login::redirect(ctx, headers, location, 302);
+                }
+                admin.screen.options = Some(super::edit::screen_options(ctx, &table)?);
+                list_table = Some(table);
+            }
+            Err(message) => return die(ctx, &admin, &message, None, 403),
+        },
+        _ => return unsupported(&format!("the {pagenow} screen")),
+    }
+    admin.settings_updated = settings_updated;
+    let menu_html = menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    let content = match pagenow {
+        "tools.php" => tools(ctx, &mut admin)?,
+        "edit.php" => {
+            let table = list_table.ok_or("edit.php without its list table")?;
+            super::edit::render(ctx, &mut admin, &table)?
+        }
+        "options-reading.php" => super::settings::reading_render(ctx)?,
+        "profile.php" => {
+            let profile = profile.ok_or("profile.php without its prepared state")?;
+            super::profile::render(ctx, &mut admin, &profile)?
+        }
+        _ => {
+            let content = super::dashboard::render(ctx, &mut admin)?;
+            super::dashboard::localize(ctx, &mut admin)?;
+            content
+        }
+    };
+    body.extend(content.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
+
+/// admin.php up to `load-{$pagenow}`: cron events, the admin menu, admin_init
+/// and the current screen. Err(response) is the access-denied wp_die().
+fn bootstrap(
+    ctx: &mut Ctx,
+    pagenow: &'static str,
+    typenow: &str,
+) -> Result<std::result::Result<Admin, Response>> {
+    for hook in [
+        "admin_init",
+        "current_screen",
+        "set_current_screen",
+        "admin_bar_init",
+        "show_admin_bar",
+        "wp_client_side_media_processing_enabled",
+        &format!("load-{pagenow}"),
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    // The database version check redirects to upgrade.php.
+    let db_version = match option(ctx, "db_version")? {
+        Value::String(s) => page::lossy(&s),
+        Value::Int(n) => n.to_string(),
+        _ => String::new(),
+    };
+    if db_version.parse::<i64>().unwrap_or(0) != 61833 {
+        return unsupported("the database upgrade redirect");
+    }
+    // Schedule Trash collection and transient cleanup.
+    if cron::next_scheduled(ctx, "wp_scheduled_delete")?.is_none() {
+        cron::schedule_event(ctx, "daily", "wp_scheduled_delete")?;
+    }
+    if cron::next_scheduled(ctx, "delete_expired_transients")?.is_none() {
+        cron::schedule_event(ctx, "daily", "delete_expired_transients")?;
+    }
+    let mut admin = Admin::new(ctx, pagenow)?;
+    admin.typenow = typenow.into();
+    // wp_enqueue_script( 'common' ).
+    admin.enqueue_script("common")?;
+    if !menu::build(ctx, &mut admin)? {
+        return Ok(Err(access_denied(ctx)?));
+    }
+    // admin_init default callbacks.
+    admin_init(ctx, &mut admin)?;
+    admin.hook_suffix = pagenow.into();
+    // set_current_screen(): WP_Screen::get( $hook_suffix ).
+    let (id, base) = match pagenow {
+        "index.php" => ("dashboard".to_string(), "dashboard".to_string()),
+        "edit.php" => (format!("edit-{typenow}"), "edit".to_string()),
+        _ => {
+            let id = pagenow.trim_end_matches(".php").to_string();
+            (id.clone(), id)
+        }
+    };
+    admin.screen.id = id;
+    admin.screen.base = base;
+    admin.screen.post_type = typenow.into();
+    Ok(Ok(admin))
+}
+
+/// The core admin_init callbacks, in their priority/registration order.
+fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    // register_admin_color_schemes (1); WP_Privacy_Policy_Content::add_suggested_content (1)
+    // only collects text for the privacy settings screen.
+    // wp_schedule_update_user_counts (is_main_site()).
+    if cron::next_scheduled(ctx, "wp_update_user_counts")?.is_none() {
+        cron::schedule_event(ctx, "twicedaily", "wp_update_user_counts")?;
+    }
+    // _wp_check_for_scheduled_split_terms.
+    if !option(ctx, "finished_splitting_shared_terms")?.to_bool()
+        && cron::next_scheduled(ctx, "wp_split_shared_term_batch")?.is_none()
+    {
+        cron::schedule_single_event(ctx, 60, "wp_split_shared_term_batch")?;
+    }
+    // _wp_check_for_scheduled_update_comment_type.
+    if !option(ctx, "finished_updating_comment_type")?.to_bool()
+        && cron::next_scheduled(ctx, "wp_update_comment_type_batch")?.is_none()
+    {
+        cron::schedule_single_event(ctx, 60, "wp_update_comment_type_batch")?;
+    }
+    // wp_set_client_side_media_processing_flag.
+    let host = lossy(&ctx.request_host.clone()).to_ascii_lowercase();
+    let host = host.split(':').next().unwrap_or_default().to_string();
+    if host == "localhost" || host.ends_with(".localhost") {
+        admin.scripts.add_inline_script(
+            "wp-block-editor",
+            "window.__clientSideMediaProcessing = true;",
+            false,
+        );
+        let chromium = ctx.user_agent.as_ref().and_then(|ua| {
+            let ua = lossy(ua);
+            let at = ua.find("Chrome/")?;
+            let digits: String = ua[at + 7..]
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            digits.parse::<i64>().ok()
+        });
+        if chromium.is_some_and(|v| v >= 137) {
+            admin.scripts.add_inline_script(
+                "wp-block-editor",
+                "window.__documentIsolationPolicy = true;",
+                false,
+            );
+        }
+    }
+    // wp_admin_headers, send_frame_options_header: response_headers().
+    // _maybe_update_core/_plugins/_themes: update checks against
+    // wordpress.org are removed (SPEC §6.21).
+    // default_password_nag_handler: acts only on ?default_password_nag=0.
+    // _wp_admin_bar_init: WP_Admin_Bar::initialize().
+    admin.enqueue_script("admin-bar")?;
+    admin.enqueue_style("admin-bar")?;
+    ctx.theme.admin_bar = true;
+    ctx.theme.apple_os = ctx.user_agent.as_ref().is_some_and(|ua| {
+        let ua = lossy(ua).to_ascii_lowercase();
+        ["macintosh", "mac os x", "mac_powerpc"]
+            .iter()
+            .any(|p| ua.contains(p))
+    });
+    // WP_Privacy_Policy_Content::text_change_check (100).
+    let policy = match option(ctx, "wp_page_for_privacy_policy")? {
+        Value::String(s) => Value::String(s).to_int(),
+        Value::Int(n) => n,
+        _ => 0,
+    };
+    if policy != 0 {
+        let p = ctx_prefix(ctx);
+        let rows = ctx.query_column(
+            &format!(
+                "SELECT COUNT(*) FROM {p}postmeta WHERE post_id = {policy} AND meta_key = '_wp_suggested_privacy_policy_content'"
+            ),
+        )
+        .map_err(|e| e.to_string())?;
+        if rows.first().is_some_and(|n| n != b"0") {
+            return unsupported("privacy policy suggested-text change checks");
+        }
+    }
+    page::localize(ctx, admin)?;
+    Ok(())
+}
+
+fn ctx_prefix(ctx: &mut Ctx) -> String {
+    ctx.table_prefix()
+}
+
+/// wp_die( $message, $title, $status ) after admin_init sent the admin
+/// headers.
+pub(crate) fn die(
+    ctx: &mut Ctx,
+    admin: &Admin,
+    message: &str,
+    title: Option<&str>,
+    status: u16,
+) -> Result<Response> {
+    let mut response = access_denied(ctx)?;
+    let mut body = lossy(&response.body).replace(
+        "<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div>",
+        &format!("<div class=\"wp-die-message\">{message}</div>"),
+    );
+    if let Some(title) = title {
+        body = body.replace(
+            "<title>WordPress &rsaquo; Error</title>",
+            &format!("<title>{title}</title>"),
+        );
+    }
+    response.body = body.into_bytes();
+    response.status = status;
+    let mut headers = page::response_headers(ctx, admin)?;
+    headers.retain(|(name, _)| name != "Content-Type");
+    let content_type = response
+        .headers
+        .iter()
+        .find(|(name, _)| name == "Content-Type")
+        .cloned()
+        .ok_or("die page without a content type")?;
+    headers.push(content_type);
+    response.headers = headers;
+    Ok(response)
+}
+
+/// wp_die( __( 'Sorry, you are not allowed to access this page.' ), 403 )
+/// through _default_wp_die_handler.
+fn access_denied(ctx: &mut Ctx) -> Result<Response> {
+    require_unhooked(ctx, "wp_die_handler")?;
+    require_unhooked(ctx, "wp_robots")?;
+    let charset = lossy(&option_bytes(ctx, "blog_charset")?);
+    let mut out = String::from(
+        "<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=",
+    );
+    out.push_str(&charset);
+    // wp_robots() with wp_robots_no_robots and the max-image-preview
+    // default, both keyed on blog_public.
+    let robots = if option(ctx, "blog_public")?.to_bool() {
+        "max-image-preview:large, noindex, follow"
+    } else {
+        "noindex, nofollow"
+    };
+    out.push_str(&format!("\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t<meta name='robots' content='{robots}' />\n\t<title>WordPress &rsaquo; Error</title>\n"));
+    out.push_str(include_str!("../wp_die_style.html"));
+    out.push_str("</head>\n<body id=\"error-page\">\n\t<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div></body>\n</html>\n\t");
+    let _ = login::esc_html;
+    Ok(Response {
+        status: 403,
+        headers: vec![
+            (
+                "Content-Type".into(),
+                format!("text/html; charset={charset}"),
+            ),
+            ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
+            (
+                "Cache-Control".into(),
+                "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+            ),
+        ],
+        body: out.into_bytes(),
+    })
+}
+
+/// wp-admin/tools.php up to admin-header.php.
+fn tools_prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    require_unhooked(ctx, "tool_box")?;
+    admin.title = "Tools".into();
+    admin.screen.help_tabs.push((
+        "converter".into(),
+        "Categories and Tags Converter".into(),
+        "<p>Categories have hierarchy, meaning that you can nest sub-categories. Tags do not have hierarchy and cannot be nested. Sometimes people start out using one on their posts, then later realize that the other would work better for their content.</p><p>The Categories and Tags Converter link on this screen will take you to the Import screen, where that Converter is one of the plugins you can install. Once that plugin is installed, the Activate Plugin &amp; Run Importer link will take you to a screen where you can choose to convert tags into categories or vice versa.</p>".into(),
+    ));
+    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/tools-screen/\">Documentation on Tools</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    Ok(())
+}
+
+/// wp-admin/tools.php after admin-header.php.
+fn tools(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    let mut out = String::from("<div class=\"wrap\">\n<h1>Tools</h1>\n");
+    if admin.can(ctx, "import")?
+        && (admin.can(ctx, "manage_categories")? || admin.can(ctx, "manage_post_tags")?)
+    {
+        out.push_str("\t\t<div class=\"card\">\n\t\t\t<h2 class=\"title\">Categories and Tags Converter</h2>\n\t\t\t<p>\n\t\t\tIf you want to convert your categories to tags (or vice versa), use the <a href=\"import.php\">Categories and Tags Converter</a> available from the Import screen.\t\t\t</p>\n\t\t</div>\n\t\t");
+    }
+    out.push_str("</div>\n");
+    Ok(out)
+}

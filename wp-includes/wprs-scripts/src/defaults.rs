@@ -1,6 +1,6 @@
 //! The ported subset of wp_default_scripts, wp_default_packages_scripts and
 //! wp_default_styles (wp-includes/script-loader.php): the login screen's
-//! styles and the user-profile/wp-tooltip script closure.
+//! styles and the utils and user-profile/wp-tooltip script closures.
 //!
 //! Versions are hardcoded from the pinned WordPress 7.1.4 sources: literal
 //! `$scripts->add()` versions in script-loader.php and package versions from
@@ -26,6 +26,12 @@ pub struct ScriptData {
     pub user_id: i64,
     /// wp_create_nonce( 'reset-password-for-' . $user_id ).
     pub reset_password_nonce: String,
+    /// SITECOOKIEPATH, get_current_user_id(), time() and whether site_url()
+    /// is HTTPS, for the utils script's userSettings.
+    pub site_cookie_path: String,
+    pub current_user: u64,
+    pub time: i64,
+    pub secure: bool,
 }
 
 /// wp_default_scripts / wp_default_packages_scripts after `init`.
@@ -109,6 +115,23 @@ pub fn scripts(data: &ScriptData) -> Result<Dependencies, ScriptError> {
         v("3.4.1"),
         false,
     ));
+    s.add(Dependency::new(
+        "utils",
+        Some("/wp-includes/js/utils.min.js"),
+        &[],
+        Ver::Default,
+        false,
+    ));
+    s.localize(
+        "utils",
+        "userSettings",
+        vec![
+            ("url".into(), text(&data.site_cookie_path)),
+            ("uid".into(), text(&data.current_user.to_string())),
+            ("time".into(), text(&data.time.to_string())),
+            ("secure".into(), text(if data.secure { "1" } else { "" })),
+        ],
+    )?;
     s.add(Dependency::new(
         "underscore",
         Some("/wp-includes/js/underscore.min.js"),

@@ -11,6 +11,8 @@
 //! switching and constants that change cookie paths, SSL or script loading.
 use crate::Ctx;
 use wprs_feeds::Response;
+
+mod reset;
 use wprs_hooks::{HookContext, apply_filters, do_action};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_scripts::{ConcatSettings, Dependencies};
@@ -1253,7 +1255,7 @@ fn toggletip(ctx: &mut Ctx, content: &[u8], id: &str, label: &str) -> Result<Vec
 
 /// add_magic_quotes( $_GET ) from wp_magic_quotes(): addslashes on every
 /// string value, recursively.
-fn add_magic_quotes(array: PhpArray) -> PhpArray {
+pub(crate) fn add_magic_quotes(array: PhpArray) -> PhpArray {
     let mut slashed = PhpArray::new();
     for (key, value) in array.iter() {
         let value = match value {
@@ -1319,12 +1321,8 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     if let Some(constant) = ctx.unported_login_constant {
         return unsupported(&format!("the {constant} constant"));
     }
-    if ctx
-        .cookies
-        .iter()
-        .any(|(name, _)| name.starts_with(b"wp-resetpass-") || name == b"wp_lang")
-    {
-        return unsupported("password-reset or language cookies");
+    if ctx.cookies.iter().any(|(name, _)| name == b"wp_lang") {
+        return unsupported("language cookies");
     }
     // Only the logout action is ported for requests with auth cookies.
     let auth_cookies = ctx
@@ -1352,7 +1350,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             return unsupported("array-valued login form fields");
         };
         for (key, _) in post.iter() {
-            if !matches!(key,Key::String(name) if [b"log".as_slice(),b"pwd",b"user_login",b"rememberme",b"redirect_to",b"testcookie",b"wp-submit",b"action",b"reauth",b"interim-login",b"customize-login"].contains(&name.as_slice()))
+            if !matches!(key,Key::String(name) if [b"log".as_slice(),b"pwd",b"user_login",b"rememberme",b"redirect_to",b"testcookie",b"wp-submit",b"action",b"reauth",b"interim-login",b"customize-login",b"pass1",b"pass2",b"rp_key",b"pw_weak"].contains(&name.as_slice()))
             {
                 return unsupported("additional login form fields");
             }
@@ -1422,7 +1420,14 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     }
     if !matches!(
         action.as_str(),
-        "login" | "lostpassword" | "retrievepassword" | "register" | "logout" | "checkemail"
+        "login"
+            | "lostpassword"
+            | "retrievepassword"
+            | "register"
+            | "logout"
+            | "checkemail"
+            | "resetpass"
+            | "rp"
     ) {
         return unsupported(&format!("the {action} action"));
     }
@@ -1498,11 +1503,18 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         return logout(ctx, &get, headers).map(Some);
     }
 
+    let mut reset_state = None;
+    if matches!(action.as_str(), "resetpass" | "rp") {
+        match reset::prepare(ctx, &query_get, &post, &mut headers)? {
+            reset::Prepared::Respond(response) => return Ok(Some(response)),
+            reset::Prepared::Page(state) => reset_state = Some(state),
+        }
+    }
     let mut failures = Vec::new();
     if ctx.method == "POST"
         && !matches!(
             action.as_str(),
-            "login" | "lostpassword" | "retrievepassword"
+            "login" | "lostpassword" | "retrievepassword" | "resetpass" | "rp"
         )
     {
         return unsupported("non-login POST action");
@@ -1546,6 +1558,10 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         ajax_url: lossy(&ajax_url),
         user_id,
         reset_password_nonce: lossy(&reset_nonce),
+        site_cookie_path: lossy(&site_cookie_path),
+        current_user: ctx.current_user,
+        time: wprs_auth::cookie::AuthContext::now(ctx),
+        secure: false,
     })
     .map_err(|e| e.to_string())?;
     let styles = wprs_scripts::defaults::styles(&lossy(&site), &version, false);
@@ -1565,6 +1581,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     match action.as_str() {
         "lostpassword" | "retrievepassword" => page.lost_password(ctx)?,
         "checkemail" => page.check_email(ctx)?,
+        "resetpass" | "rp" => page.reset_password(ctx, reset_state.take().ok_or("reset state")?)?,
         _ => page.login(ctx, &mut headers)?,
     }
     Ok(Some(Response {
@@ -1740,7 +1757,7 @@ pub(crate) fn redirect(
 
 /// The 'logout' action: check_admin_referer( 'log-out' ) fails without a
 /// valid nonce, so wp_nonce_ays() renders the confirmation through wp_die().
-fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> Result<Response> {
+fn logout(ctx: &mut Ctx, get: &PhpArray, headers: Vec<(String, String)>) -> Result<Response> {
     let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
     // wp_get_current_user() from the request cookies (front-end scheme).
     let siteurl = option_bytes(ctx, "siteurl")?;
@@ -1801,7 +1818,25 @@ fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> 
         b"\">log out</a>?",
     ]
     .concat();
-    // _default_wp_die_handler( $message, $title, array( 'response' => 403 ) ).
+    let body = [
+        b"<div class=\"wp-die-message\">".as_slice(),
+        &message,
+        b"</div>",
+    ]
+    .concat();
+    die_page(ctx, &title, &body, 403, headers)
+}
+
+/// _default_wp_die_handler( $message, $title, array( 'response' => $status ) )
+/// outside the admin: `$body` is the processed message (wrapped in its
+/// wp-die-message div, with any links already appended).
+pub(crate) fn die_page(
+    ctx: &mut Ctx,
+    title: &[u8],
+    body: &[u8],
+    status: i64,
+    mut headers: Vec<(String, String)>,
+) -> Result<Response> {
     headers.retain(|(name, _)| {
         !name.eq_ignore_ascii_case("Content-Type")
             && !name.eq_ignore_ascii_case("Expires")
@@ -1829,14 +1864,14 @@ fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> 
     page.w("<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t");
     page.robots(ctx, "no_robots")?;
     page.w("\t<title>");
-    page.wb(&title);
+    page.wb(title);
     page.w("</title>\n");
     page.w(include_str!("wp_die_style.html"));
-    page.w("</head>\n<body id=\"error-page\">\n\t<div class=\"wp-die-message\">");
-    page.wb(&message);
-    page.w("</div></body>\n</html>\n\t");
+    page.w("</head>\n<body id=\"error-page\">\n\t");
+    page.wb(body);
+    page.w("</body>\n</html>\n\t");
     Ok(Response {
-        status: 403,
+        status: u16::try_from(status).map_err(|_| "wp_die status outside range".to_string())?,
         headers,
         body: page.out,
     })
