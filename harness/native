@@ -106,7 +106,13 @@ def start_mysql():
 
 
 def wp(*args, check_missing=False, **kwargs):
-    command = [PHP, '-d', 'opcache.enable_cli=1', WP, f'--path={SITE}', *args]
+    # CLI processes share no opcache memory; the file cache lets each WP-CLI
+    # call reuse compiled WordPress and WP-CLI scripts (revalidated by mtime),
+    # which cuts its start-up time by more than half.
+    cache = LOCAL / 'opcache'
+    cache.mkdir(exist_ok=True)
+    command = [PHP, '-d', 'opcache.enable_cli=1', '-d', f'opcache.file_cache={cache}',
+               '-d', 'opcache.file_cache_only=1', WP, f'--path={SITE}', *args]
     if check_missing:
         # `wp option get` exits 1 for an absent option; report that as None.
         result = subprocess.run([str(x) for x in command], text=True, capture_output=True)
@@ -133,11 +139,14 @@ def start_http():
         pass
     available(port)
     with (LOCAL / 'php.log').open('a') as log:
+        # The built-in server handles one request at a time unless it forks
+        # workers; parallel corpus runs need several.
+        env = {**os.environ, 'PHP_CLI_SERVER_WORKERS': os.environ.get('WPRS_PHP_WORKERS', '8')}
         child = subprocess.Popen([PHP, '-d', 'opcache.enable_cli=1', '-S',
                                   f'127.0.0.1:{port}', '-t', str(SITE),
                                   str(ROOT / 'harness/native-router.php')],
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                 start_new_session=True)
+                                 start_new_session=True, env=env)
     (LOCAL / 'php.pid').write_text(str(child.pid))
     for _ in range(100):
         try:

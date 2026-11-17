@@ -9,6 +9,7 @@ in their own harness instance (see instance.py):
     WPRS_FAMILY=scale ./harness/run full
     WPRS_FAMILY=unit ./harness/run case http:postname:post:1-hello-world
 """
+import multiprocessing
 from contextlib import contextmanager
 import hashlib
 import json
@@ -54,6 +55,9 @@ DOWNLOADS = {
     'wordpress-importer.0.9.7.zip': 'https://downloads.wordpress.org/plugin/wordpress-importer.0.9.7.zip',
 }
 DIFF_LIMIT = 4000
+# Read-only corpus requests are independent, so both servers answer several at
+# once. Results keep corpus order. WPRS_HTTP_WORKERS=1 restores serial runs.
+HTTP_WORKERS = max(1, int(os.environ.get('WPRS_HTTP_WORKERS', '8')))
 
 
 def download(runner, name):
@@ -109,9 +113,15 @@ def prepare(runner):
 def rust_server(runner):
     native = runner.native
     native.available(instance.ports()[1])
+    # The smoke family keeps pool_max = 1 to test connection reuse. Family
+    # corpora are read-only and run in parallel, so their server gets as many
+    # workers and connections as there are parallel requests.
+    config = runner.LOCAL / 'wprs-family.toml'
+    config.write_text(runner.target_config().read_text().replace('pool_max = 1', f'pool_max = {HTTP_WORKERS}', 1))
     with (runner.LOCAL / 'wprs.log').open('w') as log:
-        server = subprocess.Popen([str(runner.BINARY), 'serve', '--config', str(runner.target_config()),
-                                   '--listen', instance.wprs_listen()], cwd=runner.ROOT, stdout=log, stderr=log)
+        server = subprocess.Popen([str(runner.BINARY), 'serve', '--config', str(config),
+                                   '--listen', instance.wprs_listen(), '--workers', str(HTTP_WORKERS)],
+                                  cwd=runner.ROOT, stdout=log, stderr=log)
         try:
             for _ in range(200):
                 if server.poll() is not None:
@@ -187,6 +197,14 @@ def compare(runner, case, full):
             'reference_status': reference['status'], 'wprs_status': actual['status'], 'differences': diffs}
 
 
+_WORKER = None
+
+
+def _compare_worker(case):
+    runner, full = _WORKER
+    return compare(runner, case, full=full)
+
+
 def run(runner, command, selected):
     """Run this instance's family: every variant, state transfer and HTTP corpus."""
     native = runner.native
@@ -222,8 +240,22 @@ def run(runner, command, selected):
             if not cases:
                 continue
             with rust_server(runner):
-                for index, case in enumerate(cases, 1):
-                    report['cases'].append(compare(runner, case, full=bool(selected)))
+                # wp-login.php responses carry time()-based cookie expiries, so
+                # they run alone, after the parallel requests. Normalising and
+                # diffing pages is CPU-bound Python, so the parallel part uses
+                # forked worker processes rather than threads.
+                serial = [i for i, c in enumerate(cases) if c['path'].startswith('/wp-login.php')]
+                results = [None] * len(cases)
+                parallel = [i for i in range(len(cases)) if i not in serial]
+                global _WORKER
+                _WORKER = (runner, bool(selected))
+                with multiprocessing.get_context('fork').Pool(HTTP_WORKERS) as pool:
+                    for i, result in zip(parallel, pool.map(_compare_worker, [cases[i] for i in parallel], chunksize=4)):
+                        results[i] = result
+                for i in serial:
+                    results[i] = compare(runner, cases[i], full=bool(selected))
+                for index, result in enumerate(results, 1):
+                    report['cases'].append(result)
                     if index % 250 == 0:
                         print(f'  {name}: {index}/{len(cases)} requests compared', flush=True)
     finally:

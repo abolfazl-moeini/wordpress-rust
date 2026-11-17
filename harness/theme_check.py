@@ -124,25 +124,46 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:columns {"className":"is-style-section-3"} --><div class="wp-block-columns is-style-section-3"><!-- wp:column {"className":"is-style-section-4"} --><div class="wp-block-column is-style-section-4"><!-- wp:paragraph --><p>Col</p><!-- /wp:paragraph --></div><!-- /wp:column --></div><!-- /wp:columns -->',
         '<!-- wp:paragraph {"className":"is-style-text-annotation"} --><p class="is-style-text-annotation">Annotated</p><!-- /wp:paragraph --><!-- wp:heading {"className":"is-style-text-subtitle"} --><h2 class="wp-block-heading is-style-text-subtitle">Sub</h2><!-- /wp:heading -->',
     ]
-    # Per-process input file: concurrent harness runs share harness/.local.
+    # Every reference call is an independent read-only WP-CLI process, so they
+    # run in parallel. Each call gets its own input file (per process and per
+    # call: concurrent harness runs share harness/.local). Results keep order.
+    from concurrent.futures import ThreadPoolExecutor
+    workers = max(1, int(os.environ.get('WPRS_ORACLE_WORKERS', '8')))
+    counter = iter(range(10**9))
+
+    def reference(block, block_paths):
+        inputs = local / f'theme-block-inputs-{os.getpid()}-{next(counter)}.json'
+        inputs.write_text(json.dumps(block_paths))
+        try:
+            return json.loads(native.wp('eval-file', str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block))
+        finally:
+            inputs.unlink(missing_ok=True)
+
+    def expected_for(block):
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block
+        groups = [[path] for path in paths] if fresh_request else [paths]
+        return [(block, group) for group in groups]
+
     inputs = local / f'theme-block-inputs-{os.getpid()}.json'
     inputs.write_text(json.dumps(paths))
-    differences = []
-    for block in blocks:
-        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block
-        if fresh_request:
-            expected = []
-            for path in paths:
-                inputs.write_text(json.dumps([path]))
-                expected.extend(json.loads(native.wp('eval-file', str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block)))
-            inputs.write_text(json.dumps(paths))
-        else:
-            expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block))
+
+    def actual_for(block):
         result = subprocess.run([str(binary), 'query-check', '--block', block, '--config', str(config), str(inputs)],
                                 text=True, capture_output=True, timeout=60)
         if result.returncode:
             raise RuntimeError('Dynamic block probe failed: ' + result.stderr)
-        actual = json.loads(result.stdout)
+        return json.loads(result.stdout)
+
+    tasks = [task for block in blocks for task in expected_for(block)]
+    with ThreadPoolExecutor(workers) as pool:
+        outputs = list(pool.map(lambda task: reference(*task), tasks))
+        actuals = list(pool.map(actual_for, blocks))
+    expected_by_block = {}
+    for (block, _), output in zip(tasks, outputs):
+        expected_by_block.setdefault(block, []).extend(output)
+    differences = []
+    for block, actual in zip(blocks, actuals):
+        expected = expected_by_block.get(block, [])
         if len(actual) != len(expected):
             differences.append({'block': block, 'count': [len(expected), len(actual)]})
         differences.extend({'block': block, 'reference': want, 'wprs': got}

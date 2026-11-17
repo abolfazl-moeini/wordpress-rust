@@ -1090,7 +1090,25 @@ def run(command, selected=None):
                         time.sleep(.05)
                     else:
                         raise RuntimeError('Rust server did not become ready')
-                    report['cases'].extend(http_case(c) for c in cases)
+                    # Plain GETs leave no state behind, so they run in parallel
+                    # first. Writes and option overrides change the databases,
+                    # and wp-login.php responses carry time()-based cookie
+                    # expiries that must land in the same second on both
+                    # servers, so those run one at a time afterwards. Report
+                    # order is kept.
+                    from concurrent.futures import ThreadPoolExecutor
+                    workers = max(1, int(os.environ.get('WPRS_HTTP_WORKERS', '8')))
+                    parallel = [i for i, c in enumerate(cases)
+                                if c.get('method', 'GET') == 'GET' and not c.get('option_overrides')
+                                and not c['path'].startswith('/wp-login.php')]
+                    results = [None] * len(cases)
+                    with ThreadPoolExecutor(workers) as pool:
+                        for i, result in zip(parallel, pool.map(lambda i: http_case(cases[i]), parallel)):
+                            results[i] = result
+                    for i, c in enumerate(cases):
+                        if results[i] is None:
+                            results[i] = http_case(c)
+                    report['cases'].extend(results)
                 finally:
                     server.terminate()
                     try:
