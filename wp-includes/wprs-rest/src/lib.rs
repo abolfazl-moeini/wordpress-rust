@@ -105,6 +105,10 @@ pub trait RestContext:
     fn unported_write_constant(&self) -> Option<&'static str> {
         None
     }
+    /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
+    fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
+        Err("get_available_languages".into())
+    }
 }
 
 pub(crate) fn text(bytes: &[u8]) -> Value {
@@ -461,7 +465,7 @@ pub(crate) fn target_hints<C: RestContext>(
         return Ok(None);
     };
     // from_url keeps the other query arguments; invalid ones give no hints.
-    let Ok(q) = params::validate(routes::ROUTES[matched.index].0, &parsed)? else {
+    let Ok(q) = params::validate(ctx, routes::ROUTES[matched.index].0, &parsed)? else {
         return Ok(None);
     };
     let allowed = allowed_methods(ctx, &matched, &q)?;
@@ -705,7 +709,7 @@ fn dispatch<C: RestContext + 'static>(
             validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
         }
     }
-    let query = match params::validate(routes::ROUTES[matched.index].0, &validation_args)? {
+    let query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)? {
         Ok(query) => query,
         Err(mut response) => {
             response.matched_route = Some(matched.index);
@@ -1116,7 +1120,7 @@ pub fn serve<C: RestContext + 'static>(
         let matched = match_route(&route, &method)?
             .filter(|m| m.index == index)
             .ok_or_else(|| RestError::Unsupported("rematching REST route".into()))?;
-        let q = match params::validate(routes::ROUTES[matched.index].0, get)? {
+        let q = match params::validate(ctx, routes::ROUTES[matched.index].0, get)? {
             Ok(q) => q,
             // Invalid parameters: permission callbacks still see the request.
             Err(_) => params::Query::defaults(get),

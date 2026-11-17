@@ -64,7 +64,8 @@ pub fn urlencode_flat(array: &PhpArray) -> Result<PhpArray, QueryArgError> {
             Value::Object { .. } => {
                 return Err(QueryArgError("nested query arguments in urlencode_deep"));
             }
-            // urlencode() of a non-string coerces to string.
+            // urlencode() of a non-string coerces to string: (string) false is ''.
+            Value::Bool(false) => Value::String(Vec::new()),
             other => Value::String(urlencode(&scalar_text(other)?.unwrap_or_default())),
         };
         out.insert(key.clone(), encoded);

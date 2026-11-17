@@ -399,5 +399,31 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// Posts and pages collection parameters.
+foreach ([
+    'rest-posts-slug' => '/wp/v2/posts&slug=wprs-second,WPRS%20Third&per_page=1&_fields=id,slug',
+    'rest-posts-include-slugs' => '/wp/v2/posts&slug=wprs-third,wprs-second&orderby=include_slugs&_fields=id,slug',
+    'rest-posts-orderby-include-list' => '/wp/v2/posts&include=' . $ids['published'] . ',' . $ids['second'] . ',' . $ids['third'] . '&orderby=include&_fields=id',
+    'rest-posts-include-paged' => '/wp/v2/posts&include=' . $ids['published'] . ',' . $ids['second'] . ',' . $ids['third'] . '&per_page=1&_fields=id',
+    'rest-posts-offset' => '/wp/v2/posts&offset=2&page=2&per_page=2&_fields=id',
+    'rest-posts-offset-past' => '/wp/v2/posts&offset=50&_fields=id',
+    'rest-posts-offset-invalid' => '/wp/v2/posts&offset=x',
+    'rest-posts-sticky' => '/wp/v2/posts&sticky=true&_fields=id',
+    'rest-posts-not-sticky' => '/wp/v2/posts&sticky=false&per_page=1&_fields=id',
+    'rest-posts-sticky-include' => '/wp/v2/posts&include=' . $ids['second'] . '&sticky=true&_fields=id',
+    'rest-posts-sticky-invalid' => '/wp/v2/posts&sticky=maybe',
+    'rest-posts-ignore-sticky-false' => '/wp/v2/posts&ignore_sticky=false&page=2&per_page=2&_fields=id',
+    'rest-posts-categories' => '/wp/v2/posts&categories=' . (int)$category['term_id'] . '&_fields=id',
+    'rest-posts-categories-exclude' => '/wp/v2/posts&categories_exclude=' . (int)$category['term_id'] . '&_fields=id',
+    'rest-posts-tags-and-categories' => '/wp/v2/posts&tags=' . (int)$tag['term_id'] . '&categories=1&tax_relation=AND&_fields=id',
+    'rest-posts-tags-exclude' => '/wp/v2/posts&tags_exclude=' . (int)$tag['term_id'] . '&categories=' . (int)$category['term_id'] . '&_fields=id',
+    'rest-posts-tax-relation-invalid' => '/wp/v2/posts&tax_relation=XOR',
+    'rest-posts-search-trimmed' => '/wp/v2/posts&search=%20Harness%20&per_page=1&_fields=id',
+    'rest-pages-parent' => '/wp/v2/pages&parent=0,' . $ids['page'] . '&orderby=parent&_fields=id',
+    'rest-pages-parent-exclude-menu-order' => '/wp/v2/pages&parent_exclude=' . $ids['page'] . '&menu_order=0&_fields=id',
+    'rest-pages-slug' => '/wp/v2/pages&slug=wprs-page',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

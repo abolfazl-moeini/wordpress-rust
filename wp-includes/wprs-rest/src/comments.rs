@@ -198,7 +198,7 @@ fn apply_page_filter<C: RestContext>(ctx: &mut C, page: i64, id: i64) -> Result<
 }
 
 /// comment-template.php::get_comment_link with default arguments outside the
-/// comment loop, on plain permalinks.
+/// comment loop.
 fn comment_link<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, RestError> {
     let post_id = int(&field(comment, "comment_post_ID"));
     let Some(post) = get_post(ctx, post_id)? else {
@@ -215,8 +215,20 @@ fn comment_link<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, R
     if wprs_options::get(ctx, "default_comments_page", None)? == text(b"oldest") && cpage == 1 {
         cpage = 0;
     }
+    let using_permalinks = wprs_options::get(ctx, "permalink_structure", None)?.to_bool();
     if cpage != 0 && page_comments {
-        link = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?;
+        if using_permalinks {
+            // trailingslashit( $link ) . $wp_rewrite->comments_pagination_base . '-' . $cpage.
+            while matches!(link.last(), Some(b'/' | b'\\')) {
+                link.pop();
+            }
+            link.extend_from_slice(format!("/comment-page-{cpage}").as_bytes());
+        } else {
+            link = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?;
+        }
+    }
+    if using_permalinks {
+        link = wprs_feeds::permalinks::user_trailingslashit(ctx, link, "comment")?;
     }
     let id = int(&field(comment, "comment_ID"));
     link.extend_from_slice(format!("#comment-{id}").as_bytes());

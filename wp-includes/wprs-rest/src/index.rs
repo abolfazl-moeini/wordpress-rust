@@ -98,6 +98,9 @@ fn data_for_routes<C: RestContext>(
         let Value::Array(mut data) = Value::from_json(data.clone()) else {
             return unsupported("non-array REST route data");
         };
+        if route.starts_with("/wp/v2/users") {
+            add_user_locales(ctx, &mut data)?;
+        }
         // preg_replace( '#\(\?P<(\w+?)>.*?\)#', '{$1}', $route ): only routes
         // without a named URL parameter get a self link.
         if !route.contains("(?P<") {
@@ -113,6 +116,42 @@ fn data_for_routes<C: RestContext>(
         available.insert(key(route), Value::Array(data));
     }
     Ok(Value::Array(available))
+}
+
+/// WP_REST_Users_Controller's `locale` schema enum is
+/// array_merge( array( '', 'en_US' ), get_available_languages() ); the
+/// generated data holds the part without installed languages.
+fn add_user_locales<C: RestContext>(ctx: &mut C, data: &mut PhpArray) -> Result<(), RestError> {
+    let Some(Value::Array(endpoints)) = data.get_mut(&key("endpoints")) else {
+        return Ok(());
+    };
+    let mut languages: Option<Vec<Vec<u8>>> = None;
+    let indexes: Vec<Key> = endpoints.iter().map(|(k, _)| k.clone()).collect();
+    for index in indexes {
+        let Some(Value::Array(endpoint)) = endpoints.get_mut(&index) else {
+            continue;
+        };
+        let Some(Value::Array(args)) = endpoint.get_mut(&key("args")) else {
+            continue;
+        };
+        let Some(Value::Array(locale)) = args.get_mut(&key("locale")) else {
+            continue;
+        };
+        let Some(Value::Array(values)) = locale.get_mut(&key("enum")) else {
+            continue;
+        };
+        if values.iter().count() != 2 {
+            return unsupported("unexpected generated user locale enum");
+        }
+        if languages.is_none() {
+            languages = Some(ctx.available_languages().map_err(RestError::Unsupported)?);
+        }
+        for language in languages.as_deref().unwrap_or_default() {
+            let next = Key::Int(values.iter().count() as i64);
+            values.insert(next, text(language));
+        }
+    }
+    Ok(())
 }
 
 /// rest_is_field_included.

@@ -2471,10 +2471,11 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::prepare_items_query": {
-    "rust": "wprs-rest::posts::get_items orderby mapping (include_slugs unsupported)",
+    "rust": "wprs-rest::posts::get_items orderby mapping and sticky defaults",
     "cases": [
       "http:rest-posts-slug-order",
-      "http:rest-posts-include"
+      "http:rest-posts-include",
+      "http:rest-posts-include-slugs"
     ]
   },
   "function:wp-includes/rest-api.php:rest_validate_enum": {
@@ -4663,6 +4664,36 @@
     "rust": "wprs-rest::index::gmt_offset",
     "cases": [
       "http:rest-index"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::prepare_tax_query": {
+    "rust": "wprs-rest::posts::get_items tax_query (term ID lists; the object form and OR relations refuse)",
+    "cases": [
+      "http:rest-posts-categories",
+      "http:rest-posts-categories-exclude",
+      "http:rest-posts-tags-and-categories",
+      "http:rest-posts-tags-exclude"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_parse_slug_list": {
+    "rust": "wprs-rest::params Slugs (ASCII slugs)",
+    "cases": [
+      "http:rest-posts-slug",
+      "http:rest-pages-slug"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_is_boolean": {
+    "rust": "wprs-rest::params Bool",
+    "cases": [
+      "http:rest-posts-sticky",
+      "http:rest-posts-sticky-invalid"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_sanitize_boolean": {
+    "rust": "wprs-rest::params Bool",
+    "cases": [
+      "http:rest-posts-not-sticky",
+      "http:rest-posts-ignore-sticky-false"
     ]
   }
 }

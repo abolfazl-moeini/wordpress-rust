@@ -1038,7 +1038,7 @@ fn glob_language_files(dir: &std::path::Path, suffix: &[u8]) -> Result<Vec<Vec<u
 
 /// l10n.php::get_available_languages() for WP_LANG_DIR, through
 /// WP_Textdomain_Registry::get_language_files_from_path.
-fn get_available_languages(ctx: &mut Ctx) -> Result<Vec<Vec<u8>>> {
+pub(crate) fn get_available_languages(ctx: &mut Ctx) -> Result<Vec<Vec<u8>>> {
     require_unhooked(ctx, "pre_get_language_files_from_path")?;
     require_unhooked(ctx, "get_available_languages")?;
     let Some(root) = INSTALL_ROOT.get() else {

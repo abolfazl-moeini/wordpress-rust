@@ -1046,19 +1046,28 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         b"id" => b"ID".to_vec(),
         b"include" => b"post__in".to_vec(),
         b"slug" => b"post_name".to_vec(),
-        b"include_slugs" => return crate::unsupported("include_slugs ordering"),
+        b"include_slugs" => b"post_name__in".to_vec(),
         _ => orderby,
     };
-    // get_items' parameter mapping order.
+    // get_items' $parameter_mappings, in order: registered parameters that
+    // the request (with its defaults) sets.
     let mut args: Vec<(&str, Value)> = vec![
         ("author__in", ints("author")),
         ("author__not_in", ints("author_exclude")),
         ("post__not_in", ints("exclude")),
         ("post__in", ints("include")),
     ];
-    // The sticky parameter exists only for the post type.
     if ty.name == "post" {
-        args.push(("ignore_sticky_posts", Value::Bool(true)));
+        args.push((
+            "ignore_sticky_posts",
+            Value::Bool(q.bool("ignore_sticky").unwrap_or(true)),
+        ));
+    }
+    if let Some(order) = q.ints("menu_order") {
+        args.push(("menu_order", Value::Int(order[0])));
+    }
+    if let Some(offset) = q.ints("offset") {
+        args.push(("offset", Value::Int(offset[0])));
     }
     args.extend([
         ("order", text(q.string("order").unwrap_or(b"desc"))),
@@ -1066,16 +1075,22 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         ("paged", Value::Int(q.page)),
     ]);
     if ty.hierarchical {
-        args.push(("post_parent__in", empty()));
-        args.push(("post_parent__not_in", empty()));
+        args.push(("post_parent__in", ints("parent")));
+        args.push(("post_parent__not_in", ints("parent_exclude")));
     }
     if let Some(search) = q.string("search") {
         let search = wprs_formatting::text::sanitize_text_field(ctx, text(search))
             .map_err(|e| RestError::Unsupported(e.to_string()))?;
         args.push(("s", search));
     }
+    args.push(("search_columns", empty()));
+    if let Some(slugs) = &q.slugs {
+        args.push((
+            "post_name__in",
+            list(slugs.iter().map(|slug| text(slug)).collect()),
+        ));
+    }
     args.extend([
-        ("search_columns", empty()),
         (
             "post_status",
             crate::list(q.statuses.as_ref().map_or_else(
@@ -1085,8 +1100,114 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         ),
         ("date_query", empty()),
         ("posts_per_page", Value::Int(q.per_page)),
-        ("post_type", text(ty.name.as_bytes())),
     ]);
+    let arg = |args: &Vec<(&str, Value)>, name: &str| {
+        args.iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.clone())
+    };
+    let set = |args: &mut Vec<(&str, Value)>, name: &'static str, value: Value| match args
+        .iter_mut()
+        .find(|(n, _)| *n == name)
+    {
+        Some(slot) => slot.1 = value,
+        None => args.push((name, value)),
+    };
+    if ty.name == "post"
+        && let Some(sticky) = q.bool("sticky")
+    {
+        let sticky_posts: Vec<Value> = match wprs_options::get(ctx, "sticky_posts", None)? {
+            Value::Array(ids) => ids.iter().map(|(_, v)| v.clone()).collect(),
+            _ => Vec::new(),
+        };
+        let post_in = arg(&args, "post__in").unwrap_or_else(empty);
+        if sticky {
+            // array_intersect( $sticky_posts, $args['post__in'] ) keeps keys.
+            let mut kept = PhpArray::new();
+            match &post_in {
+                Value::Array(include) if !include.is_empty() => {
+                    for (i, id) in sticky_posts.iter().enumerate() {
+                        // (string) comparison of integer IDs.
+                        if include.iter().any(|(_, v)| v.to_int() == id.to_int()) {
+                            kept.insert(Key::Int(i as i64), id.clone());
+                        }
+                    }
+                }
+                _ => {
+                    for (i, id) in sticky_posts.iter().enumerate() {
+                        kept.insert(Key::Int(i as i64), id.clone());
+                    }
+                }
+            }
+            if kept.is_empty() {
+                kept.insert(Key::Int(0), Value::Int(0));
+            }
+            set(&mut args, "post__in", Value::Array(kept));
+        } else if !sticky_posts.is_empty() {
+            let mut merged: Vec<Value> = match arg(&args, "post__not_in") {
+                Some(Value::Array(ids)) => ids.iter().map(|(_, v)| v.clone()).collect(),
+                _ => Vec::new(),
+            };
+            merged.extend(sticky_posts);
+            set(&mut args, "post__not_in", list(merged));
+        }
+    }
+    // A non-empty post__in unsets ignore_sticky_posts; prepare_items_query
+    // then sets it to true again.
+    if arg(&args, "post__in").is_some_and(|v| v.to_bool()) {
+        args.retain(|(n, _)| *n != "ignore_sticky_posts");
+    }
+    // prepare_tax_query over the type's show_in_rest taxonomies.
+    let mut tax_query: Vec<(Key, Value)> = Vec::new();
+    if let Some(relation) = q.string("tax_relation") {
+        tax_query.push((Key::from_bytes(b"relation".to_vec()), text(relation)));
+    }
+    for (taxonomy, route) in ty.taxonomies {
+        let Some(base) = route.strip_prefix("/wp/v2/") else {
+            continue;
+        };
+        for (param, operator) in [
+            (base.to_string(), "IN"),
+            (format!("{base}_exclude"), "NOT IN"),
+        ] {
+            let Some(terms) = q.ints(&param) else {
+                continue;
+            };
+            if terms.is_empty() {
+                continue;
+            }
+            let next = Key::Int(
+                tax_query
+                    .iter()
+                    .filter(|(k, _)| matches!(k, Key::Int(_)))
+                    .count() as i64,
+            );
+            tax_query.push((
+                next,
+                crate::assoc(vec![
+                    ("taxonomy", text(taxonomy.as_bytes())),
+                    ("field", text(b"term_id")),
+                    (
+                        "terms",
+                        list(terms.iter().map(|t| Value::Int(*t)).collect()),
+                    ),
+                    ("include_children", Value::Bool(false)),
+                    ("operator", text(operator.as_bytes())),
+                ]),
+            ));
+        }
+    }
+    if !tax_query.is_empty() {
+        let mut array = PhpArray::new();
+        for (k, v) in tax_query {
+            array.insert(k, v);
+        }
+        args.push(("tax_query", Value::Array(array)));
+    }
+    args.push(("post_type", text(ty.name.as_bytes())));
+    if !args.iter().any(|(n, _)| *n == "ignore_sticky_posts") {
+        args.push(("ignore_sticky_posts", Value::Bool(true)));
+    }
     // prepare_items_query's per-variable rest_query_var-{$key} filters.
     for (name, _) in &args {
         require_unhooked(ctx, &format!("rest_query_var-{name}"))?;
