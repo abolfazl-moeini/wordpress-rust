@@ -108,10 +108,19 @@ if ($mode === 'validate') {
         wp_set_current_user($id);
         $_COOKIE[LOGGED_IN_COOKIE] = $logged;
         $data['nonce'][$side] = wp_create_nonce('wp_rest');
+        $data['logout_nonce'][$side] = wp_create_nonce('log-out');
     }
     if ($new_tokens[0] === $new_tokens[1]) { $problem('tokens are not independently random'); }
     $write();
     echo "cookie signatures and session state verified\n";
+    return;
+}
+if ($mode === 'logged-out') {
+    // wp_logout destroyed exactly the new session on each side.
+    wp_cache_delete($id, 'user_meta');
+    foreach (['reference' => get_user_meta($id, 'session_tokens', true), 'wprs' => $read_target()] as $side => $sessions) {
+        if ($sessions !== $data['before']) { $problem('logout session destruction (' . $side . ')'); }
+    }
     return;
 }
 if ($mode === 'canonicalize') {

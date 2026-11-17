@@ -326,14 +326,32 @@ def case_headers(case):
     return headers
 
 
+def case_path(case):
+    """A `query_nonce` names a logged-out nonce action appended as _wpnonce
+    when the case runs, so it stays inside its validity window."""
+    path = case['path']
+    if 'query_nonce' in case:
+        action = case['query_nonce']
+        if not all(c.isalnum() or c in '_-' for c in action):
+            raise RuntimeError('Unsupported nonce action in HTTP case')
+        nonce = native.wp('eval', f"echo wp_create_nonce('{action}');").strip()
+        path += ('&' if '?' in path else '?') + '_wpnonce=' + nonce
+    return path
+
+
 def http_case(case):
     overrides = case.get('option_overrides', {})
     headers = case_headers(case)
+    case = {**case, 'path': case_path(case)}
     method = case.get('method', 'GET')
     data = None
     if 'json' in case:
         data = json.dumps(case['json'], ensure_ascii=False).encode()
         headers['Content-Type'] = 'application/json'
+    if 'form' in case:
+        from urllib.parse import urlencode
+        data = urlencode(case['form']).encode()
+        headers['Content-Type'] = 'application/x-www-form-urlencoded'
     state = None
     checkpoint = LOCAL / 'rest-write-checkpoint.json'
     with http_fixture_options(overrides):

@@ -88,3 +88,54 @@ pub fn create<C: AuthContext + SessionWriter>(
     ctx.save_sessions(user_id, Value::Array(sessions))?;
     Ok(token)
 }
+
+/// WP_Session_Tokens::destroy( $token ) via
+/// WP_User_Meta_Session_Tokens::update_session( $verifier, null ): the stored
+/// sessions are normalized (integer expirations become arrays), expired ones
+/// pruned and the verifier removed. Deleting the last session (which calls
+/// delete_user_meta) is not ported.
+pub fn destroy<C: AuthContext + SessionWriter>(
+    ctx: &mut C,
+    user_id: u64,
+    token: &[u8],
+) -> Result<(), AuthError> {
+    if ctx
+        .hooks()
+        .has("session_token_manager", None, None)
+        .to_bool()
+    {
+        return Err(AuthError::Unsupported("custom session token manager"));
+    }
+    let verifier = cookie::sha256_hex(token);
+    let existing = match ctx.session_tokens(user_id)? {
+        Value::Array(s) => s,
+        _ => PhpArray::new(),
+    };
+    let mut sessions = PhpArray::new();
+    for (key_, old) in existing.iter() {
+        let old = match old {
+            Value::Int(expiration) => {
+                let mut fields = PhpArray::new();
+                fields.insert(key(b"expiration"), Value::Int(*expiration));
+                Value::Array(fields)
+            }
+            Value::Array(_) => old.clone(),
+            _ => return Err(AuthError::Unsupported("malformed stored session")),
+        };
+        let Value::Array(fields) = &old else {
+            unreachable!()
+        };
+        let valid = fields
+            .get(&key(b"expiration"))
+            .is_some_and(|v| v.to_int() >= ctx.now());
+        if valid && *key_ != key(verifier.as_bytes()) {
+            sessions.insert(key_.clone(), old);
+        }
+    }
+    if sessions.is_empty() {
+        return Err(AuthError::Unsupported(
+            "deleting the last session (delete_user_meta)",
+        ));
+    }
+    ctx.save_sessions(user_id, Value::Array(sessions))
+}

@@ -774,6 +774,14 @@ impl Login {
     /// The 'lostpassword' / 'retrievepassword' action on GET.
     fn lost_password(&mut self, ctx: &mut Ctx) -> Result<()> {
         let mut errors = WpError::default();
+        let mut user_login = Vec::new();
+        if ctx.method == "POST" {
+            errors = self.retrieve_password(ctx)?;
+            if let Some(Value::String(v)) = self.post.get(&Key::from_bytes(b"user_login".to_vec()))
+            {
+                user_login = v.clone();
+            }
+        }
         match self.get_string("error").as_deref() {
             Some(b"invalidkey") => errors.add(
                 "invalidkey",
@@ -808,7 +816,10 @@ impl Login {
         let action = esc_url(ctx, &action)?;
         self.w("\n\t\t<form name=\"lostpasswordform\" id=\"lostpasswordform\" action=\"");
         self.wb(&action);
-        self.w("\" method=\"post\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"user_login\" id=\"user_login\" class=\"input ltr\" value=\"\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\t\t\t");
+        self.w("\" method=\"post\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"user_login\" id=\"user_login\" class=\"input ltr\" value=\"");
+        let value = esc_attr(ctx, &user_login)?;
+        self.wb(&value);
+        self.w("\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\t\t\t");
         do_action(ctx, "lostpassword_form", &[]);
         let redirect = esc_attr(ctx, &redirect_to)?;
         self.w("\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"");
@@ -823,6 +834,81 @@ impl Login {
         }
         self.w("\t\t</p>\n\t\t");
         self.footer(ctx, "user_login")
+    }
+
+    /// retrieve_password() for a lost-password POST up to the account lookup.
+    /// Sending the reset email (get_password_reset_key, wp_mail) is refused.
+    fn retrieve_password(&mut self, ctx: &mut Ctx) -> Result<WpError> {
+        for hook in [
+            "lostpassword_user_data",
+            "lostpassword_post",
+            "lostpassword_errors",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+        let mut errors = WpError::default();
+        let raw = match self.post.get(&Key::from_bytes(b"user_login".to_vec())) {
+            Some(Value::String(v)) if !v.is_empty() && v != b"0" => v.clone(),
+            Some(Value::String(_)) | None => Vec::new(),
+            Some(_) => return unsupported("non-string user_login"),
+        };
+        let user_login = wprs_auth::pluggable::php_trim(&raw).to_vec();
+        let mut found = false;
+        if user_login.is_empty() || user_login == b"0" {
+            errors.add(
+                "empty_username",
+                b"<strong>Error:</strong> Please enter a username or email address.".to_vec(),
+                false,
+            );
+        } else if user_login
+            .iter()
+            .position(|b| *b == b'@')
+            .is_some_and(|at| at > 0)
+        {
+            use wprs_query::QueryContext;
+            let escaped = String::from_utf8(wprs_db::esc_sql(&user_login))
+                .map_err(|_| "non-UTF-8 lost-password email".to_string())?;
+            let prefix = ctx.table_prefix();
+            let rows = ctx
+                .query_rows(&format!(
+                    "SELECT ID FROM {prefix}users WHERE user_email = '{escaped}' LIMIT 1"
+                ))
+                .map_err(|e| e.to_string())?;
+            found = !rows.is_empty();
+            if !found {
+                use wprs_auth::cookie::SessionStore;
+                found = ctx
+                    .user_by_login(&user_login)
+                    .map_err(|e| e.to_string())?
+                    .is_some();
+            }
+            if !found {
+                errors.add(
+                    "invalid_email",
+                    b"<strong>Error:</strong> There is no account with that username or email address.".to_vec(),
+                    false,
+                );
+            }
+        } else {
+            use wprs_auth::cookie::SessionStore;
+            found = ctx
+                .user_by_login(&user_login)
+                .map_err(|e| e.to_string())?
+                .is_some();
+        }
+        if errors.has_errors() {
+            return Ok(errors);
+        }
+        if !found {
+            errors.add(
+                "invalidcombo",
+                b"<strong>Error:</strong> There is no account with that username or email address."
+                    .to_vec(),
+                false,
+            );
+            return Ok(errors);
+        }
+        unsupported("sending password reset email (get_password_reset_key, wp_mail)")
     }
 
     /// The 'checkemail' action.
@@ -996,13 +1082,18 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     if let Some(constant) = ctx.unported_login_constant {
         return unsupported(&format!("the {constant} constant"));
     }
-    if ctx.cookies.iter().any(|(name, _)| {
-        (name.starts_with(b"wordpress_") && name != b"wordpress_test_cookie")
-            || name.starts_with(b"wp-resetpass-")
-            || name == b"wp_lang"
-    }) {
-        return unsupported("authentication, password-reset or language cookies");
+    if ctx
+        .cookies
+        .iter()
+        .any(|(name, _)| name.starts_with(b"wp-resetpass-") || name == b"wp_lang")
+    {
+        return unsupported("password-reset or language cookies");
     }
+    // Only the logout action is ported for requests with auth cookies.
+    let auth_cookies = ctx
+        .cookies
+        .iter()
+        .any(|(name, _)| name.starts_with(b"wordpress_") && name != b"wordpress_test_cookie");
     if ctx.accept.as_ref().is_some_and(|accept| {
         let accept = accept.to_ascii_lowercase();
         accept.windows(4).any(|w| w == b"json") || accept.windows(3).any(|w| w == b"xml")
@@ -1024,7 +1115,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             return unsupported("array-valued login form fields");
         };
         for (key, _) in post.iter() {
-            if !matches!(key,Key::String(name) if [b"log".as_slice(),b"pwd",b"rememberme",b"redirect_to",b"testcookie",b"wp-submit",b"action",b"reauth",b"interim-login",b"customize-login"].contains(&name.as_slice()))
+            if !matches!(key,Key::String(name) if [b"log".as_slice(),b"pwd",b"user_login",b"rememberme",b"redirect_to",b"testcookie",b"wp-submit",b"action",b"reauth",b"interim-login",b"customize-login"].contains(&name.as_slice()))
             {
                 return unsupported("additional login form fields");
             }
@@ -1097,6 +1188,9 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     ) {
         return unsupported(&format!("the {action} action"));
     }
+    if auth_cookies && action != "logout" {
+        return unsupported("wp-login.php screens with authentication cookies");
+    }
 
     let html_type = option_bytes(ctx, "html_type")?;
     let charset = charset(ctx)?;
@@ -1167,10 +1261,15 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     }
 
     let mut failures = Vec::new();
-    if ctx.method == "POST" {
-        if action != "login" {
-            return unsupported("non-login POST action");
-        }
+    if ctx.method == "POST"
+        && !matches!(
+            action.as_str(),
+            "login" | "lostpassword" | "retrievepassword"
+        )
+    {
+        return unsupported("non-login POST action");
+    }
+    if ctx.method == "POST" && action == "login" {
         match crate::login_post::authenticate(ctx, &raw_post, &post, &get)? {
             crate::login_post::Outcome::Failure(errors) => failures = errors,
             crate::login_post::Outcome::CookieError {
@@ -1301,6 +1400,66 @@ fn clear_auth_cookies(ctx: &mut Ctx, headers: &mut Vec<(String, String)>) -> Res
     Ok(())
 }
 
+/// wp_logout() and the logout redirect for a verified log-out nonce.
+fn wp_logout(
+    ctx: &mut Ctx,
+    get: &PhpArray,
+    mut headers: Vec<(String, String)>,
+    user_id: u64,
+    token: &[u8],
+) -> Result<Response> {
+    // get_user_locale( $user ): the user's locale meta, else get_locale().
+    if user_id != 0 {
+        use wprs_query::QueryContext;
+        let prefix = ctx.table_prefix();
+        let rows = ctx
+            .query_rows(&format!(
+                "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {user_id} AND meta_key = 'locale' ORDER BY umeta_id LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?;
+        if rows
+            .first()
+            .and_then(|row| row.first())
+            .and_then(|(_, v)| v.as_ref())
+            .is_some_and(|v| !v.is_empty())
+        {
+            return unsupported("non-default user locales");
+        }
+    }
+    // wp_destroy_current_session().
+    if !token.is_empty() && token != b"0" {
+        wprs_auth::sessions::destroy(ctx, user_id, token).map_err(|e| e.to_string())?;
+    }
+    clear_auth_cookies(ctx, &mut headers)?;
+    ctx.current_user = 0;
+    do_action(ctx, "wp_logout", &[Value::Int(user_id as i64)]);
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    let (redirect_to, requested) = match get.get(&key("redirect_to")) {
+        Some(Value::String(r)) if !r.is_empty() && r != b"0" => (r.clone(), r.clone()),
+        _ => {
+            let login = wp_login_url(ctx)?;
+            let url = add_query_arg(
+                ctx,
+                &[("loggedout", s("true")), ("wp_lang", s("en_US"))],
+                &login,
+            )?;
+            (url, Vec::new())
+        }
+    };
+    let _ = requested;
+    // wp_safe_redirect: only same-host targets are ported.
+    let home = option_bytes(ctx, "home")?;
+    let host_end = home[7..]
+        .iter()
+        .position(|b| *b == b'/')
+        .map_or(home.len(), |p| p + 7);
+    let origin = [&home[..host_end], b"/"].concat();
+    if !redirect_to.starts_with(&origin) {
+        return unsupported("logout redirects outside the site (wp_validate_redirect)");
+    }
+    redirect(ctx, headers, redirect_to, 302)
+}
+
 /// wp_redirect( $location, $status ).
 pub(crate) fn redirect(
     ctx: &mut Ctx,
@@ -1344,9 +1503,36 @@ pub(crate) fn redirect(
 /// valid nonce, so wp_nonce_ays() renders the confirmation through wp_die().
 fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> Result<Response> {
     let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    // wp_get_current_user() from the request cookies (front-end scheme).
+    let siteurl = option_bytes(ctx, "siteurl")?;
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+    let cookie = |ctx: &Ctx, name: &str| {
+        ctx.cookies
+            .iter()
+            .find(|(n, _)| n == name.as_bytes())
+            .map(|(_, v)| v.clone())
+    };
+    let auth_cookie = cookie(ctx, &names.auth);
+    let logged_in = cookie(ctx, &names.logged_in);
+    let user_id = wprs_auth::cookie::determine_current_user(
+        ctx,
+        auth_cookie.as_deref(),
+        logged_in.as_deref(),
+        false,
+        false,
+    )
+    .map_err(|e| e.to_string())?;
+    let token = if user_id == 0 {
+        Vec::new()
+    } else {
+        wprs_auth::cookie::session_token(logged_in.as_deref())
+    };
+    ctx.current_user = user_id;
     let result = match get.get(&key("_wpnonce")) {
-        Some(Value::String(n)) => wprs_auth::cookie::wp_verify_nonce(ctx, n, &s("log-out"), 0, b"")
-            .map_err(|e| e.to_string())?,
+        Some(Value::String(n)) => {
+            wprs_auth::cookie::wp_verify_nonce(ctx, n, &s("log-out"), user_id, &token)
+                .map_err(|e| e.to_string())?
+        }
         Some(_) => return unsupported("non-string nonces"),
         None => None,
     };
@@ -1356,7 +1542,10 @@ fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> 
         &[s("log-out"), result.map_or(Value::Bool(false), Value::Int)],
     );
     if result.is_some() {
-        return unsupported("logging out (wp_logout)");
+        return wp_logout(ctx, get, headers, user_id, &token);
+    }
+    if user_id != 0 {
+        return unsupported("the logged-in log-out confirmation page");
     }
     let redirect_to = match get.get(&key("redirect_to")) {
         Some(Value::String(r)) => r.clone(),

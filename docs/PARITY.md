@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 389 |
+| function | 4383 | 390 |
 | hook | 3110 | 0 |
-| method | 7528 | 213 |
+| method | 7528 | 216 |
 | rest-route | 257 | 18 |
 | xmlrpc-method | 77 | 0 |
 
@@ -2675,8 +2675,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_block_style_variation_name_from_class | wp-includes/block-supports/block-style-variations.php | verified | wprs-theme::variations::names; theme:canvas-body |
 | function | wp_register_block_style_variations_from_theme_json_partials | wp-includes/block-supports/block-style-variations.php | not started |  |
 | function | wp_render_block_style_variation_class_name | wp-includes/block-supports/block-style-variations.php | verified | wprs-blocks::render (render_block filter); theme:canvas-body |
-| function | wp_render_block_style_variation_support_styles | wp-includes/block-supports/block-style-variations.php | verified | wprs-theme::variations::apply (element-only variations); theme:canvas-body |
-| function | wp_resolve_block_style_variation_ref_values | wp-includes/block-supports/block-style-variations.php | not started |  |
+| function | wp_render_block_style_variation_support_styles | wp-includes/block-supports/block-style-variations.php | verified | wprs-theme::variations::apply + stylesheet::variation_instance_styles (no responsive/pseudo variation nodes, no nested-block variations); theme:canvas-body, theme:dynamic-blocks |
+| function | wp_resolve_block_style_variation_ref_values | wp-includes/block-supports/block-style-variations.php | verified | wprs-theme::stylesheet::resolve_variation_refs; theme:dynamic-blocks |
 | function | wp_render_block_visibility_support | wp-includes/block-supports/block-visibility.php | not started |  |
 | function | wp_apply_border_support | wp-includes/block-supports/border.php | not started |  |
 | function | wp_has_border_feature_support | wp-includes/block-supports/border.php | not started |  |
@@ -13149,8 +13149,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme_JSON::get_block_name_from_metadata_path | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_block_nodes | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_block_selectors | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::block_meta; theme:css-styles |
-| method | WP_Theme_JSON::get_block_style_variation_feature_selector | wp-includes/class-wp-theme-json.php | not started |  |
-| method | WP_Theme_JSON::get_block_style_variation_selector | wp-includes/class-wp-theme-json.php | not started |  |
+| method | WP_Theme_JSON::get_block_style_variation_feature_selector | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::variation_feature_selector; theme:dynamic-blocks |
+| method | WP_Theme_JSON::get_block_style_variation_selector | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::block_style_variation_selector; theme:dynamic-blocks |
 | method | WP_Theme_JSON::get_blocks_metadata | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_css_variables | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_custom_css | wp-includes/class-wp-theme-json.php | not started |  |
@@ -13205,7 +13205,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme_JSON::sanitize_viewport_settings | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::schema_in_root_and_per_origin | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::scope_selector | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::scope_selector; theme:css-styles |
-| method | WP_Theme_JSON::scope_style_node_selectors | wp-includes/class-wp-theme-json.php | not started |  |
+| method | WP_Theme_JSON::scope_style_node_selectors | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::variation_instance_styles (scoping loop); theme:dynamic-blocks |
 | method | WP_Theme_JSON::set_spacing_sizes | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::should_override_preset | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::split_selector_list | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::split_selector_list; theme:css-styles |
