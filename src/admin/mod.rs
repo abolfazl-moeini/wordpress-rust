@@ -10,6 +10,7 @@ mod options;
 mod page;
 mod profile;
 mod screens;
+mod settings;
 
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -42,6 +43,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/profile.php" => "profile.php",
         "/wp-admin/options-general.php" => "options-general.php",
         "/wp-admin/options.php" => "options.php",
+        "/wp-admin/options-reading.php" => "options-reading.php",
         "/wp-admin/tools.php" => "tools.php",
         _ => return None,
     })

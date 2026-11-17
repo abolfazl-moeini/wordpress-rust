@@ -151,6 +151,10 @@ pub(crate) struct Admin {
     pub list_tables: usize,
     /// wp_editor() ran: _WP_Editors prints its footer scripts and dialog.
     pub editor_used: bool,
+    /// Screen-specific admin_head callbacks added after the core ones.
+    pub admin_head: String,
+    /// `$_GET['settings-updated']` is set and truthy (get_settings_errors()).
+    pub settings_updated: bool,
     caps: HashMap<String, bool>,
 }
 
@@ -176,6 +180,8 @@ impl Admin {
             pending_widgets: Vec::new(),
             list_tables: 0,
             editor_used: false,
+            admin_head: String::new(),
+            settings_updated: false,
             caps: HashMap::new(),
         })
     }
@@ -891,6 +897,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
         return unsupported("admin site icons");
     }
     out.push_str("\t<meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">");
+    out.push_str(&admin.admin_head);
     // Body classes.
     let mut class = body_hook.clone();
     let settings_map = parse_user_settings(&admin.user_settings);
@@ -953,7 +960,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     out.push_str(&screen_meta(ctx, admin)?);
     admin_notices(ctx, admin)?;
     if admin.parent_file == "options-general.php" {
-        return unsupported("options-head.php");
+        out.push_str(&options_head(ctx, admin)?);
     }
     Ok(out.into_bytes())
 }
@@ -1208,6 +1215,46 @@ fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         out.push_str("<div id=\"screen-options-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"show-settings-link\" class=\"button button-compact show-settings\" aria-controls=\"screen-options-wrap\" aria-expanded=\"false\">Screen Options</button>\n\t\t\t</div>\n\t\t\t\t\t\t");
     }
     out.push_str("<div id=\"contextual-help-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"contextual-help-link\" class=\"button button-compact show-settings\" aria-controls=\"contextual-help-wrap\" aria-expanded=\"false\">Help</button>\n\t\t\t</div>\n\t\t\t\t</div>\n\t\t");
+    Ok(out)
+}
+
+/// options-head.php: settings_errors() with the errors a settings form
+/// redirect left in the settings_errors transient.
+fn options_head(ctx: &mut Ctx, admin: &Admin) -> Result<String> {
+    if !admin.settings_updated {
+        return Ok(String::new());
+    }
+    let errors =
+        wprs_options::transients::get(ctx, "settings_errors").map_err(|e| e.to_string())?;
+    if !errors.to_bool() {
+        return Ok(String::new());
+    }
+    wprs_options::transients::delete(ctx, "settings_errors").map_err(|e| e.to_string())?;
+    let Value::Array(errors) = errors else {
+        return unsupported("non-array settings errors");
+    };
+    let mut out = String::new();
+    for (_, details) in errors.iter() {
+        let Value::Array(details) = details else {
+            return unsupported("non-array settings error entries");
+        };
+        let get =
+            |name: &str| match details.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec())) {
+                Some(Value::String(s)) => Ok(s.clone()),
+                _ => Err(format!("settings error without a string {name}")),
+            };
+        let mut kind = lossy(&get("type")?);
+        if kind == "updated" {
+            kind = "success".into();
+        }
+        if matches!(kind.as_str(), "error" | "success" | "warning" | "info") {
+            kind = format!("notice-{kind}");
+        }
+        let code = esc_attr(ctx, &get("code")?)?;
+        let kind = esc_attr(ctx, kind.as_bytes())?;
+        let message = lossy(&get("message")?);
+        out.push_str(&format!("<div id='setting-error-{code}' class='notice {kind} settings-error is-dismissible'> \n<p><strong>{message}</strong></p></div> \n"));
+    }
     Ok(out)
 }
 

@@ -73,6 +73,7 @@ foreach ($roles as $role) {
     $_COOKIE[LOGGED_IN_COOKIE] = $logged_in;
     wp_set_current_user($user->ID);
     $out['users'][$role]['nonces'] = ['general-options' => wp_create_nonce('general-options')];
+    $out['users'][$role]['nonces']['reading-options'] = wp_create_nonce('reading-options');
     wp_set_current_user(0);
     unset($_COOKIE[LOGGED_IN_COOKIE]);
     // The dashboard's Quick Draft keeps one auto-draft per author; a user who

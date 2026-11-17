@@ -71,6 +71,17 @@ const GENERAL: [&str; 14] = [
     "default_role",
 ];
 
+/// $allowed_options['reading'] for a UTF-8 site.
+const READING: [&str; 7] = [
+    "posts_per_page",
+    "posts_per_rss",
+    "rss_use_excerpt",
+    "show_on_front",
+    "page_on_front",
+    "page_for_posts",
+    "blog_public",
+];
+
 /// The request arguments, the POST form slashed as wp_magic_quotes() does.
 pub(crate) struct Request {
     pub get: PhpArray,
@@ -151,13 +162,15 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
     if action.as_deref() != Some(b"update") {
         return unsupported("the All Settings screen");
     }
-    if option_page != "general" {
-        return unsupported(&format!("saving the {option_page} settings page"));
-    }
-    // check_admin_referer( 'general-options' ).
+    let allowed: &[&str] = match option_page.as_str() {
+        "general" => &GENERAL,
+        "reading" => &READING,
+        _ => return unsupported(&format!("saving the {option_page} settings page")),
+    };
+    // check_admin_referer( "{$option_page}-options" ).
     require_unhooked(ctx, "check_admin_referer")?;
     let referer = raw_referer(request)?;
-    if !verify_nonce(ctx, request, "general-options")? {
+    if !verify_nonce(ctx, request, &format!("{option_page}-options"))? {
         return nonce_ays(ctx, admin, referer.as_deref());
     }
     let post = &mut request.post;
@@ -167,8 +180,12 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
             Value::String(value),
         );
     };
+    let general = option_page == "general";
     // Custom date and time formats.
     for name in ["date_format", "time_format"] {
+        if !general {
+            break;
+        }
         let custom = format!("{name}_custom");
         if !empty(bytes(post, name).as_ref())
             && bytes(post, &custom).is_some()
@@ -179,7 +196,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         }
     }
     // Map UTC+- timezones to gmt_offsets and set timezone_string to empty.
-    let timezone = bytes(post, "timezone_string");
+    let timezone = bytes(post, "timezone_string").filter(|_| general);
     if !empty(timezone.as_ref())
         && timezone
             .as_ref()
@@ -201,19 +218,29 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         // invalid-timezone settings error.
         return unsupported("saving named or invalid timezones");
     }
-    if !empty(bytes(post, "WPLANG").as_ref()) {
+    if general && !empty(bytes(post, "WPLANG").as_ref()) {
         return unsupported("installing or selecting site languages");
     }
     // update_option() for each allowed option. Every refusal happens before
     // the first write, so an unported branch never leaves a partial save.
     let mut updates = Vec::new();
-    for name in GENERAL {
+    for &name in allowed {
         let value = match bytes(post, name) {
             Some(v) => Value::String(unslash(trim(&v))),
             None => Value::Null,
         };
         let old = option(ctx, name)?;
         match name {
+            "page_on_front" => {
+                // update_home_siteurl() flushes the rewrite rules whenever
+                // update_option() reports a change (absint() against the
+                // stored string almost always does); only the plain
+                // permalink flush is ported.
+                if option(ctx, "permalink_structure")?.to_bool() {
+                    return unsupported("flushing rewrite rules for pretty permalinks");
+                }
+                require_unhooked(ctx, "flush_rewrite_rules_hard")?;
+            }
             "siteurl" | "home" => {
                 if let Value::String(new) = &value
                     && Value::String(new.clone()) != old
@@ -242,7 +269,20 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         updates.push((name, value));
     }
     for (name, value) in updates {
-        wprs_options::update(ctx, name, value, &Value::Null).map_err(|e| e.to_string())?;
+        let changed =
+            wprs_options::update(ctx, name, value, &Value::Null).map_err(|e| e.to_string())?;
+        if changed && name == "page_on_front" {
+            // flush_rewrite_rules(): WP_Rewrite::refresh_rewrite_rules() with
+            // no permalink structure stores empty rules; no .htaccess or
+            // web.config is written without mod_rewrite permalinks.
+            wprs_options::update(
+                ctx,
+                "rewrite_rules",
+                Value::String(Vec::new()),
+                &Value::Null,
+            )
+            .map_err(|e| e.to_string())?;
+        }
         // delete_get_calendar_cache() for start_of_week and gmt_offset only
         // clears the request's object cache entry.
     }

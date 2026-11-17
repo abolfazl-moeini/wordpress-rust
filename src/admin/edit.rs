@@ -2085,12 +2085,25 @@ fn authors_dropdown(ctx: &mut Ctx, bulk: bool, cap: &str, selected: i64) -> Resu
 /// published pages by menu order and title.
 fn parent_dropdown(ctx: &mut Ctx, id: &str, bulk: bool) -> Result<String> {
     require_unhooked(ctx, "quick_edit_dropdown_pages_args")?;
+    let mut out = format!("<select name='post_parent' id='{id}'>\n");
+    if bulk {
+        out.push_str("\t<option value=\"-1\">&mdash; No Change &mdash;</option>\n");
+    }
+    out.push_str("\t<option value=\"0\">Main Page (no parent)</option>\n");
+    out.push_str(&page_options(ctx, "menu_order,post_title ASC", 0)?);
+    out.push_str("</select>\n");
+    Ok(out)
+}
+
+/// get_pages() of the published pages in hierarchical order, through
+/// Walker_PageDropdown: the `<option>` lines of wp_dropdown_pages().
+pub(crate) fn page_options(ctx: &mut Ctx, order_by: &str, selected: i64) -> Result<String> {
     require_unhooked(ctx, "wp_dropdown_pages")?;
     require_unhooked(ctx, "get_pages")?;
     require_unhooked(ctx, "list_pages")?;
     let p = ctx.table_prefix();
     let pages = ctx
-        .query_rows(&format!("SELECT ID, post_title, post_parent FROM {p}posts WHERE (post_type = 'page' AND post_status = 'publish') ORDER BY menu_order,post_title ASC"))
+        .query_rows(&format!("SELECT ID, post_title, post_parent FROM {p}posts WHERE (post_type = 'page' AND post_status = 'publish') ORDER BY {order_by}"))
         .map_err(|e| e.to_string())?;
     // get_page_children( 0, $pages ) then Walker_PageDropdown: depth first
     // from the top level, children in query order; orphans are dropped.
@@ -2106,7 +2119,7 @@ fn parent_dropdown(ctx: &mut Ctx, id: &str, bulk: bool) -> Result<String> {
             ordered.push((at, depth));
         }
         if !visited.insert(parent) {
-            return unsupported("cyclic page parents in the parent dropdown");
+            return unsupported("cyclic page parents in a pages dropdown");
         }
         let children: Vec<i64> = pages
             .iter()
@@ -2117,27 +2130,27 @@ fn parent_dropdown(ctx: &mut Ctx, id: &str, bulk: bool) -> Result<String> {
             stack.push((child, depth + 1));
         }
     }
-    let mut out = format!("<select name='post_parent' id='{id}'>\n");
-    if bulk {
-        out.push_str("\t<option value=\"-1\">&mdash; No Change &mdash;</option>\n");
-    }
-    out.push_str("\t<option value=\"0\">Main Page (no parent)</option>\n");
+    let mut out = String::new();
     for (at, depth) in ordered {
         let page = &pages[at];
+        let id = int(&field(page, "ID"));
         let title = field(page, "post_title");
         let title = if title.is_empty() {
-            format!("#{} (no title)", int(&field(page, "ID"))).into_bytes()
+            format!("#{id} (no title)").into_bytes()
         } else {
             title
         };
         let title = esc_html(ctx, &title)?;
         let pad = "&nbsp;".repeat(usize::try_from(depth * 3).unwrap_or(0));
+        let sel = if id == selected {
+            " selected=\"selected\""
+        } else {
+            ""
+        };
         out.push_str(&format!(
-            "\t<option class=\"level-{depth}\" value=\"{}\">{pad}{title}</option>\n",
-            int(&field(page, "ID"))
+            "\t<option class=\"level-{depth}\" value=\"{id}\"{sel}>{pad}{title}</option>\n"
         ));
     }
-    out.push_str("</select>\n");
     Ok(out)
 }
 
