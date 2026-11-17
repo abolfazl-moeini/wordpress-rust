@@ -46,6 +46,14 @@ proves otherwise. Do not adjust an oracle script so that the two agree.
   another worktree, copy it, or message another session to change its files.
   If two branches need the same file changed in incompatible ways, the project
   owner decides.
+- Do not symlink `harness/.local` from another checkout and do not wrap runs
+  in a shared lock; isolation already keeps instances apart.
+- Rebasing onto `main`: in conflicts on `harness/`, `docs/`, `.github/` or
+  this file, keep the upstream side and re-apply only your own lines. Before
+  pushing, check `git show --stat` for every commit you push: it must not
+  delete or revert files you did not create. (a2b5185 once reverted the
+  whole harness isolation this way.)
+- Wait for harness runs in the foreground; do not end a turn just to wait.
 - "Run autonomously" covers your own branch only. Anything that reaches
   outside it (pushing, merging to `main`, deleting branches or instances,
   changing shared services) needs the owner's instruction.
