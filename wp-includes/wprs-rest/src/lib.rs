@@ -20,6 +20,7 @@ mod post_writes;
 mod posts;
 pub mod routes;
 mod search;
+mod settings;
 mod terms;
 pub mod url;
 mod users;
@@ -251,15 +252,18 @@ pub(crate) fn can<C: RestContext>(
 
 /// Routes whose handlers and permission callbacks are ported for logged-in users.
 fn logged_in_ported(route: &str) -> bool {
-    matches!(
-        route,
-        "/wp/v2/users/me"
-            | "/wp/v2/posts"
-            | "/wp/v2/pages"
-            | r"/wp/v2/users/(?P<id>[\d]+)"
-            | r"/wp/v2/posts/(?P<id>[\d]+)"
-            | r"/wp/v2/pages/(?P<id>[\d]+)"
-    )
+    route == "/"
+        || index::NAMESPACE_ROUTES.contains(&route)
+        || matches!(
+            route,
+            "/wp/v2/users/me"
+                | "/wp/v2/settings"
+                | "/wp/v2/posts"
+                | "/wp/v2/pages"
+                | r"/wp/v2/users/(?P<id>[\d]+)"
+                | r"/wp/v2/posts/(?P<id>[\d]+)"
+                | r"/wp/v2/pages/(?P<id>[\d]+)"
+        )
 }
 pub(crate) fn forbidden() -> RestErrorResponse {
     RestErrorResponse {
@@ -329,6 +333,7 @@ fn permission<C: RestContext>(
             | "/wp/v2/search",
             "GET",
         ) => Ok(Ok(())),
+        ("/wp/v2/settings", "GET" | "POST" | "PUT" | "PATCH") => settings::permission(ctx),
         ("/wp/v2/posts", "GET") => posts::get_items_permission(ctx, &posts::POST, q),
         ("/wp/v2/pages", "GET") => posts::get_items_permission(ctx, &posts::PAGE, q),
         (r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)", "GET") => {
@@ -792,6 +797,7 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     "/wp/v2/users" => users::get_items(ctx, &query),
                     "/wp/v2/search" => search::get_items(ctx, &query),
+                    "/wp/v2/settings" => settings::get_item(ctx),
                     "/wp/v2/comments" => comments::get_items(ctx, &query),
                     "/wp/v2/types" => discovery::get_types(ctx, &query),
                     r"/wp/v2/types/(?P<type>[\w-]+)" => discovery::get_type(ctx, &matched, &query),

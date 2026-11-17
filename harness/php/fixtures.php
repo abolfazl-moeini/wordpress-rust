@@ -470,5 +470,21 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// Settings and the index for logged-in users.
+$add('rest-settings-anonymous', $base . '/?rest_route=/wp/v2/settings');
+foreach ([
+    'rest-admin-settings' => ['/wp/v2/settings', $logged_in_cookie, 1],
+    'rest-admin-settings-fields' => ['/wp/v2/settings&_fields=title,language,use_smilies', $logged_in_cookie, 1],
+    'rest-subscriber-settings' => ['/wp/v2/settings', $subscriber_cookie, $subscriber->ID],
+    'rest-admin-index' => ['/', $logged_in_cookie, 1],
+    'rest-admin-index-links' => ['/&_fields=name,_links', $logged_in_cookie, 1],
+    'rest-subscriber-index' => ['/', $subscriber_cookie, $subscriber->ID],
+    'rest-admin-namespace' => ['/wp/v2', $logged_in_cookie, 1],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

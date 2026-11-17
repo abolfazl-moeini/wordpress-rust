@@ -238,7 +238,35 @@ fn add_site_icon<C: RestContext>(ctx: &mut C, data: &mut PhpArray) -> Result<(),
     Ok(())
 }
 
-/// WP_REST_Server::get_index (anonymous request).
+/// media.php::wp_is_client_side_media_processing_enabled for an HTTP request.
+fn client_side_media_processing<C: RestContext>(ctx: &mut C) -> Result<bool, RestError> {
+    require_unhooked(ctx, "wp_client_side_media_processing_enabled")?;
+    let host = wprs_feeds::FeedContext::request_host(ctx);
+    let host = host.split(|c| *c == b':').next().unwrap_or_default();
+    let host = host.to_ascii_lowercase();
+    Ok(host == b"localhost" || host.ends_with(b".localhost"))
+}
+
+/// WP_REST_Server::add_active_theme_link_to_index's capability checks:
+/// switch_themes, manage_network_themes, edit_posts, then each REST post
+/// type's edit_posts capability (edit_pages, edit_theme_options for the
+/// core types).
+fn should_add_active_theme_link<C: RestContext>(ctx: &mut C) -> Result<bool, RestError> {
+    for cap in [
+        b"switch_themes".as_slice(),
+        b"manage_network_themes",
+        b"edit_posts",
+        b"edit_pages",
+        b"edit_theme_options",
+    ] {
+        if crate::can(ctx, cap, &[])? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// WP_REST_Server::get_index.
 pub(crate) fn get_index<C: RestContext>(ctx: &mut C, q: &Query) -> Outcome {
     require_english(ctx)?;
     require_view_context(q)?;
@@ -281,7 +309,10 @@ pub(crate) fn get_index<C: RestContext>(ctx: &mut C, q: &Query) -> Outcome {
     data.insert(key("authentication"), Value::Array(PhpArray::new()));
     let routes = data_for_routes(ctx, None)?;
     data.insert(key("routes"), routes);
-    // Media processing settings need upload_files; anonymous users lack it.
+    // Media processing settings for users who can upload files.
+    if client_side_media_processing(ctx)? && crate::can(ctx, b"upload_files", &[])? {
+        return unsupported("REST index client-side media processing settings");
+    }
 
     // $fields = wp_parse_list( $request['_fields'] ?? '' ).
     let mut fields: Vec<Vec<u8>> = match q.raw.get(&key("_fields")) {
@@ -307,7 +338,19 @@ pub(crate) fn get_index<C: RestContext>(ctx: &mut C, q: &Query) -> Outcome {
             b"https://developer.wordpress.org/rest-api/".to_vec(),
             Vec::new(),
         );
-        // add_active_theme_link_to_index: an anonymous user can edit nothing.
+        if should_add_active_theme_link(ctx)? {
+            require_unhooked(ctx, "stylesheet")?;
+            let Value::String(stylesheet) = wprs_options::get(ctx, "stylesheet", None)? else {
+                return unsupported("non-string stylesheet option");
+            };
+            let href = rest_url(ctx, &[b"wp/v2/themes/".as_slice(), &stylesheet].concat())?;
+            add_link(
+                &mut response_links,
+                "https://api.w.org/active-theme",
+                href,
+                Vec::new(),
+            );
+        }
         let logo = site_logo_id(ctx)?;
         add_image(ctx, &mut data, logo, "site_logo")?;
         add_site_icon(ctx, &mut data)?;
