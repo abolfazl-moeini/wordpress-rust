@@ -69,6 +69,12 @@ foreach ($roles as $role) {
         // wp_user_settings(): an unchanged settings cookie sets no new cookie.
         . '; wp-settings-' . $user->ID . '=' . rawurlencode((string)get_user_option('user-settings', $user->ID));
     $out['users'][$role] = ['id' => $user->ID, 'cookie' => $cookie];
+    // Form nonces for the settings form posts, bound to this session.
+    $_COOKIE[LOGGED_IN_COOKIE] = $logged_in;
+    wp_set_current_user($user->ID);
+    $out['users'][$role]['nonces'] = ['general-options' => wp_create_nonce('general-options')];
+    wp_set_current_user(0);
+    unset($_COOKIE[LOGGED_IN_COOKIE]);
     // The dashboard's Quick Draft keeps one auto-draft per author; a user who
     // has opened the dashboard before already has it. The contributor has
     // not, so its first dashboard request creates one on each side and the
@@ -111,6 +117,7 @@ foreach (['finished_splitting_shared_terms' => 'wp_split_shared_term_batch', 'fi
         wp_schedule_single_event(1800000000, $hook);
     }
 }
+$out['options'] = ['admin_email' => get_option('admin_email'), 'siteurl' => get_option('siteurl'), 'home' => get_option('home')];
 $file = fopen($path, 'x');
 if (!$file || !chmod($path, 0600)) {
     throw new RuntimeException('Could not create private admin screen payload');

@@ -7,6 +7,14 @@ use wprs_php::Value;
 use wprs_query::QueryContext as _;
 
 pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
+    if pagenow == "options.php" {
+        let mut request = super::options::Request::parse(ctx, query)?;
+        let mut admin = match bootstrap(ctx, pagenow, "")? {
+            Ok(admin) => admin,
+            Err(denied) => return Ok(denied),
+        };
+        return super::options::handle(ctx, &mut admin, &mut request);
+    }
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if !query.is_empty() {
@@ -16,7 +24,7 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     };
     if !matches!(
         pagenow,
-        "tools.php" | "index.php" | "profile.php" | "edit.php"
+        "tools.php" | "index.php" | "profile.php" | "edit.php" | "options-general.php"
     ) {
         return unsupported(&format!("the {pagenow} screen"));
     }
@@ -36,6 +44,19 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         "tools.php" => tools_prepare(ctx, &mut admin)?,
         "index.php" => super::dashboard::prepare(ctx, &mut admin)?,
         "profile.php" => profile = Some(super::profile::prepare(ctx, &mut admin)?),
+        "options-general.php" => {
+            if !admin.can(ctx, "manage_options")? {
+                return die(
+                    ctx,
+                    &admin,
+                    "Sorry, you are not allowed to manage options for this site.",
+                    None,
+                    500,
+                );
+            }
+            // wp_enqueue_media(), the media templates and the timezone choice.
+            return unsupported("the General Settings form");
+        }
         "edit.php" => match super::edit::prepare(ctx, &mut admin, &args)? {
             Ok(table) => {
                 if let Some(location) = table.redirect.clone() {
@@ -46,7 +67,7 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
                 admin.screen.options = Some(super::edit::screen_options(ctx, &table)?);
                 list_table = Some(table);
             }
-            Err(message) => return die(ctx, &admin, &message, 403),
+            Err(message) => return die(ctx, &admin, &message, None, 403),
         },
         _ => return unsupported(&format!("the {pagenow} screen")),
     }
@@ -223,13 +244,26 @@ fn ctx_prefix(ctx: &mut Ctx) -> String {
     ctx.table_prefix()
 }
 
-/// wp_die( $message, 403 ) after admin_init sent the admin headers.
-fn die(ctx: &mut Ctx, admin: &Admin, message: &str, status: u16) -> Result<Response> {
+/// wp_die( $message, $title, $status ) after admin_init sent the admin
+/// headers.
+pub(crate) fn die(
+    ctx: &mut Ctx,
+    admin: &Admin,
+    message: &str,
+    title: Option<&str>,
+    status: u16,
+) -> Result<Response> {
     let mut response = access_denied(ctx)?;
-    let body = lossy(&response.body).replace(
+    let mut body = lossy(&response.body).replace(
         "<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div>",
         &format!("<div class=\"wp-die-message\">{message}</div>"),
     );
+    if let Some(title) = title {
+        body = body.replace(
+            "<title>WordPress &rsaquo; Error</title>",
+            &format!("<title>{title}</title>"),
+        );
+    }
     response.body = body.into_bytes();
     response.status = status;
     let mut headers = page::response_headers(ctx, admin)?;

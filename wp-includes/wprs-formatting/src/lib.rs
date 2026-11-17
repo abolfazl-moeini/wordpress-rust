@@ -287,6 +287,8 @@ pub fn sanitize_option<C: OptionSanitizeContext>(
             }
         }
         "timezone_string" if !value.to_bool() => value,
+        // An empty language is kept without get_available_languages().
+        "WPLANG" if !value.to_bool() => value,
         "WPLANG"
         | "illegal_names"
         | "limited_email_domains"

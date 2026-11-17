@@ -1237,7 +1237,7 @@ fn toggletip(ctx: &mut Ctx, content: &[u8], id: &str, label: &str) -> Result<Vec
 
 /// add_magic_quotes( $_GET ) from wp_magic_quotes(): addslashes on every
 /// string value, recursively.
-fn add_magic_quotes(array: PhpArray) -> PhpArray {
+pub(crate) fn add_magic_quotes(array: PhpArray) -> PhpArray {
     let mut slashed = PhpArray::new();
     for (key, value) in array.iter() {
         let value = match value {
