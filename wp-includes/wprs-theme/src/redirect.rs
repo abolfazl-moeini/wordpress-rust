@@ -419,7 +419,40 @@ pub fn redirect_canonical<C: ThemeContext>(
     main: &WpQuery,
 ) -> Result<Option<Response>, ThemeError> {
     let f = main.flags;
-    if f.is_admin || f.is_search || f.is_preview || f.is_trackback || f.is_favicon {
+    // A published post's preview without a preview_id/preview_nonce pair is
+    // not a preview (an invalid pair already died in _show_post_preview).
+    let mut is_preview = f.is_preview;
+    let p = var_int(main, "p");
+    if is_preview && p != 0 {
+        let get = crate::comments::get_params(ctx)?;
+        let isset = |name: &str| {
+            get.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+                .is_some()
+        };
+        if !(isset("preview_id") && isset("preview_nonce")) {
+            let prefix = ctx.table_prefix();
+            let status = ctx
+                .query_rows(&format!(
+                    "SELECT post_type, post_status, post_parent FROM {prefix}posts WHERE ID = {p} LIMIT 1"
+                ))?
+                .into_iter()
+                .next();
+            if let Some(row) = status {
+                let field = |name: &str| {
+                    wprs_query::wp_query::post_field(&row, name)
+                        .unwrap_or_default()
+                        .to_vec()
+                };
+                if field("post_type") == b"attachment" || field("post_status") == b"inherit" {
+                    return unsupported("preview status of attachments");
+                }
+                if field("post_status") == b"publish" {
+                    is_preview = false;
+                }
+            }
+        }
+    }
+    if f.is_admin || f.is_search || is_preview || f.is_trackback || f.is_favicon {
         return Ok(None);
     }
     let host = ctx.request_host();

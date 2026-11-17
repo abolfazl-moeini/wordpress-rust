@@ -290,6 +290,19 @@ fn robots<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, Theme
     if public {
         directives.push("max-image-preview:large".into());
     }
+    // default-filters.php adds wp_robots_no_robots for comment reply links
+    // and unapproved comment previews (isset on both query arguments).
+    let get = crate::comments::get_params(ctx)?;
+    let isset = |name: &str| {
+        get.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .is_some()
+    };
+    if (isset("replytocom") || (isset("unapproved") && isset("moderation-hash")))
+        && !directives.iter().any(|d| d == "noindex")
+    {
+        directives.push("noindex".into());
+        directives.push(if public { "follow" } else { "nofollow" }.into());
+    }
     if directives.is_empty() {
         return Ok(Vec::new());
     }
@@ -1115,6 +1128,20 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     // Priority 1: title, wp_enqueue_scripts, robots, wp_maybe_inline_styles.
     // wp_robots, then _block_template_render_title_tag (added after it).
     head.extend(robots(ctx, main)?);
+    // wp_post_preview_js (priority 1, registered after wp_robots).
+    if main.flags.is_preview
+        && let Some(post) = ctx.feed_state().post.clone()
+    {
+        let buffer = format!(
+            "\t<script>\n\t( function() {{\n\t\tvar query = document.location.search;\n\n\t\tif ( query && query.indexOf( 'preview=true' ) !== -1 ) {{\n\t\t\twindow.name = 'wp-preview-{}';\n\t\t}}\n\n\t\tif ( window.addEventListener ) {{\n\t\t\twindow.addEventListener( 'pagehide', function() {{ window.name = ''; }} );\n\t\t}}\n\t}}());\n\t//# sourceURL=wp_post_preview_js\t</script>\n\t",
+            post_id(&post)
+        );
+        let script = wprs_scripts::wp_remove_surrounding_empty_script_tags(&buffer)
+            .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+        let tag = wprs_scripts::wp_get_inline_script_tag(ctx, &script, Vec::new())
+            .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+        head.extend(tag);
+    }
     let title = document_title(ctx, main, &queried)?;
     head.extend([b"<title>".as_slice(), &title, b"</title>\n"].concat());
     // wp_enqueue_scripts.
@@ -1221,9 +1248,6 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     {
         require_unhooked(ctx, "oembed_discovery_links")?;
         require_unhooked(ctx, "is_post_embeddable")?;
-        if content::field(post, "post_status") != b"publish" {
-            return unsupported("oEmbed discovery for non-public posts");
-        }
         let permalink = content::get_permalink(ctx, post)?;
         let encoded = wprs_formatting::query_arg::urlencode(&permalink);
         let endpoint = rest_url(ctx, "/oembed/1.0/embed")?;
@@ -1297,19 +1321,32 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         require_unhooked(ctx, "get_canonical_url")?;
         require_unhooked(ctx, "pre_get_shortlink")?;
         require_unhooked(ctx, "get_shortlink")?;
-        if paged(main, "page") >= 2 || paged(main, "cpage") > 0 {
+        if paged(main, "page") >= 2 {
             return unsupported("canonical URLs for paginated singular requests");
         }
-        let canonical = content::get_permalink(ctx, post)?;
-        let canonical = esc_url(ctx, &canonical)?;
-        head.extend(
-            [
-                b"<link rel=\"canonical\" href=\"".as_slice(),
-                &canonical,
-                b"\" />\n",
-            ]
-            .concat(),
-        );
+        // wp_get_canonical_url: only published posts have one.
+        let published = content::field(post, "post_status") == b"publish";
+        let mut canonical = content::get_permalink(ctx, post)?;
+        // wp_get_canonical_url: comment pages link to get_comments_pagenum_link.
+        let cpage = main
+            .vars
+            .get(&Key::from_bytes(b"cpage".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Int(0));
+        if cpage.to_bool() {
+            canonical = crate::comments::comments_pagenum_link_for(ctx, post, cpage.to_int(), 0)?;
+        }
+        if published {
+            let canonical = esc_url(ctx, &canonical)?;
+            head.extend(
+                [
+                    b"<link rel=\"canonical\" href=\"".as_slice(),
+                    &canonical,
+                    b"\" />\n",
+                ]
+                .concat(),
+            );
+        }
         let id = post_id(post);
         let shortlink = home(ctx, &format!("?p={id}"))?;
         let shortlink = esc_url(ctx, &shortlink)?;

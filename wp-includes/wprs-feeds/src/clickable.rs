@@ -76,7 +76,7 @@ fn allowed_protocols<C: FeedContext>(ctx: &mut C) -> Result<Vec<Vec<u8>>, FeedEr
 }
 
 /// wp_is_internal_link.
-fn is_internal_link<C: FeedContext>(ctx: &mut C, link: &[u8]) -> Result<bool, FeedError> {
+pub fn is_internal_link<C: FeedContext>(ctx: &mut C, link: &[u8]) -> Result<bool, FeedError> {
     let link = link.to_ascii_lowercase();
     let protocols = allowed_protocols(ctx)?;
     match wp_parse_url(&link, PHP_URL_SCHEME) {

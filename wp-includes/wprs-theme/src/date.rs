@@ -169,3 +169,22 @@ pub fn format<C: ThemeContext>(
 pub fn date_format<C: ThemeContext>(ctx: &mut C) -> Result<String, ThemeError> {
     option(ctx, "date_format")
 }
+
+/// functions.php::current_time( 'mysql', $gmt ) at the request time.
+pub fn current_time_mysql<C: ThemeContext>(ctx: &mut C, gmt: bool) -> Result<String, ThemeError> {
+    let now = ctx.request_time()?;
+    let utc = DateTime::from_timestamp(now, 0)
+        .ok_or_else(|| ThemeError::Unsupported("request time outside range".into()))?;
+    if gmt {
+        return Ok(utc.format("%Y-%m-%d %H:%M:%S").to_string());
+    }
+    let local = site_datetime(ctx, &utc.to_rfc3339())?;
+    Ok(local.format("%Y-%m-%d %H:%M:%S").to_string())
+}
+
+/// functions.php::mysql2date( 'U', $date, false ): getTimestamp() plus the
+/// site offset at that moment, i.e. the wall-clock fields read as UTC.
+pub fn mysql_to_unix<C: ThemeContext>(ctx: &mut C, date: &[u8]) -> Result<i64, ThemeError> {
+    let local = post_datetime(ctx, date)?;
+    Ok(local.naive_local().and_utc().timestamp())
+}

@@ -73,6 +73,15 @@ pub trait QueryContext: HookContext + OptionsWriteContext {
     fn query_time(&self) -> Result<i64, QueryError> {
         Err(QueryError::Unsupported("request time in query context"))
     }
+    /// current_time( 'mysql' ) for the request (draft previews show it).
+    fn query_current_time(&mut self) -> Result<Vec<u8>, QueryError> {
+        Err(QueryError::Unsupported("current time in the query context"))
+    }
+    /// Whether _show_post_preview() added _set_preview to the_preview (a
+    /// verified preview_id/preview_nonce pair on this request).
+    fn show_post_preview(&self) -> bool {
+        false
+    }
 }
 
 pub(crate) fn key(name: &str) -> Key {
