@@ -151,6 +151,10 @@ pub(crate) struct Admin {
     pub list_tables: usize,
     /// wp_editor() ran: _WP_Editors prints its footer scripts and dialog.
     pub editor_used: bool,
+    /// Screen-specific admin_head callbacks added after the core ones.
+    pub admin_head: String,
+    /// `$_GET['settings-updated']` is set and truthy (get_settings_errors()).
+    pub settings_updated: bool,
     caps: HashMap<String, bool>,
 }
 
@@ -176,6 +180,8 @@ impl Admin {
             pending_widgets: Vec::new(),
             list_tables: 0,
             editor_used: false,
+            admin_head: String::new(),
+            settings_updated: false,
             caps: HashMap::new(),
         })
     }
@@ -869,39 +875,10 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     let host = lossy(&ctx.request_host.clone());
     let uri = lossy(&ctx.request_uri.clone());
     // remove_query_arg( wp_removable_query_args(), $current_url ).
-    let removable: Vec<(Vec<u8>, Value)> = [
-        "activate",
-        "activated",
-        "admin_email_remind_later",
-        "approved",
-        "core-major-auto-updates-saved",
-        "deactivate",
-        "delete_count",
-        "deleted",
-        "disabled",
-        "doing_wp_cron",
-        "enabled",
-        "error",
-        "hotkeys_highlight_first",
-        "hotkeys_highlight_last",
-        "ids",
-        "locked",
-        "message",
-        "same",
-        "saved",
-        "settings-updated",
-        "skipped",
-        "spammed",
-        "trashed",
-        "unspammed",
-        "untrashed",
-        "update",
-        "updated",
-        "wp-post-new-reload",
-    ]
-    .iter()
-    .map(|k| (k.as_bytes().to_vec(), Value::Bool(false)))
-    .collect();
+    let removable: Vec<(Vec<u8>, Value)> = REMOVABLE_QUERY_ARGS
+        .iter()
+        .map(|k| (k.as_bytes().to_vec(), Value::Bool(false)))
+        .collect();
     let current = format!("http://{host}{uri}");
     let filtered = if uri.contains('?') {
         wprs_formatting::query_arg::add_query_arg(ctx, &removable, current.as_bytes())
@@ -920,6 +897,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
         return unsupported("admin site icons");
     }
     out.push_str("\t<meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">");
+    out.push_str(&admin.admin_head);
     // Body classes.
     let mut class = body_hook.clone();
     let settings_map = parse_user_settings(&admin.user_settings);
@@ -982,7 +960,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     out.push_str(&screen_meta(ctx, admin)?);
     admin_notices(ctx, admin)?;
     if admin.parent_file == "options-general.php" {
-        return unsupported("options-head.php");
+        out.push_str(&options_head(ctx, admin)?);
     }
     Ok(out.into_bytes())
 }
@@ -1240,6 +1218,46 @@ fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     Ok(out)
 }
 
+/// options-head.php: settings_errors() with the errors a settings form
+/// redirect left in the settings_errors transient.
+fn options_head(ctx: &mut Ctx, admin: &Admin) -> Result<String> {
+    if !admin.settings_updated {
+        return Ok(String::new());
+    }
+    let errors =
+        wprs_options::transients::get(ctx, "settings_errors").map_err(|e| e.to_string())?;
+    if !errors.to_bool() {
+        return Ok(String::new());
+    }
+    wprs_options::transients::delete(ctx, "settings_errors").map_err(|e| e.to_string())?;
+    let Value::Array(errors) = errors else {
+        return unsupported("non-array settings errors");
+    };
+    let mut out = String::new();
+    for (_, details) in errors.iter() {
+        let Value::Array(details) = details else {
+            return unsupported("non-array settings error entries");
+        };
+        let get =
+            |name: &str| match details.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec())) {
+                Some(Value::String(s)) => Ok(s.clone()),
+                _ => Err(format!("settings error without a string {name}")),
+            };
+        let mut kind = lossy(&get("type")?);
+        if kind == "updated" {
+            kind = "success".into();
+        }
+        if matches!(kind.as_str(), "error" | "success" | "warning" | "info") {
+            kind = format!("notice-{kind}");
+        }
+        let code = esc_attr(ctx, &get("code")?)?;
+        let kind = esc_attr(ctx, kind.as_bytes())?;
+        let message = lossy(&get("message")?);
+        out.push_str(&format!("<div id='setting-error-{code}' class='notice {kind} settings-error is-dismissible'> \n<p><strong>{message}</strong></p></div> \n"));
+    }
+    Ok(out)
+}
+
 /// admin_notices default callbacks: refused whenever one of them would print.
 fn admin_notices(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     // update_nag: only with an available core update (none are stored).
@@ -1389,6 +1407,38 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
 }
 
 /// The response headers admin.php and its admin_init callbacks send.
+/// wp_removable_query_args().
+pub(crate) const REMOVABLE_QUERY_ARGS: [&str; 28] = [
+    "activate",
+    "activated",
+    "admin_email_remind_later",
+    "approved",
+    "core-major-auto-updates-saved",
+    "deactivate",
+    "delete_count",
+    "deleted",
+    "disabled",
+    "doing_wp_cron",
+    "enabled",
+    "error",
+    "hotkeys_highlight_first",
+    "hotkeys_highlight_last",
+    "ids",
+    "locked",
+    "message",
+    "same",
+    "saved",
+    "settings-updated",
+    "skipped",
+    "spammed",
+    "trashed",
+    "unspammed",
+    "untrashed",
+    "update",
+    "updated",
+    "wp-post-new-reload",
+];
+
 pub(crate) fn response_headers(ctx: &mut Ctx, admin: &Admin) -> Result<Vec<(String, String)>> {
     require_unhooked(ctx, "admin_referrer_policy")?;
     let charset = lossy(&option_bytes(ctx, "blog_charset")?);

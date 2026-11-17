@@ -6,9 +6,11 @@ mod cron;
 mod dashboard;
 mod edit;
 mod menu;
+mod options;
 mod page;
 mod profile;
 mod screens;
+mod settings;
 
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -40,6 +42,8 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/post.php" => "post.php",
         "/wp-admin/profile.php" => "profile.php",
         "/wp-admin/options-general.php" => "options-general.php",
+        "/wp-admin/options.php" => "options.php",
+        "/wp-admin/options-reading.php" => "options-reading.php",
         "/wp-admin/tools.php" => "tools.php",
         _ => return None,
     })
@@ -49,7 +53,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
     let Some(pagenow) = pagenow(path) else {
         return Ok(None);
     };
-    if ctx.method != "GET" {
+    if ctx.method != "GET" && !(ctx.method == "POST" && pagenow == "options.php") {
         return Ok(None);
     }
     if let Some(constant) = ctx.unported_login_constant {

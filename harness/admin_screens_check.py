@@ -27,11 +27,64 @@ from compare import differences, normalized
 ROLES = ['administrator', 'editor', 'author', 'contributor', 'subscriber']
 # Screens and the roles that see them; the others get the access-denied page.
 PATHS = ['/wp-admin/tools.php', '/wp-admin/', '/wp-admin/index.php', '/wp-admin/edit.php',
-         '/wp-admin/edit.php?post_type=page']
+         '/wp-admin/edit.php?post_type=page',
+         # edit.php query arguments: status views, sorting, search, filters, paging.
+         '/wp-admin/edit.php?post_status=publish', '/wp-admin/edit.php?post_status=draft',
+         '/wp-admin/edit.php?post_status=pending', '/wp-admin/edit.php?post_status=private',
+         '/wp-admin/edit.php?post_status=future', '/wp-admin/edit.php?post_status=trash',
+         '/wp-admin/edit.php?all_posts=1', '/wp-admin/edit.php?show_sticky=1',
+         '/wp-admin/edit.php?orderby=title&order=asc', '/wp-admin/edit.php?orderby=comment_count&order=desc',
+         '/wp-admin/edit.php?s=Harness', '/wp-admin/edit.php?s=nothing-matches',
+         '/wp-admin/edit.php?cat=2', '/wp-admin/edit.php?category_name=uncategorized',
+         '/wp-admin/edit.php?tag=wprs-tag', '/wp-admin/edit.php?author=4', '/wp-admin/edit.php?m=202402',
+         '/wp-admin/edit.php?paged=1', '/wp-admin/edit.php?paged=3',
+         '/wp-admin/edit.php?post_type=page&post_status=draft', '/wp-admin/edit.php?post_type=page&post_status=trash',
+         '/wp-admin/edit.php?post_type=page&orderby=title&order=desc', '/wp-admin/edit.php?post_type=page&s=Harness',
+         '/wp-admin/edit.php?post_type=page&paged=2',
+         '/wp-admin/options-reading.php']
+
+# Screens compared for some roles only: the menu-level denial of General
+# Settings (its form for administrators is not ported yet).
+ROLE_PATHS = [('/wp-admin/options-general.php', ['editor', 'author', 'contributor', 'subscriber'])]
+
+# Compared after a second setup phase adds nested, orphaned and paginated
+# pages, edit locks and a featured image (admin-screens-check.php hierarchy).
+HIERARCHY_PATHS = ['/wp-admin/edit.php', '/wp-admin/edit.php?post_type=page', '/wp-admin/edit.php?post_type=page&paged=2',
+                   '/wp-admin/edit.php?post_type=page&orderby=title&order=asc', '/wp-admin/edit.php?post_type=page&s=child',
+                   '/wp-admin/edit.php?post_type=page&post_status=trash']
+
+# Settings form posts (options.php), after the other phases, with a final
+# database-state comparison: (case name, roles, nonce valid).
+FORMS = [('general', ROLES, True), ('general-bad-nonce', ['administrator'], False), ('reading', ROLES, True)]
+# Screens compared after the form posts: the settings-updated notice reads and
+# deletes the settings_errors transient the save left.
+AFTER_FORMS_PATHS = [('/wp-admin/options-reading.php?settings-updated=true', ['administrator', 'editor'])]
+
+
+def reading_form(nonce):
+    from urllib.parse import urlencode
+    return urlencode({'option_page': 'reading', 'action': 'update', '_wpnonce': nonce,
+                      '_wp_http_referer': '/wp-admin/options-reading.php', 'show_on_front': 'page',
+                      'page_on_front': '12', 'page_for_posts': '2', 'posts_per_page': '5', 'posts_per_rss': '7',
+                      'rss_use_excerpt': '1', 'blog_public': '0', 'submit': 'Save Changes'}).encode()
+
+
+def general_form(options, nonce):
+    from urllib.parse import urlencode
+    return urlencode({'option_page': 'general', 'action': 'update', '_wpnonce': nonce,
+                      '_wp_http_referer': '/wp-admin/options-general.php', 'blogname': 'Harness saved title',
+                      'blogdescription': 'Saved & <tagline>', 'site_icon': '0', 'siteurl': options['siteurl'],
+                      'home': options['home'], 'new_admin_email': options['admin_email'], 'users_can_register': '1',
+                      'default_role': 'author', 'WPLANG': '', 'timezone_string': 'UTC+8',
+                      'date_format': '\\c\\u\\s\\t\\o\\m', 'date_format_custom': 'j F Y', 'time_format': 'H:i',
+                      'time_format_custom': 'H:i', 'start_of_week': '0', 'submit': 'Save Changes'}).encode()
 
 
 def cases(native, root, local, binary, config, selected, fetch):
-    ids = [f'admin:screen:{role}:{path}' for path in PATHS for role in ROLES]
+    ids = [f'admin:screen:{role}:{path}' for path, roles in [(p, ROLES) for p in PATHS] + ROLE_PATHS for role in roles]
+    ids += [f'admin:hierarchy:{role}:{path}' for path in HIERARCHY_PATHS for role in ROLES]
+    ids += [f'admin:form:{role}:{name}' for name, roles, _ in FORMS for role in roles]
+    ids += [f'admin:screen:{role}:{path}' for path, roles in AFTER_FORMS_PATHS for role in roles]
     if selected is not None and selected not in ids:
         return []
     port = instance.ports()[1]
@@ -66,8 +119,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             else:
                 raise RuntimeError('Admin screen target did not become ready')
             with ThreadPoolExecutor(2) as pool:
-                for path in PATHS:
-                    for role in ROLES:
+                for path, roles in [(p, ROLES) for p in PATHS] + ROLE_PATHS:
+                    for role in roles:
                         case_id = f'admin:screen:{role}:{path}'
                         if selected is not None and selected != case_id:
                             continue
@@ -87,6 +140,80 @@ def cases(native, root, local, binary, config, selected, fetch):
                 for row in results:
                     row['passed'] = False
                     row['differences'].append({'field': 'database-state', 'differences': snapshot['differences']})
+            hierarchy = [f'admin:hierarchy:{role}:{path}' for path in HIERARCHY_PATHS for role in ROLES]
+            if selected is None or selected in hierarchy:
+                native.wp('eval-file', str(php), 'hierarchy', str(payload))
+                native.wp('eval-file', str(root / 'harness/php/snapshot.php'), 'transfer', str(state))
+                if not json.loads(state.read_text())['passed']:
+                    raise RuntimeError('Admin hierarchy fixture transfer differs')
+                second = []
+                with ThreadPoolExecutor(2) as pool:
+                    for path in HIERARCHY_PATHS:
+                        for role in ROLES:
+                            case_id = f'admin:hierarchy:{role}:{path}'
+                            if selected is not None and selected != case_id:
+                                continue
+                            headers = {'Cookie': users[role]['cookie'], 'User-Agent': 'wprs-harness-admin'}
+                            time.sleep(1.02 - time.time() % 1)
+                            reference, actual = pool.map(lambda origin: fetch(origin, path, headers),
+                                                         [instance.reference_base(), base])
+                            diffs = differences(normalized(reference), normalized(actual))
+                            second.append({'id': case_id, 'kind': 'admin', 'passed': not diffs, 'path': path,
+                                           'reference_status': reference['status'], 'wprs_status': actual['status'],
+                                           'differences': diffs})
+                native.wp('eval-file', str(root / 'harness/php/snapshot.php'), 'compare', str(state))
+                snapshot = json.loads(state.read_text())
+                if not snapshot['passed']:
+                    for row in second:
+                        row['passed'] = False
+                        row['differences'].append({'field': 'database-state', 'differences': snapshot['differences']})
+                results.extend(second)
+            forms = [f'admin:form:{role}:{name}' for name, roles, _ in FORMS for role in roles]
+            forms += [f'admin:screen:{role}:{path}' for path, roles in AFTER_FORMS_PATHS for role in roles]
+            if selected is None or selected in forms:
+                options = json.loads(payload.read_text())['options']
+                third = []
+                with ThreadPoolExecutor(2) as pool:
+                    for name, roles, valid in FORMS:
+                        for role in roles:
+                            case_id = f'admin:form:{role}:{name}'
+                            if selected is not None and selected != case_id:
+                                continue
+                            if name.startswith('reading'):
+                                body = reading_form(users[role]['nonces']['reading-options'] if valid else '0123456789')
+                            else:
+                                nonce = users[role]['nonces']['general-options'] if valid else '0123456789'
+                                body = general_form(options, nonce)
+                            headers = {'Cookie': users[role]['cookie'], 'User-Agent': 'wprs-harness-admin',
+                                       'Content-Type': 'application/x-www-form-urlencoded'}
+                            time.sleep(1.02 - time.time() % 1)
+                            reference, actual = pool.map(
+                                lambda origin: fetch(origin, '/wp-admin/options.php', headers, 'POST', body),
+                                [instance.reference_base(), base])
+                            diffs = differences(normalized(reference), normalized(actual))
+                            third.append({'id': case_id, 'kind': 'admin', 'passed': not diffs, 'path': '/wp-admin/options.php',
+                                          'reference_status': reference['status'], 'wprs_status': actual['status'],
+                                          'differences': diffs})
+                    for path, roles in AFTER_FORMS_PATHS:
+                        for role in roles:
+                            case_id = f'admin:screen:{role}:{path}'
+                            if selected is not None and selected != case_id:
+                                continue
+                            headers = {'Cookie': users[role]['cookie'], 'User-Agent': 'wprs-harness-admin'}
+                            time.sleep(1.02 - time.time() % 1)
+                            reference, actual = pool.map(lambda origin: fetch(origin, path, headers),
+                                                         [instance.reference_base(), base])
+                            diffs = differences(normalized(reference), normalized(actual))
+                            third.append({'id': case_id, 'kind': 'admin', 'passed': not diffs, 'path': path,
+                                          'reference_status': reference['status'], 'wprs_status': actual['status'],
+                                          'differences': diffs})
+                native.wp('eval-file', str(root / 'harness/php/snapshot.php'), 'compare', str(state))
+                snapshot = json.loads(state.read_text())
+                if not snapshot['passed']:
+                    for row in third:
+                        row['passed'] = False
+                        row['differences'].append({'field': 'database-state', 'differences': snapshot['differences']})
+                results.extend(third)
     finally:
         if server is not None:
             server.terminate()

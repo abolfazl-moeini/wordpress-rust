@@ -7,8 +7,29 @@ use wprs_php::Value;
 use wprs_query::QueryContext as _;
 
 pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
+    if pagenow == "options.php" {
+        let mut request = super::options::Request::parse(ctx, query)?;
+        let mut admin = match bootstrap(ctx, pagenow, "")? {
+            Ok(admin) => admin,
+            Err(denied) => return Ok(denied),
+        };
+        return super::options::handle(ctx, &mut admin, &mut request);
+    }
+    let mut settings_updated = false;
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
+    } else if pagenow.starts_with("options-") && !query.is_empty() {
+        // options-head.php reads settings-updated; other arguments refuse.
+        let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+        for (key, value) in get.iter() {
+            if !matches!(key, wprs_php::Key::String(k) if k == b"settings-updated")
+                || !matches!(value, Value::String(_))
+            {
+                return unsupported("settings screens with query arguments");
+            }
+            settings_updated = value.to_bool();
+        }
+        super::edit::Args::default()
     } else if !query.is_empty() {
         return unsupported("admin screens with query arguments");
     } else {
@@ -16,7 +37,12 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     };
     if !matches!(
         pagenow,
-        "tools.php" | "index.php" | "profile.php" | "edit.php"
+        "tools.php"
+            | "index.php"
+            | "profile.php"
+            | "edit.php"
+            | "options-general.php"
+            | "options-reading.php"
     ) {
         return unsupported(&format!("the {pagenow} screen"));
     }
@@ -36,15 +62,39 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         "tools.php" => tools_prepare(ctx, &mut admin)?,
         "index.php" => super::dashboard::prepare(ctx, &mut admin)?,
         "profile.php" => profile = Some(super::profile::prepare(ctx, &mut admin)?),
+        "options-reading.php" => {
+            if let Err(message) = super::settings::reading_prepare(ctx, &mut admin)? {
+                return die(ctx, &admin, &message, None, 500);
+            }
+        }
+        "options-general.php" => {
+            if !admin.can(ctx, "manage_options")? {
+                return die(
+                    ctx,
+                    &admin,
+                    "Sorry, you are not allowed to manage options for this site.",
+                    None,
+                    500,
+                );
+            }
+            // wp_enqueue_media(), the media templates and the timezone choice.
+            return unsupported("the General Settings form");
+        }
         "edit.php" => match super::edit::prepare(ctx, &mut admin, &args)? {
             Ok(table) => {
+                if let Some(location) = table.redirect.clone() {
+                    // set_pagination_args(): a page past the end redirects.
+                    let headers = page::response_headers(ctx, &admin)?;
+                    return login::redirect(ctx, headers, location, 302);
+                }
                 admin.screen.options = Some(super::edit::screen_options(ctx, &table)?);
                 list_table = Some(table);
             }
-            Err(message) => return die(ctx, &admin, &message, 403),
+            Err(message) => return die(ctx, &admin, &message, None, 403),
         },
         _ => return unsupported(&format!("the {pagenow} screen")),
     }
+    admin.settings_updated = settings_updated;
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
     let content = match pagenow {
@@ -53,6 +103,7 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
             let table = list_table.ok_or("edit.php without its list table")?;
             super::edit::render(ctx, &mut admin, &table)?
         }
+        "options-reading.php" => super::settings::reading_render(ctx)?,
         "profile.php" => {
             let profile = profile.ok_or("profile.php without its prepared state")?;
             super::profile::render(ctx, &mut admin, &profile)?
@@ -218,13 +269,26 @@ fn ctx_prefix(ctx: &mut Ctx) -> String {
     ctx.table_prefix()
 }
 
-/// wp_die( $message, 403 ) after admin_init sent the admin headers.
-fn die(ctx: &mut Ctx, admin: &Admin, message: &str, status: u16) -> Result<Response> {
+/// wp_die( $message, $title, $status ) after admin_init sent the admin
+/// headers.
+pub(crate) fn die(
+    ctx: &mut Ctx,
+    admin: &Admin,
+    message: &str,
+    title: Option<&str>,
+    status: u16,
+) -> Result<Response> {
     let mut response = access_denied(ctx)?;
-    let body = lossy(&response.body).replace(
+    let mut body = lossy(&response.body).replace(
         "<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div>",
         &format!("<div class=\"wp-die-message\">{message}</div>"),
     );
+    if let Some(title) = title {
+        body = body.replace(
+            "<title>WordPress &rsaquo; Error</title>",
+            &format!("<title>{title}</title>"),
+        );
+    }
     response.body = body.into_bytes();
     response.status = status;
     let mut headers = page::response_headers(ctx, admin)?;
@@ -250,7 +314,14 @@ fn access_denied(ctx: &mut Ctx) -> Result<Response> {
         "<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=",
     );
     out.push_str(&charset);
-    out.push_str("\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t<meta name='robots' content='max-image-preview:large, noindex, follow' />\n\t<title>WordPress &rsaquo; Error</title>\n");
+    // wp_robots() with wp_robots_no_robots and the max-image-preview
+    // default, both keyed on blog_public.
+    let robots = if option(ctx, "blog_public")?.to_bool() {
+        "max-image-preview:large, noindex, follow"
+    } else {
+        "noindex, nofollow"
+    };
+    out.push_str(&format!("\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t<meta name='robots' content='{robots}' />\n\t<title>WordPress &rsaquo; Error</title>\n"));
     out.push_str(include_str!("../wp_die_style.html"));
     out.push_str("</head>\n<body id=\"error-page\">\n\t<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div></body>\n</html>\n\t");
     let _ = login::esc_html;
