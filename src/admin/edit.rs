@@ -17,11 +17,29 @@ fn int(bytes: &[u8]) -> i64 {
     text(bytes).to_int()
 }
 
-/// The request arguments edit.php reads (`$_GET`/`$_REQUEST`).
-#[derive(Default)]
+/// The request arguments edit.php reads (`$_GET`; `$_REQUEST` is the same
+/// for a GET request).
+#[derive(Default, Clone)]
 pub(crate) struct Args {
     pub get: PhpArray,
 }
+
+/// The `$_GET` arguments whose edit.php behaviour is ported.
+const ARGS: [&str; 13] = [
+    "post_type",
+    "post_status",
+    "paged",
+    "orderby",
+    "order",
+    "s",
+    "cat",
+    "author",
+    "m",
+    "show_sticky",
+    "all_posts",
+    "category_name",
+    "tag",
+];
 
 impl Args {
     pub(crate) fn parse(query: &str) -> Result<Self> {
@@ -32,7 +50,7 @@ impl Args {
                 Key::String(s) => lossy(s),
                 Key::Int(n) => n.to_string(),
             };
-            if !matches!(name.as_str(), "post_type") {
+            if !ARGS.contains(&name.as_str()) {
                 return unsupported(&format!("edit.php with the {name} argument"));
             }
             if !matches!(value, Value::String(_)) {
@@ -44,8 +62,27 @@ impl Args {
     fn get(&self, name: &str) -> Option<Vec<u8>> {
         match self.get.get(&Key::from_bytes(name.as_bytes().to_vec())) {
             Some(Value::String(s)) => Some(s.clone()),
+            Some(Value::Int(n)) => Some(n.to_string().into_bytes()),
             _ => None,
         }
+    }
+    fn isset(&self, name: &str) -> bool {
+        self.get(name).is_some()
+    }
+    /// PHP empty() of the argument.
+    fn empty(&self, name: &str) -> bool {
+        self.get(name).is_none_or(|v| v.is_empty() || v == b"0")
+    }
+    /// The argument when it is set and non-empty.
+    fn non_empty(&self, name: &str) -> Option<Vec<u8>> {
+        if self.empty(name) {
+            None
+        } else {
+            self.get(name)
+        }
+    }
+    fn is(&self, name: &str, value: &str) -> bool {
+        self.get(name).is_some_and(|v| v == value.as_bytes())
     }
 }
 
@@ -90,14 +127,33 @@ fn type_caps(post_type: &str) -> TypeCaps {
 pub(crate) struct ListTable {
     post_type: String,
     hierarchical: bool,
-    posts: Vec<Row>,
+    /// set_hierarchical_display(): a hierarchical type in menu order.
+    hierarchical_display: bool,
+    /// The rows to display with their level.
+    posts: Vec<(Row, i64)>,
     first_post: Option<Row>,
-    found_posts: i64,
+    has_items: bool,
+    total_items: i64,
+    total_pages: i64,
+    pagenum: i64,
     per_page: i64,
     user_posts_count: i64,
     sticky_posts_count: i64,
-    get_author: Option<u64>,
     sticky: Vec<i64>,
+    is_trash: bool,
+    /// `$_GET` after the constructor.
+    args: Args,
+    /// The `$cat` global from WP::register_globals().
+    cat: Value,
+    /// get_search_query() before its esc_attr filter.
+    search: Vec<u8>,
+    /// wp_dropdown_users()'s default selection: the author query variable
+    /// of an author query.
+    selected_author: i64,
+    /// The request's own non-empty `$_REQUEST['author']`.
+    request_author: Option<Vec<u8>>,
+    /// set_pagination_args()'s redirect for a page past the end.
+    pub redirect: Option<Vec<u8>>,
 }
 
 const POST_HELP: [(&str, &str, &str); 4] = [
@@ -151,8 +207,17 @@ fn sticky_posts(ctx: &mut Ctx) -> Result<Vec<i64>> {
 pub(crate) fn prepare(
     ctx: &mut Ctx,
     admin: &mut Admin,
-    _args: &Args,
+    args: &Args,
 ) -> Result<std::result::Result<ListTable, String>> {
+    let mut args = args.clone();
+    for (_, value) in args.get.iter() {
+        if let Value::String(v) = value
+            && v.iter().any(|b| matches!(b, b'\'' | b'"' | b'\\' | 0))
+        {
+            // wp_magic_quotes() slashes these; the slashed paths are not ported.
+            return unsupported("edit.php arguments with quotes or backslashes");
+        }
+    }
     for hook in [
         "disable_months_dropdown",
         "pre_months_dropdown_query",
@@ -227,13 +292,23 @@ pub(crate) fn prepare(
         .map_err(|e| e.to_string())?
         .first()
         .map_or(0, |n| int(n));
-    let mut get_author = None;
-    if user_posts_count != 0 && !can(ctx, caps.edit_others_posts, &[])? {
-        get_author = Some(uid);
+    let request_author = args.non_empty("author");
+    let edit_others = can(ctx, caps.edit_others_posts, &[])?;
+    if user_posts_count != 0
+        && !edit_others
+        && args.empty("post_status")
+        && args.empty("all_posts")
+        && args.empty("author")
+        && args.empty("show_sticky")
+    {
+        args.get.insert(
+            Key::from_bytes(b"author".to_vec()),
+            Value::Int(i64::try_from(uid).map_err(|_| "user IDs past i64")?),
+        );
     }
     let sticky = sticky_posts(ctx)?;
     let mut sticky_posts_count = 0;
-    if !sticky.is_empty() {
+    if post_type == "post" && !sticky.is_empty() {
         let ids: Vec<String> = sticky.iter().map(|id| id.abs().to_string()).collect();
         sticky_posts_count = ctx
             .query_column(&format!("SELECT COUNT( 1 )\n\t\t\t\t\tFROM {p}posts\n\t\t\t\t\tWHERE post_type = '{post_type}'\n\t\t\t\t\tAND post_status NOT IN ('trash', 'auto-draft')\n\t\t\t\t\tAND ID IN ({})", ids.join(", ")))
@@ -252,7 +327,29 @@ pub(crate) fn prepare(
     {
         return unsupported("the posts list mode user setting");
     }
-    // wp_edit_posts_query().
+    // wp_edit_posts_query( $_GET ).
+    let mut post_status = Vec::new();
+    let mut perm = Vec::new();
+    if let Some(status) = args.get("post_status")
+        && wprs_model::registry::POST_STATUSES
+            .iter()
+            .any(|s| s.name.as_bytes() == status.as_slice())
+    {
+        post_status = status;
+        perm = b"readable".to_vec();
+    }
+    let orderby = match args.get("orderby") {
+        Some(v) => v,
+        None if args.is("post_status", "pending") || args.is("post_status", "draft") => {
+            b"modified".to_vec()
+        }
+        None => Vec::new(),
+    };
+    let order = match args.get("order") {
+        Some(v) => v,
+        None if args.is("post_status", "pending") => b"ASC".to_vec(),
+        None => Vec::new(),
+    };
     let per_page = match user_option(ctx, uid, &format!("edit_{post_type}_per_page"))? {
         Value::Bool(false) => 20,
         v => {
@@ -260,56 +357,187 @@ pub(crate) fn prepare(
             if n < 1 { 20 } else { n }
         }
     };
-    let mut vars = PhpArray::new();
-    let set = |vars: &mut PhpArray, k: &str, v: Value| {
-        vars.insert(Key::from_bytes(k.as_bytes().to_vec()), v)
-    };
-    // WP::parse_request(): public query variables from the request.
-    if let Some(author) = get_author {
-        set(
-            &mut vars,
-            "author",
-            Value::String(author.to_string().into_bytes()),
-        );
+    let orderby_empty = orderby.is_empty() || orderby == b"0";
+    let mut extra: Vec<(&str, Value)> = vec![
+        ("post_type", text(post_type.as_bytes())),
+        ("post_status", Value::String(post_status)),
+        ("perm", Value::String(perm)),
+        ("order", Value::String(order)),
+        ("orderby", Value::String(orderby)),
+        ("posts_per_page", Value::Int(per_page)),
+    ];
+    if hierarchical && orderby_empty {
+        for (name, value) in [
+            ("orderby", text(b"menu_order title")),
+            ("order", text(b"asc")),
+            ("posts_per_page", Value::Int(-1)),
+            ("posts_per_archive_page", Value::Int(-1)),
+            ("fields", text(b"id=>parent")),
+        ] {
+            match extra.iter_mut().find(|(n, _)| *n == name) {
+                Some(entry) => entry.1 = value,
+                None => extra.push((name, value)),
+            }
+        }
     }
-    set(&mut vars, "post_type", text(post_type.as_bytes()));
-    set(&mut vars, "post_status", text(b""));
-    set(&mut vars, "perm", text(b""));
-    set(&mut vars, "order", text(b""));
-    set(&mut vars, "orderby", text(b""));
-    set(&mut vars, "posts_per_page", Value::Int(per_page));
-    if hierarchical {
-        set(&mut vars, "orderby", text(b"menu_order title"));
-        set(&mut vars, "order", text(b"asc"));
-        set(&mut vars, "posts_per_page", Value::Int(-1));
-        set(&mut vars, "posts_per_archive_page", Value::Int(-1));
-        set(&mut vars, "fields", text(b"id=>parent"));
+    if !args.empty("show_sticky") {
+        let ids: PhpArray = match option(ctx, "sticky_posts")? {
+            Value::Array(ids) => ids,
+            Value::Bool(false) => PhpArray::new(),
+            _ => return unsupported("non-array sticky_posts in the sticky view"),
+        };
+        extra.push(("post__in", Value::Array(ids)));
+    }
+    // WP::parse_request(): public query variables (extra first, then $_GET),
+    // then the private ones from the extra arguments.
+    let mut vars = PhpArray::new();
+    const PUBLIC: [&str; 10] = [
+        "m",
+        "cat",
+        "s",
+        "paged",
+        "author",
+        "order",
+        "orderby",
+        "category_name",
+        "tag",
+        "post_type",
+    ];
+    for name in PUBLIC {
+        let value = match extra.iter().find(|(n, _)| *n == name) {
+            Some((_, v)) => Some(v.clone()),
+            None => args
+                .get
+                .get(&Key::from_bytes(name.as_bytes().to_vec()))
+                .cloned(),
+        };
+        let Some(mut value) = value else {
+            continue;
+        };
+        if value.to_bool() {
+            value = match value {
+                Value::Int(n) => Value::String(n.to_string().into_bytes()),
+                v => v,
+            };
+        }
+        if matches!(name, "category_name" | "tag")
+            && let Value::String(s) = &value
+        {
+            value = Value::String(
+                s.iter()
+                    .map(|&b| if b == b' ' { b'+' } else { b })
+                    .collect(),
+            );
+        }
+        vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+    }
+    const PRIVATE: [&str; 7] = [
+        "posts_per_page",
+        "posts_per_archive_page",
+        "post_type",
+        "post_status",
+        "post__in",
+        "perm",
+        "fields",
+    ];
+    for name in PRIVATE {
+        if let Some((_, v)) = extra.iter().find(|(n, _)| *n == name) {
+            vars.insert(Key::from_bytes(name.as_bytes().to_vec()), v.clone());
+        }
     }
     let mut query = wprs_query::wp_query::WpQuery::new_main(false);
     query.admin = true;
+    query.get_s_nonempty = !args.empty("s");
     query.query(ctx, vars).map_err(|e| e.to_string())?;
-    let (posts, found_posts) = if hierarchical {
-        // _display_rows_hierarchical(): top-level pages in query order.
-        let mut rows = Vec::new();
-        for page in &query.posts {
-            if int(&field(page, "post_parent")) != 0 {
-                return unsupported("child pages in the list table");
-            }
-            let id = int(&field(page, "ID"));
-            let full = wprs_theme::comments::get_post(ctx, id)
-                .map_err(|e| e.to_string())?
-                .ok_or("listed page vanished")?;
-            rows.push(full);
-        }
-        if rows.len() > usize::try_from(per_page).unwrap_or(0) {
-            return unsupported("paginated hierarchical lists");
-        }
-        let count = query.post_count;
-        (rows, count)
+    let query_orderby = query
+        .query
+        .get(&Key::from_bytes(b"orderby".to_vec()))
+        .cloned();
+    let hierarchical_display = hierarchical && query_orderby == Some(text(b"menu_order title"));
+    // get_pagenum() before the pagination arguments are set.
+    let requested_page = args.get("paged").map_or(0, |p| text(&p).to_int().abs());
+    let total_items = if hierarchical_display {
+        query.post_count
+    } else if query.found_posts != 0 || requested_page.max(1) == 1 {
+        query.found_posts
     } else {
-        (query.posts, query.found_posts)
+        let counts = count_posts(ctx, &post_type, uid)?;
+        let count = |name: &[u8]| {
+            counts
+                .iter()
+                .find(|(s, _)| s.as_bytes() == name)
+                .map_or(0, |(_, n)| *n)
+        };
+        if let Some(status) = args
+            .get("post_status")
+            .filter(|s| counts.iter().any(|(n, _)| n.as_bytes() == s.as_slice()))
+        {
+            count(&status)
+        } else if !args.empty("show_sticky") {
+            sticky_posts_count
+        } else if args
+            .get("author")
+            .is_some_and(|a| u64::try_from(text(&a).to_int()).ok() == Some(uid))
+        {
+            user_posts_count
+        } else {
+            let mut total: i64 = counts.iter().map(|(_, n)| n).sum();
+            for st in wprs_model::registry::POST_STATUSES
+                .iter()
+                .filter(|s| !s.show_in_admin_all_list)
+            {
+                total -= count(st.name.as_bytes());
+            }
+            total
+        }
     };
-    let first_post = posts.first().cloned();
+    let is_trash = args.is("post_status", "trash");
+    // set_pagination_args().
+    let total_pages = if per_page > 0 {
+        (total_items + per_page - 1) / per_page
+    } else {
+        0
+    };
+    let mut redirect = None;
+    if total_pages > 0 && requested_page.max(1) > total_pages {
+        let uri = ctx.request_uri.clone();
+        let location = wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"paged".to_vec(), Value::Int(total_pages))],
+            &uri,
+        )
+        .map_err(|e| e.to_string())?;
+        redirect = Some(location);
+    }
+    let pagenum = requested_page.min(total_pages).max(1);
+    let has_items = query.post_count > 0;
+    let cat = query
+        .vars
+        .get(&Key::from_bytes(b"cat".to_vec()))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let search = match query.vars.get(&Key::from_bytes(b"s".to_vec())) {
+        Some(Value::String(s)) => s.clone(),
+        _ => Vec::new(),
+    };
+    let selected_author = if query.flags.is_author {
+        match query.vars.get(&Key::from_bytes(b"author".to_vec())) {
+            Some(Value::Int(n)) => *n,
+            Some(Value::String(s)) if s.iter().all(u8::is_ascii_digit) => int(s),
+            Some(_) => return unsupported("non-numeric author selections"),
+            None => 0,
+        }
+    } else {
+        0
+    };
+    let posts = if hierarchical_display {
+        hierarchical_rows(ctx, &query.posts, !args.empty("s"), pagenum, per_page)?
+    } else {
+        query.posts.iter().map(|p| (p.clone(), 0)).collect()
+    };
+    // The global post inline_edit()'s touch_time() reads: $wp_query->post,
+    // or for the hierarchical display the first displayed page.
+    let first_post = posts.first().map(|(p, _)| p.clone());
     // Title, help tabs, screen reader content and the per_page option.
     if hierarchical {
         admin.title = "Pages".into();
@@ -339,36 +567,182 @@ pub(crate) fn prepare(
     Ok(Ok(ListTable {
         post_type,
         hierarchical,
+        hierarchical_display,
         posts,
         first_post,
-        found_posts,
+        has_items,
+        total_items,
+        total_pages,
+        pagenum,
         per_page,
         user_posts_count,
         sticky_posts_count,
-        get_author,
         sticky,
+        is_trash,
+        args,
+        cat,
+        search,
+        selected_author,
+        request_author,
+        redirect,
     }))
+}
+
+/// _display_rows_hierarchical(): the pages of one list page with their
+/// levels, children under their parents and orphans last.
+fn hierarchical_rows(
+    ctx: &mut Ctx,
+    pages: &[Row],
+    search: bool,
+    pagenum: i64,
+    per_page: i64,
+) -> Result<Vec<(Row, i64)>> {
+    let mut top: Vec<(i64, i64)> = Vec::new();
+    // Children keyed by parent, in first-seen parent order.
+    let mut children: Vec<(i64, Vec<(i64, i64)>)> = Vec::new();
+    for page in pages {
+        let (id, parent) = (int(&field(page, "ID")), int(&field(page, "post_parent")));
+        if search {
+            top.push((id, parent));
+            continue;
+        }
+        if parent == id {
+            return unsupported("repairing pages that are their own parent");
+        }
+        if parent > 0 {
+            match children.iter_mut().find(|(p, _)| *p == parent) {
+                Some((_, list)) => list.push((id, parent)),
+                None => children.push((parent, vec![(id, parent)])),
+            }
+        } else {
+            top.push((id, parent));
+        }
+    }
+    let mut count = 0;
+    let start = (pagenum - 1) * per_page;
+    let end = start + per_page;
+    let mut to_display: Vec<(i64, i64)> = Vec::new();
+    let mut show = |to_display: &mut Vec<(i64, i64)>, id: i64, level: i64| match to_display
+        .iter_mut()
+        .find(|(i, _)| *i == id)
+    {
+        Some(entry) => entry.1 = level,
+        None => to_display.push((id, level)),
+    };
+    for (id, _) in &top {
+        if count >= end {
+            break;
+        }
+        if count >= start {
+            show(&mut to_display, *id, 0);
+        }
+        count += 1;
+        if !search {
+            page_rows(
+                ctx,
+                &mut children,
+                &mut count,
+                *id,
+                1,
+                (start, end),
+                &mut to_display,
+                &mut show,
+            )?;
+        }
+    }
+    if !search && count < end {
+        for (_, orphans) in &children {
+            for (id, _) in orphans {
+                if count >= end {
+                    break;
+                }
+                if count >= start {
+                    show(&mut to_display, *id, 0);
+                }
+                count += 1;
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    for (id, level) in to_display {
+        let page = wprs_theme::comments::get_post(ctx, id)
+            .map_err(|e| e.to_string())?
+            .ok_or("listed page vanished")?;
+        rows.push((page, level));
+    }
+    Ok(rows)
+}
+
+/// _page_rows(): one parent's children, depth first.
+#[allow(clippy::too_many_arguments)]
+fn page_rows(
+    ctx: &mut Ctx,
+    children: &mut Vec<(i64, Vec<(i64, i64)>)>,
+    count: &mut i64,
+    parent: i64,
+    level: i64,
+    (start, end): (i64, i64),
+    to_display: &mut Vec<(i64, i64)>,
+    show: &mut impl FnMut(&mut Vec<(i64, i64)>, i64, i64),
+) -> Result<()> {
+    let Some(at) = children.iter().position(|(p, _)| *p == parent) else {
+        return Ok(());
+    };
+    let list = children[at].1.clone();
+    for (id, page_parent) in list {
+        if *count >= end {
+            break;
+        }
+        // If the page starts in a subtree, print the parents.
+        if *count == start && page_parent > 0 {
+            let mut parents = Vec::new();
+            let mut current = page_parent;
+            while current != 0 {
+                let post = wprs_theme::comments::get_post(ctx, current)
+                    .map_err(|e| e.to_string())?
+                    .ok_or("missing parent page")?;
+                parents.push(int(&field(&post, "ID")));
+                current = int(&field(&post, "post_parent"));
+            }
+            let mut n = i64::try_from(parents.len()).map_err(|_| "too many parents")?;
+            while let Some(p) = parents.pop() {
+                show(to_display, p, level - n);
+                n -= 1;
+            }
+        }
+        if *count >= start {
+            show(to_display, id, level);
+        }
+        *count += 1;
+        page_rows(
+            ctx,
+            children,
+            count,
+            id,
+            level + 1,
+            (start, end),
+            to_display,
+            show,
+        )?;
+    }
+    // Required in order to keep track of orphans.
+    if let Some(at) = children.iter().position(|(p, _)| *p == parent) {
+        children.remove(at);
+    }
+    Ok(())
 }
 
 /// The Columns, Pagination and View mode screen options.
 pub(crate) fn screen_options(_ctx: &mut Ctx, table: &ListTable) -> Result<String> {
     let mut out =
         String::from("\t\t<fieldset class=\"metabox-prefs\">\n\t\t<legend>Columns</legend>\n\t\t");
-    let columns: &[(&str, &str)] = if table.hierarchical {
-        &[
-            ("author", "Author"),
-            ("comments", "Comments"),
-            ("date", "Date"),
-        ]
-    } else {
-        &[
-            ("author", "Author"),
-            ("categories", "Categories"),
-            ("tags", "Tags"),
-            ("comments", "Comments"),
-            ("date", "Date"),
-        ]
-    };
+    // WP_Screen::render_list_table_columns_preferences(): the columns except
+    // cb and title, with the comments label as its screen reader text.
+    let columns: Vec<(&str, &str)> = columns(table)
+        .into_iter()
+        .filter(|(key, _, _)| !matches!(*key, "cb" | "title"))
+        .map(|(key, label, _)| (key, if key == "comments" { "Comments" } else { label }))
+        .collect();
     let labels: Vec<String> = columns
         .iter()
         .map(|(id, label)| format!("<label><input class=\"hide-column-tog\" name=\"{id}-hide\" type=\"checkbox\" id=\"{id}-hide\" value=\"{id}\" checked='checked' />{label}</label>"))
@@ -444,28 +818,40 @@ fn views(ctx: &mut Ctx, admin: &Admin, table: &ListTable) -> Result<String> {
         total -= count(st.name);
     }
     let uid = admin.user_id;
+    let args = &table.args;
+    let author_is_me = args
+        .get("author")
+        .is_some_and(|a| u64::try_from(text(&a).to_int()).ok() == Some(uid));
     let mut links: Vec<(String, String, String, bool)> = Vec::new();
     let mut all_url = format!("edit.php?post_type={post_type}");
     let mut mine = None;
     if table.user_posts_count != 0 && table.user_posts_count != total {
-        let current = table.get_author == Some(uid);
         mine = Some((
             format!("edit.php?post_type={post_type}&#038;author={uid}"),
             format!(
                 "Mine <span class=\"count\">({})</span>",
                 number(table.user_posts_count)
             ),
-            current,
+            author_is_me,
         ));
         all_url.push_str("&#038;all_posts=1");
     }
-    // is_base_request(): only post_type (and an empty all_posts) in $_GET.
-    let base = table.get_author.is_none();
+    // is_base_request(): $_GET without paged.
+    let mut vars = args.get.clone();
+    vars.remove(&Key::from_bytes(b"paged".to_vec()));
+    let count_vars = vars.iter().count();
+    let base = if count_vars == 0 {
+        true
+    } else if count_vars == 1 && !args.empty("post_type") {
+        args.is("post_type", post_type)
+    } else {
+        false
+    };
     links.push((
         "all".into(),
         all_url,
         format!("All <span class=\"count\">({})</span>", number(total)),
-        base,
+        base || args.isset("all_posts"),
     ));
     if let Some((url, label, current)) = mine {
         links.push(("mine".into(), url, label, current));
@@ -497,7 +883,7 @@ fn views(ctx: &mut Ctx, admin: &Admin, table: &ListTable) -> Result<String> {
             status.into(),
             format!("edit.php?post_status={status}&#038;post_type={post_type}"),
             format!("{label} <span class=\"count\">({})</span>", number(n)),
-            false,
+            args.is("post_status", status),
         ));
     }
     if table.sticky_posts_count != 0 {
@@ -516,7 +902,7 @@ fn views(ctx: &mut Ctx, admin: &Admin, table: &ListTable) -> Result<String> {
                     "Sticky <span class=\"count\">({})</span>",
                     number(table.sticky_posts_count)
                 ),
-                false,
+                !args.empty("show_sticky"),
             ),
         );
     }
@@ -543,8 +929,13 @@ fn views(ctx: &mut Ctx, admin: &Admin, table: &ListTable) -> Result<String> {
 fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
     let p = ctx.table_prefix();
     let post_type = &table.post_type;
+    let args = &table.args;
+    let extra_checks = match args.get("post_status") {
+        Some(status) if status == b"trash" => " AND post_status = 'trash'".to_string(),
+        _ => "AND post_status != 'auto-draft' AND post_status != 'trash'".to_string(),
+    };
     let rows = ctx
-        .query_rows(&format!("SELECT DISTINCT YEAR( post_date ) AS year, MONTH( post_date ) AS month\n\t\t\t\t\tFROM {p}posts\n\t\t\t\t\tWHERE post_type = '{post_type}'\n\t\t\t\t\tAND post_status != 'auto-draft' AND post_status != 'trash'\n\t\t\t\t\tORDER BY post_date DESC"))
+        .query_rows(&format!("SELECT DISTINCT YEAR( post_date ) AS year, MONTH( post_date ) AS month\n\t\t\t\t\tFROM {p}posts\n\t\t\t\t\tWHERE post_type = '{post_type}'\n\t\t\t\t\t{extra_checks}\n\t\t\t\t\tORDER BY post_date DESC"))
         .map_err(|e| e.to_string())?;
     let mut out = String::new();
     let months: Vec<(i64, i64)> = rows
@@ -552,7 +943,15 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
         .map(|r| (int(&field(r, "year")), int(&field(r, "month"))))
         .collect();
     if !(months.is_empty() || (months.len() == 1 && months[0].1 == 0)) {
-        out.push_str("\t\t<label for=\"filter-by-date\" class=\"screen-reader-text\">Filter by date</label>\n\t\t<select name=\"m\" id=\"filter-by-date\">\n\t\t\t<option selected='selected' value=\"0\">All dates</option>\n\t\t");
+        let selected_month = args.get("m").map_or(0, |m| text(&m).to_int());
+        let sel = |v: i64| {
+            if v == selected_month {
+                " selected='selected'"
+            } else {
+                ""
+            }
+        };
+        out.push_str(&format!("\t\t<label for=\"filter-by-date\" class=\"screen-reader-text\">Filter by date</label>\n\t\t<select name=\"m\" id=\"filter-by-date\">\n\t\t\t<option{} value=\"0\">All dates</option>\n\t\t", sel(0)));
         const NAMES: [&str; 12] = [
             "January",
             "February",
@@ -575,13 +974,16 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
                 .get(usize::try_from(month - 1).unwrap_or(99))
                 .ok_or("month out of range")?;
             out.push_str(&format!(
-                "<option  value='{year}{month:02}'>{name} {year}</option>\n"
+                "<option {} value='{year}{month:02}'>{name} {year}</option>\n",
+                sel(year * 100 + month)
             ));
         }
         out.push_str("\t\t</select>\n\t\t");
     }
     if table.hierarchical {
-        out.push_str("<input type=\"submit\" name=\"filter_action\" id=\"post-query-submit\" class=\"button button-compact\" value=\"Filter\"  />");
+        if !out.is_empty() {
+            out.push_str("<input type=\"submit\" name=\"filter_action\" id=\"post-query-submit\" class=\"button button-compact\" value=\"Filter\"  />");
+        }
         return Ok(out);
     }
     // categories_dropdown(): wp_dropdown_categories( hide_empty 0, hierarchical, orderby name ).
@@ -592,12 +994,27 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
     if cats.iter().any(|c| int(&field(c, "parent")) != 0) {
         return unsupported("nested category filters");
     }
-    out.push_str("<select  name='cat' id='cat' class='postform'>\n\t<option value='0'>All Categories</option>\n");
+    // `(string) $selected` of the $cat global.
+    let selected = match &table.cat {
+        Value::String(s) => s.clone(),
+        Value::Int(n) => n.to_string().into_bytes(),
+        Value::Null | Value::Bool(false) => Vec::new(),
+        _ => return unsupported("non-scalar cat query variables"),
+    };
+    out.push_str(&format!(
+        "<select  name='cat' id='cat' class='postform'>\n\t<option value='0'{}>All Categories</option>\n",
+        if selected == b"0" { " selected='selected'" } else { "" }
+    ));
     for cat in &cats {
         let name = esc_html(ctx, &field(cat, "name"))?;
+        let id = int(&field(cat, "term_id"));
+        let sel = if id.to_string().as_bytes() == selected.as_slice() {
+            " selected=\"selected\""
+        } else {
+            ""
+        };
         out.push_str(&format!(
-            "\t<option class=\"level-0\" value=\"{}\">{name}</option>\n",
-            int(&field(cat, "term_id"))
+            "\t<option class=\"level-0\" value=\"{id}\"{sel}>{name}</option>\n"
         ));
     }
     out.push_str("</select>\n");
@@ -607,7 +1024,7 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
             "SELECT COUNT(*) FROM {p}term_taxonomy WHERE taxonomy = 'post_format' AND count > 0"
         ))
         .map_err(|e| e.to_string())?;
-    if formats.first().is_some_and(|n| n != b"0") {
+    if !table.is_trash && formats.first().is_some_and(|n| n != b"0") {
         return unsupported("the post format filter");
     }
     out.push_str("<input type=\"submit\" name=\"filter_action\" id=\"post-query-submit\" class=\"button button-compact\" value=\"Filter\"  />");
@@ -615,27 +1032,40 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
 }
 
 /// display_tablenav( $which ).
-fn tablenav(ctx: &mut Ctx, table: &ListTable, which: &str, total: i64) -> Result<String> {
+fn tablenav(ctx: &mut Ctx, table: &ListTable, which: &str) -> Result<String> {
     let caps = type_caps(&table.post_type);
     let mut out = String::new();
     if which == "top" {
         out.push_str(&nonce_field(ctx, "bulk-posts", "_wpnonce")?);
     }
     out.push_str(&format!("\t<div class=\"tablenav {which}\">\n\n"));
-    if !table.posts.is_empty() {
-        let mut actions = Vec::new();
-        if can(ctx, caps.edit_posts, &[])? {
+    let visibility = if table.has_items { "" } else { " hidden" };
+    out.push_str(&format!(
+        "\t\t\t\t<div class=\"alignleft actions bulkactions{visibility}\">\n\t\t\t"
+    ));
+    // get_bulk_actions().
+    let mut actions = Vec::new();
+    if can(ctx, caps.edit_posts, &[])? {
+        if table.is_trash {
+            actions.push(("untrash", "Restore"));
+        } else {
             actions.push(("edit", "Bulk edit"));
         }
-        if can(ctx, caps.delete_posts, &[])? {
+    }
+    if can(ctx, caps.delete_posts, &[])? {
+        if table.is_trash {
+            actions.push(("delete", "Delete permanently"));
+        } else {
             actions.push(("trash", "Move to Trash"));
         }
+    }
+    if !actions.is_empty() {
         let (suffix, name, id) = if which == "top" {
             ("top", "action", "doaction")
         } else {
             ("bottom", "action2", "doaction2")
         };
-        out.push_str(&format!("\t\t\t\t<div class=\"alignleft actions bulkactions\">\n\t\t\t<label for=\"bulk-action-selector-{suffix}\" class=\"screen-reader-text\">Select bulk action</label><select name=\"{name}\" id=\"bulk-action-selector-{suffix}\">\n<option value=\"-1\">Bulk actions</option>\n"));
+        out.push_str(&format!("<label for=\"bulk-action-selector-{suffix}\" class=\"screen-reader-text\">Select bulk action</label><select name=\"{name}\" id=\"bulk-action-selector-{suffix}\">\n<option value=\"-1\">Bulk actions</option>\n"));
         for (value, label) in actions {
             let class = if value == "edit" {
                 " class=\"hide-if-no-js\""
@@ -646,45 +1076,93 @@ fn tablenav(ctx: &mut Ctx, table: &ListTable, which: &str, total: i64) -> Result
                 "\t<option value=\"{value}\"{class}>{label}</option>\n"
             ));
         }
-        out.push_str(&format!("</select>\n<input type=\"submit\" name=\"bulk_action\" id=\"{id}\" class=\"button action button-compact\" value=\"Apply\"  />\n\t\t</div>\n\t\t\t"));
+        out.push_str(&format!("</select>\n<input type=\"submit\" name=\"bulk_action\" id=\"{id}\" class=\"button action button-compact\" value=\"Apply\"  />\n"));
     }
+    out.push_str("\t\t</div>\n\t\t\t");
     out.push_str("\t<div class=\"alignleft actions\">\n\t\t");
     if which == "top" {
         out.push_str(&filters(ctx, table)?);
     }
+    if table.is_trash && table.has_items && can(ctx, caps.edit_others_posts, &[])? {
+        out.push_str("<input type=\"submit\" name=\"delete_all\" id=\"delete_all\" class=\"button apply\" value=\"Empty Trash\"  />");
+    }
     out.push_str("\t\t</div>\n\t\t");
-    out.push_str(&pagination(table, which, total));
+    out.push_str(&pagination(ctx, table, which)?);
     out.push_str("\n\t\t<br class=\"clear\" />\n\t</div>\n\t\t");
     Ok(out)
 }
 
-/// WP_List_Table::pagination() for a single page.
-fn pagination(table: &ListTable, which: &str, total: i64) -> String {
-    let pages = if table.per_page > 0 {
-        (total + table.per_page - 1) / table.per_page
-    } else {
-        1
-    };
+/// WP_List_Table::pagination().
+fn pagination(ctx: &mut Ctx, table: &ListTable, which: &str) -> Result<String> {
+    let total = table.total_items;
+    if total == 0 {
+        return Ok("<div class=\"tablenav-pages no-pages\"><span class=\"displaying-num\">0 items</span></div>".into());
+    }
+    let pages = table.total_pages;
+    let mut out = String::new();
+    if which == "top" && pages > 1 {
+        let noun = if table.hierarchical { "Pages" } else { "Posts" };
+        out.push_str(&format!(
+            "<h2 class='screen-reader-text'>{noun} list navigation</h2>"
+        ));
+    }
     let items = if total == 1 {
         "1 item".to_string()
     } else {
         format!("{} items", number(total))
     };
-    let class = if pages <= 1 { " one-page" } else { "" };
-    let current = if which == "bottom" {
-        format!(
-            "<span class=\"screen-reader-text\">Current Page</span><span id=\"table-paging\" class=\"paging-input\"><span class=\"tablenav-paging-text\">1 of <span class='total-pages'>{}</span></span></span>",
-            number(pages.max(1))
-        )
+    let current = table.pagenum;
+    require_unhooked(ctx, "removable_query_args")?;
+    let host = lossy(&ctx.request_host.clone());
+    let uri = lossy(&ctx.request_uri.clone());
+    let current_url = format!("http://{host}{uri}");
+    let removable: Vec<(Vec<u8>, Value)> = super::page::REMOVABLE_QUERY_ARGS
+        .iter()
+        .map(|a| (a.as_bytes().to_vec(), Value::Bool(false)))
+        .collect();
+    let current_url = if uri.contains('?') {
+        wprs_formatting::query_arg::add_query_arg(ctx, &removable, current_url.as_bytes())
+            .map_err(|e| e.to_string())?
     } else {
-        format!(
-            "<span class=\"paging-input\"><label for=\"current-page-selector\" class=\"screen-reader-text\">Current Page</label><input class='current-page' id='current-page-selector' type='text'\n\t\t\t\t\tname='paged' value='1' size='1' aria-describedby='table-paging' /><span class='tablenav-paging-text'> of <span class='total-pages'>{}</span></span></span>",
-            number(pages.max(1))
-        )
+        current_url.into_bytes()
     };
-    format!(
-        "<div class='tablenav-pages{class}'><span class=\"displaying-num\">{items}</span>\n<span class='pagination-links'><span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&laquo;</span>\n<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&lsaquo;</span>\n{current}\n<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&rsaquo;</span>\n<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&raquo;</span></span></div>"
-    )
+    let link = |ctx: &mut Ctx, page: Option<i64>| -> Result<String> {
+        let value = page.map_or(Value::Bool(false), Value::Int);
+        let url = wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"paged".to_vec(), value)],
+            &current_url,
+        )
+        .map_err(|e| e.to_string())?;
+        esc_url(ctx, &url)
+    };
+    let mut links = Vec::new();
+    if current == 1 {
+        links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&laquo;</span>".to_string());
+        links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&lsaquo;</span>".to_string());
+    } else {
+        links.push(format!("<a class='first-page button' href='{}'><span class='screen-reader-text'>First page</span><span aria-hidden='true'>&laquo;</span></a>", link(ctx, None)?));
+        links.push(format!("<a class='prev-page button' href='{}'><span class='screen-reader-text'>Previous page</span><span aria-hidden='true'>&lsaquo;</span></a>", link(ctx, Some((current - 1).max(1)))?));
+    }
+    let total_pages = format!("<span class='total-pages'>{}</span>", number(pages));
+    if which == "bottom" {
+        links.push(format!("<span class=\"screen-reader-text\">Current Page</span><span id=\"table-paging\" class=\"paging-input\"><span class=\"tablenav-paging-text\">{current} of {total_pages}</span></span>"));
+    } else {
+        links.push(format!("<span class=\"paging-input\"><label for=\"current-page-selector\" class=\"screen-reader-text\">Current Page</label><input class='current-page' id='current-page-selector' type='text'\n\t\t\t\t\tname='paged' value='{current}' size='{}' aria-describedby='table-paging' /><span class='tablenav-paging-text'> of {total_pages}</span></span>", pages.to_string().len()));
+    }
+    if current == pages {
+        links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&rsaquo;</span>".to_string());
+        links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&raquo;</span>".to_string());
+    } else {
+        links.push(format!("<a class='next-page button' href='{}'><span class='screen-reader-text'>Next page</span><span aria-hidden='true'>&rsaquo;</span></a>", link(ctx, Some((current + 1).min(pages)))?));
+        links.push(format!("<a class='last-page button' href='{}'><span class='screen-reader-text'>Last page</span><span aria-hidden='true'>&raquo;</span></a>", link(ctx, Some(pages))?));
+    }
+    let class = if pages < 2 { " one-page" } else { "" };
+    out.push_str(&format!(
+        "<div class='tablenav-pages{class}'><span class=\"displaying-num\">{items}</span>\n<span class='pagination-links'>{}</span></div>",
+        links.join("\n")
+    ));
+    Ok(out)
 }
 
 /// A list table column: key, label, sortable (orderby, desc_first, abbr,
@@ -695,7 +1173,23 @@ type Column = (
     Option<(&'static str, bool, &'static str, &'static str, &'static str)>,
 );
 
-fn columns(hierarchical: bool) -> Vec<Column> {
+fn columns(table: &ListTable) -> Vec<Column> {
+    let mut list = all_columns(table);
+    let status = table.args.non_empty("post_status").unwrap_or_default();
+    if matches!(status.as_slice(), b"pending" | b"draft" | b"future") {
+        list.retain(|(key, _, _)| *key != "comments");
+    }
+    list
+}
+
+/// get_columns() before the status check of the comments column.
+fn all_columns(table: &ListTable) -> Vec<Column> {
+    let hierarchical = table.hierarchical;
+    let page_title = if table.args.isset("orderby") {
+        "Table ordered by Title."
+    } else {
+        "Table ordered by Hierarchical Menu Order and Title."
+    };
     let comments = "<span class=\"vers comment-grey-bubble\" title=\"Comments\" aria-hidden=\"true\"></span><span class=\"screen-reader-text\">Comments</span>";
     let comments_sort = Some((
         "comment_count",
@@ -710,13 +1204,7 @@ fn columns(hierarchical: bool) -> Vec<Column> {
             (
                 "title",
                 "Title",
-                Some((
-                    "title",
-                    false,
-                    "Title",
-                    "Table ordered by Hierarchical Menu Order and Title.",
-                    "asc",
-                )),
+                Some(("title", false, "Title", page_title, "asc")),
             ),
             ("author", "Author", None),
             ("comments", comments, comments_sort),
@@ -747,10 +1235,24 @@ fn columns(hierarchical: bool) -> Vec<Column> {
     }
 }
 
+/// The `$current_orderby` and `$current_order` of the column headers.
+fn current_sort(table: &ListTable) -> (String, String) {
+    let orderby = table
+        .args
+        .get("orderby")
+        .map_or(String::new(), |o| lossy(&o));
+    let order = if table.args.is("order", "desc") {
+        "desc"
+    } else {
+        "asc"
+    };
+    (orderby, order.to_string())
+}
+
 /// print_table_description().
 fn table_description(table: &ListTable) -> String {
-    let (mut current_orderby, mut current_order) = (String::new(), "asc".to_string());
-    for (_, _, sort) in columns(table.hierarchical) {
+    let (mut current_orderby, mut current_order) = current_sort(table);
+    for (_, _, sort) in columns(table) {
         let Some((orderby, _, _, text, initial)) = sort else {
             continue;
         };
@@ -782,9 +1284,9 @@ fn column_headers(ctx: &mut Ctx, table: &ListTable, cb_id: u32) -> Result<String
         current_url.as_bytes(),
     )
     .map_err(|e| e.to_string())?;
-    let (mut current_orderby, mut current_order) = (String::new(), "asc".to_string());
+    let (mut current_orderby, mut current_order) = current_sort(table);
     let mut out = String::new();
-    for (key, label, sort) in columns(table.hierarchical) {
+    for (key, label, sort) in columns(table) {
         let mut class = vec!["manage-column".to_string(), format!("column-{key}")];
         let (mut aria, mut abbr_attr, mut order_text) =
             (String::new(), String::new(), String::new());
@@ -909,12 +1411,67 @@ fn date_parts(post: &Row) -> Result<chrono::NaiveDateTime> {
         .map_err(|_| format!("unparseable post date {date}"))
 }
 
+/// wp_check_post_lock(): the user holding a current edit lock, if another.
+fn check_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<Option<i64>> {
+    let p = ctx.table_prefix();
+    let meta = |ctx: &mut Ctx, key: &str| -> Result<Option<Vec<u8>>> {
+        Ok(ctx
+            .query_column(&format!("SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '{key}' ORDER BY meta_id ASC LIMIT 1"))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next())
+    };
+    let Some(lock) = meta(ctx, "_edit_lock")?.filter(|l| !l.is_empty() && l != b"0") else {
+        return Ok(None);
+    };
+    let mut parts = lock.splitn(2, |&b| b == b':');
+    let time = parts.next().unwrap_or_default().to_vec();
+    let user = match parts.next() {
+        Some(user) => user.to_vec(),
+        None => meta(ctx, "_edit_last")?.unwrap_or_default(),
+    };
+    let user = int(&user);
+    // get_userdata( $user ).
+    if user <= 0
+        || ctx
+            .query_column(&format!("SELECT ID FROM {p}users WHERE ID = {user}"))
+            .map_err(|e| e.to_string())?
+            .is_empty()
+    {
+        return Ok(None);
+    }
+    require_unhooked(ctx, "wp_check_post_lock_window")?;
+    let time = int(&time);
+    if time != 0 && time > ctx.now() - 150 && u64::try_from(user).ok() != Some(uid) {
+        return Ok(Some(user));
+    }
+    Ok(None)
+}
+
+/// get_post_ancestors() for a post with a parent.
+fn post_ancestors(ctx: &mut Ctx, id: i64, parent: i64) -> Result<Vec<i64>> {
+    let mut ancestors = vec![parent];
+    let mut current = parent;
+    while let Some(ancestor) =
+        wprs_theme::comments::get_post(ctx, current).map_err(|e| e.to_string())?
+    {
+        let next = int(&field(&ancestor, "post_parent"));
+        if next == 0 || next == id || ancestors.contains(&next) {
+            break;
+        }
+        current = next;
+        ancestors.push(next);
+    }
+    Ok(ancestors)
+}
+
 /// One WP_Posts_List_Table::single_row().
 fn row(
     ctx: &mut Ctx,
     admin: &Admin,
     table: &ListTable,
     post: &Row,
+    level: i64,
     pending: i64,
     now: chrono::NaiveDateTime,
 ) -> Result<String> {
@@ -923,18 +1480,17 @@ fn row(
     let site = lossy(&option_bytes(ctx, "siteurl")?);
     let status = lossy(&field(post, "post_status"));
     let author = int(&field(post, "post_author"));
-    if int(&field(post, "post_parent")) != 0 {
-        return unsupported("posts with a parent in the list table");
-    }
+    let parent = int(&field(post, "post_parent"));
     let post_type = lossy(&field(post, "post_type"));
     if post_type != table.post_type {
         return unsupported("other post types in the posts list");
     }
-    let lock = wprs_query::QueryContext::query_column(ctx, &format!("SELECT meta_value FROM {}postmeta WHERE post_id = {id} AND meta_key = '_edit_lock' LIMIT 1", ctx.table_prefix()))
-        .map_err(|e| e.to_string())?;
-    if !lock.is_empty() {
-        return unsupported("post edit locks");
-    }
+    let lock_holder = check_post_lock(ctx, id, uid)?;
+    let depth = if parent != 0 {
+        i64::try_from(post_ancestors(ctx, id, parent)?.len()).map_err(|_| "deep ancestry")?
+    } else {
+        0
+    };
     // get_post_class( 'iedit author-… level-0', $post_id ) in wp-admin.
     let mut classes = vec![
         "iedit".to_string(),
@@ -946,11 +1502,16 @@ fn row(
                 "other"
             }
         ),
-        "level-0".into(),
+    ];
+    if lock_holder.is_some() {
+        classes.push("wp-locked".into());
+    }
+    classes.extend([
+        format!("level-{depth}"),
         format!("post-{id}"),
         format!("type-{post_type}"),
         format!("status-{status}"),
-    ];
+    ]);
     if !table.hierarchical {
         let formats = terms(ctx, id, "post_format")?;
         if !formats.is_empty() {
@@ -965,10 +1526,17 @@ fn row(
     } else if !password.is_empty() {
         classes.push("post-password-protected".into());
     }
-    let thumb = wprs_query::QueryContext::query_column(ctx, &format!("SELECT meta_value FROM {}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' LIMIT 1", ctx.table_prefix()))
-        .map_err(|e| e.to_string())?;
-    if !thumb.is_empty() {
-        return unsupported("featured images in the list table");
+    // has_post_thumbnail(): block themes support post-thumbnails.
+    require_unhooked(ctx, "current_theme_supports-post-thumbnails")?;
+    let thumbnail = wprs_query::QueryContext::query_column(ctx, &format!("SELECT meta_value FROM {}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1", ctx.table_prefix()))
+        .map_err(|e| e.to_string())?
+        .first()
+        .map_or(0, |v| int(v));
+    require_unhooked(ctx, "post_thumbnail_id")?;
+    require_unhooked(ctx, "has_post_thumbnail")?;
+    let has_thumbnail = thumbnail != 0;
+    if has_thumbnail && !password_required {
+        classes.push("has-post-thumbnail".into());
     }
     let is_sticky = table.sticky.contains(&id);
     if is_sticky {
@@ -1013,32 +1581,96 @@ fn row(
     let aria = esc_attr(ctx, &aria)?;
     out.push_str(&format!("<th scope=\"row\" class=\"title column-title has-row-actions column-primary page-title\" data-colname=\"Title\" aria-label=\"{aria}\">"));
     let edit_link = format!("{site}/wp-admin/post.php?post={id}&amp;action=edit");
+    // column_title(): the level of a child sent at level 0.
+    let mut current_level = level;
+    let mut parent_name = None;
+    if table.hierarchical_display && current_level == 0 && parent > 0 {
+        let mut find = parent;
+        while find > 0 {
+            let Some(found) =
+                wprs_theme::comments::get_post(ctx, find).map_err(|e| e.to_string())?
+            else {
+                break;
+            };
+            current_level += 1;
+            find = int(&field(&found, "post_parent"));
+            if parent_name.is_none() {
+                parent_name = Some(admin_title(ctx, &found)?);
+            }
+        }
+    }
     if can_edit && status != "trash" {
-        out.push_str("<div class=\"locked-info\"><span class=\"locked-avatar\"></span> <span class=\"locked-text\"></span></div>\n");
+        let (avatar, text) = match lock_holder {
+            Some(holder) => {
+                let avatar = wprs_theme::comments::get_user_avatar(ctx, holder, 18, b"", b"")
+                    .map_err(|e| e.to_string())?;
+                let name = ctx
+                    .query_column(&format!(
+                        "SELECT display_name FROM {}users WHERE ID = {holder}",
+                        ctx.table_prefix()
+                    ))
+                    .map_err(|e| e.to_string())?
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default();
+                let text = esc_html(ctx, &[name.as_slice(), b" is currently editing"].concat())?;
+                (lossy(&avatar), text)
+            }
+            None => (String::new(), String::new()),
+        };
+        out.push_str(&format!("<div class=\"locked-info\"><span class=\"locked-avatar\">{avatar}</span> <span class=\"locked-text\">{text}</span></div>\n"));
+    }
+    let pad = "<span aria-hidden=\"true\">&#8212;</span> "
+        .repeat(usize::try_from(current_level).unwrap_or(0));
+    let (mut described_by, mut linked, mut nolink) = (String::new(), String::new(), String::new());
+    if parent != 0
+        && let Some(parent_post) =
+            wprs_theme::comments::get_post(ctx, parent).map_err(|e| e.to_string())?
+    {
+        let parent_title = admin_title(ctx, &parent_post)?;
+        if parent_title.contains('<') {
+            return unsupported("wp_strip_all_tags for parent titles with tags");
+        }
+        let child_of = esc_html(
+            ctx,
+            format!(
+                "Child of {}",
+                parent_title.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
+            )
+            .as_bytes(),
+        )?;
+        described_by = format!(" aria-describedby=\"post-hierarchy-{id}\"");
+        linked = format!("<span id=\"post-hierarchy-{id}\" class=\"hidden\">{child_of}</span>");
+        nolink = format!(
+            "<span id=\"post-hierarchy-{id}\" class=\"screen-reader-text\"> ({child_of})</span>"
+        );
     }
     out.push_str("<strong>");
     if can_edit && status != "trash" {
         out.push_str(&format!(
-            "<a class=\"row-title\" href=\"{edit_link}\">{title}</a>"
+            "{pad}<a class=\"row-title\" href=\"{edit_link}\"{described_by}>{title}</a>{linked}"
         ));
     } else {
-        out.push_str(&format!("<span>{title}</span>"));
+        out.push_str(&format!("{pad}<span>{title}{nolink}</span>"));
     }
     // _post_states().
     let mut states = Vec::new();
     if !password.is_empty() {
         states.push("Password protected");
     }
-    if status == "private" {
+    let request_status = table.args.get("post_status").unwrap_or_default();
+    if status == "private" && request_status != b"private" {
         states.push("Private");
     }
-    if status == "draft" {
-        if wprs_query::QueryContext::query_column(ctx, &format!("SELECT meta_value FROM {}postmeta WHERE post_id = {id} AND meta_key = '_customize_changeset_uuid' LIMIT 1", ctx.table_prefix())).map_err(|e| e.to_string())?.first().is_some_and(|v| !v.is_empty()) {
+    if status == "draft" || status == "trash" {
+        if wprs_query::QueryContext::query_column(ctx, &format!("SELECT meta_value FROM {}postmeta WHERE post_id = {id} AND meta_key = '_customize_changeset_uuid' ORDER BY meta_id ASC LIMIT 1", ctx.table_prefix())).map_err(|e| e.to_string())?.first().is_some_and(|v| !v.is_empty() && v != b"0") {
             return unsupported("customization drafts");
         }
-        states.push("Draft");
+        if status == "draft" && request_status != b"draft" {
+            states.push("Draft");
+        }
     }
-    if status == "pending" {
+    if status == "pending" && request_status != b"pending" {
         states.push("Pending");
     }
     if is_sticky {
@@ -1065,6 +1697,12 @@ fn row(
             let suffix = if i + 1 < n { ", " } else { "" };
             out.push_str(&format!("<span class='post-state'>{state}{suffix}</span>"));
         }
+    }
+    if let Some(name) = parent_name {
+        out.push_str(&format!(
+            " | Parent Page: {}",
+            esc_html(ctx, name.as_bytes())?
+        ));
     }
     out.push_str("</strong>\n");
     // get_inline_data().
@@ -1119,10 +1757,14 @@ fn row(
     }
     if can(ctx, "delete_post", &[Value::Int(id)])? {
         if status == "trash" {
-            return unsupported("trashed posts in the list table");
+            let n = nonce(ctx, &format!("untrash-post_{id}"))?;
+            actions.push(("untrash".into(), format!("<a href=\"{site}/wp-admin/post.php?post={id}&amp;action=untrash&amp;_wpnonce={n}\" aria-label=\"{}\">Restore</a>", esc_attr(ctx, format!("Restore &#8220;{title}&#8221; from the Trash").as_bytes())?)));
+            let n = nonce(ctx, &format!("delete-post_{id}"))?;
+            actions.push(("delete".into(), format!("<a href=\"{site}/wp-admin/post.php?post={id}&amp;action=delete&amp;_wpnonce={n}\" class=\"submitdelete\" aria-label=\"{}\">Delete Permanently</a>", esc_attr(ctx, format!("Delete &#8220;{title}&#8221; permanently").as_bytes())?)));
+        } else {
+            let n = nonce(ctx, &format!("trash-post_{id}"))?;
+            actions.push(("trash".into(), format!("<a href=\"{site}/wp-admin/post.php?post={id}&amp;action=trash&amp;_wpnonce={n}\" class=\"submitdelete\" aria-label=\"{}\">Trash</a>", esc_attr(ctx, format!("Move &#8220;{title}&#8221; to the Trash").as_bytes())?)));
         }
-        let n = nonce(ctx, &format!("trash-post_{id}"))?;
-        actions.push(("trash".into(), format!("<a href=\"{site}/wp-admin/post.php?post={id}&amp;action=trash&amp;_wpnonce={n}\" class=\"submitdelete\" aria-label=\"{}\">Trash</a>", esc_attr(ctx, format!("Move &#8220;{title}&#8221; to the Trash").as_bytes())?)));
     }
     let permalink =
         lossy(&wprs_feeds::content::get_permalink(ctx, post).map_err(|e| e.to_string())?);
@@ -1214,50 +1856,52 @@ fn row(
         }
         out.push_str("</td>");
     }
-    // Comments.
-    out.push_str("<td class='comments column-comments' data-colname=\"Comments\">\t\t<div class=\"post-com-count-wrapper\">\n\t\t");
-    let approved = int(&field(post, "comment_count"));
-    let read_ok = can_edit || (!password_required && can(ctx, "read_post", &[Value::Int(id)])?);
-    if read_ok {
-        let plural = |n: i64, one: &str, many: &str| {
-            if n == 1 {
-                format!("{} {one}", number(n))
+    if columns(table).iter().any(|(key, _, _)| *key == "comments") {
+        // Comments.
+        out.push_str("<td class='comments column-comments' data-colname=\"Comments\">\t\t<div class=\"post-com-count-wrapper\">\n\t\t");
+        let approved = int(&field(post, "comment_count"));
+        let read_ok = can_edit || (!password_required && can(ctx, "read_post", &[Value::Int(id)])?);
+        if read_ok {
+            let plural = |n: i64, one: &str, many: &str| {
+                if n == 1 {
+                    format!("{} {one}", number(n))
+                } else {
+                    format!("{} {many}", number(n))
+                }
+            };
+            let approved_only = plural(approved, "comment", "comments");
+            let approved_phrase = plural(approved, "approved comment", "approved comments");
+            let pending_phrase = plural(pending, "pending comment", "pending comments");
+            if approved == 0 && pending == 0 {
+                out.push_str("<span aria-hidden=\"true\">&#8212;</span><span class=\"screen-reader-text\">No comments</span>");
+            } else if approved != 0 {
+                let phrase = if pending != 0 {
+                    &approved_phrase
+                } else {
+                    &approved_only
+                };
+                out.push_str(&format!("<a href=\"{site}/wp-admin/edit-comments.php?p={id}&#038;comment_status=approved\" class=\"post-com-count post-com-count-approved\"><span class=\"comment-count-approved\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{phrase}</span></a>", number(approved)));
             } else {
-                format!("{} {many}", number(n))
+                let phrase = if pending != 0 {
+                    "No approved comments"
+                } else {
+                    "No comments"
+                };
+                out.push_str(&format!("<span class=\"post-com-count post-com-count-no-comments\"><span class=\"comment-count comment-count-no-comments\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{phrase}</span></span>", number(approved)));
             }
-        };
-        let approved_only = plural(approved, "comment", "comments");
-        let approved_phrase = plural(approved, "approved comment", "approved comments");
-        let pending_phrase = plural(pending, "pending comment", "pending comments");
-        if approved == 0 && pending == 0 {
-            out.push_str("<span aria-hidden=\"true\">&#8212;</span><span class=\"screen-reader-text\">No comments</span>");
-        } else if approved != 0 {
-            let phrase = if pending != 0 {
-                &approved_phrase
+            if pending != 0 {
+                out.push_str(&format!("<a href=\"{site}/wp-admin/edit-comments.php?p={id}&#038;comment_status=moderated\" class=\"post-com-count post-com-count-pending\"><span class=\"comment-count-pending\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{pending_phrase}</span></a>", number(pending)));
             } else {
-                &approved_only
-            };
-            out.push_str(&format!("<a href=\"{site}/wp-admin/edit-comments.php?p={id}&#038;comment_status=approved\" class=\"post-com-count post-com-count-approved\"><span class=\"comment-count-approved\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{phrase}</span></a>", number(approved)));
-        } else {
-            let phrase = if pending != 0 {
-                "No approved comments"
-            } else {
-                "No comments"
-            };
-            out.push_str(&format!("<span class=\"post-com-count post-com-count-no-comments\"><span class=\"comment-count comment-count-no-comments\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{phrase}</span></span>", number(approved)));
+                let phrase = if approved != 0 {
+                    "No pending comments"
+                } else {
+                    "No comments"
+                };
+                out.push_str(&format!("<span class=\"post-com-count post-com-count-pending post-com-count-no-pending\"><span class=\"comment-count comment-count-no-pending\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{phrase}</span></span>", number(pending)));
+            }
         }
-        if pending != 0 {
-            out.push_str(&format!("<a href=\"{site}/wp-admin/edit-comments.php?p={id}&#038;comment_status=moderated\" class=\"post-com-count post-com-count-pending\"><span class=\"comment-count-pending\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{pending_phrase}</span></a>", number(pending)));
-        } else {
-            let phrase = if approved != 0 {
-                "No pending comments"
-            } else {
-                "No comments"
-            };
-            out.push_str(&format!("<span class=\"post-com-count post-com-count-pending post-com-count-no-pending\"><span class=\"comment-count comment-count-no-pending\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{phrase}</span></span>", number(pending)));
-        }
+        out.push_str("\t\t</div>\n\t\t</td>");
     }
-    out.push_str("\t\t</div>\n\t\t</td>");
     // Date.
     let date_text = field(post, "post_date");
     let (t_time, diff_positive) = if date_text == b"0000-00-00 00:00:00" {
@@ -1283,6 +1927,7 @@ fn row(
 pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<String> {
     let site = lossy(&option_bytes(ctx, "siteurl")?);
     let caps = type_caps(&table.post_type);
+    let args = &table.args;
     let (name, singular, new_file) = if table.hierarchical {
         ("Pages", "Page", "post-new.php?post_type=page")
     } else {
@@ -1295,59 +1940,112 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
             " <a href=\"{site}/wp-admin/{new_file}\" class=\"page-title-action\">Add {singular}</a>"
         ));
     }
+    if args.get("s").is_some_and(|s| !s.is_empty()) {
+        require_unhooked(ctx, "get_search_query")?;
+        out.push_str(&format!(
+            "<span class=\"subtitle\">Search results for: <strong>{}</strong></span>",
+            esc_attr(ctx, &table.search)?
+        ));
+    }
     out.push_str("\n<hr class=\"wp-header-end\">\n\n\n");
     out.push_str(&views(ctx, admin, table)?);
     out.push_str("\n<form id=\"posts-filter\" method=\"get\">\n\n");
     // search_box(): shown with items or a search.
-    if !table.posts.is_empty() {
-        out.push_str(&("<p class=\"search-box\">\n\t<label class=\"screen-reader-text\" for=\"post-search-input\">Search {name}:</label>\n\t<input type=\"search\" id=\"post-search-input\" name=\"s\" value=\"\" />\n\t\t<input type=\"submit\" id=\"search-submit\" class=\"button button-compact\" value=\"Search {name}\"  /></p>\n\t\t".replace("{name}", name)));
+    if !args.empty("s") || table.has_items {
+        for field in ["orderby", "order"] {
+            if let Some(value) = args.non_empty(field) {
+                out.push_str(&format!(
+                    "<input type=\"hidden\" name=\"{field}\" value=\"{}\" />",
+                    esc_attr(ctx, &value)?
+                ));
+            }
+        }
+        let value = match args.get("s") {
+            Some(s) => esc_attr(ctx, &s)?,
+            None => String::new(),
+        };
+        out.push_str(&("<p class=\"search-box\">\n\t<label class=\"screen-reader-text\" for=\"post-search-input\">Search {name}:</label>\n\t<input type=\"search\" id=\"post-search-input\" name=\"s\" value=\"{value}\" />\n\t\t<input type=\"submit\" id=\"search-submit\" class=\"button button-compact\" value=\"Search {name}\"  /></p>\n\t\t".replace("{name}", name).replace("{value}", &value)));
     }
-    out.push_str(&format!("\n<input type=\"hidden\" name=\"post_status\" class=\"post_status_page\" value=\"all\" />\n<input type=\"hidden\" name=\"post_type\" class=\"post_type_page\" value=\"{}\" />\n\n\n\n", table.post_type));
-    // prepare_items(): found_posts on the first page.
-    let total = table.found_posts;
-    out.push_str(&tablenav(ctx, table, "top", total)?);
+    let status_value = match args.non_empty("post_status") {
+        Some(status) => esc_attr(ctx, &status)?,
+        None => "all".into(),
+    };
+    out.push_str(&format!("\n<input type=\"hidden\" name=\"post_status\" class=\"post_status_page\" value=\"{status_value}\" />\n<input type=\"hidden\" name=\"post_type\" class=\"post_type_page\" value=\"{}\" />\n\n", table.post_type));
+    // $_REQUEST['author'] is the request's own; the constructor sets only $_GET.
+    if let Some(author) = table.request_author.as_ref() {
+        out.push_str(&format!(
+            "<input type=\"hidden\" name=\"author\" value=\"{}\" />\n",
+            esc_attr(ctx, author)?
+        ));
+    }
+    out.push('\n');
+    if !args.empty("show_sticky") {
+        out.push_str("<input type=\"hidden\" name=\"show_sticky\" value=\"1\" />\n");
+    }
+    out.push('\n');
+    out.push_str(&tablenav(ctx, table, "top")?);
     let noun = if table.hierarchical { "pages" } else { "posts" };
     out.push_str(&format!("<h2 class='screen-reader-text'>{name} list</h2><table class=\"wp-list-table widefat fixed striped table-view-list {noun}\">\n\t\t{}\t<thead>\n\t<tr>\n\t\t", table_description(table)));
     out.push_str(&column_headers(ctx, table, 1)?);
     out.push_str("\t</tr>\n\t</thead>\n\n\t<tbody id=\"the-list\"\n\t\t\t\t>\n\t\t");
-    if table.posts.is_empty() {
-        return unsupported("an empty posts list");
-    }
-    // get_pending_comments_num().
-    let ids: Vec<String> = table
-        .posts
-        .iter()
-        .map(|p| wprs_query::wp_query::post_id(p).to_string())
-        .collect();
-    let p = ctx.table_prefix();
-    let pending_rows = ctx
-        .query_rows(&format!("SELECT comment_post_ID, COUNT(comment_ID) as num_comments FROM {p}comments WHERE comment_post_ID IN ( '{}' ) AND comment_approved = '0' GROUP BY comment_post_ID", ids.join("','")))
-        .map_err(|e| e.to_string())?;
-    let local = chrono::DateTime::from_timestamp(ctx.now(), 0).ok_or("timestamp out of range")?;
-    let now = wprs_theme::date::site_datetime(ctx, &local.to_rfc3339())
-        .map_err(|e| e.to_string())?
-        .naive_local();
-    for post in table.posts.clone() {
-        let id = wprs_query::wp_query::post_id(&post);
-        let pending = pending_rows
-            .iter()
-            .find(|r| int(&field(r, "comment_post_ID")) == id)
-            .map_or(0, |r| int(&field(r, "num_comments")));
-        out.push_str(&row(ctx, admin, table, &post, pending, now)?);
+    if table.has_items {
+        // get_pending_comments_num() runs only for the flat display.
+        let pending_rows = if table.hierarchical_display {
+            Vec::new()
+        } else {
+            let ids: Vec<String> = table
+                .posts
+                .iter()
+                .map(|(p, _)| wprs_query::wp_query::post_id(p).to_string())
+                .collect();
+            let p = ctx.table_prefix();
+            ctx.query_rows(&format!("SELECT comment_post_ID, COUNT(comment_ID) as num_comments FROM {p}comments WHERE comment_post_ID IN ( '{}' ) AND comment_approved = '0' GROUP BY comment_post_ID", ids.join("','")))
+                .map_err(|e| e.to_string())?
+        };
+        let local =
+            chrono::DateTime::from_timestamp(ctx.now(), 0).ok_or("timestamp out of range")?;
+        let now = wprs_theme::date::site_datetime(ctx, &local.to_rfc3339())
+            .map_err(|e| e.to_string())?
+            .naive_local();
+        for (post, level) in table.posts.clone() {
+            let id = wprs_query::wp_query::post_id(&post);
+            let pending = pending_rows
+                .iter()
+                .find(|r| int(&field(r, "comment_post_ID")) == id)
+                .map_or(0, |r| int(&field(r, "num_comments")));
+            if table.hierarchical_display {
+                out.push('\t');
+            }
+            out.push_str(&row(ctx, admin, table, &post, level, pending, now)?);
+        }
+    } else {
+        let colspan = columns(table).len();
+        let message = match (table.is_trash, table.hierarchical) {
+            (true, true) => "No pages found in Trash.",
+            (true, false) => "No posts found in Trash.",
+            (false, true) => "No pages found.",
+            (false, false) => "No posts found.",
+        };
+        out.push_str(&format!("<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"{colspan}\">{message}</td></tr>"));
     }
     out.push_str("\t\t\t</tbody>\n\n\t<tfoot>\n\t<tr>\n\t\t");
     out.push_str(&column_headers(ctx, table, 2)?);
-    out.push_str("\t</tr>\n\t</tfoot>\n\n</table>\n\t\t\t");
-    out.push_str(&tablenav(ctx, table, "bottom", total)?);
+    out.push_str("\t</tr>\n\t</tfoot>\n\n</table>\n\t\t");
+    if table.has_items {
+        out.push('\t');
+        out.push_str(&tablenav(ctx, table, "bottom")?);
+    }
     out.push_str("\n</form>\n\n");
-    out.push_str(&inline_edit(ctx, admin, table)?);
+    if table.has_items {
+        out.push_str(&inline_edit(ctx, admin, table)?);
+    }
     out.push_str("\n<div id=\"ajax-response\"></div>\n<div class=\"clear\"></div>\n</div>\n\n");
     Ok(out)
 }
 
 /// wp_dropdown_users() for the inline edit author select: users with
 /// edit_posts (capability__in) ordered by display name.
-fn authors_dropdown(ctx: &mut Ctx, bulk: bool, cap: &str) -> Result<String> {
+fn authors_dropdown(ctx: &mut Ctx, bulk: bool, cap: &str, selected: i64) -> Result<String> {
     let p = ctx.table_prefix();
     let users = ctx
         .query_rows(&format!(
@@ -1369,8 +2067,14 @@ fn authors_dropdown(ctx: &mut Ctx, bulk: bool, cap: &str) -> Result<String> {
         }
         let name = esc_html(ctx, &field(&user, "display_name"))?;
         let login = esc_html(ctx, &field(&user, "user_login"))?;
+        // selected( $user->ID, $selected ): string comparison.
+        let sel = if id == selected {
+            " selected='selected'"
+        } else {
+            ""
+        };
         out.push_str(&format!(
-            "\t<option value='{id}'>{name} ({login})</option>\n"
+            "\t<option value='{id}'{sel}>{name} ({login})</option>\n"
         ));
     }
     out.push_str("</select></label>");
@@ -1383,19 +2087,43 @@ fn parent_dropdown(ctx: &mut Ctx, id: &str, bulk: bool) -> Result<String> {
     require_unhooked(ctx, "quick_edit_dropdown_pages_args")?;
     require_unhooked(ctx, "wp_dropdown_pages")?;
     require_unhooked(ctx, "get_pages")?;
+    require_unhooked(ctx, "list_pages")?;
     let p = ctx.table_prefix();
     let pages = ctx
         .query_rows(&format!("SELECT ID, post_title, post_parent FROM {p}posts WHERE (post_type = 'page' AND post_status = 'publish') ORDER BY menu_order,post_title ASC"))
         .map_err(|e| e.to_string())?;
-    if pages.iter().any(|p| int(&field(p, "post_parent")) != 0) {
-        return unsupported("nested pages in the parent dropdown");
+    // get_page_children( 0, $pages ) then Walker_PageDropdown: depth first
+    // from the top level, children in query order; orphans are dropped.
+    let mut ordered: Vec<(usize, i64)> = Vec::new();
+    let mut stack: Vec<(i64, i64)> = vec![(0, -1)];
+    let mut visited = std::collections::HashSet::new();
+    while let Some((parent, depth)) = stack.pop() {
+        if depth >= 0 {
+            let at = pages
+                .iter()
+                .position(|p| int(&field(p, "ID")) == parent)
+                .ok_or("dropdown page vanished")?;
+            ordered.push((at, depth));
+        }
+        if !visited.insert(parent) {
+            return unsupported("cyclic page parents in the parent dropdown");
+        }
+        let children: Vec<i64> = pages
+            .iter()
+            .filter(|p| int(&field(p, "post_parent")) == parent)
+            .map(|p| int(&field(p, "ID")))
+            .collect();
+        for child in children.into_iter().rev() {
+            stack.push((child, depth + 1));
+        }
     }
     let mut out = format!("<select name='post_parent' id='{id}'>\n");
     if bulk {
         out.push_str("\t<option value=\"-1\">&mdash; No Change &mdash;</option>\n");
     }
     out.push_str("\t<option value=\"0\">Main Page (no parent)</option>\n");
-    for page in &pages {
+    for (at, depth) in ordered {
+        let page = &pages[at];
         let title = field(page, "post_title");
         let title = if title.is_empty() {
             format!("#{} (no title)", int(&field(page, "ID"))).into_bytes()
@@ -1403,8 +2131,9 @@ fn parent_dropdown(ctx: &mut Ctx, id: &str, bulk: bool) -> Result<String> {
             title
         };
         let title = esc_html(ctx, &title)?;
+        let pad = "&nbsp;".repeat(usize::try_from(depth * 3).unwrap_or(0));
         out.push_str(&format!(
-            "\t<option class=\"level-0\" value=\"{}\">{title}</option>\n",
+            "\t<option class=\"level-{depth}\" value=\"{}\">{pad}{title}</option>\n",
             int(&field(page, "ID"))
         ));
     }
@@ -1542,12 +2271,12 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
         return unsupported("category checklists without assign_categories");
     }
     let quick_author = if edit_others {
-        authors_dropdown(ctx, false, caps.edit_posts)?
+        authors_dropdown(ctx, false, caps.edit_posts, table.selected_author)?
     } else {
         String::new()
     };
     let bulk_author = if edit_others {
-        authors_dropdown(ctx, true, caps.edit_posts)?
+        authors_dropdown(ctx, true, caps.edit_posts, table.selected_author)?
     } else {
         String::new()
     };
@@ -1561,6 +2290,7 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
             .replace("{quick_author}", &quick_author)
             .replace("{bulk_author}", &bulk_author)
             .replace("{templates}", &page_templates(ctx)?)
+            .replace("{colspan}", &columns(table).len().to_string())
             .replace("{nonce}", &inline_nonce);
         for (id, bulk) in [("post_parent", false), ("bulk_edit_post_parent", true)] {
             let dropdown = parent_dropdown(ctx, id, bulk)?;
@@ -1575,6 +2305,7 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
         .replace("{quick_author}", &quick_author)
         .replace("{bulk_author}", &bulk_author)
         .replace("{category_checklist}", &checklist)
+        .replace("{colspan}", &columns(table).len().to_string())
         .replace("{nonce}", &inline_nonce);
     // Sections that depend on the publish capability.
     for (marker, keep) in [

@@ -38,6 +38,11 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         "profile.php" => profile = Some(super::profile::prepare(ctx, &mut admin)?),
         "edit.php" => match super::edit::prepare(ctx, &mut admin, &args)? {
             Ok(table) => {
+                if let Some(location) = table.redirect.clone() {
+                    // set_pagination_args(): a page past the end redirects.
+                    let headers = page::response_headers(ctx, &admin)?;
+                    return login::redirect(ctx, headers, location, 302);
+                }
                 admin.screen.options = Some(super::edit::screen_options(ctx, &table)?);
                 list_table = Some(table);
             }

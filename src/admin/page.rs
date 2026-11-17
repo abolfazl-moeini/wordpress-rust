@@ -869,39 +869,10 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     let host = lossy(&ctx.request_host.clone());
     let uri = lossy(&ctx.request_uri.clone());
     // remove_query_arg( wp_removable_query_args(), $current_url ).
-    let removable: Vec<(Vec<u8>, Value)> = [
-        "activate",
-        "activated",
-        "admin_email_remind_later",
-        "approved",
-        "core-major-auto-updates-saved",
-        "deactivate",
-        "delete_count",
-        "deleted",
-        "disabled",
-        "doing_wp_cron",
-        "enabled",
-        "error",
-        "hotkeys_highlight_first",
-        "hotkeys_highlight_last",
-        "ids",
-        "locked",
-        "message",
-        "same",
-        "saved",
-        "settings-updated",
-        "skipped",
-        "spammed",
-        "trashed",
-        "unspammed",
-        "untrashed",
-        "update",
-        "updated",
-        "wp-post-new-reload",
-    ]
-    .iter()
-    .map(|k| (k.as_bytes().to_vec(), Value::Bool(false)))
-    .collect();
+    let removable: Vec<(Vec<u8>, Value)> = REMOVABLE_QUERY_ARGS
+        .iter()
+        .map(|k| (k.as_bytes().to_vec(), Value::Bool(false)))
+        .collect();
     let current = format!("http://{host}{uri}");
     let filtered = if uri.contains('?') {
         wprs_formatting::query_arg::add_query_arg(ctx, &removable, current.as_bytes())
@@ -1389,6 +1360,38 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
 }
 
 /// The response headers admin.php and its admin_init callbacks send.
+/// wp_removable_query_args().
+pub(crate) const REMOVABLE_QUERY_ARGS: [&str; 28] = [
+    "activate",
+    "activated",
+    "admin_email_remind_later",
+    "approved",
+    "core-major-auto-updates-saved",
+    "deactivate",
+    "delete_count",
+    "deleted",
+    "disabled",
+    "doing_wp_cron",
+    "enabled",
+    "error",
+    "hotkeys_highlight_first",
+    "hotkeys_highlight_last",
+    "ids",
+    "locked",
+    "message",
+    "same",
+    "saved",
+    "settings-updated",
+    "skipped",
+    "spammed",
+    "trashed",
+    "unspammed",
+    "untrashed",
+    "update",
+    "updated",
+    "wp-post-new-reload",
+];
+
 pub(crate) fn response_headers(ctx: &mut Ctx, admin: &Admin) -> Result<Vec<(String, String)>> {
     require_unhooked(ctx, "admin_referrer_policy")?;
     let charset = lossy(&option_bytes(ctx, "blog_charset")?);

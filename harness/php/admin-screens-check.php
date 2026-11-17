@@ -19,6 +19,33 @@ $path = $args[1];
 if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') {
     throw new RuntimeException('Admin screen setup requires the disposable reference database');
 }
+if ($mode === 'hierarchy') {
+    // Second phase, after the first comparison: nested and orphaned pages
+    // (more than one list page of them), an edit lock held by the
+    // administrator, an expired lock and a featured image.
+    $at = '2024-03-01 10:00:00';
+    $page = function ($title, $parent, $order, $status = 'publish') use ($at) {
+        $id = wp_insert_post(['post_type' => 'page', 'post_title' => $title, 'post_status' => $status, 'post_parent' => $parent,
+            'menu_order' => $order, 'post_author' => 1, 'post_date' => $at, 'post_date_gmt' => $at], true);
+        if (is_wp_error($id)) {
+            throw new RuntimeException('Could not create hierarchy page');
+        }
+        return $id;
+    };
+    $trashed = $page('Harness wprs-trashed-parent', 0, 0);
+    wp_trash_post($trashed);
+    $page('Harness wprs-orphan', $trashed, 0);
+    $first = 0;
+    for ($i = 1; $i <= 22; $i++) {
+        $id = $page(sprintf('Harness wprs-child-%02d', $i), 12, $i);
+        $first = $first ?: $id;
+    }
+    $page('Harness wprs-grandchild', $first, 0);
+    update_post_meta(6, '_edit_lock', '2000000000:1');
+    update_post_meta(7, '_edit_lock', '1000:3');
+    update_post_meta(5, '_thumbnail_id', 28);
+    return;
+}
 if ($mode !== 'setup') {
     throw new RuntimeException('Unknown admin screen check mode');
 }
