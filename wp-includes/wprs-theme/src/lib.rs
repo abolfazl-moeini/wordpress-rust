@@ -4,6 +4,7 @@
 //! no PHP files are loaded. Authenticated pages use the request cookie session.
 pub mod admin_bar;
 mod assets;
+mod attachment;
 pub mod blocks;
 mod button;
 mod canonical;
@@ -126,11 +127,17 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
     if let Some(response) = redirect::redirect_canonical(ctx, main)? {
         return Ok(response);
     }
-    if let Some(response) = canonical::recover_numeric(ctx, main)? {
-        return Ok(response);
-    }
     ctx.theme_state().main = Some(main.clone());
     ctx.feed_state().post = main.posts.first().cloned();
+    ctx.feed_state().wp_query = Some(std::sync::Arc::new(main.clone()));
+    // get_the_block_template_html: a singular template from the active theme
+    // with one post runs `while ( have_posts() ) { the_post(); ... }`.
+    if main.flags.is_singular
+        && main.post_count == 1
+        && let Some(post) = main.posts.first()
+    {
+        wprs_feeds::content::setup_postdata(ctx, main, post);
+    }
     ctx.theme_state().admin_bar = admin_bar::showing(ctx)?;
     let body = page::render(ctx, main)?;
     let mut headers = vec![(

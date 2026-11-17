@@ -716,6 +716,307 @@ pub fn render<C: ThemeContext>(
             }
             wrap("div", &wrapper(ctx, block, &classes)?, &time)
         }
+        Some(b"core/post-comments-count") => {
+            // render_block_core_post_comments_count.
+            let Some(post) = ctx.feed_state().post.clone() else {
+                return Ok(Some(Vec::new()));
+            };
+            let count = match crate::comments::get_comments_number(ctx, Some(&post))? {
+                Value::String(s) => s,
+                Value::Int(n) => n.to_string().into_bytes(),
+                _ => return unsupported("non-scalar comment count"),
+            };
+            wrap("div", &wrapper(ctx, block, &align_class(block))?, &count)
+        }
+        Some(b"core/post-comments-link") => {
+            // render_block_core_post_comments_link.
+            let Some(post) = ctx.feed_state().post.clone() else {
+                return Ok(Some(Vec::new()));
+            };
+            if !crate::comments::comments_open(ctx, Some(&post))? {
+                return Ok(Some(Vec::new()));
+            }
+            let mut classes: Vec<Vec<u8>> = Vec::new();
+            if let Some(align) = string(block, "textAlign") {
+                classes.push([b"has-text-align-".as_slice(), &align].concat());
+            }
+            if attribute(block, &["style", "elements", "link", "color", "text"]).is_some() {
+                classes.push(b"has-link-color".to_vec());
+            }
+            let number = crate::comments::get_comments_number(ctx, Some(&post))?;
+            let count = number.to_int();
+            if ctx.hooks().has("get_comments_link", None, None).to_bool() {
+                return unsupported("get_comments_link callbacks");
+            }
+            let mut link = content::get_permalink(ctx, &post)?;
+            link.extend(if number.to_bool() {
+                b"#comments".as_slice()
+            } else {
+                b"#respond"
+            });
+            let title = content::get_the_title(ctx, &post)?;
+            let html = if count == 0 {
+                [
+                    b"No comments<span class=\"screen-reader-text\"> on ".as_slice(),
+                    &title,
+                    b"</span>",
+                ]
+                .concat()
+            } else {
+                if count.abs() >= 1000 {
+                    return unsupported("number_format_i18n thousands separators");
+                }
+                [
+                    count.to_string().as_bytes(),
+                    if count == 1 {
+                        b" comment".as_slice()
+                    } else {
+                        b" comments"
+                    },
+                    b"<span class=\"screen-reader-text\"> on ",
+                    &title,
+                    b"</span>",
+                ]
+                .concat()
+            };
+            let anchor = [
+                b"<a href=".as_slice(),
+                &content::esc_url(ctx, &link)?,
+                b">",
+                &html,
+                b"</a>",
+            ]
+            .concat();
+            wrap("div", &wrapper(ctx, block, &classes.join(&b' '))?, &anchor)
+        }
+        Some(b"core/loginout") => {
+            // render_block_core_loginout for an anonymous visitor.
+            if ctx.current_user_id() != 0 {
+                return unsupported("loginout for logged-in users");
+            }
+            if boolean(block, "displayLoginAsForm", false) {
+                return unsupported("loginout login form");
+            }
+            for hook in ["login_url", "loginout", "site_url"] {
+                if ctx.hooks().has(hook, None, None).to_bool() {
+                    return unsupported(format!("{hook} callbacks"));
+                }
+            }
+            let Value::String(mut login) = wprs_options::get(ctx, "siteurl", None)? else {
+                return unsupported("non-string siteurl");
+            };
+            if !login.starts_with(b"http://") {
+                return unsupported("non-HTTP siteurl for the login link");
+            }
+            login.extend(b"/wp-login.php");
+            if boolean(block, "redirectToCurrent", true) {
+                let current = [
+                    b"http://".as_slice(),
+                    &ctx.request_host(),
+                    &ctx.request_uri(),
+                ]
+                .concat();
+                let redirect = wprs_formatting::query_arg::urlencode(&current);
+                login = wprs_formatting::query_arg::add_query_arg(
+                    ctx,
+                    &[(b"redirect_to".to_vec(), Value::String(redirect))],
+                    &login,
+                )
+                .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
+            }
+            let link = [
+                b"<a href=\"".as_slice(),
+                &content::esc_url(ctx, &login)?,
+                b"\">Log in</a>",
+            ]
+            .concat();
+            wrap("div", &wrapper(ctx, block, b"logged-out")?, &link)
+        }
+        Some(b"core/read-more") => {
+            // render_block_core_read_more.
+            let Some(post) = ctx.feed_state().post.clone() else {
+                return Ok(Some(Vec::new()));
+            };
+            let mut title = content::get_the_title(ctx, &post)?;
+            if title.is_empty() {
+                title = format!("untitled post {}", post_id(&post)).into_bytes();
+            }
+            let justify = string(block, "justifyContent")
+                .filter(|j| !j.is_empty() && j != b"0")
+                .map(|j| [b"is-justified-".as_slice(), &j].concat())
+                .unwrap_or_default();
+            let more = match string(block, "content").filter(|c| !c.is_empty() && c != b"0") {
+                Some(more) if more.iter().any(|c| b"<>&".contains(c)) => {
+                    return unsupported("read-more content KSES");
+                }
+                Some(more) => more,
+                None => b"Read more".to_vec(),
+            };
+            let target = string(block, "linkTarget").unwrap_or_else(|| b"_self".to_vec());
+            let link = content::get_permalink(ctx, &post)?;
+            [
+                b"<a ".as_slice(),
+                &wrapper(ctx, block, &justify)?,
+                b" href=\"",
+                &content::esc_url(ctx, &link)?,
+                b"\" target=\"",
+                &escaped(ctx, &target)?,
+                b"\">",
+                &more,
+                b"<span class=\"screen-reader-text\">: ",
+                &title,
+                b"</span></a>",
+            ]
+            .concat()
+        }
+        Some(b"core/post-author-biography") => {
+            // render_block_core_post_author_biography.
+            let author = if let Some(post) = ctx.feed_state().post.clone() {
+                Value::String(content::field(&post, "post_author")).to_int()
+            } else {
+                ctx.theme_state()
+                    .main
+                    .as_ref()
+                    .and_then(|main| {
+                        main.vars
+                            .get(&wprs_php::Key::from_bytes(b"author".to_vec()))
+                    })
+                    .map_or(0, Value::to_int)
+            };
+            if author == 0 {
+                return Ok(Some(Vec::new()));
+            }
+            let prefix = ctx.table_prefix();
+            let bio = ctx
+                .query_column(&format!("SELECT meta_value FROM {prefix}usermeta WHERE user_id = {author} AND meta_key = 'description' ORDER BY umeta_id ASC LIMIT 1"))?
+                .into_iter()
+                .next()
+                .unwrap_or_default();
+            let bio = match apply_filters(
+                ctx,
+                "get_the_author_description",
+                Value::String(bio),
+                &[Value::Int(author), Value::Int(author)],
+            ) {
+                Value::String(s) => s,
+                _ => return unsupported("author description coercion"),
+            };
+            if bio.is_empty() || bio == b"0" {
+                return Ok(Some(Vec::new()));
+            }
+            wrap("div", &wrapper(ctx, block, &align_class(block))?, &bio)
+        }
+        Some(b"core/post-author") => {
+            // render_block_core_post_author.
+            let author = if let Some(post) = ctx.feed_state().post.clone() {
+                // post and page both support 'author'.
+                if !matches!(
+                    content::field(&post, "post_type").as_slice(),
+                    b"post" | b"page"
+                ) {
+                    return unsupported("author support for other post types");
+                }
+                Value::String(content::field(&post, "post_author")).to_int()
+            } else {
+                ctx.theme_state()
+                    .main
+                    .as_ref()
+                    .and_then(|main| {
+                        main.vars
+                            .get(&wprs_php::Key::from_bytes(b"author".to_vec()))
+                    })
+                    .map_or(0, Value::to_int)
+            };
+            if author == 0 {
+                return Ok(Some(Vec::new()));
+            }
+            let size = attribute(block, &["avatarSize"]).map_or(48, Value::to_int);
+            let show_avatar = boolean(block, "showAvatar", true);
+            let avatar = if size != 0 {
+                crate::comments::get_user_avatar(ctx, author, size, b"", b"")?
+            } else {
+                Vec::new()
+            };
+            if boolean(block, "isLink", false) {
+                return unsupported("linked post-author name");
+            }
+            let prefix = ctx.table_prefix();
+            let rows = ctx.query_rows(&format!(
+                "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
+            ))?;
+            let name = rows
+                .first()
+                .map(|row| content::field(row, "display_name"))
+                .unwrap_or_default();
+            let name = match apply_filters(
+                ctx,
+                "get_the_author_display_name",
+                Value::String(name),
+                &[Value::Int(author), Value::Int(author)],
+            ) {
+                Value::String(s) => s,
+                _ => return unsupported("author display name coercion"),
+            };
+            let byline = string(block, "byline").filter(|b| !b.is_empty() && b != b"0");
+            if byline
+                .as_ref()
+                .is_some_and(|b| b.iter().any(|c| b"<>&".contains(c)))
+            {
+                return unsupported("post-author byline KSES");
+            }
+            let mut classes: Vec<Vec<u8>> = Vec::new();
+            if let Some(justify) = string(block, "itemsJustification") {
+                classes.push([b"items-justified-".as_slice(), &justify].concat());
+            }
+            if let Some(align) = string(block, "textAlign") {
+                classes.push([b"has-text-align-".as_slice(), &align].concat());
+            }
+            if attribute(block, &["style", "elements", "link", "color", "text"]).is_some() {
+                classes.push(b"has-link-color".to_vec());
+            }
+            let mut html = b"<div class=\"wp-block-post-author__content\">".to_vec();
+            if let Some(byline) = byline {
+                html.extend(b"<p class=\"wp-block-post-author__byline\">");
+                html.extend(byline);
+                html.extend(b"</p>");
+            }
+            html.extend(b"<p class=\"wp-block-post-author__name\">");
+            html.extend(name);
+            html.extend(b"</p>");
+            if boolean(block, "showBio", false) {
+                let prefix = ctx.table_prefix();
+                let bio = ctx
+                    .query_column(&format!("SELECT meta_value FROM {prefix}usermeta WHERE user_id = {author} AND meta_key = 'description' ORDER BY umeta_id ASC LIMIT 1"))?
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default();
+                let bio = match apply_filters(
+                    ctx,
+                    "get_the_author_user_description",
+                    Value::String(bio),
+                    &[Value::Int(author), Value::Int(author)],
+                ) {
+                    Value::String(s) => s,
+                    _ => return unsupported("author description coercion"),
+                };
+                html.extend(b"<p class=\"wp-block-post-author__bio\">");
+                html.extend(bio);
+                html.extend(b"</p>");
+            }
+            html.extend(b"</div>");
+            let mut out = if show_avatar {
+                [
+                    b"<div class=\"wp-block-post-author__avatar\">".as_slice(),
+                    &avatar,
+                    b"</div>",
+                ]
+                .concat()
+            } else {
+                Vec::new()
+            };
+            out.extend(html);
+            wrap("div", &wrapper(ctx, block, &classes.join(&b' '))?, &out)
+        }
         Some(b"core/post-author-name") => {
             let author = if let Some(post) = ctx.feed_state().post.clone() {
                 if !matches!(
@@ -788,11 +1089,100 @@ pub fn render<C: ThemeContext>(
                 &[content::post_value(&post)],
             )
             .to_int();
-            if id != 0 {
-                return unsupported("featured image attachment rendering");
+            // render_block_core_post_featured_image.
+            for property in [
+                "width",
+                "height",
+                "borderColor",
+                "overlayColor",
+                "customOverlayColor",
+                "gradient",
+                "customGradient",
+            ] {
+                if attribute(block, &[property]).is_some_and(|v| v.to_bool()) {
+                    return unsupported(format!("featured image {property}"));
+                }
             }
-            // The source returns no wrapper or asset for a missing thumbnail.
-            Vec::new()
+            if attribute(block, &["style", "border"]).is_some()
+                || attribute(block, &["style", "shadow"]).is_some_and(Value::to_bool)
+                || attribute(block, &["dimRatio"]).is_some_and(|v| v.to_int() != 0)
+            {
+                return unsupported("featured image border, shadow or overlay");
+            }
+            let size = string(block, "sizeSlug").unwrap_or_else(|| b"post-thumbnail".to_vec());
+            let is_link = boolean(block, "isLink", false);
+            let mut attr: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+            if is_link {
+                let title = content::get_the_title(ctx, &post)?;
+                let title = wprs_php::tags::strip_tags(&title);
+                let title = wprs_formatting::protocols::trim(&title).to_vec();
+                let alt = if title.is_empty() || title == b"0" {
+                    format!("Untitled post {}", post_id(&post)).into_bytes()
+                } else {
+                    title
+                };
+                attr.push((b"alt".to_vec(), alt));
+            }
+            let mut style = Vec::new();
+            let safe = |value: &[u8]| {
+                value
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || b"/. ".contains(b))
+            };
+            if let Some(ratio) = string(block, "aspectRatio").filter(|r| !r.is_empty() && r != b"0")
+            {
+                if ratio != b"auto" {
+                    if !safe(&ratio) {
+                        return unsupported("featured image aspect ratio CSS");
+                    }
+                    style.extend(b"aspect-ratio:");
+                    style.extend(&ratio);
+                    style.push(b';');
+                }
+                style.extend(b"width:100%;");
+            }
+            let scale = string(block, "scale").unwrap_or_else(|| b"cover".to_vec());
+            if !scale.is_empty() && scale != b"0" {
+                if !safe(&scale) {
+                    return unsupported("featured image scale CSS");
+                }
+                style.extend(b"object-fit:");
+                style.extend(&scale);
+                style.push(b';');
+            }
+            if !style.is_empty() {
+                attr.push((b"style".to_vec(), style));
+            }
+            let image = crate::attachment::get_the_post_thumbnail(ctx, id, &size, &attr)?;
+            if image.is_empty() {
+                // The source returns no wrapper or asset for a missing image.
+                return Ok(Some(Vec::new()));
+            }
+            let image = if is_link {
+                let target = string(block, "linkTarget").unwrap_or_else(|| b"_self".to_vec());
+                let rel = string(block, "rel").unwrap_or_default();
+                let rel = if rel.is_empty() || rel == b"0" {
+                    Vec::new()
+                } else {
+                    [b"rel=\"".as_slice(), &escaped(ctx, &rel)?, b"\""].concat()
+                };
+                let link = content::get_permalink(ctx, &post)?;
+                [
+                    b"<a href=\"".as_slice(),
+                    &content::esc_url(ctx, &link)?,
+                    b"\" target=\"",
+                    &escaped(ctx, &target)?,
+                    b"\" ",
+                    &rel,
+                    b">",
+                    &image,
+                    b"</a>",
+                ]
+                .concat()
+            } else {
+                image
+            };
+            wrap("figure", &wrapper(ctx, block, b"")?, &image)
         }
         Some(b"core/site-title") => {
             let mut title = match wprs_options::get(ctx, "blogname", None)? {
@@ -881,7 +1271,11 @@ pub fn render<C: ThemeContext>(
             }
             ctx.theme_state().rendering_content.push(id);
             let result = (|| {
-                let raw = content::get_the_content(ctx, &post)?;
+                let mut raw = content::get_the_content(ctx, &post)?;
+                // has_block( 'core/nextpage' ) on the global post.
+                if content::has_block(b"core/nextpage", &content::field(&post, "post_content")) {
+                    raw.extend(content::wp_link_pages(ctx, &post)?);
+                }
                 let raw = content::replace(&raw, b"]]>", b"]]&gt;");
                 content::the_content(ctx, &raw)
             })();

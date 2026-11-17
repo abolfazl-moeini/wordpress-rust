@@ -392,7 +392,7 @@ fn attr_text(value: &Value) -> Result<Vec<u8>, FeedError> {
 }
 
 /// media.php::wp_sizes_attribute_includes_valid_auto.
-fn sizes_includes_valid_auto(sizes: &[u8]) -> bool {
+pub fn sizes_includes_valid_auto(sizes: &[u8]) -> bool {
     let first = sizes.split(|c| *c == b',').next().unwrap_or_default();
     trim_html_space(first).eq_ignore_ascii_case(b"auto")
 }

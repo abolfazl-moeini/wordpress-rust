@@ -70,6 +70,14 @@ pub struct FeedState {
     pub post: Option<Row>,
     pub error: Option<FeedError>,
     pub media: media::MediaState,
+    /// The global `$wp_query` that generate_postdata() and
+    /// get_queried_object_id() read; None while it has not run a query
+    /// (REST requests), which reads as an empty WP_Query.
+    pub wp_query: Option<std::sync::Arc<wprs_query::wp_query::WpQuery>>,
+    /// `did_action('the_post')`: the query whose setup_postdata() ran last
+    /// and the post it set up. The `$page`, `$pages`, `$multipage`, `$more`
+    /// and `$numpages` globals are generated from this pair when read.
+    pub postdata: Option<(content::PostdataQuery, Row)>,
 }
 
 pub trait FeedContext:

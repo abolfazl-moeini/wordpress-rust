@@ -10,7 +10,7 @@ use wprs_hooks::{Callback, Registry, apply_filters};
 use wprs_php::pcre;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
-use wprs_query::wp_query::{post_field, post_id};
+use wprs_query::wp_query::{WpQuery, post_field, post_id};
 
 pub fn field(post: &Row, name: &str) -> Vec<u8> {
     post_field(post, name).unwrap_or_default().to_vec()
@@ -162,20 +162,509 @@ pub fn esc_attr<C: FeedContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, Fe
     }
 }
 
-/// post-template.php::get_the_content inside the loop with `$more = 1`, a
-/// single-page post and no teaser handling beyond the full content.
+/// The parts of a WP_Query that WP_Query::generate_postdata reads from `$this`.
+#[derive(Debug, Clone, Default)]
+pub struct PostdataQuery {
+    pub is_single: bool,
+    pub is_page: bool,
+    pub is_feed: bool,
+    pub is_preview: bool,
+    /// `$this->get('page')` as an integer (get_posts stores absint()).
+    pub page: i64,
+}
+impl PostdataQuery {
+    pub fn of(query: &WpQuery) -> Self {
+        Self {
+            is_single: query.flags.is_single,
+            is_page: query.flags.is_page,
+            is_feed: query.flags.is_feed,
+            is_preview: query.flags.is_preview,
+            page: query
+                .vars
+                .get(&Key::String(b"page".to_vec()))
+                .map_or(0, Value::to_int),
+        }
+    }
+}
+
+/// The elements of WP_Query::generate_postdata that post content reads.
+/// `$id`, `$authordata`, `$currentday` and `$currentmonth` are not read here.
+#[derive(Debug, Clone)]
+pub struct Postdata {
+    pub page: i64,
+    pub pages: Vec<Vec<u8>>,
+    pub multipage: bool,
+    pub more: bool,
+    pub numpages: i64,
+}
+
+/// query.php::get_queried_object_id on the global `$wp_query`.
+fn queried_object_id<C: FeedContext>(ctx: &mut C) -> Result<i64, FeedError> {
+    let Some(main) = ctx.feed_state().wp_query.clone() else {
+        return Ok(0);
+    };
+    Ok(wprs_query::wp_query::get_queried_object(ctx, &main)?.1)
+}
+
+/// The global `$wp_query` as generate_postdata's `$this`.
+fn main_postdata_query<C: FeedContext>(ctx: &mut C) -> PostdataQuery {
+    ctx.feed_state()
+        .wp_query
+        .as_deref()
+        .map(PostdataQuery::of)
+        .unwrap_or_default()
+}
+
+/// Records setup_postdata($post) on `query`: the_post has fired.
+pub fn setup_postdata<C: FeedContext>(ctx: &mut C, query: &WpQuery, post: &Row) {
+    ctx.feed_state().postdata = Some((PostdataQuery::of(query), post.clone()));
+}
+
+/// class-wp-query.php::WP_Query::generate_postdata, content elements only.
+pub fn generate_postdata<C: FeedContext>(
+    ctx: &mut C,
+    query: &PostdataQuery,
+    post: &Row,
+) -> Result<Postdata, FeedError> {
+    let mut page = query.page;
+    if page == 0 {
+        page = 1;
+    }
+    // get_queried_object_id() is evaluated first in PHP; it has no effect on
+    // the result unless is_page() || is_single(), so it is read only then.
+    let mut more = if (query.is_page || query.is_single) && queried_object_id(ctx)? == post_id(post)
+    {
+        true
+    } else {
+        query.is_feed
+    };
+    let post_content = field(post, "post_content");
+    let pages = if post_content.windows(15).any(|w| w == b"<!--nextpage-->") {
+        let mut content = replace(&post_content, b"\n<!--nextpage-->\n", b"<!--nextpage-->");
+        content = replace(&content, b"\n<!--nextpage-->", b"<!--nextpage-->");
+        content = replace(&content, b"<!--nextpage-->\n", b"<!--nextpage-->");
+        content = replace(&content, b"<!-- wp:nextpage -->", b"");
+        content = replace(&content, b"<!-- /wp:nextpage -->", b"");
+        if content.starts_with(b"<!--nextpage-->") {
+            content = content[15..].to_vec();
+        }
+        explode(&content, b"<!--nextpage-->", None)
+    } else {
+        vec![post_content]
+    };
+    let mut list = PhpArray::new();
+    for (i, part) in pages.into_iter().enumerate() {
+        list.insert(Key::Int(i as i64), Value::String(part));
+    }
+    let filtered = apply_filters(
+        ctx,
+        "content_pagination",
+        Value::Array(list),
+        &[post_value(post)],
+    );
+    take_error(ctx)?;
+    let Value::Array(filtered) = filtered else {
+        return unsupported("non-array content_pagination filter result");
+    };
+    let mut pages = Vec::new();
+    for (index, (key, value)) in filtered.iter().enumerate() {
+        if *key != Key::Int(index as i64) {
+            return unsupported("non-list content_pagination filter result");
+        }
+        match value {
+            Value::String(s) => pages.push(s.clone()),
+            _ => return unsupported("non-string content_pagination pages"),
+        }
+    }
+    let numpages = pages.len() as i64;
+    let multipage = if numpages > 1 {
+        if page > 1 {
+            more = true;
+        }
+        true
+    } else {
+        false
+    };
+    Ok(Postdata {
+        page,
+        pages,
+        multipage,
+        more,
+        numpages,
+    })
+}
+
+/// The `$page`, `$pages`, `$multipage`, `$more` and `$numpages` globals:
+/// None until setup_postdata() has run (the globals are then unset).
+pub fn postdata_globals<C: FeedContext>(ctx: &mut C) -> Result<Option<Postdata>, FeedError> {
+    let Some((query, post)) = ctx.feed_state().postdata.clone() else {
+        return Ok(None);
+    };
+    Ok(Some(generate_postdata(ctx, &query, &post)?))
+}
+
+/// explode($separator, $string[, $limit]) for a non-empty separator.
+fn explode(text: &[u8], separator: &[u8], limit: Option<usize>) -> Vec<Vec<u8>> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    while i + separator.len() <= text.len() {
+        if limit.is_some_and(|l| parts.len() + 1 >= l) {
+            break;
+        }
+        if &text[i..i + separator.len()] == separator {
+            parts.push(text[start..i].to_vec());
+            i += separator.len();
+            start = i;
+        } else {
+            i += 1;
+        }
+    }
+    parts.push(text[start..].to_vec());
+    parts
+}
+
+fn php_trim(s: &[u8]) -> &[u8] {
+    let strip = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = s.iter().position(|c| !strip(c)).unwrap_or(s.len());
+    let end = s.iter().rposition(|c| !strip(c)).map_or(start, |i| i + 1);
+    &s[start..end]
+}
+
+/// PHP empty() for a string.
+fn empty(s: &[u8]) -> bool {
+    s.is_empty() || s == b"0"
+}
+
+/// post-template.php::get_the_content() for the global `$post` (`post`),
+/// with the default more-link text and `$strip_teaser = false`.
 pub fn get_the_content<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    get_the_content_with(ctx, None, false, post, false)
+}
+
+/// post-template.php::get_the_content($more_link_text, $strip_teaser, $post).
+/// `more_link_text` None is PHP null (the default text); `explicit_post`
+/// says whether `$post` was passed rather than taken from the global.
+pub fn get_the_content_with<C: FeedContext>(
+    ctx: &mut C,
+    more_link_text: Option<&[u8]>,
+    strip_teaser: bool,
+    post: &Row,
+    explicit_post: bool,
+) -> Result<Vec<u8>, FeedError> {
+    let mut strip_teaser = strip_teaser;
+    let elements = match ctx.feed_state().postdata.clone() {
+        Some((query, setup)) if !explicit_post => generate_postdata(ctx, &query, &setup)?,
+        _ => {
+            let query = main_postdata_query(ctx);
+            generate_postdata(ctx, &query, post)?
+        }
+    };
+    // The default text is built from the_title_attribute() before the
+    // password check in PHP; its filters are pure, so it is built only
+    // where it is read. `None` here stands for that default.
+    let mut more_link_text: Option<Vec<u8>> = more_link_text.map(<[u8]>::to_vec);
+    let default_text = more_link_text.is_none();
+
     if post_password_required(ctx, post) {
         return password_form(ctx, post);
     }
-    let content = field(post, "post_content");
-    if content.windows(15).any(|w| w == b"<!--nextpage-->") {
-        return unsupported("paginated post content");
+
+    let mut page = elements.page;
+    let count = elements.pages.len() as i64;
+    if page > count {
+        page = count;
     }
-    if pcre::preg_match(b"/<!--more(.*?)?-->/", &content)?.is_some() {
-        return unsupported("more-tag teasers");
+    // An index outside $pages reads as null, which preg_match treats as ''.
+    let mut content = usize::try_from(page - 1)
+        .ok()
+        .and_then(|i| elements.pages.get(i).cloned())
+        .unwrap_or_default();
+    let mut has_teaser = false;
+    let parts = if let Some(groups) = pcre::preg_match(b"/<!--more(.*?)?-->/", &content)? {
+        let whole = groups[0]
+            .map(|(s, e)| content[s..e].to_vec())
+            .unwrap_or_default();
+        let inner = groups
+            .get(1)
+            .copied()
+            .flatten()
+            .map(|(s, e)| content[s..e].to_vec())
+            .unwrap_or_default();
+        if has_block(b"more", &content) {
+            content = pcre::preg_replace(b"/<!-- \\/?wp:more(.*?) -->/", b"", &content, None)?.0;
+        }
+        let parts = explode(&content, &whole, Some(2));
+        let text_nonempty = default_text || more_link_text.as_deref().is_some_and(|t| !empty(t));
+        if !empty(&inner) && text_nonempty {
+            let trimmed = php_trim(&inner);
+            let no_null = wprs_formatting::protocols::no_null(trimmed, true);
+            more_link_text = Some(wprs_php::tags::strip_tags(&no_null));
+        }
+        has_teaser = true;
+        parts
+    } else {
+        vec![content]
+    };
+
+    if field(post, "post_content")
+        .windows(15)
+        .any(|w| w == b"<!--noteaser-->")
+        && (!elements.multipage || page == 1)
+    {
+        strip_teaser = true;
     }
-    Ok(content)
+
+    let mut output = parts[0].clone();
+    if elements.more && strip_teaser && has_teaser {
+        output.clear();
+    }
+
+    if parts.len() > 1 {
+        let id = post_id(post);
+        if elements.more {
+            output.extend_from_slice(format!("<span id=\"more-{id}\"></span>").as_bytes());
+            output.extend_from_slice(&parts[1]);
+        } else {
+            let link_text = match more_link_text {
+                Some(text) => text,
+                None => default_more_link_text(ctx, post)?,
+            };
+            if !empty(&link_text) {
+                let permalink = get_permalink(ctx, post)?;
+                let link = [
+                    b" <a href=\"".as_slice(),
+                    &permalink,
+                    format!("#more-{id}\" class=\"more-link\">").as_bytes(),
+                    &link_text,
+                    b"</a>",
+                ]
+                .concat();
+                let filtered = apply_filters(
+                    ctx,
+                    "the_content_more_link",
+                    text(&link),
+                    &[text(&link_text)],
+                );
+                take_error(ctx)?;
+                output.extend(bytes(&filtered));
+            }
+            output = wprs_formatting::balance::force_balance_tags(&output)?;
+        }
+    }
+    Ok(output)
+}
+
+/// get_the_content's default `$more_link_text`.
+fn default_more_link_text<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    Ok([
+        b"<span aria-label=\"Continue reading ".as_slice(),
+        &the_title_attribute(ctx, post)?,
+        b"\">(more&hellip;)</span>",
+    ]
+    .concat())
+}
+
+/// post-template.php::the_title_attribute(['echo' => false, 'post' => $post]);
+/// an empty title returns null, which sprintf prints as ''.
+pub fn the_title_attribute<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let title = get_the_title(ctx, post)?;
+    if title.is_empty() {
+        return Ok(Vec::new());
+    }
+    esc_attr(ctx, &wprs_php::tags::strip_tags(&title))
+}
+
+/// blocks.php::has_block($block_name, $content) for a content string.
+pub fn has_block(block_name: &[u8], content: &[u8]) -> bool {
+    if !content.windows(8).any(|w| w == b"<!-- wp:") {
+        return false;
+    }
+    let name = if block_name.contains(&b'/') {
+        block_name.to_vec()
+    } else {
+        [b"core/".as_slice(), block_name].concat()
+    };
+    let contains = |name: &[u8]| {
+        let needle = [b"<!-- wp:".as_slice(), name, b" "].concat();
+        content
+            .windows(needle.len())
+            .any(|w| w == needle.as_slice())
+    };
+    if contains(&name) {
+        return true;
+    }
+    // strip_core_block_namespace.
+    match name.strip_prefix(b"core/") {
+        Some(short) => contains(short),
+        None => false,
+    }
+}
+
+fn array_string(args: &PhpArray, name: &str) -> Result<Vec<u8>, FeedError> {
+    match args.get(&Key::String(name.as_bytes().to_vec())) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::String(s)) => Ok(s.clone()),
+        Some(Value::Int(n)) => Ok(n.to_string().into_bytes()),
+        Some(_) => unsupported("non-string wp_link_pages arguments"),
+    }
+}
+
+/// post-template.php::wp_link_pages(array('echo' => 0)) for the global
+/// `$post` (`post`).
+pub fn wp_link_pages<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let mut args = PhpArray::new();
+    args.insert(Key::String(b"echo".to_vec()), Value::Int(0));
+    // wp_parse_args($args, $defaults): array_merge keeps the defaults' order.
+    let mut parsed = PhpArray::new();
+    for (name, value) in [
+        ("before", text(b"<p class=\"post-nav-links\">Pages:")),
+        ("after", text(b"</p>")),
+        ("link_before", text(b"")),
+        ("link_after", text(b"")),
+        ("aria_current", text(b"page")),
+        ("next_or_number", text(b"number")),
+        ("separator", text(b" ")),
+        ("nextpagelink", text(b"Next page")),
+        ("previouspagelink", text(b"Previous page")),
+        ("pagelink", text(b"%")),
+        ("echo", Value::Int(0)),
+    ] {
+        parsed.insert(Key::String(name.as_bytes().to_vec()), value);
+    }
+    let parsed = apply_filters(ctx, "wp_link_pages_args", Value::Array(parsed), &[]);
+    take_error(ctx)?;
+    let Value::Array(parsed) = parsed else {
+        return unsupported("non-array wp_link_pages_args filter result");
+    };
+    let mut output = Vec::new();
+    if let Some(globals) = postdata_globals(ctx)?
+        && globals.multipage
+    {
+        let page = globals.page;
+        let more = globals.more;
+        let link_before = array_string(&parsed, "link_before")?;
+        let link_after = array_string(&parsed, "link_after")?;
+        let separator = array_string(&parsed, "separator")?;
+        let next_or_number = parsed.get(&Key::String(b"next_or_number".to_vec()));
+        if matches!(next_or_number, Some(Value::String(s)) if s == b"number") {
+            output.extend(array_string(&parsed, "before")?);
+            let pagelink = array_string(&parsed, "pagelink")?;
+            for i in 1..=globals.numpages {
+                let mut link = [
+                    link_before.as_slice(),
+                    &replace(&pagelink, b"%", i.to_string().as_bytes()),
+                    &link_after,
+                ]
+                .concat();
+                if i != page || !more && page == 1 {
+                    link = [wp_link_page(ctx, post, i)?, link, b"</a>".to_vec()].concat();
+                } else if i == page {
+                    let aria = esc_attr(ctx, &array_string(&parsed, "aria_current")?)?;
+                    link = [
+                        b"<span class=\"post-page-numbers current\" aria-current=\"".as_slice(),
+                        &aria,
+                        b"\">",
+                        &link,
+                        b"</span>",
+                    ]
+                    .concat();
+                }
+                let link = apply_filters(ctx, "wp_link_pages_link", text(&link), &[Value::Int(i)]);
+                take_error(ctx)?;
+                if i == 1 {
+                    output.push(b' ');
+                } else {
+                    output.extend_from_slice(&separator);
+                }
+                output.extend(bytes(&link));
+            }
+            output.extend(array_string(&parsed, "after")?);
+        } else if more {
+            output.extend(array_string(&parsed, "before")?);
+            let prev = page - 1;
+            if prev > 0 {
+                let link = [
+                    wp_link_page(ctx, post, prev)?,
+                    link_before.clone(),
+                    array_string(&parsed, "previouspagelink")?,
+                    link_after.clone(),
+                    b"</a>".to_vec(),
+                ]
+                .concat();
+                let link =
+                    apply_filters(ctx, "wp_link_pages_link", text(&link), &[Value::Int(prev)]);
+                take_error(ctx)?;
+                output.extend(bytes(&link));
+            }
+            let next = page + 1;
+            if next <= globals.numpages {
+                if prev != 0 {
+                    output.extend_from_slice(&separator);
+                }
+                let link = [
+                    wp_link_page(ctx, post, next)?,
+                    link_before,
+                    array_string(&parsed, "nextpagelink")?,
+                    link_after,
+                    b"</a>".to_vec(),
+                ]
+                .concat();
+                let link =
+                    apply_filters(ctx, "wp_link_pages_link", text(&link), &[Value::Int(next)]);
+                take_error(ctx)?;
+                output.extend(bytes(&link));
+            }
+            output.extend(array_string(&parsed, "after")?);
+        }
+    }
+    let html = apply_filters(ctx, "wp_link_pages", text(&output), &[Value::Array(args)]);
+    take_error(ctx)?;
+    Ok(bytes(&html))
+}
+
+/// post-template.php::_wp_link_page for the global `$post` (`post`).
+fn wp_link_page<C: FeedContext>(ctx: &mut C, post: &Row, i: i64) -> Result<Vec<u8>, FeedError> {
+    let url = if i == 1 {
+        get_permalink(ctx, post)?
+    } else {
+        let status = field(post, "post_status");
+        let permalink = get_permalink(ctx, post)?;
+        if option_bytes(ctx, "permalink_structure")?.is_empty()
+            || status == b"draft"
+            || status == b"pending"
+        {
+            match wprs_formatting::query_arg::add_query_arg(
+                ctx,
+                &[(b"page".to_vec(), Value::Int(i))],
+                &permalink,
+            ) {
+                Ok(url) => url,
+                Err(e) => return unsupported(e.to_string()),
+            }
+        } else {
+            let front = option_bytes(ctx, "show_on_front")? == b"page"
+                && Value::String(option_bytes(ctx, "page_on_front")?).to_int() == post_id(post);
+            let tail = if front {
+                let base = crate::permalinks::rewrite(ctx)?.pagination_base;
+                format!("{base}/{i}").into_bytes()
+            } else {
+                i.to_string().into_bytes()
+            };
+            let tail = crate::permalinks::user_trailingslashit(ctx, tail, "single_paged")?;
+            [crate::permalinks::trailingslashit(permalink), tail].concat()
+        }
+    };
+    if main_postdata_query(ctx).is_preview {
+        return unsupported("page links on previews");
+    }
+    let url = esc_url(ctx, &url)?;
+    Ok([
+        b"<a href=\"".as_slice(),
+        &url,
+        b"\" class=\"post-page-numbers\">",
+    ]
+    .concat())
 }
 
 fn take_error<C: FeedContext>(ctx: &mut C) -> Result<(), FeedError> {
@@ -644,7 +1133,7 @@ fn trim_excerpt_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result
         let Some(post) = current_post(ctx) else {
             return unsupported("excerpts outside the loop");
         };
-        let mut content = get_the_content(ctx, &post)?;
+        let mut content = get_the_content_with(ctx, Some(b""), false, &post, true)?;
         if registered_shortcodes_in(ctx, &content, None)? {
             return unsupported("strip_shortcodes");
         }

@@ -6,7 +6,7 @@ use wprs_formatting::query_arg::add_query_arg;
 use wprs_hooks::apply_filters;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
-use wprs_query::wp_query::{WpQuery, post_field, post_id};
+use wprs_query::wp_query::{QueriedObject, WpQuery, post_field, post_id};
 
 fn text(value: &[u8]) -> Value {
     Value::String(value.to_vec())
@@ -137,26 +137,106 @@ fn load_post<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeE
         .next())
 }
 
-/// is_post_publicly_viewable for anonymous visitors.
-fn publicly_viewable(post: &Row) -> bool {
+/// post.php::is_post_publicly_viewable given get_post_status( $post ).
+fn publicly_viewable<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    status: &[u8],
+) -> Result<bool, ThemeError> {
+    for filter in ["is_post_type_viewable", "is_post_status_viewable"] {
+        if ctx.hooks().has(filter, None, None).to_bool() {
+            return unsupported("is_post_*_viewable filter callbacks");
+        }
+    }
     let kind = post_field(post, "post_type").unwrap_or_default();
-    let status = post_field(post, "post_status").unwrap_or_default();
-    wprs_model::registry::post_type(kind).is_some_and(wprs_model::registry::is_post_type_viewable)
-        && wprs_model::registry::post_status(status).is_some_and(|s| s.public)
+    // Core statuses are _builtin with publicly_queryable unset, so
+    // is_post_status_viewable reduces to `public`, never for trash.
+    Ok(wprs_model::registry::post_type(kind)
+        .is_some_and(wprs_model::registry::is_post_type_viewable)
+        && wprs_model::registry::post_status(status).is_some_and(|s| s.public && s.name != "trash"))
 }
 
+type Queried = (Option<QueriedObject>, i64);
+
+/// WP_Query::get_queried_object(), computed on first use like the source's
+/// lazily filled `$queried_object`.
+fn queried<'a, C: FeedContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    cache: &'a mut Option<Queried>,
+) -> Result<&'a Queried, ThemeError> {
+    if cache.is_none() {
+        *cache = Some(wprs_query::wp_query::get_queried_object(ctx, main)?);
+    }
+    Ok(cache.as_ref().expect("queried object cache"))
+}
+
+/// WP_Query::is_front_page(); is_page( page_on_front ) reads the queried
+/// object only when the query is a page.
 fn is_front_page<C: FeedContext>(
     ctx: &mut C,
     main: &WpQuery,
-    queried: i64,
+    cache: &mut Option<Queried>,
 ) -> Result<bool, ThemeError> {
     let show = wprs_options::get(ctx, "show_on_front", None)?;
-    let front = wprs_options::get(ctx, "page_on_front", None)?.to_int();
-    Ok(if show == text(b"posts") {
-        main.flags.is_home
-    } else {
-        show == text(b"page") && front != 0 && main.flags.is_page && queried == front
-    })
+    if show == text(b"posts") && main.flags.is_home {
+        return Ok(true);
+    }
+    let front = wprs_options::get(ctx, "page_on_front", None)?;
+    if show != text(b"page") || !front.to_bool() || !main.flags.is_page {
+        return Ok(false);
+    }
+    let front = front.to_int();
+    Ok(queried(ctx, main, cache)?.1 == front)
+}
+
+/// post.php::get_post_status for a loaded post row.
+fn get_post_status<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
+    let kind = post_field(post, "post_type").unwrap_or_default();
+    let mut status = post_field(post, "post_status").unwrap_or_default().to_vec();
+    if kind == b"attachment" && status == b"inherit" {
+        let parent =
+            Value::String(post_field(post, "post_parent").unwrap_or_default().to_vec()).to_int();
+        let parent_post = if parent == 0 {
+            None
+        } else {
+            load_post(ctx, parent)?
+        };
+        status = match parent_post {
+            None => b"publish".to_vec(),
+            Some(_) if post_id(post) == parent => b"publish".to_vec(),
+            Some(parent_post) => {
+                if get_post_status(ctx, &parent_post)? == b"trash" {
+                    let p = ctx.table_prefix();
+                    let rows = ctx.query_rows(&format!(
+                        "SELECT meta_value FROM {p}postmeta WHERE post_id = {parent} AND meta_key = '_wp_trash_meta_status' ORDER BY meta_id ASC LIMIT 1"
+                    ))?;
+                    // get_post_meta( ..., true ): first value, or '' when absent.
+                    let value = match rows.first().and_then(|row| post_field(row, "meta_value")) {
+                        Some(stored) => wprs_php::storage::decode_stored(stored),
+                        None => text(b""),
+                    };
+                    match value {
+                        v if !v.to_bool() => b"publish".to_vec(),
+                        Value::String(s) => s,
+                        _ => return unsupported("non-string trash status meta"),
+                    }
+                } else {
+                    get_post_status(ctx, &parent_post)?
+                }
+            }
+        };
+    } else if kind == b"attachment"
+        && !matches!(status.as_slice(), b"private" | b"trash" | b"auto-draft")
+    {
+        status = b"publish".to_vec();
+    }
+    string(apply_filters(
+        ctx,
+        "get_post_status",
+        text(&status),
+        &[content::post_value(post)],
+    ))
 }
 
 fn redirect_guess_404_permalink<C: FeedContext>(
@@ -331,32 +411,59 @@ fn strip_comment_page(path: &[u8], base: &str) -> Option<Vec<u8>> {
     None
 }
 
+/// canonical.php::redirect_canonical( null, true ) for plain and pretty
+/// permalinks; the `$wp_rewrite->using_permalinks()` branch is skipped on
+/// plain permalinks, as in the source.
 pub fn redirect_canonical<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
 ) -> Result<Option<Response>, ThemeError> {
-    let rw = pl::rewrite(ctx)?;
     let f = main.flags;
-    if !rw.using_permalinks()
-        || f.is_admin
-        || f.is_search
-        || f.is_preview
-        || f.is_trackback
-        || f.is_favicon
-    {
+    if f.is_admin || f.is_search || f.is_preview || f.is_trackback || f.is_favicon {
         return Ok(None);
     }
-    let uri = ctx.request_uri();
     let host = ctx.request_host();
     if host.is_empty() {
         return unsupported("canonical request without Host");
     }
-    let requested = [b"http://".as_slice(), &host, &uri].concat();
+    let requested = [b"http://".as_slice(), &host, &ctx.request_uri()].concat();
+    let Some(target) = canonical_url(ctx, main, &requested)? else {
+        return Ok(None);
+    };
+    // Protect against chained redirects: redirect_canonical( $redirect_url, false ).
+    if canonical_url(ctx, main, &target)?.is_some() {
+        return Ok(None);
+    }
+    crate::canonical::redirect_response(ctx, main, &target)
+}
+
+/// The body of redirect_canonical( $requested_url, false ) after the
+/// admin/search/preview/trackback/favicon check: the filtered redirect URL,
+/// or None where the source returns null.
+fn canonical_url<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    requested_url: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let rw = pl::rewrite(ctx)?;
+    let f = main.flags;
+    let mut requested = requested_url.to_vec();
     let original = parse_url(&requested);
-    let get = match wprs_php::functions::parse_str(&original.query) {
+    // $_GET is the current request's, whatever URL is being checked.
+    let uri = ctx.request_uri();
+    let get_query = uri
+        .iter()
+        .position(|c| *c == b'?')
+        .map_or(&b""[..], |at| &uri[at + 1..]);
+    let get_query = match get_query.iter().position(|c| *c == b'#') {
+        Some(at) => &get_query[..at],
+        None => get_query,
+    };
+    let get = match wprs_php::functions::parse_str(get_query) {
         Some(g) => g,
         None => return unsupported("array canonical query arguments"),
     };
+    let mut cache: Option<Queried> = None;
     let mut redirect = original.clone();
     // trailing %C2%A0 (non-breaking space) is dropped.
     while redirect.path.len() >= 6
@@ -428,7 +535,6 @@ pub fn redirect_canonical<C: ThemeContext>(
             }
         }
     }
-    let (queried_obj, queried_id) = wprs_query::wp_query::get_queried_object(ctx, main)?;
     if f.is_404 {
         let id = var_int(main, "p")
             .max(var_int(main, "page_id"))
@@ -476,8 +582,8 @@ pub fn redirect_canonical<C: ThemeContext>(
             redirect_url = Some(url);
         }
         if truthy(var(main, "page")) {
-            let target = match &queried_obj {
-                Some(wprs_query::wp_query::QueriedObject::Post(p)) => Some(post_id(p)),
+            let target = match &queried(ctx, main, &mut cache)?.0 {
+                Some(QueriedObject::Post(p)) => Some(post_id(p)),
                 _ => main.posts.first().map(post_id),
             };
             if let Some(id) = target
@@ -513,12 +619,8 @@ pub fn redirect_canonical<C: ThemeContext>(
                 )?;
             }
         }
-    } else {
-        let queried_post = || match &queried_obj {
-            Some(wprs_query::wp_query::QueriedObject::Post(p)) => Some(p.clone()),
-            _ => None,
-        };
-        let _ = &queried_post;
+    } else if rw.using_permalinks() {
+        let (queried_obj, queried_id) = queried(ctx, main, &mut cache)?.clone();
         if f.is_attachment && redirect_url.is_none() {
             return unsupported("canonical attachment redirects");
         } else if f.is_single && get_has(&get, "p") && redirect_url.is_none() {
@@ -604,26 +706,59 @@ pub fn redirect_canonical<C: ThemeContext>(
                 }
             }
         } else if f.is_category || f.is_tag || f.is_tax {
-            if let Some(wprs_query::wp_query::QueriedObject::Term(term)) = &queried_obj
+            // Terms (tags/categories).
+            let term_count: usize = main
+                .tax_query
+                .queried_terms
+                .iter()
+                .map(|(_, terms, _)| terms.len())
+                .sum();
+            if let Some(QueriedObject::Term(term)) = &queried_obj
+                && term_count <= 1
+                && truthy(Some(&Value::String(
+                    post_field(term, "term_id").unwrap_or_default().to_vec(),
+                )))
                 && !redirect.query.is_empty()
             {
+                // Strip taxonomy query vars off the URL.
                 let mut remove: Vec<&str> = vec!["term", "taxonomy"];
                 if f.is_category {
                     remove.extend(["category_name", "cat"]);
                 } else if f.is_tag {
                     remove.extend(["tag", "tag_id"]);
                 } else {
-                    return unsupported("canonical custom taxonomy redirects");
+                    // Custom taxonomies will have a custom query var, remove those too.
+                    let taxonomy = post_field(term, "taxonomy").unwrap_or_default();
+                    let Some(tax_obj) = wprs_model::registry::taxonomy(taxonomy) else {
+                        return unsupported("canonical redirects for unregistered taxonomies");
+                    };
+                    if let Some(query_var) = tax_obj.query_var {
+                        remove.push(query_var);
+                    }
                 }
+                // Every query var comes from $_GET (none from the rewrite);
+                // otherwise the source's isset() on the list of rewrite vars
+                // never matches a name and nothing is removed.
                 let query_keys_in_get = main.query.iter().all(|(k, _)| get.get(k).is_some());
                 if query_keys_in_get {
                     let url = pl::get_term_link(ctx, term)?;
                     redirect.query = remove_args(ctx, &remove, &redirect.query)?;
                     let parsed = parse_url(&url);
                     if !parsed.query.is_empty() {
-                        return unsupported("canonical term links with query arguments");
+                        // Taxonomy accessible via ?taxonomy=...&term=... or any custom query var.
+                        let Some(query_vars) = wprs_php::functions::parse_str(&parsed.query) else {
+                            return unsupported("array canonical query arguments");
+                        };
+                        let mut args = Vec::new();
+                        for (k, v) in query_vars.iter() {
+                            args.push((key_bytes(k), v.clone()));
+                        }
+                        redirect.query = add_query_arg(ctx, &args, &redirect.query)
+                            .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+                    } else {
+                        // Taxonomy is accessible via a "pretty URL".
+                        redirect.path = parsed.path;
                     }
-                    redirect.path = parsed.path;
                 }
             }
         } else if f.is_single
@@ -642,7 +777,7 @@ pub fn redirect_canonical<C: ThemeContext>(
             }
             if page > 1 {
                 let mut url = pl::trailingslashit(redirect_url.clone().unwrap_or_default());
-                if is_front_page(ctx, main, queried_id)? {
+                if is_front_page(ctx, main, &mut cache)? {
                     let tail = pl::user_trailingslashit(
                         ctx,
                         format!("{}/{page}", rw.pagination_base).into_bytes(),
@@ -797,19 +932,21 @@ pub fn redirect_canonical<C: ThemeContext>(
             return unsupported("wp-register.php redirects");
         }
     }
-    if f.is_attachment {
+    let is_attachment_redirect = false;
+    if f.is_attachment && !wprs_options::get(ctx, "wp_attachment_pages_enabled", None)?.to_bool() {
+        // wp_get_attachment_url() and the parent-status redirect object.
         return unsupported("canonical attachment URL redirects");
     }
     // Query arguments that survive are appended to the redirect URL.
     redirect.query = strip_leading_query_noise(&redirect.query);
     if let Some(url) = &redirect_url
-        && !redirect.query.is_empty()
+        && !php_empty(&redirect.query)
     {
         let Some(mut parsed) = wprs_php::functions::parse_str(&redirect.query) else {
             return unsupported("array canonical query arguments");
         };
         let target = parse_url(url);
-        if truthy(parsed.get(&Key::from_bytes(b"name".to_vec()))) && !target.query.is_empty() {
+        if truthy(parsed.get(&Key::from_bytes(b"name".to_vec()))) && !php_empty(&target.query) {
             let Some(rq) = wprs_php::functions::parse_str(&target.query) else {
                 return unsupported("array canonical query arguments");
             };
@@ -817,16 +954,14 @@ pub fn redirect_canonical<C: ThemeContext>(
                 parsed.remove(&Key::from_bytes(b"name".to_vec()));
             }
         }
+        // array_combine( rawurlencode_deep( keys ), rawurlencode_deep( values ) ).
         let mut args = Vec::new();
         for (k, v) in parsed.iter() {
-            let Key::String(k) = k else {
-                return unsupported("numeric canonical query keys");
-            };
             let Value::String(v) = v else {
                 return unsupported("array canonical query values");
             };
             args.push((
-                wprs_formatting::query_arg::rawurlencode(k),
+                wprs_formatting::query_arg::rawurlencode(&key_bytes(k)),
                 Value::String(wprs_formatting::query_arg::rawurlencode(v)),
             ));
         }
@@ -861,25 +996,40 @@ pub fn redirect_canonical<C: ThemeContext>(
             }
         }
     }
-    redirect.path = strip_trailing_punctuation(&redirect.path);
-    if !redirect.query.is_empty() {
-        // The query punctuation/empty-argument cleanup only matters for
-        // p/page_id/cat/tag arguments.
-        let q = String::from_utf8_lossy(&redirect.query).into_owned();
-        if q.split('&').any(|part| {
-            let name = part.split('=').next().unwrap_or("");
-            matches!(name, "p" | "page_id" | "cat" | "tag")
-        }) {
-            return unsupported("canonical redirects retaining p/page_id/cat/tag arguments");
-        }
-        if q.split('&').any(|part| part == "feed=rss") {
-            return unsupported("canonical feed=rss normalisation");
-        }
+    // Remove trailing spaces and end punctuation from the path.
+    redirect.path = preg(
+        &[b"#(".as_slice(), PUNCTUATION_PATTERN, b")+$#"].concat(),
+        b"",
+        &redirect.path,
+    )?;
+    if !php_empty(&redirect.query) {
+        // Remove trailing spaces and end punctuation from certain terminating query string args.
+        redirect.query = preg(
+            &[
+                b"#((^|&)(p|page_id|cat|tag)=[^&]*?)(".as_slice(),
+                PUNCTUATION_PATTERN,
+                b")+$#",
+            ]
+            .concat(),
+            b"$1",
+            &redirect.query,
+        )?;
+        // Clean up empty query strings.
+        let cleaned = preg(b"#(^|&)(p|page_id|cat|tag)=?(&|$)#", b"&", &redirect.query)?;
+        redirect.query = trim_ampersands(&cleaned);
+        // Redirect obsolete feeds.
+        redirect.query = preg(b"#(^|&)feed=rss(&|$)#", b"$1feed=rss2$2", &redirect.query)?;
+        // Remove redundant leading ampersands.
+        redirect.query = preg(b"#^\\??&*?#", b"", &redirect.query)?;
     }
     if !rw.using_index_permalinks() {
         redirect.path = replace_all(&redirect.path, format!("/{}/", rw.index).as_bytes(), b"/");
     }
-    if !f.is_404 && (!is_front_page(ctx, main, queried_id)? || var_int(main, "paged") > 1) {
+    if rw.using_permalinks()
+        && !is_attachment_redirect
+        && !f.is_404
+        && (!is_front_page(ctx, main, &mut cache)? || var_int(main, "paged") > 1)
+    {
         let kind = if var_int(main, "paged") > 0 {
             "paged"
         } else if f.is_single {
@@ -900,7 +1050,7 @@ pub fn redirect_canonical<C: ThemeContext>(
             ""
         };
         redirect.path = pl::user_trailingslashit(ctx, redirect.path.clone(), kind)?;
-    } else if is_front_page(ctx, main, queried_id)? {
+    } else if is_front_page(ctx, main, &mut cache)? {
         redirect.path = pl::trailingslashit(redirect.path.clone());
     }
     if f.is_robots || truthy(var(main, "sitemap")) || truthy(var(main, "sitemap-stylesheet")) {
@@ -926,53 +1076,142 @@ pub fn redirect_canonical<C: ThemeContext>(
     {
         redirect.host = original.host.clone();
     }
-    let same = original.host == redirect.host
-        && original.path == redirect.path
-        && original.port == redirect.port
-        && original.query == redirect.query;
-    let mut final_url = redirect_url.clone();
-    if !same {
+    let compare = |u: &Url| {
+        let mut parts = vec![u.host.clone(), u.path.clone()];
+        if !php_empty(&u.port) {
+            parts.push(u.port.clone());
+        }
+        if !php_empty(&u.query) {
+            parts.push(u.query.clone());
+        }
+        parts
+    };
+    if compare(&original) != compare(&redirect) {
         let mut url = [redirect.scheme.as_slice(), b"://", &redirect.host].concat();
-        if !redirect.port.is_empty() {
+        if !php_empty(&redirect.port) {
             url.push(b':');
             url.extend(&redirect.port);
         }
         url.extend(&redirect.path);
-        if !redirect.query.is_empty() {
+        if !php_empty(&redirect.query) {
             url.push(b'?');
             url.extend(&redirect.query);
         }
-        final_url = Some(url);
+        redirect_url = Some(url);
     }
-    let Some(mut target) = final_url else {
+    let Some(mut target) = redirect_url.filter(|url| !php_empty(url)) else {
         return Ok(None);
     };
-    if target.is_empty() || target == requested {
+    if target == requested {
         return Ok(None);
     }
-    if let Some(obj) = &redirect_obj
-        && !publicly_viewable(obj)
-    {
-        return Ok(None);
+    // Hex-encoded octets are case-insensitive.
+    if requested.contains(&b'%') {
+        requested = lowercase_octets(&requested);
+    }
+    let mut filtered_input = text(&target);
+    if let Some(obj) = &redirect_obj {
+        let status = get_post_status(ctx, obj)?;
+        let private = wprs_model::registry::post_status(&status).is_some_and(|s| s.private);
+        // Private post statuses only redirect if the user can read them; other
+        // posts only if publicly viewable.
+        let readable_private =
+            private && ctx.theme_can("read_post", &[Value::Int(post_id(obj))])?;
+        if !readable_private && !publicly_viewable(ctx, obj, &status)? {
+            filtered_input = Value::Bool(false);
+        }
     }
     target = string(apply_filters(
         ctx,
         "redirect_canonical",
-        text(&target),
+        filtered_input,
         &[text(&requested)],
     ))?;
-    if target.is_empty() || strip_fragment(&target) == strip_fragment(&requested) {
+    // Yes, again -- in case the filter aborted the request.
+    if php_empty(&target) || strip_fragment_from_url(&target) == strip_fragment_from_url(&requested)
+    {
         return Ok(None);
     }
-    let _ = content::field;
-    crate::canonical::redirect_response(ctx, main, &target)
+    Ok(Some(target))
 }
 
-fn strip_fragment(url: &[u8]) -> Vec<u8> {
-    match url.iter().position(|c| *c == b'#') {
-        Some(at) => url[..at].to_vec(),
-        None => url.to_vec(),
+/// The punctuation alternation redirect_canonical builds with preg_quote.
+const PUNCTUATION_PATTERN: &[u8] = b" |%20|!|%21|\"|%22|'|%27|\\(|%28|\\)|%29|,|%2C|\\.|%2E|;|%3B|\\{|%7B|\\}|%7D|%E2%80%9C|%E2%80%9D";
+
+fn preg(pattern: &[u8], replacement: &[u8], subject: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    wprs_php::pcre::preg_replace(pattern, replacement, subject, None)
+        .map(|(out, _)| out)
+        .map_err(|e| ThemeError::Unsupported(format!("canonical pattern: {e}")))
+}
+
+/// trim( $query, '&' ).
+fn trim_ampersands(query: &[u8]) -> Vec<u8> {
+    let start = query.iter().position(|c| *c != b'&').unwrap_or(query.len());
+    let end = query
+        .iter()
+        .rposition(|c| *c != b'&')
+        .map_or(start, |e| e + 1);
+    query[start..end].to_vec()
+}
+
+/// PHP empty() for a string.
+fn php_empty(value: &[u8]) -> bool {
+    value.is_empty() || value == b"0"
+}
+
+fn key_bytes(key: &Key) -> Vec<u8> {
+    match key {
+        Key::Int(n) => n.to_string().into_bytes(),
+        Key::String(s) => s.clone(),
     }
+}
+
+/// preg_replace_callback( '|%[a-fA-F0-9][a-fA-F0-9]|', 'lowercase_octets', ... ).
+fn lowercase_octets(url: &[u8]) -> Vec<u8> {
+    let mut out = url.to_vec();
+    let mut i = 0;
+    while i + 2 < out.len() {
+        if out[i] == b'%' && out[i + 1].is_ascii_hexdigit() && out[i + 2].is_ascii_hexdigit() {
+            out[i + 1] = out[i + 1].to_ascii_lowercase();
+            out[i + 2] = out[i + 2].to_ascii_lowercase();
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// canonical.php::strip_fragment_from_url.
+fn strip_fragment_from_url(url: &[u8]) -> Vec<u8> {
+    let Value::Array(parts) = wprs_formatting::url_parse::wp_parse_url(url, -1) else {
+        return url.to_vec();
+    };
+    let part = |name: &[u8]| match parts.get(&Key::from_bytes(name.to_vec())) {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Int(n)) => n.to_string().into_bytes(),
+        _ => Vec::new(),
+    };
+    let host = part(b"host");
+    if php_empty(&host) {
+        return url.to_vec();
+    }
+    let mut out = Vec::new();
+    let scheme = part(b"scheme");
+    if !php_empty(&scheme) {
+        out.extend(scheme);
+        out.push(b':');
+    }
+    out.extend(b"//");
+    out.extend(host);
+    for (name, prefix) in [(&b"port"[..], &b":"[..]), (b"path", b""), (b"query", b"?")] {
+        let value = part(name);
+        if !php_empty(&value) {
+            out.extend(prefix);
+            out.extend(value);
+        }
+    }
+    out
 }
 
 fn strip_leading_query_noise(query: &[u8]) -> Vec<u8> {
@@ -986,45 +1225,4 @@ fn strip_leading_query_noise(query: &[u8]) -> Vec<u8> {
 
 fn replace_all(subject: &[u8], search: &[u8], with: &[u8]) -> Vec<u8> {
     wprs_formatting::query_arg::replace_all(subject, search, with)
-}
-
-/// Trailing punctuation the canonical redirect removes from the path.
-fn strip_trailing_punctuation(path: &[u8]) -> Vec<u8> {
-    const TOKENS: &[&[u8]] = &[
-        b" ",
-        b"%20",
-        b"!",
-        b"%21",
-        b"\"",
-        b"%22",
-        b"'",
-        b"%27",
-        b"(",
-        b"%28",
-        b")",
-        b"%29",
-        b",",
-        b"%2C",
-        b".",
-        b"%2E",
-        b";",
-        b"%3B",
-        b"{",
-        b"%7B",
-        b"}",
-        b"%7D",
-        b"%E2%80%9C",
-        b"%E2%80%9D",
-    ];
-    let mut path = path.to_vec();
-    'outer: loop {
-        for t in TOKENS {
-            if path.len() >= t.len() && path[path.len() - t.len()..].eq_ignore_ascii_case(t) {
-                let n = path.len() - t.len();
-                path.truncate(n);
-                continue 'outer;
-            }
-        }
-        return path;
-    }
 }

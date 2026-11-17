@@ -304,7 +304,7 @@ pub(crate) fn comments_open<C: ThemeContext>(
 }
 
 /// get_comments_number.
-fn get_comments_number<C: ThemeContext>(
+pub(crate) fn get_comments_number<C: ThemeContext>(
     ctx: &mut C,
     post: Option<&Row>,
 ) -> Result<Value, ThemeError> {
@@ -890,27 +890,7 @@ fn avatar_data<C: ThemeContext>(
     comment: &Row,
     size: i64,
 ) -> Result<Option<(Vec<u8>, bool)>, ThemeError> {
-    require_unhooked(
-        ctx,
-        &[
-            "pre_get_avatar_data",
-            "get_avatar_data",
-            "get_avatar_url",
-            "get_avatar_comment_types",
-        ],
-    )?;
-    let size = if size > 0 { size } else { 96 };
-    let mut default = wprs_options::get(ctx, "avatar_default", Some(text(b"mystery")))?;
-    if !default.to_bool() {
-        default = wprs_options::get(ctx, "avatar_default", Some(text(b"mystery")))?;
-    }
-    let default: Option<Vec<u8>> = match string(default, "avatar_default")?.as_slice() {
-        b"mm" | b"mystery" | b"mysteryman" => Some(b"mm".to_vec()),
-        b"gravatar_default" => None,
-        b"initials" => return unsupported("initials avatars"),
-        other => Some(other.to_vec()),
-    };
-    let rating = option_bytes(ctx, "avatar_rating")?.to_ascii_lowercase();
+    require_avatar_data_unhooked(ctx)?;
     let kind = comment_type(ctx, comment)?;
     if kind != b"comment" && kind != b"note" {
         return Ok(None);
@@ -933,11 +913,63 @@ fn avatar_data<C: ThemeContext>(
     } else {
         email = [email, field(comment, "comment_author_email")].concat();
     }
+    avatar_url(ctx, &email, size).map(Some)
+}
+
+fn require_avatar_data_unhooked<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    require_unhooked(
+        ctx,
+        &[
+            "pre_get_avatar_data",
+            "get_avatar_data",
+            "get_avatar_url",
+            "get_avatar_comment_types",
+        ],
+    )
+}
+
+/// get_avatar_data(...)['url'] and found_avatar for a user ID: the email
+/// comes from get_user_by( 'id' ), empty when there is no such user.
+fn user_avatar_data<C: ThemeContext>(
+    ctx: &mut C,
+    user: i64,
+    size: i64,
+) -> Result<(Vec<u8>, bool), ThemeError> {
+    require_avatar_data_unhooked(ctx)?;
+    let prefix = ctx.table_prefix();
+    let email = ctx
+        .query_column(&format!(
+            "SELECT user_email FROM {prefix}users WHERE ID = {user} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    avatar_url(ctx, &email, size)
+}
+
+/// The Gravatar URL part of get_avatar_data once the email is known.
+fn avatar_url<C: ThemeContext>(
+    ctx: &mut C,
+    email: &[u8],
+    size: i64,
+) -> Result<(Vec<u8>, bool), ThemeError> {
+    let size = if size > 0 { size } else { 96 };
+    let mut default = wprs_options::get(ctx, "avatar_default", Some(text(b"mystery")))?;
+    if !default.to_bool() {
+        default = wprs_options::get(ctx, "avatar_default", Some(text(b"mystery")))?;
+    }
+    let default: Option<Vec<u8>> = match string(default, "avatar_default")?.as_slice() {
+        b"mm" | b"mystery" | b"mysteryman" => Some(b"mm".to_vec()),
+        b"gravatar_default" => None,
+        b"initials" => return unsupported("initials avatars"),
+        other => Some(other.to_vec()),
+    };
+    let rating = option_bytes(ctx, "avatar_rating")?.to_ascii_lowercase();
     let hash = if email.is_empty() || email == b"0" {
         String::new()
     } else {
         use sha2::Digest;
-        let trimmed = wprs_formatting::protocols::trim(&email).to_ascii_lowercase();
+        let trimmed = wprs_formatting::protocols::trim(email).to_ascii_lowercase();
         sha2::Sha256::digest(&trimmed)
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -960,7 +992,7 @@ fn avatar_data<C: ThemeContext>(
     }
     let base = format!("https://secure.gravatar.com/avatar/{hash}");
     let url = add_query_arg(ctx, &args, base.as_bytes())?;
-    Ok(Some((url, found)))
+    Ok((url, found))
 }
 
 /// wp_get_loading_optimization_attributes( 'img', $args, 'get_avatar' ) for
@@ -975,8 +1007,9 @@ fn avatar_loading<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>, Th
             "wp_lazy_loading_enabled",
         ],
     )?;
+    // Inside the_content any other context gets no loading attributes.
     if !ctx.theme_state().rendering_content.is_empty() {
-        return unsupported("avatars inside the_content");
+        return Ok(Vec::new());
     }
     let mut attr = PhpArray::new();
     for (name, value) in [
@@ -1056,6 +1089,50 @@ pub(crate) fn get_avatar<C: ThemeContext>(
     .concat())
 }
 
+/// get_avatar( $user_id, $size, '', $alt, array( 'class' => $class ) ); an
+/// empty class is get_avatar's default null class.
+pub(crate) fn get_user_avatar<C: ThemeContext>(
+    ctx: &mut C,
+    user: i64,
+    size: i64,
+    alt: &[u8],
+    class: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let loading = avatar_loading(ctx, if size > 0 { size } else { 96 })?;
+    require_unhooked(ctx, &["pre_get_avatar", "get_avatar"])?;
+    if !option(ctx, "show_avatars")?.to_bool() {
+        return Ok(Vec::new());
+    }
+    let (url2x, _) = user_avatar_data(ctx, user, size * 2)?;
+    let (url, found) = user_avatar_data(ctx, user, size)?;
+    if url.is_empty() {
+        return Ok(Vec::new());
+    }
+    let size = if size > 0 { size } else { 96 };
+    let mut classes = format!("avatar avatar-{size} photo").into_bytes();
+    if !found {
+        classes.extend(b" avatar-default");
+    }
+    if !class.is_empty() {
+        classes.push(b' ');
+        classes.extend(class);
+    }
+    Ok([
+        b"<img alt='".as_slice(),
+        &escaped(ctx, alt)?,
+        b"' src='",
+        &content::esc_url(ctx, &url)?,
+        b"' srcset='",
+        &content::esc_url(ctx, &url2x)?,
+        b" 2x' class='",
+        &escaped(ctx, &classes)?,
+        format!("' height='{size}' width='{size}' ").as_bytes(),
+        &loading,
+        b"/>",
+    ]
+    .concat())
+}
+
 /// render_block_core_avatar for comments.
 pub fn avatar<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     let size = attr(block, "size").map_or(96, |v| v.to_int());
@@ -1066,7 +1143,7 @@ pub fn avatar<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     }
     let attributes = wrapper(ctx, block, b"")?;
     if context(ctx, "commentId").is_none() {
-        return unsupported("author avatars outside comments");
+        return author_avatar(ctx, block, size, &attributes);
     }
     let Some(comment) = context_comment(ctx)? else {
         return Ok(Vec::new());
@@ -1105,6 +1182,96 @@ pub fn avatar<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         .concat();
     }
     Ok(wrap("div", &attributes, &image))
+}
+
+/// render_block_core_avatar without a commentId: the avatar of the userId
+/// attribute, the postId context's post_author or the author query var.
+fn author_avatar<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    size: i64,
+    attributes: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    // isset( $attributes['userId'] ).
+    let user = attr(block, "userId").filter(|v| !matches!(v, Value::Null));
+    let author = if let Some(user) = user {
+        match user {
+            Value::Int(_) | Value::String(_) => user,
+            _ => return unsupported("non-scalar avatar userId attributes"),
+        }
+    } else if let Some(post) = context_post(ctx) {
+        // get_post_field( 'post_author', $postId ) in the display context.
+        let author = Value::String(field(&post, "post_author"));
+        match apply_filters(
+            ctx,
+            "post_author",
+            author,
+            &[Value::Int(post_id(&post)), text(b"display")],
+        ) {
+            value @ (Value::String(_) | Value::Int(_)) => value,
+            _ => return unsupported("non-scalar post_author filter results"),
+        }
+    } else {
+        query_var(ctx, "author")
+    };
+    // empty( $author_id ).
+    if !author.to_bool() {
+        return Ok(Vec::new());
+    }
+    // get_avatar_data reads a numeric ID through absint(); anything else is
+    // an email, a hash URL or an object.
+    let author_id = author.to_int();
+    if author_id <= 0 || strval(&author) != author_id.to_string().as_bytes() {
+        return unsupported("non-canonical avatar author IDs");
+    }
+    // get_the_author_meta( 'display_name', $author_id ).
+    let prefix = ctx.table_prefix();
+    let name = ctx
+        .query_column(&format!(
+            "SELECT display_name FROM {prefix}users WHERE ID = {author_id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    let name = match apply_filters(
+        ctx,
+        "get_the_author_display_name",
+        Value::String(name),
+        &[author.clone(), author.clone()],
+    ) {
+        Value::String(s) => s,
+        _ => return unsupported("author display name coercion"),
+    };
+    let alt = [name.as_slice(), b" Avatar"].concat();
+    let mut image = get_user_avatar(ctx, author_id, size, &alt, b"wp-block-avatar__image")?;
+    if attr(block, "isLink").is_some_and(|v| v.to_bool()) {
+        let target = attr(block, "linkTarget").map_or(Vec::new(), |v| strval(&v));
+        let label = if target == b"_blank" {
+            let label = [
+                b"(".as_slice(),
+                &name,
+                b" author archive, opens in a new tab)",
+            ]
+            .concat();
+            [b"aria-label=\"".as_slice(), &escaped(ctx, &label)?, b"\""].concat()
+        } else {
+            Vec::new()
+        };
+        let url = wprs_feeds::permalinks::get_author_posts_url(ctx, author_id, b"")?;
+        image = [
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, &url)?,
+            b"\" target=\"",
+            &escaped(ctx, &target)?,
+            b"\" ",
+            &label,
+            b" class=\"wp-block-avatar__link\">",
+            &image,
+            b"</a>",
+        ]
+        .concat();
+    }
+    Ok(wrap("div", attributes, &image))
 }
 
 /// render_block_core_comment_date.

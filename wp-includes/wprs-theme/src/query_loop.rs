@@ -385,10 +385,19 @@ fn post_class<C: ThemeContext>(
         &[content::post_value(post)],
     )
     .to_int();
-    if thumbnail != 0 {
-        return unsupported("post classes for posts with thumbnails");
+    // current_theme_supports('post-thumbnails'): block themes add it in
+    // _add_default_theme_supports(); post and page are never attachments.
+    require_unhooked(ctx, "current_theme_supports-post-thumbnails")?;
+    let has_thumbnail = apply_filters(
+        ctx,
+        "has_post_thumbnail",
+        Value::Bool(thumbnail != 0),
+        &[Value::Int(id), Value::Int(thumbnail)],
+    )
+    .to_bool();
+    if has_thumbnail && !password_required {
+        classes.push(b"has-post-thumbnail".to_vec());
     }
-    require_unhooked(ctx, "has_post_thumbnail")?;
     let sticky = match wprs_options::get(ctx, "sticky_posts", None)? {
         Value::Array(ids) => ids.iter().any(|(_, v)| v.to_int() == id),
         _ => false,
@@ -522,6 +531,7 @@ pub fn post_template<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<
                 ctx.feed_state().media.in_the_loop = true;
             }
             ctx.feed_state().post = Some(post.clone());
+            content::setup_postdata(ctx, query, post);
             let mut instance = block.clone();
             instance.name = Some(b"core/null".to_vec());
             let html = wprs_blocks::render::render(ctx, &instance)
@@ -544,6 +554,11 @@ pub fn post_template<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<
     } else {
         saved_post.or_else(|| main.posts.first().cloned())
     };
+    if !main.posts.is_empty()
+        && let Some(post) = ctx.feed_state().post.clone()
+    {
+        content::setup_postdata(ctx, &main, &post);
+    }
     let content = result?;
     Ok([b"<ul ".as_slice(), &attributes, b">", &content, b"</ul>"].concat())
 }
@@ -1263,17 +1278,52 @@ pub fn term_description<C: ThemeContext>(
         return Ok(Vec::new());
     };
     let taxonomy = String::from_utf8_lossy(&field(&term, "taxonomy")).into_owned();
-    // sanitize_term_field('description', ..., 'display').
+    // get_term_field( 'description', $term_id ): get_term()'s filters, then
+    // sanitize_term_field( 'description', ..., 'display' ).
     for hook in [
+        "get_term".to_string(),
+        format!("get_{taxonomy}"),
         "term_description".to_string(),
         format!("{taxonomy}_description"),
     ] {
         require_unhooked(ctx, &hook)?;
     }
     let description = field(&term, "description");
-    if !description.is_empty() {
-        return unsupported("display filters for non-empty term descriptions");
+    let description = term_description_display(ctx, &description)?;
+    // empty( $term_description ).
+    if description.is_empty() || description == b"0" {
+        return Ok(Vec::new());
     }
-    let _ = block;
-    Ok(Vec::new())
+    let mut classes: Vec<Vec<u8>> = Vec::new();
+    if let Some(align) = attribute(block, &["textAlign"]).filter(|v| !matches!(v, Value::Null)) {
+        classes.push([b"has-text-align-".as_slice(), &strval(align)].concat());
+    }
+    if has_link_color(block) {
+        classes.push(b"has-link-color".to_vec());
+    }
+    let attributes = wrapper(ctx, block, &classes.join(&b' '))?;
+    Ok([
+        b"<div ".as_slice(),
+        &attributes,
+        b">",
+        &description,
+        b"</div>",
+    ]
+    .concat())
+}
+
+/// The default-filters.php 'term_description' display callbacks, in
+/// registration order: wptexturize, convert_chars, wpautop,
+/// shortcode_unautop (the admin-only wp_kses_data does not run here).
+fn term_description_display<C: ThemeContext>(
+    ctx: &mut C,
+    description: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    fn pcre(error: impl std::fmt::Debug) -> ThemeError {
+        ThemeError::Unsupported(format!("regular expression failure: {error:?}"))
+    }
+    let value = wprs_formatting::texturize::wptexturize(ctx, description).map_err(pcre)?;
+    let value = wprs_formatting::chars::convert_chars(&value).map_err(pcre)?;
+    let value = wprs_formatting::autop::wpautop(&value, true).map_err(pcre)?;
+    wprs_formatting::autop::shortcode_unautop(ctx, &value).map_err(pcre)
 }

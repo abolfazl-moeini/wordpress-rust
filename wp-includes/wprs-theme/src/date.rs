@@ -112,6 +112,50 @@ pub fn format<C: ThemeContext>(
             'U' => "%s",
             'c' => "%Y-%m-%dT%H:%M:%S%:z",
             'r' => "%a, %d %b %Y %H:%M:%S %z",
+            'S' => {
+                // English ordinal suffix of the day of the month.
+                use chrono::Datelike;
+                let day = date.day();
+                out.push_str(match (day % 10, day) {
+                    (_, 11..=13) => "th",
+                    (1, _) => "st",
+                    (2, _) => "nd",
+                    (3, _) => "rd",
+                    _ => "th",
+                });
+                continue;
+            }
+            'N' => "%u",
+            'w' => "%w",
+            'W' => "%V",
+            'o' => "%G",
+            'z' => {
+                use chrono::Datelike;
+                out.push_str(&date.ordinal0().to_string());
+                continue;
+            }
+            't' => {
+                use chrono::Datelike;
+                let (year, month) = (date.year(), date.month());
+                let next = if month == 12 {
+                    chrono::NaiveDate::from_ymd_opt(year + 1, 1, 1)
+                } else {
+                    chrono::NaiveDate::from_ymd_opt(year, month + 1, 1)
+                };
+                let days = next
+                    .and_then(|next| next.pred_opt())
+                    .map_or(0, |last| last.day());
+                out.push_str(&days.to_string());
+                continue;
+            }
+            'L' => {
+                out.push(if date.date_naive().leap_year() {
+                    '1'
+                } else {
+                    '0'
+                });
+                continue;
+            }
             c if c.is_ascii_alphabetic() => return unsupported("post-date format character"),
             c => {
                 out.push(c);

@@ -365,8 +365,11 @@ fn render<C: FeedContext>(
     if wprs_options::get(ctx, "site_icon", None)?.to_int() != 0 {
         return unsupported("RSS2 site icons");
     }
+    ctx.feed_state().wp_query = Some(std::sync::Arc::new(query.clone()));
+    // while ( have_posts() ) : the_post();
     for post in &query.posts {
         ctx.feed_state().post = Some(post.clone());
+        crate::content::setup_postdata(ctx, query, post);
         out.extend(item(ctx, post)?);
         out.push(b'\t');
     }
