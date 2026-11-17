@@ -10,19 +10,29 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if !query.is_empty() {
         return unsupported("admin screens with query arguments");
     }
-    if !matches!(pagenow, "tools.php") {
+    if !matches!(pagenow, "tools.php" | "index.php") {
         return unsupported(&format!("the {pagenow} screen"));
     }
     let mut admin = match bootstrap(ctx, pagenow)? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
-    let content = match pagenow {
-        "tools.php" => tools(ctx, &mut admin)?,
+    // The screen file up to admin-header.php.
+    match pagenow {
+        "tools.php" => tools_prepare(ctx, &mut admin)?,
+        "index.php" => super::dashboard::prepare(ctx, &mut admin)?,
         _ => return unsupported(&format!("the {pagenow} screen")),
-    };
+    }
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    let content = match pagenow {
+        "tools.php" => tools(ctx, &mut admin)?,
+        _ => {
+            let content = super::dashboard::render(ctx, &mut admin)?;
+            super::dashboard::localize(ctx, &mut admin)?;
+            content
+        }
+    };
     body.extend(content.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
@@ -73,7 +83,10 @@ fn bootstrap(ctx: &mut Ctx, pagenow: &'static str) -> Result<std::result::Result
     admin_init(ctx, &mut admin)?;
     admin.hook_suffix = pagenow.into();
     // set_current_screen(): WP_Screen::get( $hook_suffix ).
-    let id = pagenow.trim_end_matches(".php").to_string();
+    let id = match pagenow {
+        "index.php" => "dashboard".to_string(),
+        _ => pagenow.trim_end_matches(".php").to_string(),
+    };
     admin.screen.id = id.clone();
     admin.screen.base = id;
     Ok(Ok(admin))
@@ -196,8 +209,8 @@ fn access_denied(ctx: &mut Ctx) -> Result<Response> {
     })
 }
 
-/// wp-admin/tools.php.
-fn tools(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+/// wp-admin/tools.php up to admin-header.php.
+fn tools_prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     require_unhooked(ctx, "tool_box")?;
     admin.title = "Tools".into();
     admin.screen.help_tabs.push((
@@ -206,6 +219,11 @@ fn tools(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         "<p>Categories have hierarchy, meaning that you can nest sub-categories. Tags do not have hierarchy and cannot be nested. Sometimes people start out using one on their posts, then later realize that the other would work better for their content.</p><p>The Categories and Tags Converter link on this screen will take you to the Import screen, where that Converter is one of the plugins you can install. Once that plugin is installed, the Activate Plugin &amp; Run Importer link will take you to a screen where you can choose to convert tags into categories or vice versa.</p>".into(),
     ));
     admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/tools-screen/\">Documentation on Tools</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    Ok(())
+}
+
+/// wp-admin/tools.php after admin-header.php.
+fn tools(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let mut out = String::from("<div class=\"wrap\">\n<h1>Tools</h1>\n");
     if admin.can(ctx, "import")?
         && (admin.can(ctx, "manage_categories")? || admin.can(ctx, "manage_post_tags")?)

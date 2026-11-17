@@ -3,6 +3,7 @@
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
 mod anonymous;
 mod cron;
+mod dashboard;
 mod menu;
 mod page;
 mod screens;

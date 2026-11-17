@@ -88,6 +88,11 @@ fn schedule(ctx: &mut Ctx, timestamp: i64, hook: &str, entry: PhpArray) -> Resul
 
 /// wp_schedule_event( time(), $recurrence, $hook ).
 pub fn schedule_event(ctx: &mut Ctx, recurrence: &str, hook: &str) -> Result<()> {
+    schedule_event_at(ctx, 0, recurrence, hook)
+}
+
+/// wp_schedule_event( time() + $delay, $recurrence, $hook ).
+pub fn schedule_event_at(ctx: &mut Ctx, delay: i64, recurrence: &str, hook: &str) -> Result<()> {
     require_unhooked(ctx, "cron_schedules")?;
     let interval = match recurrence {
         "hourly" => 3600,
@@ -103,8 +108,8 @@ pub fn schedule_event(ctx: &mut Ctx, recurrence: &str, hook: &str) -> Result<()>
     );
     entry.insert(key(b"args"), Value::Array(PhpArray::new()));
     entry.insert(key(b"interval"), Value::Int(interval));
-    let now = ctx.now();
-    schedule(ctx, now, hook, entry)
+    let timestamp = ctx.now() + delay;
+    schedule(ctx, timestamp, hook, entry)
 }
 
 /// wp_schedule_single_event( time() + $delay, $hook ) for a hook that is not

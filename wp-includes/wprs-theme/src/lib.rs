@@ -11,7 +11,7 @@ mod canonical;
 pub mod canvas;
 pub mod comment_feed;
 pub mod comments;
-mod date;
+pub mod date;
 mod excerpt;
 mod files;
 pub mod global_styles;

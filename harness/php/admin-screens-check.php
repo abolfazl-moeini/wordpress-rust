@@ -42,6 +42,17 @@ foreach ($roles as $role) {
         // wp_user_settings(): an unchanged settings cookie sets no new cookie.
         . '; wp-settings-' . $user->ID . '=' . rawurlencode((string)get_user_option('user-settings', $user->ID));
     $out['users'][$role] = ['id' => $user->ID, 'cookie' => $cookie];
+    // The dashboard's Quick Draft keeps one auto-draft per author; a user who
+    // has opened the dashboard before already has it. The contributor has
+    // not, so its first dashboard request creates one on each side and the
+    // final database comparison covers that write.
+    if ($role !== 'contributor' && user_can($user, 'edit_posts') && !get_user_option('dashboard_quick_press_last_post_id', $user->ID)) {
+        require_once ABSPATH . 'wp-admin/includes/post.php';
+        wp_set_current_user($user->ID);
+        $draft = get_default_post_to_edit('post', true);
+        update_user_option($user->ID, 'dashboard_quick_press_last_post_id', (int)$draft->ID);
+        wp_set_current_user(0);
+    }
 }
 $now = time();
 $core = new stdClass();
@@ -62,7 +73,7 @@ foreach (['update_plugins', 'update_themes'] as $name) {
 $no_upgrade = ['platform' => '', 'name' => '', 'version' => '', 'current_version' => '', 'upgrade' => false, 'insecure' => false, 'update_url' => '', 'img_src' => '', 'img_src_ssl' => ''];
 set_site_transient('browser_' . md5('wprs-harness-admin'), $no_upgrade, WEEK_IN_SECONDS);
 set_site_transient('php_check_' . md5(PHP_VERSION), ['recommended_version' => '8.3', 'minimum_version' => '7.2.24', 'is_supported' => true, 'is_secure' => true, 'is_acceptable' => true, 'is_lower_than_future_minimum' => false], WEEK_IN_SECONDS);
-foreach (['wp_scheduled_delete' => 'daily', 'delete_expired_transients' => 'daily', 'wp_update_user_counts' => 'twicedaily'] as $hook => $recurrence) {
+foreach (['wp_scheduled_delete' => 'daily', 'delete_expired_transients' => 'daily', 'wp_update_user_counts' => 'twicedaily', 'wp_scheduled_auto_draft_delete' => 'daily'] as $hook => $recurrence) {
     if (!wp_next_scheduled($hook)) {
         wp_schedule_event(1800000000, $recurrence, $hook);
     }

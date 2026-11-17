@@ -4,7 +4,9 @@ Each role user gets a persisted far-future session and real `auth`/`logged_in`
 cookies (harness/php/admin-screens-check.php), plus the state a running site
 keeps after its own scheduled work (fresh update transients, the daily events
 admin.php schedules). With that, a screen GET writes nothing and contacts no
-remote service on the reference. All mutation is restricted to the named
+remote service on the reference; the one write left on purpose is the
+contributor's first Quick Draft auto-draft, which the final database
+comparison checks. All mutation is restricted to the named
 disposable fixture databases; the checkpoint restore and full transfer run in
 finally.
 
@@ -24,7 +26,7 @@ from compare import differences, normalized
 
 ROLES = ['administrator', 'editor', 'author', 'contributor', 'subscriber']
 # Screens and the roles that see them; the others get the access-denied page.
-PATHS = ['/wp-admin/tools.php']
+PATHS = ['/wp-admin/tools.php', '/wp-admin/', '/wp-admin/index.php']
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -76,7 +78,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                         results.append({'id': case_id, 'kind': 'admin', 'passed': not diffs, 'path': path,
                                         'reference_status': reference['status'], 'wprs_status': actual['status'],
                                         'differences': diffs})
-            # Every request above is read-only: both databases still match.
+            # Both databases must still match: every request was read-only
+            # apart from the auto-draft each side created.
             native.wp('eval-file', str(root / 'harness/php/snapshot.php'), 'compare', str(state))
             snapshot = json.loads(state.read_text())
             if not snapshot['passed']:

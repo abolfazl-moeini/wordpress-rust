@@ -196,6 +196,25 @@ impl Dependencies {
         true
     }
 
+    /// WP_Scripts::localize with data already encoded the way
+    /// wp_json_encode( $l10n, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) does.
+    pub fn localize_raw(&mut self, handle: &str, object_name: &str, json: &str) -> bool {
+        let handle = if handle == "jquery" {
+            "jquery-core"
+        } else {
+            handle
+        };
+        let mut script = format!("var {object_name} = {json};");
+        let Some(d) = self.get_mut(handle) else {
+            return false;
+        };
+        if let Some(data) = d.data.as_ref().filter(|d| !d.is_empty()) {
+            script = format!("{data}\n{script}");
+        }
+        d.data = Some(script);
+        true
+    }
+
     /// WP_Styles::add_inline_style.
     pub fn add_inline_style(&mut self, handle: &str, code: &str) -> bool {
         if code.is_empty() {

@@ -142,6 +142,13 @@ pub(crate) struct Admin {
     pub styles: Dependencies,
     pub user_settings: String,
     pub headers: Vec<(String, String)>,
+    /// Dashboard meta boxes: (id, title, side context).
+    pub dashboard_widgets: Vec<(String, String, bool)>,
+    pub pending_widgets: Vec<super::dashboard::Widget>,
+    /// WP_List_Table instances whose _js_vars print on admin_footer.
+    pub list_tables: usize,
+    /// wp_editor() ran: _WP_Editors prints its footer scripts and dialog.
+    pub editor_used: bool,
     caps: HashMap<String, bool>,
 }
 
@@ -163,6 +170,10 @@ impl Admin {
             styles,
             user_settings: String::new(),
             headers: Vec::new(),
+            dashboard_widgets: Vec::new(),
+            pending_widgets: Vec::new(),
+            list_tables: 0,
+            editor_used: false,
             caps: HashMap::new(),
         })
     }
@@ -506,27 +517,71 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     );
     // wp_default_packages_inline_scripts appends wp-hooks to wp-api-fetch.
     admin.scripts.add_dependency("wp-api-fetch", "wp-hooks");
+    // The remaining wp_default_scripts localizations of handles admin screens print.
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let s = &mut admin.scripts;
+    let raw = |s: &mut wprs_scripts::Dependencies, handle: &str, name: &str, json: &str| {
+        s.localize_raw(handle, name, json);
+    };
+    raw(
+        s,
+        "wp-ajax-response",
+        "wpAjax",
+        "{\"noPerm\":\"Sorry, you are not allowed to do that.\",\"broken\":\"An error occurred while processing your request. Please try again later.\"}",
+    );
+    raw(
+        s,
+        "quicktags",
+        "quicktagsL10n",
+        "{\"closeAllOpenTags\":\"Close all open tags\",\"closeTags\":\"close tags\",\"enterURL\":\"Enter the URL\",\"enterImageURL\":\"Enter the URL of the image\",\"enterImageDescription\":\"Enter a description of the image\",\"textdirection\":\"text direction\",\"toggleTextdirection\":\"Switch Editor Text Direction\",\"dfw\":\"Distraction-free writing mode\",\"strong\":\"Bold\",\"strongClose\":\"Close bold tag\",\"em\":\"Italic\",\"emClose\":\"Close italic tag\",\"link\":\"Insert link\",\"blockquote\":\"Blockquote\",\"blockquoteClose\":\"Close blockquote tag\",\"del\":\"Deleted text (strikethrough)\",\"delClose\":\"Close deleted text tag\",\"ins\":\"Inserted text\",\"insClose\":\"Close inserted text tag\",\"image\":\"Insert image\",\"ul\":\"Bulleted list\",\"ulClose\":\"Close bulleted list tag\",\"ol\":\"Numbered list\",\"olClose\":\"Close numbered list tag\",\"li\":\"List item\",\"liClose\":\"Close list item tag\",\"code\":\"Code\",\"codeClose\":\"Close code tag\",\"more\":\"Insert Read More tag\"}",
+    );
+    raw(
+        s,
+        "thickbox",
+        "thickboxL10n",
+        &format!(
+            "{{\"next\":\"Next \\u003E\",\"prev\":\"\\u003C Prev\",\"image\":\"Image\",\"of\":\"of\",\"close\":\"Close\",\"noiframes\":\"This feature requires inline frames. You have iframes disabled or your browser does not support them.\",\"loadingAnimation\":\"{site}/wp-includes/js/thickbox/loadingAnimation.gif\"}}"
+        ),
+    );
+    raw(
+        s,
+        "wplink",
+        "wpLinkL10n",
+        "{\"title\":\"Insert/edit link\",\"update\":\"Update\",\"save\":\"Add Link\",\"noTitle\":\"(no title)\",\"noMatchesFound\":\"No results found.\",\"linkSelected\":\"Link selected.\",\"linkInserted\":\"Link inserted.\",\"minInputLength\":\"3\"}",
+    );
+    raw(
+        s,
+        "admin-comments",
+        "adminCommentsSettings",
+        "{\"hotkeys_highlight_first\":\"\",\"hotkeys_highlight_last\":\"\"}",
+    );
+    raw(
+        s,
+        "wp-util",
+        "_wpUtilSettings",
+        "{\"ajax\":{\"url\":\"/wp-admin/admin-ajax.php\"}}",
+    );
+    s.add_inline_script("jquery-ui-core", "jQuery.uiBackCompat = true;", false);
+    let rest_nonce = nonce(ctx, "wp_rest")?;
+    admin.scripts.localize_raw(
+        "wp-api-request",
+        "wpApiSettings",
+        &format!("{{\"root\":\"{site}/index.php?rest_route=/\",\"nonce\":\"{rest_nonce}\",\"versionString\":\"wp/v2/\"}}"),
+    );
     Ok(())
 }
 
 /// Handles whose extra data this port does not produce; printing one is refused.
 pub(crate) const UNPORTED_EXTRA: &[&str] = &[
-    "quicktags",
-    "wp-ajax-response",
-    "wp-api-request",
-    "jquery-ui-core",
-    "thickbox",
     "plupload-handlers",
     "wp-plupload",
     "comment-reply",
     "json2",
-    "wp-util",
     "mediaelement",
     "mediaelement-core",
     "zxcvbn-async",
     "password-strength-meter",
     "user-profile",
-    "wplink",
     "customize-controls",
     "media-models",
     "wp-embed",
@@ -775,7 +830,6 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     let settings = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
     // admin_print_styles: print_admin_styles (20), then the font faces (50).
     let mut buffer = Vec::new();
-    refuse_unported_extra(admin)?;
     wprs_scripts::print_admin_styles(ctx, &mut admin.styles, &settings, &mut buffer)
         .map_err(|e| e.to_string())?;
     buffer.extend(wprs_theme::page::admin_font_faces(ctx).map_err(|e| e.to_string())?);
@@ -1109,7 +1163,18 @@ fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         let panel = esc_attr(ctx, format!("tab-panel-{id}").as_bytes())?;
         out.push_str(&format!("\n\t\t\t\t\t\t\t<div id=\"{panel}\" class=\"{classes}\">\n\t\t\t\t\t\t\t\t{content}\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t"));
     }
-    out.push_str("\t\t\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t\t<div id=\"screen-meta-links\">\n\t\t\t\t\t<div id=\"contextual-help-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"contextual-help-link\" class=\"button button-compact show-settings\" aria-controls=\"contextual-help-wrap\" aria-expanded=\"false\">Help</button>\n\t\t\t</div>\n\t\t\t\t</div>\n\t\t");
+    out.push_str("\t\t\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t");
+    let show_options = admin.pagenow == "index.php";
+    if show_options {
+        let prefs = super::dashboard::screen_options(ctx, admin)?;
+        let nonce = nonce(ctx, "screen-options-nonce")?;
+        out.push_str(&format!("<div id=\"screen-options-wrap\" class=\"hidden\" tabindex=\"-1\" aria-label=\"Screen Options Tab\">\n<form id='adv-settings' method='post'>\n{prefs}\n<input type=\"hidden\" id=\"screenoptionnonce\" name=\"screenoptionnonce\" value=\"{nonce}\" />\n</form>\n</div>"));
+    }
+    out.push_str("\t\t</div>\n\t\t\t\t<div id=\"screen-meta-links\">\n\t\t\t\t\t");
+    if show_options {
+        out.push_str("<div id=\"screen-options-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"show-settings-link\" class=\"button button-compact show-settings\" aria-controls=\"screen-options-wrap\" aria-expanded=\"false\">Screen Options</button>\n\t\t\t</div>\n\t\t\t\t\t\t");
+    }
+    out.push_str("<div id=\"contextual-help-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"contextual-help-link\" class=\"button button-compact show-settings\" aria-controls=\"contextual-help-wrap\" aria-expanded=\"false\">Help</button>\n\t\t\t</div>\n\t\t\t\t</div>\n\t\t");
     Ok(out)
 }
 
@@ -1163,6 +1228,13 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     }
     let mut out = String::new();
     out.push_str("\n<div class=\"clear\"></div></div><!-- wpbody-content -->\n<div class=\"clear\"></div></div><!-- wpbody -->\n<div class=\"clear\"></div></div><!-- wpcontent -->\n\n<div id=\"wpfooter\" role=\"contentinfo\">\n\t\t<p id=\"footer-left\" class=\"alignleft\">\n\t\t<span id=\"footer-thankyou\">Thank you for creating with <a href=\"https://wordpress.org/\">WordPress</a>.</span>\t</p>\n\t<p id=\"footer-upgrade\" class=\"alignright\">\n\t\tVersion 7.1.4\t</p>\n\t<div class=\"clear\"></div>\n</div>\n");
+    // admin_footer: WP_List_Table::_js_vars for each Ajax list table.
+    for _ in 0..admin.list_tables {
+        out.push_str(&format!(
+            "<script>list_args = {{\"class\":\"WP_Comments_List_Table\",\"screen\":{{\"id\":\"{0}\",\"base\":\"{0}\"}}}};</script>\n",
+            admin.screen.id
+        ));
+    }
     // admin_print_footer_scripts: wp_auth_check_html (5).
     if admin.styles.queue.iter().any(|h| h == "wp-auth-check") {
         let login_url = login::site_url(ctx, "wp-login.php", Some("login"))?;
@@ -1235,6 +1307,13 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     out.push_str(&lossy(
         &wprs_theme::page::emoji_detection_script(ctx).map_err(|e| e.to_string())?,
     ));
+    // _WP_Editors::editor_js and wp_link_dialog (priority 50).
+    if admin.editor_used {
+        let site = lossy(&option_bytes(ctx, "siteurl")?);
+        out.push_str(&super::dashboard::EDITOR_JS.replace("{site}", &site));
+        let linking = nonce(ctx, "internal-linking")?;
+        out.push_str(&super::dashboard::LINK_DIALOG.replace("{nonce:internal-linking}", &linking));
+    }
     // compression_test() while can_compress_scripts is unset.
     let can_compress = wprs_options::site::get(ctx, "can_compress_scripts", Value::Bool(false))
         .map_err(|e| e.to_string())?;
