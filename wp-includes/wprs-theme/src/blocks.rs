@@ -249,6 +249,8 @@ pub fn render<C: ThemeContext>(
         Some(b"core/breadcrumbs") => crate::breadcrumbs::render(ctx, block)?,
         Some(b"core/block") => crate::reusable_block::render(ctx, block)?,
         Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
+        Some(b"core/gallery") => crate::gallery::render(ctx, block, inner)?,
+        Some(b"core/video") => crate::video::render(ctx, block, inner)?,
         // render_block_core_file: the saved markup unless the PDF preview
         // needs the file view script module and its directives.
         Some(b"core/file") => {
@@ -639,8 +641,25 @@ pub fn render<C: ThemeContext>(
                 Some(wprs_html::tag_processor::Attribute::True) => {}
                 _ => return Ok(Some(Vec::new())),
             }
-            if attribute(block, &["data-id"]).is_some() {
-                return unsupported("image data-id attributes");
+            if attribute(block, &["metadata", "bindings", "id"]).is_some() {
+                return unsupported("image id bindings");
+            }
+            // The gallery's render_block_data hook adds `data-id` to its images.
+            match attribute(block, &["data-id"]) {
+                None | Some(Value::Null) => {}
+                Some(Value::String(id)) => {
+                    processor.set_attribute(
+                        b"data-id",
+                        wprs_html::tag_processor::AttributeValue::Text(id.clone()),
+                    );
+                }
+                Some(Value::Int(id)) => {
+                    processor.set_attribute(
+                        b"data-id",
+                        wprs_html::tag_processor::AttributeValue::Text(id.to_string().into_bytes()),
+                    );
+                }
+                Some(_) => return unsupported("non-string image data-id"),
             }
             let figcaption = wprs_html::tag_processor::Query {
                 tag_name: Some(b"figcaption".to_vec()),
@@ -651,7 +670,16 @@ pub fn render<C: ThemeContext>(
             if processor.next_tag(Some(&figcaption))
                 && attribute(block, &["caption"]).is_none_or(|c| !c.to_bool())
             {
-                return unsupported("empty image figcaptions");
+                // block_core_image_extract_empty_figcaption_element: skip
+                // comments; only a directly following closer is empty.
+                while processor.next_token()
+                    && processor.get_token_name().as_deref() == Some(b"#comment")
+                {}
+                if processor.get_tag().as_deref() == Some(b"FIGCAPTION")
+                    && processor.is_tag_closer()
+                {
+                    return unsupported("empty image figcaption removal");
+                }
             }
             // block_core_image_get_lightbox_settings: core enables no lightbox.
             if attribute(block, &["lightbox"]).is_some() {

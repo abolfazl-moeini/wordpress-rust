@@ -956,9 +956,41 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |_, a| {
-            let block = a.first().cloned().unwrap_or(Value::Null);
-            if block_name(&block).as_deref() == Some(b"core/gallery") {
-                return unsupported("gallery data-id back-compatibility");
+            let mut block = a.first().cloned().unwrap_or(Value::Null);
+            if block_name(&block).as_deref() == Some(b"core/gallery")
+                && let Value::Array(fields) = &mut block
+                && let Some(Value::Array(inner)) = fields.get_mut(&key("innerBlocks"))
+            {
+                let children: Vec<(Key, Value)> =
+                    inner.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                for (index, mut child) in children {
+                    let child = &mut child;
+                    if block_name(child).as_deref() != Some(b"core/image")
+                        || attr(child, &["data-id"]).is_some_and(|v| !matches!(v, Value::Null))
+                    {
+                        continue;
+                    }
+                    // esc_attr( $inner_block['attrs']['id'] ).
+                    let id = match attr(child, &["id"]) {
+                        None | Some(Value::Null) => continue,
+                        Some(Value::Int(id)) => id.to_string().into_bytes(),
+                        Some(Value::String(id))
+                            if !id.iter().any(|c| b"<>&\"'".contains(c)) && id.is_ascii() =>
+                        {
+                            id.clone()
+                        }
+                        Some(_) => return unsupported("gallery image data-id escaping"),
+                    };
+                    if let Value::Array(fields) = child {
+                        match fields.get_mut(&key("attrs")) {
+                            Some(Value::Array(attrs)) => {
+                                attrs.insert(key("data-id"), Value::String(id));
+                            }
+                            _ => return unsupported("gallery image without an attrs array"),
+                        }
+                    }
+                    inner.insert(index, child.clone());
+                }
             }
             Ok(block)
         },
@@ -1129,9 +1161,8 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         2,
         |_, a| {
-            if block_name(block_of(a)).as_deref() == Some(b"core/gallery") {
-                return unsupported("gallery render context");
-            }
+            // `galleryId` (a uniqid()) only feeds the image lightbox state,
+            // which refuses in the image renderer; it is not carried.
             Ok(a.first().cloned().unwrap_or(Value::Null))
         },
     );

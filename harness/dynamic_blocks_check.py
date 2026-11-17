@@ -21,6 +21,15 @@ def block(name, attrs=None):
 
 
 MEDIA_TEXT = ('<!-- wp:media-text {"mediaId":12,"mediaType":"image"} --><div class="wp-block-media-text is-stacked-on-mobile"><figure class="wp-block-media-text__media"><img src="http://127.0.0.1:8081/a.png" alt="" class="wp-image-12 size-full"/></figure><div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Beside the media.</p><!-- /wp:paragraph --></div></div><!-- /wp:media-text -->')
+IMAGE = ('<!-- wp:image {{"id":{id},"sizeSlug":"large","linkDestination":"none"}} --><figure class="wp-block-image size-large">'
+         '<img src="http://127.0.0.1:8081/{id}.jpg" alt="" class="wp-image-{id}"/></figure><!-- /wp:image -->')
+
+
+def gallery(attrs, images='', caption=''):
+    return ('<!-- wp:gallery ' + json.dumps(attrs) + ' --><figure class="wp-block-gallery has-nested-images columns-default is-cropped">'
+            + (images or IMAGE.format(id=12) + IMAGE.format(id=13)) + caption + '</figure><!-- /wp:gallery -->')
+
+
 BLOCKS = {
     'breadcrumbs': [
         block('breadcrumbs'),
@@ -61,6 +70,29 @@ BLOCKS = {
         MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"mediaPosition":"right"') + MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true'),
         '<!-- wp:media-text {"useFeaturedImage":true,"align":"wide","className":"custom"} --><div class="wp-block-media-text alignwide custom"><figure class="wp-block-media-text__media"></figure><div class="wp-block-media-text__content"></div></div><!-- /wp:media-text -->',
     ],
+    'gallery': [
+        gallery({'linkTo': 'none'}),
+        gallery({'columns': 2, 'linkTo': 'none'}),
+        gallery({'style': {'spacing': {'blockGap': '1rem'}}}),
+        gallery({'style': {'spacing': {'blockGap': {'left': 'var:preset|spacing|30', 'top': '2px'}}}}),
+        gallery({'style': {'spacing': {'blockGap': {'top': '2px'}}}}),
+        gallery({'style': {'spacing': {'blockGap': '0'}}}),
+        gallery({'style': {'spacing': {'blockGap': 'calc(1px + 2px)'}}}),
+        gallery({'style': {'spacing': {'blockGap': None}}}),
+        gallery({}, IMAGE.format(id=12).replace('{"id":12,', '{"id":12,"data-id":"x7",') + IMAGE.format(id=13).replace('"id":13,', '')),
+        gallery({'align': 'wide', 'className': 'custom', 'imageCrop': False}, '', '<figcaption class="blocks-gallery-caption wp-element-caption">Gallery caption</figcaption>'),
+        '<!-- wp:group --><div class="wp-block-group">' + gallery({}) + '</div><!-- /wp:group -->' + gallery({'columns': 3}),
+        gallery({'randomOrder': False}),
+    ],
+    'video': [
+        '<!-- wp:video {"id":%s} --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"%s></video></figure><!-- /wp:video -->' % (id, extra)
+        for id, extra in [('90101', ''), ('90101', ' style="max-width:100%"'), ('"90101"', ''), ('90102', ''), ('90103', ''),
+                          ('90104', ''), ('1', ''), ('0', ''), ('90101', ' width="5" style="a&amp;b"')]
+    ] + ['<!-- wp:video {"id":90101} --><figure class="wp-block-video"><img src="x"></figure><!-- /wp:video -->', block('video')],
+    'image': [
+        IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption">Caption</figcaption></figure>'),
+        IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption"><!-- c --><b>x</b></figcaption></figure>'),
+    ],
 }
 PATHS = {
     'breadcrumbs': ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
@@ -70,6 +102,9 @@ PATHS = {
                     '/?p=1&page=2', '/?p=1&cpage=2'],
     'block': ['/', '/?p=1', '/?page_id=2'],
     'media-text': ['/', '/?p=1', '/?p=999'],
+    'gallery': ['/', '/?p=1'],
+    'video': ['/'],
+    'image': ['/'],
 }
 # Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
 # static front page pair and posts in nested categories.
@@ -93,6 +128,13 @@ PATTERNS = {
     90007: ('publish', '', '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">Grouped</h2><!-- /wp:heading --><!-- wp:latest-posts {"postsToShow":2} /--></div><!-- /wp:group -->'),
 }
 SETUP = {'block': {id: ['wp_block', *row] for id, row in PATTERNS.items()}}
+VIDEOS = {
+    90101: ['attachment', 'inherit', '', '', {'_wp_attached_file': '2024/01/a.mp4', '_wp_attachment_metadata': {'width': 640, 'height': 360, 'mime_type': 'video/mp4'}}],
+    90102: ['attachment', 'inherit', '', '', {'_wp_attachment_metadata': {'width': '640', 'height': 360}}],
+    90103: ['attachment', 'inherit', '', '', {'_wp_attachment_metadata': {'width': 0, 'height': 360}}],
+    90104: ['attachment', 'inherit', '', ''],
+}
+SETUP['video'] = VIDEOS
 
 
 class Mismatch(Exception):

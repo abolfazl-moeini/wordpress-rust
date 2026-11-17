@@ -20,6 +20,7 @@ pub mod elements;
 mod excerpt;
 mod files;
 mod footnotes;
+mod gallery;
 pub mod global_styles;
 mod latest_comments;
 mod latest_posts;
@@ -46,6 +47,7 @@ mod terms;
 pub mod theme_json;
 mod typography;
 pub mod variations;
+mod video;
 mod widgets;
 
 use std::fmt;
