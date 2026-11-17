@@ -73,14 +73,29 @@ pub fn check_password(password: &[u8], hash: &[u8]) -> bool {
 /// pluggable.php::wp_generate_password($length, false, false): letters and
 /// digits drawn uniformly with a CSPRNG (wp_rand uses random_int).
 pub fn generate_password(length: usize) -> Result<String, PasswordError> {
-    const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    random_chars(
+        length,
+        b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+    )
+}
+
+/// pluggable.php::wp_generate_password($length, true, false): letters,
+/// digits and `!@#$%^&*()`, before the random_password filter.
+pub fn generate_password_special(length: usize) -> Result<String, PasswordError> {
+    random_chars(
+        length,
+        b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()",
+    )
+}
+
+fn random_chars(length: usize, chars: &[u8]) -> Result<String, PasswordError> {
     let mut out = String::with_capacity(length);
     while out.len() < length {
         let mut byte = [0u8; 1];
         getrandom::fill(&mut byte).map_err(|_| PasswordError::Random)?;
         // Reject the biased tail so every character is equally likely.
-        if usize::from(byte[0]) < 256 - 256 % CHARS.len() {
-            out.push(char::from(CHARS[usize::from(byte[0]) % CHARS.len()]));
+        if usize::from(byte[0]) < 256 - 256 % chars.len() {
+            out.push(char::from(chars[usize::from(byte[0]) % chars.len()]));
         }
     }
     Ok(out)

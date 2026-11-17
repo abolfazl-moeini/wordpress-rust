@@ -1073,6 +1073,8 @@ def run(command, selected=None):
         report['cases'].extend(login_post_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         from comment_post_check import cases as comment_post_cases
         report['cases'].extend(comment_post_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
+        from login_reset_check import cases as login_reset_cases
+        report['cases'].extend(login_reset_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.
