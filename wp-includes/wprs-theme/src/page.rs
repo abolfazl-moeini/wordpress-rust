@@ -176,6 +176,32 @@ pub fn feed_document_title<C: ThemeContext>(
     result
 }
 
+/// WP_Query::is_front_page() for the main query and its queried object.
+pub(crate) fn is_front_page<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<bool, ThemeError> {
+    let show = option(ctx, "show_on_front")?;
+    if show == b"posts" && main.flags.is_home {
+        return Ok(true);
+    }
+    let front = option(ctx, "page_on_front")?;
+    if show != b"page" || !Value::String(front.clone()).to_bool() {
+        return Ok(false);
+    }
+    // is_page( get_option( 'page_on_front' ) ).
+    if !main.flags.is_page {
+        return Ok(false);
+    }
+    let Some(QueriedObject::Post(post)) = queried else {
+        return Ok(false);
+    };
+    Ok(content::field(post, "ID") == front
+        || content::field(post, "post_title") == front
+        || content::field(post, "post_name") == front)
+}
+
 /// wp_get_document_title.
 fn document_title<C: ThemeContext>(
     ctx: &mut C,
@@ -192,10 +218,7 @@ fn document_title<C: ThemeContext>(
         return Ok(pre);
     }
     let f = main.flags;
-    let front = f.is_home && option(ctx, "show_on_front")? != b"page";
-    if option(ctx, "show_on_front")? == b"page" {
-        return unsupported("document titles with a static front page");
-    }
+    let front = is_front_page(ctx, main, queried)?;
     let title: Vec<u8> = if f.is_404 {
         b"Page not found".to_vec()
     } else if f.is_search {
@@ -205,7 +228,8 @@ fn document_title<C: ThemeContext>(
         bloginfo_display(ctx, "name", "blogname")?
     } else if f.is_post_type_archive || f.is_tax {
         return unsupported("document titles for post type and custom taxonomy archives");
-    } else if f.is_singular {
+    } else if f.is_home || f.is_singular {
+        // single_post_title: the queried object's title, if it has one.
         match queried {
             Some(QueriedObject::Post(post)) => string(apply_filters(
                 ctx,
@@ -759,15 +783,14 @@ fn body_class<C: ThemeContext>(
     require_unhooked(ctx, "sanitize_html_class")?;
     let f = main.flags;
     let mut classes: Vec<Vec<u8>> = Vec::new();
-    let front = f.is_home;
-    if front {
+    if is_front_page(ctx, main, queried)? {
         classes.push(b"home".to_vec());
     }
     if f.is_home {
         classes.push(b"blog".to_vec());
     }
     if f.is_privacy_policy {
-        return unsupported("privacy policy body classes");
+        classes.push(b"privacy-policy".to_vec());
     }
     if f.is_archive {
         classes.push(b"archive".to_vec());
@@ -835,7 +858,7 @@ fn body_class<C: ThemeContext>(
             classes.push(format!("page-id-{id}").into_bytes());
             let children = ctx.query_column(&format!("SELECT ID FROM {p}posts WHERE post_parent = {id} AND post_type = 'page' AND post_status = 'publish' LIMIT 1"))?;
             if !children.is_empty() {
-                return unsupported("parent page body classes");
+                classes.push(b"page-parent".to_vec());
             }
             let parent = Value::String(content::field(post, "post_parent")).to_int();
             if parent != 0 {

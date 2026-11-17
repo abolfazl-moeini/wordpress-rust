@@ -325,14 +325,33 @@ fn resolve<C: QueryContext>(
     }
     Ok(None)
 }
+/// WP_Query::is_front_page(): is_page( page_on_front ) compares the queried
+/// object's ID, title and name with the option value.
+fn is_front_page<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<bool, ThemeError> {
+    let show = option(ctx, "show_on_front")?;
+    if show == "posts" && query.flags.is_home {
+        return Ok(true);
+    }
+    let front = option(ctx, "page_on_front")?;
+    if show != "page" || !text(&front).to_bool() || !query.flags.is_page {
+        return Ok(false);
+    }
+    let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, query)?;
+    Ok(match queried {
+        Some(wprs_query::wp_query::QueriedObject::Post(post)) => {
+            field(&post, "ID") == front
+                || field(&post, "post_title") == front
+                || field(&post, "post_name") == front
+        }
+        _ => false,
+    })
+}
 /// template-loader.php condition order for supported anonymous query branches.
 pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template, ThemeError> {
     let theme = active(ctx)?;
     let f = &query.flags;
-    if f.is_embed || f.is_attachment || f.is_tax || f.is_post_type_archive || f.is_privacy_policy {
-        return unsupported(
-            "embed/attachment/custom taxonomy/post type/privacy template hierarchy",
-        );
+    if f.is_embed || f.is_attachment || f.is_tax || f.is_post_type_archive {
+        return unsupported("embed/attachment/custom taxonomy/post type template hierarchy");
     }
     let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
     let one = |name: &str| vec![format!("{name}.php")];
@@ -342,11 +361,14 @@ pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template,
     if f.is_search {
         groups.push(("search", one("search")));
     }
-    if f.is_home && option(ctx, "show_on_front")? == "posts" {
+    if is_front_page(ctx, query)? {
         groups.push(("frontpage", one("front-page")));
     }
     if f.is_home {
         groups.push(("home", vec!["home.php".into(), "index.php".into()]));
+    }
+    if f.is_privacy_policy {
+        groups.push(("privacypolicy", one("privacy-policy")));
     }
     if f.is_single || f.is_page {
         let post = query

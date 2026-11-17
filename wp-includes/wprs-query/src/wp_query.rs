@@ -460,8 +460,36 @@ impl WpQuery {
         let page_on_front = opt(ctx, "page_on_front")?;
         let q = &mut self.vars;
         let f = &mut self.flags;
+        // Correct `is_*` for 'page_on_front' and 'page_for_posts'.
         if f.is_home && show_on_front == text(b"page") && page_on_front.to_bool() {
-            return Err(QueryError::Unsupported("static front page queries"));
+            let mut keys: Vec<Vec<u8>> = Vec::new();
+            for (k, v) in self.query.iter() {
+                let name = match k {
+                    Key::Int(i) => i.to_string().into_bytes(),
+                    Key::String(s) => s.clone(),
+                };
+                // An empty 'pagename' is ignored; 'embed' is always unset.
+                if (name == b"pagename" && matches!(v, Value::String(s) if s.is_empty()))
+                    || name == b"embed"
+                {
+                    continue;
+                }
+                keys.push(name);
+            }
+            if keys
+                .iter()
+                .all(|name| matches!(name.as_slice(), b"preview" | b"page" | b"paged" | b"cpage"))
+            {
+                f.is_page = true;
+                f.is_home = false;
+                set(q, "page_id", page_on_front.clone());
+                // Correct <!--nextpage--> for 'page_on_front'.
+                if !var_empty(q, "paged") {
+                    let paged = get(q, "paged").cloned().unwrap_or(Value::Null);
+                    set(q, "page", paged);
+                    q.remove(&key("paged"));
+                }
+            }
         }
         let pagename = s(q, "pagename")?;
         if !pagename.is_empty() {
@@ -700,6 +728,18 @@ impl WpQuery {
             ppp = 1;
         }
         set(q, "posts_per_page", Value::Int(ppp));
+        if self.flags.is_home
+            && (self.query.is_empty() || s(q, "preview")? == b"true")
+            && opt(ctx, "show_on_front")? == text(b"page")
+        {
+            let page_on_front = opt(ctx, "page_on_front")?;
+            if page_on_front.to_bool() {
+                self.flags.is_page = true;
+                self.flags.is_home = false;
+                set(&mut self.vars, "page_id", page_on_front);
+            }
+        }
+        let q = &mut self.vars;
         if isset(q, "page") {
             let page_var = get(q, "page");
             let value = if is_scalar(page_var) {
@@ -2139,7 +2179,22 @@ pub fn get_queried_object<C: QueryContext>(
         return Err(QueryError::Unsupported("post type archive queried objects"));
     }
     if f.is_posts_page {
-        return Err(QueryError::Unsupported("posts page queried objects"));
+        // get_post( get_option( 'page_for_posts' ) ).
+        let id = opt(ctx, "page_for_posts")?.to_int();
+        if id > 0 {
+            let prefix = ctx.table_prefix();
+            if let Some(post) = ctx
+                .query_rows(&format!(
+                    "SELECT * FROM {prefix}posts WHERE ID = {id} LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+            {
+                let id = post_id(&post);
+                return Ok((Some(QueriedObject::Post(post)), id));
+            }
+        }
+        return Ok((None, 0));
     }
     if f.is_singular
         && let Some(post) = query.posts.first()
