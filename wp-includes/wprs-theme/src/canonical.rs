@@ -58,7 +58,9 @@ pub fn redirect_response<C: FeedContext>(
             String::from_utf8_lossy(&charset)
         ),
     )];
-    if main.flags.is_404 {
+    // WP::send_headers ran before template_redirect: nocache for 404s and
+    // logged-in viewers.
+    if main.flags.is_404 || ctx.current_user_id() != 0 {
         headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
         headers.push((
             "Cache-Control".into(),

@@ -1492,12 +1492,16 @@ impl WpQuery {
                         if user == 0 {
                             self.posts.clear();
                         } else if obj.protected {
+                            // User must have edit permissions on the draft to preview.
                             if ctx.query_can("edit_post", &[Value::Int(id)])? {
-                                return Err(QueryError::Unsupported(
-                                    "authenticated draft/future previews",
-                                ));
+                                self.flags.is_preview = true;
+                                if status != b"future" {
+                                    let now = ctx.query_current_time()?;
+                                    set_post_field(&mut self.posts[0], "post_date", now);
+                                }
+                            } else {
+                                self.posts.clear();
                             }
-                            self.posts.clear();
                         } else if !obj.private || !ctx.query_can("read_post", &[Value::Int(id)])? {
                             self.posts.clear();
                         }
@@ -1505,6 +1509,20 @@ impl WpQuery {
                     Some(_) => {}
                     None => self.posts.clear(),
                 }
+            }
+        }
+        if self.flags.is_preview
+            && !self.posts.is_empty()
+            && (self.flags.is_single || self.flags.is_page)
+            && ctx.query_can("edit_post", &[Value::Int(post_id(&self.posts[0]))])?
+        {
+            // apply_filters_ref_array( 'the_preview', ... ): only the core
+            // _set_preview callback that _show_post_preview() adds.
+            if ctx.hooks().has("the_preview", None, None).to_bool() {
+                return Err(QueryError::Unsupported("callbacks on the_preview"));
+            }
+            if ctx.show_post_preview() {
+                set_preview(ctx, &mut self.posts[0])?;
             }
         }
         if !self.posts.is_empty() && self.flags.is_comment_feed && self.flags.is_singular {
@@ -2759,4 +2777,49 @@ fn term_id_list(q: &mut PhpArray, name: &str) -> Result<Option<Vec<Value>>, Quer
     }
     set(q, name, Value::Array(stored));
     Ok(Some(ids.into_iter().map(Value::Int).collect()))
+}
+
+fn set_post_field(post: &mut Row, name: &str, value: Vec<u8>) {
+    match post.iter_mut().find(|(column, _)| column == name) {
+        Some((_, slot)) => *slot = Some(value),
+        None => post.push((name.to_string(), Some(value))),
+    }
+}
+
+/// revision.php::_set_preview: the post's autosave (wp_get_post_autosave,
+/// any author) replaces its content, title and excerpt after
+/// sanitize_post( 'display' ).
+fn set_preview<C: QueryContext>(ctx: &mut C, post: &mut Row) -> Result<(), QueryError> {
+    for hook in [
+        "post_content",
+        "post_title",
+        "post_excerpt",
+        "get_the_terms",
+        "get_post_metadata",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return Err(QueryError::Unsupported(
+                "callbacks on autosave preview filters",
+            ));
+        }
+    }
+    let id = post_id(post);
+    let prefix = ctx.table_prefix();
+    let autosave = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}posts WHERE {prefix}posts.post_name = '{id}-autosave-v1' AND {prefix}posts.post_parent = {id} AND {prefix}posts.post_type = 'revision' AND (({prefix}posts.post_status = 'inherit')) ORDER BY {prefix}posts.post_date DESC LIMIT 0, 1"
+        ))?
+        .into_iter()
+        .next();
+    if let Some(autosave) = autosave {
+        for name in ["post_content", "post_title", "post_excerpt"] {
+            let value = post_field(&autosave, name).unwrap_or_default().to_vec();
+            if name == "post_content" && value.windows(14).any(|w| w == b"<!-- wp:footno") {
+                // _wp_preview_meta_filter would read the autosave's footnotes.
+                return Err(QueryError::Unsupported("autosave previews with footnotes"));
+            }
+            set_post_field(post, name, value);
+        }
+    }
+    Ok(())
 }

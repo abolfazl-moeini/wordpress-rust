@@ -197,6 +197,8 @@ struct Ctx {
     /// A configured constant that changes REST post writes (trash, revisions)
     /// in ways not ported yet.
     unported_write_constant: Option<&'static str>,
+    /// _show_post_preview() verified the preview nonce on this request.
+    show_post_preview: bool,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -550,6 +552,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             accept,
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
+            show_post_preview: false,
         };
         ctx.theme.mobile = mobile;
         if conditional {
@@ -768,6 +771,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         accept: None,
                         unported_login_constant: None,
                         unported_write_constant: None,
+                        show_post_preview: false,
                         method_override: false,
                     };
                     let result = (|| {
@@ -909,6 +913,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     accept: None,
                     unported_login_constant: None,
                     unported_write_constant: None,
+                    show_post_preview: false,
                     method_override: false,
                 };
                 ctx.request_uri = path.as_bytes().to_vec();
@@ -984,6 +989,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 accept: None,
                 unported_login_constant: None,
                 unported_write_constant: None,
+                show_post_preview: false,
                 method_override: false,
             };
             let mut results = Vec::new();
@@ -1058,6 +1064,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 accept: None,
                 unported_login_constant: None,
                 unported_write_constant: None,
+                show_post_preview: false,
                 method_override: false,
             };
             let result = transient_vectors::live_probe(&mut ctx);
@@ -1311,6 +1318,14 @@ impl wprs_query::QueryContext for Ctx {
     fn current_user_id(&self) -> u64 {
         self.current_user
     }
+    fn query_current_time(&mut self) -> Result<Vec<u8>, wprs_query::QueryError> {
+        wprs_theme::date::current_time_mysql(self, false)
+            .map(String::into_bytes)
+            .map_err(|_| wprs_query::QueryError::Unsupported("site time zone for previews"))
+    }
+    fn show_post_preview(&self) -> bool {
+        self.show_post_preview
+    }
 }
 
 /// PHP json_encode shape for development comparisons: list arrays become JSON
@@ -1384,6 +1399,7 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         accept: None,
         unported_login_constant: None,
         unported_write_constant: None,
+        show_post_preview: false,
         rest_body: Default::default(),
         method_override: false,
     })
@@ -2066,6 +2082,46 @@ fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>
     }))
 }
 
+/// revision.php::_show_post_preview.
+fn show_post_preview(
+    ctx: &mut Ctx,
+    get: &wprs_php::PhpArray,
+    logged_in: Option<&[u8]>,
+) -> Result<Option<wprs_feeds::Response>, String> {
+    use wprs_php::{Key, Value};
+    let (Some(id), Some(nonce)) = (
+        get.get(&Key::from_bytes(b"preview_id".to_vec())),
+        get.get(&Key::from_bytes(b"preview_nonce".to_vec())),
+    ) else {
+        return Ok(None);
+    };
+    let Value::String(nonce) = nonce else {
+        return Err("non-string preview nonces".into());
+    };
+    let action = Value::String(format!("post_preview_{}", id.to_int()).into_bytes());
+    let token = if ctx.current_user == 0 {
+        Vec::new()
+    } else {
+        wprs_auth::cookie::session_token(logged_in)
+    };
+    let user = ctx.current_user;
+    let valid = wprs_auth::cookie::wp_verify_nonce(ctx, nonce, &action, user, &token)
+        .map_err(|e| e.to_string())?;
+    if valid.is_none() {
+        // wp_die( __( 'Sorry, you are not allowed to preview drafts.' ), 403 ).
+        return login::die_page(
+            ctx,
+            b"WordPress &rsaquo; Error",
+            b"<div class=\"wp-die-message\">Sorry, you are not allowed to preview drafts.</div>",
+            403,
+            Vec::new(),
+        )
+        .map(Some);
+    }
+    ctx.show_post_preview = true;
+    Ok(None)
+}
+
 /// index.php front controller for GET requests that the ported layers cover.
 fn dispatch(
     ctx: &mut Ctx,
@@ -2117,6 +2173,19 @@ fn dispatch(
         },
     )
     .map_err(|e| e.to_string())?;
+    if get
+        .get(&wprs_php::Key::from_bytes(b"preview_id".to_vec()))
+        .is_some()
+        && get
+            .get(&wprs_php::Key::from_bytes(b"preview_nonce".to_vec()))
+            .is_some()
+        && wp
+            .query_vars
+            .get(&wprs_php::Key::from_bytes(b"rest_route".to_vec()))
+            .is_some_and(|route| route.to_bool())
+    {
+        return Err("preview nonces on REST requests".into());
+    }
     // rest_api_loaded runs on the parse_request action.
     if let Some(route) = wp
         .query_vars
@@ -2148,6 +2217,11 @@ fn dispatch(
         false,
     )
     .map_err(|e| e.to_string())?;
+    // _show_post_preview() on init: a preview_id/preview_nonce pair must
+    // verify for the current session, or the request dies.
+    if let Some(response) = show_post_preview(ctx, &get, logged.as_deref())? {
+        return Ok(Some(response));
+    }
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
     wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;
     if main.flags.is_home
