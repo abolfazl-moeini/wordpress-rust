@@ -1166,7 +1166,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(
                 |statuses| statuses.iter().map(|status| text(status)).collect(),
             )),
         ),
-        ("date_query", empty()),
+        ("date_query", date_query(q)),
         ("posts_per_page", Value::Int(q.per_page)),
     ]);
     let arg = |args: &Vec<(&str, Value)>, name: &str| {
@@ -1330,4 +1330,24 @@ pub(crate) fn get_items<C: RestContext + 'static>(
     let route = format!("/wp/v2/{}", ty.rest_base);
     crate::pagination_links(ctx, &mut response, q, route.as_bytes(), q.page, max_pages)?;
     Ok(Ok(response))
+}
+
+/// The posts controller's `date_query` from before/modified_before/after/
+/// modified_after, in that order.
+fn date_query(q: &crate::params::Query) -> Value {
+    let mut clauses = Vec::new();
+    for (param, bound, column) in [
+        ("before", "before", "post_date"),
+        ("modified_before", "before", "post_modified"),
+        ("after", "after", "post_date"),
+        ("modified_after", "after", "post_modified"),
+    ] {
+        if let Some(value) = q.string(param) {
+            clauses.push(crate::assoc(vec![
+                (bound, text(value)),
+                ("column", text(column.as_bytes())),
+            ]));
+        }
+    }
+    list(clauses)
 }

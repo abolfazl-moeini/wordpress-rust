@@ -2151,6 +2151,8 @@ dependencies = [
 name = "wprs-query"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "chrono-tz",
  "regex",
  "wprs-db",
  "wprs-formatting",

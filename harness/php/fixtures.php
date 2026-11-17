@@ -582,5 +582,32 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// Date filters (WP_Date_Query through WP_Query and WP_Comment_Query).
+foreach ([
+    'rest-posts-before' => '/wp/v2/posts&before=2024-03-01T00:00:00&_fields=id,date',
+    'rest-posts-before-early' => '/wp/v2/posts&before=2024-02-29T12:34:56&_fields=id',
+    'rest-posts-after' => '/wp/v2/posts&after=2024-02-29T12:00:00&_fields=id',
+    'rest-posts-after-none' => '/wp/v2/posts&after=2025-01-01%2000:00:00&_fields=id',
+    'rest-posts-before-utc' => '/wp/v2/posts&before=2024-02-29T04:34:57Z&_fields=id',
+    'rest-posts-after-offset' => '/wp/v2/posts&after=2024-02-29T06:00:00.5%2B02:00&_fields=id',
+    'rest-posts-after-overflow' => '/wp/v2/posts&after=2024-02-30T24:00:00&_fields=id',
+    'rest-posts-between' => '/wp/v2/posts&after=2024-01-01T00:00:00&before=2024-12-31T23:59:59&per_page=2&_fields=id',
+    'rest-posts-modified-after' => '/wp/v2/posts&modified_after=2000-01-01T00:00:00&_fields=id',
+    'rest-posts-modified-before' => '/wp/v2/posts&modified_before=2000-01-01T00:00:00&_fields=id',
+    'rest-posts-before-invalid' => '/wp/v2/posts&before=2024-13-01T00:00:00',
+    'rest-posts-before-shape' => '/wp/v2/posts&before=yesterday',
+    'rest-posts-after-lowercase-z' => '/wp/v2/posts&after=2024-01-01T00:00:00z',
+    'rest-posts-dates-invalid' => '/wp/v2/posts&after=2024-01-01&modified_before=2024-01-01T25:00:00',
+    'rest-pages-after' => '/wp/v2/pages&after=2020-01-01T00:00:00&_fields=id',
+    'rest-pages-before' => '/wp/v2/pages&before=2020-01-01T00:00:00&_fields=id',
+    'rest-media-before' => '/wp/v2/media&before=2100-01-01T00:00:00&exclude=' . $att_self . '&_fields=id',
+    'rest-media-modified-after' => '/wp/v2/media&modified_after=2100-01-01T00:00:00&_fields=id',
+    'rest-comments-before' => '/wp/v2/comments&before=2024-03-01T12:00:00&_fields=id',
+    'rest-comments-after' => '/wp/v2/comments&after=2024-03-01T11:59:59&_fields=id',
+    'rest-comments-between' => '/wp/v2/comments&after=2024-01-01T00:00:00%2B08:00&before=2024-03-01T04:00:01Z&_fields=id',
+    'rest-comments-before-invalid' => '/wp/v2/comments&before=2024-03-01',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
