@@ -486,3 +486,73 @@ pub fn render_typography<C: ThemeContext>(
         .map(|(out, _)| out)
         .map_err(|error| ThemeError::Unsupported(format!("typography font-size replace: {error}")))
 }
+
+/// block-supports/background.php::wp_render_background_support, after the
+/// support and skip-serialization checks in the render filter.
+pub fn render_background<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Value,
+    content: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let block_type = match style_engine::array_get(block, &["blockName"]) {
+        Some(Value::String(name)) => registry::get_registered(name),
+        _ => None,
+    };
+    let attrs = match style_engine::array_get(block, &["attrs"]) {
+        Some(attrs @ Value::Array(_)) => attrs.clone(),
+        _ => Value::Array(wprs_php::PhpArray::new()),
+    };
+    let image = registry::block_has_support(block_type, &["background", "backgroundImage"], false);
+    let gradient = registry::block_has_support(block_type, &["background", "gradient"], false);
+    let skip_image = !image
+        || registry::should_skip_serialization(block_type, "background", Some("backgroundImage"));
+    let skip_gradient = !gradient
+        || registry::should_skip_serialization(block_type, "background", Some("gradient"));
+    let stored = |name: &str| {
+        style_engine::array_get(&attrs, &["style", "background", name])
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let mut styles: Vec<(&str, Value)> = Vec::new();
+    if !skip_image {
+        let image = stored("backgroundImage");
+        let mut size = stored("backgroundSize");
+        let mut position = stored("backgroundPosition");
+        if image.to_bool() {
+            if matches!(size, Value::Null) {
+                size = Value::String(b"cover".to_vec());
+            }
+            if size == Value::String(b"contain".to_vec()) && !position.to_bool() {
+                position = Value::String(b"50% 50%".to_vec());
+            }
+        }
+        styles.push(("backgroundImage", image));
+        styles.push(("backgroundSize", size));
+        styles.push(("backgroundPosition", position));
+        styles.push(("backgroundRepeat", stored("backgroundRepeat")));
+        styles.push(("backgroundAttachment", stored("backgroundAttachment")));
+    }
+    if !skip_gradient {
+        styles.push(("gradient", stored("gradient")));
+    }
+    let engine = style_engine::get_styles(ctx, &group("background", styles), None, false, false)?;
+    if engine.css.is_empty() {
+        return Ok(content.to_vec());
+    }
+    let mut tags = wprs_html::tag_processor::TagProcessor::new(content.to_vec());
+    if tags.next_tag(None) {
+        let updated = match tags.get_attribute(b"style") {
+            Some(wprs_html::tag_processor::Attribute::Value(existing)) if !existing.is_empty() => {
+                let separator: &[u8] = if existing.ends_with(b";") { b"" } else { b";" };
+                [existing.as_slice(), separator, &engine.css].concat()
+            }
+            _ => engine.css.clone(),
+        };
+        tags.set_attribute(
+            b"style",
+            wprs_html::tag_processor::AttributeValue::Text(updated),
+        );
+        tags.add_class(b"has-background");
+    }
+    Ok(tags.get_updated_html())
+}

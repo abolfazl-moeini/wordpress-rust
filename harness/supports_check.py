@@ -100,6 +100,24 @@ SEARCH = [
     {'textColor': 'accent-2', 'fontSize': 'large', 'borderColor': 'contrast', 'buttonPosition': 'no-button', 'style': {'border': {'width': '1px', 'style': 'dashed'}, 'spacing': {'margin': {'top': '1rem'}}}},
 ]
 EXTRA += [block('core/search', attrs) for attrs in SEARCH]
+
+
+def group(attrs, style=''):
+    tag = '<div class="wp-block-group"' + (f' style="{style}"' if style else '') + '>'
+    return block('core/group', attrs, tag + block('core/post-title') + '</div>')
+
+
+BACKGROUNDS = [
+    group({'style': {'background': {'backgroundImage': {'url': 'http://127.0.0.1:8081/wp-content/uploads/bg.jpg', 'id': 5, 'source': 'file', 'title': 'bg'}}}}),
+    group({'style': {'background': {'backgroundImage': {'url': 'http://127.0.0.1:8081/bg.png'}, 'backgroundSize': 'contain'}}}, 'padding-top:1rem'),
+    group({'style': {'background': {'backgroundImage': {'url': 'https://example.com/a b.png'}, 'backgroundSize': 'contain', 'backgroundPosition': '0% 100%', 'backgroundRepeat': 'no-repeat', 'backgroundAttachment': 'fixed'}}}, 'margin:0;'),
+    group({'style': {'background': {'gradient': 'linear-gradient(135deg,rgb(6,147,227) 0%,rgb(155,81,224) 100%)'}}}),
+    group({'style': {'background': {'gradient': 'var:preset|gradient|vivid-cyan-blue-to-vivid-purple', 'backgroundImage': {'url': 'http://127.0.0.1:8081/x.png'}}}}),
+    group({'style': {'background': {'backgroundSize': 'auto'}}}),
+    group({'style': {'background': {'backgroundImage': {'url': 'javascript:alert(1)'}}}}),
+    block('core/quote', {'style': {'background': {'gradient': 'radial-gradient(#fff,#000)'}}}, '<blockquote class="wp-block-quote"><!-- wp:paragraph --><p>Q</p><!-- /wp:paragraph --></blockquote>'),
+]
+EXTRA += BACKGROUNDS
 PATHS = ['/', '/?p=1', '/?s=Harness']
 
 

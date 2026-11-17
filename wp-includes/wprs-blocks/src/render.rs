@@ -91,6 +91,15 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
+    /// wp_render_background_support once the block has a serialized
+    /// background image or gradient. None keeps the branch explicit.
+    fn render_background_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
     /// wp_render_elements_support_styles for a registered block with
     /// non-empty `style.elements`.
     fn elements_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
@@ -756,7 +765,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_background_support",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             let t = block_type_of(block);
             let image = block_has_support(t, &["background", "backgroundImage"], false);
@@ -772,6 +781,10 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 !gradient || should_skip_serialization(t, "background", Some("gradient"));
             if skip_image && skip_gradient {
                 return Ok(Value::String(content_of(a)));
+            }
+            let block = block.clone();
+            if let Some(content) = ctx.render_background_support(&block, &content_of(a))? {
+                return Ok(Value::String(content));
             }
             unsupported("background block support")
         },
