@@ -166,6 +166,9 @@ pub(crate) struct RestResponse {
     pub data: Value,
     pub links: Links,
     pub matched_route: Option<usize>,
+    /// The handler already applied the `_fields` link check itself
+    /// (WP_REST_Server::get_index), so every link it added is output.
+    pub links_checked: bool,
 }
 impl RestResponse {
     pub fn new(data: Value) -> Self {
@@ -175,6 +178,7 @@ impl RestResponse {
             data,
             links: Links::new(),
             matched_route: None,
+            links_checked: false,
         }
     }
     /// WP_REST_Response::header($key, $value, $replace).
@@ -1169,7 +1173,9 @@ pub fn serve<C: RestContext + 'static>(
     } else {
         params::filter_fields(get, result.data)?
     };
-    if !result.links.is_empty() && (is_error || params::includes_links(get)?) {
+    if !result.links.is_empty()
+        && (is_error || result.links_checked || params::includes_links(get)?)
+    {
         let links = compact_links(ctx, &result.links)?;
         match &mut data {
             Value::Array(a) => a.insert(Key::from_bytes(b"_links".to_vec()), links),
@@ -1177,9 +1183,6 @@ pub fn serve<C: RestContext + 'static>(
         }
     }
     if let Some(embed) = get.get(&Key::from_bytes(b"_embed".to_vec())) {
-        if get.get(&Key::from_bytes(b"_fields".to_vec())).is_some() {
-            return unsupported("_embed combined with _fields");
-        }
         let rels = parse_embed(embed)?;
         let mut cache: Vec<(Vec<u8>, Value)> = Vec::new();
         data = match data {

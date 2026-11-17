@@ -425,5 +425,50 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// `_fields` combined with `_embed`.
+foreach ([
+    'rest-embed-fields-id' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id&_embed',
+    'rest-embed-fields-embedded' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id,_embedded&_embed',
+    'rest-embed-fields-links' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id,_links&_embed',
+    'rest-embed-fields-nested' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id,_embedded.author&_embed=author',
+    'rest-embed-fields-collection' => '/wp/v2/posts&_fields=id,_links,_embedded&_embed=author&per_page=2',
+    'rest-embed-fields-collection-no-links' => '/wp/v2/posts&_fields=id,_embedded&_embed&per_page=2',
+    'rest-embed-fields-index' => '/&_fields=name&_embed',
+    'rest-embed-fields-comments' => '/wp/v2/comments&_fields=id,_links&_embed=up&per_page=3',
+    'rest-embed-fields-search' => '/wp/v2/search&_fields=id,_links&_embed&search=wprs',
+    'rest-embed-fields-category' => '/wp/v2/categories/' . (int)$category['term_id'] . '&_fields=name,_embedded&_embed',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Categories and tags collection parameters.
+$cat_id = (int)$category['term_id'];
+$tag_id = (int)$tag['term_id'];
+foreach ([
+    'rest-categories-search' => '/wp/v2/categories&search=harn',
+    'rest-categories-search-miss' => '/wp/v2/categories&search=zzz',
+    'rest-categories-include-order' => '/wp/v2/categories&include=' . $cat_id . ',1&orderby=include',
+    'rest-categories-include-desc' => '/wp/v2/categories&include=' . $cat_id . ',1&orderby=include&order=desc&_fields=id',
+    'rest-categories-exclude' => '/wp/v2/categories&exclude=1&_fields=id',
+    'rest-categories-orderby-id' => '/wp/v2/categories&orderby=id&order=desc&_fields=id',
+    'rest-categories-orderby-count' => '/wp/v2/categories&orderby=count&_fields=id',
+    'rest-categories-orderby-slug' => '/wp/v2/categories&orderby=slug&_fields=id',
+    'rest-categories-orderby-description' => '/wp/v2/categories&orderby=description&_fields=id',
+    'rest-categories-hide-empty' => '/wp/v2/categories&hide_empty=true&_fields=id',
+    'rest-categories-parent-top' => '/wp/v2/categories&parent=0&_fields=id',
+    'rest-categories-parent-leaf' => '/wp/v2/categories&parent=1&_fields=id',
+    'rest-categories-include-slugs' => '/wp/v2/categories&slug=wprs-category,uncategorized&orderby=include_slugs&_fields=id,slug',
+    'rest-categories-slug-sanitized' => '/wp/v2/categories&slug=Wprs%20Category&_fields=id',
+    'rest-categories-search-paged' => '/wp/v2/categories&per_page=1&search=a',
+    'rest-categories-post-ordered' => '/wp/v2/categories&post=' . $ids['published'] . '&orderby=id&order=desc&_fields=id',
+    'rest-categories-hide-empty-invalid' => '/wp/v2/categories&hide_empty=maybe',
+    'rest-categories-orderby-invalid' => '/wp/v2/categories&orderby=bogus',
+    'rest-tags-offset' => '/wp/v2/tags&offset=1',
+    'rest-tags-hide-empty' => '/wp/v2/tags&offset=0&hide_empty=1',
+    'rest-tags-search-desc' => '/wp/v2/tags&search=tag&order=desc',
+    'rest-tags-include-missing' => '/wp/v2/tags&include=999999999',
+    'rest-namespace-fields' => '/wp/v2&_fields=namespace',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

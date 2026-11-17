@@ -31,6 +31,8 @@ enum Arg {
     Bool,
     /// The posts controller's `slug` (wp_parse_slug_list).
     Slugs,
+    /// An array-of-strings argument without a sanitize callback (wp_parse_list).
+    Strings,
     /// A taxonomy filter (`categories`, `tags_exclude`, ...) in its
     /// term-ID-list form; the object form is not ported.
     Terms,
@@ -163,17 +165,35 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             ]));
         }
         "/wp/v2/categories" | "/wp/v2/tags" => {
-            args.extend([PAGE, PER_PAGE]);
-            args.extend(unported(&["search", "exclude", "include"]));
+            let any_int = Int {
+                min: None,
+                max: None,
+            };
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
             if route == "/wp/v2/tags" {
-                args.extend(unported(&["offset"]));
+                args.push(("offset", any_int));
             }
-            args.extend(unported(&["order", "orderby", "hide_empty"]));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push((
+                "orderby",
+                Enum(&[
+                    "id",
+                    "include",
+                    "name",
+                    "slug",
+                    "include_slugs",
+                    "term_group",
+                    "description",
+                    "count",
+                ]),
+            ));
+            args.push(("hide_empty", Arg::Bool));
             if route == "/wp/v2/categories" {
-                args.extend(unported(&["parent"]));
+                args.push(("parent", any_int));
             }
             args.push(("post", PostId));
-            args.extend(unported(&["slug"]));
+            args.push(("slug", Arg::Strings));
         }
         "/wp/v2/comments" => {
             args.extend([PAGE, PER_PAGE]);
@@ -611,6 +631,22 @@ pub(crate) fn validate<C: crate::RestContext>(
                 );
                 query.slugs = Some(slugs);
             }
+            Arg::Strings => {
+                let items = parse_list_values(value)?;
+                let mut strings = Vec::new();
+                for item in items {
+                    match item {
+                        Value::String(s) => strings.push(s),
+                        Value::Int(n) => strings.push(n.to_string().into_bytes()),
+                        _ => return unsupported("non-scalar string list items"),
+                    }
+                }
+                query.raw.insert(
+                    key(name),
+                    crate::list(strings.iter().map(|s| text(s)).collect()),
+                );
+                query.slugs = Some(strings);
+            }
             Arg::Terms => {
                 // The term-ID-list branch of the oneOf schema.
                 let items = parse_list_values(value)?;
@@ -739,16 +775,27 @@ fn is_list(array: &PhpArray) -> bool {
         .all(|(i, (k, _))| *k == Key::Int(i as i64))
 }
 
-/// Whether `_fields` includes `_links` (rest_is_field_included).
+/// Whether a controller adds its links: get_fields_for_response lists
+/// `_links` (and `_embedded` when the request has `_embed`), and the
+/// controllers check rest_is_field_included( '_links' ) or ( '_embedded' ).
 pub(crate) fn includes_links(get: &PhpArray) -> Result<bool, RestError> {
     match get.get(&key("_fields")) {
         None => Ok(true),
         Some(value) => {
-            let fields = parse_list(value)?;
+            let fields: Vec<Vec<u8>> = parse_list(value)?
+                .into_iter()
+                .map(|f| wprs_auth::pluggable::php_trim(&f).to_vec())
+                .collect();
+            let included = |name: &[u8]| {
+                fields.iter().any(|f| {
+                    f == name
+                        || (f.starts_with(name) && f.get(name.len()) == Some(&b'.'))
+                        || (name.starts_with(f) && name.get(f.len()) == Some(&b'.'))
+                })
+            };
             Ok(fields.is_empty()
-                || fields
-                    .iter()
-                    .any(|f| f == b"_links" || f.starts_with(b"_links.")))
+                || included(b"_links")
+                || (get.get(&key("_embed")).is_some() && included(b"_embedded")))
         }
     }
 }

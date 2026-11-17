@@ -282,8 +282,72 @@ pub(crate) fn get_item<C: RestContext>(
     Ok(Ok(response))
 }
 
-/// WP_REST_Terms_Controller::get_items with default parameters
-/// (get_terms ordered by name, hide_empty false, ten per page).
+fn slug_text(slug: &[u8], save: bool) -> Result<Vec<u8>, RestError> {
+    wprs_formatting::slug::sanitize_title_with_dashes::<std::convert::Infallible>(slug, save)
+        .map_err(|e| RestError::Unsupported(e.to_string()))
+}
+
+fn sql(bytes: &[u8]) -> Result<String, RestError> {
+    String::from_utf8(wprs_db::esc_sql(bytes))
+        .map_err(|_| RestError::Unsupported("non-UTF-8 term query values".into()))
+}
+
+/// wp_parse_id_list: absint each, unique, original order.
+fn id_list(ids: &[i64]) -> Vec<i64> {
+    let mut out: Vec<i64> = Vec::new();
+    for id in ids {
+        let id = id.unsigned_abs() as i64;
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
+/// _get_term_hierarchy from the stored `{$taxonomy}_children` option.
+fn term_hierarchy<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+) -> Result<Vec<(i64, Vec<i64>)>, RestError> {
+    let Value::Array(children) = wprs_options::get(ctx, &format!("{}_children", tax.name), None)?
+    else {
+        return crate::unsupported("rebuilding a missing term hierarchy option");
+    };
+    Ok(children
+        .iter()
+        .map(|(parent, kids)| {
+            let parent = match parent {
+                wprs_php::Key::Int(n) => *n,
+                wprs_php::Key::String(s) => int(s),
+            };
+            let kids = match kids {
+                Value::Array(kids) => kids.iter().map(|(_, k)| k.to_int()).collect(),
+                _ => Vec::new(),
+            };
+            (parent, kids)
+        })
+        .collect())
+}
+
+/// get_term_children over a loaded hierarchy.
+fn term_children(hierarchy: &[(i64, Vec<i64>)], term_id: i64) -> Vec<i64> {
+    let Some((_, kids)) = hierarchy.iter().find(|(p, _)| *p == term_id) else {
+        return Vec::new();
+    };
+    let mut children = kids.clone();
+    for child in kids {
+        if *child == term_id {
+            continue;
+        }
+        if hierarchy.iter().any(|(p, _)| p == child) {
+            children.extend(term_children(hierarchy, *child));
+        }
+    }
+    children
+}
+
+/// WP_REST_Terms_Controller::get_items through get_terms / wp_get_object_terms
+/// and wp_count_terms (WP_Term_Query::get_terms without meta queries).
 pub(crate) fn get_items<C: RestContext>(
     ctx: &mut C,
     tax: &Taxonomy,
@@ -291,9 +355,15 @@ pub(crate) fn get_items<C: RestContext>(
 ) -> Outcome {
     require_unhooked(ctx, &format!("rest_{}_query", tax.name))?;
     require_term_filters_unhooked(ctx, tax)?;
+    require_unhooked(ctx, "sanitize_title")?;
     let prefix = ctx.table_prefix();
     let per_page = q.per_page;
-    let offset = (q.page - 1) * per_page;
+    let offset = match q.ints("offset") {
+        Some([offset]) if *offset != 0 => *offset,
+        _ => (q.page - 1) * per_page,
+    };
+    // WP_Term_Query::parse_query: absint( offset ).
+    let offset = offset.unsigned_abs() as i64;
     // wp_get_object_terms for a `post` filter (object_ids in WP_Term_Query).
     let object = q
         .post
@@ -301,57 +371,233 @@ pub(crate) fn get_items<C: RestContext>(
         .and_then(|p| p.first())
         .copied()
         .filter(|id| *id != 0);
-    let object_join = if object.is_some() {
-        format!(
+    let parent: Option<i64> = if tax.hierarchical {
+        match q.ints("parent") {
+            Some([0]) => Some(0),
+            Some([parent]) => Some(*parent),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    // object_ids forces hide_empty off.
+    let hide_empty = object.is_none() && q.bool("hide_empty").unwrap_or(false);
+    let hierarchy_checked = match parent {
+        Some(parent) if parent != 0 => {
+            let hierarchy = term_hierarchy(ctx, tax)?;
+            Some(hierarchy.iter().any(|(p, _)| *p == parent))
+        }
+        _ => None,
+    };
+    let include = id_list(q.ints("include").unwrap_or_default());
+    let exclude = if include.is_empty() {
+        id_list(q.ints("exclude").unwrap_or_default())
+    } else {
+        Vec::new()
+    };
+    let raw_slugs: Vec<Vec<u8>> = q.slugs.clone().unwrap_or_default();
+    // orderby, parsed before the slugs are sanitized.
+    let orderby = match q.string("orderby").unwrap_or(b"name") {
+        b"include_slugs" => b"slug__in".as_slice(),
+        other => other,
+    };
+    let orderby = match orderby {
+        b"name" | b"slug" | b"term_group" => {
+            format!("t.{}", String::from_utf8_lossy(orderby))
+        }
+        b"count" | b"description" => format!("tt.{}", String::from_utf8_lossy(orderby)),
+        b"include" if !include.is_empty() => format!(
+            "FIELD( t.term_id, {} )",
+            include
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        b"slug__in" if !raw_slugs.is_empty() => {
+            let mut slugs = Vec::new();
+            for slug in &raw_slugs {
+                slugs.push(sql(&slug_text(slug, false)?)?);
+            }
+            format!("FIELD( t.slug, '{}')", slugs.join("', '"))
+        }
+        b"id" | b"" => "t.term_id".to_string(),
+        _ => "t.name".to_string(),
+    };
+    let order = match q.string("order").unwrap_or(b"asc") {
+        o if o.eq_ignore_ascii_case(b"ASC") => "ASC",
+        _ => "DESC",
+    };
+    let mut wheres = vec![format!("tt.taxonomy IN ('{}')", tax.name)];
+    if !include.is_empty() {
+        wheres.push(format!(
+            "t.term_id IN ( {} )",
+            include
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        ));
+    }
+    if !exclude.is_empty() {
+        wheres.push(format!(
+            "t.term_id NOT IN ({})",
+            exclude
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        ));
+    }
+    if !raw_slugs.is_empty() {
+        let mut slugs = Vec::new();
+        for slug in &raw_slugs {
+            let clean = wprs_formatting::slug::sanitize_title::<_, std::convert::Infallible>(
+                ctx, slug, b"",
+            )
+            .map_err(|e| RestError::Unsupported(e.to_string()))?;
+            slugs.push(String::from_utf8_lossy(&clean).into_owned());
+        }
+        wheres.push(format!("t.slug IN ('{}')", slugs.join("', '")));
+    }
+    if let Some(id) = object {
+        wheres.push(format!("tr.object_id IN ({id})"));
+    }
+    if let Some(parent) = parent {
+        wheres.push(format!("tt.parent = '{parent}'"));
+    }
+    let search = q
+        .string("search")
+        .filter(|s| !s.is_empty() && *s != b"0")
+        .map(<[u8]>::to_vec);
+    let search_where = match &search {
+        Some(search) => {
+            // $wpdb->esc_like then prepare( '%s' ).
+            let mut like = Vec::new();
+            for c in search {
+                if matches!(c, b'_' | b'%' | b'\\') {
+                    like.push(b'\\');
+                }
+                like.push(*c);
+            }
+            let like = sql(&[b"%".as_slice(), &like, b"%"].concat())?;
+            Some(format!(
+                "((t.name LIKE '{like}') OR (t.slug LIKE '{like}'))"
+            ))
+        }
+        None => None,
+    };
+    let mut join = format!("INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id");
+    if object.is_some() {
+        join += &format!(
             " INNER JOIN {prefix}term_relationships AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id"
-        )
+        );
+    }
+    let distinct = if object.is_some() { "DISTINCT " } else { "" };
+    let hierarchical = tax.hierarchical;
+    // The items query: hierarchical taxonomies skip the count clause and LIMIT.
+    let mut item_wheres = wheres.clone();
+    if hide_empty && !hierarchical {
+        item_wheres.push("tt.count > 0".into());
+    }
+    if let Some(search) = &search_where {
+        item_wheres.push(search.clone());
+    }
+    let limit = if per_page != 0 && !hierarchical && parent.is_none() {
+        if offset != 0 {
+            format!(" LIMIT {offset},{per_page}")
+        } else {
+            format!(" LIMIT {per_page}")
+        }
     } else {
         String::new()
     };
-    let object_where = object.map_or(String::new(), |id| format!(" AND tr.object_id IN ({id})"));
-    // WP_Term_Query only applies LIMIT when it need not walk the hierarchy;
-    // hierarchical results are sliced after the query.
-    let limit = if tax.hierarchical {
+    let order_sql = if orderby.is_empty() {
         String::new()
-    } else if offset != 0 {
-        format!(" LIMIT {offset},{per_page}")
     } else {
-        format!(" LIMIT {per_page}")
+        format!(" ORDER BY {orderby} {order}")
     };
-    let ids = ctx.query_column(&format!(
-        "SELECT DISTINCT t.term_id FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id{object_join} WHERE tt.taxonomy IN ('{}'){object_where} ORDER BY t.name ASC{limit}",
-        tax.name
-    ))?;
-    let mut ids: Vec<i64> = ids.iter().map(|id| int(id)).collect();
+    let mut ids: Vec<i64> = if hierarchy_checked == Some(false) {
+        Vec::new()
+    } else {
+        ctx.query_column(&format!(
+            "SELECT {distinct}t.term_id FROM {prefix}terms AS t {join} WHERE {}{order_sql}{limit}",
+            item_wheres.join(" AND ")
+        ))?
+        .iter()
+        .map(|id| int(id))
+        .collect()
+    };
+    let mut rows = Vec::new();
+    if !ids.is_empty() {
+        let joined = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        rows = ctx.query_rows(&format!(
+            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id IN ({joined})"
+        ))?;
+    }
+    // Make sure empty categories that have children are shown.
+    if hierarchical && hide_empty && !ids.is_empty() {
+        let hierarchy = term_hierarchy(ctx, tax)?;
+        let mut kept = Vec::new();
+        for id in &ids {
+            let count = rows
+                .iter()
+                .find(|r| int(&field(r, "term_id")) == *id)
+                .map_or(0, |r| int(&field(r, "count")));
+            if count != 0 {
+                kept.push(*id);
+                continue;
+            }
+            let children = term_children(&hierarchy, *id);
+            let mut child_has_posts = false;
+            for child in children {
+                if let Some(child) = get_term(ctx, tax, child)?
+                    && int(&field(&child, "count")) != 0
+                {
+                    child_has_posts = true;
+                    break;
+                }
+            }
+            if child_has_posts {
+                kept.push(*id);
+            }
+        }
+        ids = kept;
+    }
     // Hierarchical queries are not limited, so offset/number apply now.
-    if tax.hierarchical {
+    if hierarchical && per_page != 0 {
         ids = ids
             .into_iter()
             .skip(offset as usize)
             .take(per_page as usize)
             .collect();
     }
-    let total = ctx
-        .query_column(&format!(
-            "SELECT COUNT(DISTINCT t.term_id) FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id{object_join} WHERE tt.taxonomy IN ('{}'){object_where}",
-            tax.name
+    // wp_count_terms: the same query with fields=count (never hierarchical).
+    let total = if hierarchy_checked == Some(false) {
+        0
+    } else {
+        let mut count_wheres = wheres.clone();
+        if hide_empty {
+            count_wheres.push("tt.count > 0".into());
+        }
+        if let Some(search) = &search_where {
+            count_wheres.push(search.clone());
+        }
+        ctx.query_column(&format!(
+            "SELECT {distinct}COUNT(*) FROM {prefix}terms AS t {join} WHERE {}",
+            count_wheres.join(" AND ")
         ))?
         .first()
-        .map_or(0, |n| int(n));
+        .map_or(0, |n| int(n))
+    };
     let mut items = Vec::new();
-    if !ids.is_empty() {
-        let joined = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
-        let rows = ctx.query_rows(&format!(
-            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id IN ({joined})"
-        ))?;
-        for id in &ids {
-            if let Some(term) = rows.iter().find(|r| int(&field(r, "term_id")) == *id) {
-                let mut response = prepare_item(ctx, tax, term)?;
-                if q.embed {
-                    response.data = crate::embed_view(response.data, EMBED);
-                }
-                items.push(for_collection(ctx, response)?);
+    for id in &ids {
+        if let Some(term) = rows.iter().find(|r| int(&field(r, "term_id")) == *id) {
+            let mut response = prepare_item(ctx, tax, term)?;
+            if q.embed {
+                response.data = crate::embed_view(response.data, EMBED);
             }
+            items.push(for_collection(ctx, response)?);
         }
     }
     let mut response = RestResponse::new(list(items));

@@ -4695,5 +4695,101 @@
       "http:rest-posts-not-sticky",
       "http:rest-posts-ignore-sticky-false"
     ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_items": {
+    "rust": "wprs-rest::terms::get_items (category/post_tag, view/embed)",
+    "cases": [
+      "http:rest-categories-search",
+      "http:rest-categories-search-miss",
+      "http:rest-categories-include-order",
+      "http:rest-categories-include-desc",
+      "http:rest-categories-exclude",
+      "http:rest-categories-orderby-id",
+      "http:rest-categories-orderby-count",
+      "http:rest-categories-orderby-slug",
+      "http:rest-categories-orderby-description",
+      "http:rest-categories-hide-empty",
+      "http:rest-categories-parent-top",
+      "http:rest-categories-parent-leaf",
+      "http:rest-categories-include-slugs",
+      "http:rest-categories-slug-sanitized",
+      "http:rest-categories-search-paged",
+      "http:rest-categories-post-ordered",
+      "http:rest-tags-offset",
+      "http:rest-tags-hide-empty",
+      "http:rest-tags-search-desc",
+      "http:rest-tags-include-missing",
+      "http:rest-categories-hide-empty-invalid",
+      "http:rest-categories-orderby-invalid"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::get_terms": {
+    "rust": "wprs-rest::terms::get_items SQL (REST parameter subset: no meta queries, child_of, name or fields variants)",
+    "cases": [
+      "http:rest-categories-search",
+      "http:rest-categories-search-miss",
+      "http:rest-categories-include-order",
+      "http:rest-categories-include-desc",
+      "http:rest-categories-exclude",
+      "http:rest-categories-orderby-id",
+      "http:rest-categories-orderby-count",
+      "http:rest-categories-orderby-slug",
+      "http:rest-categories-orderby-description",
+      "http:rest-categories-hide-empty",
+      "http:rest-categories-parent-top",
+      "http:rest-categories-parent-leaf",
+      "http:rest-categories-include-slugs",
+      "http:rest-categories-slug-sanitized",
+      "http:rest-categories-search-paged",
+      "http:rest-categories-post-ordered",
+      "http:rest-tags-offset",
+      "http:rest-tags-hide-empty",
+      "http:rest-tags-search-desc",
+      "http:rest-tags-include-missing"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::parse_orderby": {
+    "rust": "wprs-rest::terms::get_items orderby (no meta orderby)",
+    "cases": [
+      "http:rest-categories-include-order",
+      "http:rest-categories-orderby-id",
+      "http:rest-categories-orderby-count",
+      "http:rest-categories-orderby-slug",
+      "http:rest-categories-orderby-description",
+      "http:rest-categories-include-slugs"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::parse_order": {
+    "rust": "wprs-rest::terms::get_items order",
+    "cases": [
+      "http:rest-categories-include-desc",
+      "http:rest-tags-search-desc"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::get_search_sql": {
+    "rust": "wprs-rest::terms::get_items search",
+    "cases": [
+      "http:rest-categories-search",
+      "http:rest-categories-search-miss",
+      "http:rest-tags-search-desc"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_count_terms": {
+    "rust": "wprs-rest::terms::get_items total (fields=count)",
+    "cases": [
+      "http:rest-categories-hide-empty",
+      "http:rest-categories-search-paged",
+      "http:rest-tags-hide-empty"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_fields_for_response": {
+    "rust": "wprs-rest::params::includes_links (_links/_embedded inclusion)",
+    "cases": [
+      "http:rest-embed-fields-id",
+      "http:rest-embed-fields-embedded",
+      "http:rest-embed-fields-links",
+      "http:rest-embed-fields-nested",
+      "http:rest-posts-fields"
+    ]
   }
 }

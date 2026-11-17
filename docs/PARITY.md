@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 398 |
+| function | 4383 | 399 |
 | hook | 3110 | 0 |
-| method | 7528 | 227 |
+| method | 7528 | 233 |
 | rest-route | 257 | 26 |
 | xmlrpc-method | 77 | 0 |
 
@@ -5776,7 +5776,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_cache_set_terms_last_changed | wp-includes/taxonomy.php | not started |  |
 | function | wp_check_term_hierarchy_for_loops | wp-includes/taxonomy.php | not started |  |
 | function | wp_check_term_meta_support_prefilter | wp-includes/taxonomy.php | not started |  |
-| function | wp_count_terms | wp-includes/taxonomy.php | not started |  |
+| function | wp_count_terms | wp-includes/taxonomy.php | verified | wprs-rest::terms::get_items total (fields=count); http:rest-categories-hide-empty, http:rest-categories-search-paged, http:rest-tags-hide-empty |
 | function | wp_defer_term_counting | wp-includes/taxonomy.php | not started |  |
 | function | wp_delete_category | wp-includes/taxonomy.php | not started |  |
 | function | wp_delete_object_term_relationships | wp-includes/taxonomy.php | not started |  |
@@ -13059,10 +13059,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Term_Query::__construct | wp-includes/class-wp-term-query.php | not started |  |
 | method | WP_Term_Query::format_terms | wp-includes/class-wp-term-query.php | not started |  |
 | method | WP_Term_Query::generate_cache_key | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::get_search_sql | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::get_terms | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::parse_order | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::parse_orderby | wp-includes/class-wp-term-query.php | not started |  |
+| method | WP_Term_Query::get_search_sql | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items search; http:rest-categories-search, http:rest-categories-search-miss, http:rest-tags-search-desc |
+| method | WP_Term_Query::get_terms | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items SQL (REST parameter subset: no meta queries, child_of, name or fields variants); http:rest-categories-search, http:rest-categories-search-miss, http:rest-categories-include-order, http:rest-categories-include-desc, http:rest-categories-exclude, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-hide-empty, http:rest-categories-parent-top, http:rest-categories-parent-leaf, http:rest-categories-include-slugs, http:rest-categories-slug-sanitized, http:rest-categories-search-paged, http:rest-categories-post-ordered, http:rest-tags-offset, http:rest-tags-hide-empty, http:rest-tags-search-desc, http:rest-tags-include-missing |
+| method | WP_Term_Query::parse_order | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items order; http:rest-categories-include-desc, http:rest-tags-search-desc |
+| method | WP_Term_Query::parse_orderby | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items orderby (no meta orderby); http:rest-categories-include-order, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-include-slugs |
 | method | WP_Term_Query::parse_orderby_meta | wp-includes/class-wp-term-query.php | not started |  |
 | method | WP_Term_Query::parse_query | wp-includes/class-wp-term-query.php | not started |  |
 | method | WP_Term_Query::populate_terms | wp-includes/class-wp-term-query.php | not started |  |
@@ -15200,7 +15200,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
 | method | WP_REST_Controller::get_context_param | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
 | method | WP_REST_Controller::get_endpoint_args_for_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
-| method | WP_REST_Controller::get_fields_for_response | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
+| method | WP_REST_Controller::get_fields_for_response | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | verified | wprs-rest::params::includes_links (_links/_embedded inclusion); http:rest-embed-fields-id, http:rest-embed-fields-embedded, http:rest-embed-fields-links, http:rest-embed-fields-nested, http:rest-posts-fields |
 | method | WP_REST_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
 | method | WP_REST_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
 | method | WP_REST_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
@@ -15574,7 +15574,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Terms_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
 | method | WP_REST_Terms_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
 | method | WP_REST_Terms_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
-| method | WP_REST_Terms_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
+| method | WP_REST_Terms_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | verified | wprs-rest::terms::get_items (category/post_tag, view/embed); http:rest-categories-search, http:rest-categories-search-miss, http:rest-categories-include-order, http:rest-categories-include-desc, http:rest-categories-exclude, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-hide-empty, http:rest-categories-parent-top, http:rest-categories-parent-leaf, http:rest-categories-include-slugs, http:rest-categories-slug-sanitized, http:rest-categories-search-paged, http:rest-categories-post-ordered, http:rest-tags-offset, http:rest-tags-hide-empty, http:rest-tags-search-desc, http:rest-tags-include-missing, http:rest-categories-hide-empty-invalid, http:rest-categories-orderby-invalid |
 | method | WP_REST_Terms_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | verified | wprs-rest::terms::get_items_permission (logged-out); http:rest-tags-post-draft, http:rest-tags-post-missing |
 | method | WP_REST_Terms_Controller::get_term | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
 | method | WP_REST_Terms_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |

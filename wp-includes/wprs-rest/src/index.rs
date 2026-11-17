@@ -322,6 +322,7 @@ pub(crate) fn get_index<C: RestContext>(ctx: &mut C, q: &Query) -> Outcome {
     }
     let mut response = RestResponse::new(Value::Array(data));
     response.links = response_links;
+    response.links_checked = true;
     Ok(Ok(response))
 }
 
@@ -352,5 +353,7 @@ pub(crate) fn get_namespace_index<C: RestContext>(ctx: &mut C, route: &str, q: &
     let mut response = RestResponse::new(data);
     let up = rest_url(ctx, b"/")?;
     add_link(&mut response.links, "up", up, Vec::new());
+    // No `_fields` check: the link is always output.
+    response.links_checked = true;
     Ok(Ok(response))
 }
