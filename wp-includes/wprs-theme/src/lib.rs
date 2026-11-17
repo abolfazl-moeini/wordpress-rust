@@ -153,7 +153,7 @@ pub fn process_interactivity<C: ThemeContext>(
 /// refuses where it would act). render_sitemaps follows in the caller.
 pub fn template_redirect<C: ThemeContext>(
     ctx: &mut C,
-    main: &WpQuery,
+    main: &mut WpQuery,
 ) -> Result<Option<Response>, ThemeError> {
     // WP_Query::get_posts: update_post_caches() primes the main query's terms.
     wprs_feeds::terms::prime_post_terms(ctx, &main.posts)?;
@@ -175,6 +175,103 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
     }
     ctx.theme_state().admin_bar = admin_bar::showing(ctx)?;
     let body = page::render(ctx, main)?;
+    let headers = document_headers(ctx, main)?;
+    let status = if ctx.theme_state().sent_404 { 404 } else { 200 };
+    Ok(Response {
+        status,
+        headers,
+        body,
+    })
+}
+
+/// wp-trackback.php for a GET request (no trackback fields posted): the
+/// redirect to the post's permalink.
+pub fn trackback<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+    // Without $_GET['tb_id'] the post ID is the last REQUEST_URI segment.
+    let uri = ctx.request_uri();
+    let tb_id = wprs_php::functions::parse_str(
+        uri.iter()
+            .position(|c| *c == b'?')
+            .map_or(&b""[..], |at| &uri[at + 1..]),
+    )
+    .and_then(|get| {
+        get.get(&wprs_php::Key::from_bytes(b"tb_id".to_vec()))
+            .cloned()
+    });
+    if tb_id.is_some_and(|v| v.to_bool()) {
+        return Err(ThemeError::Unsupported("trackback tb_id requests".into()));
+    }
+    let last = uri.rsplit(|c| *c == b'/').next().unwrap_or_default();
+    let mut post_id = Value::String(last.to_vec()).to_int();
+    if main.flags.is_single || main.flags.is_page {
+        post_id = main.posts.first().map_or(0, wprs_query::wp_query::post_id);
+    }
+    if post_id == 0 {
+        return Err(ThemeError::Unsupported(
+            "trackback responses without a post ID".into(),
+        ));
+    }
+    let Some(post) = crate::comments::get_post(ctx, post_id)? else {
+        return Err(ThemeError::Unsupported(
+            "trackback redirects for missing posts".into(),
+        ));
+    };
+    // If it doesn't look like a trackback at all: wp_redirect( get_permalink() ).
+    ctx.theme_state().main = Some(main.clone());
+    let mut headers = document_headers(ctx, main)?;
+    let location = wprs_feeds::content::get_permalink(ctx, &post)?;
+    let location = match wprs_hooks::apply_filters(
+        ctx,
+        "wp_redirect",
+        Value::String(location.clone()),
+        &[Value::Int(302)],
+    ) {
+        Value::String(filtered) if filtered == location => filtered,
+        _ => {
+            return Err(ThemeError::Unsupported(
+                "filtered trackback redirects".into(),
+            ));
+        }
+    };
+    if wprs_hooks::apply_filters(
+        ctx,
+        "wp_redirect_status",
+        Value::Int(302),
+        &[Value::String(location.clone())],
+    ) != Value::Int(302)
+    {
+        return Err(ThemeError::Unsupported(
+            "filtered trackback redirect status".into(),
+        ));
+    }
+    if let Value::String(by) = wprs_hooks::apply_filters(
+        ctx,
+        "x_redirect_by",
+        Value::String(b"WordPress".to_vec()),
+        &[Value::Int(302), Value::String(location.clone())],
+    ) {
+        headers.push((
+            "X-Redirect-By".into(),
+            String::from_utf8_lossy(&by).into_owned(),
+        ));
+    }
+    headers.push((
+        "Location".into(),
+        String::from_utf8_lossy(&location).into_owned(),
+    ));
+    Ok(Response {
+        status: 302,
+        headers,
+        body: Vec::new(),
+    })
+}
+
+/// WP::send_headers and the priority-11 template_redirect Link headers for a
+/// theme document.
+fn document_headers<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+) -> Result<Vec<(String, String)>, ThemeError> {
     let mut headers = vec![(
         "Content-Type".to_string(),
         "text/html; charset=UTF-8".to_string(),
@@ -197,10 +294,5 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
             "no-cache, must-revalidate, max-age=0, no-store, private".into(),
         ));
     }
-    let status = if sent_404 { 404 } else { 200 };
-    Ok(Response {
-        status,
-        headers,
-        body,
-    })
+    Ok(headers)
 }

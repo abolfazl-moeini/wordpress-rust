@@ -2224,7 +2224,7 @@ fn dispatch(
     // (both priority 10), then wp_redirect_admin_locations (priority 1000),
     // before the template loader's robots, feed and theme output.
     if let Some(response) =
-        wprs_theme::template_redirect(ctx, &main).map_err(|error| error.to_string())?
+        wprs_theme::template_redirect(ctx, &mut main).map_err(|error| error.to_string())?
     {
         return Ok(Some(response));
     }
@@ -2244,6 +2244,11 @@ fn dispatch(
     }
     if main.flags.is_robots {
         return wprs_feeds::robots::serve(ctx)
+            .map(Some)
+            .map_err(|error| error.to_string());
+    }
+    if main.flags.is_trackback && !main.flags.is_feed {
+        return wprs_theme::trackback(ctx, &main)
             .map(Some)
             .map_err(|error| error.to_string());
     }

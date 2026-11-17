@@ -416,8 +416,33 @@ fn strip_comment_page(path: &[u8], base: &str) -> Option<Vec<u8>> {
 /// plain permalinks, as in the source.
 pub fn redirect_canonical<C: ThemeContext>(
     ctx: &mut C,
-    main: &WpQuery,
+    main: &mut WpQuery,
 ) -> Result<Option<Response>, ThemeError> {
+    // Outside wp-admin, a published post needs no preview without a valid
+    // preview nonce: $wp_query->is_preview = false.
+    if main.flags.is_preview && var_int(main, "p") != 0 {
+        let id = var_int(main, "p");
+        if let Some(post) = load_post(ctx, id)?
+            && get_post_status(ctx, &post)? == b"publish"
+        {
+            let uri = ctx.request_uri();
+            let get = wprs_php::functions::parse_str(
+                uri.iter()
+                    .position(|c| *c == b'?')
+                    .map_or(&b""[..], |at| &uri[at + 1..]),
+            )
+            .unwrap_or_default();
+            let isset = |name: &str| {
+                get.get(&Key::from_bytes(name.as_bytes().to_vec()))
+                    .is_some_and(|v| !matches!(v, Value::Null))
+            };
+            if isset("preview_id") && isset("preview_nonce") {
+                return unsupported("preview nonce verification");
+            }
+            main.flags.is_preview = false;
+        }
+    }
+    let main: &WpQuery = main;
     let f = main.flags;
     if f.is_admin || f.is_search || f.is_preview || f.is_trackback || f.is_favicon {
         return Ok(None);
