@@ -123,6 +123,8 @@ pub(crate) struct Screen {
     pub taxonomy: String,
     pub help_tabs: Vec<(String, String, String)>,
     pub help_sidebar: String,
+    /// The screen options form contents (show_screen_options()).
+    pub options: Option<String>,
 }
 
 /// One authenticated admin request: the globals admin.php and its includes
@@ -866,10 +868,48 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     ));
     let host = lossy(&ctx.request_host.clone());
     let uri = lossy(&ctx.request_uri.clone());
-    if uri.contains('?') {
-        return unsupported("wp_admin_canonical_url with query arguments");
-    }
-    let canonical = esc_url(ctx, format!("http://{host}{uri}").as_bytes())?;
+    // remove_query_arg( wp_removable_query_args(), $current_url ).
+    let removable: Vec<(Vec<u8>, Value)> = [
+        "activate",
+        "activated",
+        "admin_email_remind_later",
+        "approved",
+        "core-major-auto-updates-saved",
+        "deactivate",
+        "delete_count",
+        "deleted",
+        "disabled",
+        "doing_wp_cron",
+        "enabled",
+        "error",
+        "hotkeys_highlight_first",
+        "hotkeys_highlight_last",
+        "ids",
+        "locked",
+        "message",
+        "same",
+        "saved",
+        "settings-updated",
+        "skipped",
+        "spammed",
+        "trashed",
+        "unspammed",
+        "untrashed",
+        "update",
+        "updated",
+        "wp-post-new-reload",
+    ]
+    .iter()
+    .map(|k| (k.as_bytes().to_vec(), Value::Bool(false)))
+    .collect();
+    let current = format!("http://{host}{uri}");
+    let filtered = if uri.contains('?') {
+        wprs_formatting::query_arg::add_query_arg(ctx, &removable, current.as_bytes())
+            .map_err(|e| e.to_string())?
+    } else {
+        current.into_bytes()
+    };
+    let canonical = esc_url(ctx, &filtered)?;
     out.push_str(&format!("\t<link id=\"wp-admin-canonical\" rel=\"canonical\" href=\"{canonical}\" />\n\t<script>\n\t\tif ( window.history.replaceState ) {{\n\t\t\twindow.history.replaceState( null, null, document.getElementById( 'wp-admin-canonical' ).href + window.location.hash );\n\t\t}}\n\t</script>\n"));
     if !matches!(
         option(ctx, "site_icon")?,
@@ -1183,9 +1223,12 @@ fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         out.push_str(&format!("\n\t\t\t\t\t\t\t<div id=\"{panel}\" class=\"{classes}\">\n\t\t\t\t\t\t\t\t{content}\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t"));
     }
     out.push_str("\t\t\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t");
-    let show_options = admin.pagenow == "index.php";
+    let show_options = admin.pagenow == "index.php" || admin.screen.options.is_some();
     if show_options {
-        let prefs = super::dashboard::screen_options(ctx, admin)?;
+        let prefs = match admin.screen.options.clone() {
+            Some(prefs) => prefs,
+            None => super::dashboard::screen_options(ctx, admin)?,
+        };
         let nonce = nonce(ctx, "screen-options-nonce")?;
         out.push_str(&format!("<div id=\"screen-options-wrap\" class=\"hidden\" tabindex=\"-1\" aria-label=\"Screen Options Tab\">\n<form id='adv-settings' method='post'>\n{prefs}\n<input type=\"hidden\" id=\"screenoptionnonce\" name=\"screenoptionnonce\" value=\"{nonce}\" />\n</form>\n</div>"));
     }

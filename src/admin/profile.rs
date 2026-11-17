@@ -383,9 +383,17 @@ pub(crate) fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<Profile> {
 pub(crate) fn nonce_field(ctx: &mut Ctx, action: &str, name: &str) -> Result<String> {
     let value = nonce(ctx, action)?;
     let uri = ctx.request_uri.clone();
-    if uri.contains(&b'?') {
-        return unsupported("referer fields for request URIs with a query");
-    }
+    // wp_referer_field(): remove_query_arg( '_wp_http_referer' ).
+    let uri = if uri.contains(&b'?') {
+        wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"_wp_http_referer".to_vec(), Value::Bool(false))],
+            &uri,
+        )
+        .map_err(|e| e.to_string())?
+    } else {
+        uri
+    };
     let referer = esc_attr(ctx, &uri)?;
     let name = esc_attr(ctx, name.as_bytes())?;
     Ok(format!(

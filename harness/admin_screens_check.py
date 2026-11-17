@@ -26,7 +26,8 @@ from compare import differences, normalized
 
 ROLES = ['administrator', 'editor', 'author', 'contributor', 'subscriber']
 # Screens and the roles that see them; the others get the access-denied page.
-PATHS = ['/wp-admin/tools.php', '/wp-admin/', '/wp-admin/index.php']
+PATHS = ['/wp-admin/tools.php', '/wp-admin/', '/wp-admin/index.php', '/wp-admin/edit.php',
+         '/wp-admin/edit.php?post_type=page']
 
 
 def cases(native, root, local, binary, config, selected, fetch):

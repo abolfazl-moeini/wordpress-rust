@@ -4,6 +4,7 @@
 mod anonymous;
 mod cron;
 mod dashboard;
+mod edit;
 mod menu;
 mod page;
 mod profile;

@@ -7,28 +7,52 @@ use wprs_php::Value;
 use wprs_query::QueryContext as _;
 
 pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
-    if !query.is_empty() {
+    let args = if pagenow == "edit.php" {
+        super::edit::Args::parse(query)?
+    } else if !query.is_empty() {
         return unsupported("admin screens with query arguments");
-    }
-    if !matches!(pagenow, "tools.php" | "index.php" | "profile.php") {
+    } else {
+        super::edit::Args::default()
+    };
+    if !matches!(
+        pagenow,
+        "tools.php" | "index.php" | "profile.php" | "edit.php"
+    ) {
         return unsupported(&format!("the {pagenow} screen"));
     }
-    let mut admin = match bootstrap(ctx, pagenow)? {
+    let typenow = if pagenow == "edit.php" {
+        super::edit::typenow(&args)?
+    } else {
+        String::new()
+    };
+    let mut admin = match bootstrap(ctx, pagenow, &typenow)? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
     // The screen file up to admin-header.php.
     let mut profile = None;
+    let mut list_table = None;
     match pagenow {
         "tools.php" => tools_prepare(ctx, &mut admin)?,
         "index.php" => super::dashboard::prepare(ctx, &mut admin)?,
         "profile.php" => profile = Some(super::profile::prepare(ctx, &mut admin)?),
+        "edit.php" => match super::edit::prepare(ctx, &mut admin, &args)? {
+            Ok(table) => {
+                admin.screen.options = Some(super::edit::screen_options(ctx, &table)?);
+                list_table = Some(table);
+            }
+            Err(message) => return die(ctx, &admin, &message, 403),
+        },
         _ => return unsupported(&format!("the {pagenow} screen")),
     }
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
     let content = match pagenow {
         "tools.php" => tools(ctx, &mut admin)?,
+        "edit.php" => {
+            let table = list_table.ok_or("edit.php without its list table")?;
+            super::edit::render(ctx, &mut admin, &table)?
+        }
         "profile.php" => {
             let profile = profile.ok_or("profile.php without its prepared state")?;
             super::profile::render(ctx, &mut admin, &profile)?
@@ -51,7 +75,11 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
 
 /// admin.php up to `load-{$pagenow}`: cron events, the admin menu, admin_init
 /// and the current screen. Err(response) is the access-denied wp_die().
-fn bootstrap(ctx: &mut Ctx, pagenow: &'static str) -> Result<std::result::Result<Admin, Response>> {
+fn bootstrap(
+    ctx: &mut Ctx,
+    pagenow: &'static str,
+    typenow: &str,
+) -> Result<std::result::Result<Admin, Response>> {
     for hook in [
         "admin_init",
         "current_screen",
@@ -80,6 +108,7 @@ fn bootstrap(ctx: &mut Ctx, pagenow: &'static str) -> Result<std::result::Result
         cron::schedule_event(ctx, "daily", "delete_expired_transients")?;
     }
     let mut admin = Admin::new(ctx, pagenow)?;
+    admin.typenow = typenow.into();
     // wp_enqueue_script( 'common' ).
     admin.enqueue_script("common")?;
     if !menu::build(ctx, &mut admin)? {
@@ -89,12 +118,17 @@ fn bootstrap(ctx: &mut Ctx, pagenow: &'static str) -> Result<std::result::Result
     admin_init(ctx, &mut admin)?;
     admin.hook_suffix = pagenow.into();
     // set_current_screen(): WP_Screen::get( $hook_suffix ).
-    let id = match pagenow {
-        "index.php" => "dashboard".to_string(),
-        _ => pagenow.trim_end_matches(".php").to_string(),
+    let (id, base) = match pagenow {
+        "index.php" => ("dashboard".to_string(), "dashboard".to_string()),
+        "edit.php" => (format!("edit-{typenow}"), "edit".to_string()),
+        _ => {
+            let id = pagenow.trim_end_matches(".php").to_string();
+            (id.clone(), id)
+        }
     };
-    admin.screen.id = id.clone();
-    admin.screen.base = id;
+    admin.screen.id = id;
+    admin.screen.base = base;
+    admin.screen.post_type = typenow.into();
     Ok(Ok(admin))
 }
 
@@ -182,6 +216,28 @@ fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
 
 fn ctx_prefix(ctx: &mut Ctx) -> String {
     ctx.table_prefix()
+}
+
+/// wp_die( $message, 403 ) after admin_init sent the admin headers.
+fn die(ctx: &mut Ctx, admin: &Admin, message: &str, status: u16) -> Result<Response> {
+    let mut response = access_denied(ctx)?;
+    let body = lossy(&response.body).replace(
+        "<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div>",
+        &format!("<div class=\"wp-die-message\">{message}</div>"),
+    );
+    response.body = body.into_bytes();
+    response.status = status;
+    let mut headers = page::response_headers(ctx, admin)?;
+    headers.retain(|(name, _)| name != "Content-Type");
+    let content_type = response
+        .headers
+        .iter()
+        .find(|(name, _)| name == "Content-Type")
+        .cloned()
+        .ok_or("die page without a content type")?;
+    headers.push(content_type);
+    response.headers = headers;
+    Ok(response)
 }
 
 /// wp_die( __( 'Sorry, you are not allowed to access this page.' ), 403 )
