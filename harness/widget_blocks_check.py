@@ -92,6 +92,11 @@ BLOCKS = {
         '<!-- wp:query {"queryId":7,"query":{"perPage":20,"postType":"post","inherit":false}} --><!-- wp:post-template -->' + block('post-time-to-read', {'displayMode': 'bogus', 'className': 'custom'}) + '<!-- /wp:post-template --><!-- /wp:query -->',
         '<!-- wp:query {"queryId":8,"query":{"perPage":20,"postType":"page","inherit":false}} --><!-- wp:post-template -->' + block('post-time-to-read', {'displayMode': 'words'}) + '<!-- /wp:post-template --><!-- /wp:query -->',
     ],
+    'shortcode': [
+        '<!-- wp:shortcode -->[gallery ids="1,2"]<!-- /wp:shortcode -->',
+        '<!-- wp:shortcode -->\nline one\nline two\n\n[caption]x[/caption]\n<!-- /wp:shortcode -->',
+        '<!-- wp:shortcode /-->',
+    ],
     'term-name': [
         block('term-name'),
         block('term-name', {'level': 2, 'isLink': True}),
@@ -121,6 +126,7 @@ PATHS = {
                  '/?cat=1', '/?p=999', '/?m=1999'],
     'latest-comments': ['/', '/?p=1', '/?p=5', '/?cat=1'],
     'post-time-to-read': ['/', '/?p=1', '/?page_id=2', '/?p=999'],
+    'shortcode': ['/'],
     'term-name': ['/', '/?cat=1', '/?cat=2', '/?tag=wprs-tag', '/?p=1'],
     'term-count': ['/?cat=1', '/?tag=wprs-tag', '/'],
     'query-total': ['/', '/?paged=2', '/?cat=1', '/?s=Harness', '/?s=zzznomatch', '/?query-4-page=2', '/?query-4-page=3',
