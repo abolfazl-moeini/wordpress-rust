@@ -56,8 +56,8 @@ capabilities) and M5 (REST reads).
   This bootstrap run uses the one-run approval override for introducing the
   gate itself. Without approval, the guard blocks seven protected changes.
   The owner approved the bootstrap commit trailer on 2026-11-16.
-- HTTP: all smoke cases pass except XML-RPC GET (deferred); the known-failure
-  baseline must be re-proposed after this merge (`./harness/run baseline-propose`).
+- HTTP: all smoke cases pass. The baseline lists only the two native-storage
+  option cases and their suite (SPEC §5.3 deviation).
 - Native PHP-storage options: 990 of 992. Two cases and their suite differ by
   design (SPEC §5.3; `docs/DEVIATIONS.md`).
 - Everything else passes: 63,851 golden vectors in 52 suites, 2,048 storage,
@@ -92,8 +92,8 @@ capabilities) and M5 (REST reads).
 
 ## In progress
 
-REST post trash/force-delete and terms; logout, XML-RPC GET and lost
-password; comment submission.
+REST post trash/force-delete and terms; lost-password POST; comment
+submission. Done since: logout with nonce and XML-RPC GET (405).
 
 ## Next tasks
 

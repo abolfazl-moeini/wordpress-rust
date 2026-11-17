@@ -14,6 +14,9 @@ import instance
 from compare import differences, normalized
 
 
+LOGOUT_PROGRAMS = {'editor-session', 'subscriber-remember', 'administrator-session'}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     suite = 'login:password-sign-on'
     if selected is not None and selected != suite:
@@ -154,6 +157,21 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 errors.append('tampered cookies authenticated')
                             if not tamper and role != 'subscriber' and replay['wprs']['status'] != 200:
                                 errors.append('new session was not accepted by REST')
+                        if name in LOGOUT_PROGRAMS:
+                            # wp_logout with the new session: destroys only that
+                            # verifier on each side and clears every auth cookie.
+                            time.sleep(1.05 - time.time() % 1)
+                            logout = {}
+                            for side, origin in [('reference', 'http://127.0.0.1:8081'), ('wprs', base)]:
+                                pairs = [value.split(';', 1)[0] for key, value in responses[side]['headers']
+                                         if key.lower() == 'set-cookie']
+                                logout[side] = fetch(origin, '/wp-login.php?action=logout&_wpnonce=' + data['logout_nonce'][side],
+                                                     {'Cookie': '; '.join(pairs)})
+                            if logout['reference']['status'] != 302 or logout['wprs']['status'] != 302:
+                                errors.append('logout did not redirect')
+                            errors.extend('logout-' + d['field']
+                                          for d in differences(normalized(logout['reference']), normalized(logout['wprs'])))
+                            oracle('logged-out')
                         # Align only the newly generated, proven session state,
                         # then compare every other database row and schema field.
                         oracle('canonicalize')

@@ -1832,3 +1832,5 @@ checkpoints; use the latest dated entries for current delivery evidence.
   text-style variation cases). 46 TT5 patterns now render and match PHP.
 - Still refused: responsive/pseudo-selector variation nodes, nested
   variations of inner blocks inside a variation, custom viewports.
+
+- 2026-11-17: Password sign-on hardening (login:password-sign-on), logout with valid nonce (wp_logout: destroy session, clear cookies, redirect to loggedout) and GET /xmlrpc.php (405, http:xmlrpc-get) now match PHP. Lost-password POST still refused.

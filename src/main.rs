@@ -20,6 +20,7 @@ mod tag_vectors;
 mod texturize_vectors;
 mod transient_vectors;
 mod url_vectors;
+mod xmlrpc;
 
 use axum::{
     Json, Router,
@@ -1943,6 +1944,9 @@ fn dispatch(
 ) -> Result<Option<wprs_feeds::Response>, String> {
     if path == "/wp-admin/admin-ajax.php" {
         return admin_ajax(ctx, query);
+    }
+    if path == "/xmlrpc.php" {
+        return xmlrpc::serve(ctx, query);
     }
     if path == "/wp-login.php" {
         return login::serve(ctx, query);
