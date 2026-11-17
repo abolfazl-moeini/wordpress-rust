@@ -458,6 +458,7 @@ pub(crate) fn wp_get_attachment_image<C: ThemeContext>(
     id: i64,
     size: &[u8],
     attr: &[(Vec<u8>, Vec<u8>)],
+    post_thumbnail: bool,
 ) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(
         ctx,
@@ -554,6 +555,11 @@ pub(crate) fn wp_get_attachment_image<C: ThemeContext>(
     {
         *sizes = [b"auto, ".as_slice(), sizes].concat();
     }
+    // wp_get_attachment_image_attributes: inside get_the_post_thumbnail()
+    // _wp_post_thumbnail_class_filter appends the post image class.
+    if post_thumbnail && let Some((_, class)) = attrs.iter_mut().find(|(n, _)| n == b"class") {
+        class.extend(b" wp-post-image");
+    }
     width = width.abs();
     height = height.abs();
     let mut html = b"<img".to_vec();
@@ -594,5 +600,5 @@ pub(crate) fn get_the_post_thumbnail<C: ThemeContext>(
     if thumbnail_id == 0 {
         return Ok(Vec::new());
     }
-    wp_get_attachment_image(ctx, thumbnail_id, size, attr)
+    wp_get_attachment_image(ctx, thumbnail_id, size, attr, true)
 }

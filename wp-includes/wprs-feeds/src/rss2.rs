@@ -216,9 +216,14 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
     }
     do_action(ctx, "send_headers", &[]);
     do_action(ctx, "wp", &[]);
-    // template_redirect: rest_output_link_header (non-singular).
-    if let Some(header) = crate::links::rest_link_header(ctx)? {
-        headers.push(header);
+    // template_redirect: rest_output_link_header (and wp_shortlink_header).
+    match ctx.feed_state().link_headers.clone() {
+        Some(links) => headers.extend(links),
+        None => {
+            if let Some(header) = crate::links::rest_link_header(ctx)? {
+                headers.push(header);
+            }
+        }
     }
     let content_type = bytes(&apply_filters(
         ctx,
