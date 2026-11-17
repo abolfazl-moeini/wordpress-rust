@@ -98,6 +98,17 @@ BLOCKS = {
         block('navigation-overlay-close', {'className': 'custom', 'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '4px'}}, 'color': {'text': '#123456'}}}),
     ],
     'icon': [block('icon'), block('icon', {'icon': ''}), block('icon', {'flipHorizontal': True})],
+    'term-template': [
+        '<!-- wp:terms-query %s --><div class="wp-block-terms-query"><!-- wp:term-template %s --><!-- wp:term-name {"isLink":true} /--><!-- wp:term-count /--><!-- /wp:term-template --></div><!-- /wp:terms-query -->' % (json.dumps(q), json.dumps(t))
+        for q, t in [
+            ({}, {}),
+            ({'termQuery': {'perPage': 1, 'taxonomy': 'category', 'order': 'desc', 'orderBy': 'count', 'include': [], 'hideEmpty': True, 'showNested': False, 'inherit': False}}, {}),
+            ({'termQuery': {'perPage': 10, 'taxonomy': 'post_tag', 'order': 'asc', 'orderBy': 'name', 'include': [], 'hideEmpty': False, 'showNested': False, 'inherit': False}}, {'className': 'custom'}),
+            ({'termQuery': {'perPage': 10, 'taxonomy': 'category', 'order': 'asc', 'orderBy': 'name', 'include': [], 'hideEmpty': False, 'showNested': False, 'inherit': True}}, {}),
+            ({'termQuery': {'perPage': 10, 'taxonomy': 'nonexistent', 'order': 'asc', 'orderBy': 'name', 'include': [], 'hideEmpty': True, 'showNested': False, 'inherit': False}}, {}),
+            ({}, {'style': {'elements': {'link': {'color': {'text': '#ff0000'}}}}, 'align': 'wide'}),
+        ]
+    ] + [block('term-template')],
     'image': [
         IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption">Caption</figcaption></figure>'),
         IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption"><!-- c --><b>x</b></figcaption></figure>'),
@@ -116,6 +127,7 @@ PATHS = {
     'image': ['/'],
     'navigation-overlay-close': ['/'],
     'icon': ['/'],
+    'term-template': ['/', '/?cat=1', '/?tag=wprs-tag', '/?p=1'],
 }
 # Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
 # static front page pair and posts in nested categories.
@@ -124,6 +136,7 @@ UNIT_PATHS = {
                     '/?cat=68', '/?cat=61', '/?cat=68&paged=2', '/?p=1152', '/?p=1151', '/?p=1152&cpage=2',
                     '/?tag=8bit', '/?author=6', '/?author=6&paged=2'],
     # Posts with featured images (image attachments, alt text) and without.
+    'term-template': ['/?cat=39', '/?cat=64', '/?cat=68', '/?tag=8bit', '/'],
     'media-text': ['/?p=1983', '/?p=1839', '/?p=1011', '/?p=1163', '/?p=1152', '/', '/?cat=7'],
 }
 # Fixed-ID wp_block rows for the core/block probes. They are inserted into
