@@ -58,11 +58,7 @@ fn option<C: QueryContext>(ctx: &mut C, name: &str) -> Result<String, ThemeError
     }
 }
 fn active<C: QueryContext>(ctx: &mut C) -> Result<String, ThemeError> {
-    let stylesheet = option(ctx, "stylesheet")?;
-    if stylesheet != "twentytwentyfive" || option(ctx, "template")? != stylesheet {
-        return unsupported(format!("unbundled or child theme {stylesheet}"));
-    }
-    Ok(stylesheet)
+    Ok(crate::bundled::active(ctx)?.stylesheet.to_string())
 }
 fn make(theme: &str, slug: &str, kind: &str, content: String, source: &str) -> Template {
     Template {
@@ -72,7 +68,7 @@ fn make(theme: &str, slug: &str, kind: &str, content: String, source: &str) -> T
         r#type: kind.into(),
         source: source.into(),
         content,
-        has_theme_file: files::file(kind, slug).is_some(),
+        has_theme_file: files::file(theme, kind, slug).is_some(),
         area: None,
     }
 }
@@ -189,7 +185,7 @@ pub fn get_block_template<C: QueryContext>(
     if theme != stylesheet {
         return Ok(None);
     }
-    files::file(kind, slug)
+    files::file(&stylesheet, kind, slug)
         .map(|content| {
             Ok(make(
                 theme,
@@ -213,7 +209,7 @@ pub fn get_published_part<C: QueryContext>(
     if let Some(part) = database(ctx, theme, slug, "wp_template_part", true)? {
         return Ok(Some(part));
     }
-    files::file("wp_template_part", slug)
+    files::file(theme, "wp_template_part", slug)
         .map(|content| {
             Ok(make(
                 theme,
@@ -307,13 +303,13 @@ fn resolve<C: QueryContext>(
         if let Some(mut template) = database(ctx, theme, slug, "wp_template", true)? {
             // locate_block_template's anonymous empty-custom-template fallback.
             if template.content.is_empty()
-                && let Some(file) = files::file("wp_template", slug)
+                && let Some(file) = files::file(theme, "wp_template", slug)
             {
                 template.content = file.into();
             }
             return Ok(Some(template));
         }
-        if let Some(file) = files::file("wp_template", slug) {
+        if let Some(file) = files::file(theme, "wp_template", slug) {
             return Ok(Some(make(
                 theme,
                 slug,

@@ -270,7 +270,8 @@ pub fn render<C: ThemeContext>(
         Some(b"core/comments-pagination-numbers") => crate::comments::numbers(ctx, block)?,
         Some(b"core/post-comments-form") => crate::comments::form(ctx, block)?,
         Some(b"core/site-logo") => {
-            let mods = wprs_options::get(ctx, "theme_mods_twentytwentyfive", None)?;
+            let stylesheet = crate::bundled::active(ctx)?.stylesheet;
+            let mods = wprs_options::get(ctx, &format!("theme_mods_{stylesheet}"), None)?;
             let logo = if let Value::Array(mods) = mods {
                 registry::array_get(&mods, &["custom_logo"])
                     .cloned()
@@ -541,10 +542,9 @@ pub fn render<C: ThemeContext>(
             }
             let theme_area;
             let area = if part.source == "theme" {
-                let data: serde_json::Value = serde_json::from_str(include_str!(
-                    "../../../wp-content/themes/twentytwentyfive/theme.json"
-                ))
-                .expect("pinned theme.json");
+                let data: serde_json::Value =
+                    serde_json::from_str(crate::bundled::active(ctx)?.theme_json)
+                        .expect("pinned theme.json");
                 theme_area = data["templateParts"]
                     .as_array()
                     .and_then(|parts| parts.iter().find(|part| part["name"] == slug))
@@ -679,7 +679,10 @@ pub fn render<C: ThemeContext>(
                 Value::String(s) if s.is_empty() || s == b"en_US" => (),
                 _ => return unsupported("translated theme patterns"),
             }
-            let content = crate::patterns::get(&slug)?;
+            let theme = crate::bundled::active(ctx)?;
+            let Some(content) = crate::patterns::registered(theme, &slug)? else {
+                return Ok(Some(Vec::new()));
+            };
             // Patterns call get_template_directory_uri() for theme assets.
             let content = if content.contains("{{template_directory_uri}}") {
                 let uri = crate::patterns::template_directory_uri(ctx)?;
@@ -1223,6 +1226,11 @@ pub fn render<C: ThemeContext>(
                 &[content::post_value(&post)],
             )
             .to_int();
+            // Without a thumbnail get_the_post_thumbnail() is '' and the block
+            // renders nothing, whatever its size and overlay attributes.
+            if id == 0 && !ctx.hooks().has("post_thumbnail_html", None, None).to_bool() {
+                return Ok(Some(Vec::new()));
+            }
             // render_block_core_post_featured_image.
             for property in [
                 "width",

@@ -299,6 +299,3 @@ pub const BLOCK_LIBRARY_COMMON: &str = include_str!("../../css/dist/block-librar
 pub const SKIP_LINK: &str = include_str!("../../css/wp-block-template-skip-link.min.css");
 /// wp-includes/js/wp-emoji-loader.min.js.
 pub const EMOJI_LOADER: &str = include_str!("../../js/wp-emoji-loader.min.js");
-/// The bundled theme's style.min.css.
-pub const THEME_STYLE: &str =
-    include_str!("../../../wp-content/themes/twentytwentyfive/style.min.css");

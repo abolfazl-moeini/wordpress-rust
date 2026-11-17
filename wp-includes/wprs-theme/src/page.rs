@@ -745,11 +745,21 @@ fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeErro
     Ok((head, foot))
 }
 
-/// wp_print_font_faces for the theme.json font families.
+/// wp_print_font_faces for the theme.json font families
+/// (WP_Font_Face_Resolver::get_fonts_from_theme_json and WP_Font_Face).
 fn font_faces<C: ThemeContext>(ctx: &mut C, merged: &Json) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "wp_theme_json_get_font_families")?;
     require_unhooked(ctx, "font_face_font_display")?;
+    require_unhooked(ctx, "theme_file_uri")?;
     let theme_uri = crate::patterns::template_directory_uri(ctx)?;
+    let php_empty = |value: &Json| match value {
+        Json::Null => true,
+        Json::Bool(b) => !b,
+        Json::Number(n) => n.as_f64() == Some(0.0),
+        Json::String(s) => s.is_empty() || s == "0",
+        Json::Array(a) => a.is_empty(),
+        Json::Object(o) => o.is_empty(),
+    };
     let mut rules = Vec::new();
     for origin in ["default", "theme", "custom"] {
         for family in merged["settings"]["typography"]["fontFamilies"][origin]
@@ -757,43 +767,209 @@ fn font_faces<C: ThemeContext>(ctx: &mut C, merged: &Json) -> Result<Vec<u8>, Th
             .into_iter()
             .flatten()
         {
-            for face in family["fontFace"].as_array().into_iter().flatten() {
+            let Some(faces) = family["fontFace"].as_array().filter(|f| !f.is_empty()) else {
+                continue;
+            };
+            if php_empty(&family["fontFamily"]) {
+                continue;
+            }
+            // maybe_parse_name_from_comma_separated_list.
+            let Some(definition) = family["fontFamily"].as_str() else {
+                return unsupported("non-string font family definitions");
+            };
+            let name = definition
+                .split(',')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .trim_matches(|c| c == '"' || c == '\'');
+            if name.is_empty() {
+                continue;
+            }
+            for face in faces {
                 let Some(map) = face.as_object() else {
-                    continue;
+                    return unsupported("non-object font faces");
                 };
-                if map.keys().any(|k| {
-                    !matches!(
+                // convert_font_face_properties: font-family is appended, the
+                // src placeholders resolve, then keys become kebab-case (a
+                // renamed key moves to the end; an existing one keeps its slot).
+                let mut props: Vec<(String, Json)> =
+                    map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                match props.iter_mut().find(|(k, _)| k == "font-family") {
+                    Some(entry) => entry.1 = Json::String(name.into()),
+                    None => props.push(("font-family".into(), Json::String(name.into()))),
+                }
+                if let Some((_, src)) = props.iter_mut().find(|(k, _)| k == "src")
+                    && !php_empty(src)
+                {
+                    let list = match src {
+                        Json::String(s) => vec![Json::String(s.clone())],
+                        Json::Array(a) => a.clone(),
+                        _ => return unsupported("font face src values"),
+                    };
+                    *src = Json::Array(
+                        list.into_iter()
+                            .map(
+                                |url| match url.as_str().and_then(|u| u.strip_prefix("file:./")) {
+                                    Some(path) => Json::String(format!(
+                                        "{theme_uri}/{}",
+                                        path.trim_start_matches('/')
+                                    )),
+                                    None => url,
+                                },
+                            )
+                            .collect(),
+                    );
+                }
+                let keys: Vec<String> = props.iter().map(|(k, _)| k.clone()).collect();
+                for key in keys {
+                    if !key.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-') {
+                        return unsupported("font face property names");
+                    }
+                    let kebab: String = key
+                        .chars()
+                        .flat_map(|c| {
+                            if c.is_ascii_uppercase() {
+                                vec!['-', c.to_ascii_lowercase()]
+                            } else {
+                                vec![c]
+                            }
+                        })
+                        .collect();
+                    if kebab == key {
+                        continue;
+                    }
+                    let at = props.iter().position(|(k, _)| *k == key).unwrap();
+                    let (_, value) = props.remove(at);
+                    match props.iter_mut().find(|(k, _)| *k == kebab) {
+                        Some(entry) => entry.1 = value,
+                        None => props.push((kebab, value)),
+                    }
+                }
+                // validate_font_face_declarations: wp_parse_args over the defaults.
+                let mut face: Vec<(String, Json)> = vec![
+                    ("font-family".into(), Json::String(String::new())),
+                    ("font-style".into(), Json::String("normal".into())),
+                    ("font-weight".into(), Json::String("400".into())),
+                    ("font-display".into(), Json::String("fallback".into())),
+                ];
+                for (key, value) in props {
+                    match face.iter_mut().find(|(k, _)| *k == key) {
+                        Some(entry) => entry.1 = value,
+                        None => face.push((key, value)),
+                    }
+                }
+                let get = |face: &[(String, Json)], key: &str| {
+                    face.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+                };
+                let family_value = get(&face, "font-family").unwrap_or(Json::Null);
+                if php_empty(&family_value) || !family_value.is_string() {
+                    continue;
+                }
+                let src = get(&face, "src").unwrap_or(Json::Null);
+                let sources: Vec<String> = match &src {
+                    Json::String(s) if !s.is_empty() && s != "0" => vec![s.clone()],
+                    Json::Array(a) if !a.is_empty() => {
+                        let mut out = Vec::new();
+                        for item in a {
+                            match item.as_str() {
+                                Some(s) if !s.is_empty() && s != "0" => out.push(s.to_string()),
+                                _ => return unsupported("invalid font face sources"),
+                            }
+                        }
+                        out
+                    }
+                    _ => continue,
+                };
+                let weight = get(&face, "font-weight").unwrap_or(Json::Null);
+                if !weight.is_string() && !weight.is_i64() {
+                    continue;
+                }
+                let display = get(&face, "font-display").unwrap_or(Json::Null);
+                if !matches!(
+                    display.as_str(),
+                    Some("auto" | "block" | "fallback" | "swap" | "optional")
+                ) {
+                    face.iter_mut()
+                        .find(|(k, _)| k == "font-display")
+                        .unwrap()
+                        .1 = Json::String("fallback".into());
+                }
+                face.retain(|(k, _)| {
+                    matches!(
                         k.as_str(),
-                        "src" | "fontWeight" | "fontStyle" | "fontFamily"
+                        "ascent-override"
+                            | "descent-override"
+                            | "font-display"
+                            | "font-family"
+                            | "font-stretch"
+                            | "font-style"
+                            | "font-weight"
+                            | "font-variant"
+                            | "font-feature-settings"
+                            | "font-variation-settings"
+                            | "line-gap-override"
+                            | "size-adjust"
+                            | "src"
+                            | "unicode-range"
                     )
-                }) {
-                    return unsupported("font faces with other descriptors");
+                });
+                // order_src: data URIs, then woff2, woff, ttf, eot, otf
+                // (one URL per extension, the last one winning).
+                let mut ordered: Vec<String> = Vec::new();
+                let mut by_format: Vec<(String, String)> = Vec::new();
+                for url in &sources {
+                    if url.trim().starts_with("data:") {
+                        return unsupported("data URI font sources");
+                    }
+                    let file = url.rsplit('/').next().unwrap_or(url);
+                    let ext = file.rsplit_once('.').map_or("", |(_, e)| e).to_string();
+                    match by_format.iter_mut().find(|(e, _)| *e == ext) {
+                        Some(entry) => entry.1 = url.clone(),
+                        None => by_format.push((ext, url.clone())),
+                    }
                 }
-                let name = face["fontFamily"].as_str().unwrap_or_default();
-                let style = face["fontStyle"].as_str().unwrap_or("normal");
-                let weight = face["fontWeight"].as_str().unwrap_or("400");
-                let mut sources = Vec::new();
-                for src in face["src"].as_array().into_iter().flatten() {
-                    let src = src.as_str().unwrap_or_default();
-                    let url = match src.strip_prefix("file:./") {
-                        Some(path) => format!("{theme_uri}/{path}"),
-                        None => return unsupported("font face sources outside the theme"),
+                for (ext, format) in [
+                    ("woff2", "woff2"),
+                    ("woff", "woff"),
+                    ("ttf", "truetype"),
+                    ("eot", "embedded-opentype"),
+                    ("otf", "opentype"),
+                ] {
+                    if let Some((_, url)) =
+                        by_format.iter().find(|(e, u)| e == ext && !u.is_empty())
+                    {
+                        ordered.push(format!("url('{url}') format('{format}')"));
+                    }
+                }
+                // build_font_face_css.
+                let mut css = String::new();
+                for (key, value) in &face {
+                    let text = match key.as_str() {
+                        "src" => ordered.join(", "),
+                        "font-family" => {
+                            let family = value.as_str().unwrap_or_default();
+                            if family.contains(' ') && !family.contains(['"', '\'']) {
+                                format!("\"{family}\"")
+                            } else {
+                                family.to_string()
+                            }
+                        }
+                        _ => match value {
+                            Json::String(s) => s.clone(),
+                            Json::Number(n) => n.to_string(),
+                            _ if php_empty(value) => String::new(),
+                            _ => return unsupported("font face property values"),
+                        },
                     };
-                    let format = match url.rsplit('.').next() {
-                        Some("woff2") => "woff2",
-                        Some("woff") => "woff",
-                        Some("ttf") => "truetype",
-                        _ => return unsupported("font face source formats"),
-                    };
-                    sources.push(format!("url('{url}') format('{format}')"));
+                    if !text.is_empty() && text != "0" {
+                        css.push_str(&format!("{key}:{text};"));
+                    }
                 }
-                if name.contains(['\'', ';', '{', '}']) {
-                    return unsupported("font family names needing sanitization");
+                if css.contains(['<', '>']) {
+                    return unsupported("font face CSS needing wp_strip_all_tags");
                 }
-                rules.push(format!(
-                    "@font-face{{font-family:{name};font-style:{style};font-weight:{weight};font-display:fallback;src:{};}}",
-                    sources.join(", ")
-                ));
+                rules.push(format!("@font-face{{{css}}}"));
             }
         }
     }
@@ -1155,7 +1331,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     // wp_enqueue_global_styles and wp_add_global_styles_for_blocks.
     require_unhooked(ctx, "wp_get_custom_css")?;
     // wp_get_custom_css_post via the custom_css_post_id theme mod.
-    let mods = wprs_options::get(ctx, "theme_mods_twentytwentyfive", None)?;
+    let theme = crate::bundled::active(ctx)?;
+    let mods = wprs_options::get(ctx, &format!("theme_mods_{}", theme.stylesheet), None)?;
     let post_id_mod = match &mods {
         Value::Array(mods) => mods
             .get(&Key::from_bytes(b"custom_css_post_id".to_vec()))
@@ -1167,7 +1344,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         Some(_) | None => {
             let p = ctx.table_prefix();
             if !ctx
-                .query_column(&format!("SELECT ID FROM {p}posts WHERE post_type = 'custom_css' AND post_name = 'twentytwentyfive' LIMIT 1"))?
+                .query_column(&format!("SELECT ID FROM {p}posts WHERE post_type = 'custom_css' AND post_name = '{}' LIMIT 1", theme.stylesheet))?
                 .is_empty()
                 || post_id_mod.is_some_and(|id| id > 0)
             {
@@ -1212,18 +1389,20 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         inlined_src: None,
     });
     styles.enqueue("wp-block-template-skip-link");
-    // twentytwentyfive_enqueue_styles.
-    let theme_uri = crate::patterns::template_directory_uri(ctx)?;
-    styles.register(Style {
-        handle: "twentytwentyfive-style".into(),
-        src: Some(format!("{theme_uri}/style.min.css").into_bytes()),
-        file: Some(crate::assets::THEME_STYLE),
-        ver: "1.4".into(),
-        deps: Vec::new(),
-        after: Vec::new(),
-        inlined_src: None,
-    });
-    styles.enqueue("twentytwentyfive-style");
+    // The theme's own stylesheet (twentytwentyfive_enqueue_styles).
+    if let Some(style) = &theme.style {
+        let theme_uri = crate::patterns::template_directory_uri(ctx)?;
+        styles.register(Style {
+            handle: style.handle.into(),
+            src: Some(format!("{theme_uri}/{}", style.path).into_bytes()),
+            file: Some(style.css),
+            ver: style.ver.into(),
+            deps: Vec::new(),
+            after: Vec::new(),
+            inlined_src: None,
+        });
+        styles.enqueue(style.handle);
+    }
     styles.maybe_inline(40000);
     // Priority 2-3: feed links.
     head.extend(feeds(ctx, main, &queried)?);

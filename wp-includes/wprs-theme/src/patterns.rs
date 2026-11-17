@@ -1,4 +1,4 @@
-//! Twenty Twenty-Five pattern functions, translated from the pinned PHP theme.
+//! Bundled theme pattern functions, translated from the pinned PHP theme.
 //! English-only output for the currently implemented locale. Static markup is
 //! bundled HTML; no PHP source is read, executed or parsed by the product.
 use crate::{ThemeContext, ThemeError};
@@ -43,38 +43,92 @@ pub fn template_directory_uri<C: ThemeContext>(ctx: &mut C) -> Result<String, Th
     String::from_utf8(uri).map_err(|_| ThemeError::Unsupported("non-UTF-8 theme URI".into()))
 }
 
+/// A bundled theme pattern by slug, whichever bundled theme registers it.
 pub fn get(slug: &str) -> Result<&'static str, ThemeError> {
+    [
+        &crate::bundled::TWENTY_TWENTY_FIVE,
+        &crate::bundled::TWENTY_TWENTY_THREE,
+    ]
+    .into_iter()
+    .find_map(|theme| (theme.pattern)(slug))
+    .ok_or_else(|| ThemeError::Unsupported(format!("theme pattern {slug}")))
+}
+
+/// WP_Block_Patterns_Registry::get_registered for the active theme's
+/// patterns: `None` for another bundled theme's pattern, which is not
+/// registered; other unknown slugs refuse.
+pub fn registered(
+    theme: &crate::bundled::Bundled,
+    slug: &str,
+) -> Result<Option<&'static str>, ThemeError> {
+    if let Some(content) = (theme.pattern)(slug) {
+        return Ok(Some(content));
+    }
+    if get(slug).is_ok() {
+        return Ok(None);
+    }
+    Err(ThemeError::Unsupported(format!("theme pattern {slug}")))
+}
+
+pub(crate) fn twentytwentyfive(slug: &str) -> Option<&'static str> {
     match slug {
-        "twentytwentyfive/header" => Ok(include_str!(
+        "twentytwentyfive/header" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/patterns/header.html"
         )),
-        "twentytwentyfive/hidden-written-by" => Ok(include_str!(
+        "twentytwentyfive/hidden-written-by" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/patterns/hidden-written-by.html"
         )),
-        "twentytwentyfive/post-navigation" => Ok(include_str!(
+        "twentytwentyfive/post-navigation" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/patterns/post-navigation.html"
         )),
-        "twentytwentyfive/hidden-blog-heading" => Ok(include_str!(
+        "twentytwentyfive/hidden-blog-heading" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/patterns/hidden-blog-heading.html"
         )),
-        "twentytwentyfive/hidden-search" => Ok(include_str!(
+        "twentytwentyfive/hidden-search" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/patterns/hidden-search.html"
         )),
-        "twentytwentyfive/comments" => Ok(include_str!(
+        "twentytwentyfive/comments" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/patterns/comments.html"
         )),
-        "twentytwentyfive/more-posts" => Ok(include_str!(
+        "twentytwentyfive/more-posts" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/patterns/more-posts.html"
         )),
-        "twentytwentyfive/template-query-loop" => Ok(include_str!(
+        "twentytwentyfive/template-query-loop" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/patterns/template-query-loop.html"
         )),
-        "twentytwentyfive/hidden-404" => Ok(include_str!(
+        "twentytwentyfive/hidden-404" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/patterns/hidden-404.html"
         )),
-        "twentytwentyfive/footer" => Ok(include_str!(
+        "twentytwentyfive/footer" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/patterns/footer.html"
         )),
-        _ => Err(ThemeError::Unsupported(format!("theme pattern {slug}"))),
+        _ => None,
+    }
+}
+
+pub(crate) fn twentytwentythree(slug: &str) -> Option<&'static str> {
+    match slug {
+        "twentytwentythree/cta" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/patterns/call-to-action.html"
+        )),
+        "twentytwentythree/footer-default" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/patterns/footer-default.html"
+        )),
+        "twentytwentythree/hidden-404" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/patterns/hidden-404.html"
+        )),
+        "twentytwentythree/hidden-comments" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/patterns/hidden-comments.html"
+        )),
+        "twentytwentythree/hidden-heading" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/patterns/hidden-heading.html"
+        )),
+        "twentytwentythree/hidden-no-results-content" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/patterns/hidden-no-results.html"
+        )),
+        "twentytwentythree/post-meta" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/patterns/post-meta.html"
+        )),
+        _ => None,
     }
 }

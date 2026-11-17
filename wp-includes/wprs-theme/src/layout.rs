@@ -292,27 +292,9 @@ pub fn render<C: ThemeContext>(
     } else {
         explicit.clone()
     };
-    if let Some(properties) = used.as_object() {
-        if properties.keys().any(|key| {
-            !matches!(
-                key.as_str(),
-                "type"
-                    | "inherit"
-                    | "contentSize"
-                    | "wideSize"
-                    | "justifyContent"
-                    | "orientation"
-                    | "verticalAlignment"
-                    | "flexWrap"
-                    | "columnCount"
-                    | "minimumColumnWidth"
-                    | "rowCount"
-                    | "autoFit"
-            )
-        }) {
-            return Ok(None);
-        }
-    } else if !used.as_array().is_some_and(Vec::is_empty) {
+    // Keys the layout support does not read (such as the legacy
+    // setCascadingProperties) only enter the container class hash.
+    if used.as_object().is_none() && !used.as_array().is_some_and(Vec::is_empty) {
         return Ok(None);
     }
     if used["inherit"] == Json::Bool(true)

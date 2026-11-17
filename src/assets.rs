@@ -67,6 +67,7 @@ fn public(path: &str) -> bool {
         "/wp-admin/images/",
         "/wp-content/uploads/",
         "/wp-content/themes/twentytwentyfive/assets/",
+        "/wp-content/themes/twentytwentythree/assets/",
     ]
     .iter()
     .any(|prefix| path.starts_with(prefix))
@@ -74,6 +75,8 @@ fn public(path: &str) -> bool {
             path,
             "/wp-content/themes/twentytwentyfive/style.css"
                 | "/wp-content/themes/twentytwentyfive/screenshot.png"
+                | "/wp-content/themes/twentytwentythree/style.css"
+                | "/wp-content/themes/twentytwentythree/screenshot.png"
         )
 }
 
