@@ -143,12 +143,20 @@ pub fn process_interactivity<C: ThemeContext>(
     navigation::process(ctx, block, content)
 }
 
-pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+/// The priority-10 template_redirect callbacks that can end the request with
+/// a redirect: redirect_canonical (wp_old_slug_redirect is not ported and
+/// refuses where it would act). render_sitemaps follows in the caller.
+pub fn template_redirect<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+) -> Result<Option<Response>, ThemeError> {
     // WP_Query::get_posts: update_post_caches() primes the main query's terms.
     wprs_feeds::terms::prime_post_terms(ctx, &main.posts)?;
-    if let Some(response) = redirect::redirect_canonical(ctx, main)? {
-        return Ok(response);
-    }
+    redirect::redirect_canonical(ctx, main)
+}
+
+/// template-loader.php for the theme document, after template_redirect.
+pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
     ctx.theme_state().main = Some(main.clone());
     ctx.feed_state().post = main.posts.first().cloned();
     ctx.feed_state().wp_query = Some(std::sync::Arc::new(main.clone()));

@@ -171,8 +171,24 @@ pub(crate) fn add_query_arg(ctx: &mut Ctx, args: &[(&str, Value)], url: &[u8]) -
     wprs_formatting::query_arg::add_query_arg(ctx, &args, url).map_err(|e| e.0.to_string())
 }
 
+/// get_home_url( null, $path, 'relative' ).
+pub(crate) fn home_url_relative(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
+    let configured = option_bytes(ctx, "home")?;
+    let mut url = set_url_scheme(ctx, &configured, Some("relative"))?;
+    if !path.is_empty() {
+        url.push(b'/');
+        url.extend(path.trim_start_matches('/').as_bytes());
+    }
+    filter(
+        ctx,
+        "home_url",
+        &url,
+        &[s(path), s("relative"), Value::Null],
+    )
+}
+
 /// wp_login_url() without a redirect or reauth.
-fn wp_login_url(ctx: &mut Ctx) -> Result<Vec<u8>> {
+pub(crate) fn wp_login_url(ctx: &mut Ctx) -> Result<Vec<u8>> {
     let url = site_url(ctx, "wp-login.php", Some("login"))?;
     filter(ctx, "login_url", &url, &[s(""), Value::Bool(false)])
 }

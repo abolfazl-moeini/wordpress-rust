@@ -2064,6 +2064,48 @@ fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>
 }
 
 /// index.php front controller for GET requests that the ported layers cover.
+/// canonical.php::wp_redirect_admin_locations.
+fn wp_redirect_admin_locations(
+    ctx: &mut Ctx,
+    main: &wprs_query::wp_query::WpQuery,
+) -> Result<Option<wprs_feeds::Response>, String> {
+    let rw = wprs_query::rewrite::Rewrite::load(ctx).map_err(|e| e.to_string())?;
+    if !(main.flags.is_404 && rw.using_permalinks()) {
+        return Ok(None);
+    }
+    let uri = ctx.request_uri.clone();
+    let mut requested = uri.as_slice();
+    while let Some(rest) = requested
+        .strip_suffix(b"/")
+        .or_else(|| requested.strip_suffix(b"\\"))
+    {
+        requested = rest;
+    }
+    let requested = requested.to_vec();
+    let admins = [
+        login::home_url_relative(ctx, "wp-admin")?,
+        login::home_url_relative(ctx, "dashboard")?,
+        login::home_url_relative(ctx, "admin")?,
+        login::site_url(ctx, "dashboard", Some("relative"))?,
+        login::site_url(ctx, "admin", Some("relative"))?,
+    ];
+    if admins.contains(&requested) {
+        let location = login::admin_url(ctx, "", "admin")?;
+        return login::redirect(ctx, Vec::new(), location, 302).map(Some);
+    }
+    let logins = [
+        login::home_url_relative(ctx, "wp-login.php")?,
+        login::home_url_relative(ctx, "login.php")?,
+        login::home_url_relative(ctx, "login")?,
+        login::site_url(ctx, "login", Some("relative"))?,
+    ];
+    if logins.contains(&requested) {
+        let location = login::wp_login_url(ctx)?;
+        return login::redirect(ctx, Vec::new(), location, 302).map(Some);
+    }
+    Ok(None)
+}
+
 fn dispatch(
     ctx: &mut Ctx,
     path: &str,
@@ -2151,14 +2193,23 @@ fn dispatch(
     {
         return Ok(Some(response));
     }
-    // WP_Sitemaps::render_sitemaps on template_redirect (priority 10), before
-    // the template loader's robots and theme output.
+    // template_redirect: redirect_canonical, then WP_Sitemaps::render_sitemaps
+    // (both priority 10), then wp_redirect_admin_locations (priority 1000),
+    // before the template loader's robots, feed and theme output.
+    if let Some(response) =
+        wprs_theme::template_redirect(ctx, &main).map_err(|error| error.to_string())?
+    {
+        return Ok(Some(response));
+    }
     match wprs_feeds::sitemaps::render_sitemaps(ctx, &main.vars.clone())
         .map_err(|error| error.to_string())?
     {
         Some(wprs_feeds::sitemaps::Outcome::Render(response)) => return Ok(Some(response)),
         Some(wprs_feeds::sitemaps::Outcome::NotFound) => main.set_404(ctx),
         None => {}
+    }
+    if let Some(response) = wp_redirect_admin_locations(ctx, &main)? {
+        return Ok(Some(response));
     }
     if main.flags.is_robots {
         return wprs_feeds::robots::serve(ctx)

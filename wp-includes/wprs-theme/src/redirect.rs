@@ -621,8 +621,26 @@ fn canonical_url<C: ThemeContext>(
         }
     } else if rw.using_permalinks() {
         let (queried_obj, queried_id) = queried(ctx, main, &mut cache)?.clone();
-        if f.is_attachment && redirect_url.is_none() {
-            return unsupported("canonical attachment redirects");
+        if f.is_attachment
+            && main.query.iter().all(
+                |(k, _)| matches!(k, Key::String(k) if k == b"attachment" || k == b"attachment_id"),
+            )
+            && redirect_url.is_none()
+        {
+            if get_has(&get, "attachment_id") {
+                if let Some(post) = load_post(ctx, var_int(main, "attachment_id"))? {
+                    let url = pl::get_attachment_link(ctx, &post)?;
+                    if !url.is_empty() {
+                        redirect.query = remove_args(ctx, &["attachment_id"], &redirect.query)?;
+                    }
+                    redirect_obj = Some(post);
+                    redirect_url = Some(url).filter(|u| !u.is_empty());
+                }
+            } else if let Some(post) = main.posts.first().cloned() {
+                // get_attachment_link() and get_post() for the global post.
+                redirect_url = Some(pl::get_attachment_link(ctx, &post)?).filter(|u| !u.is_empty());
+                redirect_obj = Some(post);
+            }
         } else if f.is_single && get_has(&get, "p") && redirect_url.is_none() {
             let id = var_int(main, "p");
             if let Some(post) = load_post(ctx, id)? {
@@ -797,7 +815,17 @@ fn canonical_url<C: ThemeContext>(
             redirect.query = remove_args(ctx, &["page"], &redirect.query)?;
         }
         if truthy(var(main, "sitemap")) {
-            return unsupported("canonical sitemap redirects");
+            redirect_url = wprs_feeds::sitemaps::get_sitemap_url(
+                ctx,
+                &var_bytes(main, "sitemap"),
+                &var_bytes(main, "sitemap-subtype"),
+                var(main, "paged").unwrap_or(&Value::Null),
+            )?;
+            redirect.query = remove_args(
+                ctx,
+                &["sitemap", "sitemap-subtype", "paged"],
+                &redirect.query,
+            )?;
         } else if truthy(var(main, "paged")) || f.is_feed || truthy(var(main, "cpage")) {
             let paged = var_int(main, "paged");
             let feed = var_bytes(main, "feed");
@@ -932,10 +960,27 @@ fn canonical_url<C: ThemeContext>(
             return unsupported("wp-register.php redirects");
         }
     }
-    let is_attachment_redirect = false;
+    let mut is_attachment_redirect = false;
     if f.is_attachment && !wprs_options::get(ctx, "wp_attachment_pages_enabled", None)?.to_bool() {
-        // wp_get_attachment_url() and the parent-status redirect object.
-        return unsupported("canonical attachment URL redirects");
+        // get_post( 0 ) is the global post: the main query's first post.
+        let attachment_id = match var_int(main, "attachment_id") {
+            0 => main.posts.first().map_or(0, post_id),
+            id => id,
+        };
+        let attachment_post = load_post(ctx, attachment_id)?;
+        let attachment_parent_id = attachment_post.as_ref().map_or(0, |p| {
+            Value::String(post_field(p, "post_parent").unwrap_or_default().to_vec()).to_int()
+        });
+        let attachment_url = crate::attachment::wp_get_attachment_url(ctx, attachment_id)?;
+        if attachment_url != redirect_url {
+            // If an attachment is attached to a post, it inherits the parent
+            // post's status. Fetch the parent post to check its status later.
+            if attachment_parent_id != 0 {
+                redirect_obj = load_post(ctx, attachment_parent_id)?;
+            }
+            redirect_url = attachment_url;
+        }
+        is_attachment_redirect = true;
     }
     // Query arguments that survive are appended to the redirect URL.
     redirect.query = strip_leading_query_noise(&redirect.query);

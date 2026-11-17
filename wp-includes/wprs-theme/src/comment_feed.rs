@@ -139,28 +139,12 @@ pub fn serve<C: ThemeContext>(
     if !f.is_single && !f.is_page {
         return unsupported("attachment comment feeds");
     }
-    let [post] = query.posts.as_slice() else {
-        return unsupported("singular comment feeds without exactly one post");
+    // An empty singular query (no matching post) still renders the feed.
+    let post = match query.posts.as_slice() {
+        [post] => Some(post),
+        [] => None,
+        _ => return unsupported("singular comment feeds with more than one post"),
     };
-    // redirect_canonical: only the canonical get_post_comments_feed_link()
-    // form (optionally followed by cpage) is served; anything else redirects.
-    let uri = ctx.request_uri();
-    // get_post_comments_feed_link on plain permalinks: pages use page_id.
-    let canonical = if f.is_page {
-        format!("/?feed=rss2&page_id={}", post_id(post))
-    } else {
-        format!("/?feed=rss2&p={}", post_id(post))
-    };
-    let rest = uri.strip_prefix(canonical.as_bytes());
-    let canonical_form = rest.is_some_and(|rest| {
-        rest.is_empty()
-            || rest
-                .strip_prefix(b"&cpage=")
-                .is_some_and(|n| !n.is_empty() && n[0] != b'0' && n.iter().all(u8::is_ascii_digit))
-    });
-    if !canonical_form {
-        return unsupported("canonical redirects for comment feeds");
-    }
     if ctx.current_user_id() != 0 {
         return unsupported("logged-in comment feeds");
     }
@@ -175,7 +159,7 @@ pub fn serve<C: ThemeContext>(
         ],
     )?;
     ctx.theme_state().main = Some(query.clone());
-    ctx.feed_state().post = Some(post.clone());
+    ctx.feed_state().post = post.cloned();
 
     // WP::send_headers, feed branch with comments.
     let post_modified = rss2::last_post_modified(ctx)?;
@@ -209,15 +193,20 @@ pub fn serve<C: ThemeContext>(
         ("Last-Modified".into(), last_modified),
         ("ETag".into(), etag),
     ];
-    // is_singular: X-Pingback for posts that allow pings.
-    let pings = content::field(post, "ping_status") == b"open";
-    let pings = filter(
-        ctx,
-        "pings_open",
-        Value::Bool(pings),
-        &[Value::Int(post_id(post))],
-    )?
-    .to_bool();
+    // is_singular: X-Pingback when the queried post allows pings.
+    let pings = match post {
+        Some(post) => {
+            let open = content::field(post, "ping_status") == b"open";
+            filter(
+                ctx,
+                "pings_open",
+                Value::Bool(open),
+                &[Value::Int(post_id(post))],
+            )?
+            .to_bool()
+        }
+        None => false,
+    };
     if pings {
         let site = option_bytes(ctx, "siteurl")?;
         if !site.starts_with(b"http://") {
@@ -236,7 +225,7 @@ pub fn serve<C: ThemeContext>(
             String::from_utf8_lossy(&url).into_owned(),
         ));
     }
-    if !content::field(post, "post_password").is_empty() {
+    if post.is_some_and(|post| !content::field(post, "post_password").is_empty()) {
         return unsupported("comment feeds of password-protected posts");
     }
     let filtered = apply_filters(ctx, "wp_headers", Value::Array(PhpArray::new()), &[]);
@@ -273,13 +262,24 @@ pub fn serve<C: ThemeContext>(
     let Some(at) = format.windows(2).position(|w| w == b"%s") else {
         return unsupported("translated comment feed titles");
     };
-    let title = content::get_the_title_rss(ctx, post)?;
+    let title = match post {
+        Some(post) => content::get_the_title_rss(ctx, post)?,
+        // get_the_title_rss() without a global post: get_the_title() is ''.
+        None => {
+            let title = filter_string(ctx, "the_title", b"", &[Value::Int(0)])?;
+            filter_string(ctx, "the_title_rss", &title, &[])?
+        }
+    };
     out.extend([&format[..at], title.as_slice(), &format[at + 2..]].concat());
     out.extend(b"\t</title>\n\t<atom:link href=\"");
     out.extend(rss2::self_link(ctx)?);
     out.extend(b"\" rel=\"self\" type=\"application/rss+xml\" />\n\t<link>");
     if f.is_single {
-        let permalink = content::get_permalink(ctx, post)?;
+        // the_permalink_rss(): get_permalink() is false without a post.
+        let permalink = match post {
+            Some(post) => content::get_permalink(ctx, post)?,
+            None => Vec::new(),
+        };
         let permalink = filter_string(ctx, "the_permalink_rss", &permalink, &[])?;
         out.extend(content::esc_url(ctx, &permalink)?);
     } else {
@@ -295,10 +295,15 @@ pub fn serve<C: ThemeContext>(
             None => return unsupported("comment feed rows that disappeared"),
         }
     }
-    let modified = std::iter::once(field(post, "post_modified_gmt"))
-        .chain(comments.iter().map(|c| field(c, "comment_date_gmt")))
-        .max()
-        .unwrap_or_default();
+    // get_feed_build_date: the posts (and comments) when the query has
+    // posts, else get_lastpostmodified( 'GMT' ).
+    let modified = match post {
+        Some(post) => std::iter::once(field(post, "post_modified_gmt"))
+            .chain(comments.iter().map(|c| field(c, "comment_date_gmt")))
+            .max()
+            .unwrap_or_default(),
+        None => post_modified.clone(),
+    };
     let build = date::parse_mysql_gmt(&modified)
         .and_then(|ts| date::gmdate("r", ts))
         .map_or(Value::Bool(false), |s| Value::String(s.into_bytes()));
@@ -323,7 +328,7 @@ pub fn serve<C: ThemeContext>(
         }
         Ok(items)
     })();
-    ctx.feed_state().post = Some(post.clone());
+    ctx.feed_state().post = post.cloned();
     out.extend(result?);
     out.extend(b"</channel>\n</rss>\n");
     Ok(Response {

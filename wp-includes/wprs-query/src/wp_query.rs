@@ -89,6 +89,78 @@ pub fn post_id(post: &Row) -> i64 {
     post_field(post, "ID").map_or(0, |id| Value::String(id.to_vec()).to_int())
 }
 
+fn int_field(post: &Row, name: &str) -> i64 {
+    post_field(post, name).map_or(0, |v| Value::String(v.to_vec()).to_int())
+}
+
+/// post.php::get_post_status: attachments with the inherit status take
+/// their parent's status (or publish); other attachments publish unless
+/// private, trashed or auto-drafts.
+fn get_post_status<C: QueryContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, QueryError> {
+    if ctx.hooks().has("get_post_status", None, None).to_bool() {
+        return Err(QueryError::Unsupported("get_post_status callbacks"));
+    }
+    post_status_depth(ctx, post, 0)
+}
+
+fn post_status_depth<C: QueryContext>(
+    ctx: &mut C,
+    post: &Row,
+    depth: usize,
+) -> Result<Vec<u8>, QueryError> {
+    if depth > 64 {
+        return Err(QueryError::Unsupported(
+            "cyclic attachment parents in get_post_status",
+        ));
+    }
+    let status = post_field(post, "post_status").unwrap_or_default().to_vec();
+    if post_field(post, "post_type") != Some(b"attachment") {
+        return Ok(status);
+    }
+    if status != b"inherit" {
+        return Ok(
+            if matches!(status.as_slice(), b"private" | b"trash" | b"auto-draft") {
+                status
+            } else {
+                b"publish".to_vec()
+            },
+        );
+    }
+    let parent = int_field(post, "post_parent");
+    let posts = format!("{}posts", ctx.table_prefix());
+    let parent_row = if parent == 0 || post_id(post) == parent {
+        None
+    } else {
+        ctx.query_rows(&format!(
+            "SELECT {posts}.* FROM {posts} WHERE ID = {parent} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+    };
+    // Unattached attachments with inherit status are assumed to be published.
+    let Some(parent_row) = parent_row else {
+        return Ok(b"publish".to_vec());
+    };
+    let parent_status = post_status_depth(ctx, &parent_row, depth + 1)?;
+    if parent_status != b"trash" {
+        return Ok(parent_status);
+    }
+    // Get parent status prior to trashing.
+    let prefix = ctx.table_prefix();
+    let stored = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {parent} AND meta_key = '_wp_trash_meta_status' ORDER BY meta_id ASC LIMIT 1"
+        ))?
+        .into_iter()
+        .next();
+    match stored.map(|v| wprs_php::storage::decode_stored(&v)) {
+        None => Ok(b"publish".to_vec()),
+        Some(v) if !v.to_bool() => Ok(b"publish".to_vec()),
+        Some(Value::String(st)) => Ok(st),
+        Some(_) => Err(QueryError::Unsupported("non-string trash status meta")),
+    }
+}
+
 fn set(vars: &mut PhpArray, name: &str, value: Value) {
     vars.insert(key(name), value);
 }
@@ -324,7 +396,8 @@ impl WpQuery {
         set(q, "attachment_id", Value::Int(attachment_id));
 
         if ne_empty_string(get(q, "attachment")) || attachment_id != 0 {
-            return Err(QueryError::Unsupported("attachment queries"));
+            f.is_single = true;
+            f.is_attachment = true;
         } else if !s(q, "name")?.is_empty() || int(get(q, "p")) != 0 {
             f.is_single = true;
         } else if !s(q, "pagename")?.is_empty() || int(get(q, "page_id")) != 0 {
@@ -491,12 +564,6 @@ impl WpQuery {
                         self.flags.is_single = true;
                     }
                 }
-            }
-            if object
-                .as_ref()
-                .is_some_and(|row| post_field(row, "post_type") == Some(b"attachment"))
-            {
-                return Err(QueryError::Unsupported("attachment queries"));
             }
             if let Some(row) = object {
                 self.queried_object_id = Some(post_id(&row));
@@ -868,9 +935,21 @@ impl WpQuery {
                         .as_ref()
                         .is_some_and(|row| post_field(row, "post_type") == Some(b"attachment"))
                 {
-                    return Err(QueryError::Unsupported("attachment queries"));
+                    self.flags.is_attachment = true;
+                    post_type = text(b"attachment");
+                    let q = &mut self.vars;
+                    set(q, "post_type", text(b"attachment"));
+                    self.flags.is_page = true;
+                    set(q, "attachment_id", Value::Int(reqpage_id));
                 }
             }
+        } else if !s(&self.vars, "attachment")?.is_empty() {
+            let attachment = s(&self.vars, "attachment")?;
+            let attachment = sanitize_title_for_query(ctx, &wp_basename(&attachment))?;
+            let q = &mut self.vars;
+            set(q, "attachment", Value::String(attachment.clone()));
+            set(q, "name", Value::String(attachment.clone()));
+            where_ += &format!(" AND {posts}.post_name = '{}'", sql_text(&attachment)?);
         }
         if name.is_empty()
             && pagename.is_empty()
@@ -896,6 +975,11 @@ impl WpQuery {
             where_ += &format!(" AND {posts}.post_name IN ('{}')", unique.join("','"));
         }
         let q = &mut self.vars;
+        // If an attachment is requested by number, let it supersede any post number.
+        let attachment_id = int(get(q, "attachment_id"));
+        if attachment_id != 0 {
+            set(q, "p", Value::Int(attachment_id.abs()));
+        }
         let p = int(get(q, "p"));
         if p != 0 {
             where_ += &format!(" AND {posts}.ID = {p}");
@@ -1555,12 +1639,17 @@ impl WpQuery {
         // Singular visibility for anonymous users.
         if !self.posts.is_empty() && (self.flags.is_single || self.flags.is_page) {
             let first = &self.posts[0];
-            let status = post_field(first, "post_status")
-                .unwrap_or_default()
-                .to_vec();
-            if post_field(first, "post_type") == Some(b"attachment") {
-                return Err(QueryError::Unsupported("singular attachment results"));
+            let first = first.clone();
+            let status = get_post_status(ctx, &first)?;
+            if post_field(&first, "post_type") == Some(b"attachment")
+                && int_field(&first, "post_parent") == 0
+            {
+                let f = &mut self.flags;
+                f.is_page = false;
+                f.is_single = true;
+                f.is_attachment = true;
             }
+            let first = &first;
             if !q_status.contains(&status) {
                 match registry::post_status(&status) {
                     Some(obj) if !obj.public => {
