@@ -1,53 +1,16 @@
-//! Anonymous auth_redirect gate for the covered single-site admin screens.
+//! auth_redirect() for admin requests without a valid authentication cookie.
 use crate::{Ctx, login};
 use wprs_feeds::Response;
-use wprs_hooks::{HookContext, apply_filters};
+use wprs_hooks::apply_filters;
 use wprs_php::Value;
 
 fn text(value: &[u8]) -> Value {
     Value::String(value.to_vec())
 }
 
-pub fn serve(ctx: &mut Ctx, path: &str) -> Result<Option<Response>, String> {
-    if !matches!(
-        path,
-        "/wp-admin/"
-            | "/wp-admin/index.php"
-            | "/wp-admin/edit.php"
-            | "/wp-admin/post.php"
-            | "/wp-admin/profile.php"
-            | "/wp-admin/options-general.php"
-    ) {
-        return Ok(None);
-    }
-    if ctx.method != "GET" {
-        return Ok(None);
-    }
-    if let Some(constant) = ctx.unported_login_constant {
-        return Err(format!("admin auth redirect with {constant}"));
-    }
-    if ctx
-        .cookies
-        .iter()
-        .any(|(name, _)| name.starts_with(b"wordpress_") && name != b"wordpress_test_cookie")
-    {
-        return Err(
-            "admin auth-cookie validation and authenticated screens are not implemented".into(),
-        );
-    }
-    if wprs_options::get(ctx, "db_upgraded", None)
-        .map_err(|e| e.to_string())?
-        .to_bool()
-    {
-        return Err("admin bootstrap after a database upgrade".into());
-    }
-    if ctx.hooks().has("nocache_headers", None, None).to_bool() {
-        return Err("admin nocache_headers filter".into());
-    }
-    match wprs_options::get(ctx, "siteurl", None).map_err(|e| e.to_string())? {
-        Value::String(url) if url.starts_with(b"http://") => (),
-        _ => return Err("admin redirect for HTTPS or non-string site URLs".into()),
-    };
+/// auth_redirect() for a request without a valid `auth` cookie: the reauth
+/// login redirect, after admin.php's checks have passed.
+pub fn redirect(ctx: &mut Ctx) -> Result<Option<Response>, String> {
     let headers = vec![
         ("Content-Type".into(), "text/html; charset=UTF-8".into()),
         ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),

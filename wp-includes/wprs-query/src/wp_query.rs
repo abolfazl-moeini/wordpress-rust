@@ -77,6 +77,8 @@ pub struct WpQuery {
     /// is_main_query() and whether `$_GET['s']` is non-empty (parse_search).
     pub main: bool,
     pub get_s_nonempty: bool,
+    /// is_admin(): the query runs inside a wp-admin screen.
+    pub admin: bool,
     query_vars_changed: bool,
 }
 
@@ -142,10 +144,11 @@ impl WpQuery {
         ctx: &mut C,
         vars: PhpArray,
     ) -> Result<(), QueryError> {
-        let (main, get_s) = (self.main, self.get_s_nonempty);
+        let (main, get_s, admin) = (self.main, self.get_s_nonempty, self.admin);
         *self = Self {
             main,
             get_s_nonempty: get_s,
+            admin,
             query: vars.clone(),
             vars,
             ..Self::default()
@@ -431,6 +434,9 @@ impl WpQuery {
         if ne_empty_string(get(q, "paged")) && int(get(q, "paged")) > 1 {
             f.is_paged = true;
         }
+        if self.admin {
+            f.is_admin = true;
+        }
         let feed = s(q, "feed")?;
         if feed.windows(9).any(|w| w == b"comments-") {
             let replaced = String::from_utf8_lossy(&feed).replace("comments-", "");
@@ -641,7 +647,6 @@ impl WpQuery {
             "comment_count",
             "post_password",
             "has_password",
-            "perm",
             "caller_get_posts",
             "comment_status",
             "ping_status",
@@ -739,9 +744,10 @@ impl WpQuery {
                 format!("{posts}.*")
             }
             b"ids" => format!("{posts}.ID"),
+            b"id=>parent" => format!("{posts}.ID, {posts}.post_parent"),
             _ => {
                 return Err(QueryError::Unsupported(
-                    "WP_Query fields other than all/ids",
+                    "WP_Query fields other than all/ids/id=>parent",
                 ));
             }
         };
@@ -1315,19 +1321,60 @@ impl WpQuery {
                         e_status.push(format!("{posts}.post_status <> '{}'", st.name));
                     }
                 }
-            } else {
+            }
+            let perm = s(&self.vars, "perm")?;
+            let mut p_status = Vec::new();
+            if !q_status.iter().any(|s| s == b"any") {
                 for st in registry::POST_STATUSES {
                     if q_status.iter().any(|q| q == st.name.as_bytes()) {
-                        r_status.push(format!("{posts}.post_status = '{}'", st.name));
+                        let clause = format!("{posts}.post_status = '{}'", st.name);
+                        if st.name == "private" {
+                            p_status.push(clause);
+                        } else {
+                            r_status.push(clause);
+                        }
                     }
                 }
             }
+            if perm != b"readable" {
+                r_status.append(&mut p_status);
+            }
+            // The post type's edit_others/read_private capabilities.
+            let caps = |kind: &str| -> Result<(String, String), QueryError> {
+                match kind {
+                    "post" | "" => Ok(("edit_others_posts".into(), "read_private_posts".into())),
+                    "page" => Ok(("edit_others_pages".into(), "read_private_pages".into())),
+                    _ => Err(QueryError::Unsupported("perm for other post types")),
+                }
+            };
+            let user = ctx.current_user_id();
             let mut statuswheres = Vec::new();
             if !e_status.is_empty() {
                 statuswheres.push(format!("({})", e_status.join(" AND ")));
             }
             if !r_status.is_empty() {
-                statuswheres.push(format!("({})", r_status.join(" OR ")));
+                if perm == b"editable"
+                    && !ctx.query_can(&caps(&String::from_utf8_lossy(&post_type_name))?.0, &[])?
+                {
+                    statuswheres.push(format!(
+                        "({posts}.post_author = {user} AND ({}))",
+                        r_status.join(" OR ")
+                    ));
+                } else {
+                    statuswheres.push(format!("({})", r_status.join(" OR ")));
+                }
+            }
+            if !p_status.is_empty() {
+                if perm == b"readable"
+                    && !ctx.query_can(&caps(&String::from_utf8_lossy(&post_type_name))?.1, &[])?
+                {
+                    statuswheres.push(format!(
+                        "({posts}.post_author = {user} AND ({}))",
+                        p_status.join(" OR ")
+                    ));
+                } else {
+                    statuswheres.push(format!("({})", p_status.join(" OR ")));
+                }
             }
             if post_status_join {
                 join += &format!(" LEFT JOIN {posts} AS p2 ON ({posts}.post_parent = p2.ID) ");
@@ -1373,6 +1420,15 @@ impl WpQuery {
                     .iter()
                     .map(|s| format!("{posts}.post_status = '{s}'"))
                     .collect();
+                // Protected statuses shown in the admin "All" list.
+                if self.flags.is_admin {
+                    statuses.extend(
+                        registry::POST_STATUSES
+                            .iter()
+                            .filter(|s| s.protected && s.show_in_admin_all_list)
+                            .map(|s| format!("{posts}.post_status = '{}'", s.name)),
+                    );
+                }
                 let user = ctx.current_user_id();
                 if user != 0 {
                     let cap = if t == "page" {
@@ -1508,6 +1564,15 @@ impl WpQuery {
                 Value::String(v) => sql_text(&v)?,
                 _ => return Err(QueryError::Unsupported("non-string posts_request")),
             };
+        }
+        if fields_var == b"id=>parent" {
+            // Rows keep their ID and post_parent columns.
+            self.request = Some(request.clone());
+            self.posts = ctx.query_rows(&request)?;
+            self.post_count = self.posts.len() as i64;
+            let count = self.posts.len();
+            self.set_found_posts(ctx, &limits, count, no_found_rows, ppp)?;
+            return Ok(());
         }
         if fields_var == b"ids" {
             // `fields => ids` returns the ID column before splitting, sticky

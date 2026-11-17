@@ -14,7 +14,7 @@ pub mod canvas;
 mod categories;
 pub mod comment_feed;
 pub mod comments;
-mod date;
+pub mod date;
 pub mod elements;
 mod excerpt;
 mod files;
@@ -88,6 +88,8 @@ pub struct ThemeState {
     pub template_id: String,
     pub admin_bar: bool,
     pub mobile: bool,
+    /// The User-Agent matches /Macintosh|Mac OS X|Mac_PowerPC/i.
+    pub apple_os: bool,
     pub rendering_content: Vec<i64>,
     pub rendering_patterns: Vec<String>,
     pub rendering_parts: Vec<String>,

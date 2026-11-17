@@ -1,0 +1,1422 @@
+//! Shared admin request state and the page frame: admin-header.php,
+//! WP_Screen::render_screen_meta, menu-header.php and admin-footer.php.
+use super::menu::Menu;
+use super::{Result, require_unhooked, text, unsupported};
+use crate::{Ctx, login};
+use std::collections::HashMap;
+use wprs_auth::cookie::AuthContext;
+use wprs_hooks::{HookContext, do_action};
+use wprs_php::{Key, Value};
+use wprs_query::QueryContext as _;
+use wprs_scripts::{Dependencies, Dependency, Kind, L10n, Ver};
+use wprs_theme::ThemeContext;
+
+pub(crate) fn lossy(value: &[u8]) -> String {
+    String::from_utf8_lossy(value).into_owned()
+}
+
+pub(crate) fn option(ctx: &mut Ctx, name: &str) -> Result<Value> {
+    wprs_options::get(ctx, name, None).map_err(|e| e.to_string())
+}
+
+pub(crate) fn option_bytes(ctx: &mut Ctx, name: &str) -> Result<Vec<u8>> {
+    Ok(match option(ctx, name)? {
+        Value::String(s) => s,
+        Value::Int(n) => n.to_string().into_bytes(),
+        Value::Bool(true) => b"1".to_vec(),
+        Value::Null | Value::Bool(false) => Vec::new(),
+        _ => return unsupported(&format!("non-scalar {name} option")),
+    })
+}
+
+pub(crate) fn esc_html(ctx: &mut Ctx, value: &[u8]) -> Result<String> {
+    login::esc_html(ctx, value).map(|v| lossy(&v))
+}
+
+pub(crate) fn esc_attr(ctx: &mut Ctx, value: &[u8]) -> Result<String> {
+    wprs_feeds::content::esc_attr(ctx, value)
+        .map(|v| lossy(&v))
+        .map_err(|e| e.to_string())
+}
+
+pub(crate) fn esc_url(ctx: &mut Ctx, value: &[u8]) -> Result<String> {
+    wprs_feeds::content::esc_url(ctx, value)
+        .map(|v| lossy(&v))
+        .map_err(|e| e.to_string())
+}
+
+/// esc_js() for text without characters it would change.
+pub(crate) fn esc_js(ctx: &mut Ctx, value: &str) -> Result<String> {
+    require_unhooked(ctx, "js_escape")?;
+    if value
+        .bytes()
+        .any(|b| b"&<>\"'\\\r\n".contains(&b) || b >= 0x80)
+    {
+        return unsupported("esc_js for text it would change");
+    }
+    Ok(value.into())
+}
+
+/// sanitize_html_class( $class, $fallback ).
+pub(crate) fn sanitize_html_class(ctx: &mut Ctx, class: &[u8], fallback: &str) -> Result<String> {
+    require_unhooked(ctx, "sanitize_html_class")?;
+    let mut stripped = Vec::new();
+    let mut i = 0;
+    while i < class.len() {
+        if class[i] == b'%'
+            && class.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && class.get(i + 2).is_some_and(u8::is_ascii_hexdigit)
+        {
+            i += 3;
+            continue;
+        }
+        stripped.push(class[i]);
+        i += 1;
+    }
+    let sanitized: Vec<u8> = stripped
+        .into_iter()
+        .filter(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
+        .collect();
+    if sanitized.is_empty() && !fallback.is_empty() {
+        return sanitize_html_class(ctx, fallback.as_bytes(), "");
+    }
+    Ok(lossy(&sanitized))
+}
+
+/// get_user_option( $option, $user_id ): the blog-prefixed meta key first,
+/// then the plain one; values pass through the stored-value codec.
+pub(crate) fn user_option(ctx: &mut Ctx, user_id: u64, name: &str) -> Result<Value> {
+    require_unhooked(ctx, &format!("get_user_option_{name}"))?;
+    if name
+        .bytes()
+        .any(|b| !(b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+    {
+        return unsupported("user option names outside the safe subset");
+    }
+    let p = ctx.table_prefix();
+    for meta_key in [format!("{p}{name}"), name.to_string()] {
+        let rows = ctx
+            .query_column(&format!(
+                "SELECT meta_value FROM {p}usermeta WHERE user_id = {user_id} AND meta_key = '{meta_key}' ORDER BY umeta_id LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?;
+        if let Some(value) = rows.first() {
+            return Ok(wprs_php::storage::decode_stored(value));
+        }
+    }
+    Ok(Value::Bool(false))
+}
+
+pub(crate) fn nonce(ctx: &mut Ctx, action: &str) -> Result<String> {
+    ctx.theme_nonce(action.as_bytes())
+        .map(|n| lossy(&n))
+        .map_err(|e| e.to_string())
+}
+
+/// Screen help tabs and sidebar (WP_Screen::add_help_tab / set_help_sidebar).
+#[derive(Default)]
+pub(crate) struct Screen {
+    /// WP_Screen::$id and $base.
+    pub id: String,
+    pub base: String,
+    pub post_type: String,
+    pub taxonomy: String,
+    pub help_tabs: Vec<(String, String, String)>,
+    pub help_sidebar: String,
+    /// The screen options form contents (show_screen_options()).
+    pub options: Option<String>,
+}
+
+/// One authenticated admin request: the globals admin.php and its includes
+/// share ($pagenow, $menu, $submenu, $title, $parent_file, the dependency
+/// registries, the current screen).
+pub(crate) struct Admin {
+    pub pagenow: &'static str,
+    pub user_id: u64,
+    pub hook_suffix: String,
+    pub typenow: String,
+    pub title: String,
+    pub parent_file: String,
+    pub submenu_file: Option<String>,
+    pub menu: Menu,
+    pub screen: Screen,
+    pub scripts: Dependencies,
+    pub styles: Dependencies,
+    pub user_settings: String,
+    pub headers: Vec<(String, String)>,
+    /// Dashboard meta boxes: (id, title, side context).
+    pub dashboard_widgets: Vec<(String, String, bool)>,
+    pub pending_widgets: Vec<super::dashboard::Widget>,
+    /// WP_List_Table instances whose _js_vars print on admin_footer.
+    pub list_tables: usize,
+    /// wp_editor() ran: _WP_Editors prints its footer scripts and dialog.
+    pub editor_used: bool,
+    caps: HashMap<String, bool>,
+}
+
+impl Admin {
+    pub fn new(ctx: &mut Ctx, pagenow: &'static str) -> Result<Self> {
+        let site = lossy(&option_bytes(ctx, "siteurl")?);
+        let (scripts, styles) = registries(&site)?;
+        Ok(Self {
+            pagenow,
+            user_id: ctx.current_user,
+            hook_suffix: String::new(),
+            typenow: String::new(),
+            title: String::new(),
+            parent_file: String::new(),
+            submenu_file: None,
+            menu: Menu::default(),
+            screen: Screen::default(),
+            scripts,
+            styles,
+            user_settings: String::new(),
+            headers: Vec::new(),
+            dashboard_widgets: Vec::new(),
+            pending_widgets: Vec::new(),
+            list_tables: 0,
+            editor_used: false,
+            caps: HashMap::new(),
+        })
+    }
+
+    /// current_user_can( $cap ) without arguments.
+    pub fn can(&mut self, ctx: &mut Ctx, cap: &str) -> Result<bool> {
+        if let Some(cached) = self.caps.get(cap) {
+            return Ok(*cached);
+        }
+        let can = wprs_auth::capabilities::current_user_can(ctx, cap.as_bytes(), &[])
+            .map_err(|e| e.to_string())?;
+        self.caps.insert(cap.into(), can);
+        Ok(can)
+    }
+
+    pub fn enqueue_script(&mut self, handle: &str) -> Result<()> {
+        self.scripts.enqueue(handle).map_err(|e| e.to_string())
+    }
+    pub fn enqueue_style(&mut self, handle: &str) -> Result<()> {
+        self.styles.enqueue(handle).map_err(|e| e.to_string())
+    }
+}
+
+/// wp_default_scripts()/wp_default_styles() from the pinned registry data
+/// (src, deps, version and group). The request-dependent extra data
+/// (localization, inline scripts and styles, translations) is added by
+/// [`localize`] before printing.
+fn registries(site: &str) -> Result<(Dependencies, Dependencies)> {
+    let data: serde_json::Value = serde_json::from_str(wprs_scripts::defaults::ASSET_REGISTRY_JSON)
+        .map_err(|_| "invalid asset registry")?;
+    let version = data["version"].as_str().unwrap_or_default().to_string();
+    let mut scripts = Dependencies::new(
+        Kind::Scripts,
+        site,
+        &version,
+        &["/wp-admin/js/", "/wp-includes/js/"],
+    );
+    let mut styles = Dependencies::new(
+        Kind::Styles,
+        site,
+        &version,
+        &["/wp-admin/", "/wp-includes/css/"],
+    );
+    for (kind, registry) in [("scripts", &mut scripts), ("styles", &mut styles)] {
+        let Some(items) = data[kind].as_object() else {
+            return Err("invalid asset registry".into());
+        };
+        for (handle, item) in items {
+            let ver = match &item["ver"] {
+                serde_json::Value::Null => Ver::Null,
+                serde_json::Value::Bool(false) => Ver::Default,
+                serde_json::Value::String(v) => Ver::Text(v.clone()),
+                _ => return Err(format!("unexpected version for {handle}")),
+            };
+            let deps: Vec<&str> = item["deps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|d| d.as_str())
+                .collect();
+            let footer = kind == "scripts" && item["args"] == serde_json::json!(1);
+            let src = match &item["src"] {
+                serde_json::Value::String(src) => Some(src.as_str()),
+                _ => None,
+            };
+            let mut dependency = Dependency::new(handle, src, &deps, ver, footer);
+            if item["src"] == serde_json::Value::Bool(true) {
+                // Resolved through wp_style_loader_src when enqueued.
+                dependency.bool_src = Some(String::new());
+            }
+            if kind == "styles"
+                && let Some(media) = item["args"].as_str()
+            {
+                dependency.media = Some(media.into());
+            }
+            registry.add(dependency);
+        }
+    }
+    Ok((scripts, styles))
+}
+
+/// get_user_locale() for the default single-site configuration.
+pub(crate) fn user_locale(ctx: &mut Ctx, user_id: u64) -> Result<&'static str> {
+    let locale = user_option(ctx, user_id, "locale")?;
+    if locale.to_bool() && locale != text(b"en_US") {
+        return unsupported("per-user admin locales");
+    }
+    let site = option_bytes(ctx, "WPLANG")?;
+    if !site.is_empty() && site != b"en_US" {
+        return unsupported("localized wp-admin");
+    }
+    Ok("en_US")
+}
+
+/// The request-dependent extra data of the registered scripts and styles
+/// (wp_default_scripts at init, wp_default_packages_inline_scripts and the
+/// callbacks that localize later). Every handle that carries such data in
+/// WordPress is either filled in here or refused when printed.
+pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    let uid = admin.user_id;
+    let l = |s: &str| L10n::Text(s.into());
+    let s = &mut admin.scripts;
+    let err = |e: wprs_scripts::ScriptError| e.to_string();
+    // wp_default_scripts (did_action( 'init' )).
+    s.localize(
+        "utils",
+        "userSettings",
+        vec![
+            ("url".into(), l("/")),
+            ("uid".into(), l(&uid.to_string())),
+            ("time".into(), l(&ctx.now().to_string())),
+            ("secure".into(), l("")),
+        ],
+    )
+    .map_err(err)?;
+    require_unhooked(ctx, "bulk_action_observer_ids")?;
+    admin
+        .scripts
+        .localize(
+            "common",
+            "bulkActionObserverIds",
+            vec![
+                ("bulk_action".into(), l("action")),
+                ("changeit".into(), l("new_role")),
+            ],
+        )
+        .map_err(err)?;
+    require_unhooked(ctx, "heartbeat_settings")?;
+    let heartbeat = nonce(ctx, "heartbeat-nonce")?;
+    let mut heartbeat_settings = vec![("nonce".into(), l(&heartbeat))];
+    if matches!(admin.pagenow, "post.php" | "post-new.php") {
+        heartbeat_settings.push(("suspension".into(), l("disable")));
+    }
+    admin
+        .scripts
+        .localize("heartbeat", "heartbeatSettings", heartbeat_settings)
+        .map_err(err)?;
+    for handle in [
+        "common",
+        "password-strength-meter",
+        "user-profile",
+        "wp-pointer",
+        "wp-auth-check",
+        "site-icon",
+        "wp-theme-plugin-editor",
+        "password-toggle",
+        "application-passwords",
+        "auth-app",
+        "media-views",
+        "media-editor",
+        "wp-a11y",
+        "wp-annotations",
+        "wp-block-directory",
+        "wp-block-editor",
+        "wp-blocks",
+        "wp-commands",
+        "wp-components",
+        "wp-core-commands",
+        "wp-core-data",
+        "wp-keycodes",
+        "wp-list-reusable-blocks",
+        "wp-media-utils",
+        "wp-patterns",
+        "wp-react-i18n",
+        "wp-reusable-blocks",
+        "wp-rich-text",
+        "wp-server-side-render",
+        "wp-widgets",
+    ] {
+        admin.scripts.set_translations(handle);
+    }
+    // wp-i18n's text direction (wp_default_packages_scripts).
+    admin.scripts.add_inline_script(
+        "wp-i18n",
+        "wp.i18n.setLocaleData( { 'text direction\\u0004ltr': [ 'ltr' ] } );",
+        true,
+    );
+    let locale = user_locale(ctx, uid)?;
+    let start_of_week = match option(ctx, "start_of_week")? {
+        Value::Int(n) => n,
+        Value::String(s) => text(&s).to_int(),
+        _ => 0,
+    };
+    let time_format = lossy(&option_bytes(ctx, "time_format")?);
+    let date_format = lossy(&option_bytes(ctx, "date_format")?);
+    let json = |v: &serde_json::Value| -> String { php_json(v) };
+    let months = serde_json::json!([
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December"
+    ]);
+    let months_short = serde_json::json!([
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    ]);
+    let weekdays = serde_json::json!([
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday"
+    ]);
+    let weekdays_short = serde_json::json!(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
+    let moment = serde_json::json!({
+        "months": months, "monthsShort": months_short, "weekdays": weekdays,
+        "weekdaysShort": weekdays_short, "week": {"dow": start_of_week},
+        "longDateFormat": {"LT": time_format, "LTS": null, "L": null, "LL": date_format,
+            "LLL": "F j, Y g:i a", "LLLL": null}
+    });
+    admin.scripts.add_inline_script(
+        "moment",
+        &format!("moment.updateLocale( '{locale}', {} );", json(&moment)),
+        true,
+    );
+    admin
+        .scripts
+        .add_inline_script("lodash", "window.lodash = _.noConflict();", true);
+    // wp_default_packages_inline_scripts.
+    let rest = rest_url(ctx)?;
+    admin.scripts.add_inline_script(
+        "wp-api-fetch",
+        &format!("wp.apiFetch.use( wp.apiFetch.createRootURLMiddleware( \"{rest}\" ) );"),
+        true,
+    );
+    let rest_nonce = nonce(ctx, "wp_rest")?;
+    let ajax = lossy(&login::admin_url(
+        ctx,
+        "admin-ajax.php?action=rest-nonce",
+        "admin",
+    )?);
+    admin.scripts.add_inline_script(
+        "wp-api-fetch",
+        &[
+            format!("wp.apiFetch.nonceMiddleware = wp.apiFetch.createNonceMiddleware( \"{rest_nonce}\" );"),
+            "wp.apiFetch.use( wp.apiFetch.nonceMiddleware );".into(),
+            "wp.apiFetch.use( wp.apiFetch.mediaUploadMiddleware );".into(),
+            format!("wp.apiFetch.nonceEndpoint = \"{ajax}\";"),
+        ]
+        .join("\n"),
+        true,
+    );
+    let preferences = user_meta(
+        ctx,
+        uid,
+        &format!("{}persisted_preferences", ctx.table_prefix()),
+    )?;
+    let preferences = match preferences {
+        None => "\"\"".to_string(),
+        Some(Value::String(s)) if s.is_empty() => "\"\"".to_string(),
+        Some(_) => return unsupported("persisted block editor preferences"),
+    };
+    admin.scripts.add_inline_script(
+        "wp-preferences",
+        &format!(
+            "( function() {{\n\t\t\t\tvar serverData = {preferences};\n\t\t\t\tvar userId = \"{uid}\";\n\t\t\t\tvar persistenceLayer = wp.preferencesPersistence.__unstableCreatePersistenceLayer( serverData, userId );\n\t\t\t\tvar preferencesStore = wp.preferences.store;\n\t\t\t\twp.data.dispatch( preferencesStore ).setPersistenceLayer( persistenceLayer );\n\t\t\t}} ) ();"
+        ),
+        true,
+    );
+    admin.scripts.add_inline_script(
+        "wp-data",
+        &[
+            "( function() {".to_string(),
+            format!("\tvar userId = {uid};"),
+            "\tvar storageKey = \"WP_DATA_USER_\" + userId;".into(),
+            "\twp.data".into(),
+            "\t\t.use( wp.data.plugins.persistence, { storageKey: storageKey } );".into(),
+            "} )();".into(),
+        ]
+        .join("\n"),
+        true,
+    );
+    let timezone = lossy(&option_bytes(ctx, "timezone_string")?);
+    let abbr = if timezone.is_empty() {
+        String::new()
+    } else {
+        use chrono_tz::OffsetName as _;
+        let tz: chrono_tz::Tz = timezone
+            .parse()
+            .map_err(|_| "unknown timezone_string".to_string())?;
+        let now = chrono::DateTime::from_timestamp(ctx.now(), 0)
+            .ok_or("timestamp out of range")?
+            .with_timezone(&tz);
+        let abbr = now.offset().abbreviation().unwrap_or_default().to_string();
+        if abbr.is_empty() || abbr.starts_with(['+', '-']) {
+            return unsupported("numeric time zone abbreviations");
+        }
+        abbr
+    };
+    let gmt_offset = option(ctx, "gmt_offset")?;
+    let offset_text = match &gmt_offset {
+        Value::String(s) => lossy(s),
+        Value::Int(n) => n.to_string(),
+        _ => return unsupported("non-scalar gmt_offset"),
+    };
+    let offset: f64 = offset_text.parse().unwrap_or(0.0);
+    let offset_json = if offset.fract() == 0.0 {
+        serde_json::json!(offset as i64)
+    } else {
+        serde_json::json!(offset)
+    };
+    let offset_string = if offset.fract() == 0.0 {
+        (offset as i64).to_string()
+    } else {
+        offset.to_string()
+    };
+    let date = serde_json::json!({
+        "l10n": {"locale": locale, "months": months, "monthsShort": months_short,
+            "weekdays": weekdays, "weekdaysShort": weekdays_short,
+            "meridiem": {"am": "am", "pm": "pm", "AM": "AM", "PM": "PM"},
+            "relative": {"future": "%s from now", "past": "%s ago", "s": "a second",
+                "ss": "%d seconds", "m": "a minute", "mm": "%d minutes", "h": "an hour",
+                "hh": "%d hours", "d": "a day", "dd": "%d days", "M": "a month",
+                "MM": "%d months", "y": "a year", "yy": "%d years"},
+            "startOfWeek": start_of_week},
+        "formats": {"time": time_format, "date": date_format, "datetime": "F j, Y g:i a",
+            "datetimeAbbreviated": "M j, Y g:i a"},
+        "timezone": {"offset": offset_json,
+            "offsetFormatted": offset_string.replace(".25", ":15").replace(".5", ":30").replace(".75", ":45"),
+            "string": timezone, "abbr": abbr}
+    });
+    admin.scripts.add_inline_script(
+        "wp-date",
+        &format!("wp.date.setSettings( {} );", json(&date)),
+        true,
+    );
+    admin
+        .scripts
+        .add_inline_script("editor", "window.wp.oldEditor = window.wp.editor;", true);
+    admin.scripts.add_inline_script(
+        "wp-editor",
+        "Object.assign( window.wp.editor, window.wp.oldEditor );",
+        true,
+    );
+    // wp_default_packages_inline_scripts appends wp-hooks to wp-api-fetch.
+    admin.scripts.add_dependency("wp-api-fetch", "wp-hooks");
+    // The remaining wp_default_scripts localizations of handles admin screens print.
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let s = &mut admin.scripts;
+    let raw = |s: &mut wprs_scripts::Dependencies, handle: &str, name: &str, json: &str| {
+        s.localize_raw(handle, name, json);
+    };
+    raw(
+        s,
+        "wp-ajax-response",
+        "wpAjax",
+        "{\"noPerm\":\"Sorry, you are not allowed to do that.\",\"broken\":\"An error occurred while processing your request. Please try again later.\"}",
+    );
+    raw(
+        s,
+        "quicktags",
+        "quicktagsL10n",
+        "{\"closeAllOpenTags\":\"Close all open tags\",\"closeTags\":\"close tags\",\"enterURL\":\"Enter the URL\",\"enterImageURL\":\"Enter the URL of the image\",\"enterImageDescription\":\"Enter a description of the image\",\"textdirection\":\"text direction\",\"toggleTextdirection\":\"Switch Editor Text Direction\",\"dfw\":\"Distraction-free writing mode\",\"strong\":\"Bold\",\"strongClose\":\"Close bold tag\",\"em\":\"Italic\",\"emClose\":\"Close italic tag\",\"link\":\"Insert link\",\"blockquote\":\"Blockquote\",\"blockquoteClose\":\"Close blockquote tag\",\"del\":\"Deleted text (strikethrough)\",\"delClose\":\"Close deleted text tag\",\"ins\":\"Inserted text\",\"insClose\":\"Close inserted text tag\",\"image\":\"Insert image\",\"ul\":\"Bulleted list\",\"ulClose\":\"Close bulleted list tag\",\"ol\":\"Numbered list\",\"olClose\":\"Close numbered list tag\",\"li\":\"List item\",\"liClose\":\"Close list item tag\",\"code\":\"Code\",\"codeClose\":\"Close code tag\",\"more\":\"Insert Read More tag\"}",
+    );
+    raw(
+        s,
+        "thickbox",
+        "thickboxL10n",
+        &format!(
+            "{{\"next\":\"Next \\u003E\",\"prev\":\"\\u003C Prev\",\"image\":\"Image\",\"of\":\"of\",\"close\":\"Close\",\"noiframes\":\"This feature requires inline frames. You have iframes disabled or your browser does not support them.\",\"loadingAnimation\":\"{site}/wp-includes/js/thickbox/loadingAnimation.gif\"}}"
+        ),
+    );
+    raw(
+        s,
+        "wplink",
+        "wpLinkL10n",
+        "{\"title\":\"Insert/edit link\",\"update\":\"Update\",\"save\":\"Add Link\",\"noTitle\":\"(no title)\",\"noMatchesFound\":\"No results found.\",\"linkSelected\":\"Link selected.\",\"linkInserted\":\"Link inserted.\",\"minInputLength\":\"3\"}",
+    );
+    raw(
+        s,
+        "admin-comments",
+        "adminCommentsSettings",
+        "{\"hotkeys_highlight_first\":\"\",\"hotkeys_highlight_last\":\"\"}",
+    );
+    raw(
+        s,
+        "wp-util",
+        "_wpUtilSettings",
+        "{\"ajax\":{\"url\":\"/wp-admin/admin-ajax.php\"}}",
+    );
+    s.add_inline_script("jquery-ui-core", "jQuery.uiBackCompat = true;", false);
+    let zxcvbn = format!("{site}/wp-includes/js/zxcvbn.min.js");
+    raw(
+        s,
+        "zxcvbn-async",
+        "_zxcvbnSettings",
+        &format!("{{\"src\":\"{zxcvbn}\"}}"),
+    );
+    raw(
+        s,
+        "password-strength-meter",
+        "pwsL10n",
+        "{\"unknown\":\"Password strength unknown\",\"short\":\"Very weak\",\"bad\":\"Weak\",\"good\":\"Medium\",\"strong\":\"Strong\",\"mismatch\":\"Mismatch\"}",
+    );
+    // `(int) $_GET['user_id']`: screens with query arguments are refused.
+    let reset = nonce(ctx, "reset-password-for-0")?;
+    admin.scripts.localize_raw(
+        "user-profile",
+        "userProfileL10n",
+        &format!("{{\"user_id\":\"0\",\"nonce\":\"{reset}\"}}"),
+    );
+    let rest_nonce = nonce(ctx, "wp_rest")?;
+    admin.scripts.localize_raw(
+        "wp-api-request",
+        "wpApiSettings",
+        &format!("{{\"root\":\"{site}/index.php?rest_route=/\",\"nonce\":\"{rest_nonce}\",\"versionString\":\"wp/v2/\"}}"),
+    );
+    Ok(())
+}
+
+/// Handles whose extra data this port does not produce; printing one is refused.
+pub(crate) const UNPORTED_EXTRA: &[&str] = &[
+    "plupload-handlers",
+    "wp-plupload",
+    "comment-reply",
+    "json2",
+    "mediaelement",
+    "mediaelement-core",
+    "customize-controls",
+    "media-models",
+    "wp-embed",
+    "wp-block-library",
+    "wp-customize-widgets",
+    "wp-edit-post",
+    "wp-edit-site",
+    "wp-edit-widgets",
+    "wp-format-library",
+    "customize-loader",
+    "jquery-ui-datepicker",
+];
+
+/// get_user_meta( $user_id, $key, true ).
+pub(crate) fn user_meta(ctx: &mut Ctx, user_id: u64, meta_key: &str) -> Result<Option<Value>> {
+    if meta_key
+        .bytes()
+        .any(|b| !(b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+    {
+        return unsupported("user meta keys outside the safe subset");
+    }
+    let p = ctx.table_prefix();
+    let rows = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {p}usermeta WHERE user_id = {user_id} AND meta_key = '{meta_key}' ORDER BY umeta_id LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    Ok(rows.first().map(|v| wprs_php::storage::decode_stored(v)))
+}
+
+/// wp_count_comments()->moderated.
+pub(crate) fn count_moderated(ctx: &mut Ctx, prefix: &str) -> Result<i64> {
+    require_unhooked(ctx, "wp_count_comments")?;
+    let rows = ctx
+        .query_column(&format!(
+            "SELECT COUNT(*) FROM {prefix}comments WHERE comment_approved = '0'"
+        ))
+        .map_err(|e| e.to_string())?;
+    Ok(rows.first().map_or(0, |n| text(n).to_int()))
+}
+
+/// sanitize_url( get_rest_url() ) with plain permalinks.
+fn rest_url(ctx: &mut Ctx) -> Result<String> {
+    require_unhooked(ctx, "rest_url")?;
+    require_unhooked(ctx, "rest_url_prefix")?;
+    let permalinks = option_bytes(ctx, "permalink_structure")?;
+    if !permalinks.is_empty() {
+        return unsupported("REST URLs with pretty permalinks");
+    }
+    let home = lossy(&option_bytes(ctx, "home")?);
+    Ok(format!("{home}/index.php?rest_route=/"))
+}
+
+/// wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ).
+pub(crate) fn php_json(value: &serde_json::Value) -> String {
+    let encoded = serde_json::to_string(value).unwrap_or_default();
+    let mut out = String::with_capacity(encoded.len());
+    for c in encoded.chars() {
+        match c {
+            '<' => out.push_str("\\u003C"),
+            '>' => out.push_str("\\u003E"),
+            c if !c.is_ascii() => {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// wp_get_update_data()['counts'] from the stored update transients. wprs
+/// never checks wordpress.org for updates (SPEC §6.21), so these are only
+/// what the database already holds.
+pub(crate) struct UpdateCounts {
+    pub plugins: i64,
+    pub themes: i64,
+    pub total: i64,
+}
+
+pub(crate) fn update_counts(ctx: &mut Ctx, admin: &mut Admin) -> Result<UpdateCounts> {
+    require_unhooked(ctx, "wp_get_update_data")?;
+    let mut counts = UpdateCounts {
+        plugins: 0,
+        themes: 0,
+        total: 0,
+    };
+    let response_count = |value: Value| -> Result<i64> {
+        let Value::Object { properties, .. } = value else {
+            return Ok(0);
+        };
+        match properties.get(&Key::from_bytes(b"response".to_vec())) {
+            Some(Value::Array(a)) => Ok(a.iter().count() as i64),
+            None | Some(Value::Null) | Some(Value::Bool(false)) => Ok(0),
+            Some(_) => unsupported("non-array update responses"),
+        }
+    };
+    let plugins = admin.can(ctx, "update_plugins")?;
+    if plugins {
+        let t =
+            wprs_options::site_transients::get(ctx, "update_plugins").map_err(|e| e.to_string())?;
+        counts.plugins = response_count(t)?;
+    }
+    let themes = admin.can(ctx, "update_themes")?;
+    if themes {
+        let t =
+            wprs_options::site_transients::get(ctx, "update_themes").map_err(|e| e.to_string())?;
+        counts.themes = response_count(t)?;
+    }
+    let core = admin.can(ctx, "update_core")?;
+    if core {
+        let t =
+            wprs_options::site_transients::get(ctx, "update_core").map_err(|e| e.to_string())?;
+        if let Value::Object { properties, .. } = t {
+            match properties.get(&Key::from_bytes(b"updates".to_vec())) {
+                Some(Value::Array(a)) if a.is_empty() => {}
+                None => {}
+                Some(_) => return unsupported("stored core updates"),
+            }
+            match properties.get(&Key::from_bytes(b"translations".to_vec())) {
+                Some(Value::Array(a)) if a.is_empty() => {}
+                None => {}
+                Some(_) => return unsupported("stored translation updates"),
+            }
+        }
+    }
+    if (core || plugins || themes) && counts.plugins + counts.themes == 0 {
+        // wp_get_translation_updates() reads the same transients' translations.
+        for name in ["update_plugins", "update_themes"] {
+            if let Value::Object { properties, .. } =
+                wprs_options::site_transients::get(ctx, name).map_err(|e| e.to_string())?
+                && let Some(Value::Array(t)) =
+                    properties.get(&Key::from_bytes(b"translations".to_vec()))
+                && !t.is_empty()
+            {
+                return unsupported("stored translation updates");
+            }
+        }
+    }
+    counts.total = counts.plugins + counts.themes;
+    Ok(counts)
+}
+
+/// The admin_head output, from the inline settings script to the viewport meta,
+/// is written by [`header`].
+pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Result<Vec<u8>> {
+    for hook in [
+        "admin_title",
+        "admin_body_class",
+        "admin_enqueue_scripts",
+        "admin_print_styles",
+        "admin_print_scripts",
+        "admin_head",
+        "in_admin_header",
+        "admin_notices",
+        "all_admin_notices",
+        "admin_xml_ns",
+        "language_attributes",
+        "wp_admin_canonical_url",
+        "removable_query_args",
+        "admin_viewport_meta",
+        "print_admin_styles",
+        "print_head_scripts",
+        "wp_auth_check_load",
+        "screen_options_show_screen",
+        "contextual_help",
+        "contextual_help_list",
+        "default_contextual_help",
+        "screen_layout_columns",
+        "parent_file",
+        "submenu_file",
+        "admin_menu",
+        "adminmenu",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if ctx
+        .hooks()
+        .has(
+            &format!("admin_print_styles-{}", admin.hook_suffix),
+            None,
+            None,
+        )
+        .to_bool()
+        || ctx
+            .hooks()
+            .has(
+                &format!("admin_print_scripts-{}", admin.hook_suffix),
+                None,
+                None,
+            )
+            .to_bool()
+        || ctx
+            .hooks()
+            .has(&format!("admin_head-{}", admin.hook_suffix), None, None)
+            .to_bool()
+    {
+        return unsupported("screen-specific admin head callbacks");
+    }
+    let mut out = String::new();
+    // admin_title.
+    let title = wprs_php::tags::strip_tags(admin.title.as_bytes());
+    let blogname = lossy(&option_bytes(ctx, "blogname")?);
+    let title = lossy(&title);
+    let admin_title = if blogname == title {
+        format!("{title} &#8212; WordPress")
+    } else {
+        if admin.screen.base == "post" {
+            return unsupported("post editor admin titles");
+        }
+        format!("{title} &lsaquo; {blogname} &#8212; WordPress")
+    };
+    wp_user_settings(ctx, admin)?;
+    // _wp_admin_html_begin().
+    let charset = lossy(&option_bytes(ctx, "blog_charset")?);
+    out.push_str("<!DOCTYPE html>\n<html class=\"wp-toolbar\"\n\tlang=\"en-US\">\n<head>\n");
+    out.push_str(&format!(
+        "<meta http-equiv=\"Content-Type\" content=\"text/html; charset={charset}\" />\n"
+    ));
+    out.push_str(&format!(
+        "<title>{}</title>\n",
+        esc_html(ctx, admin_title.as_bytes())?
+    ));
+    admin.enqueue_style("colors")?;
+    admin.enqueue_script("utils")?;
+    admin.enqueue_script("svg-painter")?;
+    // preg_replace( '/[^a-z0-9_-]+/i', '-', $hook_suffix ).
+    let mut body_hook = String::new();
+    for b in admin.hook_suffix.bytes() {
+        if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' {
+            body_hook.push(b as char);
+        } else if !body_hook.ends_with('\u{0}') {
+            body_hook.push('\u{0}');
+        }
+    }
+    let body_hook = body_hook.replace('\u{0}', "-");
+    let ajaxurl = lossy(&login::admin_url(ctx, "admin-ajax.php", "relative")?);
+    let ajaxurl = esc_js(ctx, &ajaxurl)?;
+    let screen_id = esc_js(ctx, &admin.screen.id.clone())?;
+    let typenow = esc_js(ctx, &admin.screen.post_type.clone())?;
+    let adminpage = esc_js(ctx, &body_hook)?;
+    out.push_str(&format!("<script>\naddLoadEvent = function(func){{if(typeof jQuery!=='undefined')jQuery(function(){{func();}});else if(typeof wpOnload!=='function'){{wpOnload=func;}}else{{var oldonload=wpOnload;wpOnload=function(){{oldonload();func();}}}}}};\nvar ajaxurl = '{ajaxurl}',\n\tpagenow = '{screen_id}',\n\ttypenow = '{typenow}',\n\tadminpage = '{adminpage}',\n\tthousandsSeparator = ',',\n\tdecimalPoint = '.',\n\tisRtl = 0;\n</script>\n"));
+    admin_enqueue_scripts(ctx, admin)?;
+    let settings = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
+    // admin_print_styles: print_admin_styles (20), then the font faces (50).
+    let mut buffer = Vec::new();
+    wprs_scripts::print_admin_styles(ctx, &mut admin.styles, &settings, &mut buffer)
+        .map_err(|e| e.to_string())?;
+    buffer.extend(wprs_theme::page::admin_font_faces(ctx).map_err(|e| e.to_string())?);
+    // admin_print_scripts: print_head_scripts (20). The emoji detection
+    // script moves to admin_print_footer_scripts.
+    wprs_scripts::wp_print_head_scripts(ctx, &mut admin.scripts, &settings, &mut buffer)
+        .map_err(|e| e.to_string())?;
+    out.push_str(&lossy(&buffer));
+    // admin_head: wp_color_scheme_settings, wp_admin_canonical_url,
+    // wp_site_icon, wp_admin_viewport_meta.
+    let scheme = color_scheme(ctx, admin.user_id)?;
+    out.push_str(&format!(
+        "<script>var _wpColorScheme = {{\"icons\":{{\"base\":\"{}\",\"focus\":\"{}\",\"current\":\"{}\"}}}};</script>\n",
+        scheme.icons[0], scheme.icons[1], scheme.icons[2]
+    ));
+    let host = lossy(&ctx.request_host.clone());
+    let uri = lossy(&ctx.request_uri.clone());
+    // remove_query_arg( wp_removable_query_args(), $current_url ).
+    let removable: Vec<(Vec<u8>, Value)> = [
+        "activate",
+        "activated",
+        "admin_email_remind_later",
+        "approved",
+        "core-major-auto-updates-saved",
+        "deactivate",
+        "delete_count",
+        "deleted",
+        "disabled",
+        "doing_wp_cron",
+        "enabled",
+        "error",
+        "hotkeys_highlight_first",
+        "hotkeys_highlight_last",
+        "ids",
+        "locked",
+        "message",
+        "same",
+        "saved",
+        "settings-updated",
+        "skipped",
+        "spammed",
+        "trashed",
+        "unspammed",
+        "untrashed",
+        "update",
+        "updated",
+        "wp-post-new-reload",
+    ]
+    .iter()
+    .map(|k| (k.as_bytes().to_vec(), Value::Bool(false)))
+    .collect();
+    let current = format!("http://{host}{uri}");
+    let filtered = if uri.contains('?') {
+        wprs_formatting::query_arg::add_query_arg(ctx, &removable, current.as_bytes())
+            .map_err(|e| e.to_string())?
+    } else {
+        current.into_bytes()
+    };
+    let canonical = esc_url(ctx, &filtered)?;
+    out.push_str(&format!("\t<link id=\"wp-admin-canonical\" rel=\"canonical\" href=\"{canonical}\" />\n\t<script>\n\t\tif ( window.history.replaceState ) {{\n\t\t\twindow.history.replaceState( null, null, document.getElementById( 'wp-admin-canonical' ).href + window.location.hash );\n\t\t}}\n\t</script>\n"));
+    if !matches!(
+        option(ctx, "site_icon")?,
+        Value::Int(0) | Value::Bool(false)
+    ) && option_bytes(ctx, "site_icon")? != b"0"
+        && !option_bytes(ctx, "site_icon")?.is_empty()
+    {
+        return unsupported("admin site icons");
+    }
+    out.push_str("\t<meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">");
+    // Body classes.
+    let mut class = body_hook.clone();
+    let settings_map = parse_user_settings(&admin.user_settings);
+    if settings_map.get("mfold").is_some_and(|v| v == "f") {
+        class.push_str(" folded");
+    }
+    if !settings_map
+        .get("unfold")
+        .is_some_and(|v| !v.is_empty() && v != "0")
+    {
+        class.push_str(" auto-fold");
+    }
+    class.push_str(" admin-bar");
+    if !admin.screen.post_type.is_empty() {
+        class.push_str(&format!(" post-type-{}", admin.screen.post_type));
+    }
+    if !admin.screen.taxonomy.is_empty() {
+        class.push_str(&format!(" taxonomy-{}", admin.screen.taxonomy));
+    }
+    class.push_str(" branch-7-1 version-7-1-4");
+    let color = scheme.name;
+    class.push_str(&format!(
+        " admin-color-{}",
+        sanitize_html_class(ctx, color.as_bytes(), "modern")?
+    ));
+    class.push_str(" locale-en-us");
+    if ctx.theme_state().mobile {
+        class.push_str(" mobile");
+    }
+    class.push_str(" no-customize-support svg");
+    let template = option_bytes(ctx, "template")?;
+    let stylesheet = option_bytes(ctx, "stylesheet")?;
+    class.push_str(&format!(
+        " wp-theme-{}",
+        sanitize_html_class(ctx, &template, "")?
+    ));
+    if template != stylesheet {
+        return unsupported("child theme body classes");
+    }
+    let body_classes = format!(" {class}");
+    let body_classes = body_classes.trim_start();
+    out.push_str(&format!(
+        "</head>\n<body class=\"wp-admin wp-core-ui no-js {}\">\n<script>\n\tdocument.body.className = document.body.className.replace('no-js','js');\n</script>\n\n",
+        esc_attr(ctx, body_classes.as_bytes())?
+    ));
+    if admin.can(ctx, "customize")? {
+        out.push_str(CUSTOMIZE_SUPPORT_SCRIPT);
+    }
+    out.push_str("\n<div id=\"wpwrap\">\n");
+    out.push_str(menu_html);
+    out.push_str("<div id=\"wpcontent\">\n\n");
+    let toolbar = wprs_theme::admin_bar::AdminToolbar {
+        command_palette: admin.scripts.queue.iter().any(|h| h == "wp-core-commands"),
+        update_count: update_counts(ctx, admin)?.total,
+    };
+    let bar = wprs_theme::admin_bar::render_admin(ctx, &toolbar).map_err(|e| e.to_string())?;
+    out.push_str("\t\t");
+    out.push_str(&lossy(&bar));
+    out.push_str("\n\t\t\n<div id=\"wpbody\" role=\"main\">\n\n<div id=\"wpbody-content\">\n");
+    out.push_str(&screen_meta(ctx, admin)?);
+    admin_notices(ctx, admin)?;
+    if admin.parent_file == "options-general.php" {
+        return unsupported("options-head.php");
+    }
+    Ok(out.into_bytes())
+}
+
+/// The admin color schemes register_admin_color_schemes() defines, with
+/// their stylesheet URL path (None for 'fresh') and icon colors.
+struct ColorScheme {
+    name: String,
+    url: Option<&'static str>,
+    icons: [&'static str; 3],
+}
+
+fn color_scheme(ctx: &mut Ctx, user_id: u64) -> Result<ColorScheme> {
+    let schemes: [(&str, Option<&str>, [&str; 3]); 10] = [
+        ("modern", Some("modern"), ["#f3f1f1", "#fff", "#fff"]),
+        ("fresh", None, ["#a7aaad", "#72aee6", "#fff"]),
+        ("light", Some("light"), ["#999", "#ccc", "#ccc"]),
+        ("blue", Some("blue"), ["#e5f8ff", "#fff", "#fff"]),
+        ("midnight", Some("midnight"), ["#f1f2f3", "#fff", "#fff"]),
+        ("sunrise", Some("sunrise"), ["#f3f1f1", "#fff", "#fff"]),
+        ("ectoplasm", Some("ectoplasm"), ["#ece6f6", "#fff", "#fff"]),
+        ("ocean", Some("ocean"), ["#f2fcff", "#fff", "#fff"]),
+        ("coffee", Some("coffee"), ["#f3f2f1", "#fff", "#fff"]),
+        ("dark", Some("dark"), ["#f0f0f1", "#fff", "#fff"]),
+    ];
+    let chosen = match user_option(ctx, user_id, "admin_color")? {
+        Value::String(s) => lossy(&s),
+        _ => String::new(),
+    };
+    let found = schemes.iter().find(|(name, _, _)| *name == chosen);
+    let (name, url, icons) = match found {
+        Some(s) => *s,
+        None => schemes[0],
+    };
+    if name != "modern" && name != "fresh" {
+        return unsupported("verified color schemes other than modern and fresh");
+    }
+    Ok(ColorScheme {
+        // The body class uses the stored value, not the fallback.
+        name: if chosen.is_empty() {
+            String::new()
+        } else {
+            chosen
+        },
+        url,
+        icons,
+    })
+}
+
+/// admin_enqueue_scripts and the queue state its callbacks leave.
+fn admin_enqueue_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    // Default callbacks in registration order: wp_auth_check_load,
+    // _wp_customize_loader_settings, wp_localize_jquery_ui_datepicker (1000),
+    // wp_common_block_scripts_and_styles, wp_enqueue_command_palette_assets,
+    // wp_enqueue_view_transitions_admin_css, wp_enqueue_admin_bar_header_styles,
+    // wp_enqueue_emoji_styles, WP_Internal_Pointers::enqueue_scripts.
+    let hidden = [
+        "update",
+        "update-network",
+        "update-core",
+        "update-core-network",
+        "upgrade",
+        "upgrade-network",
+        "network",
+    ];
+    if !hidden.contains(&admin.screen.id.as_str()) {
+        admin.enqueue_style("wp-auth-check")?;
+        admin.enqueue_script("wp-auth-check")?;
+    }
+    if admin.screen.base == "post" {
+        return unsupported("block editor screens");
+    }
+    // wp_enqueue_command_palette_assets.
+    let commands = super::menu::command_palette_settings(ctx, admin)?;
+    admin.enqueue_script("wp-commands")?;
+    admin.enqueue_style("wp-commands")?;
+    admin.enqueue_script("wp-core-commands")?;
+    admin.scripts.add_inline_script(
+        "wp-core-commands",
+        &format!("wp.coreCommands.initializeCommandPalette( {commands} );"),
+        true,
+    );
+    // wp_enqueue_view_transitions_admin_css.
+    admin.styles.add(Dependency::new(
+        "wp-view-transitions-admin",
+        None,
+        &[],
+        Ver::Default,
+        false,
+    ));
+    admin.styles.add_inline_style(
+        "wp-view-transitions-admin",
+        "/*! This file is auto-generated */\n@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}#adminmenu>.menu-top{view-transition-name:attr(id type(<custom-ident>),none)}}",
+    );
+    admin.enqueue_style("wp-view-transitions-admin")?;
+    // wp_enqueue_admin_bar_header_styles: the inline print style.
+    admin.styles.add_inline_style(
+        "admin-bar",
+        "@media print { #wpadminbar { display:none; } }",
+    );
+    // wp_enqueue_emoji_styles.
+    admin.styles.add(Dependency::new(
+        "wp-emoji-styles",
+        None,
+        &[],
+        Ver::Default,
+        false,
+    ));
+    admin.styles.add_inline_style(
+        "wp-emoji-styles",
+        "\n\timg.wp-smiley, img.emoji {\n\t\tdisplay: inline !important;\n\t\tborder: none !important;\n\t\tbox-shadow: none !important;\n\t\theight: 1em !important;\n\t\twidth: 1em !important;\n\t\tmargin: 0 0.07em !important;\n\t\tvertical-align: -0.1em !important;\n\t\tbackground: none !important;\n\t\tpadding: 0 !important;\n\t}",
+    );
+    admin.enqueue_style("wp-emoji-styles")?;
+    // WP_Internal_Pointers::enqueue_scripts: core pointers exist only for
+    // the dashboard and media screens of older releases.
+    // wp_style_loader_src for 'colors'.
+    let scheme = color_scheme(ctx, admin.user_id)?;
+    let colors = match scheme.url {
+        Some(dir) => {
+            let url = login::admin_url(ctx, &format!("css/colors/{dir}/colors.min.css"), "admin")?;
+            let url = login::add_query_arg(ctx, &[("ver", text(b"7.1.4"))], &url)?;
+            lossy(&url)
+        }
+        None => String::new(),
+    };
+    admin.styles.set_bool_src("colors", colors);
+    Ok(())
+}
+
+fn refuse_unported_extra(admin: &Admin) -> Result<()> {
+    for handle in UNPORTED_EXTRA {
+        if admin.scripts.queue.iter().any(|h| h == handle) {
+            return unsupported(&format!("the {handle} script's localized data"));
+        }
+    }
+    Ok(())
+}
+
+/// wp_user_settings(): sets the settings cookies unless the browser already
+/// sent the stored value.
+fn wp_user_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    let uid = admin.user_id;
+    let stored = match user_option(ctx, uid, "user-settings")? {
+        Value::String(s) => lossy(&s),
+        Value::Bool(false) | Value::Null => String::new(),
+        Value::Int(n) => n.to_string(),
+        _ => return unsupported("non-string user settings"),
+    };
+    let name = format!("wp-settings-{uid}");
+    let cookie = ctx
+        .cookies
+        .iter()
+        .find(|(n, _)| n == name.as_bytes())
+        .map(|(_, v)| v.clone());
+    if let Some(cookie) = cookie {
+        let cookie: String = lossy(&cookie)
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '=' | '&' | '_'))
+            .collect();
+        if cookie == stored {
+            admin.user_settings = stored;
+            return Ok(());
+        }
+        return unsupported("saving a changed user settings cookie");
+    }
+    let now = ctx.now();
+    let expires = now + 31_536_000;
+    let date = httpdate::fmt_http_date(
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs(u64::try_from(expires).unwrap_or(0)),
+    );
+    let settings_cookie = if stored.is_empty() {
+        // PHP's setcookie() turns an empty value into a deletion.
+        format!("{name}=deleted; expires=Thu, 01 Jan 1970 00:00:01 GMT; Max-Age=0; path=/")
+    } else {
+        format!(
+            "{name}={}; expires={date}; Max-Age=31536000; path=/",
+            wprs_scripts::rawurlencode(&stored)
+        )
+    };
+    admin.headers.push(("Set-Cookie".into(), settings_cookie));
+    admin.headers.push((
+        "Set-Cookie".into(),
+        format!("wp-settings-time-{uid}={now}; expires={date}; Max-Age=31536000; path=/"),
+    ));
+    admin.user_settings = stored;
+    Ok(())
+}
+
+fn parse_user_settings(settings: &str) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    if !settings.contains('=') || settings.starts_with('=') {
+        return map;
+    }
+    for pair in settings.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            map.insert(k.to_string(), v.to_string());
+        }
+    }
+    map
+}
+
+/// WP_Screen::render_screen_meta() for screens without screen options.
+fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    if admin.screen.help_tabs.is_empty() {
+        return unsupported("screens without help tabs");
+    }
+    let mut out = String::new();
+    let help_class = if admin.screen.help_sidebar.is_empty() {
+        "hidden no-sidebar"
+    } else {
+        "hidden"
+    };
+    out.push_str(&format!("\t\t<div id=\"screen-meta\" class=\"metabox-prefs\">\n\n\t\t\t<div id=\"contextual-help-wrap\" class=\"{help_class}\" tabindex=\"-1\" aria-label=\"Contextual Help Tab\">\n\t\t\t\t<div id=\"contextual-help-back\"></div>\n\t\t\t\t<div id=\"contextual-help-columns\">\n\t\t\t\t\t<div class=\"contextual-help-tabs\">\n\t\t\t\t\t\t<ul>\n\t\t\t\t\t\t"));
+    let tabs = admin.screen.help_tabs.clone();
+    for (i, (id, title, _)) in tabs.iter().enumerate() {
+        let class = if i == 0 { " class=\"active\"" } else { "" };
+        let link_id = esc_attr(ctx, format!("tab-link-{id}").as_bytes())?;
+        let href = esc_url(ctx, format!("#tab-panel-{id}").as_bytes())?;
+        let panel = esc_attr(ctx, format!("tab-panel-{id}").as_bytes())?;
+        let title = esc_html(ctx, title.as_bytes())?;
+        out.push_str(&format!("\n\t\t\t\t\t\t\t<li id=\"{link_id}\"{class}>\n\t\t\t\t\t\t\t\t<a href=\"{href}\" aria-controls=\"{panel}\">\n\t\t\t\t\t\t\t\t\t{title}\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t"));
+    }
+    out.push_str("\t\t\t\t\t\t</ul>\n\t\t\t\t\t</div>\n\n\t\t\t\t\t");
+    if !admin.screen.help_sidebar.is_empty() {
+        out.push_str(&format!(
+            "\t\t\t\t\t<div class=\"contextual-help-sidebar\">\n\t\t\t\t\t\t{}\t\t\t\t\t</div>\n\t\t\t\t\t",
+            admin.screen.help_sidebar
+        ));
+    }
+    out.push_str("\n\t\t\t\t\t<div class=\"contextual-help-tabs-wrap\">\n\t\t\t\t\t\t");
+    for (i, (id, _, content)) in tabs.iter().enumerate() {
+        let classes = if i == 0 {
+            "help-tab-content active"
+        } else {
+            "help-tab-content"
+        };
+        let panel = esc_attr(ctx, format!("tab-panel-{id}").as_bytes())?;
+        out.push_str(&format!("\n\t\t\t\t\t\t\t<div id=\"{panel}\" class=\"{classes}\">\n\t\t\t\t\t\t\t\t{content}\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t"));
+    }
+    out.push_str("\t\t\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t");
+    let show_options = admin.pagenow == "index.php" || admin.screen.options.is_some();
+    if show_options {
+        let prefs = match admin.screen.options.clone() {
+            Some(prefs) => prefs,
+            None => super::dashboard::screen_options(ctx, admin)?,
+        };
+        let nonce = nonce(ctx, "screen-options-nonce")?;
+        out.push_str(&format!("<div id=\"screen-options-wrap\" class=\"hidden\" tabindex=\"-1\" aria-label=\"Screen Options Tab\">\n<form id='adv-settings' method='post'>\n{prefs}\n<input type=\"hidden\" id=\"screenoptionnonce\" name=\"screenoptionnonce\" value=\"{nonce}\" />\n</form>\n</div>"));
+    }
+    out.push_str("\t\t</div>\n\t\t\t\t<div id=\"screen-meta-links\">\n\t\t\t\t\t");
+    if show_options {
+        out.push_str("<div id=\"screen-options-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"show-settings-link\" class=\"button button-compact show-settings\" aria-controls=\"screen-options-wrap\" aria-expanded=\"false\">Screen Options</button>\n\t\t\t</div>\n\t\t\t\t\t\t");
+    }
+    out.push_str("<div id=\"contextual-help-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"contextual-help-link\" class=\"button button-compact show-settings\" aria-controls=\"contextual-help-wrap\" aria-expanded=\"false\">Help</button>\n\t\t\t</div>\n\t\t\t\t</div>\n\t\t");
+    Ok(out)
+}
+
+/// admin_notices default callbacks: refused whenever one of them would print.
+fn admin_notices(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    // update_nag: only with an available core update (none are stored).
+    // default_password_nag.
+    if user_option(ctx, admin.user_id, "default_password_nag")?.to_bool() {
+        return unsupported("the default password nag");
+    }
+    // new_user_email_admin_notice: only on profile.php with ?updated=1.
+    // deactivated_plugins_notice / paused_*: no PHP plugins or paused extensions.
+    if option(ctx, "wp_force_deactivated_plugins")?.to_bool() {
+        return unsupported("the deactivated plugins notice");
+    }
+    // maintenance_nag: needs an update lock in the database.
+    if option(ctx, "core_updater.lock")?.to_bool() {
+        return unsupported("the maintenance nag");
+    }
+    // WP_Privacy_Policy_Content::notice: only on the privacy policy page editor.
+    Ok(())
+}
+
+/// admin-footer.php from the footer text to the closing body.
+pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
+    for hook in [
+        "in_admin_footer",
+        "admin_footer_text",
+        "update_footer",
+        "admin_footer",
+        "admin_print_footer_scripts",
+        "wp_auth_check_same_domain",
+        "login_url",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if ctx
+        .hooks()
+        .has(
+            &format!("admin_print_footer_scripts-{}", admin.hook_suffix),
+            None,
+            None,
+        )
+        .to_bool()
+        || ctx
+            .hooks()
+            .has(&format!("admin_footer-{}", admin.hook_suffix), None, None)
+            .to_bool()
+    {
+        return unsupported("screen-specific admin footer callbacks");
+    }
+    let mut out = String::new();
+    out.push_str("\n<div class=\"clear\"></div></div><!-- wpbody-content -->\n<div class=\"clear\"></div></div><!-- wpbody -->\n<div class=\"clear\"></div></div><!-- wpcontent -->\n\n<div id=\"wpfooter\" role=\"contentinfo\">\n\t\t<p id=\"footer-left\" class=\"alignleft\">\n\t\t<span id=\"footer-thankyou\">Thank you for creating with <a href=\"https://wordpress.org/\">WordPress</a>.</span>\t</p>\n\t<p id=\"footer-upgrade\" class=\"alignright\">\n\t\tVersion 7.1.4\t</p>\n\t<div class=\"clear\"></div>\n</div>\n");
+    // admin_footer: WP_List_Table::_js_vars for each Ajax list table.
+    for _ in 0..admin.list_tables {
+        out.push_str(&format!(
+            "<script>list_args = {{\"class\":\"WP_Comments_List_Table\",\"screen\":{{\"id\":\"{0}\",\"base\":\"{0}\"}}}};</script>\n",
+            admin.screen.id
+        ));
+    }
+    // admin_print_footer_scripts: wp_auth_check_html (5).
+    if admin.styles.queue.iter().any(|h| h == "wp-auth-check") {
+        let login_url = login::site_url(ctx, "wp-login.php", Some("login"))?;
+        let host = lossy(&ctx.request_host.clone());
+        let same = login_url.starts_with(format!("http://{host}").as_bytes());
+        let class = if same { "hidden" } else { "hidden fallback" };
+        out.push_str(&format!("\t<div id=\"wp-auth-check-wrap\" class=\"{class}\">\n\t<div id=\"wp-auth-check-bg\"></div>\n\t<div id=\"wp-auth-check\">\n\t<button type=\"button\" class=\"wp-auth-check-close button-link\"><span class=\"screen-reader-text\">\n\t\tClose dialog\t</span></button>\n\t\t\t"));
+        if same {
+            let locale = user_locale(ctx, admin.user_id)?;
+            let src = login::add_query_arg(
+                ctx,
+                &[
+                    ("interim-login", text(b"1")),
+                    ("wp_lang", text(locale.as_bytes())),
+                ],
+                &login_url,
+            )?;
+            let src = esc_url(ctx, &src)?;
+            out.push_str(&format!(
+                "<div id=\"wp-auth-check-form\" class=\"loading\" data-src=\"{src}\"></div>\n\t\t\t"
+            ));
+        }
+        let login_href = esc_url(ctx, &login_url)?;
+        out.push_str(&format!("<div class=\"wp-auth-fallback\">\n\t\t<p><b class=\"wp-auth-fallback-expired\" tabindex=\"0\">Session expired</b></p>\n\t\t<p><a href=\"{login_href}\" target=\"_blank\">Please log in again.</a>\n\t\tThe login page will open in a new tab. After logging in you can close it and return to this page.</p>\n\t</div>\n\t</div>\n\t</div>\n\t"));
+    }
+    let settings = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
+    // WP_Script_Modules::print_import_map (9): classic scripts' module
+    // dependencies. Of the core scripts, only wp-upload-media's are printed
+    // on these screens.
+    let closure = admin.scripts.closure(&admin.scripts.queue.clone());
+    let with_modules = [
+        "wp-block-library",
+        "wp-customize-widgets",
+        "wp-edit-post",
+        "wp-edit-site",
+        "wp-edit-widgets",
+        "wp-editor",
+        "wp-format-library",
+    ];
+    if let Some(handle) = with_modules
+        .iter()
+        .find(|h| closure.iter().any(|c| c == *h))
+    {
+        return unsupported(&format!("script module dependencies of {handle}"));
+    }
+    require_unhooked(ctx, "script_module_loader_src")?;
+    if closure.iter().any(|c| c == "wp-upload-media") {
+        let site = lossy(&option_bytes(ctx, "siteurl")?);
+        let map = format!(
+            "{{\"imports\":{{\"@wordpress/video-conversion/worker\":\"{site}/wp-includes/js/dist/script-modules/video-conversion/worker.min.js?ver=4d3627c45251ceb4f9a2\",\"@wordpress/vips/worker\":\"{site}/wp-includes/js/dist/script-modules/vips/worker.min.js?ver=7e33cd8c4128731126e8\"}}}}"
+        );
+        out.push_str(&format!(
+            "<script id=\"wp-importmap\" type=\"importmap\">\n{map}\n</script>\n"
+        ));
+    }
+    // _wp_footer_scripts (10): late styles, then the footer scripts.
+    let mut buffer = Vec::new();
+    refuse_unported_extra(admin)?;
+    for handle in admin.scripts.closure(&admin.scripts.queue.clone()) {
+        if UNPORTED_EXTRA.contains(&handle.as_str()) {
+            return unsupported(&format!("the {handle} script's localized data"));
+        }
+    }
+    wprs_scripts::print_late_styles(ctx, &mut admin.styles, &settings, &mut buffer)
+        .map_err(|e| e.to_string())?;
+    wprs_scripts::print_footer_scripts(ctx, &mut admin.scripts, &settings, &mut buffer)
+        .map_err(|e| e.to_string())?;
+    out.push_str(&lossy(&buffer));
+    // _print_emoji_detection_script, added during admin_print_scripts.
+    out.push_str(&lossy(
+        &wprs_theme::page::emoji_detection_script(ctx).map_err(|e| e.to_string())?,
+    ));
+    // _WP_Editors::editor_js and wp_link_dialog (priority 50).
+    if admin.editor_used {
+        let site = lossy(&option_bytes(ctx, "siteurl")?);
+        out.push_str(&super::dashboard::EDITOR_JS.replace("{site}", &site));
+        let linking = nonce(ctx, "internal-linking")?;
+        out.push_str(&super::dashboard::LINK_DIALOG.replace("{nonce:internal-linking}", &linking));
+    }
+    // compression_test() while can_compress_scripts is unset.
+    let can_compress = wprs_options::site::get(ctx, "can_compress_scripts", Value::Bool(false))
+        .map_err(|e| e.to_string())?;
+    if can_compress == Value::Bool(false) {
+        let nonce = nonce(ctx, "update_can_compress_scripts")?;
+        out.push_str(&COMPRESSION_TEST.replace("{nonce}", &nonce));
+    }
+    out.push_str("\n<div class=\"clear\"></div></div><!-- wpwrap -->\n<script>if(typeof wpOnload==='function')wpOnload();</script>\n</body>\n</html>\n");
+    do_action(ctx, "shutdown", &[]);
+    Ok(out.into_bytes())
+}
+
+/// The response headers admin.php and its admin_init callbacks send.
+pub(crate) fn response_headers(ctx: &mut Ctx, admin: &Admin) -> Result<Vec<(String, String)>> {
+    require_unhooked(ctx, "admin_referrer_policy")?;
+    let charset = lossy(&option_bytes(ctx, "blog_charset")?);
+    let html_type = lossy(&option_bytes(ctx, "html_type")?);
+    let mut headers = vec![
+        ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
+        (
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ),
+        (
+            "Referrer-Policy".into(),
+            "strict-origin-when-cross-origin".into(),
+        ),
+        ("X-Frame-Options".into(), "SAMEORIGIN".into()),
+        (
+            "Content-Security-Policy".into(),
+            "frame-ancestors 'self';".into(),
+        ),
+        (
+            "Content-Type".into(),
+            format!("{html_type}; charset={charset}"),
+        ),
+    ];
+    headers.extend(admin.headers.iter().cloned());
+    Ok(headers)
+}
+
+const CUSTOMIZE_SUPPORT_SCRIPT: &str = "<script>\n\t\t(function() {\n\t\t\tvar request, b = document.body, c = 'className', cs = 'customize-support', rcs = new RegExp('(^|\\\\s+)(no-)?'+cs+'(\\\\s+|$)');\n\n\t\t\t\trequest = true;\n\t\n\t\t\tb[c] = b[c].replace( rcs, ' ' );\n\t\t\t// The customizer requires postMessage and CORS (if the site is cross domain).\n\t\t\tb[c] += ( window.postMessage && request ? ' ' : ' no-' ) + cs;\n\t\t}());\n\t\n//# sourceURL=wp_customize_support_script\n</script>\n";
+
+const COMPRESSION_TEST: &str = "\t<script>\n\tvar compressionNonce = \"{nonce}\";\n\tvar testCompression = {\n\t\tget : function(test) {\n\t\t\tvar x;\n\t\t\tif ( window.XMLHttpRequest ) {\n\t\t\t\tx = new XMLHttpRequest();\n\t\t\t} else {\n\t\t\t\ttry{x=new ActiveXObject('Msxml2.XMLHTTP');}catch(e){try{x=new ActiveXObject('Microsoft.XMLHTTP');}catch(e){};}\n\t\t\t}\n\n\t\t\tif (x) {\n\t\t\t\tx.onreadystatechange = function() {\n\t\t\t\t\tvar r, h;\n\t\t\t\t\tif ( x.readyState == 4 ) {\n\t\t\t\t\t\tr = x.responseText.substr(0, 18);\n\t\t\t\t\t\th = x.getResponseHeader('Content-Encoding');\n\t\t\t\t\t\ttestCompression.check(r, h, test);\n\t\t\t\t\t}\n\t\t\t\t};\n\n\t\t\t\tx.open('GET', ajaxurl + '?action=wp-compression-test&test='+test+'&_ajax_nonce='+compressionNonce+'&'+(new Date()).getTime(), true);\n\t\t\t\tx.send('');\n\t\t\t}\n\t\t},\n\n\t\tcheck : function(r, h, test) {\n\t\t\tif ( ! r && ! test )\n\t\t\t\tthis.get(1);\n\n\t\t\tif ( 1 == test ) {\n\t\t\t\tif ( h && ( h.match(/deflate/i) || h.match(/gzip/i) ) )\n\t\t\t\t\tthis.get('no');\n\t\t\t\telse\n\t\t\t\t\tthis.get(2);\n\n\t\t\t\treturn;\n\t\t\t}\n\n\t\t\tif ( 2 == test ) {\n\t\t\t\tif ( '\"wpCompressionTest' === r )\n\t\t\t\t\tthis.get('yes');\n\t\t\t\telse\n\t\t\t\t\tthis.get('no');\n\t\t\t}\n\t\t}\n\t};\n\ttestCompression.check();\n\t</script>\n";

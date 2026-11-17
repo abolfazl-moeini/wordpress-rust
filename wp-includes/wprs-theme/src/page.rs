@@ -679,18 +679,97 @@ fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeErro
     Ok((head, foot))
 }
 
+/// _print_emoji_detection_script.
+pub fn emoji_detection_script<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let mut out = Vec::new();
+    for hook in [
+        "emoji_url",
+        "emoji_ext",
+        "emoji_svg_url",
+        "emoji_svg_ext",
+        "script_loader_src",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let concat = site_url(ctx, "wp-includes/js/wp-emoji-release.min.js?ver=7.1.4")?;
+    let settings = format!(
+        "{{\"baseUrl\":\"https://s.w.org/images/core/emoji/17.0.2/72x72/\",\"ext\":\".png\",\"svgUrl\":\"https://s.w.org/images/core/emoji/17.0.2/svg/\",\"svgExt\":\".svg\",\"source\":{{\"concatemoji\":\"{}\"}}}}",
+        String::from_utf8_lossy(&concat)
+    );
+    out.extend(
+        format!(
+            "<script id=\"wp-emoji-settings\" type=\"application/json\">\n{settings}\n</script>\n"
+        )
+        .as_bytes(),
+    );
+    let loader_url = site_url(ctx, "wp-includes/js/wp-emoji-loader.min.js")?;
+    out.extend(
+        format!(
+            "<script type=\"module\">\n{}\n//# sourceURL={}\n</script>\n",
+            crate::assets::EMOJI_LOADER.trim_end(),
+            String::from_utf8_lossy(&loader_url)
+        )
+        .as_bytes(),
+    );
+    Ok(out)
+}
+
 /// wp_print_font_faces for the theme.json font families.
 fn font_faces<C: ThemeContext>(ctx: &mut C, merged: &Json) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "wp_theme_json_get_font_families")?;
+    let mut families = Vec::new();
+    for origin in ["default", "theme", "custom"] {
+        families.extend(
+            merged["settings"]["typography"]["fontFamilies"][origin]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .cloned(),
+        );
+    }
+    print_font_faces(ctx, &families)
+}
+
+/// wp_print_font_faces for both admin_print_styles callbacks:
+/// wp_print_font_faces() (the theme.json families) followed by
+/// wp_print_font_faces_from_style_variations().
+pub fn admin_font_faces<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let merged = crate::global_styles::merged(ctx)?;
+    let mut out = font_faces(ctx, &merged)?;
+    // WP_Font_Face_Resolver::get_fonts_from_style_variations: every theme
+    // style variation (no blockTypes) in ksort()ed path order contributes its
+    // settings.typography.fontFamilies.theme list.
+    let mut families = Vec::new();
+    for (_, source) in crate::theme_json::style_variation_files() {
+        let variation: Json = serde_json::from_str(source)
+            .map_err(|_| ThemeError::Unsupported("invalid style variation JSON".into()))?;
+        if variation.get("blockTypes").is_some() {
+            continue;
+        }
+        // new WP_Theme_JSON( $variation ) keys the file's preset list by
+        // the 'theme' origin.
+        let list = &variation["settings"]["typography"]["fontFamilies"];
+        if list.is_object() {
+            return Err(ThemeError::Unsupported(
+                "origin-keyed variation presets".into(),
+            ));
+        }
+        families.extend(list.as_array().into_iter().flatten().cloned());
+    }
+    out.extend(print_font_faces(ctx, &families)?);
+    Ok(out)
+}
+
+/// wp_print_font_faces( $fonts ) for theme font families.
+fn print_font_faces<C: ThemeContext>(
+    ctx: &mut C,
+    families: &[Json],
+) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "font_face_font_display")?;
     let theme_uri = crate::patterns::template_directory_uri(ctx)?;
     let mut rules = Vec::new();
-    for origin in ["default", "theme", "custom"] {
-        for family in merged["settings"]["typography"]["fontFamilies"][origin]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
+    {
+        for family in families {
             for face in family["fontFace"].as_array().into_iter().flatten() {
                 let Some(map) = face.as_object() else {
                     continue;
@@ -1267,36 +1346,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     foot.extend(module_foot);
     foot.extend(crate::admin_bar::scripts(ctx)?);
     foot.extend(crate::comments::footer_scripts(ctx)?);
-    // _print_emoji_detection_script.
-    for hook in [
-        "emoji_url",
-        "emoji_ext",
-        "emoji_svg_url",
-        "emoji_svg_ext",
-        "script_loader_src",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    let concat = site_url(ctx, "wp-includes/js/wp-emoji-release.min.js?ver=7.1.4")?;
-    let settings = format!(
-        "{{\"baseUrl\":\"https://s.w.org/images/core/emoji/17.0.2/72x72/\",\"ext\":\".png\",\"svgUrl\":\"https://s.w.org/images/core/emoji/17.0.2/svg/\",\"svgExt\":\".svg\",\"source\":{{\"concatemoji\":\"{}\"}}}}",
-        String::from_utf8_lossy(&concat)
-    );
-    foot.extend(
-        format!(
-            "<script id=\"wp-emoji-settings\" type=\"application/json\">\n{settings}\n</script>\n"
-        )
-        .as_bytes(),
-    );
-    let loader_url = site_url(ctx, "wp-includes/js/wp-emoji-loader.min.js")?;
-    foot.extend(
-        format!(
-            "<script type=\"module\">\n{}\n//# sourceURL={}\n</script>\n",
-            crate::assets::EMOJI_LOADER.trim_end(),
-            String::from_utf8_lossy(&loader_url)
-        )
-        .as_bytes(),
-    );
+    foot.extend(emoji_detection_script(ctx)?);
 
     let toolbar = crate::admin_bar::render(ctx, main)?;
     let charset = option(ctx, "blog_charset")?;

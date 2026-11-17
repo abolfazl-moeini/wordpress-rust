@@ -275,7 +275,7 @@ pub(crate) fn get_comment<C: ThemeContext>(
 }
 
 /// get_post for a numeric ID.
-pub(crate) fn get_post<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeError> {
+pub fn get_post<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeError> {
     if id <= 0 {
         return Ok(None);
     }
@@ -329,10 +329,7 @@ fn comment_type<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, 
 }
 
 /// get_comment_author.
-pub(crate) fn comment_author<C: ThemeContext>(
-    ctx: &mut C,
-    comment: &Row,
-) -> Result<Vec<u8>, ThemeError> {
+pub fn comment_author<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
     let mut author = field(comment, "comment_author");
     if author.is_empty() || author == b"0" {
         let user = int(&field(comment, "user_id"));
@@ -362,7 +359,7 @@ pub(crate) fn comment_author<C: ThemeContext>(
 }
 
 /// get_comment_author_url.
-pub(crate) fn comment_author_url<C: ThemeContext>(
+pub fn comment_author_url<C: ThemeContext>(
     ctx: &mut C,
     comment: &Row,
 ) -> Result<Vec<u8>, ThemeError> {
@@ -463,10 +460,7 @@ fn page_of_comment<C: ThemeContext>(
 }
 
 /// get_comment_link with default arguments outside the comment loop.
-pub(crate) fn comment_link<C: ThemeContext>(
-    ctx: &mut C,
-    comment: &Row,
-) -> Result<Vec<u8>, ThemeError> {
+pub fn comment_link<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
     let post = int(&field(comment, "comment_post_ID"));
     let Some(post) = get_post(ctx, post)? else {
         return unsupported("comment links without a post");
@@ -1059,7 +1053,7 @@ fn avatar_loading<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>, Th
 }
 
 /// get_avatar( $comment, $size, '', $alt, array( 'class' => ... ) ).
-pub(crate) fn get_avatar<C: ThemeContext>(
+pub fn get_avatar<C: ThemeContext>(
     ctx: &mut C,
     comment: &Row,
     size: i64,
@@ -1107,7 +1101,7 @@ pub(crate) fn get_avatar<C: ThemeContext>(
 
 /// get_avatar( $user_id, $size, '', $alt, array( 'class' => $class ) ); an
 /// empty class is get_avatar's default null class.
-pub(crate) fn get_user_avatar<C: ThemeContext>(
+pub fn get_user_avatar<C: ThemeContext>(
     ctx: &mut C,
     user: i64,
     size: i64,
