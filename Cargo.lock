@@ -2078,6 +2078,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "wprs-blocks",
+ "wprs-db",
  "wprs-formatting",
  "wprs-hooks",
  "wprs-html",
@@ -2150,6 +2151,7 @@ dependencies = [
 name = "wprs-query"
 version = "0.1.0"
 dependencies = [
+ "regex",
  "wprs-db",
  "wprs-formatting",
  "wprs-hooks",

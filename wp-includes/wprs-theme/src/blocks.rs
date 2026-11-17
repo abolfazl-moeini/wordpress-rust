@@ -744,19 +744,7 @@ pub fn render<C: ThemeContext>(
                 _ => return unsupported("author display name coercion"),
             };
             if boolean(block, "isLink", false) {
-                if wprs_options::get(ctx, "permalink_structure", None)?.to_bool() {
-                    return unsupported("pretty author links");
-                }
-                let url = content::home_url(ctx, format!("?author={author}").as_bytes())?;
-                let url = match apply_filters(
-                    ctx,
-                    "author_link",
-                    Value::String(url),
-                    &[Value::Int(author), Value::String(Vec::new())],
-                ) {
-                    Value::String(s) => s,
-                    _ => return unsupported("author_link string coercion"),
-                };
+                let url = wprs_feeds::permalinks::get_author_posts_url(ctx, author, b"")?;
                 let target = string(block, "linkTarget").unwrap_or_else(|| b"_self".to_vec());
                 name = [
                     b"<a href=\"".as_slice(),

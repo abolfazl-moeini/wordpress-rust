@@ -69,44 +69,9 @@ pub fn home_url<C: FeedContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, Fee
     )))
 }
 
-/// link-template.php::get_permalink for posts and pages on plain permalinks.
+/// link-template.php::get_permalink.
 pub fn get_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
-    if !option_bytes(ctx, "permalink_structure")?.is_empty() {
-        return unsupported("pretty permalinks");
-    }
-    let id = post_id(post);
-    match field(post, "post_type").as_slice() {
-        b"post" => {
-            let link = home_url(ctx, format!("?p={id}").as_bytes())?;
-            Ok(bytes(&apply_filters(
-                ctx,
-                "post_link",
-                text(&link),
-                &[post_value(post), Value::Bool(false)],
-            )))
-        }
-        b"page" => {
-            if option_bytes(ctx, "show_on_front")? == b"page"
-                && option_bytes(ctx, "page_on_front")? == id.to_string().as_bytes()
-            {
-                return unsupported("static front page links");
-            }
-            let link = home_url(ctx, format!("?page_id={id}").as_bytes())?;
-            let link = bytes(&apply_filters(
-                ctx,
-                "_get_page_link",
-                text(&link),
-                &[Value::Int(id)],
-            ));
-            Ok(bytes(&apply_filters(
-                ctx,
-                "page_link",
-                text(&link),
-                &[Value::Int(id), Value::Bool(false)],
-            )))
-        }
-        _ => unsupported("permalinks for other post types"),
-    }
+    crate::permalinks::get_permalink(ctx, post)
 }
 
 /// post-template.php::post_password_required for a request without the

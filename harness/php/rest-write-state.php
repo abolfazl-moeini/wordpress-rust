@@ -2,7 +2,7 @@
 global $wpdb;
 $mode = $args[0];
 $path = $args[1];
-if ($wpdb->dbname !== 'wprs_reference' || $wpdb->prefix !== 'wp_') {
+if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') {
     throw new RuntimeException('REST write checkpoints require the disposable reference database');
 }
 $tables = $wpdb->get_col('SHOW TABLES');

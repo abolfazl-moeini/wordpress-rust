@@ -187,6 +187,11 @@ fn author_posts_url<C: RestContext>(
     id: i64,
     nicename: &[u8],
 ) -> Result<Vec<u8>, RestError> {
+    if wprs_options::get(ctx, "permalink_structure", None)?.to_bool() {
+        return Ok(wprs_feeds::permalinks::get_author_posts_url(
+            ctx, id, nicename,
+        )?);
+    }
     let home = wprs_feeds::links::home_url(ctx, b"/", Value::Null)?;
     let link = [home.as_slice(), format!("?author={id}").as_bytes()].concat();
     string_of(

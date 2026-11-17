@@ -536,27 +536,7 @@ fn item<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     }
     out.extend_from_slice(b"]]></content:encoded>\n\t\t\t\t\t\n\t\t");
     if show_comments {
-        let id = post_id(post);
-        let key: &[u8] = if field(post, "post_type") == b"page" {
-            b"page_id"
-        } else {
-            b"p"
-        };
-        let base = home_url(ctx, b"/")?;
-        let url = [
-            base.as_slice(),
-            b"?feed=rss2&",
-            key,
-            b"=",
-            id.to_string().as_bytes(),
-        ]
-        .concat();
-        let url = bytes(&apply_filters(
-            ctx,
-            "post_comments_feed_link",
-            text(&url),
-            &[],
-        ));
+        let url = crate::permalinks::get_post_comments_feed_link(ctx, post)?;
         out.extend_from_slice(b"\t\t\t<wfw:commentRss>");
         out.extend(esc_url(ctx, &url)?);
         out.extend_from_slice(b"</wfw:commentRss>\n\t\t\t<slash:comments>");

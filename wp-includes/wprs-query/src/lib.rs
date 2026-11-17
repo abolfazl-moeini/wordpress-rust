@@ -4,6 +4,7 @@
 //! front-end requests on a plain-permalink single site; unported query
 //! features (meta/date queries, page paths, attachments, rewrite rules,
 //! logged-in visibility) fail explicitly rather than guessing.
+pub mod rewrite;
 pub mod tax_query;
 pub mod wp;
 pub mod wp_query;

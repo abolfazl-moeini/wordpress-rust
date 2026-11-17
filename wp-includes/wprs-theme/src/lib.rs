@@ -19,6 +19,7 @@ pub mod page;
 pub mod patterns;
 mod post_navigation;
 mod query_loop;
+mod redirect;
 mod search;
 pub mod stylesheet;
 mod supports;
@@ -101,6 +102,9 @@ pub fn process_interactivity<C: ThemeContext>(
 }
 
 pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+    if let Some(response) = redirect::redirect_canonical(ctx, main)? {
+        return Ok(response);
+    }
     if let Some(response) = canonical::recover_numeric(ctx, main)? {
         return Ok(response);
     }

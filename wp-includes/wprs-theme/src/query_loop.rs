@@ -615,10 +615,7 @@ fn trailingslashit(url: &[u8]) -> Vec<u8> {
 
 /// get_pagenum_link($pagenum, false) on plain permalinks, before escaping.
 fn pagenum_url<C: ThemeContext>(ctx: &mut C, pagenum: i64) -> Result<Vec<u8>, ThemeError> {
-    if !matches!(wprs_options::get(ctx, "permalink_structure", None)?, Value::String(s) if s.is_empty())
-    {
-        return unsupported("pagination links on pretty permalinks");
-    }
+    let pretty = !matches!(wprs_options::get(ctx, "permalink_structure", None)?, Value::String(s) if s.is_empty());
     let uri = ctx.request_uri();
     // remove_query_arg('paged') on REQUEST_URI.
     let request = add_query_arg(ctx, &[(b"paged".to_vec(), Value::Bool(false))], &uri)?;
@@ -640,6 +637,65 @@ fn pagenum_url<C: ThemeContext>(ctx: &mut C, pagenum: i64) -> Result<Vec<u8>, Th
         .iter()
         .position(|c| *c != b'/')
         .unwrap_or(request.len());
+    if pretty {
+        let rw = wprs_feeds::permalinks::rewrite(ctx)?;
+        let request = request[start..].to_vec();
+        let (mut request, query_string) = match request.iter().position(|c| *c == b'?') {
+            Some(at) => (request[..at].to_vec(), request[at..].to_vec()),
+            None => (request, Vec::new()),
+        };
+        // preg_replace("|page/\d+/?$|", '').
+        let mut end = request.len();
+        if request.last() == Some(&b'/') {
+            end -= 1;
+        }
+        let digits_start = request[..end]
+            .iter()
+            .rposition(|c| !c.is_ascii_digit())
+            .map_or(0, |i| i + 1);
+        let base = rw.pagination_base.as_bytes();
+        if digits_start < end
+            && digits_start > base.len()
+            && &request[digits_start - base.len() - 1..digits_start - 1] == base
+            && request[digits_start - 1] == b'/'
+        {
+            request.truncate(digits_start - 1 - base.len());
+        }
+        // preg_replace('|^index.php|i', '').
+        if request.len() >= 9 && request[..9].eq_ignore_ascii_case(rw.index.as_bytes()) {
+            request.drain(..9);
+        }
+        let skip = request
+            .iter()
+            .position(|c| *c != b'/')
+            .unwrap_or(request.len());
+        let request = request[skip..].to_vec();
+        let mut parts: Vec<Vec<u8>> = vec![wprs_feeds::permalinks::untrailingslashit(home.clone())];
+        if rw.using_index_permalinks() && (pagenum > 1 || !request.is_empty()) {
+            parts.push(rw.index.as_bytes().to_vec());
+        }
+        parts.push(wprs_feeds::permalinks::untrailingslashit(request));
+        if pagenum > 1 {
+            parts.push(rw.pagination_base.as_bytes().to_vec());
+            parts.push(pagenum.to_string().into_bytes());
+        }
+        let parts: Vec<Vec<u8>> = parts
+            .into_iter()
+            .filter(|p| !p.is_empty() && p != b"0")
+            .collect();
+        let mut url =
+            wprs_feeds::permalinks::user_trailingslashit(ctx, parts.join(&b'/'), "paged")?;
+        url.extend(query_string);
+        return match apply_filters(
+            ctx,
+            "get_pagenum_link",
+            Value::String(url),
+            &[Value::Int(pagenum)],
+        ) {
+            Value::String(s) => Ok(s),
+            _ => unsupported("non-string get_pagenum_link result"),
+        };
+    }
     let url = [trailingslashit(&home).as_slice(), &request[start..]].concat();
     let url = if pagenum > 1 {
         add_query_arg(ctx, &[(b"paged".to_vec(), Value::Int(pagenum))], &url)?
@@ -824,19 +880,26 @@ fn pagination_numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec
         };
         let paged = main.vars.get(&key("paged")).map_or(0, Value::to_int);
         let current = if paged != 0 { paged } else { 1 };
-        // paginate_links defaults on plain permalinks.
+        // paginate_links defaults.
         let first = decode_esc_url(&pagenum_link(ctx, 1)?)?;
         let base_url = first.split(|c| *c == b'?').next().unwrap_or_default();
         let base = [trailingslashit(base_url).as_slice(), b"%_%"].concat();
-        paginate_links(
-            ctx,
-            &base,
-            b"?paged=%#%",
-            total,
-            current,
-            mid_size,
-            Vec::new(),
-        )?
+        let rw = wprs_feeds::permalinks::rewrite(ctx)?;
+        let mut format = Vec::new();
+        if rw.using_index_permalinks() && !first.windows(9).any(|w| w == b"index.php") {
+            format.extend(b"index.php/");
+        }
+        if rw.using_permalinks() {
+            let tail = wprs_feeds::permalinks::user_trailingslashit(
+                ctx,
+                format!("{}/%#%", rw.pagination_base).into_bytes(),
+                "paged",
+            )?;
+            format.extend(tail);
+        } else {
+            format.extend(b"?paged=%#%");
+        }
+        paginate_links(ctx, &base, &format, total, current, mid_size, Vec::new())?
     } else {
         let query = custom_query(ctx, page)?;
         let total = if max_page == 0 || max_page > query.max_num_pages {

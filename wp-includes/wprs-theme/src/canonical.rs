@@ -80,10 +80,19 @@ pub fn recover_numeric<C: FeedContext>(
             "filtered canonical chain check".into(),
         ));
     }
+    redirect_response(ctx, main, &target)
+}
+
+/// wp_redirect() with status 301 after redirect_canonical chose `target`.
+pub fn redirect_response<C: FeedContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    target: &[u8],
+) -> Result<Option<Response>, ThemeError> {
     let location = string(apply_filters(
         ctx,
         "wp_redirect",
-        text(&target),
+        text(target),
         &[Value::Int(301)],
     ))?;
     let status = apply_filters(
@@ -106,25 +115,25 @@ pub fn recover_numeric<C: FeedContext>(
     }
     let charset = string(wprs_options::get(ctx, "blog_charset", None)?)?;
     let mime = string(wprs_options::get(ctx, "html_type", None)?)?;
-    let mut headers = vec![
-        (
-            "Content-Type".into(),
-            format!(
-                "{}; charset={}",
-                String::from_utf8_lossy(&mime),
-                String::from_utf8_lossy(&charset)
-            ),
+    let mut headers = vec![(
+        "Content-Type".into(),
+        format!(
+            "{}; charset={}",
+            String::from_utf8_lossy(&mime),
+            String::from_utf8_lossy(&charset)
         ),
-        ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
-        (
+    )];
+    if main.flags.is_404 {
+        headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+        headers.push((
             "Cache-Control".into(),
             "no-cache, must-revalidate, max-age=0, no-store, private".into(),
-        ),
-        (
-            "Location".into(),
-            String::from_utf8_lossy(&location).into_owned(),
-        ),
-    ];
+        ));
+    }
+    headers.push((
+        "Location".into(),
+        String::from_utf8_lossy(&location).into_owned(),
+    ));
     if let Value::String(by) = apply_filters(
         ctx,
         "x_redirect_by",

@@ -114,6 +114,9 @@ fn term_link<C: RestContext>(
     tax: &Taxonomy,
     term: &Row,
 ) -> Result<Vec<u8>, RestError> {
+    if wprs_options::get(ctx, "permalink_structure", None)?.to_bool() {
+        return Ok(wprs_feeds::permalinks::get_term_link(ctx, term)?);
+    }
     require_unhooked(ctx, "pre_term_link")?;
     let id = int(&field(term, "term_id"));
     let path = if tax.name == "category" {

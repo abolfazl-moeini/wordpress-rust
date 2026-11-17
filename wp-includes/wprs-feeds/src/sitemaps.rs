@@ -58,12 +58,6 @@ fn option_bytes<C: FeedContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, Feed
         _ => Vec::new(),
     })
 }
-fn require_plain_permalinks<C: FeedContext>(ctx: &mut C) -> Result<(), FeedError> {
-    if !option_bytes(ctx, "permalink_structure")?.is_empty() {
-        return unsupported("sitemap URLs with pretty permalinks");
-    }
-    Ok(())
-}
 fn require_english<C: FeedContext>(ctx: &mut C) -> Result<(), FeedError> {
     let locale = option_bytes(ctx, "WPLANG")?;
     if !locale.is_empty() && locale != b"en_US" {
@@ -258,7 +252,19 @@ impl Provider {
         subtype: &str,
         page: i64,
     ) -> Result<Vec<u8>, FeedError> {
-        require_plain_permalinks(ctx)?;
+        if !option_bytes(ctx, "permalink_structure")?.is_empty() {
+            let mut params = vec![self.name().to_string()];
+            if !subtype.is_empty() && subtype != "0" {
+                params.push(subtype.to_string());
+            }
+            if page != 0 {
+                params.push(page.to_string());
+            }
+            return home_url(
+                ctx,
+                format!("/wp-sitemap-{}.xml", params.join("-")).as_bytes(),
+            );
+        }
         let mut query = b"/?sitemap=".to_vec();
         query.extend(urlencode(self.name().as_bytes()));
         if !subtype.is_empty() && subtype != "0" {
@@ -455,6 +461,13 @@ fn term_query_sql<C: FeedContext>(
 
 /// taxonomy.php::get_term_link on plain permalinks.
 fn term_link<C: FeedContext>(ctx: &mut C, row: &Row, taxonomy: &str) -> Result<Vec<u8>, FeedError> {
+    if !option_bytes(ctx, "permalink_structure")?.is_empty() {
+        let mut full = row.clone();
+        if !full.iter().any(|(name, _)| name == "taxonomy") {
+            full.push(("taxonomy".into(), Some(taxonomy.as_bytes().to_vec())));
+        }
+        return crate::permalinks::get_term_link(ctx, &full);
+    }
     let term = term_value(row);
     if apply_filters(
         ctx,
@@ -592,22 +605,11 @@ fn users_query<C: FeedContext>(
 fn users_url_list<C: FeedContext>(ctx: &mut C, page: i64) -> Result<Vec<Entry>, FeedError> {
     require_unhooked(ctx, "wp_sitemaps_users_pre_url_list")?;
     require_unhooked(ctx, "wp_sitemaps_users_entry")?;
-    require_plain_permalinks(ctx)?;
     let max = max_urls(ctx, "user")?;
     let (ids, _) = users_query(ctx, Some(page), max)?;
     let mut list = Vec::new();
     for id in ids {
-        let mut link = home_url(ctx, b"/")?;
-        link.extend(format!("?author={id}").as_bytes());
-        let link = string(
-            apply_filters(
-                ctx,
-                "author_link",
-                Value::String(link),
-                &[Value::Int(id), text(b"")],
-            ),
-            "author link",
-        )?;
+        let link = crate::permalinks::get_author_posts_url(ctx, id, b"")?;
         list.push(entry(link));
     }
     Ok(list)
@@ -662,15 +664,23 @@ fn providers<C: FeedContext>(ctx: &mut C) -> Result<Vec<Provider>, FeedError> {
 
 /// WP_Sitemaps_Renderer stylesheet processing instruction.
 fn stylesheet_pi<C: FeedContext>(ctx: &mut C, index: bool) -> Result<Vec<u8>, FeedError> {
-    require_plain_permalinks(ctx)?;
+    let pretty = !option_bytes(ctx, "permalink_structure")?.is_empty();
     let (path, hook): (&[u8], _) = if index {
         (
-            b"/?sitemap-stylesheet=index",
+            if pretty {
+                b"/wp-sitemap-index.xsl"
+            } else {
+                b"/?sitemap-stylesheet=index"
+            },
             "wp_sitemaps_stylesheet_index_url",
         )
     } else {
         (
-            b"/?sitemap-stylesheet=sitemap",
+            if pretty {
+                b"/wp-sitemap.xsl"
+            } else {
+                b"/?sitemap-stylesheet=sitemap"
+            },
             "wp_sitemaps_stylesheet_url",
         )
     };

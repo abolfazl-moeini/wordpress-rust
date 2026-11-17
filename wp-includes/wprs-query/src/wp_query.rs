@@ -1777,7 +1777,7 @@ fn join_ids(ids: &[i64]) -> String {
 }
 
 /// formatting.php::sanitize_title_for_query (ASCII).
-fn sanitize_title_for_query<C: QueryContext>(
+pub(crate) fn sanitize_title_for_query<C: QueryContext>(
     ctx: &mut C,
     title: &[u8],
 ) -> Result<Vec<u8>, QueryError> {

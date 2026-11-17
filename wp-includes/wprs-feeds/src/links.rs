@@ -73,7 +73,18 @@ pub fn rest_link_header<C: FeedContext>(
     ctx: &mut C,
 ) -> Result<Option<(String, String)>, FeedError> {
     if wprs_options::get(ctx, "permalink_structure", None)?.to_bool() {
-        return unsupported("REST root link on pretty permalinks");
+        let url = crate::permalinks::rest_url(ctx, "/")?;
+        let url = bytes(
+            wprs_formatting::url::sanitize_url(ctx, text(&url), Value::Null)
+                .map_err(|error| FeedError::Unsupported(error.to_string()))?,
+        )?;
+        return Ok(Some((
+            "Link".into(),
+            format!(
+                "<{}>; rel=\"https://api.w.org/\"",
+                String::from_utf8_lossy(&url)
+            ),
+        )));
     }
     let mut url = home_url(ctx, b"", text(b"rest"))?;
     while matches!(url.last(), Some(b'/' | b'\\')) {

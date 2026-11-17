@@ -1440,6 +1440,7 @@ fn query_check(
             &wprs_query::wp::Request {
                 get: &get,
                 post: &post,
+                path: path.split_once('?').map_or(path, |(p, _)| p),
             },
         )?;
         wp.query_posts(ctx, &mut main)?;
@@ -2006,6 +2007,7 @@ fn dispatch(
         &wprs_query::wp::Request {
             get: &get,
             post: &post,
+            path,
         },
     )
     .map_err(|e| e.to_string())?;

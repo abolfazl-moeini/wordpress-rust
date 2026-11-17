@@ -81,7 +81,7 @@ fn site_url<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeEr
 fn rest_url<C: ThemeContext>(ctx: &mut C, route: &str) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "rest_url")?;
     if !option(ctx, "permalink_structure")?.is_empty() {
-        return unsupported("REST discovery links on pretty permalinks");
+        return Ok(wprs_feeds::permalinks::rest_url(ctx, route)?);
     }
     let route = if route.is_empty() { "/" } else { route };
     let route = format!("/{}", route.trim_start_matches('/'));
@@ -318,18 +318,15 @@ fn feeds<C: ThemeContext>(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    if !option(ctx, "permalink_structure")?.is_empty() {
-        return unsupported("feed links on pretty permalinks");
-    }
     let name = option(ctx, "blogname")?;
     let mut out = Vec::new();
-    let posts = home(ctx, "?feed=rss2")?;
+    let posts = wprs_feeds::permalinks::get_feed_link(ctx, "")?;
     out.extend(feed_link_tag(
         ctx,
         &[name.as_slice(), b" &raquo; Feed"].concat(),
         &posts,
     )?);
-    let comments = home(ctx, "?feed=comments-rss2")?;
+    let comments = wprs_feeds::permalinks::get_feed_link(ctx, "comments_rss2")?;
     out.extend(feed_link_tag(
         ctx,
         &[name.as_slice(), b" &raquo; Comments Feed"].concat(),
@@ -363,13 +360,7 @@ fn feeds<C: ThemeContext>(
             {
                 return unsupported("comment feed titles needing the_title_attribute escaping");
             }
-            let id = post_id(post);
-            let link = if content::field(post, "post_type") == b"page" {
-                home(ctx, &format!("?feed=rss2&page_id={id}"))?
-            } else {
-                home(ctx, &format!("?feed=rss2&p={id}"))?
-            };
-            require_unhooked(ctx, "post_comments_feed_link")?;
+            let link = wprs_feeds::permalinks::get_post_comments_feed_link(ctx, post)?;
             Some((
                 [name.as_slice(), b" &raquo; ", &title, b" Comments Feed"].concat(),
                 link,
@@ -382,15 +373,7 @@ fn feeds<C: ThemeContext>(
     } else if f.is_category || f.is_tag {
         match queried {
             Some(QueriedObject::Term(term)) => {
-                let id = Value::String(term_field(term, "term_id")).to_int();
-                let link = if f.is_category {
-                    require_unhooked(ctx, "category_feed_link")?;
-                    home(ctx, &format!("?feed=rss2&cat={id}"))?
-                } else {
-                    require_unhooked(ctx, "tag_feed_link")?;
-                    let slug = String::from_utf8_lossy(&term_field(term, "slug")).into_owned();
-                    home(ctx, &format!("?feed=rss2&tag={slug}"))?
-                };
+                let link = wprs_feeds::permalinks::get_term_feed_link(ctx, term)?;
                 let kind: &[u8] = if f.is_category {
                     b" Category Feed"
                 } else {
@@ -411,21 +394,15 @@ fn feeds<C: ThemeContext>(
         }
     } else if f.is_author {
         let id = paged(main, "author");
-        require_unhooked(ctx, "author_feed_link")?;
         let display = user_display_name(ctx, id)?;
-        let link = home(ctx, &format!("?feed=rss2&author={id}"))?;
+        let link = wprs_feeds::permalinks::get_author_feed_link(ctx, id)?;
         Some((
             [name.as_slice(), b" &raquo; Posts by ", &display, b" Feed"].concat(),
             link,
         ))
     } else if f.is_search {
-        require_unhooked(ctx, "search_feed_link")?;
         let raw = search_query(ctx, main, false)?;
-        let encoded = wprs_formatting::query_arg::urlencode(&raw);
-        let link = home(
-            ctx,
-            &format!("?s={}&feed=rss2", String::from_utf8_lossy(&encoded)),
-        )?;
+        let link = wprs_feeds::permalinks::get_search_feed_link(ctx, &raw)?;
         Some((
             [
                 name.as_slice(),

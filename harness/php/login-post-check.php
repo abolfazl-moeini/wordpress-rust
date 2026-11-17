@@ -2,7 +2,7 @@
 // Private, disposable-fixture-only login contract. Payloads may contain cookies
 // and passwords; never echo them or pass them on the command line.
 global $wpdb;
-if ($wpdb->dbname !== 'wprs_reference' || $wpdb->prefix !== 'wp_') { throw new RuntimeException('Login contract requires the disposable reference'); }
+if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') { throw new RuntimeException('Login contract requires the disposable reference'); }
 $mode = $args[0];
 $file = $args[1];
 $data = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
@@ -41,7 +41,7 @@ if ($mode === 'before') {
 require_once __DIR__ . '/stored-values.php';
 $c = json_decode(file_get_contents(dirname(__DIR__) . '/.local/credentials.json'), true, 512, JSON_THROW_ON_ERROR);
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-$target = new mysqli('127.0.0.1', 'wprs_test', $c['wprs_password'], 'wprs_test', 3307);
+$target = new mysqli('127.0.0.1', 'wprs_test', $c['wprs_password'], getenv('WPRS_TARGET_DB') ?: 'wprs_test', 3307);
 $target->set_charset('utf8mb4');
 $user = get_userdata($id);
 $problem = static function ($message) { throw new RuntimeException('Login contract: ' . $message); };

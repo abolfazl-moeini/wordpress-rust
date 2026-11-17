@@ -80,48 +80,9 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     if filtered != terms {
         return unsupported("filtered post term objects");
     }
-    if !matches!(wprs_options::get(ctx, "permalink_structure", None)?, Value::String(value) if value.is_empty())
-    {
-        return unsupported("pretty term permalinks");
-    }
     let mut links = PhpArray::new();
     for (index, row) in rows.iter().enumerate() {
-        let term = term_value(row);
-        if apply_filters(
-            ctx,
-            "pre_term_link",
-            Value::Bool(false),
-            std::slice::from_ref(&term),
-        )
-        .to_bool()
-        {
-            return unsupported("custom term permalink structure");
-        }
-        let term_id = String::from_utf8_lossy(&content::field(row, "term_id"))
-            .parse()
-            .unwrap_or(0);
-        let query = if taxonomy == b"category" {
-            format!("?cat={term_id}").into_bytes()
-        } else {
-            [b"?tag=".as_slice(), &content::field(row, "slug")].concat()
-        };
-        let url = content::home_url(ctx, &query)?;
-        let url = bytes(apply_filters(
-            ctx,
-            if taxonomy == b"category" {
-                "category_link"
-            } else {
-                "tag_link"
-            },
-            Value::String(url),
-            &[Value::Int(term_id)],
-        ))?;
-        let url = bytes(apply_filters(
-            ctx,
-            "term_link",
-            Value::String(url),
-            &[term, Value::String(taxonomy.clone())],
-        ))?;
+        let url = wprs_feeds::permalinks::get_term_link(ctx, row)?;
         let url = content::esc_url(ctx, &url)?;
         links.insert(
             Key::Int(index as i64),

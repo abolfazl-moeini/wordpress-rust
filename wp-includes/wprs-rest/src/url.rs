@@ -32,7 +32,10 @@ pub fn rest_url<C: RestContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, Res
     let start = path.iter().position(|c| *c != b'/').unwrap_or(path.len());
     let path = [b"/".as_slice(), &path[start..]].concat();
     if wprs_options::get(ctx, "permalink_structure", None)?.to_bool() {
-        return unsupported("REST URLs on pretty permalinks");
+        return Ok(wprs_feeds::permalinks::rest_url(
+            ctx,
+            &String::from_utf8_lossy(&path),
+        )?);
     }
     let mut url = wprs_feeds::links::home_url(ctx, b"", text(b"rest"))?;
     while matches!(url.last(), Some(b'/' | b'\\')) {

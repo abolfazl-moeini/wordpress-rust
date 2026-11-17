@@ -32,32 +32,32 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     if query.posts.is_empty() {
         return Ok(Vec::new());
     }
-    if query
-        .posts
-        .iter()
-        .any(|post| content::field(post, "post_parent") != b"0")
-    {
-        return unsupported("hierarchical page-list children");
-    }
     let main = ctx.theme_state().main.clone().unwrap_or_default();
     // get_queried_object_id().
     let (_, active_id) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
     let front_page = wprs_options::get(ctx, "page_on_front", None)?.to_int();
     let inside_navigation = ctx.theme_state().inside_navigation > 0;
-    let mut html = Vec::new();
+    // get_pages() hierarchical: only pages reachable from a top-level page.
+    let parent_of =
+        |post: &wprs_query::Row| Value::String(content::field(post, "post_parent")).to_int();
+    let mut ancestors: Vec<i64> = Vec::new();
+    if active_id != 0
+        && let Some(active) = query.posts.iter().find(|p| post_id(p) == active_id)
+    {
+        let mut parent = parent_of(active);
+        while parent != 0 && !ancestors.contains(&parent) && parent != active_id {
+            ancestors.push(parent);
+            let p = ctx.table_prefix();
+            let rows = ctx.query_rows(&format!(
+                "SELECT post_parent FROM {p}posts WHERE ID = {parent}"
+            ))?;
+            parent = rows.first().map_or(0, |r| {
+                Value::String(content::field(r, "post_parent")).to_int()
+            });
+        }
+    }
+    let mut items = Vec::new();
     for post in &query.posts {
-        let id = post_id(post);
-        let active = id == active_id;
-        let mut classes = b"wp-block-pages-list__item".to_vec();
-        if active {
-            classes.extend(b" current-menu-item");
-        }
-        if inside_navigation {
-            classes.extend(b" wp-block-navigation-item open-on-hover-click");
-        }
-        if id == front_page {
-            classes.extend(b" menu-item-home");
-        }
         let mut title = content::field(post, "post_title");
         if title.is_empty() || title == b"0" {
             title = b"(no title)".to_vec();
@@ -66,32 +66,41 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
             return unsupported("page-list title post KSES");
         }
         let link = content::get_permalink(ctx, post)?;
-        let link = content::esc_url(ctx, &link)?;
-        html.extend(
-            [
-                b"<li class=\"".as_slice(),
-                &escaped(ctx, &classes)?,
-                b"\"><a class=\"wp-block-pages-list__item__link",
-                if inside_navigation {
-                    b" wp-block-navigation-item__content"
-                } else {
-                    b""
-                },
-                b"\" href=\"",
-                &link,
-                b"\"",
-                if active {
-                    b" aria-current=\"page\""
-                } else {
-                    b""
-                },
-                b">",
-                &title,
-                b"</a></li>",
-            ]
-            .concat(),
-        );
+        items.push(PageItem {
+            id: post_id(post),
+            parent: parent_of(post),
+            title,
+            link,
+        });
     }
+    let reachable = |item: &PageItem| {
+        let mut parent = item.parent;
+        let mut hops = 0;
+        while parent != 0 && hops <= items.len() {
+            match items.iter().find(|i| i.id == parent) {
+                Some(p) => parent = p.parent,
+                None => return false,
+            }
+            hops += 1;
+        }
+        parent == 0
+    };
+    let visible: Vec<&PageItem> = items.iter().filter(|i| reachable(i)).collect();
+    let mut html = Vec::new();
+    let top: Vec<&PageItem> = visible.iter().copied().filter(|i| i.parent == 0).collect();
+    render_pages(
+        ctx,
+        &visible,
+        &top,
+        &PageListState {
+            active_id,
+            ancestors: &ancestors,
+            front_page,
+            navigation: inside_navigation,
+        },
+        0,
+        &mut html,
+    )?;
     Ok(wrap("ul", &wrapper(ctx, block, b"")?, &html))
 }
 
@@ -391,4 +400,99 @@ pub fn process<C: ThemeContext>(
         }
     }
     Ok(Some(tags.get_updated_html()))
+}
+
+struct PageItem {
+    id: i64,
+    parent: i64,
+    title: Vec<u8>,
+    link: Vec<u8>,
+}
+
+struct PageListState<'a> {
+    active_id: i64,
+    ancestors: &'a [i64],
+    front_page: i64,
+    navigation: bool,
+}
+
+const SUBMENU_ICON: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M1.50002 4L6.00002 8L10.5 4\" stroke-width=\"1.5\"></path></svg>";
+
+/// block_core_page_list_render_nested_page_list (hover visibility, icons on).
+fn render_pages<C: ThemeContext>(
+    ctx: &mut C,
+    all: &[&PageItem],
+    level: &[&PageItem],
+    state: &PageListState<'_>,
+    depth: usize,
+    out: &mut Vec<u8>,
+) -> Result<(), ThemeError> {
+    for page in level {
+        let children: Vec<&PageItem> = all
+            .iter()
+            .copied()
+            .filter(|i| i.parent == page.id)
+            .collect();
+        let active = page.id == state.active_id;
+        let mut classes = Vec::new();
+        if active {
+            classes.extend(b" current-menu-item");
+        }
+        if state.ancestors.contains(&page.id) {
+            classes.extend(b" current-menu-ancestor");
+        }
+        if !children.is_empty() {
+            classes.extend(b" has-child");
+        }
+        if state.navigation {
+            classes.extend(b" wp-block-navigation-item open-on-hover-click");
+        }
+        if depth > 0 {
+            classes.push(b' ');
+        }
+        if page.id == state.front_page {
+            classes.extend(b" menu-item-home");
+        }
+        let aria_label = [page.title.as_slice(), b" submenu"].concat();
+        out.extend(b"<li class=\"wp-block-pages-list__item");
+        out.extend(escaped(ctx, &classes)?);
+        out.extend(b"\">");
+        let link = content::esc_url(ctx, &page.link)?;
+        out.extend(
+            [
+                b"<a class=\"wp-block-pages-list__item__link".as_slice(),
+                if state.navigation {
+                    b" wp-block-navigation-item__content"
+                } else {
+                    b""
+                },
+                b"\" href=\"",
+                &link,
+                b"\"",
+                if active {
+                    b" aria-current=\"page\""
+                } else {
+                    b""
+                },
+                b">",
+                &page.title,
+                b"</a>",
+            ]
+            .concat(),
+        );
+        if !children.is_empty() {
+            if state.navigation {
+                out.extend(b"<button aria-label=\"");
+                out.extend(escaped(ctx, &aria_label)?);
+                out.extend(b"\" class=\"wp-block-navigation__submenu-icon wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">");
+                out.extend(SUBMENU_ICON);
+                out.extend(b"</button>");
+            }
+            out.extend(b"<ul class=\"wp-block-navigation__submenu-container\">");
+            render_pages(ctx, all, &children, state, depth + 1, out)?;
+            out.extend(b"</ul>");
+        }
+        out.extend(b"</li>");
+    }
+    Ok(())
 }

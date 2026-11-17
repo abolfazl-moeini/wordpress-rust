@@ -1,0 +1,787 @@
+//! link-template.php and taxonomy.php link builders for plain and pretty
+//! permalinks: get_permalink, get_page_link, get_attachment_link,
+//! get_term_link, author, date, feed and search links, get_rest_url.
+use crate::links::home_url;
+use crate::{FeedContext, FeedError, unsupported};
+use wprs_hooks::apply_filters;
+use wprs_php::{Key, PhpArray, Value};
+use wprs_query::Row;
+use wprs_query::rewrite::Rewrite;
+use wprs_query::wp_query::{post_field, post_id};
+
+fn text(b: &[u8]) -> Value {
+    Value::String(b.to_vec())
+}
+fn s(row: &Row, name: &str) -> Vec<u8> {
+    post_field(row, name).unwrap_or_default().to_vec()
+}
+fn int_of(b: &[u8]) -> i64 {
+    Value::String(b.to_vec()).to_int()
+}
+fn string_of(value: Value) -> Result<Vec<u8>, FeedError> {
+    match value {
+        Value::String(s) => Ok(s),
+        Value::Bool(false) | Value::Null => Ok(Vec::new()),
+        _ => unsupported("link filter result"),
+    }
+}
+fn filter<C: FeedContext>(
+    ctx: &mut C,
+    name: &str,
+    url: Vec<u8>,
+    args: &[Value],
+) -> Result<Vec<u8>, FeedError> {
+    string_of(apply_filters(ctx, name, text(&url), args))
+}
+fn option_bytes<C: FeedContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, FeedError> {
+    Ok(match wprs_options::get(ctx, name, None)? {
+        Value::String(s) => s,
+        Value::Int(n) => n.to_string().into_bytes(),
+        Value::Bool(true) => b"1".to_vec(),
+        _ => Vec::new(),
+    })
+}
+fn q<C: FeedContext>(ctx: &mut C, sql: &str) -> Result<Vec<Row>, FeedError> {
+    wprs_query::QueryContext::query_rows(ctx, sql).map_err(|_| FeedError::Database)
+}
+fn prefix<C: FeedContext>(ctx: &C) -> String {
+    wprs_query::QueryContext::table_prefix(ctx)
+}
+fn quote(bytes: &[u8]) -> Result<String, FeedError> {
+    let esc = wprs_db::esc_sql(bytes);
+    Ok(format!(
+        "'{}'",
+        String::from_utf8(esc).map_err(|_| FeedError::Database)?
+    ))
+}
+
+pub fn rewrite<C: FeedContext>(ctx: &mut C) -> Result<Rewrite, FeedError> {
+    Rewrite::load(ctx).map_err(|e| FeedError::Unsupported(e.to_string()))
+}
+
+pub fn trailingslashit(mut url: Vec<u8>) -> Vec<u8> {
+    while matches!(url.last(), Some(b'/' | b'\\')) {
+        url.pop();
+    }
+    url.push(b'/');
+    url
+}
+pub fn untrailingslashit(mut url: Vec<u8>) -> Vec<u8> {
+    while matches!(url.last(), Some(b'/' | b'\\')) {
+        url.pop();
+    }
+    url
+}
+
+/// link-template.php::user_trailingslashit.
+pub fn user_trailingslashit<C: FeedContext>(
+    ctx: &mut C,
+    url: Vec<u8>,
+    kind: &str,
+) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let url = if rw.use_trailing_slashes {
+        trailingslashit(url)
+    } else {
+        untrailingslashit(url)
+    };
+    filter(ctx, "user_trailingslashit", url, &[text(kind.as_bytes())])
+}
+
+fn home<C: FeedContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, FeedError> {
+    home_url(ctx, path, Value::Null)
+}
+
+fn post_row<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, FeedError> {
+    let p = prefix(ctx);
+    Ok(q(ctx, &format!("SELECT * FROM {p}posts WHERE ID = {id}"))?
+        .into_iter()
+        .next())
+}
+
+/// wp_force_plain_post_permalink for anonymous requests.
+fn force_plain<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
+    let status = s(post, "post_status");
+    let Some(st) = wprs_model::registry::post_status(&status) else {
+        return Ok(true);
+    };
+    if st.public {
+        return Ok(false);
+    }
+    if st.private && wprs_query::QueryContext::current_user_id(ctx) != 0 {
+        return unsupported("read_post checks for private permalinks");
+    }
+    Ok(true)
+}
+
+/// get_page_uri: ancestors' slugs, then the page's own.
+pub fn get_page_uri<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let mut uri = s(post, "post_name");
+    let mut parent = int_of(&s(post, "post_parent"));
+    let id = post_id(post);
+    let mut seen = vec![id];
+    while parent != 0 && !seen.contains(&parent) {
+        seen.push(parent);
+        let Some(row) = post_row(ctx, parent)? else {
+            break;
+        };
+        let name = s(&row, "post_name");
+        if !name.is_empty() {
+            uri = [name.as_slice(), b"/", &uri].concat();
+        }
+        parent = int_of(&s(&row, "post_parent"));
+    }
+    filter(
+        ctx,
+        "get_page_uri",
+        uri,
+        &[crate::content::post_value(post)],
+    )
+}
+
+pub fn get_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    match s(post, "post_type").as_slice() {
+        b"page" => get_page_link(ctx, post),
+        b"attachment" => get_attachment_link(ctx, post),
+        b"post" => get_post_link(ctx, post),
+        _ => unsupported("permalinks for other post types"),
+    }
+}
+
+fn get_post_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let id = post_id(post);
+    let structure = option_bytes(ctx, "permalink_structure")?;
+    let structure = string_of(apply_filters(
+        ctx,
+        "pre_post_link",
+        text(&structure),
+        &[crate::content::post_value(post), Value::Bool(false)],
+    ))?;
+    let link = if !structure.is_empty() && !force_plain(ctx, post)? {
+        let tpl = String::from_utf8_lossy(&structure).into_owned();
+        let mut category = Vec::new();
+        if tpl.contains("%category%") {
+            category = post_category_slug(ctx, id)?;
+        }
+        let mut author = Vec::new();
+        if tpl.contains("%author%") {
+            let p = prefix(ctx);
+            let rows = q(
+                ctx,
+                &format!(
+                    "SELECT user_nicename FROM {p}users WHERE ID = {}",
+                    int_of(&s(post, "post_author"))
+                ),
+            )?;
+            author = rows
+                .first()
+                .map(|r| s(r, "user_nicename"))
+                .unwrap_or_default();
+        }
+        let date = s(post, "post_date");
+        let date = String::from_utf8_lossy(&date).into_owned();
+        let parts: Vec<&str> = date.split(['-', ':', ' ']).collect();
+        let get = |i: usize| parts.get(i).copied().unwrap_or("");
+        let name = String::from_utf8_lossy(&s(post, "post_name")).into_owned();
+        let mut out = tpl;
+        for (code, value) in [
+            ("%year%", get(0).to_string()),
+            ("%monthnum%", get(1).to_string()),
+            ("%day%", get(2).to_string()),
+            ("%hour%", get(3).to_string()),
+            ("%minute%", get(4).to_string()),
+            ("%second%", get(5).to_string()),
+            ("%postname%", name.clone()),
+            ("%post_id%", id.to_string()),
+            (
+                "%category%",
+                String::from_utf8_lossy(&category).into_owned(),
+            ),
+            ("%author%", String::from_utf8_lossy(&author).into_owned()),
+            ("%pagename%", name),
+        ] {
+            out = out.replace(code, &value);
+        }
+        let link = home(ctx, out.as_bytes())?;
+        user_trailingslashit(ctx, link, "single")?
+    } else {
+        home(ctx, format!("?p={id}").as_bytes())?
+    };
+    filter(
+        ctx,
+        "post_link",
+        link,
+        &[crate::content::post_value(post), Value::Bool(false)],
+    )
+}
+
+/// The `%category%` replacement: lowest-ID category (with ancestors), else the default.
+fn post_category_slug<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, FeedError> {
+    let p = prefix(ctx);
+    let rows = q(
+        ctx,
+        &format!(
+            "SELECT t.term_id, t.slug, tt.parent FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id INNER JOIN {p}term_relationships tr ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {id} AND tt.taxonomy = 'category' ORDER BY t.term_id ASC"
+        ),
+    )?;
+    if let Some(first) = rows.first() {
+        let mut slug = s(first, "slug");
+        let parent = int_of(&s(first, "parent"));
+        if parent != 0 {
+            slug = [category_parents(ctx, parent)?.as_slice(), &slug].concat();
+        }
+        if !slug.is_empty() {
+            return Ok(slug);
+        }
+    }
+    let default = int_of(&option_bytes(ctx, "default_category")?);
+    let rows = q(
+        ctx,
+        &format!(
+            "SELECT t.slug FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id WHERE t.term_id = {default} AND tt.taxonomy = 'category'"
+        ),
+    )?;
+    Ok(rows.first().map(|r| s(r, "slug")).unwrap_or_default())
+}
+
+/// get_category_parents($id, false, '/', true): "grand/parent/".
+fn category_parents<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, FeedError> {
+    let p = prefix(ctx);
+    let mut chain: Vec<Vec<u8>> = Vec::new();
+    let mut next = id;
+    let mut seen = Vec::new();
+    while next != 0 && !seen.contains(&next) {
+        seen.push(next);
+        let rows = q(
+            ctx,
+            &format!(
+                "SELECT t.slug, tt.parent FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id WHERE t.term_id = {next} AND tt.taxonomy = 'category'"
+            ),
+        )?;
+        let Some(row) = rows.first() else { break };
+        chain.push(s(row, "slug"));
+        next = int_of(&s(row, "parent"));
+    }
+    let mut out = Vec::new();
+    for slug in chain.iter().rev() {
+        out.extend_from_slice(slug);
+        out.push(b'/');
+    }
+    Ok(out)
+}
+
+pub fn get_page_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let id = post_id(post);
+    let link = if option_bytes(ctx, "show_on_front")? == b"page"
+        && int_of(&option_bytes(ctx, "page_on_front")?) == id
+    {
+        home(ctx, b"/")?
+    } else {
+        _get_page_link(ctx, post)?
+    };
+    filter(
+        ctx,
+        "page_link",
+        link,
+        &[Value::Int(id), Value::Bool(false)],
+    )
+}
+
+pub fn _get_page_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let id = post_id(post);
+    let force_plain = force_plain(ctx, post)?;
+    let rw = rewrite(ctx)?;
+    let link = match rw.page_permastruct() {
+        Some(struct_) if !force_plain => {
+            let uri = get_page_uri(ctx, post)?;
+            let link = struct_.replace("%pagename%", &String::from_utf8_lossy(&uri));
+            let link = home(ctx, link.as_bytes())?;
+            user_trailingslashit(ctx, link, "page")?
+        }
+        _ => home(ctx, format!("?page_id={id}").as_bytes())?,
+    };
+    filter(ctx, "_get_page_link", link, &[Value::Int(id)])
+}
+
+pub fn get_attachment_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let id = post_id(post);
+    let force_plain = force_plain(ctx, post)?;
+    let rw = rewrite(ctx)?;
+    let parent_id = int_of(&s(post, "post_parent"));
+    let parent = if parent_id != 0 {
+        post_row(ctx, parent_id)?
+    } else {
+        None
+    };
+    let mut parent_valid = true;
+    if parent_id != 0 {
+        let viewable = parent.as_ref().is_some_and(|p| {
+            wprs_model::registry::post_type(&s(p, "post_type"))
+                .is_some_and(wprs_model::registry::is_post_type_viewable)
+        });
+        if parent_id == id || !viewable {
+            parent_valid = false;
+        }
+    }
+    let mut link: Option<Vec<u8>> = None;
+    if force_plain || !parent_valid {
+    } else if rw.using_permalinks()
+        && let Some(parent) = &parent
+    {
+        let parentlink = if s(parent, "post_type") == b"page" {
+            _get_page_link(ctx, parent)?
+        } else {
+            get_permalink(ctx, parent)?
+        };
+        let name = s(post, "post_name");
+        let numeric = !name.is_empty() && name.iter().all(u8::is_ascii_digit);
+        let name = if numeric || rw.permalink_structure.contains("%category%") {
+            [b"attachment/".as_slice(), &name].concat()
+        } else {
+            name
+        };
+        if !parentlink.contains(&b'?') {
+            let joined = [trailingslashit(parentlink).as_slice(), b"%postname%"].concat();
+            let l = user_trailingslashit(ctx, joined, "")?;
+            let replaced =
+                String::from_utf8_lossy(&l).replace("%postname%", &String::from_utf8_lossy(&name));
+            link = Some(replaced.into_bytes());
+        }
+    } else if rw.using_permalinks() {
+        let l = user_trailingslashit(ctx, s(post, "post_name"), "")?;
+        link = Some(home(ctx, &l)?);
+    }
+    let link = match link {
+        Some(l) if !l.is_empty() => l,
+        _ => home(ctx, format!("/?attachment_id={id}").as_bytes())?,
+    };
+    filter(ctx, "attachment_link", link, &[Value::Int(id)])
+}
+
+pub fn get_year_link<C: FeedContext>(ctx: &mut C, year: &str) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let link = match rw.year_permastruct() {
+        Some(s_) => {
+            let l = s_.replace("%year%", year);
+            let l = user_trailingslashit(ctx, l.into_bytes(), "year")?;
+            home(ctx, &l)?
+        }
+        None => home(ctx, format!("?m={year}").as_bytes())?,
+    };
+    filter(ctx, "year_link", link, &[text(year.as_bytes())])
+}
+
+pub fn get_month_link<C: FeedContext>(
+    ctx: &mut C,
+    year: &str,
+    month: i64,
+) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let link = match rw.month_permastruct() {
+        Some(s_) => {
+            let l = s_
+                .replace("%year%", year)
+                .replace("%monthnum%", &format!("{month:02}"));
+            let l = user_trailingslashit(ctx, l.into_bytes(), "month")?;
+            home(ctx, &l)?
+        }
+        None => home(ctx, format!("?m={year}{month:02}").as_bytes())?,
+    };
+    filter(
+        ctx,
+        "month_link",
+        link,
+        &[text(year.as_bytes()), Value::Int(month)],
+    )
+}
+
+pub fn get_day_link<C: FeedContext>(
+    ctx: &mut C,
+    year: &str,
+    month: i64,
+    day: i64,
+) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let link = match rw.date_permastruct() {
+        Some(s_) => {
+            let l = s_
+                .replace("%year%", year)
+                .replace("%monthnum%", &format!("{month:02}"))
+                .replace("%day%", &format!("{day:02}"));
+            let l = user_trailingslashit(ctx, l.into_bytes(), "day")?;
+            home(ctx, &l)?
+        }
+        None => home(ctx, format!("?m={year}{month:02}{day:02}").as_bytes())?,
+    };
+    filter(
+        ctx,
+        "day_link",
+        link,
+        &[text(year.as_bytes()), Value::Int(month), Value::Int(day)],
+    )
+}
+
+/// get_term (raw filter) joined with its taxonomy row.
+pub fn term_row<C: FeedContext>(
+    ctx: &mut C,
+    term_id: i64,
+    taxonomy: &str,
+) -> Result<Option<Row>, FeedError> {
+    let p = prefix(ctx);
+    let tax = if taxonomy.is_empty() {
+        String::new()
+    } else {
+        format!(" AND tt.taxonomy = {}", quote(taxonomy.as_bytes())?)
+    };
+    Ok(q(
+        ctx,
+        &format!("SELECT t.*, tt.term_taxonomy_id, tt.taxonomy, tt.description, tt.parent, tt.count FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id WHERE t.term_id = {term_id}{tax} LIMIT 1"),
+    )?
+    .into_iter()
+    .next())
+}
+
+fn term_object(row: &Row) -> Value {
+    let mut fields = PhpArray::new();
+    for name in [
+        "term_id",
+        "name",
+        "slug",
+        "term_group",
+        "term_taxonomy_id",
+        "taxonomy",
+        "description",
+        "parent",
+        "count",
+    ] {
+        let raw = s(row, name);
+        let value = match name {
+            "term_id" | "term_group" | "term_taxonomy_id" | "parent" | "count" => {
+                Value::Int(int_of(&raw))
+            }
+            _ => Value::String(raw),
+        };
+        fields.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+    }
+    fields.insert(Key::from_bytes(b"filter".to_vec()), text(b"raw"));
+    Value::Object {
+        class: "WP_Term".into(),
+        properties: fields,
+    }
+}
+
+/// get_term_link for a term row.
+pub fn get_term_link<C: FeedContext>(ctx: &mut C, term: &Row) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let taxonomy = String::from_utf8_lossy(&s(term, "taxonomy")).into_owned();
+    let term_id = int_of(&s(term, "term_id"));
+    let termval = term_object(term);
+    let structure = rw.extra_permastruct(&taxonomy).map(str::to_string);
+    let structure = match apply_filters(
+        ctx,
+        "pre_term_link",
+        structure.map_or(Value::Bool(false), |s| text(s.as_bytes())),
+        std::slice::from_ref(&termval),
+    ) {
+        Value::String(s) if !s.is_empty() && s != b"0" => {
+            Some(String::from_utf8_lossy(&s).into_owned())
+        }
+        _ => None,
+    };
+    let slug = String::from_utf8_lossy(&s(term, "slug")).into_owned();
+    let tax = wprs_model::registry::taxonomy(taxonomy.as_bytes());
+    let link = match structure {
+        None => {
+            let path = if taxonomy == "category" {
+                format!("?cat={term_id}")
+            } else if let Some(var) = tax.and_then(|t| t.query_var) {
+                format!("?{var}={slug}")
+            } else {
+                format!("?taxonomy={taxonomy}&term={slug}")
+            };
+            home(ctx, path.as_bytes())?
+        }
+        Some(structure) => {
+            let value = if tax.is_some_and(|t| t.rewrite_hierarchical && rw.using_permalinks()) {
+                let mut slugs: Vec<String> = Vec::new();
+                let p = prefix(ctx);
+                let mut parent = int_of(&s(term, "parent"));
+                let mut seen = vec![term_id];
+                while parent != 0 && !seen.contains(&parent) {
+                    seen.push(parent);
+                    let rows = q(
+                        ctx,
+                        &format!(
+                            "SELECT t.slug, tt.parent FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id WHERE t.term_id = {parent} AND tt.taxonomy = {}",
+                            quote(taxonomy.as_bytes())?
+                        ),
+                    )?;
+                    let Some(r) = rows.first() else { break };
+                    slugs.push(String::from_utf8_lossy(&s(r, "slug")).into_owned());
+                    parent = int_of(&s(r, "parent"));
+                }
+                slugs.reverse();
+                slugs.push(slug.clone());
+                slugs.join("/")
+            } else {
+                slug.clone()
+            };
+            let l = structure.replace(&format!("%{taxonomy}%"), &value);
+            let l = user_trailingslashit(ctx, l.into_bytes(), "category")?;
+            home(ctx, &l)?
+        }
+    };
+    let link = if taxonomy == "post_tag" {
+        filter(ctx, "tag_link", link, &[Value::Int(term_id)])?
+    } else if taxonomy == "category" {
+        filter(ctx, "category_link", link, &[Value::Int(term_id)])?
+    } else {
+        link
+    };
+    filter(
+        ctx,
+        "term_link",
+        link,
+        &[termval, text(taxonomy.as_bytes())],
+    )
+}
+
+pub fn get_author_posts_url<C: FeedContext>(
+    ctx: &mut C,
+    author_id: i64,
+    nicename: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let mut nicename = nicename.to_vec();
+    let link = match rw.author_permastruct() {
+        None => {
+            let mut file = home(ctx, b"/")?;
+            file.extend_from_slice(format!("?author={author_id}").as_bytes());
+            file
+        }
+        Some(structure) => {
+            if nicename.is_empty() {
+                let p = prefix(ctx);
+                let rows = q(
+                    ctx,
+                    &format!("SELECT user_nicename FROM {p}users WHERE ID = {author_id}"),
+                )?;
+                nicename = rows
+                    .first()
+                    .map(|r| s(r, "user_nicename"))
+                    .unwrap_or_default();
+            }
+            let l = structure.replace("%author%", &String::from_utf8_lossy(&nicename));
+            let l = user_trailingslashit(ctx, l.into_bytes(), "")?;
+            home(ctx, &l)?
+        }
+    };
+    filter(
+        ctx,
+        "author_link",
+        link,
+        &[Value::Int(author_id), text(&nicename)],
+    )
+}
+
+const DEFAULT_FEED: &str = "rss2";
+
+/// get_feed_link (`feed` is as passed, '' for the default).
+pub fn get_feed_link<C: FeedContext>(ctx: &mut C, feed: &str) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let mut feed = feed.to_string();
+    let output = match (rw.feed_permastruct(), ()) {
+        (Some(mut permalink), ()) => {
+            if feed.contains("comments_") {
+                feed = feed.replace("comments_", "");
+                permalink = rw.comment_feed_permastruct().unwrap_or_default();
+            }
+            if feed == DEFAULT_FEED {
+                feed.clear();
+            }
+            let permalink = permalink.replace("%feed%", &feed);
+            let permalink = format!("/{permalink}");
+            let mut collapsed = String::new();
+            for c in permalink.chars() {
+                if !(c == '/' && collapsed.ends_with('/')) {
+                    collapsed.push(c);
+                }
+            }
+            let l = user_trailingslashit(ctx, collapsed.into_bytes(), "feed")?;
+            home(ctx, &l)?
+        }
+        (None, ()) => {
+            if feed.is_empty() {
+                feed = DEFAULT_FEED.to_string();
+            }
+            if feed.contains("comments_") {
+                feed = feed.replace("comments_", "comments-");
+            }
+            home(ctx, format!("?feed={feed}").as_bytes())?
+        }
+    };
+    filter(ctx, "feed_link", output, &[text(feed.as_bytes())])
+}
+
+pub fn get_search_link<C: FeedContext>(ctx: &mut C, search: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let encoded = wprs_formatting::query_arg::urlencode(search);
+    let link = match rw.search_permastruct() {
+        None => {
+            let mut path = b"?s=".to_vec();
+            path.extend_from_slice(&encoded);
+            home(ctx, &path)?
+        }
+        Some(structure) => {
+            let enc = String::from_utf8_lossy(&encoded).replace("%2F", "/");
+            let l = structure.replace("%search%", &enc);
+            let l = user_trailingslashit(ctx, l.into_bytes(), "search")?;
+            home(ctx, &l)?
+        }
+    };
+    filter(ctx, "search_link", link, &[text(&encoded)])
+}
+
+pub fn get_search_feed_link<C: FeedContext>(
+    ctx: &mut C,
+    search: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let link = get_search_link(ctx, search)?;
+    let link = if rw.search_permastruct().is_none() {
+        let mut l = link;
+        l.extend_from_slice(format!("&feed={DEFAULT_FEED}").as_bytes());
+        l
+    } else {
+        let mut l = trailingslashit(link);
+        l.extend_from_slice(format!("feed/{DEFAULT_FEED}/").as_bytes());
+        l
+    };
+    filter(
+        ctx,
+        "search_feed_link",
+        link,
+        &[text(DEFAULT_FEED.as_bytes()), text(b"posts")],
+    )
+}
+
+pub fn get_author_feed_link<C: FeedContext>(
+    ctx: &mut C,
+    author_id: i64,
+) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let link = if !rw.using_permalinks() {
+        home(
+            ctx,
+            format!("?feed={DEFAULT_FEED}&amp;author={author_id}").as_bytes(),
+        )?
+    } else {
+        let link = get_author_posts_url(ctx, author_id, b"")?;
+        let tail = user_trailingslashit(ctx, b"feed".to_vec(), "feed")?;
+        [trailingslashit(link).as_slice(), &tail].concat()
+    };
+    filter(
+        ctx,
+        "author_feed_link",
+        link,
+        &[text(DEFAULT_FEED.as_bytes())],
+    )
+}
+
+pub fn get_term_feed_link<C: FeedContext>(ctx: &mut C, term: &Row) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let taxonomy = String::from_utf8_lossy(&s(term, "taxonomy")).into_owned();
+    let term_id = int_of(&s(term, "term_id"));
+    let slug = String::from_utf8_lossy(&s(term, "slug")).into_owned();
+    let link = if !rw.using_permalinks() {
+        let path = if taxonomy == "category" {
+            format!("?feed={DEFAULT_FEED}&amp;cat={term_id}")
+        } else if taxonomy == "post_tag" {
+            format!("?feed={DEFAULT_FEED}&amp;tag={slug}")
+        } else {
+            return unsupported("feed links for custom taxonomies");
+        };
+        home(ctx, path.as_bytes())?
+    } else {
+        let link = get_term_link(ctx, term)?;
+        let tail = user_trailingslashit(ctx, b"feed".to_vec(), "feed")?;
+        [trailingslashit(link).as_slice(), &tail].concat()
+    };
+    let feed = text(DEFAULT_FEED.as_bytes());
+    if taxonomy == "category" {
+        filter(ctx, "category_feed_link", link, &[feed])
+    } else if taxonomy == "post_tag" {
+        filter(ctx, "tag_feed_link", link, &[feed])
+    } else {
+        filter(
+            ctx,
+            "taxonomy_feed_link",
+            link,
+            &[feed, text(taxonomy.as_bytes())],
+        )
+    }
+}
+
+pub fn get_post_comments_feed_link<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+) -> Result<Vec<u8>, FeedError> {
+    let id = post_id(post);
+    let rw = rewrite(ctx)?;
+    let unattached = s(post, "post_type") == b"attachment" && int_of(&s(post, "post_parent")) == 0;
+    let url = if rw.using_permalinks() {
+        if unattached {
+            return unsupported("comment feed links of unattached attachments");
+        }
+        let url = if option_bytes(ctx, "show_on_front")? == b"page"
+            && int_of(&option_bytes(ctx, "page_on_front")?) == id
+        {
+            _get_page_link(ctx, post)?
+        } else {
+            get_permalink(ctx, post)?
+        };
+        let url = [trailingslashit(url).as_slice(), b"feed"].concat();
+        user_trailingslashit(ctx, url, "single_feed")?
+    } else {
+        let var = if unattached {
+            "attachment_id"
+        } else if s(post, "post_type") == b"page" {
+            "page_id"
+        } else {
+            "p"
+        };
+        home(ctx, format!("/?feed={DEFAULT_FEED}&{var}={id}").as_bytes())?
+    };
+    filter(ctx, "post_comments_feed_link", url, &[])
+}
+
+/// get_rest_url() with the default path, scheme `rest`.
+pub fn rest_url<C: FeedContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let path = if path.is_empty() { "/" } else { path };
+    let path = format!("/{}", path.trim_start_matches('/'));
+    let url = if rw.using_permalinks() {
+        let base = if rw.using_index_permalinks() {
+            format!("{}/wp-json", rw.index)
+        } else {
+            "wp-json".to_string()
+        };
+        let mut u = crate::links::home_url(ctx, base.as_bytes(), text(b"rest"))?;
+        u.extend_from_slice(path.as_bytes());
+        u
+    } else {
+        let mut u = trailingslashit(crate::links::home_url(ctx, b"", text(b"rest"))?);
+        if !u.ends_with(b"index.php") {
+            u.extend_from_slice(b"index.php");
+        }
+        u.extend_from_slice(b"?rest_route=");
+        u.extend_from_slice(path.as_bytes());
+        u
+    };
+    filter(
+        ctx,
+        "rest_url",
+        url,
+        &[text(path.as_bytes()), Value::Null, text(b"rest")],
+    )
+}
