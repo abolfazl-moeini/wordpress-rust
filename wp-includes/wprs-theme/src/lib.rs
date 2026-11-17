@@ -8,6 +8,7 @@ mod assets;
 mod attachment;
 pub mod blocks;
 mod button;
+mod calendar;
 mod canonical;
 pub mod canvas;
 pub mod comment_feed;
@@ -104,6 +105,8 @@ pub trait ThemeContext: FeedContext {
     fn theme_state(&mut self) -> &mut ThemeState;
     /// `$_COOKIE` for the current request, as (name, value) pairs.
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)>;
+    /// time() for the current request (current_time() reads it).
+    fn request_time(&self) -> Result<i64, ThemeError>;
     fn theme_can(&mut self, cap: &str, args: &[Value]) -> Result<bool, ThemeError> {
         if self.current_user_id() == 0 {
             return Ok(false);

@@ -29,10 +29,20 @@ BLOCKS = {
         block('archives', {'align': 'wide', 'className': 'custom', 'anchor': 'arch'}),
         block('archives', {'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '1rem'}}, 'typography': {'lineHeight': '2'}}}),
     ],
+    'calendar': [
+        block('calendar'),
+        block('calendar', {'month': 2, 'year': 2024}),
+        block('calendar', {'align': 'wide', 'className': 'custom', 'anchor': 'cal'}),
+        block('calendar', {'fontSize': 'small', 'style': {'spacing': {'margin': {'top': '1rem'}}}}),
+        block('calendar') + block('calendar'),
+    ],
 }
 PATHS = {
     'archives': ['/', '/?p=1', '/?m=2024', '/?year=2024&monthnum=1', '/?year=2024&monthnum=1&day=1',
                  '/?year=2024', '/?m=2024&w=1', '/?cat=1', '/?p=999'],
+    'calendar': ['/', '/?p=1', '/?m=2024', '/?m=202402', '/?m=20240215', '/?year=2024&monthnum=2',
+                 '/?year=2001&monthnum=1', '/?m=2001&w=1', '/?m=2024&w=9', '/?w=3', '/?s=zzznomatch',
+                 '/?cat=1', '/?p=999', '/?m=1999'],
 }
 
 

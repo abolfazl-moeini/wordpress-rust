@@ -198,7 +198,7 @@ fn is_singular<C: ThemeContext>(ctx: &mut C) -> bool {
 }
 
 /// `$_GET` for the current request.
-fn get_params<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, ThemeError> {
+pub(crate) fn get_params<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, ThemeError> {
     let uri = ctx.request_uri();
     let query = uri
         .iter()
