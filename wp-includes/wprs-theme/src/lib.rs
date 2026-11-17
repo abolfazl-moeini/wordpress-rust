@@ -15,6 +15,7 @@ mod categories;
 pub mod comment_feed;
 pub mod comments;
 mod date;
+pub mod elements;
 mod excerpt;
 mod files;
 mod footnotes;
@@ -31,8 +32,9 @@ mod post_time_to_read;
 mod query_loop;
 mod redirect;
 mod search;
+pub mod style_engine;
 pub mod stylesheet;
-mod supports;
+pub mod supports;
 mod tag_cloud;
 pub mod template;
 mod term_blocks;
@@ -100,6 +102,8 @@ pub struct ThemeState {
     pub unique_id: usize,
     /// render_block_core_categories' static $block_id.
     pub categories_block_id: usize,
+    /// wp_unique_prefixed_id() counters, keyed by prefix.
+    pub prefixed_ids: Vec<(String, usize)>,
     pub navigation_module: bool,
     /// Inline CSS for the block-style-variation-styles handle, in order.
     pub variation_styles: Vec<String>,

@@ -1658,6 +1658,44 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
+    fn render_typography_support(
+        &mut self,
+        block: &wprs_php::Value,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::supports::render_typography(self, block, content)
+            .map(Some)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
+    fn render_background_support(
+        &mut self,
+        block: &wprs_php::Value,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::supports::render_background(self, block, content)
+            .map(Some)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
+    fn render_position_support(
+        &mut self,
+        block: &wprs_php::Value,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::supports::render_position(self, block, content)
+            .map(Some)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
+    fn elements_support_styles(
+        &mut self,
+        block: wprs_php::Value,
+    ) -> Result<wprs_php::Value, wprs_blocks::render::RenderError> {
+        wprs_theme::elements::support_styles(self, block)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn render_dynamic_block(
         &mut self,
         block: &wprs_blocks::Block,

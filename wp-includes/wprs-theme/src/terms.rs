@@ -114,8 +114,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     if let Some(align) = string(block, "textAlign") {
         classes.extend([b" has-text-align-".as_slice(), &align].concat());
     }
-    if attribute(block, &["style", "elements", "link", "color", "text"]).is_some() {
-        return unsupported("post terms link color");
+    if crate::blocks::has_link_color(block) {
+        classes.extend(b" has-link-color");
     }
     let attrs = wrapper(ctx, block, &classes)?;
     let mut prefix = [b"<div ".as_slice(), &attrs, b">"].concat();

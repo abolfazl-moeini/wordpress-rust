@@ -82,6 +82,38 @@ pub trait RenderContext: HookContext {
     fn block_style_variation(&mut self, _block: Value) -> Result<Value, RenderError> {
         unsupported("block style variation styles")
     }
+    /// wp_render_typography_support for a block with a custom
+    /// `style.typography.fontSize`. None keeps the branch explicit.
+    fn render_typography_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
+    /// wp_render_background_support once the block has a serialized
+    /// background image or gradient. None keeps the branch explicit.
+    fn render_background_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
+    /// wp_render_position_support for a block with a non-empty
+    /// `style.position`. None keeps the branch explicit.
+    fn render_position_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
+    /// wp_render_elements_support_styles for a registered block with
+    /// non-empty `style.elements`.
+    fn elements_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
+        unsupported("element styles")
+    }
     /// A registered Rust dynamic callback. None means the callback is unported.
     fn render_dynamic_block(
         &mut self,
@@ -579,7 +611,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_typography_support",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             if !empty(attr(block, &["fitText"])) {
                 return unsupported("fit-text typography support");
@@ -587,6 +619,10 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             if attr(block, &["style", "typography", "fontSize"])
                 .is_some_and(|v| !matches!(v, Value::Null))
             {
+                let block = block.clone();
+                if let Some(content) = ctx.render_typography_support(&block, &content_of(a))? {
+                    return Ok(Value::String(content));
+                }
                 return unsupported("typography font size support");
             }
             Ok(Value::String(content_of(a)))
@@ -684,12 +720,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_position_support",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             if !block_has_support(block_type_of(block), &["position"], false)
                 || empty(attr(block, &["style", "position"]))
             {
                 return Ok(Value::String(content_of(a)));
+            }
+            let block = block.clone();
+            if let Some(content) = ctx.render_position_support(&block, &content_of(a))? {
+                return Ok(Value::String(content));
             }
             unsupported("position block support")
         },
@@ -738,7 +778,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_background_support",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             let t = block_type_of(block);
             let image = block_has_support(t, &["background", "backgroundImage"], false);
@@ -754,6 +794,10 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 !gradient || should_skip_serialization(t, "background", Some("gradient"));
             if skip_image && skip_gradient {
                 return Ok(Value::String(content_of(a)));
+            }
+            let block = block.clone();
+            if let Some(content) = ctx.render_background_support(&block, &content_of(a))? {
+                return Ok(Value::String(content));
             }
             unsupported("background block support")
         },
@@ -981,12 +1025,12 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_elements_support_styles",
         10,
         1,
-        |_, a| {
+        |ctx, a| {
             let block = a.first().cloned().unwrap_or(Value::Null);
             if block_type_of(&block).is_none() || empty(attr(&block, &["style", "elements"])) {
                 return Ok(block);
             }
-            unsupported("element styles")
+            ctx.elements_support_styles(block)
         },
     );
     add(

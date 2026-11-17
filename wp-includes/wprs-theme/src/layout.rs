@@ -10,7 +10,7 @@ use wprs_php::{Key, Value};
 pub struct StyleStore(Vec<(String, Vec<(String, String)>)>);
 
 impl StyleStore {
-    fn add(&mut self, selector: String, declarations: Vec<(String, String)>) {
+    pub(crate) fn add(&mut self, selector: String, declarations: Vec<(String, String)>) {
         if declarations.is_empty() {
             return;
         }
