@@ -251,6 +251,8 @@ pub fn render<C: ThemeContext>(
         Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
         Some(b"core/gallery") => crate::gallery::render(ctx, block, inner)?,
         Some(b"core/video") => crate::video::render(ctx, block, inner)?,
+        Some(b"core/navigation-overlay-close") => crate::overlay_close::close(ctx, block)?,
+        Some(b"core/icon") => crate::overlay_close::icon(ctx, block)?,
         // render_block_core_file: the saved markup unless the PDF preview
         // needs the file view script module and its directives.
         Some(b"core/file") => {

@@ -89,6 +89,15 @@ BLOCKS = {
         for id, extra in [('90101', ''), ('90101', ' style="max-width:100%"'), ('"90101"', ''), ('90102', ''), ('90103', ''),
                           ('90104', ''), ('1', ''), ('0', ''), ('90101', ' width="5" style="a&amp;b"')]
     ] + ['<!-- wp:video {"id":90101} --><figure class="wp-block-video"><img src="x"></figure><!-- /wp:video -->', block('video')],
+    'navigation-overlay-close': [
+        block('navigation-overlay-close'),
+        block('navigation-overlay-close', {'displayMode': 'text'}),
+        block('navigation-overlay-close', {'displayMode': 'both', 'text': 'Shut'}),
+        block('navigation-overlay-close', {'displayMode': 'bogus', 'text': 'x'}),
+        block('navigation-overlay-close', {'displayMode': 'text', 'text': ''}),
+        block('navigation-overlay-close', {'className': 'custom', 'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '4px'}}, 'color': {'text': '#123456'}}}),
+    ],
+    'icon': [block('icon'), block('icon', {'icon': ''}), block('icon', {'flipHorizontal': True})],
     'image': [
         IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption">Caption</figcaption></figure>'),
         IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption"><!-- c --><b>x</b></figcaption></figure>'),
@@ -105,6 +114,8 @@ PATHS = {
     'gallery': ['/', '/?p=1'],
     'video': ['/'],
     'image': ['/'],
+    'navigation-overlay-close': ['/'],
+    'icon': ['/'],
 }
 # Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
 # static front page pair and posts in nested categories.

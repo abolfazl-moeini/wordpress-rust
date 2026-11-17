@@ -28,6 +28,7 @@ pub mod layout;
 mod media_text;
 mod navigation;
 mod navigation_items;
+mod overlay_close;
 pub mod page;
 pub mod patterns;
 mod post_navigation;
