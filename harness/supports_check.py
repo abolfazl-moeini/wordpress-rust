@@ -82,6 +82,24 @@ EXTRA += [
           '<h3 class="wp-block-heading has-link-color" style="font-size:48px">Heading <a href="#">link</a></h3>'),
     block('core/post-title', {'style': {'typography': {'fontSize': 32}}}),
 ]
+SEARCH = [
+    {},
+    {'textColor': 'base', 'backgroundColor': 'contrast'},
+    {'gradient': 'vivid-cyan-blue-to-vivid-purple', 'buttonPosition': 'button-inside'},
+    {'style': {'color': {'text': '#fff', 'background': '#123'}}, 'buttonPosition': 'no-button'},
+    {'style': {'color': {'gradient': 'linear-gradient(90deg,#000 0%,#fff 100%)'}}},
+    {'borderColor': 'accent-3', 'style': {'border': {'width': '2px', 'radius': '8px'}}},
+    {'borderColor': 'accent-3', 'buttonPosition': 'button-inside', 'style': {'border': {'width': '2px', 'radius': '8px'}}},
+    {'buttonPosition': 'button-inside', 'style': {'border': {'radius': {'topLeft': '4px', 'bottomRight': '0px'}, 'color': '#abc'}}},
+    {'style': {'border': {'radius': 6, 'top': {'color': 'var:preset|color|accent-1', 'width': '1px'}}}},
+    {'width': 75, 'widthUnit': '%', 'buttonUseIcon': True},
+    {'width': 300, 'widthUnit': 'px', 'buttonPosition': 'button-inside', 'buttonUseIcon': False},
+    {'fontSize': 'small', 'fontFamily': 'manrope', 'showLabel': True},
+    {'style': {'typography': {'fontSize': '2rem', 'fontWeight': '700', 'lineHeight': '1.2', 'textTransform': 'uppercase', 'textDecoration': 'underline', 'letterSpacing': '1px', 'fontStyle': 'italic'}}},
+    {'showLabel': False, 'style': {'typography': {'textDecoration': 'line-through', 'fontFamily': 'serif'}}},
+    {'textColor': 'accent-2', 'fontSize': 'large', 'borderColor': 'contrast', 'buttonPosition': 'no-button', 'style': {'border': {'width': '1px', 'style': 'dashed'}, 'spacing': {'margin': {'top': '1rem'}}}},
+]
+EXTRA += [block('core/search', attrs) for attrs in SEARCH]
 PATHS = ['/', '/?p=1', '/?s=Harness']
 
 
