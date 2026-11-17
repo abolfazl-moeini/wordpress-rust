@@ -1129,10 +1129,11 @@ fn archive_title<C: ThemeContext>(
     } else if f.is_tag {
         (single_term_title(ctx, main)?.unwrap_or_default(), b"Tag:")
     } else if f.is_author {
-        // get_the_author(): $authordata from the global post.
-        let name = match &post {
-            Some(post) => {
-                let author = Value::String(field(post, "post_author")).to_int();
+        // get_the_author(): WP::register_globals set $authordata to the
+        // queried author (get_userdata( get_queried_object_id() )).
+        let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, main)?;
+        let name = match queried {
+            Some(wprs_query::wp_query::QueriedObject::User(author)) => {
                 let prefix = ctx.table_prefix();
                 ctx.query_column(&format!(
                     "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
@@ -1141,7 +1142,7 @@ fn archive_title<C: ThemeContext>(
                 .next()
                 .unwrap_or_default()
             }
-            None => Vec::new(),
+            _ => Vec::new(),
         };
         let name = match apply_filters(ctx, "the_author", Value::String(name), &[]) {
             Value::String(s) => s,

@@ -1131,9 +1131,7 @@ fn trim_excerpt_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result
             return unsupported("excerpts outside the loop");
         };
         let mut content = get_the_content_with(ctx, Some(b""), false, &post, true)?;
-        if registered_shortcodes_in(ctx, &content, None)? {
-            return unsupported("strip_shortcodes");
-        }
+        content = shortcodes::strip_shortcodes(ctx, &content)?;
         content = excerpt_remove_blocks(ctx, &content)?;
         if content.windows(8).any(|w| w == b"data-fn=") {
             content = pcre::preg_replace(b"_<sup data-fn=\"[^\"]+\" class=\"[^\"]+\">\\s*<a href=\"[^\"]+\" id=\"[^\"]+\">\\d+</a>\\s*</sup>_", b"", &content, None)?.0;

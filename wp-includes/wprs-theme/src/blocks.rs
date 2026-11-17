@@ -1232,22 +1232,14 @@ pub fn render<C: ThemeContext>(
                 return Ok(Some(Vec::new()));
             }
             // render_block_core_post_featured_image.
-            for property in [
-                "width",
-                "height",
-                "borderColor",
-                "overlayColor",
-                "customOverlayColor",
-                "gradient",
-                "customGradient",
-            ] {
-                if attribute(block, &[property]).is_some_and(|v| v.to_bool()) {
-                    return unsupported(format!("featured image {property}"));
-                }
+            // get_block_core_post_featured_image_border_attributes and the
+            // overlay markup (which only renders with a dimRatio).
+            if attribute(block, &["borderColor"]).is_some() {
+                return unsupported("featured image borderColor");
             }
             if attribute(block, &["style", "border"]).is_some()
                 || attribute(block, &["style", "shadow"]).is_some_and(Value::to_bool)
-                || attribute(block, &["dimRatio"]).is_some_and(|v| v.to_int() != 0)
+                || attribute(block, &["dimRatio"]).is_some_and(Value::to_bool)
             {
                 return unsupported("featured image border, shadow or overlay");
             }
@@ -1266,31 +1258,46 @@ pub fn render<C: ThemeContext>(
                 attr.push((b"alt".to_vec(), alt));
             }
             let mut style = Vec::new();
-            let safe = |value: &[u8]| {
-                value
-                    .iter()
-                    .all(|b| b.is_ascii_alphanumeric() || b"/. ".contains(b))
+            // esc_attr( safecss_filter_attr( "$property:$value" ) ) . ';'.
+            let declaration =
+                |ctx: &mut C, property: &[u8], value: &Value| -> Result<Vec<u8>, ThemeError> {
+                    let value = match value {
+                        Value::String(s) => s.clone(),
+                        Value::Int(n) => n.to_string().into_bytes(),
+                        _ => return unsupported("non-string featured image dimensions"),
+                    };
+                    let css =
+                        crate::style_engine::safecss(ctx, &[property, b":", &value].concat())?;
+                    Ok([escaped(ctx, &css)?, b";".to_vec()].concat())
+                };
+            let present = |name: &str| {
+                attribute(block, &[name])
+                    .filter(|v| {
+                        !matches!(v, Value::Null) && !matches!(v, Value::String(s) if s.is_empty())
+                    })
+                    .cloned()
             };
-            if let Some(ratio) = string(block, "aspectRatio").filter(|r| !r.is_empty() && r != b"0")
-            {
-                if ratio != b"auto" {
-                    if !safe(&ratio) {
-                        return unsupported("featured image aspect ratio CSS");
-                    }
-                    style.extend(b"aspect-ratio:");
-                    style.extend(&ratio);
-                    style.push(b';');
+            if let Some(ratio) = attribute(block, &["aspectRatio"]).filter(|v| v.to_bool()) {
+                if !matches!(ratio, Value::String(r) if r == b"auto") {
+                    let ratio = ratio.clone();
+                    style.extend(declaration(ctx, b"aspect-ratio", &ratio)?);
                 }
                 style.extend(b"width:100%;");
             }
-            let scale = string(block, "scale").unwrap_or_else(|| b"cover".to_vec());
-            if !scale.is_empty() && scale != b"0" {
-                if !safe(&scale) {
-                    return unsupported("featured image scale CSS");
-                }
-                style.extend(b"object-fit:");
-                style.extend(&scale);
-                style.push(b';');
+            let (width, height) = (present("width"), present("height"));
+            if let Some(height) = &height {
+                style.extend(declaration(ctx, b"height", height)?);
+            } else if width.is_some() {
+                style.extend(b"height:auto;");
+            }
+            if let Some(width) = &width {
+                style.extend(declaration(ctx, b"width", width)?);
+            }
+            let scale = attribute(block, &["scale"])
+                .cloned()
+                .unwrap_or_else(|| Value::String(b"cover".to_vec()));
+            if scale.to_bool() {
+                style.extend(declaration(ctx, b"object-fit", &scale)?);
             }
             if !style.is_empty() {
                 attr.push((b"style".to_vec(), style));
