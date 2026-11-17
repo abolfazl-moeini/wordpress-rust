@@ -377,6 +377,12 @@ pub fn process<C: ThemeContext>(
     let mut tags = TagProcessor::new(content);
     let mut namespace = false;
     while tags.next_tag(None) {
+        // A submenu can establish the namespace itself without a namespace
+        // on the non-responsive nav. Attribute order must not affect scope.
+        if matches!(tags.get_attribute(b"data-wp-interactive"), Some(Attribute::Value(v)) if v == b"core/navigation")
+        {
+            namespace = true;
+        }
         let names = tags
             .get_attribute_names_with_prefix(b"data-wp-")
             .unwrap_or_default();
@@ -441,7 +447,13 @@ pub fn process<C: ThemeContext>(
                 b"data-wp-bind--role" if namespace && value == b"state.roleAttribute" => {
                     tags.remove_attribute(b"role");
                 }
-                _ => return unsupported("custom navigation interactivity directive"),
+                _ => {
+                    return unsupported(&format!(
+                        "custom navigation interactivity directive: {} ({})",
+                        String::from_utf8_lossy(&name),
+                        String::from_utf8_lossy(&value)
+                    ));
+                }
             }
         }
     }
@@ -463,7 +475,7 @@ struct PageListState<'a> {
     navigation: bool,
 }
 
-const SUBMENU_ICON: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M1.50002 4L6.00002 8L10.5 4\" stroke-width=\"1.5\"></path></svg>";
+pub(crate) const SUBMENU_ICON: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M1.50002 4L6.00002 8L10.5 4\" stroke-width=\"1.5\"></path></svg>";
 
 /// block_core_page_list_render_nested_page_list (hover visibility, icons on).
 fn render_pages<C: ThemeContext>(
@@ -586,7 +598,7 @@ fn has_page_submenus<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
 /// block_core_navigation_add_directives_to_submenu with hover visibility
 /// (the only visibility the responsive fallback supports). The recursion in
 /// PHP shares one tag processor, so it visits every has-child item in order.
-fn add_directives_to_submenu(html: Vec<u8>) -> Vec<u8> {
+pub(crate) fn add_directives_to_submenu(html: Vec<u8>) -> Vec<u8> {
     use wprs_html::tag_processor::{AttributeValue, Query};
     let query = |tag: &[u8], class: &[u8]| Query {
         tag_name: Some(tag.to_vec()),

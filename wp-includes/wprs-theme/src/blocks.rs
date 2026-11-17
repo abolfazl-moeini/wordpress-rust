@@ -242,6 +242,9 @@ pub fn render<C: ThemeContext>(
             }
             return Ok(Some(Vec::new()));
         }
+        Some(b"core/home-link") => crate::navigation_items::home(ctx, block)?,
+        Some(b"core/navigation-submenu") => crate::navigation_items::submenu(ctx, block, inner)?,
+        Some(b"core/social-link") => crate::navigation_items::social(ctx, block)?,
         Some(b"core/navigation-link") => {
             if attribute(block, &["id"]).is_some_and(Value::to_bool) {
                 return unsupported("navigation link entity visibility");
@@ -369,16 +372,53 @@ pub fn render<C: ThemeContext>(
                 }
                 classes.extend(b"no-wrap");
             }
-            let mut html = Vec::new();
-            for child in &block.inner_blocks {
-                if child.name.as_deref() != Some(b"core/navigation-link") {
-                    return unsupported("non-link navigation children");
-                }
-                html.extend(
-                    wprs_blocks::render::render(ctx, child)
-                        .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
-                );
+            let has_submenus = block
+                .inner_blocks
+                .iter()
+                .any(|child| child.name.as_deref() == Some(b"core/navigation-submenu"));
+            if string(block, "submenuVisibility").is_some_and(|s| s != b"hover")
+                || boolean(block, "openSubmenusOnClick", false)
+            {
+                return unsupported("non-hover navigation submenu visibility");
             }
+            for child in &block.inner_blocks {
+                if !matches!(
+                    child.name.as_deref(),
+                    Some(b"core/navigation-link" | b"core/navigation-submenu" | b"core/home-link")
+                ) {
+                    return unsupported("non-list navigation children");
+                }
+            }
+            let interactive = has_submenus && boolean(block, "showSubmenuIcon", true);
+            // The PHP callback renders the child blocks, not the saved
+            // whitespace between them. Retain the context the child objects
+            // receive from the navigation's providesContext metadata.
+            let saved_context = ctx.render_state().context.clone();
+            let nav_type = registry::get_registered(b"core/navigation").unwrap();
+            for (name, attr) in &nav_type.provides_context {
+                if let Some(value) = attribute(block, &[attr]).cloned().or_else(|| {
+                    nav_type
+                        .attribute_defaults
+                        .get(&wprs_php::Key::from_bytes(attr.as_bytes().to_vec()))
+                        .cloned()
+                }) {
+                    ctx.render_state()
+                        .context
+                        .insert(wprs_php::Key::from_bytes(name.as_bytes().to_vec()), value);
+                }
+            }
+            let rendered = (|| -> Result<Vec<u8>, ThemeError> {
+                let mut html = Vec::new();
+                for child in &block.inner_blocks {
+                    html.extend(
+                        wprs_blocks::render::render(ctx, child)
+                            .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
+                    );
+                }
+                Ok(html)
+            })();
+            ctx.render_state().context = saved_context;
+            let mut html = rendered?;
             if !html.is_empty() {
                 html = wrap(
                     "ul",
@@ -389,6 +429,10 @@ pub fn render<C: ThemeContext>(
                     )?,
                     &html,
                 );
+            }
+            if interactive {
+                html = crate::navigation::add_directives_to_submenu(html);
+                ctx.theme_state().navigation_module = true;
             }
             let name = string(block, "ariaLabel").unwrap_or_default();
             let names = &mut ctx.theme_state().navigation_names;

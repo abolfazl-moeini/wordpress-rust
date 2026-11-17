@@ -4,8 +4,8 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-17 (date/page/author queries, term caching, pretty-page
-scripts and comment links, feed titles, emoji and caption shortcodes).
+Updated: 2026-11-17 (hover navigation submenus, home/social links and
+pinned social icons; exact PHP default string trimming).
 
 ## Scope and priority
 
@@ -45,6 +45,7 @@ capabilities) and M5 (REST reads).
   block supports, scripts, fonts, footer): home, paged, single posts and
   pages, password posts, category/tag/author/date archives, search, 404.
   Query loops, comments family, search/image/navigation and 46 TT5 patterns.
+  Hover submenus, home/social links: 108 exact PHP block probes pass.
 - Logged-in TT5 pages: persisted cookie sessions, role/capability-visible private
   posts, toolbar nodes/assets/bump styles, body classes, comment edit links,
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
@@ -91,9 +92,9 @@ capabilities) and M5 (REST reads).
 - Run with `WPRS_FAMILY=unit ./harness/run quick`. See `harness/README.md`.
 - Their baselines are proposals until the owner accepts them
   (`./harness/run baseline-propose`).
-- Latest unit run (2026-11-17): 3,779 of 7,678 HTTP cases pass across all
+- Latest unit run (2026-11-17): 3,785 of 7,678 HTTP cases pass across all
   11 variants; all 11 fixture transfers pass. Zero regressions against the
-  previous run. Gate exits 1 with 3,899 failures and no accepted unit baseline;
+  previous run. Gate exits 1 with 3,893 failures and no accepted unit baseline;
   oracle guard passes. Unit ~3.5 min, smoke ~5 min (parallel harness).
 - Last scale run (2026-11-16): all 1,608 HTTP cases fail with HTTP 501;
   fixture transfer passes. Neither family gained a failure baseline.
@@ -106,13 +107,13 @@ capabilities) and M5 (REST reads).
 REST terms, lost-password POST, comment submission and authenticated admin
 screens. Draft/future previews and remaining theme branches remain unfinished.
 Caption shortcodes and no-source audio render; galleries, media playback and
-shortcodes in HTML attributes still refuse. Navigation submenus remain pending.
+shortcodes in HTML attributes still refuse. Non-hover navigation/item colors refuse.
 Missing-static-path fallthrough is deferred: existing asset checks require 404.
 Theme.json uses Arc-shared trees and one content-keyed process cache revision.
 
 ## Next tasks
 
-1. Finish pretty permalinks across every non-plain `unit` variant.
+1. Continue remaining dynamic blocks (latest-posts), then pretty permalinks.
 2. wp-admin shell and block-editor groundwork (dashboard, editor
    bootstrap, the REST endpoints the editor loads, media uploads).
 3. i18n (`.mo` loading, locale switching): both locale variants depend on it.

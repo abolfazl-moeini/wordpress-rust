@@ -1,5 +1,20 @@
 use crate::Value;
 
+/// PHP trim() with its default character list (space, tab, LF, CR, NUL, VT).
+/// Form-feed is deliberately preserved, unlike Rust's ASCII trimming.
+pub fn trim_default(input: &[u8]) -> &[u8] {
+    let trimmed = |b: &u8| matches!(*b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 11);
+    let start = input
+        .iter()
+        .position(|b| !trimmed(b))
+        .unwrap_or(input.len());
+    let end = input
+        .iter()
+        .rposition(|b| !trimmed(b))
+        .map_or(start, |i| i + 1);
+    &input[start..end]
+}
+
 /// Port of wp-includes/load.php::absint, WordPress 7.1.4.
 /// PHP abs(INT_MIN) returns a float; preserve that observable type.
 pub fn absint(value: &Value) -> Value {

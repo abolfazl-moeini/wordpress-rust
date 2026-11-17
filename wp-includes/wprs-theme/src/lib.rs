@@ -17,6 +17,7 @@ mod files;
 pub mod global_styles;
 pub mod layout;
 mod navigation;
+mod navigation_items;
 pub mod page;
 pub mod patterns;
 mod post_navigation;

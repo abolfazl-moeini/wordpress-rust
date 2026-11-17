@@ -60,6 +60,9 @@ proves otherwise. Do not adjust an oracle script so that the two agree.
 
 ## Builds and disk
 
+- Stop on a failed build before running parity probes. Never test or copy a
+  stale binary from another target directory.
+
 - Sub-agents do not run `cargo` or the harness. Only the parent session does,
   one heavy build at a time.
 - The harness refuses to build with under 8 GiB free. When disk is short, run
