@@ -1,0 +1,368 @@
+//! blocks/archives.php::render_block_core_archives with the
+//! general-template.php wp_get_archives() and get_archives_link() it calls.
+//!
+//! Callbacks on the argument and SQL filters (`widget_archives_args`,
+//! `widget_archives_dropdown_args`, `wp_get_archives_args`,
+//! `getarchives_where`, `getarchives_join`) and translated locales refuse.
+use crate::blocks::{escape_html, escaped, wrapper};
+use crate::widgets::{
+    attributes, default_locale, dropdown_script, get, month_name, query_var, require_unhooked,
+    strval, truthy, unsupported,
+};
+use crate::{ThemeContext, ThemeError};
+use wprs_blocks::Block;
+use wprs_feeds::{content, permalinks};
+use wprs_hooks::apply_filters;
+use wprs_php::Value;
+use wprs_query::Row;
+
+const DROPDOWN_JS: &str = include_str!("archives_dropdown.js");
+
+fn column(row: &Row, name: &str) -> Vec<u8> {
+    content::field(row, name)
+}
+
+fn number(row: &Row, name: &str) -> i64 {
+    Value::String(column(row, name)).to_int()
+}
+
+/// get_archives_link().
+fn archives_link<C: ThemeContext>(
+    ctx: &mut C,
+    url: &[u8],
+    text: &[u8],
+    format: &str,
+    after: &[u8],
+    selected: bool,
+) -> Result<Vec<u8>, ThemeError> {
+    let text = wprs_formatting::texturize::wptexturize(ctx, text)
+        .map_err(|e| ThemeError::Unsupported(format!("wptexturize: {e:?}")))?;
+    let url = content::esc_url(ctx, url)?;
+    let link = match format {
+        "option" => {
+            let selected_attr: &[u8] = if selected {
+                b" selected='selected'"
+            } else {
+                b""
+            };
+            [
+                b"\t<option value='".as_slice(),
+                &url,
+                b"'",
+                selected_attr,
+                b"> ",
+                &text,
+                b" ",
+                after,
+                b"</option>\n",
+            ]
+            .concat()
+        }
+        "html" => {
+            let aria: &[u8] = if selected {
+                b" aria-current=\"page\""
+            } else {
+                b""
+            };
+            [
+                b"\t<li><a href='".as_slice(),
+                &url,
+                b"'",
+                aria,
+                b">",
+                &text,
+                b"</a>",
+                after,
+                b"</li>\n",
+            ]
+            .concat()
+        }
+        _ => return unsupported("archives link format"),
+    };
+    let args = [
+        Value::String(url.clone()),
+        Value::String(text.clone()),
+        Value::String(format.as_bytes().to_vec()),
+        Value::String(Vec::new()),
+        Value::String(after.to_vec()),
+        Value::Bool(selected),
+    ];
+    match apply_filters(ctx, "get_archives_link", Value::String(link), &args) {
+        Value::String(s) => Ok(s),
+        Value::Null | Value::Bool(false) => Ok(Vec::new()),
+        _ => unsupported("get_archives_link filter coercion"),
+    }
+}
+
+/// Local date-only formatting used by the daily and weekly archives
+/// (mysql2date() and date_i18n() on a local midnight timestamp).
+fn local_date<C: ThemeContext>(ctx: &mut C, mysql: &str) -> Result<Vec<u8>, ThemeError> {
+    let date = crate::date::post_datetime(ctx, mysql.as_bytes())?;
+    let pattern = crate::date::date_format(ctx)?;
+    Ok(crate::date::format(ctx, &date, &pattern)?.into_bytes())
+}
+
+/// wp_get_archives( array( 'type' => $type, 'format' => $format,
+/// 'show_post_count' => $show_post_count, 'echo' => 0 ) ).
+fn wp_get_archives<C: ThemeContext>(
+    ctx: &mut C,
+    kind: &[u8],
+    format: &str,
+    show_post_count: bool,
+) -> Result<Vec<u8>, ThemeError> {
+    let kind: &[u8] = if kind.is_empty() { b"monthly" } else { kind };
+    let year = strval(&query_var(ctx, "year"))?;
+    let monthnum = strval(&query_var(ctx, "monthnum"))?;
+    let day = strval(&query_var(ctx, "day"))?;
+    let week = strval(&query_var(ctx, "w"))?;
+    let is_archive = ctx
+        .theme_state()
+        .main
+        .as_ref()
+        .is_some_and(|main| main.flags.is_archive);
+    let prefix = ctx.table_prefix();
+    let posts = format!("{prefix}posts");
+    let where_ = "WHERE post_type = 'post' AND post_status = 'publish'";
+    let mut output = Vec::new();
+    let count_after = |row: &Row| -> Vec<u8> {
+        if show_post_count {
+            [b"&nbsp;(".as_slice(), &column(row, "posts"), b")"].concat()
+        } else {
+            Vec::new()
+        }
+    };
+    match kind {
+        b"monthly" => {
+            let sql = format!(
+                "SELECT YEAR(post_date) AS `year`, MONTH(post_date) AS `month`, count(ID) as posts FROM {posts}  {where_} GROUP BY YEAR(post_date), MONTH(post_date) ORDER BY post_date DESC "
+            );
+            for row in ctx.query_rows(&sql)? {
+                let (row_year, row_month) = (column(&row, "year"), column(&row, "month"));
+                let year_text = String::from_utf8_lossy(&row_year).into_owned();
+                let url = permalinks::get_month_link(ctx, &year_text, number(&row, "month"))?;
+                let text = format!(
+                    "{} {}",
+                    month_name(number(&row, "month"))?,
+                    number(&row, "year")
+                );
+                let selected = is_archive && year == row_year && monthnum == row_month;
+                let after = count_after(&row);
+                output.extend(archives_link(
+                    ctx,
+                    &url,
+                    text.as_bytes(),
+                    format,
+                    &after,
+                    selected,
+                )?);
+            }
+        }
+        b"yearly" => {
+            let sql = format!(
+                "SELECT YEAR(post_date) AS `year`, count(ID) as posts FROM {posts}  {where_} GROUP BY YEAR(post_date) ORDER BY post_date DESC "
+            );
+            for row in ctx.query_rows(&sql)? {
+                let row_year = column(&row, "year");
+                let year_text = String::from_utf8_lossy(&row_year).into_owned();
+                let url = permalinks::get_year_link(ctx, &year_text)?;
+                let text = number(&row, "year").to_string();
+                let selected = is_archive && year == row_year;
+                let after = count_after(&row);
+                output.extend(archives_link(
+                    ctx,
+                    &url,
+                    text.as_bytes(),
+                    format,
+                    &after,
+                    selected,
+                )?);
+            }
+        }
+        b"daily" => {
+            let sql = format!(
+                "SELECT YEAR(post_date) AS `year`, MONTH(post_date) AS `month`, DAYOFMONTH(post_date) AS `dayofmonth`, count(ID) as posts FROM {posts}  {where_} GROUP BY YEAR(post_date), MONTH(post_date), DAYOFMONTH(post_date) ORDER BY post_date DESC "
+            );
+            for row in ctx.query_rows(&sql)? {
+                let (row_year, row_month, row_day) = (
+                    column(&row, "year"),
+                    column(&row, "month"),
+                    column(&row, "dayofmonth"),
+                );
+                let year_text = String::from_utf8_lossy(&row_year).into_owned();
+                let (m, d) = (number(&row, "month"), number(&row, "dayofmonth"));
+                let url = permalinks::get_day_link(ctx, &year_text, m, d)?;
+                let date = format!("{}-{m:02}-{d:02} 00:00:00", number(&row, "year"));
+                let text = local_date(ctx, &date)?;
+                let selected =
+                    is_archive && year == row_year && monthnum == row_month && day == row_day;
+                let after = count_after(&row);
+                output.extend(archives_link(ctx, &url, &text, format, &after, selected)?);
+            }
+        }
+        b"weekly" => {
+            let start_of_week = wprs_options::get(ctx, "start_of_week", None)?.to_int();
+            let column_sql = match start_of_week {
+                1 => "WEEK( `post_date`, 1 )".to_string(),
+                2..=6 => {
+                    format!("WEEK( DATE_SUB( `post_date`, INTERVAL {start_of_week} DAY ), 0 )")
+                }
+                _ => "WEEK( `post_date`, 0 )".to_string(),
+            };
+            let sql = format!(
+                "SELECT DISTINCT {column_sql} AS `week`, YEAR( `post_date` ) AS `yr`, DATE_FORMAT( `post_date`, '%Y-%m-%d' ) AS `yyyymmdd`, count( `ID` ) AS `posts` FROM `{posts}`  {where_} GROUP BY {column_sql}, YEAR( `post_date` ) ORDER BY `post_date` DESC "
+            );
+            let mut last: Vec<u8> = Vec::new();
+            for row in ctx.query_rows(&sql)? {
+                let row_week = column(&row, "week");
+                if row_week == last {
+                    continue;
+                }
+                let row_year = column(&row, "yr");
+                last = row_week.clone();
+                let ymd = String::from_utf8_lossy(&column(&row, "yyyymmdd")).into_owned();
+                let (start, end) = week_bounds(&ymd, start_of_week)?;
+                let mut text = local_date(ctx, &start)?;
+                text.extend(b"&#8211;");
+                text.extend(local_date(ctx, &end)?);
+                let home = content::home_url(ctx, b"/")?;
+                let url = wprs_formatting::query_arg::add_query_arg(
+                    ctx,
+                    &[
+                        (b"m".to_vec(), Value::String(row_year.clone())),
+                        (b"w".to_vec(), Value::String(row_week.clone())),
+                    ],
+                    &home,
+                )
+                .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+                let selected = is_archive && year == row_year && week == row_week;
+                let after = count_after(&row);
+                output.extend(archives_link(ctx, &url, &text, format, &after, selected)?);
+            }
+        }
+        b"postbypost" | b"alpha" => {
+            let orderby = if kind == b"alpha" {
+                "post_title ASC "
+            } else {
+                "post_date DESC, ID DESC "
+            };
+            let sql = format!("SELECT * FROM {posts}  {where_} ORDER BY {orderby} ");
+            for row in ctx.query_rows(&sql)? {
+                if column(&row, "post_date") == b"0000-00-00 00:00:00" {
+                    continue;
+                }
+                let url = content::get_permalink(ctx, &row)?;
+                let title = column(&row, "post_title");
+                let text = if title.is_empty() {
+                    column(&row, "ID")
+                } else {
+                    let id = Value::Int(number(&row, "ID"));
+                    let filtered = apply_filters(ctx, "the_title", Value::String(title), &[id]);
+                    wprs_php::tags::strip_tags(&strval(&filtered)?)
+                };
+                // get_permalink() ran sanitize_post() on the row, which casts
+                // its ID to int, so get_the_ID() === $result->ID compares ints.
+                let current = ctx
+                    .feed_state()
+                    .post
+                    .as_ref()
+                    .map(wprs_query::wp_query::post_id);
+                let selected = current == Some(number(&row, "ID"));
+                output.extend(archives_link(ctx, &url, &text, format, b"", selected)?);
+            }
+        }
+        _ => {}
+    }
+    Ok(output)
+}
+
+/// get_weekstartend( $yyyymmdd, start_of_week ) as local datetime strings
+/// for the start and end timestamps.
+fn week_bounds(ymd: &str, start_of_week: i64) -> Result<(String, String), ThemeError> {
+    use chrono::{Datelike, Duration, NaiveDate};
+    let day = NaiveDate::parse_from_str(ymd, "%Y-%m-%d")
+        .map_err(|_| ThemeError::Unsupported("weekly archive date".into()))?;
+    let mut weekday = i64::from(day.weekday().num_days_from_sunday());
+    if weekday < start_of_week {
+        weekday += 7;
+    }
+    let start = day.and_hms_opt(0, 0, 0).unwrap() - Duration::days(weekday - start_of_week);
+    let end = start + Duration::seconds(7 * 86400 - 1);
+    Ok((
+        start.format("%Y-%m-%d %H:%M:%S").to_string(),
+        end.format("%Y-%m-%d %H:%M:%S").to_string(),
+    ))
+}
+
+pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    default_locale(ctx)?;
+    require_unhooked(
+        ctx,
+        &[
+            "widget_archives_args",
+            "widget_archives_dropdown_args",
+            "wp_get_archives_args",
+            "getarchives_where",
+            "getarchives_join",
+            "date_i18n",
+            "wp_date",
+        ],
+    )?;
+    let attrs = attributes(block);
+    let show_post_count = truthy(&attrs, "showPostCounts");
+    let kind = match get(&attrs, "type") {
+        Value::Null => b"monthly".to_vec(),
+        Value::String(s) => s,
+        _ => return unsupported("non-string archives type"),
+    };
+    if truthy(&attrs, "displayAsDropdown") {
+        ctx.theme_state().unique_id += 1;
+        let dropdown_id = format!("wp-block-archives-{}", ctx.theme_state().unique_id);
+        let archives = wp_get_archives(ctx, &kind, "option", show_post_count)?;
+        let wrapper_attributes = wrapper(ctx, block, b"wp-block-archives-dropdown")?;
+        let label: &[u8] = match kind.as_slice() {
+            b"yearly" => b"Select Year",
+            b"monthly" => b"Select Month",
+            b"daily" => b"Select Day",
+            b"weekly" => b"Select Week",
+            _ => b"Select Post",
+        };
+        let show_label: &[u8] = if truthy(&attrs, "showLabel") {
+            b""
+        } else {
+            b" screen-reader-text"
+        };
+        let mut content = [
+            b"<label for=\"".as_slice(),
+            dropdown_id.as_bytes(),
+            b"\" class=\"wp-block-archives__label",
+            show_label,
+            b"\">",
+            &escape_html(ctx, b"Archives")?,
+            b"</label>\n\t\t<select id=\"",
+            &escaped(ctx, dropdown_id.as_bytes())?,
+            b"\" name=\"archive-dropdown\">\n\t\t<option value=\"\">",
+            &escape_html(ctx, label)?,
+            b"</option>",
+            &archives,
+            b"</select>",
+        ]
+        .concat();
+        content.extend(dropdown_script(
+            ctx,
+            DROPDOWN_JS,
+            &dropdown_id,
+            "block_core_archives_build_dropdown_script",
+        )?);
+        return Ok(crate::blocks::wrap("div", &wrapper_attributes, &content));
+    }
+    let archives = wp_get_archives(ctx, &kind, "html", show_post_count)?;
+    let wrapper_attributes = wrapper(ctx, block, b"wp-block-archives-list")?;
+    if archives.is_empty() {
+        return Ok(crate::blocks::wrap(
+            "div",
+            &wrapper_attributes,
+            b"No archives to show.",
+        ));
+    }
+    Ok(crate::blocks::wrap("ul", &wrapper_attributes, &archives))
+}

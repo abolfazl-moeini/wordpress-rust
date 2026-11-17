@@ -3,6 +3,7 @@
 //! block-template-utils.php). Bundled HTML is compiled into the Rust product;
 //! no PHP files are loaded. Authenticated pages use the request cookie session.
 pub mod admin_bar;
+mod archives;
 mod assets;
 mod attachment;
 pub mod blocks;
@@ -32,6 +33,7 @@ mod terms;
 pub mod theme_json;
 mod typography;
 pub mod variations;
+mod widgets;
 
 use std::fmt;
 use wprs_feeds::{FeedContext, Response};

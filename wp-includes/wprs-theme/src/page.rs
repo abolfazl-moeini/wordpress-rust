@@ -1404,7 +1404,7 @@ fn prefix_path_pattern(context: &[u8], pattern: &[u8]) -> Vec<u8> {
 }
 
 /// A JSON string with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES.
-fn json_string(value: &[u8]) -> Result<String, ThemeError> {
+pub(crate) fn json_string(value: &[u8]) -> Result<String, ThemeError> {
     let text = std::str::from_utf8(value)
         .map_err(|_| ThemeError::Unsupported("non-UTF-8 speculation rule".into()))?;
     let mut out = String::from("\"");
