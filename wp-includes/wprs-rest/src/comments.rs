@@ -198,7 +198,7 @@ fn apply_page_filter<C: RestContext>(ctx: &mut C, page: i64, id: i64) -> Result<
 }
 
 /// comment-template.php::get_comment_link with default arguments outside the
-/// comment loop, on plain permalinks.
+/// comment loop.
 fn comment_link<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, RestError> {
     let post_id = int(&field(comment, "comment_post_ID"));
     let Some(post) = get_post(ctx, post_id)? else {
@@ -215,8 +215,20 @@ fn comment_link<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, R
     if wprs_options::get(ctx, "default_comments_page", None)? == text(b"oldest") && cpage == 1 {
         cpage = 0;
     }
+    let using_permalinks = wprs_options::get(ctx, "permalink_structure", None)?.to_bool();
     if cpage != 0 && page_comments {
-        link = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?;
+        if using_permalinks {
+            // trailingslashit( $link ) . $wp_rewrite->comments_pagination_base . '-' . $cpage.
+            while matches!(link.last(), Some(b'/' | b'\\')) {
+                link.pop();
+            }
+            link.extend_from_slice(format!("/comment-page-{cpage}").as_bytes());
+        } else {
+            link = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?;
+        }
+    }
+    if using_permalinks {
+        link = wprs_feeds::permalinks::user_trailingslashit(ctx, link, "comment")?;
     }
     let id = int(&field(comment, "comment_ID"));
     link.extend_from_slice(format!("#comment-{id}").as_bytes());
@@ -423,6 +435,26 @@ pub(crate) fn get_items_permission<C: RestContext>(
             }));
         }
     }
+    // Protected parameters need edit_posts (a logged-out user lacks it).
+    let mut forbidden = Vec::new();
+    for param in ["author", "author_exclude", "author_email", "type", "status"] {
+        let set = match param {
+            "status" => q.string(param).unwrap_or(b"approve") != b"approve",
+            "type" => q.string(param).unwrap_or(b"comment") != b"comment",
+            _ => q.ints(param).is_some_and(|ids| !ids.is_empty()),
+        };
+        if set {
+            forbidden.push(param);
+        }
+    }
+    if !forbidden.is_empty() {
+        let message = format!("Query parameter not permitted: {}", forbidden.join(", "));
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_param",
+            message: interned(message),
+            status: crate::UNAUTHORIZED,
+        }));
+    }
     Ok(Ok(()))
 }
 
@@ -443,24 +475,133 @@ pub(crate) fn get_item<C: RestContext>(
 }
 
 /// WP_REST_Comments_Controller::get_items with default parameters.
+/// A `&'static str` for one of the finitely many forbidden-parameter
+/// messages (subsets of five parameter names), leaked once each.
+fn interned(message: String) -> &'static str {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static MESSAGES: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
+    let mut map = MESSAGES
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = map.get(&message) {
+        return found;
+    }
+    let leaked: &'static str = Box::leak(message.clone().into_boxed_str());
+    map.insert(message, leaked);
+    leaked
+}
+
+/// WP_Comment_Query::get_comment_ids' ORDER BY for one REST orderby value
+/// (normalize_query_param) and order.
+fn comment_orderby(prefix: &str, orderby: &[u8], order: &str, include: &[i64]) -> String {
+    let comments = format!("{prefix}comments");
+    let (parsed, by_id) = match orderby {
+        b"id" => (format!("{comments}.comment_ID {order}"), true),
+        b"include" => (
+            format!(
+                "FIELD( {comments}.comment_ID, {} )",
+                include
+                    .iter()
+                    .map(i64::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            true,
+        ),
+        b"post" => (format!("{comments}.comment_post_ID {order}"), false),
+        b"parent" => (format!("{comments}.comment_parent {order}"), false),
+        b"type" => (format!("{comments}.comment_type {order}"), false),
+        b"date" => (format!("{comments}.comment_date {order}"), false),
+        _ => (format!("{comments}.comment_date_gmt {order}"), false),
+    };
+    if by_id {
+        return parsed;
+    }
+    // A comment_ID clause keeps the order determinate: it inherits a date
+    // clause's order, else DESC (the source's str_contains( 'ASC', $clause )
+    // argument order makes the fallback DESC).
+    let id_order = if parsed.contains("comment_date") {
+        order
+    } else {
+        "DESC"
+    };
+    format!("{parsed}, {comments}.comment_ID {id_order}")
+}
+
+/// WP_REST_Comments_Controller::get_items through WP_Comment_Query for a
+/// logged-out request (approved comments, the comment type).
 pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     require_unhooked(ctx, "rest_comment_query")?;
     require_comment_filters_unhooked(ctx)?;
     let prefix = ctx.table_prefix();
     let per_page = q.per_page;
-    let offset = per_page * (q.page - 1);
-    let post_in = match &q.post {
-        Some(ids) if !ids.is_empty() => format!(
+    let offset = match q.ints("offset") {
+        Some([offset]) if *offset != 0 => *offset,
+        _ => per_page * (q.page - 1),
+    };
+    let ids_sql = |ids: &[i64]| {
+        ids.iter()
+            .map(|id| id.unsigned_abs().to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let include: Vec<i64> = q.ints("include").unwrap_or_default().to_vec();
+    let mut where_ = String::from("WHERE ( comment_approved = '1' )");
+    if !include.is_empty() {
+        where_ += &format!(" AND comment_ID IN ( {} )", ids_sql(&include));
+    }
+    if let Some(exclude) = q.ints("exclude").filter(|e| !e.is_empty()) {
+        where_ += &format!(" AND comment_ID NOT IN ( {} )", ids_sql(exclude));
+    }
+    if let Some(ids) = q.post.as_ref().filter(|ids| !ids.is_empty()) {
+        where_ += &format!(
             " AND comment_post_ID IN ({})",
             ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
-        ),
-        _ => String::new(),
+        );
+    }
+    if let Some(parents) = q.ints("parent").filter(|p| !p.is_empty()) {
+        where_ += &format!(" AND comment_parent IN ( {} )", ids_sql(parents));
+    }
+    if let Some(parents) = q.ints("parent_exclude").filter(|p| !p.is_empty()) {
+        where_ += &format!(" AND comment_parent NOT IN ( {} )", ids_sql(parents));
+    }
+    where_ += " AND comment_type IN ('', 'comment') AND comment_type NOT IN ('note')";
+    if let Some(search) = q.string("search").filter(|s| !s.is_empty()) {
+        let mut like = Vec::new();
+        for c in search {
+            if matches!(c, b'_' | b'%' | b'\\') {
+                like.push(b'\\');
+            }
+            like.push(*c);
+        }
+        let like = String::from_utf8(wprs_db::esc_sql(&[b"%".as_slice(), &like, b"%"].concat()))
+            .map_err(|_| RestError::Unsupported("non-UTF-8 comment search".into()))?;
+        let columns = [
+            "comment_author",
+            "comment_author_email",
+            "comment_author_url",
+            "comment_author_IP",
+            "comment_content",
+        ];
+        let searches: Vec<String> = columns
+            .iter()
+            .map(|c| format!("{c} LIKE '{like}'"))
+            .collect();
+        where_ += &format!(" AND ({})", searches.join(" OR "));
+    }
+    let order = match q.string("order").unwrap_or(b"desc") {
+        o if o.eq_ignore_ascii_case(b"ASC") => "ASC",
+        _ => "DESC",
     };
-    let where_ = format!(
-        "WHERE ( comment_approved = '1' ){post_in} AND comment_type IN ('', 'comment') AND comment_type NOT IN ('note')"
-    );
+    let orderby_value = q.string("orderby").unwrap_or(b"date_gmt");
+    if orderby_value == b"include" && include.is_empty() {
+        return unsupported("comment orderby=include without include (invalid SQL in PHP)");
+    }
+    let orderby = comment_orderby(&prefix, orderby_value, order, &include);
     let ids = ctx.query_column(&format!(
-        "SELECT SQL_CALC_FOUND_ROWS {prefix}comments.comment_ID FROM {prefix}comments {where_} ORDER BY {prefix}comments.comment_date_gmt DESC, {prefix}comments.comment_ID DESC LIMIT {offset},{per_page}"
+        "SELECT SQL_CALC_FOUND_ROWS {prefix}comments.comment_ID FROM {prefix}comments {where_} ORDER BY {orderby} LIMIT {offset},{per_page}"
     ))?;
     // WP_Comment_Query reads FOUND_ROWS() only when the page has comments.
     let mut total = if ids.is_empty() {

@@ -242,6 +242,66 @@ fn prepare_item<C: RestContext>(ctx: &mut C, user: &Row) -> Result<RestResponse,
 }
 
 /// WP_REST_Users_Controller::get_items with default parameters.
+/// WP_REST_Users_Controller::get_items_permissions_check.
+pub(crate) fn get_items_permission<C: RestContext>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let code = crate::auth_required_code(ctx);
+    for (param, message) in [
+        (
+            "roles",
+            "Sorry, you are not allowed to filter users by role.",
+        ),
+        (
+            "capabilities",
+            "Sorry, you are not allowed to filter users by capability.",
+        ),
+    ] {
+        if q.list(param).is_some_and(|l| !l.is_empty()) && !crate::can(ctx, b"list_users", &[])? {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_user_cannot_view",
+                message,
+                status: code,
+            }));
+        }
+    }
+    if matches!(q.string("orderby"), Some(b"email" | b"registered_date"))
+        && !crate::can(ctx, b"list_users", &[])?
+    {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_orderby",
+            message: "Sorry, you are not allowed to order users by this parameter.",
+            status: code,
+        }));
+    }
+    if q.string("who") == Some(b"authors") {
+        // A REST post type supporting authors whose edit_posts cap the user has.
+        for cap in [
+            b"edit_posts".as_slice(),
+            b"edit_pages",
+            b"edit_theme_options",
+        ] {
+            if crate::can(ctx, cap, &[])? {
+                return unsupported("users who=authors queries");
+            }
+        }
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_who",
+            message: "Sorry, you are not allowed to query users by this parameter.",
+            status: code,
+        }));
+    }
+    Ok(Ok(()))
+}
+
+fn esc<T: AsRef<[u8]>>(value: T) -> Result<String, RestError> {
+    String::from_utf8(wprs_db::esc_sql(value.as_ref()))
+        .map_err(|_| RestError::Unsupported("non-UTF-8 user query values".into()))
+}
+
+/// WP_REST_Users_Controller::get_items through WP_User_Query for a request
+/// that cannot list_users (has_published_posts over the REST post types).
 pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     require_unhooked(ctx, "rest_user_query")?;
     for name in [
@@ -249,15 +309,116 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
         "pre_user_query",
         "users_pre_query",
         "found_users_query",
+        "user_search_columns",
     ] {
         require_unhooked(ctx, name)?;
     }
+    if crate::can(ctx, b"list_users", &[])? {
+        return unsupported("user collections for users who can list_users");
+    }
     let prefix = ctx.table_prefix();
+    let users = format!("{prefix}users");
     let per_page = q.per_page;
-    let offset = per_page * (q.page - 1);
-    let ids = ctx.query_column(&format!(
-        "SELECT SQL_CALC_FOUND_ROWS {prefix}users.ID\n\t\t\t\t FROM {prefix}users\n\t\t\t\t WHERE 1=1 AND {prefix}users.ID IN ( SELECT DISTINCT {prefix}posts.post_author FROM {prefix}posts WHERE {prefix}posts.post_status = 'publish' AND {prefix}posts.post_type IN ( {} ) )\n\t\t\t\t ORDER BY display_name ASC\n\t\t\t\t LIMIT {offset}, {per_page}",
+    let offset = match q.ints("offset") {
+        Some([offset]) if *offset != 0 => *offset,
+        _ => (q.page - 1) * per_page,
+    };
+    // wp_parse_id_list.
+    let parse_ids = |ids: &[i64]| {
+        let mut out: Vec<i64> = Vec::new();
+        for id in ids {
+            let id = id.unsigned_abs() as i64;
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        out
+    };
+    let include = parse_ids(q.ints("include").unwrap_or_default());
+    let exclude = parse_ids(q.ints("exclude").unwrap_or_default());
+    let mut wheres = format!(
+        "WHERE 1=1 AND {users}.ID IN ( SELECT DISTINCT {prefix}posts.post_author FROM {prefix}posts WHERE {prefix}posts.post_status = 'publish' AND {prefix}posts.post_type IN ( {} ) )",
         quoted_types()
+    );
+    let nicenames: Vec<String> = match q.list("slug") {
+        Some(slugs) => slugs.iter().map(esc).collect::<Result<_, _>>()?,
+        None => Vec::new(),
+    };
+    if !nicenames.is_empty() {
+        wheres += &format!(" AND user_nicename IN ( '{}' )", nicenames.join("','"));
+    }
+    // order and orderby, as the controller maps them.
+    let order = match q.string("order").unwrap_or(b"asc") {
+        o if o.eq_ignore_ascii_case(b"ASC") => "ASC",
+        _ => "DESC",
+    };
+    let orderby = match q.string("orderby").unwrap_or(b"name") {
+        b"id" => Some("ID".to_string()),
+        b"include" if !include.is_empty() => Some(format!(
+            "FIELD( {users}.ID, {} )",
+            include
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        )),
+        b"include" => None,
+        b"name" => Some("display_name".into()),
+        b"registered_date" => Some("user_registered".into()),
+        b"slug" => Some("user_nicename".into()),
+        b"include_slugs" => Some(format!(
+            "FIELD( user_nicename, '{}' )",
+            nicenames.join("','")
+        )),
+        b"email" => Some("user_email".into()),
+        _ => Some("user_url".into()),
+    };
+    let orderby = match orderby {
+        Some(clause) if q.string("orderby") == Some(b"include_slugs") => clause,
+        Some(clause) => format!("{clause} {order}"),
+        None => format!("user_login {order}"),
+    };
+    // The controller wraps a search in '*' wildcards; WP_User_Query then
+    // searches both-wild over the non-list_users columns.
+    if let Some(search) = q.string("search").filter(|s| !s.is_empty() && *s != b"0") {
+        let mut term = [b"*".as_slice(), search, b"*"].concat();
+        term = wprs_auth::pluggable::php_trim(&term).to_vec();
+        let start = term.iter().position(|c| *c != b'*').unwrap_or(term.len());
+        let end = term
+            .iter()
+            .rposition(|c| *c != b'*')
+            .map_or(start, |e| e + 1);
+        let term = term[start..end].to_vec();
+        let mut like = Vec::new();
+        for c in &term {
+            if matches!(c, b'_' | b'%' | b'\\') {
+                like.push(b'\\');
+            }
+            like.push(*c);
+        }
+        let like = esc([b"%".as_slice(), &like, b"%"].concat())?;
+        let exact = esc(&term)?;
+        wheres += &format!(
+            " AND (ID = '{exact}' OR user_login LIKE '{like}' OR user_nicename LIKE '{like}' OR display_name LIKE '{like}')"
+        );
+    }
+    if !include.is_empty() {
+        let ids = include
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        wheres += &format!(" AND {users}.ID IN ({ids})");
+    } else if !exclude.is_empty() {
+        let ids = exclude
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        wheres += &format!(" AND {users}.ID NOT IN ({ids})");
+    }
+    let ids = ctx.query_column(&format!(
+        "SELECT SQL_CALC_FOUND_ROWS {users}.ID\n\t\t\t\t FROM {users}\n\t\t\t\t {wheres}\n\t\t\t\t ORDER BY {orderby}\n\t\t\t\t LIMIT {offset}, {per_page}"
     ))?;
     let total = ctx
         .query_column("SELECT FOUND_ROWS()")?
@@ -267,7 +428,7 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
         .into_iter()
         .map(|id| Value::String(id).to_int())
         .collect();
-    let mut users = Vec::new();
+    let mut items = Vec::new();
     if !ids.is_empty() {
         let joined = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
         let rows = ctx.query_rows(&format!(
@@ -279,11 +440,11 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
                 if q.embed {
                     response.data = crate::embed_view(response.data, EMBED);
                 }
-                users.push(for_collection(ctx, response)?);
+                items.push(for_collection(ctx, response)?);
             }
         }
     }
-    let mut response = RestResponse::new(list(users));
+    let mut response = RestResponse::new(list(items));
     response.header("X-WP-Total", total.to_string(), true);
     let max_pages = (total + per_page - 1) / per_page;
     response.header("X-WP-TotalPages", max_pages.to_string(), true);

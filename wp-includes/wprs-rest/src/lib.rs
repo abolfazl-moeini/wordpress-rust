@@ -11,13 +11,18 @@
 //! so an unported endpoint is never reported as `rest_no_route`.
 mod comments;
 mod discovery;
+mod index;
 pub mod json;
+mod media;
 mod params;
 mod post_deletes;
 mod post_updates;
 mod post_writes;
 mod posts;
+mod registries;
 pub mod routes;
+mod search;
+mod settings;
 mod terms;
 pub mod url;
 mod users;
@@ -74,6 +79,7 @@ impl From<wprs_php::pcre::PcreError> for RestError {
 
 pub trait RestContext:
     FeedContext
+    + wprs_theme::ThemeContext
     + wprs_auth::cookie::AuthContext
     + wprs_auth::cookie::SessionStore
     + wprs_auth::capabilities::CapabilityContext
@@ -102,6 +108,10 @@ pub trait RestContext:
     /// write behaviour is not ported; writes refuse while one is set.
     fn unported_write_constant(&self) -> Option<&'static str> {
         None
+    }
+    /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
+    fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
+        Err("get_available_languages".into())
     }
 }
 
@@ -160,6 +170,9 @@ pub(crate) struct RestResponse {
     pub data: Value,
     pub links: Links,
     pub matched_route: Option<usize>,
+    /// The handler already applied the `_fields` link check itself
+    /// (WP_REST_Server::get_index), so every link it added is output.
+    pub links_checked: bool,
 }
 impl RestResponse {
     pub fn new(data: Value) -> Self {
@@ -169,6 +182,7 @@ impl RestResponse {
             data,
             links: Links::new(),
             matched_route: None,
+            links_checked: false,
         }
     }
     /// WP_REST_Response::header($key, $value, $replace).
@@ -241,15 +255,23 @@ pub(crate) fn can<C: RestContext>(
 
 /// Routes whose handlers and permission callbacks are ported for logged-in users.
 fn logged_in_ported(route: &str) -> bool {
-    matches!(
-        route,
-        "/wp/v2/users/me"
-            | "/wp/v2/posts"
-            | "/wp/v2/pages"
-            | r"/wp/v2/users/(?P<id>[\d]+)"
-            | r"/wp/v2/posts/(?P<id>[\d]+)"
-            | r"/wp/v2/pages/(?P<id>[\d]+)"
-    )
+    route == "/"
+        || index::NAMESPACE_ROUTES.contains(&route)
+        || matches!(
+            route,
+            "/wp/v2/users/me"
+                | "/wp/v2/settings"
+                | "/wp/v2/menu-locations"
+                | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
+                | "/wp/v2/block-patterns/categories"
+                | "/wp/v2/media"
+                | r"/wp/v2/media/(?P<id>[\d]+)"
+                | "/wp/v2/posts"
+                | "/wp/v2/pages"
+                | r"/wp/v2/users/(?P<id>[\d]+)"
+                | r"/wp/v2/posts/(?P<id>[\d]+)"
+                | r"/wp/v2/pages/(?P<id>[\d]+)"
+        )
 }
 pub(crate) fn forbidden() -> RestErrorResponse {
     RestErrorResponse {
@@ -305,17 +327,33 @@ fn permission<C: RestContext>(
     q: &params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let route = routes::ROUTES[matched.index].0;
+    if method == "GET" && (route == "/" || index::NAMESPACE_ROUTES.contains(&route)) {
+        // The index routes register no permission_callback.
+        return Ok(Ok(()));
+    }
     match (route, method) {
+        ("/wp/v2/users", "GET") => users::get_items_permission(ctx, q),
         (
-            "/wp/v2/users"
-            | "/wp/v2/types"
+            "/wp/v2/types"
             | r"/wp/v2/types/(?P<type>[\w-]+)"
             | "/wp/v2/taxonomies"
-            | "/wp/v2/statuses",
+            | "/wp/v2/statuses"
+            | "/wp/v2/search",
             "GET",
         ) => Ok(Ok(())),
+        ("/wp/v2/settings", "GET" | "POST" | "PUT" | "PATCH") => settings::permission(ctx),
+        ("/wp/v2/menu-locations" | r"/wp/v2/menu-locations/(?P<location>[\w-]+)", "GET") => {
+            registries::menu_locations_permission(ctx)
+        }
+        ("/wp/v2/block-patterns/categories", "GET") => {
+            registries::pattern_categories_permission(ctx)
+        }
         ("/wp/v2/posts", "GET") => posts::get_items_permission(ctx, &posts::POST, q),
         ("/wp/v2/pages", "GET") => posts::get_items_permission(ctx, &posts::PAGE, q),
+        ("/wp/v2/media", "GET") => posts::get_items_permission(ctx, &posts::ATTACHMENT, q),
+        (r"/wp/v2/media/(?P<id>[\d]+)", "GET") => {
+            posts::get_item_permission(ctx, &posts::ATTACHMENT, matched, q)
+        }
         (r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)", "GET") => {
             Ok(discovery::taxonomy_permission(matched))
         }
@@ -364,6 +402,16 @@ fn permission<C: RestContext>(
         // is refused unless rest_allow_anonymous_comments is filtered to true.
         ("/wp/v2/posts", "POST") => posts::create_permission(ctx, &posts::POST),
         ("/wp/v2/pages", "POST") => posts::create_permission(ctx, &posts::PAGE),
+        ("/wp/v2/media", "POST") => {
+            // The posts controller's create check (create_posts is
+            // upload_files, so the attachments controller's own upload_files
+            // check passes); a request without files needs no MIME checks.
+            require_unhooked(ctx, "wp_prevent_unsupported_mime_type_uploads")?;
+            posts::create_permission(ctx, &posts::ATTACHMENT)
+        }
+        (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
+        }
         (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             posts::write_permission(ctx, &posts::POST, matched, method == "DELETE")
         }
@@ -454,7 +502,7 @@ pub(crate) fn target_hints<C: RestContext>(
         return Ok(None);
     };
     // from_url keeps the other query arguments; invalid ones give no hints.
-    let Ok(q) = params::validate(routes::ROUTES[matched.index].0, &parsed)? else {
+    let Ok(q) = params::validate(ctx, routes::ROUTES[matched.index].0, &parsed)? else {
         return Ok(None);
     };
     let allowed = allowed_methods(ctx, &matched, &q)?;
@@ -698,7 +746,7 @@ fn dispatch<C: RestContext + 'static>(
             validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
         }
     }
-    let query = match params::validate(routes::ROUTES[matched.index].0, &validation_args)? {
+    let query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)? {
         Ok(query) => query,
         Err(mut response) => {
             response.matched_route = Some(matched.index);
@@ -706,11 +754,16 @@ fn dispatch<C: RestContext + 'static>(
         }
     };
     let route_pattern = routes::ROUTES[matched.index].0;
-    if method == "GET" && matches!(route_pattern, "/wp/v2/posts" | "/wp/v2/pages") {
-        let ty = if route_pattern == "/wp/v2/posts" {
-            &posts::POST
-        } else {
-            &posts::PAGE
+    if method == "GET"
+        && matches!(
+            route_pattern,
+            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/media"
+        )
+    {
+        let ty = match route_pattern {
+            "/wp/v2/posts" => &posts::POST,
+            "/wp/v2/pages" => &posts::PAGE,
+            _ => &posts::ATTACHMENT,
         };
         if let Err(error) = posts::sanitize_statuses(ctx, ty, &query)? {
             let mut response = RestResponse::new(assoc(vec![
@@ -763,8 +816,16 @@ fn dispatch<C: RestContext + 'static>(
                 }
             } else {
                 match route {
+                    "/" => index::get_index(ctx, &query),
+                    _ if index::NAMESPACE_ROUTES.contains(&route) => {
+                        index::get_namespace_index(ctx, route, &query)
+                    }
                     "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
                     "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
+                    "/wp/v2/media" => posts::get_items(ctx, &posts::ATTACHMENT, &query),
+                    r"/wp/v2/media/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::ATTACHMENT, &matched, &query)
+                    }
                     r"/wp/v2/posts/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::POST, &matched, &query)
                     }
@@ -772,6 +833,13 @@ fn dispatch<C: RestContext + 'static>(
                         posts::get_item(ctx, &posts::PAGE, &matched, &query)
                     }
                     "/wp/v2/users" => users::get_items(ctx, &query),
+                    "/wp/v2/search" => search::get_items(ctx, &query),
+                    "/wp/v2/settings" => settings::get_item(ctx),
+                    "/wp/v2/menu-locations" => registries::menu_locations(ctx),
+                    r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
+                        registries::menu_location(ctx, &matched)
+                    }
+                    "/wp/v2/block-patterns/categories" => registries::pattern_categories(ctx),
                     "/wp/v2/comments" => comments::get_items(ctx, &query),
                     "/wp/v2/types" => discovery::get_types(ctx, &query),
                     r"/wp/v2/types/(?P<type>[\w-]+)" => discovery::get_type(ctx, &matched, &query),
@@ -1104,7 +1172,7 @@ pub fn serve<C: RestContext + 'static>(
         let matched = match_route(&route, &method)?
             .filter(|m| m.index == index)
             .ok_or_else(|| RestError::Unsupported("rematching REST route".into()))?;
-        let q = match params::validate(routes::ROUTES[matched.index].0, get)? {
+        let q = match params::validate(ctx, routes::ROUTES[matched.index].0, get)? {
             Ok(q) => q,
             // Invalid parameters: permission callbacks still see the request.
             Err(_) => params::Query::defaults(get),
@@ -1153,7 +1221,9 @@ pub fn serve<C: RestContext + 'static>(
     } else {
         params::filter_fields(get, result.data)?
     };
-    if !result.links.is_empty() && (is_error || params::includes_links(get)?) {
+    if !result.links.is_empty()
+        && (is_error || result.links_checked || params::includes_links(get)?)
+    {
         let links = compact_links(ctx, &result.links)?;
         match &mut data {
             Value::Array(a) => a.insert(Key::from_bytes(b"_links".to_vec()), links),
@@ -1161,9 +1231,6 @@ pub fn serve<C: RestContext + 'static>(
         }
     }
     if let Some(embed) = get.get(&Key::from_bytes(b"_embed".to_vec())) {
-        if get.get(&Key::from_bytes(b"_fields".to_vec())).is_some() {
-            return unsupported("_embed combined with _fields");
-        }
         let rels = parse_embed(embed)?;
         let mut cache: Vec<(Vec<u8>, Value)> = Vec::new();
         data = match data {
@@ -1187,4 +1254,13 @@ pub fn serve<C: RestContext + 'static>(
         headers,
         body,
     })
+}
+
+impl From<wprs_theme::ThemeError> for RestError {
+    fn from(error: wprs_theme::ThemeError) -> Self {
+        match error {
+            wprs_theme::ThemeError::Query(wprs_query::QueryError::Database) => Self::Database,
+            other => Self::Unsupported(other.to_string()),
+        }
+    }
 }

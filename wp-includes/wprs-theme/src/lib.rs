@@ -5,7 +5,7 @@
 pub mod admin_bar;
 mod archives;
 mod assets;
-mod attachment;
+pub mod attachment;
 pub mod blocks;
 mod button;
 mod calendar;

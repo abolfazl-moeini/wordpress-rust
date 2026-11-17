@@ -44,6 +44,9 @@ pub(crate) struct PostType {
     pub formats: bool,
     /// get_object_taxonomies, with each REST route ('' when not in REST).
     pub taxonomies: &'static [(&'static str, &'static str)],
+    /// WP_REST_Attachments_Controller: no content/excerpt/password fields,
+    /// the media fields, and no revisions or attachment links.
+    pub media: bool,
 }
 pub(crate) const POST: PostType = PostType {
     name: "post",
@@ -55,6 +58,7 @@ pub(crate) const POST: PostType = PostType {
         ("post_tag", "/wp/v2/tags"),
         ("post_format", ""),
     ],
+    media: false,
 };
 pub(crate) const PAGE: PostType = PostType {
     name: "page",
@@ -62,6 +66,15 @@ pub(crate) const PAGE: PostType = PostType {
     hierarchical: true,
     formats: false,
     taxonomies: &[],
+    media: false,
+};
+pub(crate) const ATTACHMENT: PostType = PostType {
+    name: "attachment",
+    rest_base: "media",
+    hierarchical: false,
+    formats: false,
+    taxonomies: &[],
+    media: true,
 };
 
 /// A term attached to a post, in wp_get_object_terms name order.
@@ -166,6 +179,19 @@ pub(crate) fn check_read_permission<C: RestContext>(
     ctx: &mut C,
     post: &Row,
 ) -> Result<bool, RestError> {
+    check_read_permission_depth(ctx, post, 0)
+}
+
+/// The recursion over inherited parents. A parent cycle recurses until PHP
+/// exhausts its memory limit (a fatal error), which is not reproduced.
+fn check_read_permission_depth<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    depth: usize,
+) -> Result<bool, RestError> {
+    if depth > 64 {
+        return unsupported("cyclic inherited post parents (a PHP fatal error)");
+    }
     // check_is_post_type_allowed: the post's type must be in REST.
     let post_type = field(post, "post_type");
     if !crate::users::REST_POST_TYPES
@@ -189,7 +215,7 @@ pub(crate) fn check_read_permission<C: RestContext>(
         if parent > 0
             && let Some(parent) = get_post(ctx, parent)?
         {
-            return check_read_permission(ctx, &parent);
+            return check_read_permission_depth(ctx, &parent, depth + 1);
         }
         return Ok(true);
     }
@@ -200,6 +226,8 @@ pub(crate) fn check_read_permission<C: RestContext>(
 fn create_cap(ty: &PostType) -> &'static [u8] {
     match ty.name {
         "page" => b"edit_pages",
+        // The attachment type's create_posts capability.
+        "attachment" => b"upload_files",
         _ => b"edit_posts",
     }
 }
@@ -219,13 +247,18 @@ pub(crate) fn get_items_permission<C: RestContext>(
     Ok(Ok(()))
 }
 
+/// The `status` collection parameter's default ('inherit' for attachments).
+fn default_status(ty: &PostType) -> &'static [u8] {
+    if ty.media { b"inherit" } else { b"publish" }
+}
+
 pub(crate) fn sanitize_statuses<C: RestContext>(
     ctx: &mut C,
     ty: &PostType,
     q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     for status in q.statuses.iter().flatten() {
-        if status == b"publish" || crate::can(ctx, create_cap(ty), &[])? {
+        if status == default_status(ty) || crate::can(ctx, create_cap(ty), &[])? {
             continue;
         }
         if status == b"private"
@@ -575,6 +608,9 @@ fn prepare_item<C: RestContext + 'static>(
             },
         );
     }
+    if ty.media {
+        crate::media::install_prepend_attachment(ctx);
+    }
     let rendered_content = if content::post_password_required(ctx, post) {
         Vec::new()
     } else {
@@ -638,7 +674,7 @@ fn prepare_item<C: RestContext + 'static>(
             )?,
         ),
     ];
-    if edit {
+    if edit && !ty.media {
         fields.push(("password", text(&field(post, "post_password"))));
     }
     fields.extend([
@@ -694,6 +730,9 @@ fn prepare_item<C: RestContext + 'static>(
         ("author", Value::Int(int(&field(post, "post_author")))),
         ("featured_media", Value::Int(featured)),
     ]);
+    if ty.media {
+        fields.retain(|(name, _)| !matches!(*name, "content" | "excerpt"));
+    }
     if ty.hierarchical {
         fields.push(("parent", Value::Int(int(&field(post, "post_parent")))));
         fields.push(("menu_order", Value::Int(int(&field(post, "menu_order")))));
@@ -707,7 +746,12 @@ fn prepare_item<C: RestContext + 'static>(
     if ty.formats {
         fields.push(("format", text(&format)));
     }
-    fields.push(("meta", assoc(vec![("footnotes", text(&footnotes))])));
+    if ty.media {
+        // No meta is registered for attachments.
+        fields.push(("meta", list(Vec::new())));
+    } else {
+        fields.push(("meta", assoc(vec![("footnotes", text(&footnotes))])));
+    }
     for (taxonomy, route) in ty.taxonomies {
         if let Some(base) = route.strip_prefix("/wp/v2/") {
             fields.push((base, term_ids(taxonomy.as_bytes())));
@@ -719,6 +763,19 @@ fn prepare_item<C: RestContext + 'static>(
         fields.push(("generated_slug", text(&slug)));
     }
     fields.push(("class_list", class_list));
+    if ty.media {
+        let alt = data
+            .meta(b"_wp_attachment_image_alt")
+            .unwrap_or_default()
+            .to_vec();
+        fields.extend(crate::media::media_fields(
+            ctx,
+            post,
+            rendered_content.clone(),
+            excerpt.clone(),
+            alt,
+        )?);
+    }
     let mut response = RestResponse::new(assoc(fields));
     response.links = prepare_links(ctx, ty, post, featured)?;
     if edit {
@@ -892,14 +949,20 @@ fn prepare_links<C: RestContext>(
         replies,
         vec![("embeddable".into(), Value::Bool(true))],
     );
-    let (latest, count) = latest_revision(ctx, id)?;
-    let history = rest_url(ctx, format!("{base}/{id}/revisions").as_bytes())?;
-    add_link(
-        &mut links,
-        "version-history",
-        history,
-        vec![("count".into(), Value::Int(count))],
-    );
+    let (latest, count) = if ty.media {
+        (0, 0)
+    } else {
+        latest_revision(ctx, id)?
+    };
+    if !ty.media {
+        let history = rest_url(ctx, format!("{base}/{id}/revisions").as_bytes())?;
+        add_link(
+            &mut links,
+            "version-history",
+            history,
+            vec![("count".into(), Value::Int(count))],
+        );
+    }
     if count > 0 {
         let href = rest_url(ctx, format!("{base}/{id}/revisions/{latest}").as_bytes())?;
         add_link(
@@ -929,14 +992,18 @@ fn prepare_links<C: RestContext>(
     if featured != 0 {
         return unsupported("featured media links");
     }
-    let media = rest_url(ctx, b"/wp/v2/media")?;
-    let attachments = add_query_arg(ctx, &[(b"parent".to_vec(), Value::Int(id))], &media)?;
-    add_link(
-        &mut links,
-        "https://api.w.org/attachment",
-        attachments,
-        Vec::new(),
-    );
+    if ty.media {
+        crate::media::attached_to_link(ctx, post, &mut links)?;
+    } else {
+        let media = rest_url(ctx, b"/wp/v2/media")?;
+        let attachments = add_query_arg(ctx, &[(b"parent".to_vec(), Value::Int(id))], &media)?;
+        add_link(
+            &mut links,
+            "https://api.w.org/attachment",
+            attachments,
+            Vec::new(),
+        );
+    }
     for (taxonomy, route) in ty.taxonomies.iter().filter(|(_, r)| !r.is_empty()) {
         let base = rest_url(ctx, route.as_bytes())?;
         let href = add_query_arg(ctx, &[(b"post".to_vec(), Value::Int(id))], &base)?;
@@ -977,7 +1044,8 @@ fn prepare_for<C: RestContext + 'static>(
 ) -> Result<RestResponse, RestError> {
     let mut response = prepare_item(ctx, ty, post, data, q.edit)?;
     if q.embed {
-        response.data = crate::embed_view(response.data, EMBED);
+        let keep = if ty.media { crate::media::EMBED } else { EMBED };
+        response.data = crate::embed_view(response.data, keep);
     }
     Ok(response)
 }
@@ -1046,47 +1114,168 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         b"id" => b"ID".to_vec(),
         b"include" => b"post__in".to_vec(),
         b"slug" => b"post_name".to_vec(),
-        b"include_slugs" => return crate::unsupported("include_slugs ordering"),
+        b"include_slugs" => b"post_name__in".to_vec(),
         _ => orderby,
     };
-    // get_items' parameter mapping order.
+    // get_items' $parameter_mappings, in order: registered parameters that
+    // the request (with its defaults) sets.
     let mut args: Vec<(&str, Value)> = vec![
         ("author__in", ints("author")),
         ("author__not_in", ints("author_exclude")),
         ("post__not_in", ints("exclude")),
         ("post__in", ints("include")),
     ];
-    // The sticky parameter exists only for the post type.
     if ty.name == "post" {
-        args.push(("ignore_sticky_posts", Value::Bool(true)));
+        args.push((
+            "ignore_sticky_posts",
+            Value::Bool(q.bool("ignore_sticky").unwrap_or(true)),
+        ));
+    }
+    if let Some(order) = q.ints("menu_order") {
+        args.push(("menu_order", Value::Int(order[0])));
+    }
+    if let Some(offset) = q.ints("offset") {
+        args.push(("offset", Value::Int(offset[0])));
     }
     args.extend([
         ("order", text(q.string("order").unwrap_or(b"desc"))),
         ("orderby", text(&orderby)),
         ("paged", Value::Int(q.page)),
     ]);
-    if ty.hierarchical {
-        args.push(("post_parent__in", empty()));
-        args.push(("post_parent__not_in", empty()));
+    if ty.hierarchical || ty.media {
+        args.push(("post_parent__in", ints("parent")));
+        args.push(("post_parent__not_in", ints("parent_exclude")));
     }
     if let Some(search) = q.string("search") {
         let search = wprs_formatting::text::sanitize_text_field(ctx, text(search))
             .map_err(|e| RestError::Unsupported(e.to_string()))?;
         args.push(("s", search));
     }
+    args.push(("search_columns", empty()));
+    if let Some(slugs) = &q.slugs {
+        args.push((
+            "post_name__in",
+            list(slugs.iter().map(|slug| text(slug)).collect()),
+        ));
+    }
     args.extend([
-        ("search_columns", empty()),
         (
             "post_status",
             crate::list(q.statuses.as_ref().map_or_else(
-                || vec![text(b"publish")],
+                || vec![text(default_status(ty))],
                 |statuses| statuses.iter().map(|status| text(status)).collect(),
             )),
         ),
         ("date_query", empty()),
         ("posts_per_page", Value::Int(q.per_page)),
-        ("post_type", text(ty.name.as_bytes())),
     ]);
+    let arg = |args: &Vec<(&str, Value)>, name: &str| {
+        args.iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.clone())
+    };
+    let set = |args: &mut Vec<(&str, Value)>, name: &'static str, value: Value| match args
+        .iter_mut()
+        .find(|(n, _)| *n == name)
+    {
+        Some(slot) => slot.1 = value,
+        None => args.push((name, value)),
+    };
+    if ty.name == "post"
+        && let Some(sticky) = q.bool("sticky")
+    {
+        let sticky_posts: Vec<Value> = match wprs_options::get(ctx, "sticky_posts", None)? {
+            Value::Array(ids) => ids.iter().map(|(_, v)| v.clone()).collect(),
+            _ => Vec::new(),
+        };
+        let post_in = arg(&args, "post__in").unwrap_or_else(empty);
+        if sticky {
+            // array_intersect( $sticky_posts, $args['post__in'] ) keeps keys.
+            let mut kept = PhpArray::new();
+            match &post_in {
+                Value::Array(include) if !include.is_empty() => {
+                    for (i, id) in sticky_posts.iter().enumerate() {
+                        // (string) comparison of integer IDs.
+                        if include.iter().any(|(_, v)| v.to_int() == id.to_int()) {
+                            kept.insert(Key::Int(i as i64), id.clone());
+                        }
+                    }
+                }
+                _ => {
+                    for (i, id) in sticky_posts.iter().enumerate() {
+                        kept.insert(Key::Int(i as i64), id.clone());
+                    }
+                }
+            }
+            if kept.is_empty() {
+                kept.insert(Key::Int(0), Value::Int(0));
+            }
+            set(&mut args, "post__in", Value::Array(kept));
+        } else if !sticky_posts.is_empty() {
+            let mut merged: Vec<Value> = match arg(&args, "post__not_in") {
+                Some(Value::Array(ids)) => ids.iter().map(|(_, v)| v.clone()).collect(),
+                _ => Vec::new(),
+            };
+            merged.extend(sticky_posts);
+            set(&mut args, "post__not_in", list(merged));
+        }
+    }
+    // A non-empty post__in unsets ignore_sticky_posts; prepare_items_query
+    // then sets it to true again.
+    if arg(&args, "post__in").is_some_and(|v| v.to_bool()) {
+        args.retain(|(n, _)| *n != "ignore_sticky_posts");
+    }
+    // prepare_tax_query over the type's show_in_rest taxonomies.
+    let mut tax_query: Vec<(Key, Value)> = Vec::new();
+    if let Some(relation) = q.string("tax_relation") {
+        tax_query.push((Key::from_bytes(b"relation".to_vec()), text(relation)));
+    }
+    for (taxonomy, route) in ty.taxonomies {
+        let Some(base) = route.strip_prefix("/wp/v2/") else {
+            continue;
+        };
+        for (param, operator) in [
+            (base.to_string(), "IN"),
+            (format!("{base}_exclude"), "NOT IN"),
+        ] {
+            let Some(terms) = q.ints(&param) else {
+                continue;
+            };
+            if terms.is_empty() {
+                continue;
+            }
+            let next = Key::Int(
+                tax_query
+                    .iter()
+                    .filter(|(k, _)| matches!(k, Key::Int(_)))
+                    .count() as i64,
+            );
+            tax_query.push((
+                next,
+                crate::assoc(vec![
+                    ("taxonomy", text(taxonomy.as_bytes())),
+                    ("field", text(b"term_id")),
+                    (
+                        "terms",
+                        list(terms.iter().map(|t| Value::Int(*t)).collect()),
+                    ),
+                    ("include_children", Value::Bool(false)),
+                    ("operator", text(operator.as_bytes())),
+                ]),
+            ));
+        }
+    }
+    if !tax_query.is_empty() {
+        let mut array = PhpArray::new();
+        for (k, v) in tax_query {
+            array.insert(k, v);
+        }
+        args.push(("tax_query", Value::Array(array)));
+    }
+    args.push(("post_type", text(ty.name.as_bytes())));
+    if !args.iter().any(|(n, _)| *n == "ignore_sticky_posts") {
+        args.push(("ignore_sticky_posts", Value::Bool(true)));
+    }
     // prepare_items_query's per-variable rest_query_var-{$key} filters.
     for (name, _) in &args {
         require_unhooked(ctx, &format!("rest_query_var-{name}"))?;

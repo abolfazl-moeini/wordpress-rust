@@ -460,7 +460,19 @@ impl WpQuery {
         let page_on_front = opt(ctx, "page_on_front")?;
         let q = &mut self.vars;
         let f = &mut self.flags;
-        if f.is_home && show_on_front == text(b"page") && page_on_front.to_bool() {
+        // The front-page conversion applies only when the original query has
+        // no keys besides preview/page/paged/cpage (an empty pagename and
+        // embed ignored); other queries, such as REST collections, keep is_home.
+        let converts = self.query.iter().all(|(k, v)| match k {
+            Key::String(name) => {
+                matches!(
+                    name.as_slice(),
+                    b"preview" | b"page" | b"paged" | b"cpage" | b"embed"
+                ) || (name == b"pagename" && matches!(v, Value::String(s) if s.is_empty()))
+            }
+            Key::Int(_) => false,
+        });
+        if converts && f.is_home && show_on_front == text(b"page") && page_on_front.to_bool() {
             return Err(QueryError::Unsupported("static front page queries"));
         }
         let pagename = s(q, "pagename")?;
@@ -625,7 +637,6 @@ impl WpQuery {
             "meta_value",
             "meta_query",
             "date_query",
-            "post_name__in",
             "post_mime_type",
             "comment_count",
             "post_password",
@@ -861,6 +872,29 @@ impl WpQuery {
                 }
             }
         }
+        if name.is_empty()
+            && pagename.is_empty()
+            && s(&self.vars, "attachment")?.is_empty()
+            && let Some(Value::Array(names)) = get(&self.vars, "post_name__in").cloned()
+            && !names.is_empty()
+        {
+            let mut sanitized = PhpArray::new();
+            let mut unique: Vec<Vec<u8>> = Vec::new();
+            for (k, v) in names.iter() {
+                let slug = sanitize_title_for_query(ctx, &php_string(Some(v))?)?;
+                if !unique.contains(&slug) {
+                    unique.push(slug.clone());
+                }
+                sanitized.insert(k.clone(), Value::String(slug));
+            }
+            set(&mut self.vars, "post_name__in", Value::Array(sanitized));
+            unique.sort();
+            let unique = unique
+                .iter()
+                .map(|n| sql_text(n))
+                .collect::<Result<Vec<_>, _>>()?;
+            where_ += &format!(" AND {posts}.post_name IN ('{}')", unique.join("','"));
+        }
         let q = &mut self.vars;
         let p = int(get(q, "p"));
         if p != 0 {
@@ -892,8 +926,19 @@ impl WpQuery {
                 where_ += &format!(" AND {posts}.post_parent = {} ", value.to_int());
             }
             _ => {
-                if !var_empty(q, "post_parent__in") || !var_empty(q, "post_parent__not_in") {
-                    return Err(QueryError::Unsupported("post_parent__in queries"));
+                if !var_empty(q, "post_parent__in") {
+                    let mut ids = absint_list(get(q, "post_parent__in"))?;
+                    ids.sort();
+                    ids.dedup();
+                    where_ += &format!(" AND {posts}.post_parent IN ({})", join_ids(&ids));
+                } else if !var_empty(q, "post_parent__not_in") {
+                    let mut ids = id_list(get(q, "post_parent__not_in"))?
+                        .iter()
+                        .map(Value::to_int)
+                        .collect::<Vec<_>>();
+                    ids.sort();
+                    let ids: Vec<i64> = ids.iter().map(|id| id.unsigned_abs() as i64).collect();
+                    where_ += &format!(" AND {posts}.post_parent NOT IN ({})", join_ids(&ids));
                 }
             }
         }
@@ -1113,6 +1158,18 @@ impl WpQuery {
         } else {
             parse_order(get(q, "order"))
         };
+        // These values of orderby ignore the 'order' parameter.
+        let order = match get(q, "orderby") {
+            Some(Value::String(o))
+                if matches!(
+                    o.as_slice(),
+                    b"post__in" | b"post_name__in" | b"post_parent__in"
+                ) =>
+            {
+                String::new()
+            }
+            _ => order,
+        };
         set(q, "order", text(order.as_bytes()));
         let mut orderby = match get(q, "orderby") {
             None | Some(Value::Null) => format!("{posts}.post_date {order}"),
@@ -1132,7 +1189,7 @@ impl WpQuery {
                 set(q, "orderby", Value::String(decoded.clone()));
                 let mut parsed = Vec::new();
                 for part in decoded.split(|c| *c == b' ') {
-                    if let Some(clause) = parse_orderby(&posts, part)? {
+                    if let Some(clause) = parse_orderby(&posts, q, part)? {
                         parsed.push(clause);
                     }
                 }
@@ -1177,8 +1234,18 @@ impl WpQuery {
             }
         }
 
-        // Post type and status. A one-element array reduces to its value.
+        // Post type and status. A one-element array reduces to its value;
+        // a longer one is an IN list (esc_sql on each name).
+        let post_type_list: Option<Vec<Vec<u8>>> = match &post_type {
+            Value::Array(list) if list.iter().count() > 1 => Some(
+                list.iter()
+                    .map(|(_, v)| php_string(Some(v)))
+                    .collect::<Result<_, _>>()?,
+            ),
+            _ => None,
+        };
         let post_type_name = match &post_type {
+            Value::Array(_) if post_type_list.is_some() => Vec::new(),
             Value::String(t) => t.clone(),
             Value::Null => Vec::new(),
             Value::Array(list) if list.iter().count() <= 1 => {
@@ -1196,6 +1263,12 @@ impl WpQuery {
                 .map(|t| t.name)
                 .collect();
             format!(" AND {posts}.post_type IN ('{}')", types.join("', '"))
+        } else if let Some(list) = &post_type_list {
+            let names = list
+                .iter()
+                .map(|t| sql_text(&wprs_db::esc_sql(t)))
+                .collect::<Result<Vec<_>, _>>()?;
+            format!(" AND {posts}.post_type IN ('{}')", names.join("', '"))
         } else if !post_type_name.is_empty() {
             format!(" AND {posts}.post_type = {}", quote(&post_type_name)?)
         } else if self.flags.is_attachment {
@@ -1278,6 +1351,10 @@ impl WpQuery {
                     .iter()
                     .filter(|t| !t.exclude_from_search)
                     .map(|t| t.name.to_string())
+                    .collect()
+            } else if let Some(list) = &post_type_list {
+                list.iter()
+                    .map(|t| String::from_utf8_lossy(t).into_owned())
                     .collect()
             } else if !post_type_name.is_empty() {
                 vec![String::from_utf8_lossy(&post_type_name).into_owned()]
@@ -1947,7 +2024,11 @@ fn parse_order(order: Option<&Value>) -> String {
 }
 
 /// WP_Query::parse_orderby without meta clauses.
-fn parse_orderby(posts: &str, orderby: &[u8]) -> Result<Option<String>, QueryError> {
+fn parse_orderby(
+    posts: &str,
+    vars: &PhpArray,
+    orderby: &[u8],
+) -> Result<Option<String>, QueryError> {
     let name = std::str::from_utf8(orderby).unwrap_or("");
     Ok(match name {
         "post_name" | "post_author" | "post_date" | "post_title" | "post_modified"
@@ -1958,9 +2039,31 @@ fn parse_orderby(posts: &str, orderby: &[u8]) -> Result<Option<String>, QueryErr
             Some(format!("{posts}.post_{name}"))
         }
         "rand" => Some("RAND()".into()),
-        "post__in" | "post_parent__in" | "post_name__in" => {
-            return Err(QueryError::Unsupported("FIELD() orderby values"));
+        "post__in" => {
+            let ids = absint_list(get(vars, "post__in"))?;
+            (!ids.is_empty()).then(|| format!("FIELD({posts}.ID,{})", join_ids(&ids)))
         }
+        "post_parent__in" => {
+            let ids = absint_list(get(vars, "post_parent__in"))?;
+            (!ids.is_empty()).then(|| {
+                let joined = ids.iter().map(i64::to_string).collect::<Vec<_>>();
+                format!("FIELD( {posts}.post_parent,{} )", joined.join(", "))
+            })
+        }
+        "post_name__in" => match get(vars, "post_name__in") {
+            // Already sanitized by the WHERE clause (both run sanitize_title_for_query).
+            Some(Value::Array(names)) if !names.is_empty() => {
+                let names = names
+                    .iter()
+                    .map(|(_, v)| php_string(Some(v)).and_then(|n| sql_text(&n)))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Some(format!(
+                    "FIELD( {posts}.post_name,'{}' )",
+                    names.join("','")
+                ))
+            }
+            _ => None,
+        },
         _ if name.to_ascii_uppercase().starts_with("RAND(") => {
             return Err(QueryError::Unsupported("seeded RAND orderby"));
         }
@@ -1979,6 +2082,13 @@ fn id_list(value: Option<&Value>) -> Result<Vec<Value>, QueryError> {
         Some(Value::Int(n)) => Ok(vec![Value::Int(*n)]),
         _ => Ok(Vec::new()),
     }
+}
+/// array_map( 'absint', (array) $list ).
+fn absint_list(value: Option<&Value>) -> Result<Vec<i64>, QueryError> {
+    Ok(id_list(value)?
+        .iter()
+        .map(|v| v.to_int().unsigned_abs() as i64)
+        .collect())
 }
 fn join_ids(ids: &[i64]) -> String {
     ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
@@ -2271,12 +2381,45 @@ fn parse_tax_query<C: QueryContext>(
     is_singular: bool,
     query_vars_changed: bool,
 ) -> Result<TaxQuery, QueryError> {
-    if !var_empty(q, "tax_query") || (!var_empty(q, "taxonomy") && !var_empty(q, "term")) {
-        return Err(QueryError::Unsupported(
-            "tax_query/taxonomy query variables",
-        ));
+    if !var_empty(q, "taxonomy") && !var_empty(q, "term") {
+        return Err(QueryError::Unsupported("taxonomy/term query variables"));
     }
     let mut clauses: Vec<Clause> = Vec::new();
+    // A flat `tax_query` of first-order clauses, AND-related (WP_Tax_Query::
+    // sanitize_query defaults); nested queries and OR relations are not ported.
+    let mut relation_or = false;
+    if let Some(Value::Array(tax_query)) = get(q, "tax_query").cloned() {
+        for (k, v) in tax_query.iter() {
+            if matches!(k, Key::String(name) if name == b"relation") {
+                relation_or = php_string(Some(v))?.eq_ignore_ascii_case(b"OR");
+                continue;
+            }
+            let Value::Array(clause) = v else { continue };
+            let field = |name: &str| clause.get(&Key::from_bytes(name.as_bytes().to_vec()));
+            let Some(taxonomy) = field("taxonomy") else {
+                return Err(QueryError::Unsupported("nested tax_query arrays"));
+            };
+            let taxonomy = php_string(Some(taxonomy))?;
+            let terms: Vec<Value> = match field("terms") {
+                Some(Value::Array(terms)) => terms.iter().map(|(_, t)| t.clone()).collect(),
+                None | Some(Value::Null) => Vec::new(),
+                Some(other) => vec![other.clone()],
+            };
+            let mut built = Clause::new(&String::from_utf8_lossy(&taxonomy), terms);
+            if let Some(f) = field("field") {
+                built = built.field(&String::from_utf8_lossy(&php_string(Some(f))?));
+            }
+            if let Some(op) = field("operator") {
+                built = built.operator(
+                    &String::from_utf8_lossy(&php_string(Some(op))?).to_ascii_uppercase(),
+                );
+            }
+            if let Some(children) = field("include_children") {
+                built = built.children(children.to_bool());
+            }
+            clauses.push(built);
+        }
+    }
     for t in registry::TAXONOMIES {
         if t.name == "post_tag" {
             continue;
@@ -2455,6 +2598,9 @@ fn parse_tax_query<C: QueryContext>(
             Some(op) => clause.operator(op),
             None => clause,
         });
+    }
+    if relation_or && clauses.len() > 1 {
+        return Err(QueryError::Unsupported("OR-related tax queries"));
     }
     let tax = TaxQuery::new(clauses);
     do_action(ctx, "parse_tax_query", &[]);

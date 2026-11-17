@@ -1772,6 +1772,9 @@ impl wprs_rest::RestContext for Ctx {
     fn unported_write_constant(&self) -> Option<&'static str> {
         self.unported_write_constant
     }
+    fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
+        login::get_available_languages(self)
+    }
 }
 
 impl wprs_auth::cookie::AuthContext for Ctx {

@@ -373,5 +373,214 @@ $add('xmlrpc-get-query', $base . '/xmlrpc.php?foo=bar');
 $add('ajax-anonymous', $base . '/wp-admin/admin-ajax.php?action=wprs-missing');
 $add('ajax-no-action', $base . '/wp-admin/admin-ajax.php');
 $add('ajax-empty-action', $base . '/wp-admin/admin-ajax.php?action=');
+// REST index, namespace indexes and the search route.
+foreach ([
+    'rest-index' => '/',
+    'rest-index-fields' => '/&_fields=name,description,namespaces,site_logo,site_icon_url',
+    'rest-index-routes-field' => '/&_fields=routes./wp/v2/posts,_links',
+    'rest-namespace-wp' => '/wp/v2',
+    'rest-namespace-oembed' => '/oembed/1.0',
+    'rest-namespace-site-health' => '/wp-site-health/v1',
+    'rest-namespace-block-editor' => '/wp-block-editor/v1',
+    'rest-namespace-abilities' => '/wp-abilities/v1',
+    'rest-namespace-param' => '/wp/v2&namespace=oembed/1.0',
+    'rest-namespace-invalid' => '/wp/v2&namespace=wprs-missing',
+    'rest-namespace-unknown' => '/wprs/v9',
+    'rest-search' => '/wp/v2/search',
+    'rest-search-term' => '/wp/v2/search&search=wprs',
+    'rest-search-paged' => '/wp/v2/search&per_page=2&page=2',
+    'rest-search-page-past' => '/wp/v2/search&page=99',
+    'rest-search-zero' => '/wp/v2/search&search=0&per_page=3',
+    'rest-search-include' => '/wp/v2/search&include=' . $ids['published'] . ',' . $ids['page'] . '&_fields=id,title,subtype',
+    'rest-search-exclude' => '/wp/v2/search&search=harness&exclude=' . $ids['published'],
+    'rest-search-embed' => '/wp/v2/search&search=wprs-page&_embed',
+    'rest-search-type-invalid' => '/wp/v2/search&type=wprs',
+    'rest-search-per-page-invalid' => '/wp/v2/search&per_page=101',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Posts and pages collection parameters.
+foreach ([
+    'rest-posts-slug' => '/wp/v2/posts&slug=wprs-second,WPRS%20Third&per_page=1&_fields=id,slug',
+    'rest-posts-include-slugs' => '/wp/v2/posts&slug=wprs-third,wprs-second&orderby=include_slugs&_fields=id,slug',
+    'rest-posts-orderby-include-list' => '/wp/v2/posts&include=' . $ids['published'] . ',' . $ids['second'] . ',' . $ids['third'] . '&orderby=include&_fields=id',
+    'rest-posts-include-paged' => '/wp/v2/posts&include=' . $ids['published'] . ',' . $ids['second'] . ',' . $ids['third'] . '&per_page=1&_fields=id',
+    'rest-posts-offset' => '/wp/v2/posts&offset=2&page=2&per_page=2&_fields=id',
+    'rest-posts-offset-past' => '/wp/v2/posts&offset=50&_fields=id',
+    'rest-posts-offset-invalid' => '/wp/v2/posts&offset=x',
+    'rest-posts-sticky' => '/wp/v2/posts&sticky=true&_fields=id',
+    'rest-posts-not-sticky' => '/wp/v2/posts&sticky=false&per_page=1&_fields=id',
+    'rest-posts-sticky-include' => '/wp/v2/posts&include=' . $ids['second'] . '&sticky=true&_fields=id',
+    'rest-posts-sticky-invalid' => '/wp/v2/posts&sticky=maybe',
+    'rest-posts-ignore-sticky-false' => '/wp/v2/posts&ignore_sticky=false&page=2&per_page=2&_fields=id',
+    'rest-posts-categories' => '/wp/v2/posts&categories=' . (int)$category['term_id'] . '&_fields=id',
+    'rest-posts-categories-exclude' => '/wp/v2/posts&categories_exclude=' . (int)$category['term_id'] . '&_fields=id',
+    'rest-posts-tags-and-categories' => '/wp/v2/posts&tags=' . (int)$tag['term_id'] . '&categories=1&tax_relation=AND&_fields=id',
+    'rest-posts-tags-exclude' => '/wp/v2/posts&tags_exclude=' . (int)$tag['term_id'] . '&categories=' . (int)$category['term_id'] . '&_fields=id',
+    'rest-posts-tax-relation-invalid' => '/wp/v2/posts&tax_relation=XOR',
+    'rest-posts-search-trimmed' => '/wp/v2/posts&search=%20Harness%20&per_page=1&_fields=id',
+    'rest-pages-parent' => '/wp/v2/pages&parent=0,' . $ids['page'] . '&orderby=parent&_fields=id',
+    'rest-pages-parent-exclude-menu-order' => '/wp/v2/pages&parent_exclude=' . $ids['page'] . '&menu_order=0&_fields=id',
+    'rest-pages-slug' => '/wp/v2/pages&slug=wprs-page',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// `_fields` combined with `_embed`.
+foreach ([
+    'rest-embed-fields-id' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id&_embed',
+    'rest-embed-fields-embedded' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id,_embedded&_embed',
+    'rest-embed-fields-links' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id,_links&_embed',
+    'rest-embed-fields-nested' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id,_embedded.author&_embed=author',
+    'rest-embed-fields-collection' => '/wp/v2/posts&_fields=id,_links,_embedded&_embed=author&per_page=2',
+    'rest-embed-fields-collection-no-links' => '/wp/v2/posts&_fields=id,_embedded&_embed&per_page=2',
+    'rest-embed-fields-index' => '/&_fields=name&_embed',
+    'rest-embed-fields-comments' => '/wp/v2/comments&_fields=id,_links&_embed=up&per_page=3',
+    'rest-embed-fields-search' => '/wp/v2/search&_fields=id,_links&_embed&search=wprs',
+    'rest-embed-fields-category' => '/wp/v2/categories/' . (int)$category['term_id'] . '&_fields=name,_embedded&_embed',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Categories and tags collection parameters.
+$cat_id = (int)$category['term_id'];
+$tag_id = (int)$tag['term_id'];
+foreach ([
+    'rest-categories-search' => '/wp/v2/categories&search=harn',
+    'rest-categories-search-miss' => '/wp/v2/categories&search=zzz',
+    'rest-categories-include-order' => '/wp/v2/categories&include=' . $cat_id . ',1&orderby=include',
+    'rest-categories-include-desc' => '/wp/v2/categories&include=' . $cat_id . ',1&orderby=include&order=desc&_fields=id',
+    'rest-categories-exclude' => '/wp/v2/categories&exclude=1&_fields=id',
+    'rest-categories-orderby-id' => '/wp/v2/categories&orderby=id&order=desc&_fields=id',
+    'rest-categories-orderby-count' => '/wp/v2/categories&orderby=count&_fields=id',
+    'rest-categories-orderby-slug' => '/wp/v2/categories&orderby=slug&_fields=id',
+    'rest-categories-orderby-description' => '/wp/v2/categories&orderby=description&_fields=id',
+    'rest-categories-hide-empty' => '/wp/v2/categories&hide_empty=true&_fields=id',
+    'rest-categories-parent-top' => '/wp/v2/categories&parent=0&_fields=id',
+    'rest-categories-parent-leaf' => '/wp/v2/categories&parent=1&_fields=id',
+    'rest-categories-include-slugs' => '/wp/v2/categories&slug=wprs-category,uncategorized&orderby=include_slugs&_fields=id,slug',
+    'rest-categories-slug-sanitized' => '/wp/v2/categories&slug=Wprs%20Category&_fields=id',
+    'rest-categories-search-paged' => '/wp/v2/categories&per_page=1&search=a',
+    'rest-categories-post-ordered' => '/wp/v2/categories&post=' . $ids['published'] . '&orderby=id&order=desc&_fields=id',
+    'rest-categories-hide-empty-invalid' => '/wp/v2/categories&hide_empty=maybe',
+    'rest-categories-orderby-invalid' => '/wp/v2/categories&orderby=bogus',
+    'rest-tags-offset' => '/wp/v2/tags&offset=1',
+    'rest-tags-hide-empty' => '/wp/v2/tags&offset=0&hide_empty=1',
+    'rest-tags-search-desc' => '/wp/v2/tags&search=tag&order=desc',
+    'rest-tags-include-missing' => '/wp/v2/tags&include=999999999',
+    'rest-namespace-fields' => '/wp/v2&_fields=namespace',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Settings and the index for logged-in users.
+$add('rest-settings-anonymous', $base . '/?rest_route=/wp/v2/settings');
+foreach ([
+    'rest-admin-settings' => ['/wp/v2/settings', $logged_in_cookie, 1],
+    'rest-admin-settings-fields' => ['/wp/v2/settings&_fields=title,language,use_smilies', $logged_in_cookie, 1],
+    'rest-subscriber-settings' => ['/wp/v2/settings', $subscriber_cookie, $subscriber->ID],
+    'rest-admin-index' => ['/', $logged_in_cookie, 1],
+    'rest-admin-index-links' => ['/&_fields=name,_links', $logged_in_cookie, 1],
+    'rest-subscriber-index' => ['/', $subscriber_cookie, $subscriber->ID],
+    'rest-admin-namespace' => ['/wp/v2', $logged_in_cookie, 1],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
+// Media (the capability fixture attachments; att-self has a parent cycle on
+// which PHP exhausts its memory, so collections exclude it).
+$att_self = $cap_ids['att-self'];
+foreach ([
+    'rest-media' => '/wp/v2/media&exclude=' . $att_self,
+    'rest-media-unattached' => '/wp/v2/media/' . $cap_ids['att-unattached'],
+    'rest-media-missing-parent' => '/wp/v2/media/' . $cap_ids['att-missing-parent'],
+    'rest-media-private-parent' => '/wp/v2/media/' . $cap_ids['att-private-parent'],
+    'rest-media-private' => '/wp/v2/media/' . $cap_ids['att-private'],
+    'rest-media-missing' => '/wp/v2/media/999999999',
+    'rest-media-not-attachment' => '/wp/v2/media/' . $ids['published'],
+    'rest-media-status-private' => '/wp/v2/media&status=private',
+    'rest-media-parent-zero' => '/wp/v2/media&parent=0&exclude=' . $att_self,
+    'rest-media-embed-context' => '/wp/v2/media&exclude=' . $att_self . '&context=embed',
+    'rest-media-paged' => '/wp/v2/media&exclude=' . $att_self . '&per_page=1&page=2',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+foreach ([
+    'rest-admin-media' => ['/wp/v2/media', $logged_in_cookie, 1],
+    'rest-admin-media-private-trash' => ['/wp/v2/media&status=private,trash', $logged_in_cookie, 1],
+    'rest-admin-media-self' => ['/wp/v2/media/' . $att_self, $logged_in_cookie, 1],
+    'rest-admin-media-private-parent' => ['/wp/v2/media/' . $cap_ids['att-private-parent'], $logged_in_cookie, 1],
+    'rest-subscriber-media-status-private' => ['/wp/v2/media&status=private', $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-media' => ['/wp/v2/media&exclude=' . $att_self, $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-media-private-parent' => ['/wp/v2/media/' . $cap_ids['att-private-parent'], $subscriber_cookie, $subscriber->ID],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
+// Users collection parameters (logged out).
+foreach ([
+    'rest-users-search' => '/wp/v2/users&search=wprs',
+    'rest-users-search-id' => '/wp/v2/users&search=1',
+    'rest-users-search-miss' => '/wp/v2/users&search=zzz',
+    'rest-users-include-order' => '/wp/v2/users&include=1,2&orderby=include',
+    'rest-users-exclude' => '/wp/v2/users&exclude=1',
+    'rest-users-orderby-id' => '/wp/v2/users&orderby=id&order=desc&_fields=id',
+    'rest-users-orderby-slug' => '/wp/v2/users&orderby=slug&_fields=id',
+    'rest-users-orderby-url' => '/wp/v2/users&orderby=url&_fields=id',
+    'rest-users-orderby-include-empty' => '/wp/v2/users&orderby=include&_fields=id',
+    'rest-users-orderby-email' => '/wp/v2/users&orderby=email',
+    'rest-users-orderby-registered' => '/wp/v2/users&orderby=registered_date',
+    'rest-users-roles' => '/wp/v2/users&roles=administrator',
+    'rest-users-capabilities' => '/wp/v2/users&capabilities=edit_posts',
+    'rest-users-who-authors' => '/wp/v2/users&who=authors',
+    'rest-users-slug' => '/wp/v2/users&slug=wprs_admin,admin&_fields=id,slug',
+    'rest-users-include-slugs' => '/wp/v2/users&slug=admin&orderby=include_slugs&_fields=id',
+    'rest-users-include-slugs-empty' => '/wp/v2/users&orderby=include_slugs&_fields=id',
+    'rest-users-offset' => '/wp/v2/users&offset=1&per_page=1',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Comments collection parameters (logged out).
+$fc = array_map(static fn($c) => (int)$c->comment_ID, $fixture_comments);
+foreach ([
+    'rest-comments-search' => '/wp/v2/comments&search=reader',
+    'rest-comments-search-content' => '/wp/v2/comments&search=Comment%201',
+    'rest-comments-order-asc' => '/wp/v2/comments&order=asc&_fields=id',
+    'rest-comments-orderby-id' => '/wp/v2/comments&orderby=id&_fields=id',
+    'rest-comments-orderby-date' => '/wp/v2/comments&orderby=date&order=asc&_fields=id',
+    'rest-comments-orderby-post' => '/wp/v2/comments&orderby=post&_fields=id',
+    'rest-comments-orderby-parent' => '/wp/v2/comments&orderby=parent&order=asc&_fields=id',
+    'rest-comments-orderby-type' => '/wp/v2/comments&orderby=type&_fields=id',
+    'rest-comments-orderby-include' => '/wp/v2/comments&include=' . $fc[0] . ',' . $fc[2] . ',' . $fc[1] . '&orderby=include&_fields=id',
+    'rest-comments-exclude' => '/wp/v2/comments&exclude=' . $fc[0] . '&_fields=id',
+    'rest-comments-parent' => '/wp/v2/comments&parent=0&_fields=id',
+    'rest-comments-parent-exclude' => '/wp/v2/comments&parent_exclude=0&_fields=id',
+    'rest-comments-offset' => '/wp/v2/comments&offset=1&per_page=2&_fields=id',
+    'rest-comments-author-forbidden' => '/wp/v2/comments&author=1',
+    'rest-comments-status-forbidden' => '/wp/v2/comments&status=hold',
+    'rest-comments-defaults-explicit' => '/wp/v2/comments&status=approve&type=comment&_fields=id',
+    'rest-comments-params-forbidden' => '/wp/v2/comments&type=pingback&author_exclude=2',
+    'rest-comments-status-key' => '/wp/v2/comments&status=Approve&_fields=id',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Menu locations and block pattern categories.
+foreach (['rest-menu-locations-anonymous' => '/wp/v2/menu-locations', 'rest-menu-location-anonymous' => '/wp/v2/menu-locations/primary', 'rest-pattern-categories-anonymous' => '/wp/v2/block-patterns/categories'] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+foreach ([
+    'rest-admin-menu-locations' => ['/wp/v2/menu-locations', $logged_in_cookie, 1],
+    'rest-admin-menu-location-missing' => ['/wp/v2/menu-locations/primary', $logged_in_cookie, 1],
+    'rest-admin-pattern-categories' => ['/wp/v2/block-patterns/categories', $logged_in_cookie, 1],
+    'rest-admin-pattern-categories-fields' => ['/wp/v2/block-patterns/categories&_fields=name', $logged_in_cookie, 1],
+    'rest-subscriber-menu-locations' => ['/wp/v2/menu-locations', $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-pattern-categories' => ['/wp/v2/block-patterns/categories', $subscriber_cookie, $subscriber->ID],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

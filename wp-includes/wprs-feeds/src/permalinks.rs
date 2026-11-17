@@ -100,8 +100,73 @@ fn post_row<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, FeedErr
 }
 
 /// wp_force_plain_post_permalink for anonymous requests.
+/// post.php::get_post_status: attachments with the inherit status take
+/// their parent's status (or publish), other attachments publish unless
+/// private, trashed or auto-drafts.
+pub fn get_post_status<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    get_post_status_depth(ctx, post, 0)
+}
+
+fn get_post_status_depth<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    depth: usize,
+) -> Result<Vec<u8>, FeedError> {
+    if depth > 64 {
+        return unsupported("cyclic attachment parents in get_post_status");
+    }
+    let kind = s(post, "post_type");
+    let mut status = s(post, "post_status");
+    if kind == b"attachment" && status == b"inherit" {
+        let parent = int_of(&s(post, "post_parent"));
+        let parent_post = if parent == 0 {
+            None
+        } else {
+            post_row(ctx, parent)?
+        };
+        status = match parent_post {
+            None => b"publish".to_vec(),
+            Some(_) if post_id(post) == parent => b"publish".to_vec(),
+            Some(parent_post) => {
+                let parent_status = get_post_status_depth(ctx, &parent_post, depth + 1)?;
+                if parent_status == b"trash" {
+                    let p = ctx.table_prefix();
+                    let rows = ctx.query_rows(&format!(
+                        "SELECT meta_value FROM {p}postmeta WHERE post_id = {parent} AND meta_key = '_wp_trash_meta_status' ORDER BY meta_id ASC LIMIT 1"
+                    ))?;
+                    let value = match rows.first().and_then(|row| post_field(row, "meta_value")) {
+                        Some(stored) => wprs_php::storage::decode_stored(stored),
+                        None => Value::String(Vec::new()),
+                    };
+                    match value {
+                        v if !v.to_bool() => b"publish".to_vec(),
+                        Value::String(st) => st,
+                        _ => return unsupported("non-string trash status meta"),
+                    }
+                } else {
+                    parent_status
+                }
+            }
+        };
+    } else if kind == b"attachment"
+        && !matches!(status.as_slice(), b"private" | b"trash" | b"auto-draft")
+    {
+        status = b"publish".to_vec();
+    }
+    match apply_filters(
+        ctx,
+        "get_post_status",
+        Value::String(status),
+        &[crate::content::post_value(post)],
+    ) {
+        Value::String(st) => Ok(st),
+        _ => unsupported("non-string get_post_status result"),
+    }
+}
+
 fn force_plain<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
-    let status = s(post, "post_status");
+    // wp_force_plain_post_permalink reads get_post_status().
+    let status = get_post_status(ctx, post)?;
     let Some(st) = wprs_model::registry::post_status(&status) else {
         return Ok(true);
     };

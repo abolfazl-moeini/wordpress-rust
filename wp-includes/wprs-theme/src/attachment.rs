@@ -143,7 +143,9 @@ fn attachment<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Attachment
     Ok(Some(Attachment { post, file, meta }))
 }
 
-/// wp_attachment_is( 'image' ) once the attached file exists.
+/// wp_attachment_is( 'image' ) once the attached file exists: an image/
+/// MIME type, or for other types `'image' === $ext`, which no extension is
+/// (only the 'import' MIME type checks the extension list).
 fn is_image(attachment: &Attachment) -> Result<bool, ThemeError> {
     if attachment.file.is_empty() || attachment.file == b"0" {
         return Ok(false);
@@ -152,7 +154,10 @@ fn is_image(attachment: &Attachment) -> Result<bool, ThemeError> {
     if mime.starts_with(b"image/") {
         return Ok(true);
     }
-    unsupported("image detection from the file extension")
+    if mime == b"import" {
+        return unsupported("image detection from the file extension");
+    }
+    Ok(false)
 }
 
 /// wp_get_attachment_url for the default upload directory.
@@ -161,7 +166,9 @@ fn attachment_url<C: ThemeContext>(
     attachment: &Attachment,
 ) -> Result<Vec<u8>, ThemeError> {
     if attachment.file.is_empty() || attachment.file == b"0" {
-        return unsupported("attachment URLs from the GUID");
+        // The pre-2.7 fallback on the GUID (get_the_guid).
+        require_unhooked(ctx, &["get_the_guid", "wp_get_attachment_url"])?;
+        return Ok(content::field(&attachment.post, "guid"));
     }
     if attachment
         .file
@@ -297,7 +304,14 @@ fn image_downsize<C: ThemeContext>(
     let empty = PhpArray::new();
     let meta = attachment.meta.as_ref().unwrap_or(&empty);
     if !image {
-        return unsupported("downsizing non-image attachments");
+        // A non-image uses a rendered preview in sizes['full'], if any.
+        let full = array(meta.get(&key("sizes")))
+            .and_then(|sizes| array(sizes.get(&key("full"))))
+            .is_some_and(|full| !full.is_empty());
+        if full {
+            return unsupported("downsizing non-image attachments with previews");
+        }
+        return Ok(None);
     }
     let mut url = attachment_url(ctx, attachment)?;
     let url_basename = basename(&url).to_vec();
@@ -434,7 +448,7 @@ fn has_edit_hash(name: &[u8]) -> bool {
 }
 
 /// wp_get_attachment_image( $id, $size, false, $attr ).
-pub(crate) fn wp_get_attachment_image<C: ThemeContext>(
+pub fn wp_get_attachment_image<C: ThemeContext>(
     ctx: &mut C,
     id: i64,
     size: &[u8],
@@ -576,4 +590,52 @@ pub(crate) fn get_the_post_thumbnail<C: ThemeContext>(
         return Ok(Vec::new());
     }
     wp_get_attachment_image(ctx, thumbnail_id, size, attr)
+}
+
+/// get_attached_file()'s stored relative path (_wp_attached_file), for an
+/// existing attachment.
+pub fn attached_file<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Vec<u8>>, ThemeError> {
+    Ok(attachment(ctx, id)?.map(|a| a.file))
+}
+
+/// wp_get_attachment_metadata(): the decoded metadata when it is a
+/// non-empty array.
+pub fn wp_get_attachment_metadata<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<PhpArray>, ThemeError> {
+    Ok(attachment(ctx, id)?.and_then(|a| a.meta))
+}
+
+/// wp_attachment_is_image.
+pub fn wp_attachment_is_image<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<bool, ThemeError> {
+    match attachment(ctx, id)? {
+        Some(attachment) => is_image(&attachment),
+        None => Ok(false),
+    }
+}
+
+/// wp_get_attachment_url for the default upload directory.
+pub fn wp_get_attachment_url<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    match attachment(ctx, id)? {
+        // An empty URL (no file and no GUID) is false.
+        Some(attachment) => Ok(Some(attachment_url(ctx, &attachment)?).filter(|u| !u.is_empty())),
+        None => Ok(None),
+    }
+}
+
+/// wp_get_attachment_image_src( $id, $size ) without the icon fallback.
+pub fn wp_get_attachment_image_src<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
+    require_unhooked(ctx, &["wp_get_attachment_image_src"])?;
+    let Some(attachment) = attachment(ctx, id)? else {
+        return Ok(None);
+    };
+    image_downsize(ctx, &attachment, size)
 }

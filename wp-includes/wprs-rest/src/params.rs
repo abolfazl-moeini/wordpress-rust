@@ -27,6 +27,22 @@ enum Arg {
     /// The `search` string (sanitize_text_field runs in the controller).
     Search,
     Statuses,
+    /// The attachments controller's `status` (inherit, private, trash).
+    MediaStatuses,
+    /// A `boolean` schema argument (rest_is_boolean / rest_sanitize_boolean).
+    Bool,
+    /// The posts controller's `slug` (wp_parse_slug_list).
+    Slugs,
+    /// An array-of-strings argument without a sanitize callback (wp_parse_list).
+    Strings,
+    /// A taxonomy filter (`categories`, `tags_exclude`, ...) in its
+    /// term-ID-list form; the object form is not ported.
+    Terms,
+    /// A string argument with the sanitize_key sanitize callback.
+    Key,
+    /// An argument registered without a type or validation callback
+    /// (the index routes' `context` and `namespace`): any string.
+    Free,
     Unported,
 }
 use Arg::{Context, Enum, Int, IntArray, PostId, PostIds, Search, Unported};
@@ -76,8 +92,39 @@ const PER_PAGE: (&str, Arg) = (
 fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let unported =
         |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
+    if route == "/wp/v2/settings" || route == "/wp/v2/block-patterns/categories" {
+        // The settings GET endpoint registers no arguments (not even context).
+        return Some(Vec::new());
+    }
+    if route == "/" {
+        return Some(vec![("context", Arg::Free)]);
+    }
+    if crate::index::NAMESPACE_ROUTES.contains(&route) {
+        return Some(vec![("namespace", Arg::Free), ("context", Arg::Free)]);
+    }
     let mut args = vec![("context", Context)];
     match route {
+        "/wp/v2/media" => {
+            let any_int = Int {
+                min: None,
+                max: None,
+            };
+            args.extend([PAGE, PER_PAGE]);
+            // Attachment searches also match file names (not ported).
+            args.extend(unported(&["search", "after", "modified_after"]));
+            args.extend([("author", IntArray), ("author_exclude", IntArray)]);
+            args.extend(unported(&["before", "modified_before"]));
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+            args.extend(unported(&["search_semantics"]));
+            args.push(("offset", any_int));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push(("orderby", Enum(POST_ORDERBY)));
+            args.extend([("parent", IntArray), ("parent_exclude", IntArray)]);
+            args.extend(unported(&["search_columns"]));
+            args.push(("slug", Arg::Slugs));
+            args.push(("status", Arg::MediaStatuses));
+            args.extend(unported(&["media_type", "mime_type"]));
+        }
         "/wp/v2/posts" | "/wp/v2/pages" => {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.extend(unported(&["after", "modified_after"]));
@@ -85,9 +132,22 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.extend(unported(&["before", "modified_before"]));
             args.extend([("exclude", IntArray), ("include", IntArray)]);
             if route == "/wp/v2/pages" {
-                args.extend(unported(&["menu_order"]));
+                args.push((
+                    "menu_order",
+                    Int {
+                        min: None,
+                        max: None,
+                    },
+                ));
             }
-            args.extend(unported(&["search_semantics", "offset"]));
+            args.extend(unported(&["search_semantics"]));
+            args.push((
+                "offset",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ));
             args.push(("order", Enum(&["asc", "desc"])));
             args.push((
                 "orderby",
@@ -98,76 +158,118 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 }),
             ));
             if route == "/wp/v2/pages" {
-                args.extend(unported(&["parent", "parent_exclude"]));
+                args.extend([("parent", IntArray), ("parent_exclude", IntArray)]);
             }
-            args.extend(unported(&["search_columns", "slug"]));
+            args.extend(unported(&["search_columns"]));
+            args.push(("slug", Arg::Slugs));
             args.push(("status", Arg::Statuses));
             if route == "/wp/v2/posts" {
-                args.extend(unported(&[
-                    "tax_relation",
-                    "categories",
-                    "categories_exclude",
-                    "tags",
-                    "tags_exclude",
-                    "sticky",
-                    "ignore_sticky",
-                    "format",
-                ]));
+                args.push(("tax_relation", Enum(&["AND", "OR"])));
+                args.extend([
+                    ("categories", Arg::Terms),
+                    ("categories_exclude", Arg::Terms),
+                    ("tags", Arg::Terms),
+                    ("tags_exclude", Arg::Terms),
+                    ("sticky", Arg::Bool),
+                    ("ignore_sticky", Arg::Bool),
+                ]);
+                args.extend(unported(&["format"]));
             }
         }
         "/wp/v2/users" => {
-            args.extend([PAGE, PER_PAGE]);
-            args.extend(unported(&[
-                "search",
-                "exclude",
-                "include",
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+            args.push((
                 "offset",
-                "order",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push((
                 "orderby",
-                "slug",
-                "roles",
-                "capabilities",
-                "who",
-                "has_published_posts",
-                "search_columns",
-            ]));
+                Enum(&[
+                    "id",
+                    "include",
+                    "name",
+                    "registered_date",
+                    "slug",
+                    "include_slugs",
+                    "email",
+                    "url",
+                ]),
+            ));
+            args.extend([
+                ("slug", Arg::Strings),
+                ("roles", Arg::Strings),
+                ("capabilities", Arg::Strings),
+            ]);
+            args.push(("who", Enum(&["authors"])));
+            args.extend(unported(&["has_published_posts", "search_columns"]));
         }
         "/wp/v2/categories" | "/wp/v2/tags" => {
-            args.extend([PAGE, PER_PAGE]);
-            args.extend(unported(&["search", "exclude", "include"]));
+            let any_int = Int {
+                min: None,
+                max: None,
+            };
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
             if route == "/wp/v2/tags" {
-                args.extend(unported(&["offset"]));
+                args.push(("offset", any_int));
             }
-            args.extend(unported(&["order", "orderby", "hide_empty"]));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push((
+                "orderby",
+                Enum(&[
+                    "id",
+                    "include",
+                    "name",
+                    "slug",
+                    "include_slugs",
+                    "term_group",
+                    "description",
+                    "count",
+                ]),
+            ));
+            args.push(("hide_empty", Arg::Bool));
             if route == "/wp/v2/categories" {
-                args.extend(unported(&["parent"]));
+                args.push(("parent", any_int));
             }
             args.push(("post", PostId));
-            args.extend(unported(&["slug"]));
+            args.push(("slug", Arg::Strings));
         }
         "/wp/v2/comments" => {
-            args.extend([PAGE, PER_PAGE]);
-            args.extend(unported(&[
-                "search",
-                "after",
-                "author",
-                "author_exclude",
-                "author_email",
-                "before",
-                "exclude",
-                "include",
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.extend(unported(&["after"]));
+            args.extend([("author", IntArray), ("author_exclude", IntArray)]);
+            args.extend(unported(&["author_email", "before"]));
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+            args.push((
                 "offset",
-                "order",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push((
                 "orderby",
-                "parent",
-                "parent_exclude",
-            ]));
+                Enum(&[
+                    "date", "date_gmt", "id", "include", "post", "parent", "type",
+                ]),
+            ));
+            args.extend([("parent", IntArray), ("parent_exclude", IntArray)]);
             args.push(("post", PostIds));
-            args.extend(unported(&["status", "type", "password"]));
+            args.extend([("status", Arg::Key), ("type", Arg::Key)]);
+            args.extend(unported(&["password"]));
         }
         r"/wp/v2/posts/(?P<id>[\d]+)" | r"/wp/v2/pages/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
             args.extend(unported(&["excerpt_length", "password"]));
+        }
+        r"/wp/v2/media/(?P<id>[\d]+)" => {
+            args.insert(0, ("id", Unported));
         }
         r"/wp/v2/comments/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
@@ -178,7 +280,17 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         | r"/wp/v2/tags/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
         }
+        "/wp/v2/search" => {
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.push(("type", Enum(&["post", "term", "post-format"])));
+            args.extend(unported(&["subtype"]));
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+        }
         "/wp/v2/types" | "/wp/v2/statuses" | "/wp/v2/users/me" => {}
+        "/wp/v2/menu-locations" => {}
+        r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
+            args.insert(0, ("location", Unported));
+        }
         "/wp/v2/taxonomies" => args.extend(unported(&["type"])),
         r"/wp/v2/types/(?P<type>[\w-]+)" => args.insert(0, ("type", Unported)),
         r"/wp/v2/statuses/(?P<status>[\w-]+)" => args.insert(0, ("status", Unported)),
@@ -186,6 +298,10 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         _ => return None,
     }
     Some(args)
+}
+
+fn require_sanitize_key_unhooked<C: crate::RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    crate::require_unhooked(ctx, "sanitize_key")
 }
 
 /// Whether a route registers `per_page` (embed_links raises it to its maximum).
@@ -208,8 +324,21 @@ pub(crate) struct Query {
     pub ints: Vec<(&'static str, Vec<i64>)>,
     pub strings: Vec<(&'static str, Vec<u8>)>,
     pub statuses: Option<Vec<Vec<u8>>>,
+    pub bools: Vec<(&'static str, bool)>,
+    pub slugs: Option<Vec<Vec<u8>>>,
+    /// Other array-of-strings arguments that were present, by name.
+    pub lists: Vec<(&'static str, Vec<Vec<u8>>)>,
 }
 impl Query {
+    pub(crate) fn list(&self, name: &str) -> Option<&[Vec<u8>]> {
+        self.lists
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.as_slice())
+    }
+    pub(crate) fn bool(&self, name: &str) -> Option<bool> {
+        self.bools.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+    }
     pub(crate) fn ints(&self, name: &str) -> Option<&[i64]> {
         self.ints
             .iter()
@@ -241,6 +370,9 @@ impl Query {
             ints: Vec::new(),
             strings: Vec::new(),
             statuses: None,
+            bools: Vec::new(),
+            slugs: None,
+            lists: Vec::new(),
         }
     }
 }
@@ -335,7 +467,8 @@ fn validate_int(
 
 /// Validate and sanitize the request's parameters for a matched route.
 /// Ok(Err(response)) is the rest_invalid_param error response.
-pub(crate) fn validate(
+pub(crate) fn validate<C: crate::RestContext>(
+    ctx: &mut C,
     route: &str,
     get: &PhpArray,
 ) -> Result<Result<Query, RestResponse>, RestError> {
@@ -364,6 +497,9 @@ pub(crate) fn validate(
         ints: Vec::new(),
         strings: Vec::new(),
         statuses: None,
+        bools: Vec::new(),
+        slugs: None,
+        lists: Vec::new(),
     };
     let mut invalid = Vec::new();
     for (name, arg) in args {
@@ -391,7 +527,10 @@ pub(crate) fn validate(
             },
             PostId => match validate_int(name, value, None, None) {
                 Some(error) => invalid.push(error),
-                None => query.post = Some(vec![int_value(value)]),
+                None => {
+                    query.post = Some(vec![int_value(value)]);
+                    query.raw.insert(key(name), Value::Int(int_value(value)));
+                }
             },
             IntArray => {
                 let items = parse_list_values(value)?;
@@ -405,9 +544,14 @@ pub(crate) fn validate(
                             data: assoc(vec![("param", text(item_name.as_bytes()))]),
                         });
                     }
-                    None => query
-                        .ints
-                        .push((name, items.iter().map(int_value).collect())),
+                    None => {
+                        let ids: Vec<i64> = items.iter().map(int_value).collect();
+                        query.raw.insert(
+                            key(name),
+                            crate::list(ids.iter().map(|id| Value::Int(*id)).collect()),
+                        );
+                        query.ints.push((name, ids));
+                    }
                 }
             }
             Enum(values) => match value {
@@ -425,17 +569,51 @@ pub(crate) fn validate(
                 }
                 _ => return unsupported("non-scalar enum arguments"),
             },
-            Search => match value {
+            Arg::Key => match value {
+                Value::String(s) => {
+                    // sanitize_key: lowercase, then only [a-z0-9_-].
+                    require_sanitize_key_unhooked(ctx)?;
+                    let clean: Vec<u8> = s
+                        .to_ascii_lowercase()
+                        .into_iter()
+                        .filter(|c| {
+                            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-')
+                        })
+                        .collect();
+                    query.raw.insert(key(name), text(&clean));
+                    query.strings.push((name, clean));
+                }
+                _ => return unsupported(format!("non-string {name} on {route}")),
+            },
+            Arg::Free => match value {
                 Value::String(s) => query.strings.push((name, s.clone())),
+                _ => return unsupported(format!("non-string {name} on {route}")),
+            },
+            Search => match value {
+                Value::String(s) => {
+                    // The sanitize_callback sanitize_text_field.
+                    let clean = wprs_formatting::text::sanitize_text_field(ctx, text(s))
+                        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+                    let Value::String(clean) = clean else {
+                        return unsupported("non-string sanitized search");
+                    };
+                    query.raw.insert(key(name), text(&clean));
+                    query.strings.push((name, clean));
+                }
                 _ => return unsupported("non-string search arguments"),
             },
-            Arg::Statuses => {
+            Arg::Statuses | Arg::MediaStatuses => {
                 let statuses = parse_list_values(value)?;
-                let mut values: Vec<&str> = wprs_model::registry::POST_STATUSES
-                    .iter()
-                    .map(|status| status.name)
-                    .collect();
-                values.push("any");
+                let values: Vec<&str> = if matches!(arg, Arg::MediaStatuses) {
+                    vec!["inherit", "private", "trash"]
+                } else {
+                    let mut values: Vec<&str> = wprs_model::registry::POST_STATUSES
+                        .iter()
+                        .map(|status| status.name)
+                        .collect();
+                    values.push("any");
+                    values
+                };
                 if let Some((at, _)) = statuses.iter().enumerate().find(|(_, status)| {
                     !values
                         .iter()
@@ -475,18 +653,107 @@ pub(crate) fn validate(
                 if items.iter().any(|item| integer(item).is_none()) {
                     return unsupported("invalid post filter items");
                 }
-                query.post = Some(items.iter().map(int_value).collect());
+                let ids: Vec<i64> = items.iter().map(int_value).collect();
+                query.raw.insert(
+                    key(name),
+                    crate::list(ids.iter().map(|id| Value::Int(*id)).collect()),
+                );
+                query.post = Some(ids);
             }
             Int { min, max } => match validate_int(name, value, min, max) {
                 Some(error) => invalid.push(error),
                 None => {
                     let n = int_value(value);
+                    query.raw.insert(key(name), Value::Int(n));
                     match name {
                         "page" => query.page = n,
-                        _ => query.per_page = n,
+                        "per_page" => query.per_page = n,
+                        _ => query.ints.push((name, vec![n])),
                     }
                 }
             },
+            Arg::Bool => {
+                // rest_is_boolean, then rest_sanitize_boolean.
+                let parsed = match value {
+                    Value::Bool(b) => Some(*b),
+                    Value::String(s) => match s.to_ascii_lowercase().as_slice() {
+                        b"true" | b"1" => Some(true),
+                        b"false" | b"0" => Some(false),
+                        _ => None,
+                    },
+                    Value::Int(0) => Some(false),
+                    Value::Int(1) => Some(true),
+                    _ => None,
+                };
+                match parsed {
+                    Some(b) => {
+                        query.raw.insert(key(name), Value::Bool(b));
+                        query.bools.push((name, b));
+                    }
+                    None => invalid.push(Invalid {
+                        name,
+                        code: "rest_invalid_type",
+                        message: format!("{name} is not of type boolean."),
+                        data: assoc(vec![("param", text(name.as_bytes()))]),
+                    }),
+                }
+            }
+            Arg::Slugs => {
+                // Strings pass the array-of-strings schema; the sanitize
+                // callback wp_parse_slug_list runs sanitize_title on each.
+                let items = parse_list_values(value)?;
+                let mut slugs: Vec<Vec<u8>> = Vec::new();
+                for item in items {
+                    let Value::String(item) = item else {
+                        return unsupported("non-string slug items");
+                    };
+                    let slug =
+                        wprs_formatting::slug::sanitize_title::<_, std::convert::Infallible>(
+                            ctx, &item, b"",
+                        )
+                        .map_err(|e| RestError::Unsupported(format!("{e:?}")))?;
+                    if !slugs.contains(&slug) {
+                        slugs.push(slug);
+                    }
+                }
+                query.raw.insert(
+                    key(name),
+                    crate::list(slugs.iter().map(|s| text(s)).collect()),
+                );
+                query.slugs = Some(slugs);
+            }
+            Arg::Strings => {
+                let items = parse_list_values(value)?;
+                let mut strings = Vec::new();
+                for item in items {
+                    match item {
+                        Value::String(s) => strings.push(s),
+                        Value::Int(n) => strings.push(n.to_string().into_bytes()),
+                        _ => return unsupported("non-scalar string list items"),
+                    }
+                }
+                query.raw.insert(
+                    key(name),
+                    crate::list(strings.iter().map(|s| text(s)).collect()),
+                );
+                if name == "slug" {
+                    query.slugs = Some(strings.clone());
+                }
+                query.lists.push((name, strings));
+            }
+            Arg::Terms => {
+                // The term-ID-list branch of the oneOf schema.
+                let items = parse_list_values(value)?;
+                if items.iter().any(|item| integer(item).is_none()) {
+                    return unsupported("taxonomy filters that are not integer lists");
+                }
+                let ids: Vec<i64> = items.iter().map(int_value).collect();
+                query.raw.insert(
+                    key(name),
+                    crate::list(ids.iter().map(|id| Value::Int(*id)).collect()),
+                );
+                query.ints.push((name, ids));
+            }
         }
     }
     if invalid.is_empty() {
@@ -602,16 +869,27 @@ fn is_list(array: &PhpArray) -> bool {
         .all(|(i, (k, _))| *k == Key::Int(i as i64))
 }
 
-/// Whether `_fields` includes `_links` (rest_is_field_included).
+/// Whether a controller adds its links: get_fields_for_response lists
+/// `_links` (and `_embedded` when the request has `_embed`), and the
+/// controllers check rest_is_field_included( '_links' ) or ( '_embedded' ).
 pub(crate) fn includes_links(get: &PhpArray) -> Result<bool, RestError> {
     match get.get(&key("_fields")) {
         None => Ok(true),
         Some(value) => {
-            let fields = parse_list(value)?;
+            let fields: Vec<Vec<u8>> = parse_list(value)?
+                .into_iter()
+                .map(|f| wprs_auth::pluggable::php_trim(&f).to_vec())
+                .collect();
+            let included = |name: &[u8]| {
+                fields.iter().any(|f| {
+                    f == name
+                        || (f.starts_with(name) && f.get(name.len()) == Some(&b'.'))
+                        || (name.starts_with(f) && name.get(f.len()) == Some(&b'.'))
+                })
+            };
             Ok(fields.is_empty()
-                || fields
-                    .iter()
-                    .any(|f| f == b"_links" || f.starts_with(b"_links.")))
+                || included(b"_links")
+                || (get.get(&key("_embed")).is_some() && included(b"_embedded")))
         }
     }
 }

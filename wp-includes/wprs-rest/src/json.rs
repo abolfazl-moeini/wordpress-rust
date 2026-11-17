@@ -69,7 +69,8 @@ fn float(f: f64, out: &mut Vec<u8>) -> Result<(), RestError> {
         return unsupported("JSON encoding of INF/NAN");
     }
     if f.fract() == 0.0 && f.abs() < 1e15 {
-        out.extend_from_slice(format!("{f:.1}").as_bytes());
+        // json_encode without JSON_PRESERVE_ZERO_FRACTION: 2.0 encodes as 2.
+        out.extend_from_slice(format!("{f:.0}").as_bytes());
         return Ok(());
     }
     let text = format!("{f}");
@@ -126,7 +127,7 @@ mod tests {
         a.insert(Key::from_bytes(b"f".to_vec()), Value::Float(2.0));
         assert_eq!(
             encode(&Value::Array(a)).unwrap(),
-            br#"{"u":"\u00e9\/\u20ac\ud83d\ude00\u0001","24":[],"f":2.0}"#
+            br#"{"u":"\u00e9\/\u20ac\ud83d\ude00\u0001","24":[],"f":2}"#
         );
     }
 }

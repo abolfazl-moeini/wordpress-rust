@@ -2418,7 +2418,10 @@
   "method:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:WP_REST_Comments_Controller::get_items_permissions_check": {
     "rust": "wprs-rest::comments::get_items_permission (logged-out, post filter)",
     "cases": [
-      "http:rest-comments-post-draft"
+      "http:rest-comments-author-forbidden",
+      "http:rest-comments-params-forbidden",
+      "http:rest-comments-post-draft",
+      "http:rest-comments-status-forbidden"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_get_object_terms": {
@@ -2471,10 +2474,11 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::prepare_items_query": {
-    "rust": "wprs-rest::posts::get_items orderby mapping (include_slugs unsupported)",
+    "rust": "wprs-rest::posts::get_items orderby mapping and sticky defaults",
     "cases": [
       "http:rest-posts-slug-order",
-      "http:rest-posts-include"
+      "http:rest-posts-include",
+      "http:rest-posts-include-slugs"
     ]
   },
   "function:wp-includes/rest-api.php:rest_validate_enum": {
@@ -4507,6 +4511,601 @@
       "http:front-subscriber-archive",
       "http:front-subscriber-search",
       "http:front-subscriber-404"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /": {
+    "rust": "wprs-rest::index::get_index (anonymous, view context, en_US; route descriptions from generated data/route-data.json)",
+    "cases": [
+      "http:rest-index",
+      "http:rest-index-fields",
+      "http:rest-index-routes-field"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2": {
+    "rust": "wprs-rest::index::get_namespace_index (anonymous, view context, en_US)",
+    "cases": [
+      "http:rest-namespace-wp",
+      "http:rest-namespace-param",
+      "http:rest-namespace-invalid"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /oembed/1.0": {
+    "rust": "wprs-rest::index::get_namespace_index",
+    "cases": [
+      "http:rest-namespace-oembed"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1": {
+    "rust": "wprs-rest::index::get_namespace_index",
+    "cases": [
+      "http:rest-namespace-site-health"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-block-editor/v1": {
+    "rust": "wprs-rest::index::get_namespace_index",
+    "cases": [
+      "http:rest-namespace-block-editor"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-abilities/v1": {
+    "rust": "wprs-rest::index::get_namespace_index",
+    "cases": [
+      "http:rest-namespace-abilities"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/search": {
+    "rust": "wprs-rest::search::get_items (post handler; no subtype parameter)",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-term",
+      "http:rest-search-paged",
+      "http:rest-search-page-past",
+      "http:rest-search-zero",
+      "http:rest-search-include",
+      "http:rest-search-exclude",
+      "http:rest-search-embed",
+      "http:rest-search-type-invalid",
+      "http:rest-search-per-page-invalid"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/pages": {
+    "rust": "wprs-rest::posts::get_items with PAGE (view context)",
+    "cases": [
+      "http:rest-pages",
+      "http:rest-pages-author-exclude"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_index": {
+    "rust": "wprs-rest::index::get_index (anonymous, view context)",
+    "cases": [
+      "http:rest-index",
+      "http:rest-index-fields",
+      "http:rest-index-routes-field"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_namespace_index": {
+    "rust": "wprs-rest::index::get_namespace_index",
+    "cases": [
+      "http:rest-namespace-wp",
+      "http:rest-namespace-oembed",
+      "http:rest-namespace-site-health",
+      "http:rest-namespace-block-editor",
+      "http:rest-namespace-abilities",
+      "http:rest-namespace-param",
+      "http:rest-namespace-invalid"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_data_for_routes": {
+    "rust": "wprs-rest::index::data_for_routes (generated per-route data, runtime self links)",
+    "cases": [
+      "http:rest-index",
+      "http:rest-index-fields",
+      "http:rest-index-routes-field",
+      "http:rest-namespace-wp"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_items": {
+    "rust": "wprs-rest::search::get_items (post handler)",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-term",
+      "http:rest-search-paged",
+      "http:rest-search-page-past",
+      "http:rest-search-zero",
+      "http:rest-search-include",
+      "http:rest-search-exclude",
+      "http:rest-search-embed",
+      "http:rest-search-type-invalid",
+      "http:rest-search-per-page-invalid"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::search::prepare_item",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-include",
+      "http:rest-search-embed"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_search_handler": {
+    "rust": "wprs-rest::search::get_items type dispatch",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-type-invalid"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-post-search-handler.php:WP_REST_Post_Search_Handler::search_items": {
+    "rust": "wprs-rest::search::get_items",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-term",
+      "http:rest-search-paged",
+      "http:rest-search-page-past",
+      "http:rest-search-zero",
+      "http:rest-search-include",
+      "http:rest-search-exclude",
+      "http:rest-search-embed",
+      "http:rest-search-type-invalid",
+      "http:rest-search-per-page-invalid"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-post-search-handler.php:WP_REST_Post_Search_Handler::prepare_item": {
+    "rust": "wprs-rest::search::prepare_item",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-include"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-post-search-handler.php:WP_REST_Post_Search_Handler::prepare_item_links": {
+    "rust": "wprs-rest::search::prepare_item links",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-embed"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_timezone_override_offset": {
+    "rust": "wprs-rest::index::gmt_offset",
+    "cases": [
+      "http:rest-index"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::prepare_tax_query": {
+    "rust": "wprs-rest::posts::get_items tax_query (term ID lists; the object form and OR relations refuse)",
+    "cases": [
+      "http:rest-posts-categories",
+      "http:rest-posts-categories-exclude",
+      "http:rest-posts-tags-and-categories",
+      "http:rest-posts-tags-exclude"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_parse_slug_list": {
+    "rust": "wprs-rest::params Slugs (ASCII slugs)",
+    "cases": [
+      "http:rest-posts-slug",
+      "http:rest-pages-slug"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_is_boolean": {
+    "rust": "wprs-rest::params Bool",
+    "cases": [
+      "http:rest-posts-sticky",
+      "http:rest-posts-sticky-invalid"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_sanitize_boolean": {
+    "rust": "wprs-rest::params Bool",
+    "cases": [
+      "http:rest-posts-not-sticky",
+      "http:rest-posts-ignore-sticky-false"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_items": {
+    "rust": "wprs-rest::terms::get_items (category/post_tag, view/embed)",
+    "cases": [
+      "http:rest-categories-search",
+      "http:rest-categories-search-miss",
+      "http:rest-categories-include-order",
+      "http:rest-categories-include-desc",
+      "http:rest-categories-exclude",
+      "http:rest-categories-orderby-id",
+      "http:rest-categories-orderby-count",
+      "http:rest-categories-orderby-slug",
+      "http:rest-categories-orderby-description",
+      "http:rest-categories-hide-empty",
+      "http:rest-categories-parent-top",
+      "http:rest-categories-parent-leaf",
+      "http:rest-categories-include-slugs",
+      "http:rest-categories-slug-sanitized",
+      "http:rest-categories-search-paged",
+      "http:rest-categories-post-ordered",
+      "http:rest-tags-offset",
+      "http:rest-tags-hide-empty",
+      "http:rest-tags-search-desc",
+      "http:rest-tags-include-missing",
+      "http:rest-categories-hide-empty-invalid",
+      "http:rest-categories-orderby-invalid"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::get_terms": {
+    "rust": "wprs-rest::terms::get_items SQL (REST parameter subset: no meta queries, child_of, name or fields variants)",
+    "cases": [
+      "http:rest-categories-search",
+      "http:rest-categories-search-miss",
+      "http:rest-categories-include-order",
+      "http:rest-categories-include-desc",
+      "http:rest-categories-exclude",
+      "http:rest-categories-orderby-id",
+      "http:rest-categories-orderby-count",
+      "http:rest-categories-orderby-slug",
+      "http:rest-categories-orderby-description",
+      "http:rest-categories-hide-empty",
+      "http:rest-categories-parent-top",
+      "http:rest-categories-parent-leaf",
+      "http:rest-categories-include-slugs",
+      "http:rest-categories-slug-sanitized",
+      "http:rest-categories-search-paged",
+      "http:rest-categories-post-ordered",
+      "http:rest-tags-offset",
+      "http:rest-tags-hide-empty",
+      "http:rest-tags-search-desc",
+      "http:rest-tags-include-missing"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::parse_orderby": {
+    "rust": "wprs-rest::terms::get_items orderby (no meta orderby)",
+    "cases": [
+      "http:rest-categories-include-order",
+      "http:rest-categories-orderby-id",
+      "http:rest-categories-orderby-count",
+      "http:rest-categories-orderby-slug",
+      "http:rest-categories-orderby-description",
+      "http:rest-categories-include-slugs"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::parse_order": {
+    "rust": "wprs-rest::terms::get_items order",
+    "cases": [
+      "http:rest-categories-include-desc",
+      "http:rest-tags-search-desc"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::get_search_sql": {
+    "rust": "wprs-rest::terms::get_items search",
+    "cases": [
+      "http:rest-categories-search",
+      "http:rest-categories-search-miss",
+      "http:rest-tags-search-desc"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_count_terms": {
+    "rust": "wprs-rest::terms::get_items total (fields=count)",
+    "cases": [
+      "http:rest-categories-hide-empty",
+      "http:rest-categories-search-paged",
+      "http:rest-tags-hide-empty"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_fields_for_response": {
+    "rust": "wprs-rest::params::includes_links (_links/_embedded inclusion)",
+    "cases": [
+      "http:rest-embed-fields-id",
+      "http:rest-embed-fields-embedded",
+      "http:rest-embed-fields-links",
+      "http:rest-embed-fields-nested",
+      "http:rest-posts-fields"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/settings": {
+    "rust": "wprs-rest::settings::get_item (core registered settings)",
+    "cases": [
+      "http:rest-admin-settings",
+      "http:rest-admin-settings-fields",
+      "http:rest-subscriber-settings",
+      "http:rest-settings-anonymous"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::get_item": {
+    "rust": "wprs-rest::settings::get_item",
+    "cases": [
+      "http:rest-admin-settings",
+      "http:rest-admin-settings-fields"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::get_item_permissions_check": {
+    "rust": "wprs-rest::settings::permission",
+    "cases": [
+      "http:rest-admin-settings",
+      "http:rest-admin-settings-fields",
+      "http:rest-subscriber-settings",
+      "http:rest-settings-anonymous"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::prepare_value": {
+    "rust": "wprs-rest::settings::prepare_value (string/integer/boolean schemas, email/uri formats, enums)",
+    "cases": [
+      "http:rest-admin-settings"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::get_registered_options": {
+    "rust": "wprs-rest::settings::settings (core show_in_rest registrations)",
+    "cases": [
+      "http:rest-admin-settings"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::add_active_theme_link_to_index": {
+    "rust": "wprs-rest::index::should_add_active_theme_link",
+    "cases": [
+      "http:rest-admin-index",
+      "http:rest-subscriber-index",
+      "http:rest-index"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::add_site_logo_to_index": {
+    "rust": "wprs-rest::index::site_logo_id (no logo set)",
+    "cases": [
+      "http:rest-index",
+      "http:rest-index-fields"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::add_site_icon_to_index": {
+    "rust": "wprs-rest::index::add_site_icon (no icon set)",
+    "cases": [
+      "http:rest-index",
+      "http:rest-index-fields"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::add_image_to_index": {
+    "rust": "wprs-rest::index::add_image (zero IDs)",
+    "cases": [
+      "http:rest-index"
+    ]
+  },
+  "function:wp-includes/media.php:wp_is_client_side_media_processing_enabled": {
+    "rust": "wprs-rest::index::client_side_media_processing (HTTP)",
+    "cases": [
+      "http:rest-admin-index"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/media": {
+    "rust": "wprs-rest::posts::get_items with ATTACHMENT (view/embed; search, dates, media_type and mime_type refuse)",
+    "cases": [
+      "http:rest-media",
+      "http:rest-media-status-private",
+      "http:rest-media-parent-zero",
+      "http:rest-media-embed-context",
+      "http:rest-media-paged",
+      "http:rest-admin-media",
+      "http:rest-admin-media-private-trash",
+      "http:rest-subscriber-media-status-private",
+      "http:rest-subscriber-media"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/media/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::posts::get_item with ATTACHMENT (view context)",
+    "cases": [
+      "http:rest-media-unattached",
+      "http:rest-media-missing-parent",
+      "http:rest-media-private-parent",
+      "http:rest-media-private",
+      "http:rest-media-missing",
+      "http:rest-media-not-attachment",
+      "http:rest-admin-media-self",
+      "http:rest-admin-media-private-parent",
+      "http:rest-subscriber-media-private-parent"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::media::media_fields (view/embed; video/audio and image previews of other files refuse)",
+    "cases": [
+      "http:rest-media",
+      "http:rest-media-unattached",
+      "http:rest-admin-media"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::prepare_items_query": {
+    "rust": "wprs-rest::posts::get_items (inherit default status; media_type/mime_type refuse)",
+    "cases": [
+      "http:rest-media",
+      "http:rest-media-status-private",
+      "http:rest-media-parent-zero",
+      "http:rest-media-embed-context",
+      "http:rest-media-paged",
+      "http:rest-admin-media",
+      "http:rest-admin-media-private-trash",
+      "http:rest-subscriber-media-status-private",
+      "http:rest-subscriber-media"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::prepare_links": {
+    "rust": "wprs-rest::media::attached_to_link",
+    "cases": [
+      "http:rest-media",
+      "http:rest-admin-media"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_attachment_filename": {
+    "rust": "wprs-rest::media::media_fields filename",
+    "cases": [
+      "http:rest-media-unattached"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_attachment_filesize": {
+    "rust": "wprs-rest::media::media_fields filesize (metadata or no file)",
+    "cases": [
+      "http:rest-media-unattached"
+    ]
+  },
+  "function:wp-includes/post-template.php:prepend_attachment": {
+    "rust": "wprs-rest::media::prepend_attachment (images and files; video/audio refuse)",
+    "cases": [
+      "http:rest-media-unattached",
+      "http:rest-media"
+    ]
+  },
+  "function:wp-includes/post-template.php:wp_get_attachment_link": {
+    "rust": "wprs-rest::media::attachment_link (default arguments, medium size)",
+    "cases": [
+      "http:rest-media-unattached"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_items": {
+    "rust": "wprs-rest::users::get_items (users who cannot list_users)",
+    "cases": [
+      "http:rest-users-search",
+      "http:rest-users-search-id",
+      "http:rest-users-search-miss",
+      "http:rest-users-include-order",
+      "http:rest-users-exclude",
+      "http:rest-users-orderby-id",
+      "http:rest-users-orderby-slug",
+      "http:rest-users-orderby-url",
+      "http:rest-users-orderby-include-empty",
+      "http:rest-users-slug",
+      "http:rest-users-include-slugs",
+      "http:rest-users-include-slugs-empty",
+      "http:rest-users-offset"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::users::get_items_permission (who=authors for editors refuses)",
+    "cases": [
+      "http:rest-users-orderby-email",
+      "http:rest-users-orderby-registered",
+      "http:rest-users-roles",
+      "http:rest-users-capabilities",
+      "http:rest-users-who-authors",
+      "http:rest-users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::get_search_sql": {
+    "rust": "wprs-rest::users::get_items search (both-wild, non-list_users columns)",
+    "cases": [
+      "http:rest-users-search",
+      "http:rest-users-search-id",
+      "http:rest-users-search-miss"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::parse_orderby": {
+    "rust": "wprs-rest::users::get_items orderby (REST orderby values)",
+    "cases": [
+      "http:rest-users-include-order",
+      "http:rest-users-orderby-id",
+      "http:rest-users-orderby-slug",
+      "http:rest-users-orderby-url",
+      "http:rest-users-orderby-include-empty",
+      "http:rest-users-include-slugs",
+      "http:rest-users-include-slugs-empty"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:WP_REST_Comments_Controller::get_items": {
+    "rust": "wprs-rest::comments::get_items (logged out)",
+    "cases": [
+      "http:rest-comments-search",
+      "http:rest-comments-search-content",
+      "http:rest-comments-order-asc",
+      "http:rest-comments-orderby-id",
+      "http:rest-comments-orderby-date",
+      "http:rest-comments-orderby-post",
+      "http:rest-comments-orderby-parent",
+      "http:rest-comments-orderby-type",
+      "http:rest-comments-orderby-include",
+      "http:rest-comments-exclude",
+      "http:rest-comments-parent",
+      "http:rest-comments-parent-exclude",
+      "http:rest-comments-offset",
+      "http:rest-comments-defaults-explicit",
+      "http:rest-comments-status-key"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:WP_REST_Comments_Controller::normalize_query_param": {
+    "rust": "wprs-rest::comments::comment_orderby",
+    "cases": [
+      "http:rest-comments-orderby-id",
+      "http:rest-comments-orderby-post",
+      "http:rest-comments-orderby-parent",
+      "http:rest-comments-orderby-include"
+    ]
+  },
+  "method:wp-includes/class-wp-comment-query.php:WP_Comment_Query::get_search_sql": {
+    "rust": "wprs-rest::comments::get_items search",
+    "cases": [
+      "http:rest-comments-search",
+      "http:rest-comments-search-content"
+    ]
+  },
+  "method:wp-includes/class-wp-comment-query.php:WP_Comment_Query::parse_orderby": {
+    "rust": "wprs-rest::comments::comment_orderby (REST orderby values)",
+    "cases": [
+      "http:rest-comments-orderby-id",
+      "http:rest-comments-orderby-date",
+      "http:rest-comments-orderby-post",
+      "http:rest-comments-orderby-type",
+      "http:rest-comments-orderby-include"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/menu-locations": {
+    "rust": "wprs-rest::registries::menu_locations (bundled block theme: none registered)",
+    "cases": [
+      "http:rest-menu-locations-anonymous",
+      "http:rest-admin-menu-locations",
+      "http:rest-subscriber-menu-locations"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/menu-locations/(?P<location>[\\w-]+)": {
+    "rust": "wprs-rest::registries::menu_location (bundled block theme: none registered)",
+    "cases": [
+      "http:rest-menu-location-anonymous",
+      "http:rest-admin-menu-location-missing"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/block-patterns/categories": {
+    "rust": "wprs-rest::registries::pattern_categories (core + Twenty Twenty-Five, en_US)",
+    "cases": [
+      "http:rest-pattern-categories-anonymous",
+      "http:rest-admin-pattern-categories",
+      "http:rest-admin-pattern-categories-fields",
+      "http:rest-subscriber-pattern-categories"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::get_items": {
+    "rust": "wprs-rest::registries::menu_locations",
+    "cases": [
+      "http:rest-admin-menu-locations"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::get_item": {
+    "rust": "wprs-rest::registries::menu_location",
+    "cases": [
+      "http:rest-admin-menu-location-missing"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::check_has_read_only_access": {
+    "rust": "wprs-rest::registries::menu_locations_permission",
+    "cases": [
+      "http:rest-menu-locations-anonymous",
+      "http:rest-subscriber-menu-locations",
+      "http:rest-admin-menu-locations"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::get_items": {
+    "rust": "wprs-rest::registries::pattern_categories",
+    "cases": [
+      "http:rest-admin-pattern-categories",
+      "http:rest-admin-pattern-categories-fields"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::registries::pattern_categories_permission",
+    "cases": [
+      "http:rest-pattern-categories-anonymous",
+      "http:rest-subscriber-pattern-categories",
+      "http:rest-admin-pattern-categories"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::registries::pattern_categories",
+    "cases": [
+      "http:rest-admin-pattern-categories"
     ]
   }
 }
