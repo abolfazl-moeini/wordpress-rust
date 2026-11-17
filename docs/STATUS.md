@@ -4,7 +4,8 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-17 (logged-in front-end pages; latest smoke gate below).
+Updated: 2026-11-17 (theme.json cache slice and owner-approved fixture
+statistics refresh, on top of logged-in front-end pages).
 
 ## Scope and priority
 
@@ -64,8 +65,9 @@ capabilities) and M5 (REST reads).
   tests, build and harness comparator tests pass. No baseline additions.
 - HTTP: 241 of 241 pass, including the four-role front-end matrix. The baseline
   lists only two native-storage option cases and their suite (SPEC §5.3).
-- One concurrent run exposed tied-timestamp comment-feed ordering; its focused
-  replay and the subsequent full smoke run pass. No oracle changes were made.
+- Tied-timestamp comment-feed ordering: the owner-approved target-side
+  `ANALYZE TABLE` after each fixture table load refreshes optimizer
+  statistics so both databases pick the same plan.
 - Native PHP-storage options: 990 of 992. Two cases and their suite differ by
   design (SPEC §5.3; `docs/DEVIATIONS.md`).
 - Everything else passes: 63,851 golden vectors in 52 suites, 2,048 storage,
@@ -102,6 +104,8 @@ capabilities) and M5 (REST reads).
 
 REST terms, lost-password POST, comment submission and authenticated admin
 screens. Draft/future previews and remaining theme branches remain unfinished.
+Theme.json resolution is cached process-wide (Arc-shared trees, one
+content-keyed revision; published user data read per request).
 
 ## Next tasks
 
@@ -110,13 +114,22 @@ screens. Draft/future previews and remaining theme branches remain unfinished.
    bootstrap, the REST endpoints the editor loads, media uploads).
 3. i18n (`.mo` loading, locale switching): both locale variants depend on it.
 
+## Local performance check
+
+Apple M1 Pro, release builds, smoke fixture, ApacheBench, three runs of 100
+requests after warm-up, 10 workers and 16 database connections. At concurrency
+10, median requests/sec: home 56.18 -> 84.15, single 47.08 -> 65.21; REST posts
+245.78 -> 244.64. Sampled response body hashes match before/after. This is a
+local comparison, not the scale/PHP acceptance benchmark. Reproduce with
+`harness/bench/compare.py`; raw output is in `harness/.local/theme-cache-bench.json`.
+
 ## Not yet covered by any test
 
 - Process-wide object cache and its invalidation (SPEC §5.5) are not built.
   The harness starts a fresh Rust server per run, so nothing yet exercises
   state that outlives a request. Add multi-request, restart-free state tests
   when that cache lands.
-- Browser suites (SPEC §11.5), PHPUnit ports (§11.7), performance (§12).
+- Browser suites (SPEC §11.5), PHPUnit ports (§11.7), performance acceptance (§12).
 - MariaDB 10.6+ is accepted by the version gate but not live-tested.
 - The CI `differential` job has never run on a Linux runner.
 

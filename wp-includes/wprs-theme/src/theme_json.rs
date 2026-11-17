@@ -2,6 +2,7 @@
 //! compiled JSON sources; neither resolution nor builds read or execute PHP.
 use crate::ThemeError;
 use serde_json::{Value, json};
+use std::sync::{Arc, Mutex, OnceLock};
 use wprs_blocks::registry;
 
 pub fn constants() -> Value {
@@ -530,13 +531,14 @@ fn bundled() -> Result<Value, ThemeError> {
     Ok(json!({"core":core,"blocks":blocks,"theme":supported,"merged":merged}))
 }
 
-/// Only immutable compiled source data is process-cached. Custom data and the
-/// resulting merged hierarchy remain owned by the caller's request.
+fn bundled_data() -> &'static Value {
+    static BUNDLED: OnceLock<Value> = OnceLock::new();
+    BUNDLED.get_or_init(|| bundled().expect("pinned theme sources resolve"))
+}
+
+/// Resolve all origins for the differential theme.json API.
 pub fn resolve(user: Value) -> Result<Value, ThemeError> {
-    static BUNDLED: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-    let mut result = BUNDLED
-        .get_or_init(|| bundled().expect("pinned theme sources resolve"))
-        .clone();
+    let mut result = bundled_data().clone();
     let c = constants();
     let user = normalize(
         if user.is_null() {
@@ -550,6 +552,47 @@ pub fn resolve(user: Value) -> Result<Value, ThemeError> {
     merge(&mut result["merged"], &user, &c)?;
     result["user"] = user;
     Ok(result)
+}
+
+/// A single retained revision bounds memory as styles are edited. Callers read
+/// the published user data on each request, so updates and deletions select a
+/// different entry without relying on the lifetime of a database row cache.
+#[derive(Default)]
+struct MergedCache(Option<(String, Arc<Value>)>);
+
+impl MergedCache {
+    fn resolve(&mut self, user: Value) -> Result<Arc<Value>, ThemeError> {
+        // Object order can affect generated CSS. Value equality ignores that
+        // order, so compare the ordered JSON representation instead.
+        let input = serde_json::to_string(&user).expect("theme.json value serializes");
+        if let Some((key, merged)) = &self.0
+            && key == &input
+        {
+            return Ok(Arc::clone(merged));
+        }
+        // Resolve only the merged origin; cloning the other bundled origins
+        // here would allocate trees which front-end rendering never reads.
+        let mut merged = bundled_data()["merged"].clone();
+        let c = constants();
+        let normalized = normalize(
+            if user.is_null() {
+                json!({"version": 3})
+            } else {
+                user.clone()
+            },
+            "custom",
+            &c,
+        )?;
+        merge(&mut merged, &normalized, &c)?;
+        let merged = Arc::new(merged);
+        self.0 = Some((input, Arc::clone(&merged)));
+        Ok(merged)
+    }
+}
+
+pub(crate) fn resolve_merged(user: Value) -> Result<Arc<Value>, ThemeError> {
+    static CACHE: Mutex<MergedCache> = Mutex::new(MergedCache(None));
+    CACHE.lock().expect("merged theme.json cache").resolve(user)
 }
 
 fn spacing_sizes(scale: &Value) -> Result<Value, ThemeError> {
@@ -627,4 +670,45 @@ fn spacing_sizes(scale: &Value) -> Result<Value, ThemeError> {
         ));
     }
     Ok(json!(sizes))
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[test]
+    fn merged_cache_tracks_edits_deletion_and_rejected_updates() {
+        let mut cache = MergedCache::default();
+        let original = cache.resolve(Value::Null).unwrap();
+        assert_eq!(*original, resolve(Value::Null).unwrap()["merged"]);
+        assert!(Arc::ptr_eq(&original, &cache.resolve(Value::Null).unwrap()));
+
+        for color in ["#123456", "#abcdef"] {
+            let user = json!({"version": 3, "styles": {"color": {"text": color}}});
+            let edited = cache.resolve(user.clone()).unwrap();
+            assert_eq!(*edited, resolve(user.clone()).unwrap()["merged"]);
+            assert_eq!(edited["styles"]["color"]["text"], color);
+            assert!(Arc::ptr_eq(&edited, &cache.resolve(user.clone()).unwrap()));
+            assert!(cache.resolve(json!({"version": 2})).is_err());
+            // Rejected edits must not replace the last valid cache entry.
+            assert!(Arc::ptr_eq(&edited, &cache.resolve(user).unwrap()));
+        }
+        assert_eq!(*cache.resolve(Value::Null).unwrap(), *original);
+
+        let first: Value = serde_json::from_str(
+            r##"{"version":3,"settings":{"custom":{"first":"a","second":"b"}}}"##,
+        )
+        .unwrap();
+        let reordered: Value = serde_json::from_str(
+            r##"{"version":3,"settings":{"custom":{"second":"b","first":"a"}}}"##,
+        )
+        .unwrap();
+        let first = cache.resolve(first).unwrap();
+        let second = cache.resolve(reordered.clone()).unwrap();
+        assert!(!Arc::ptr_eq(&first, &second));
+        assert_eq!(
+            serde_json::to_string(&*second).unwrap(),
+            serde_json::to_string(&resolve(reordered).unwrap()["merged"]).unwrap()
+        );
+    }
 }

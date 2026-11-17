@@ -67,6 +67,7 @@ if ($mode === 'transfer') {
             $statement->bind_param(str_repeat('s', count($values)), ...$values);
             $statement->execute();
         }
+        $target->query("ANALYZE TABLE `$table`")->free();
     }
     echo count($tables) . " tables transferred\n";
 } elseif ($mode !== 'compare') { throw new RuntimeException('Unknown snapshot command'); }

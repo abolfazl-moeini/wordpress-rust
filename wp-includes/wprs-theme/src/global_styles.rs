@@ -1,8 +1,9 @@
-//! Request-cached resolved style hierarchy for block support rendering.
+//! Shared resolved style hierarchy, selected once per request from current user data.
 use crate::{ThemeContext, ThemeError};
 use serde_json::Value;
+use std::sync::Arc;
 
-pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Value, ThemeError> {
+pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     if let Some(data) = &ctx.theme_state().global_data {
         return Ok(data.clone());
     }
@@ -23,7 +24,12 @@ pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Value, ThemeError> {
             user_data = user;
         }
     }
-    let data = crate::theme_json::resolve(user_data)?["merged"].take();
+    // This marker is removed by theme.json normalization. Remove it before
+    // keying the cache so both style readers share the same resolved tree.
+    if let Some(object) = user_data.as_object_mut() {
+        object.remove("isGlobalStylesUserThemeJSON");
+    }
+    let data = crate::theme_json::resolve_merged(user_data)?;
     ctx.theme_state().global_data = Some(data.clone());
     Ok(data)
 }
@@ -55,7 +61,7 @@ pub fn root_padding_aware<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeErr
 
 /// WP_Theme_JSON_Resolver::get_merged_data()->get_raw_data() for the active
 /// bundled theme, with the published wp_global_styles user data.
-pub fn merged<C: ThemeContext>(ctx: &mut C) -> Result<Value, ThemeError> {
+pub fn merged<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     if let Some(merged) = &ctx.theme_state().merged_data {
         return Ok(merged.clone());
     }
@@ -76,21 +82,7 @@ pub fn merged<C: ThemeContext>(ctx: &mut C) -> Result<Value, ThemeError> {
             return Err(ThemeError::Unsupported(format!("{hook} callbacks")));
         }
     }
-    let p = ctx.table_prefix();
-    let rows = ctx.query_column(&format!("SELECT p.post_content FROM {p}posts p WHERE p.post_type = 'wp_global_styles' AND p.post_status = 'publish' AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = 'twentytwentyfive') ORDER BY p.post_date DESC LIMIT 1"))?;
-    let mut user = Value::Null;
-    if let Some(content) = rows.first() {
-        let decoded: Value = serde_json::from_slice(content)
-            .map_err(|_| ThemeError::Unsupported("invalid user global styles JSON".into()))?;
-        if decoded["isGlobalStylesUserThemeJSON"].as_bool() == Some(true) {
-            let mut decoded = decoded;
-            decoded
-                .as_object_mut()
-                .map(|m| m.remove("isGlobalStylesUserThemeJSON"));
-            user = decoded;
-        }
-    }
-    let merged = crate::theme_json::resolve(user)?["merged"].clone();
+    let merged = data(ctx)?;
     ctx.theme_state().merged_data = Some(merged.clone());
     Ok(merged)
 }

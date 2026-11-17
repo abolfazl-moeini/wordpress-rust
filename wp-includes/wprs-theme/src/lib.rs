@@ -77,7 +77,7 @@ pub struct ThemeState {
     pub rendering_patterns: Vec<String>,
     pub rendering_parts: Vec<String>,
     pub duotone_enabled: Option<bool>,
-    pub global_data: Option<serde_json::Value>,
+    pub global_data: Option<std::sync::Arc<serde_json::Value>>,
     pub layout_styles: layout::StyleStore,
     pub navigation_names: Vec<(Vec<u8>, usize)>,
     pub inside_navigation: usize,
@@ -86,7 +86,7 @@ pub struct ThemeState {
     /// Inline CSS for the block-style-variation-styles handle, in order.
     pub variation_styles: Vec<String>,
     /// Request cache of the merged theme.json raw data.
-    pub merged_data: Option<serde_json::Value>,
+    pub merged_data: Option<std::sync::Arc<serde_json::Value>>,
     /// Comment-template globals ($comment_alt, $comment_thread_alt, $comment_depth).
     pub comments: comments::CommentState,
     /// wp_enqueue_script() requests from rendered blocks, in order.
