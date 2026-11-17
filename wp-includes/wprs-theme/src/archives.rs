@@ -307,7 +307,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
             "wp_date",
         ],
     )?;
-    let attrs = attributes(block);
+    let attrs = attributes(block)?;
     let show_post_count = truthy(&attrs, "showPostCounts");
     let kind = match get(&attrs, "type") {
         Value::Null => b"monthly".to_vec(),

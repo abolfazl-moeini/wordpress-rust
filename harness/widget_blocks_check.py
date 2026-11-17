@@ -26,6 +26,7 @@ BLOCKS = {
     + [
         block('archives', {'displayAsDropdown': True, 'showLabel': False, 'showPostCounts': True}),
         block('archives', {'displayAsDropdown': True}) + block('archives', {'displayAsDropdown': True, 'type': 'yearly'}),
+        block('archives', {'type': 5, 'showPostCounts': 1}),
         block('archives', {'align': 'wide', 'className': 'custom', 'anchor': 'arch'}),
         block('archives', {'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '1rem'}}, 'typography': {'lineHeight': '2'}}}),
     ],
@@ -36,6 +37,38 @@ BLOCKS = {
         block('calendar', {'fontSize': 'small', 'style': {'spacing': {'margin': {'top': '1rem'}}}}),
         block('calendar') + block('calendar'),
     ],
+    'tag-cloud': [
+        block('tag-cloud'),
+        block('tag-cloud', {'taxonomy': 'category'}),
+        block('tag-cloud', {'taxonomy': 'category', 'showTagCounts': True}),
+        block('tag-cloud', {'taxonomy': 'category', 'numberOfTags': 1}),
+        block('tag-cloud', {'taxonomy': 'category', 'numberOfTags': -1}),
+        block('tag-cloud', {'taxonomy': 'category', 'smallestFontSize': '1.5rem', 'largestFontSize': '3rem'}),
+        block('tag-cloud', {'taxonomy': 'category', 'smallestFontSize': '10', 'largestFontSize': '13.3px'}),
+        block('tag-cloud', {'taxonomy': 'category', 'smallestFontSize': '20px', 'largestFontSize': '10px'}),
+        block('tag-cloud', {'taxonomy': 'post_format'}),
+        block('tag-cloud', {'taxonomy': 'nonexistent'}),
+        block('tag-cloud', {'taxonomy': 'category', 'numberOfTags': 150}),
+        block('tag-cloud', {'taxonomy': 'category', 'numberOfTags': '1'}),
+        block('tag-cloud', {'taxonomy': 'category', 'numberOfTags': 1.5, 'showTagCounts': 'true'}),
+        block('tag-cloud', {'align': 'wide', 'className': 'is-style-outline custom'}),
+    ],
+    'categories': [
+        block('categories'),
+        block('categories', {'showPostCounts': True}),
+        block('categories', {'showHierarchy': True, 'showPostCounts': True}),
+        block('categories', {'showEmpty': True}),
+        block('categories', {'showOnlyTopLevel': True}),
+        block('categories', {'taxonomy': 'post_tag'}),
+        block('categories', {'taxonomy': 'post_tag', 'showEmpty': True, 'showPostCounts': True}),
+        block('categories', {'displayAsDropdown': True}),
+        block('categories', {'displayAsDropdown': True, 'showLabel': False, 'showPostCounts': True, 'showHierarchy': True}),
+        block('categories', {'displayAsDropdown': True, 'label': 'Pick one'}),
+        block('categories', {'displayAsDropdown': True, 'taxonomy': 'post_tag', 'showEmpty': True}),
+        block('categories', {'displayAsDropdown': True}) + block('categories', {'displayAsDropdown': True}),
+        block('categories', {'showPostCounts': 'false', 'taxonomy': 7}),
+        block('categories', {'align': 'wide', 'className': 'custom', 'fontSize': 'small'}),
+    ],
 }
 PATHS = {
     'archives': ['/', '/?p=1', '/?m=2024', '/?year=2024&monthnum=1', '/?year=2024&monthnum=1&day=1',
@@ -43,6 +76,8 @@ PATHS = {
     'calendar': ['/', '/?p=1', '/?m=2024', '/?m=202402', '/?m=20240215', '/?year=2024&monthnum=2',
                  '/?year=2001&monthnum=1', '/?m=2001&w=1', '/?m=2024&w=9', '/?w=3', '/?s=zzznomatch',
                  '/?cat=1', '/?p=999', '/?m=1999'],
+    'tag-cloud': ['/', '/?cat=1', '/?tag=wprs-tag'],
+    'categories': ['/', '/?cat=1', '/?cat=2', '/?category_name=wprs-category', '/?tag=wprs-tag', '/?p=1', '/?cat=999'],
 }
 
 

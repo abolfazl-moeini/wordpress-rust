@@ -810,7 +810,7 @@ pub fn title<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, The
 }
 
 /// number_format_i18n for the en_US locale.
-fn number_format_i18n(n: i64) -> String {
+pub(crate) fn number_format_i18n(n: i64) -> String {
     let digits = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {

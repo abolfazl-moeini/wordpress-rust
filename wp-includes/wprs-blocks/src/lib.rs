@@ -6,6 +6,7 @@ pub mod parser;
 pub mod registry;
 pub mod render;
 pub mod serialize;
+pub use core_blocks::CORE_BLOCK_JSON;
 pub use parser::{Block, Parser, Token, TokenKind};
 
 use wprs_hooks::{HookContext, apply_filters};

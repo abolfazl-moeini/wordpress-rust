@@ -11,6 +11,7 @@ mod button;
 mod calendar;
 mod canonical;
 pub mod canvas;
+mod categories;
 pub mod comment_feed;
 pub mod comments;
 mod date;
@@ -29,7 +30,9 @@ mod redirect;
 mod search;
 pub mod stylesheet;
 mod supports;
+mod tag_cloud;
 pub mod template;
+mod term_query;
 mod terms;
 pub mod theme_json;
 mod typography;
@@ -91,6 +94,8 @@ pub struct ThemeState {
     /// enclosing navigation block's context.
     pub navigation_overlay_classes: Vec<u8>,
     pub unique_id: usize,
+    /// render_block_core_categories' static $block_id.
+    pub categories_block_id: usize,
     pub navigation_module: bool,
     /// Inline CSS for the block-style-variation-styles handle, in order.
     pub variation_styles: Vec<String>,

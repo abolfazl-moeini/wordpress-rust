@@ -280,7 +280,7 @@ fn get_calendar<C: ThemeContext>(
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     default_locale(ctx)?;
     require_unhooked(ctx, &["get_calendar_args"])?;
-    let attrs = attributes(block);
+    let attrs = attributes(block)?;
     for name in ["textColor", "backgroundColor"] {
         if attrs.get(&key(name)).is_some() {
             return unsupported("calendar colour attributes");

@@ -198,6 +198,8 @@ pub fn render<C: ThemeContext>(
         Some(b"core/latest-posts") => crate::latest_posts::render(ctx, block)?,
         Some(b"core/archives") => crate::archives::render(ctx, block)?,
         Some(b"core/calendar") => crate::calendar::render(ctx, block)?,
+        Some(b"core/categories") => crate::categories::render(ctx, block)?,
+        Some(b"core/tag-cloud") => crate::tag_cloud::render(ctx, block)?,
         Some(b"core/query") => crate::query_loop::query(ctx, block, inner)?,
         Some(b"core/query-title") => crate::query_loop::query_title(ctx, block)?,
         Some(b"core/term-description") => crate::query_loop::term_description(ctx, block)?,
