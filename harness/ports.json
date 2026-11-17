@@ -4508,5 +4508,161 @@
       "http:front-subscriber-search",
       "http:front-subscriber-404"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /": {
+    "rust": "wprs-rest::index::get_index (anonymous, view context, en_US; route descriptions from generated data/route-data.json)",
+    "cases": [
+      "http:rest-index",
+      "http:rest-index-fields",
+      "http:rest-index-routes-field"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2": {
+    "rust": "wprs-rest::index::get_namespace_index (anonymous, view context, en_US)",
+    "cases": [
+      "http:rest-namespace-wp",
+      "http:rest-namespace-param",
+      "http:rest-namespace-invalid"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /oembed/1.0": {
+    "rust": "wprs-rest::index::get_namespace_index",
+    "cases": [
+      "http:rest-namespace-oembed"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1": {
+    "rust": "wprs-rest::index::get_namespace_index",
+    "cases": [
+      "http:rest-namespace-site-health"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-block-editor/v1": {
+    "rust": "wprs-rest::index::get_namespace_index",
+    "cases": [
+      "http:rest-namespace-block-editor"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-abilities/v1": {
+    "rust": "wprs-rest::index::get_namespace_index",
+    "cases": [
+      "http:rest-namespace-abilities"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/search": {
+    "rust": "wprs-rest::search::get_items (post handler; no subtype parameter)",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-term",
+      "http:rest-search-paged",
+      "http:rest-search-page-past",
+      "http:rest-search-zero",
+      "http:rest-search-include",
+      "http:rest-search-exclude",
+      "http:rest-search-embed",
+      "http:rest-search-type-invalid",
+      "http:rest-search-per-page-invalid"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/pages": {
+    "rust": "wprs-rest::posts::get_items with PAGE (view context)",
+    "cases": [
+      "http:rest-pages",
+      "http:rest-pages-author-exclude"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_index": {
+    "rust": "wprs-rest::index::get_index (anonymous, view context)",
+    "cases": [
+      "http:rest-index",
+      "http:rest-index-fields",
+      "http:rest-index-routes-field"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_namespace_index": {
+    "rust": "wprs-rest::index::get_namespace_index",
+    "cases": [
+      "http:rest-namespace-wp",
+      "http:rest-namespace-oembed",
+      "http:rest-namespace-site-health",
+      "http:rest-namespace-block-editor",
+      "http:rest-namespace-abilities",
+      "http:rest-namespace-param",
+      "http:rest-namespace-invalid"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_data_for_routes": {
+    "rust": "wprs-rest::index::data_for_routes (generated per-route data, runtime self links)",
+    "cases": [
+      "http:rest-index",
+      "http:rest-index-fields",
+      "http:rest-index-routes-field",
+      "http:rest-namespace-wp"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_items": {
+    "rust": "wprs-rest::search::get_items (post handler)",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-term",
+      "http:rest-search-paged",
+      "http:rest-search-page-past",
+      "http:rest-search-zero",
+      "http:rest-search-include",
+      "http:rest-search-exclude",
+      "http:rest-search-embed",
+      "http:rest-search-type-invalid",
+      "http:rest-search-per-page-invalid"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::search::prepare_item",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-include",
+      "http:rest-search-embed"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_search_handler": {
+    "rust": "wprs-rest::search::get_items type dispatch",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-type-invalid"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-post-search-handler.php:WP_REST_Post_Search_Handler::search_items": {
+    "rust": "wprs-rest::search::get_items",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-term",
+      "http:rest-search-paged",
+      "http:rest-search-page-past",
+      "http:rest-search-zero",
+      "http:rest-search-include",
+      "http:rest-search-exclude",
+      "http:rest-search-embed",
+      "http:rest-search-type-invalid",
+      "http:rest-search-per-page-invalid"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-post-search-handler.php:WP_REST_Post_Search_Handler::prepare_item": {
+    "rust": "wprs-rest::search::prepare_item",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-include"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-post-search-handler.php:WP_REST_Post_Search_Handler::prepare_item_links": {
+    "rust": "wprs-rest::search::prepare_item links",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-embed"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_timezone_override_offset": {
+    "rust": "wprs-rest::index::gmt_offset",
+    "cases": [
+      "http:rest-index"
+    ]
   }
 }

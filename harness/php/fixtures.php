@@ -373,5 +373,31 @@ $add('xmlrpc-get-query', $base . '/xmlrpc.php?foo=bar');
 $add('ajax-anonymous', $base . '/wp-admin/admin-ajax.php?action=wprs-missing');
 $add('ajax-no-action', $base . '/wp-admin/admin-ajax.php');
 $add('ajax-empty-action', $base . '/wp-admin/admin-ajax.php?action=');
+// REST index, namespace indexes and the search route.
+foreach ([
+    'rest-index' => '/',
+    'rest-index-fields' => '/&_fields=name,description,namespaces,site_logo,site_icon_url',
+    'rest-index-routes-field' => '/&_fields=routes./wp/v2/posts,_links',
+    'rest-namespace-wp' => '/wp/v2',
+    'rest-namespace-oembed' => '/oembed/1.0',
+    'rest-namespace-site-health' => '/wp-site-health/v1',
+    'rest-namespace-block-editor' => '/wp-block-editor/v1',
+    'rest-namespace-abilities' => '/wp-abilities/v1',
+    'rest-namespace-param' => '/wp/v2&namespace=oembed/1.0',
+    'rest-namespace-invalid' => '/wp/v2&namespace=wprs-missing',
+    'rest-namespace-unknown' => '/wprs/v9',
+    'rest-search' => '/wp/v2/search',
+    'rest-search-term' => '/wp/v2/search&search=wprs',
+    'rest-search-paged' => '/wp/v2/search&per_page=2&page=2',
+    'rest-search-page-past' => '/wp/v2/search&page=99',
+    'rest-search-zero' => '/wp/v2/search&search=0&per_page=3',
+    'rest-search-include' => '/wp/v2/search&include=' . $ids['published'] . ',' . $ids['page'] . '&_fields=id,title,subtype',
+    'rest-search-exclude' => '/wp/v2/search&search=harness&exclude=' . $ids['published'],
+    'rest-search-embed' => '/wp/v2/search&search=wprs-page&_embed',
+    'rest-search-type-invalid' => '/wp/v2/search&type=wprs',
+    'rest-search-per-page-invalid' => '/wp/v2/search&per_page=101',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

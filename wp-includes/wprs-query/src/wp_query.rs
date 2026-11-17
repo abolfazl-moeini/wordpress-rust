@@ -1177,8 +1177,18 @@ impl WpQuery {
             }
         }
 
-        // Post type and status. A one-element array reduces to its value.
+        // Post type and status. A one-element array reduces to its value;
+        // a longer one is an IN list (esc_sql on each name).
+        let post_type_list: Option<Vec<Vec<u8>>> = match &post_type {
+            Value::Array(list) if list.iter().count() > 1 => Some(
+                list.iter()
+                    .map(|(_, v)| php_string(Some(v)))
+                    .collect::<Result<_, _>>()?,
+            ),
+            _ => None,
+        };
         let post_type_name = match &post_type {
+            Value::Array(_) if post_type_list.is_some() => Vec::new(),
             Value::String(t) => t.clone(),
             Value::Null => Vec::new(),
             Value::Array(list) if list.iter().count() <= 1 => {
@@ -1196,6 +1206,12 @@ impl WpQuery {
                 .map(|t| t.name)
                 .collect();
             format!(" AND {posts}.post_type IN ('{}')", types.join("', '"))
+        } else if let Some(list) = &post_type_list {
+            let names = list
+                .iter()
+                .map(|t| sql_text(&wprs_db::esc_sql(t)))
+                .collect::<Result<Vec<_>, _>>()?;
+            format!(" AND {posts}.post_type IN ('{}')", names.join("', '"))
         } else if !post_type_name.is_empty() {
             format!(" AND {posts}.post_type = {}", quote(&post_type_name)?)
         } else if self.flags.is_attachment {
@@ -1278,6 +1294,10 @@ impl WpQuery {
                     .iter()
                     .filter(|t| !t.exclude_from_search)
                     .map(|t| t.name.to_string())
+                    .collect()
+            } else if let Some(list) = &post_type_list {
+                list.iter()
+                    .map(|t| String::from_utf8_lossy(t).into_owned())
                     .collect()
             } else if !post_type_name.is_empty() {
                 vec![String::from_utf8_lossy(&post_type_name).into_owned()]

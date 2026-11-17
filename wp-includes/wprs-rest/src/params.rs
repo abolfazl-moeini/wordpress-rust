@@ -27,6 +27,9 @@ enum Arg {
     /// The `search` string (sanitize_text_field runs in the controller).
     Search,
     Statuses,
+    /// An argument registered without a type or validation callback
+    /// (the index routes' `context` and `namespace`): any string.
+    Free,
     Unported,
 }
 use Arg::{Context, Enum, Int, IntArray, PostId, PostIds, Search, Unported};
@@ -76,6 +79,12 @@ const PER_PAGE: (&str, Arg) = (
 fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let unported =
         |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
+    if route == "/" {
+        return Some(vec![("context", Arg::Free)]);
+    }
+    if crate::index::NAMESPACE_ROUTES.contains(&route) {
+        return Some(vec![("namespace", Arg::Free), ("context", Arg::Free)]);
+    }
     let mut args = vec![("context", Context)];
     match route {
         "/wp/v2/posts" | "/wp/v2/pages" => {
@@ -177,6 +186,12 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         | r"/wp/v2/categories/(?P<id>[\d]+)"
         | r"/wp/v2/tags/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
+        }
+        "/wp/v2/search" => {
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.push(("type", Enum(&["post", "term", "post-format"])));
+            args.extend(unported(&["subtype"]));
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
         }
         "/wp/v2/types" | "/wp/v2/statuses" | "/wp/v2/users/me" => {}
         "/wp/v2/taxonomies" => args.extend(unported(&["type"])),
@@ -424,6 +439,10 @@ pub(crate) fn validate(
                     });
                 }
                 _ => return unsupported("non-scalar enum arguments"),
+            },
+            Arg::Free => match value {
+                Value::String(s) => query.strings.push((name, s.clone())),
+                _ => return unsupported(format!("non-string {name} on {route}")),
             },
             Search => match value {
                 Value::String(s) => query.strings.push((name, s.clone())),

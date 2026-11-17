@@ -11,6 +11,7 @@
 //! so an unported endpoint is never reported as `rest_no_route`.
 mod comments;
 mod discovery;
+mod index;
 pub mod json;
 mod params;
 mod post_deletes;
@@ -18,6 +19,7 @@ mod post_updates;
 mod post_writes;
 mod posts;
 pub mod routes;
+mod search;
 mod terms;
 pub mod url;
 mod users;
@@ -305,13 +307,18 @@ fn permission<C: RestContext>(
     q: &params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let route = routes::ROUTES[matched.index].0;
+    if method == "GET" && (route == "/" || index::NAMESPACE_ROUTES.contains(&route)) {
+        // The index routes register no permission_callback.
+        return Ok(Ok(()));
+    }
     match (route, method) {
         (
             "/wp/v2/users"
             | "/wp/v2/types"
             | r"/wp/v2/types/(?P<type>[\w-]+)"
             | "/wp/v2/taxonomies"
-            | "/wp/v2/statuses",
+            | "/wp/v2/statuses"
+            | "/wp/v2/search",
             "GET",
         ) => Ok(Ok(())),
         ("/wp/v2/posts", "GET") => posts::get_items_permission(ctx, &posts::POST, q),
@@ -763,6 +770,10 @@ fn dispatch<C: RestContext + 'static>(
                 }
             } else {
                 match route {
+                    "/" => index::get_index(ctx, &query),
+                    _ if index::NAMESPACE_ROUTES.contains(&route) => {
+                        index::get_namespace_index(ctx, route, &query)
+                    }
                     "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
                     "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
                     r"/wp/v2/posts/(?P<id>[\d]+)" => {
@@ -772,6 +783,7 @@ fn dispatch<C: RestContext + 'static>(
                         posts::get_item(ctx, &posts::PAGE, &matched, &query)
                     }
                     "/wp/v2/users" => users::get_items(ctx, &query),
+                    "/wp/v2/search" => search::get_items(ctx, &query),
                     "/wp/v2/comments" => comments::get_items(ctx, &query),
                     "/wp/v2/types" => discovery::get_types(ctx, &query),
                     r"/wp/v2/types/(?P<type>[\w-]+)" => discovery::get_type(ctx, &matched, &query),
