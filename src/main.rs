@@ -1623,9 +1623,6 @@ impl wprs_theme::ThemeContext for Ctx {
             .map(String::into_bytes)
             .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
     }
-    fn current_commenter(&mut self) -> Result<wprs_theme::Commenter, wprs_theme::ThemeError> {
-        comment_post::current_commenter(self).map_err(wprs_theme::ThemeError::Unsupported)
-    }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
     fn process_interactivity(

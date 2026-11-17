@@ -306,7 +306,7 @@ fn field(row: &Row, name: &str) -> Vec<u8> {
 }
 
 /// formatting.php::sanitize_html_class.
-fn sanitize_html_class<C: ThemeContext>(
+pub(crate) fn sanitize_html_class<C: ThemeContext>(
     ctx: &mut C,
     class: &[u8],
     fallback: &[u8],

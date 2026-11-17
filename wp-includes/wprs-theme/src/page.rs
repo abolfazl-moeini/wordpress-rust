@@ -290,6 +290,19 @@ fn robots<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, Theme
     if public {
         directives.push("max-image-preview:large".into());
     }
+    // default-filters.php adds wp_robots_no_robots for comment reply links
+    // and unapproved comment previews (isset on both query arguments).
+    let get = crate::comments::get_params(ctx)?;
+    let isset = |name: &str| {
+        get.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .is_some()
+    };
+    if (isset("replytocom") || (isset("unapproved") && isset("moderation-hash")))
+        && !directives.iter().any(|d| d == "noindex")
+    {
+        directives.push("noindex".into());
+        directives.push(if public { "follow" } else { "nofollow" }.into());
+    }
     if directives.is_empty() {
         return Ok(Vec::new());
     }
@@ -1218,10 +1231,19 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         require_unhooked(ctx, "get_canonical_url")?;
         require_unhooked(ctx, "pre_get_shortlink")?;
         require_unhooked(ctx, "get_shortlink")?;
-        if paged(main, "page") >= 2 || paged(main, "cpage") > 0 {
+        if paged(main, "page") >= 2 {
             return unsupported("canonical URLs for paginated singular requests");
         }
-        let canonical = content::get_permalink(ctx, post)?;
+        let mut canonical = content::get_permalink(ctx, post)?;
+        // wp_get_canonical_url: comment pages link to get_comments_pagenum_link.
+        let cpage = main
+            .vars
+            .get(&Key::from_bytes(b"cpage".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Int(0));
+        if cpage.to_bool() {
+            canonical = crate::comments::comments_pagenum_link_for(ctx, post, cpage.to_int(), 0)?;
+        }
         let canonical = esc_url(ctx, &canonical)?;
         head.extend(
             [

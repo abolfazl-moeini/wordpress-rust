@@ -166,38 +166,6 @@ struct CommentData {
     date_gmt: Vec<u8>,
 }
 
-/// wp_get_current_commenter() after sanitize_comment_cookies() at init.
-pub(crate) fn current_commenter(ctx: &mut Ctx) -> Result<wprs_theme::Commenter> {
-    require_unhooked(
-        ctx,
-        &["sanitize_comment_cookies", "wp_get_current_commenter"],
-    )?;
-    let site = option_text(ctx, "siteurl")?;
-    let hash = CookieNames::new(&site).hash;
-    let cookie = |ctx: &Ctx, name: String| {
-        ctx.cookies
-            .iter()
-            .find(|(n, _)| *n == name.as_bytes())
-            .map(|(_, v)| addslashes(v))
-    };
-    let mut commenter = wprs_theme::Commenter::default();
-    if let Some(value) = cookie(ctx, format!("comment_author_{hash}")) {
-        let value = pre_comment_author_name(ctx, &value).map_err(escape)?;
-        let value = wprs_feeds::content::esc_attr(ctx, &stripslashes(&value)).map_err(escape)?;
-        commenter.author = value;
-    }
-    if let Some(value) = cookie(ctx, format!("comment_author_email_{hash}")) {
-        let value = pre_comment_author_email(ctx, &value).map_err(escape)?;
-        let value = wprs_feeds::content::esc_attr(ctx, &stripslashes(&value)).map_err(escape)?;
-        commenter.email = value;
-    }
-    if let Some(value) = cookie(ctx, format!("comment_author_url_{hash}")) {
-        let value = pre_comment_author_url(ctx, &value).map_err(escape)?;
-        commenter.url = stripslashes(&value);
-    }
-    Ok(commenter)
-}
-
 /// wp-comments-post.php.
 pub fn serve(ctx: &mut Ctx) -> Result<Option<Response>> {
     if ctx.method != "POST" {

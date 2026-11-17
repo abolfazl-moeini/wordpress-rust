@@ -114,7 +114,7 @@ pub struct ThemeState {
     /// wp_enqueue_script() requests from rendered blocks, in order.
     pub enqueued_scripts: Vec<String>,
 }
-pub trait ThemeContext: FeedContext {
+pub trait ThemeContext: FeedContext + wprs_formatting::kses::KsesContext {
     fn theme_state(&mut self) -> &mut ThemeState;
     /// `$_COOKIE` for the current request, as (name, value) pairs.
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)>;
@@ -136,17 +136,6 @@ pub trait ThemeContext: FeedContext {
     /// pluggable.php::wp_hash( $data ) with the default auth scheme.
     fn theme_hash(&mut self, _data: &[u8]) -> Result<Vec<u8>, ThemeError> {
         Err(ThemeError::Unsupported("wp_hash context".into()))
-    }
-    /// wp_get_current_commenter() after sanitize_comment_cookies().
-    fn current_commenter(&mut self) -> Result<Commenter, ThemeError> {
-        if self
-            .request_cookies()
-            .iter()
-            .any(|(name, _)| name.starts_with(b"comment_author_"))
-        {
-            return Err(ThemeError::Unsupported("commenter cookies".into()));
-        }
-        Ok(Commenter::default())
     }
 }
 
@@ -204,6 +193,25 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
         headers.push((
             "Cache-Control".into(),
             "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ));
+    } else if ctx.current_user_id() == 0 && {
+        // Unmoderated comments are only visible for 10 minutes via the hash.
+        let get = comments::get_params(ctx)?;
+        let nonempty = |name: &str| {
+            get.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+                .is_some_and(Value::to_bool)
+        };
+        nonempty("unapproved") && nonempty("moderation-hash")
+    } {
+        let expires = chrono::DateTime::from_timestamp(ctx.request_time()? + 600, 0)
+            .ok_or_else(|| ThemeError::Unsupported("request time outside range".into()))?;
+        headers.push((
+            "Expires".into(),
+            expires.format("%a, %d %b %Y %H:%M:%S").to_string(),
+        ));
+        headers.push((
+            "Cache-Control".into(),
+            "max-age=600, must-revalidate".into(),
         ));
     }
     let status = if main.flags.is_404 { 404 } else { 200 };

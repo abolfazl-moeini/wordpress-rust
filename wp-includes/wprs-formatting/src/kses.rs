@@ -394,16 +394,15 @@ pub fn data<C: KsesContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<u8>, EscapeE
     }
     result.map_err(|error| EscapeError::Unsupported(error.0))
 }
-/// kses.php::wp_kses( $content, $context ) for a named string context, as
-/// wp_filter_kses passes current_filter() from a natively run default chain.
+/// kses.php::wp_kses( $content, $context ) for an explicit context: a filter
+/// name (wp_filter_kses passes current_filter()) or an allowed-tags array.
 pub fn kses_context<C: KsesContext>(
     ctx: &mut C,
     text: &[u8],
-    context: &[u8],
+    context: &Value,
 ) -> Result<Vec<u8>, EscapeError<C::Error>> {
-    let context = Value::String(context.to_vec());
     let result = protocols::allowed_protocols(ctx)
-        .and_then(|allowed| content(ctx, text, &context, &allowed, 0));
+        .and_then(|allowed| content(ctx, text, context, &allowed, 0));
     if let Some(error) = ctx.kses_state().failure.take() {
         ctx.hooks().resume();
         return Err(error);

@@ -14,12 +14,13 @@ import secrets
 import subprocess
 import threading
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import instance
 from compare import differences, normalized
 
 SUITE = 'comment:submission'
+VIEW_SUITE = 'comment:commenter-view'
 
 
 def programs(data):
@@ -93,8 +94,42 @@ def programs(data):
     ]
 
 
+def view_programs(data):
+    """Post, then read the redirect target (and the post) as the commenter:
+    commenter cookies, moderation preview links and logged-in authors."""
+    ids = data['ids']
+    post = ids['published']
+    consent = {'wp-comment-cookies-consent': 'yes'}
+    reader = {'author': 'Harness reader 0', 'email': 'reader0@example.test'}
+    new = {'author': 'New visitor', 'email': 'visitor@example.test', 'url': 'https://visitor.example/'}
+
+    def form(**fields):
+        return {'comment_post_ID': str(post), 'comment_parent': '0', **fields}
+
+    def submit(body, user=None, **extra):
+        return {'method': 'POST', 'form': body, 'user': user, **extra}
+
+    follow = {'method': 'GET', 'form': None, 'user': None, 'follow': True, 'carry': True}
+    page = {'method': 'GET', 'form': None, 'user': None, 'path': f'/?p={post}', 'carry': True}
+    return [
+        ('pending-with-cookies', {}, [submit(form(comment='Held <b>bold</b> words.', **new, **consent)), follow, page]),
+        ('pending-preview-link', {}, [submit(form(comment='Preview <b>bold</b> words.', **new)), follow]),
+        ('pending-bad-hash', {}, [submit(form(comment='Bad hash words.', **new)),
+                                  {**follow, 'mangle': True}]),
+        ('approved-with-cookies', {}, [submit(form(comment='Approved again.', **reader, **consent)), follow, page]),
+        ('special-cookie-values', {}, [submit(form(comment='Special <i>values</i>.', author='Zoë "Q" & <b>B</b> \\ O\'Neil',
+                                                   email='zo+tag@example.test', url='https://zoe.example/a?b=1&c=2', **consent)),
+                                       follow]),
+        ('pending-reply-with-cookies', {}, [submit(form(comment='Held reply.', comment_parent=str(data['comments'][0]), **new, **consent)), follow]),
+        ('subscriber-pending', {}, [submit(form(comment='Subscriber held.'), 'subscriber'), {**follow, 'user': 'subscriber'}]),
+        ('administrator-approved', {}, [submit(form(comment='Admin approved.'), 'administrator'), {**follow, 'user': 'administrator'}]),
+        ('author-role-pending', {}, [submit(form(comment='Author held.'), 'author'), {**follow, 'user': 'author'}]),
+    ]
+
+
 def cases(native, root, local, binary, config, selected, fetch):
-    if selected is not None and selected != SUITE:
+    suites = [suite for suite in (SUITE, VIEW_SUITE) if selected is None or selected == suite]
+    if not suites:
         return []
     port = instance.ports()[1]
     native.available(port)
@@ -118,7 +153,7 @@ def cases(native, root, local, binary, config, selected, fetch):
         return result
 
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
-    results = []
+    results = {suite: [] for suite in suites}
     server = None
     try:
         fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -140,7 +175,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                 time.sleep(.05)
             else:
                 raise RuntimeError('Comment target did not become ready')
-            for name, options, steps in programs(data):
+            selected_programs = [(suite, program) for suite, source in ((SUITE, programs), (VIEW_SUITE, view_programs))
+                                 if suite in suites for program in source(data)]
+            for suite, (name, options, steps) in selected_programs:
                 current[0] = name
                 for attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
@@ -160,7 +197,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         break
                 else:
                     errors = [{'field': 'timing', 'diff': 'requests straddled a second boundary three times'}]
-                results.append({'id': name, 'passed': not errors, 'errors': errors})
+                results[suite].append({'id': name, 'passed': not errors, 'errors': errors})
     finally:
         if server is not None:
             server.terminate()
@@ -176,14 +213,16 @@ def cases(native, root, local, binary, config, selected, fetch):
         finally:
             payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
-    return [{'id': SUITE, 'kind': 'comment', 'passed': all(row['passed'] for row in results),
-             'programs': len(results), 'differences': [row for row in results if not row['passed']]}]
+    return [{'id': suite, 'kind': 'comment', 'passed': all(row['passed'] for row in rows),
+             'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}
+            for suite, rows in results.items()]
 
 
 def run_program(steps, data, fetch, base):
     """Send each step to both servers at once; returns (errors, stable)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     jars = {'reference': {}, 'wprs': {}}
+    locations = {}
     errors = []
     for index, step in enumerate(steps):
         if step.get('wait'):
@@ -205,12 +244,21 @@ def run_program(steps, data, fetch, base):
         for side in origins:
             if cookies[side]:
                 headers[side]['Cookie'] = '; '.join(f'{k}={v}' for k, v in cookies[side].items())
+        paths = {side: step.get('path', '/wp-comments-post.php') for side in origins}
+        if step.get('follow'):
+            for side in origins:
+                if side not in locations:
+                    raise RuntimeError('No redirect to follow')
+                target = urlsplit(locations[side])
+                paths[side] = target.path + ('?' + target.query if target.query else '')
+                if step.get('mangle'):
+                    paths[side] = paths[side].replace('moderation-hash=', 'moderation-hash=0')
         time.sleep(1.1 - time.time() % 1)
         started = time.time()
         responses = {}
 
         def send(side):
-            responses[side] = fetch(origins[side], '/wp-comments-post.php', headers[side], step['method'], body)
+            responses[side] = fetch(origins[side], paths[side], headers[side], step['method'], body)
         threads = [threading.Thread(target=send, args=(side,)) for side in origins]
         for thread in threads:
             thread.start()
@@ -221,6 +269,9 @@ def run_program(steps, data, fetch, base):
         for side in origins:
             if side not in responses:
                 raise RuntimeError('Comment request failed')
+            location = [value for key, value in responses[side]['headers'] if key.lower() == 'location']
+            if location:
+                locations[side] = location[0]
             for key, value in responses[side]['headers']:
                 if key.lower() == 'set-cookie':
                     pair = value.split(';', 1)[0]

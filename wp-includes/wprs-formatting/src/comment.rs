@@ -71,7 +71,11 @@ pub fn wp_filter_kses<C: KsesContext>(
     slashed: &[u8],
     context: &[u8],
 ) -> Result<Vec<u8>, EscapeError<C::Error>> {
-    let filtered = kses::kses_context(ctx, &stripslashes(slashed), context)?;
+    let filtered = kses::kses_context(
+        ctx,
+        &stripslashes(slashed),
+        &Value::String(context.to_vec()),
+    )?;
     Ok(addslashes(&filtered))
 }
 
