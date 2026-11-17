@@ -328,9 +328,9 @@ fn permission<C: RestContext>(
         return Ok(Ok(()));
     }
     match (route, method) {
+        ("/wp/v2/users", "GET") => users::get_items_permission(ctx, q),
         (
-            "/wp/v2/users"
-            | "/wp/v2/types"
+            "/wp/v2/types"
             | r"/wp/v2/types/(?P<type>[\w-]+)"
             | "/wp/v2/taxonomies"
             | "/wp/v2/statuses"

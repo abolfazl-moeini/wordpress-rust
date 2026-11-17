@@ -518,5 +518,52 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// Users collection parameters (logged out).
+foreach ([
+    'rest-users-search' => '/wp/v2/users&search=wprs',
+    'rest-users-search-id' => '/wp/v2/users&search=1',
+    'rest-users-search-miss' => '/wp/v2/users&search=zzz',
+    'rest-users-include-order' => '/wp/v2/users&include=1,2&orderby=include',
+    'rest-users-exclude' => '/wp/v2/users&exclude=1',
+    'rest-users-orderby-id' => '/wp/v2/users&orderby=id&order=desc&_fields=id',
+    'rest-users-orderby-slug' => '/wp/v2/users&orderby=slug&_fields=id',
+    'rest-users-orderby-url' => '/wp/v2/users&orderby=url&_fields=id',
+    'rest-users-orderby-include-empty' => '/wp/v2/users&orderby=include&_fields=id',
+    'rest-users-orderby-email' => '/wp/v2/users&orderby=email',
+    'rest-users-orderby-registered' => '/wp/v2/users&orderby=registered_date',
+    'rest-users-roles' => '/wp/v2/users&roles=administrator',
+    'rest-users-capabilities' => '/wp/v2/users&capabilities=edit_posts',
+    'rest-users-who-authors' => '/wp/v2/users&who=authors',
+    'rest-users-slug' => '/wp/v2/users&slug=wprs_admin,admin&_fields=id,slug',
+    'rest-users-include-slugs' => '/wp/v2/users&slug=admin&orderby=include_slugs&_fields=id',
+    'rest-users-include-slugs-empty' => '/wp/v2/users&orderby=include_slugs&_fields=id',
+    'rest-users-offset' => '/wp/v2/users&offset=1&per_page=1',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Comments collection parameters (logged out).
+$fc = array_map(static fn($c) => (int)$c->comment_ID, $fixture_comments);
+foreach ([
+    'rest-comments-search' => '/wp/v2/comments&search=reader',
+    'rest-comments-search-content' => '/wp/v2/comments&search=Comment%201',
+    'rest-comments-order-asc' => '/wp/v2/comments&order=asc&_fields=id',
+    'rest-comments-orderby-id' => '/wp/v2/comments&orderby=id&_fields=id',
+    'rest-comments-orderby-date' => '/wp/v2/comments&orderby=date&order=asc&_fields=id',
+    'rest-comments-orderby-post' => '/wp/v2/comments&orderby=post&_fields=id',
+    'rest-comments-orderby-parent' => '/wp/v2/comments&orderby=parent&order=asc&_fields=id',
+    'rest-comments-orderby-type' => '/wp/v2/comments&orderby=type&_fields=id',
+    'rest-comments-orderby-include' => '/wp/v2/comments&include=' . $fc[0] . ',' . $fc[2] . ',' . $fc[1] . '&orderby=include&_fields=id',
+    'rest-comments-exclude' => '/wp/v2/comments&exclude=' . $fc[0] . '&_fields=id',
+    'rest-comments-parent' => '/wp/v2/comments&parent=0&_fields=id',
+    'rest-comments-parent-exclude' => '/wp/v2/comments&parent_exclude=0&_fields=id',
+    'rest-comments-offset' => '/wp/v2/comments&offset=1&per_page=2&_fields=id',
+    'rest-comments-author-forbidden' => '/wp/v2/comments&author=1',
+    'rest-comments-status-forbidden' => '/wp/v2/comments&status=hold',
+    'rest-comments-defaults-explicit' => '/wp/v2/comments&status=approve&type=comment&_fields=id',
+    'rest-comments-params-forbidden' => '/wp/v2/comments&type=pingback&author_exclude=2',
+    'rest-comments-status-key' => '/wp/v2/comments&status=Approve&_fields=id',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

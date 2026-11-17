@@ -2418,7 +2418,10 @@
   "method:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:WP_REST_Comments_Controller::get_items_permissions_check": {
     "rust": "wprs-rest::comments::get_items_permission (logged-out, post filter)",
     "cases": [
-      "http:rest-comments-post-draft"
+      "http:rest-comments-author-forbidden",
+      "http:rest-comments-params-forbidden",
+      "http:rest-comments-post-draft",
+      "http:rest-comments-status-forbidden"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_get_object_terms": {
@@ -4943,6 +4946,101 @@
     "rust": "wprs-rest::media::attachment_link (default arguments, medium size)",
     "cases": [
       "http:rest-media-unattached"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_items": {
+    "rust": "wprs-rest::users::get_items (users who cannot list_users)",
+    "cases": [
+      "http:rest-users-search",
+      "http:rest-users-search-id",
+      "http:rest-users-search-miss",
+      "http:rest-users-include-order",
+      "http:rest-users-exclude",
+      "http:rest-users-orderby-id",
+      "http:rest-users-orderby-slug",
+      "http:rest-users-orderby-url",
+      "http:rest-users-orderby-include-empty",
+      "http:rest-users-slug",
+      "http:rest-users-include-slugs",
+      "http:rest-users-include-slugs-empty",
+      "http:rest-users-offset"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::users::get_items_permission (who=authors for editors refuses)",
+    "cases": [
+      "http:rest-users-orderby-email",
+      "http:rest-users-orderby-registered",
+      "http:rest-users-roles",
+      "http:rest-users-capabilities",
+      "http:rest-users-who-authors",
+      "http:rest-users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::get_search_sql": {
+    "rust": "wprs-rest::users::get_items search (both-wild, non-list_users columns)",
+    "cases": [
+      "http:rest-users-search",
+      "http:rest-users-search-id",
+      "http:rest-users-search-miss"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::parse_orderby": {
+    "rust": "wprs-rest::users::get_items orderby (REST orderby values)",
+    "cases": [
+      "http:rest-users-include-order",
+      "http:rest-users-orderby-id",
+      "http:rest-users-orderby-slug",
+      "http:rest-users-orderby-url",
+      "http:rest-users-orderby-include-empty",
+      "http:rest-users-include-slugs",
+      "http:rest-users-include-slugs-empty"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:WP_REST_Comments_Controller::get_items": {
+    "rust": "wprs-rest::comments::get_items (logged out)",
+    "cases": [
+      "http:rest-comments-search",
+      "http:rest-comments-search-content",
+      "http:rest-comments-order-asc",
+      "http:rest-comments-orderby-id",
+      "http:rest-comments-orderby-date",
+      "http:rest-comments-orderby-post",
+      "http:rest-comments-orderby-parent",
+      "http:rest-comments-orderby-type",
+      "http:rest-comments-orderby-include",
+      "http:rest-comments-exclude",
+      "http:rest-comments-parent",
+      "http:rest-comments-parent-exclude",
+      "http:rest-comments-offset",
+      "http:rest-comments-defaults-explicit",
+      "http:rest-comments-status-key"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:WP_REST_Comments_Controller::normalize_query_param": {
+    "rust": "wprs-rest::comments::comment_orderby",
+    "cases": [
+      "http:rest-comments-orderby-id",
+      "http:rest-comments-orderby-post",
+      "http:rest-comments-orderby-parent",
+      "http:rest-comments-orderby-include"
+    ]
+  },
+  "method:wp-includes/class-wp-comment-query.php:WP_Comment_Query::get_search_sql": {
+    "rust": "wprs-rest::comments::get_items search",
+    "cases": [
+      "http:rest-comments-search",
+      "http:rest-comments-search-content"
+    ]
+  },
+  "method:wp-includes/class-wp-comment-query.php:WP_Comment_Query::parse_orderby": {
+    "rust": "wprs-rest::comments::comment_orderby (REST orderby values)",
+    "cases": [
+      "http:rest-comments-orderby-id",
+      "http:rest-comments-orderby-date",
+      "http:rest-comments-orderby-post",
+      "http:rest-comments-orderby-type",
+      "http:rest-comments-orderby-include"
     ]
   }
 }

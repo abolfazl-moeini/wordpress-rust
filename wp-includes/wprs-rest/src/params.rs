@@ -38,6 +38,8 @@ enum Arg {
     /// A taxonomy filter (`categories`, `tags_exclude`, ...) in its
     /// term-ID-list form; the object form is not ported.
     Terms,
+    /// A string argument with the sanitize_key sanitize callback.
+    Key,
     /// An argument registered without a type or validation callback
     /// (the index routes' `context` and `namespace`): any string.
     Free,
@@ -175,21 +177,36 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             }
         }
         "/wp/v2/users" => {
-            args.extend([PAGE, PER_PAGE]);
-            args.extend(unported(&[
-                "search",
-                "exclude",
-                "include",
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+            args.push((
                 "offset",
-                "order",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push((
                 "orderby",
-                "slug",
-                "roles",
-                "capabilities",
-                "who",
-                "has_published_posts",
-                "search_columns",
-            ]));
+                Enum(&[
+                    "id",
+                    "include",
+                    "name",
+                    "registered_date",
+                    "slug",
+                    "include_slugs",
+                    "email",
+                    "url",
+                ]),
+            ));
+            args.extend([
+                ("slug", Arg::Strings),
+                ("roles", Arg::Strings),
+                ("capabilities", Arg::Strings),
+            ]);
+            args.push(("who", Enum(&["authors"])));
+            args.extend(unported(&["has_published_posts", "search_columns"]));
         }
         "/wp/v2/categories" | "/wp/v2/tags" => {
             let any_int = Int {
@@ -223,24 +240,29 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.push(("slug", Arg::Strings));
         }
         "/wp/v2/comments" => {
-            args.extend([PAGE, PER_PAGE]);
-            args.extend(unported(&[
-                "search",
-                "after",
-                "author",
-                "author_exclude",
-                "author_email",
-                "before",
-                "exclude",
-                "include",
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.extend(unported(&["after"]));
+            args.extend([("author", IntArray), ("author_exclude", IntArray)]);
+            args.extend(unported(&["author_email", "before"]));
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+            args.push((
                 "offset",
-                "order",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push((
                 "orderby",
-                "parent",
-                "parent_exclude",
-            ]));
+                Enum(&[
+                    "date", "date_gmt", "id", "include", "post", "parent", "type",
+                ]),
+            ));
+            args.extend([("parent", IntArray), ("parent_exclude", IntArray)]);
             args.push(("post", PostIds));
-            args.extend(unported(&["status", "type", "password"]));
+            args.extend([("status", Arg::Key), ("type", Arg::Key)]);
+            args.extend(unported(&["password"]));
         }
         r"/wp/v2/posts/(?P<id>[\d]+)" | r"/wp/v2/pages/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
@@ -274,6 +296,10 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     Some(args)
 }
 
+fn require_sanitize_key_unhooked<C: crate::RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    crate::require_unhooked(ctx, "sanitize_key")
+}
+
 /// Whether a route registers `per_page` (embed_links raises it to its maximum).
 pub(crate) fn has_per_page(route: &str) -> bool {
     route_args(route).is_some_and(|args| args.iter().any(|(n, _)| *n == "per_page"))
@@ -296,8 +322,16 @@ pub(crate) struct Query {
     pub statuses: Option<Vec<Vec<u8>>>,
     pub bools: Vec<(&'static str, bool)>,
     pub slugs: Option<Vec<Vec<u8>>>,
+    /// Other array-of-strings arguments that were present, by name.
+    pub lists: Vec<(&'static str, Vec<Vec<u8>>)>,
 }
 impl Query {
+    pub(crate) fn list(&self, name: &str) -> Option<&[Vec<u8>]> {
+        self.lists
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.as_slice())
+    }
     pub(crate) fn bool(&self, name: &str) -> Option<bool> {
         self.bools.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
     }
@@ -334,6 +368,7 @@ impl Query {
             statuses: None,
             bools: Vec::new(),
             slugs: None,
+            lists: Vec::new(),
         }
     }
 }
@@ -460,6 +495,7 @@ pub(crate) fn validate<C: crate::RestContext>(
         statuses: None,
         bools: Vec::new(),
         slugs: None,
+        lists: Vec::new(),
     };
     let mut invalid = Vec::new();
     for (name, arg) in args {
@@ -528,6 +564,22 @@ pub(crate) fn validate<C: crate::RestContext>(
                     });
                 }
                 _ => return unsupported("non-scalar enum arguments"),
+            },
+            Arg::Key => match value {
+                Value::String(s) => {
+                    // sanitize_key: lowercase, then only [a-z0-9_-].
+                    require_sanitize_key_unhooked(ctx)?;
+                    let clean: Vec<u8> = s
+                        .to_ascii_lowercase()
+                        .into_iter()
+                        .filter(|c| {
+                            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-')
+                        })
+                        .collect();
+                    query.raw.insert(key(name), text(&clean));
+                    query.strings.push((name, clean));
+                }
+                _ => return unsupported(format!("non-string {name} on {route}")),
             },
             Arg::Free => match value {
                 Value::String(s) => query.strings.push((name, s.clone())),
@@ -680,7 +732,10 @@ pub(crate) fn validate<C: crate::RestContext>(
                     key(name),
                     crate::list(strings.iter().map(|s| text(s)).collect()),
                 );
-                query.slugs = Some(strings);
+                if name == "slug" {
+                    query.slugs = Some(strings.clone());
+                }
+                query.lists.push((name, strings));
             }
             Arg::Terms => {
                 // The term-ID-list branch of the oneOf schema.

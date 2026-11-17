@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 402 |
 | hook | 3110 | 0 |
-| method | 7528 | 246 |
+| method | 7528 | 254 |
 | rest-route | 257 | 29 |
 | xmlrpc-method | 77 | 0 |
 
@@ -11973,9 +11973,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Comment_Query::fill_descendants | wp-includes/class-wp-comment-query.php | not started |  |
 | method | WP_Comment_Query::get_comment_ids | wp-includes/class-wp-comment-query.php | not started |  |
 | method | WP_Comment_Query::get_comments | wp-includes/class-wp-comment-query.php | not started |  |
-| method | WP_Comment_Query::get_search_sql | wp-includes/class-wp-comment-query.php | not started |  |
+| method | WP_Comment_Query::get_search_sql | wp-includes/class-wp-comment-query.php | verified | wprs-rest::comments::get_items search; http:rest-comments-search, http:rest-comments-search-content |
 | method | WP_Comment_Query::parse_order | wp-includes/class-wp-comment-query.php | not started |  |
-| method | WP_Comment_Query::parse_orderby | wp-includes/class-wp-comment-query.php | not started |  |
+| method | WP_Comment_Query::parse_orderby | wp-includes/class-wp-comment-query.php | verified | wprs-rest::comments::comment_orderby (REST orderby values); http:rest-comments-orderby-id, http:rest-comments-orderby-date, http:rest-comments-orderby-post, http:rest-comments-orderby-type, http:rest-comments-orderby-include |
 | method | WP_Comment_Query::parse_query | wp-includes/class-wp-comment-query.php | not started |  |
 | method | WP_Comment_Query::query | wp-includes/class-wp-comment-query.php | not started |  |
 | method | WP_Comment_Query::set_found_comments | wp-includes/class-wp-comment-query.php | not started |  |
@@ -13296,10 +13296,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_User_Query::get | wp-includes/class-wp-user-query.php | not started |  |
 | method | WP_User_Query::get_cache_last_changed | wp-includes/class-wp-user-query.php | not started |  |
 | method | WP_User_Query::get_results | wp-includes/class-wp-user-query.php | not started |  |
-| method | WP_User_Query::get_search_sql | wp-includes/class-wp-user-query.php | not started |  |
+| method | WP_User_Query::get_search_sql | wp-includes/class-wp-user-query.php | verified | wprs-rest::users::get_items search (both-wild, non-list_users columns); http:rest-users-search, http:rest-users-search-id, http:rest-users-search-miss |
 | method | WP_User_Query::get_total | wp-includes/class-wp-user-query.php | not started |  |
 | method | WP_User_Query::parse_order | wp-includes/class-wp-user-query.php | not started |  |
-| method | WP_User_Query::parse_orderby | wp-includes/class-wp-user-query.php | not started |  |
+| method | WP_User_Query::parse_orderby | wp-includes/class-wp-user-query.php | verified | wprs-rest::users::get_items orderby (REST orderby values); http:rest-users-include-order, http:rest-users-orderby-id, http:rest-users-orderby-slug, http:rest-users-orderby-url, http:rest-users-orderby-include-empty, http:rest-users-include-slugs, http:rest-users-include-slugs-empty |
 | method | WP_User_Query::prepare_query | wp-includes/class-wp-user-query.php | not started |  |
 | method | WP_User_Query::query | wp-includes/class-wp-user-query.php | not started |  |
 | method | WP_User_Query::set | wp-includes/class-wp-user-query.php | not started |  |
@@ -15178,10 +15178,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Comments_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
 | method | WP_REST_Comments_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
 | method | WP_REST_Comments_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
-| method | WP_REST_Comments_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
-| method | WP_REST_Comments_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | verified | wprs-rest::comments::get_items_permission (logged-out, post filter); http:rest-comments-post-draft |
+| method | WP_REST_Comments_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | verified | wprs-rest::comments::get_items (logged out); http:rest-comments-search, http:rest-comments-search-content, http:rest-comments-order-asc, http:rest-comments-orderby-id, http:rest-comments-orderby-date, http:rest-comments-orderby-post, http:rest-comments-orderby-parent, http:rest-comments-orderby-type, http:rest-comments-orderby-include, http:rest-comments-exclude, http:rest-comments-parent, http:rest-comments-parent-exclude, http:rest-comments-offset, http:rest-comments-defaults-explicit, http:rest-comments-status-key |
+| method | WP_REST_Comments_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | verified | wprs-rest::comments::get_items_permission (logged-out, post filter); http:rest-comments-author-forbidden, http:rest-comments-params-forbidden, http:rest-comments-post-draft, http:rest-comments-status-forbidden |
 | method | WP_REST_Comments_Controller::handle_status_param | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
-| method | WP_REST_Comments_Controller::normalize_query_param | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
+| method | WP_REST_Comments_Controller::normalize_query_param | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | verified | wprs-rest::comments::comment_orderby; http:rest-comments-orderby-id, http:rest-comments-orderby-post, http:rest-comments-orderby-parent, http:rest-comments-orderby-include |
 | method | WP_REST_Comments_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
 | method | WP_REST_Comments_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
 | method | WP_REST_Comments_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
@@ -15631,8 +15631,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Users_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | verified | wprs-rest::users::get_item_permission (logged-out); http:rest-user, http:rest-user-no-posts |
 | method | WP_REST_Users_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
-| method | WP_REST_Users_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
-| method | WP_REST_Users_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
+| method | WP_REST_Users_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | verified | wprs-rest::users::get_items (users who cannot list_users); http:rest-users-search, http:rest-users-search-id, http:rest-users-search-miss, http:rest-users-include-order, http:rest-users-exclude, http:rest-users-orderby-id, http:rest-users-orderby-slug, http:rest-users-orderby-url, http:rest-users-orderby-include-empty, http:rest-users-slug, http:rest-users-include-slugs, http:rest-users-include-slugs-empty, http:rest-users-offset |
+| method | WP_REST_Users_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | verified | wprs-rest::users::get_items_permission (who=authors for editors refuses); http:rest-users-orderby-email, http:rest-users-orderby-registered, http:rest-users-roles, http:rest-users-capabilities, http:rest-users-who-authors, http:rest-users |
 | method | WP_REST_Users_Controller::get_user | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
