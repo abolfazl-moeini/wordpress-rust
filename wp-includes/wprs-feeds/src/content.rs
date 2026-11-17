@@ -1048,11 +1048,180 @@ fn restore_wpautop_cb<C: FeedContext + 'static>(
 fn shortcode_unautop_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&autop::shortcode_unautop(ctx, &arg(a))?))
 }
-fn prepend_attachment_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
-    if current_post(ctx).is_some_and(|p| field(&p, "post_type") == b"attachment") {
-        return unsupported("attachment content");
+/// get_post_meta( $id, '_wp_attached_file', true ).
+fn attached_file_meta<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, FeedError> {
+    let p = ctx.table_prefix();
+    Ok(ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_wp_attached_file' ORDER BY meta_id ASC LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .unwrap_or_default())
+}
+
+/// PHP truthiness of a string.
+fn truthy_bytes(value: &[u8]) -> bool {
+    !value.is_empty() && value != b"0"
+}
+
+/// post.php::wp_get_attachment_url( $post->ID ) for the default upload
+/// directory on a plain-http front-end request (is_ssl() is false). An empty
+/// result stands for the source's `false`.
+pub fn attachment_url<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    if field(post, "post_type") != b"attachment" {
+        return Ok(Vec::new());
     }
-    Ok(text(&arg(a)))
+    let id = post_id(post);
+    let file = attached_file_meta(ctx, id)?;
+    let mut url = Vec::new();
+    if truthy_bytes(&file) {
+        // wp_get_upload_dir() with the default upload_path settings.
+        if ctx.hooks().has("upload_dir", None, None).to_bool()
+            || wprs_options::get(ctx, "upload_path", None)?.to_bool()
+            || wprs_options::get(ctx, "upload_url_path", None)?.to_bool()
+        {
+            return unsupported("custom attachment upload directories");
+        }
+        // str_starts_with( $file, $uploads['basedir'] ) needs an absolute
+        // path; str_contains( $file, 'wp-content/uploads' ) is the pre-2.7
+        // layout.
+        if file.starts_with(b"/")
+            || file.get(1) == Some(&b':')
+            || file.windows(18).any(|w| w == b"wp-content/uploads")
+        {
+            return unsupported("absolute or legacy attachment file paths");
+        }
+        // $uploads['baseurl'] is WP_CONTENT_URL . '/uploads', and
+        // WP_CONTENT_URL is get_option( 'siteurl' ) . '/wp-content'.
+        url = option_bytes(ctx, "siteurl")?;
+        url.extend(b"/wp-content/uploads/");
+        url.extend(&file);
+    }
+    if url.is_empty() {
+        // get_the_guid( $post->ID ).
+        url = bytes(&apply_filters(
+            ctx,
+            "get_the_guid",
+            text(&field(post, "guid")),
+            &[Value::Int(id)],
+        ));
+    }
+    let url = apply_filters(ctx, "wp_get_attachment_url", text(&url), &[Value::Int(id)]);
+    if !url.to_bool() {
+        return Ok(Vec::new());
+    }
+    Ok(bytes(&url))
+}
+
+/// post.php::wp_attachment_is( $type, $post ) for 'video' and 'audio'.
+fn attachment_is<C: FeedContext>(
+    _ctx: &mut C,
+    kind: &[u8],
+    post: &Row,
+    file: &[u8],
+) -> Result<bool, FeedError> {
+    // get_attached_file() is falsy exactly when the stored meta is.
+    if !truthy_bytes(file) {
+        return Ok(false);
+    }
+    let mime = field(post, "post_mime_type");
+    if mime.starts_with(&[kind, b"/"].concat()) {
+        return Ok(true);
+    }
+    if mime == b"import" {
+        return unsupported("wp_attachment_is for imported attachments");
+    }
+    // `$type === $ext`: no file extension is spelled 'video' or 'audio'.
+    Ok(false)
+}
+
+/// post-template.php::wp_get_attachment_link( 0, 'medium', false ) for the
+/// global post.
+fn attachment_link<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    file: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    for hook in [
+        "wp_get_attachment_link_attributes",
+        "wp_get_attachment_link",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
+        }
+    }
+    let url = attachment_url(ctx, post)?;
+    if url.is_empty() {
+        return translated(ctx, b"Missing Attachment");
+    }
+    let id = post_id(post);
+    // wp_get_attachment_image( $id, 'medium', false, '' ) lives in the theme
+    // layer and reaches this crate through FeedContext::attachment_image.
+    let Some(mut link_text) = ctx.attachment_image(id, b"medium")? else {
+        return unsupported("wp_get_attachment_image outside the theme layer");
+    };
+    if wprs_formatting::protocols::trim(&link_text).is_empty() {
+        link_text = field(post, "post_title");
+    }
+    if wprs_formatting::protocols::trim(&link_text).is_empty() {
+        // esc_html( pathinfo( get_attached_file( $id ), PATHINFO_FILENAME ) ).
+        let path = file.strip_suffix(b"/").unwrap_or(file);
+        let name = path.rsplit(|c| *c == b'/').next().unwrap_or_default();
+        let stem = name
+            .iter()
+            .rposition(|c| *c == b'.')
+            .map_or(name, |at| &name[..at]);
+        link_text = bytes(&esc_html_cb(ctx, &[text(stem)])?);
+    }
+    // apply_filters( 'wp_get_attachment_link_attributes', array( 'href' => $url ) ).
+    Ok([
+        b"<a href='".as_slice(),
+        &esc_url(ctx, &url)?,
+        b"'>",
+        &link_text,
+        b"</a>",
+    ]
+    .concat())
+}
+
+/// __( $text ) for the untranslated en_US locale.
+fn translated<C: FeedContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, FeedError> {
+    match wprs_options::get(ctx, "WPLANG", None)? {
+        Value::Bool(false) => {}
+        Value::String(locale) if locale.is_empty() || locale == b"en_US" => {}
+        _ => return unsupported("translated attachment strings"),
+    }
+    if ctx.hooks().has("gettext", None, None).to_bool() {
+        return unsupported("gettext callbacks");
+    }
+    Ok(value.to_vec())
+}
+
+/// post-template.php::prepend_attachment.
+fn prepend_attachment_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    let content = arg(a);
+    let Some(post) = current_post(ctx).filter(|p| field(p, "post_type") == b"attachment") else {
+        return Ok(text(&content));
+    };
+    if ctx.hooks().has("get_attached_file", None, None).to_bool() {
+        return unsupported("get_attached_file callbacks");
+    }
+    let file = attached_file_meta(ctx, post_id(&post))?;
+    if attachment_is(ctx, b"video", &post, &file)? {
+        return unsupported("wp_video_shortcode attachment content");
+    }
+    if attachment_is(ctx, b"audio", &post, &file)? {
+        return unsupported("wp_audio_shortcode attachment content");
+    }
+    let p = [
+        b"<p class=\"attachment\">".as_slice(),
+        &attachment_link(ctx, &post, &file)?,
+        b"</p>",
+    ]
+    .concat();
+    let p = bytes(&apply_filters(ctx, "prepend_attachment", text(&p), &[]));
+    Ok(text(&[p.as_slice(), b"\n", &content].concat()))
 }
 fn insecure_home_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     // wp_is_using_https() needs https home and site URLs.

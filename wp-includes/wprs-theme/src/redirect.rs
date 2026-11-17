@@ -625,8 +625,34 @@ fn canonical_url<C: ThemeContext>(
         }
     } else if rw.using_permalinks() {
         let (queried_obj, queried_id) = queried(ctx, main, &mut cache)?.clone();
-        if f.is_attachment && redirect_url.is_none() {
-            return unsupported("canonical attachment redirects");
+        // is_attachment() && ! array_diff( array_keys( $wp->query_vars ),
+        // array( 'attachment', 'attachment_id' ) ) && ! $redirect_url.
+        if f.is_attachment
+            && main.query.iter().all(|(key, _)| {
+                matches!(key, Key::String(name) if matches!(name.as_slice(), b"attachment" | b"attachment_id"))
+            })
+            && redirect_url.is_none()
+        {
+            if get_has(&get, "attachment_id") {
+                let id = var_int(main, "attachment_id");
+                let Some(post) = load_post(ctx, id)? else {
+                    return unsupported("canonical attachment links for a missing post");
+                };
+                let url = pl::get_attachment_link(ctx, &post)?;
+                if !url.is_empty() {
+                    redirect.query = remove_args(ctx, &["attachment_id"], &redirect.query)?;
+                }
+                redirect_obj = Some(post);
+                redirect_url = Some(url);
+            } else {
+                // get_attachment_link() and get_post() read the global $post,
+                // which WP::register_globals() set to $wp_query->post.
+                let Some(post) = main.posts.first().cloned() else {
+                    return unsupported("canonical attachment links without a global post");
+                };
+                redirect_url = Some(pl::get_attachment_link(ctx, &post)?);
+                redirect_obj = Some(post);
+            }
         } else if f.is_single && get_has(&get, "p") && redirect_url.is_none() {
             let id = var_int(main, "p");
             if let Some(post) = load_post(ctx, id)? {
@@ -947,10 +973,32 @@ fn canonical_url<C: ThemeContext>(
             return unsupported("wp-register.php redirects");
         }
     }
-    let is_attachment_redirect = false;
+    let mut is_attachment_redirect = false;
     if f.is_attachment && !wprs_options::get(ctx, "wp_attachment_pages_enabled", None)?.to_bool() {
-        // wp_get_attachment_url() and the parent-status redirect object.
-        return unsupported("canonical attachment URL redirects");
+        // get_post( get_query_var( 'attachment_id' ) ) and
+        // wp_get_attachment_url() of the same ID: ID 0 reads the global $post.
+        let id = var_int(main, "attachment_id");
+        let post = if id == 0 {
+            main.posts.first().cloned()
+        } else {
+            load_post(ctx, id)?
+        };
+        let parent = post.as_ref().map_or(0, |post| {
+            Value::String(content::field(post, "post_parent")).to_int()
+        });
+        // wp_get_attachment_url() returns false for a missing post, a
+        // non-attachment and an empty URL.
+        let attachment_url = match &post {
+            Some(post) => Some(content::attachment_url(ctx, post)?).filter(|url| !url.is_empty()),
+            None => None,
+        };
+        if attachment_url != redirect_url {
+            if parent != 0 {
+                redirect_obj = load_post(ctx, parent)?;
+            }
+            redirect_url = attachment_url;
+        }
+        is_attachment_redirect = true;
     }
     // Query arguments that survive are appended to the redirect URL.
     redirect.query = strip_leading_query_noise(&redirect.query);

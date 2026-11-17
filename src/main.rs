@@ -1694,6 +1694,19 @@ impl wprs_feeds::FeedContext for Ctx {
     fn version(&self) -> &'static str {
         "7.1.4"
     }
+    fn attachment_image(
+        &mut self,
+        id: i64,
+        size: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_feeds::FeedError> {
+        match wprs_theme::wp_get_attachment_image(self, id, size) {
+            Ok(html) => Ok(Some(html)),
+            Err(wprs_theme::ThemeError::Query(wprs_query::QueryError::Database)) => {
+                Err(wprs_feeds::FeedError::Database)
+            }
+            Err(error) => Err(wprs_feeds::FeedError::Unsupported(error.to_string())),
+        }
+    }
 }
 
 impl wprs_rest::RestContext for Ctx {

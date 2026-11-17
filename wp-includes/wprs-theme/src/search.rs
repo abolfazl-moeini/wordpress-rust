@@ -1,5 +1,5 @@
 //! blocks/search.php::render_block_core_search without style, color,
-//! typography or width attributes.
+//! typography or border attributes.
 use crate::blocks::{attribute, wrapper};
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
@@ -42,10 +42,40 @@ fn plain(value: &[u8]) -> Result<Vec<u8>, ThemeError> {
     Ok(value.to_vec())
 }
 
+/// styles_for_block_core_search()['wrapper'] for the width attributes; border,
+/// radius, color and typography styles come from `style`, refused above.
+fn wrapper_style<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let width = attr(block, "width");
+    let unit = attr(block, "widthUnit");
+    if empty(&width) || empty(&unit) {
+        return Ok(Vec::new());
+    }
+    // sprintf( 'width: %d%s;', esc_attr( $width ), esc_attr( $widthUnit ) ).
+    let width = match width.expect("non-empty") {
+        Value::String(s) => Value::String(crate::blocks::escaped(ctx, &s)?).to_int(),
+        Value::Float(f) if !f.is_finite() || f.abs() >= 1e15 => {
+            return unsupported("search block width float-to-string cast");
+        }
+        value @ (Value::Int(_) | Value::Float(_) | Value::Bool(_)) => value.to_int(),
+        _ => return unsupported("search block width array-to-string cast"),
+    };
+    let unit = match unit.expect("non-empty") {
+        Value::String(s) => crate::blocks::escaped(ctx, &s)?,
+        value @ (Value::Int(_) | Value::Bool(_)) => {
+            wprs_php::encode_stored(&value).expect("scalar encoding")
+        }
+        _ => return unsupported("search block width unit string cast"),
+    };
+    let css = [format!("width: {width}").as_bytes(), &unit, b";"].concat();
+    let css = wprs_formatting::safecss::safecss_filter_attr(ctx, &css)
+        .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
+    let css = crate::blocks::escaped(ctx, &css)?;
+    Ok([b" style=\"".as_slice(), &css, b"\""].concat())
+}
+
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     for name in [
         "style",
-        "width",
         "fontFamily",
         "fontSize",
         "borderColor",
@@ -91,6 +121,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
             "wp-block-search__text-button"
         });
     }
+    // $inline_styles = styles_for_block_core_search( $attributes ).
+    let wrapper_style = wrapper_style(ctx, block)?;
     let show_label = !empty(&attr(block, "showLabel"));
     let show_button = position != b"no-button";
     let label_inner = if empty(&label_attr) {
@@ -158,7 +190,9 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         button = processor.get_updated_html();
     }
     let field = [
-        b"<div class=\"wp-block-search__inside-wrapper\" >".as_slice(),
+        b"<div class=\"wp-block-search__inside-wrapper\" ".as_slice(),
+        &wrapper_style,
+        b">",
         &input,
         &button,
         b"</div>",

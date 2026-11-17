@@ -304,6 +304,9 @@ pub fn render<C: ThemeContext>(
                     | "orientation"
                     | "verticalAlignment"
                     | "flexWrap"
+                    // Legacy navigation attribute (Twenty Twenty-Three); no
+                    // pinned PHP code reads it.
+                    | "setCascadingProperties"
             )
         }) {
             return Ok(None);

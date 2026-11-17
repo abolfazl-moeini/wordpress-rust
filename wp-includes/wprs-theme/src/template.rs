@@ -361,28 +361,43 @@ pub(crate) fn is_front_page<C: QueryContext>(
     if show != "page" {
         return Ok(false);
     }
-    let front = wprs_options::get(ctx, "page_on_front", None)?;
-    if !front.to_bool() || !query.flags.is_page {
+    // get_option( 'page_on_front' ) && is_page( get_option( 'page_on_front' ) ).
+    is_page_option(ctx, query, "page_on_front")
+}
+/// WP_Query::is_privacy_policy(): get_option( 'wp_page_for_privacy_policy' )
+/// && is_page( get_option( 'wp_page_for_privacy_policy' ) ). The template
+/// loader calls this method, not the parse_query flag.
+fn is_privacy_policy<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<bool, ThemeError> {
+    is_page_option(ctx, query, "wp_page_for_privacy_policy")
+}
+/// `get_option( $name ) && $this->is_page( get_option( $name ) )`.
+fn is_page_option<C: QueryContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+    name: &str,
+) -> Result<bool, ThemeError> {
+    let page = wprs_options::get(ctx, name, None)?;
+    if !page.to_bool() || !query.flags.is_page {
         return Ok(false);
     }
-    // is_page( get_option( 'page_on_front' ) ).
-    let front = match front {
+    // WP_Query::is_page( $page ): array_map( 'strval', (array) $page ).
+    let page = match page {
         Value::String(s) => String::from_utf8(s)
-            .map_err(|_| ThemeError::Unsupported("invalid UTF-8 page_on_front".into()))?,
+            .map_err(|_| ThemeError::Unsupported(format!("invalid UTF-8 {name}")))?,
         Value::Int(n) => n.to_string(),
-        _ => return unsupported("non-scalar page_on_front"),
+        _ => return unsupported(format!("non-scalar {name}")),
     };
-    let Some(QueriedObject::Post(page)) = wprs_query::wp_query::get_queried_object(ctx, query)?.0
+    let Some(QueriedObject::Post(object)) = wprs_query::wp_query::get_queried_object(ctx, query)?.0
     else {
         return Ok(false);
     };
-    if field(&page, "ID") == front
-        || field(&page, "post_title") == front
-        || field(&page, "post_name") == front
+    if field(&object, "ID") == page
+        || field(&object, "post_title") == page
+        || field(&object, "post_name") == page
     {
         return Ok(true);
     }
-    if front.find('/').is_some_and(|at| at > 0) {
+    if page.find('/').is_some_and(|at| at > 0) {
         return unsupported("is_page with a page path");
     }
     Ok(false)
@@ -391,8 +406,8 @@ pub(crate) fn is_front_page<C: QueryContext>(
 pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template, ThemeError> {
     let theme = active(ctx)?;
     let f = &query.flags;
-    if f.is_embed || f.is_tax || f.is_post_type_archive || f.is_privacy_policy {
-        return unsupported("embed/custom taxonomy/post type/privacy template hierarchy");
+    if f.is_embed {
+        return unsupported("embed template hierarchy");
     }
     let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
     let one = |name: &str| vec![format!("{name}.php")];
@@ -407,6 +422,62 @@ pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template,
     }
     if f.is_home {
         groups.push(("home", vec!["home.php".into(), "index.php".into()]));
+    }
+    if is_privacy_policy(ctx, query)? {
+        // get_privacy_policy_template.
+        groups.push(("privacypolicy", one("privacy-policy")));
+    }
+    if f.is_post_type_archive {
+        // get_post_type_archive_template: an empty result when the first
+        // queried post type has no archive; then get_archive_template.
+        let post_types: Vec<Vec<u8>> = match query.vars.get(&Key::from_bytes(b"post_type".to_vec()))
+        {
+            Some(Value::Array(list)) => list
+                .iter()
+                .map(|(_, value)| match value {
+                    Value::String(s) => Ok(s.clone()),
+                    _ => unsupported("non-string post_type query variable"),
+                })
+                .collect::<Result<_, _>>()?,
+            Some(Value::String(s)) => vec![s.clone()],
+            None | Some(Value::Null) => Vec::new(),
+            Some(_) => return unsupported("non-string post_type query variable"),
+        };
+        let first = post_types.first().cloned().unwrap_or_default();
+        if wprs_model::registry::post_type(&first).is_some_and(|t| t.has_archive) {
+            // array_filter( (array) get_query_var( 'post_type' ) ).
+            let filtered: Vec<&Vec<u8>> = post_types
+                .iter()
+                .filter(|s| !s.is_empty() && s.as_slice() != b"0")
+                .collect();
+            let mut names = Vec::new();
+            if let [post_type] = filtered.as_slice() {
+                names.push(format!(
+                    "archive-{}.php",
+                    String::from_utf8_lossy(post_type)
+                ));
+            }
+            names.push("archive.php".into());
+            groups.push(("archive", names));
+        }
+    }
+    if f.is_tax {
+        // get_taxonomy_template.
+        let mut names = Vec::new();
+        if let Some(QueriedObject::Term(term)) =
+            wprs_query::wp_query::get_queried_object(ctx, query)?.0
+        {
+            let slug = field(&term, "slug");
+            if !slug.is_empty() && slug != "0" {
+                let taxonomy = field(&term, "taxonomy");
+                let prefix = format!("taxonomy-{taxonomy}-");
+                slug_candidates(&prefix, &slug, &mut names);
+                names.push(format!("{prefix}{}.php", field(&term, "term_id")));
+                names.push(format!("taxonomy-{taxonomy}.php"));
+            }
+        }
+        names.push("taxonomy.php".into());
+        groups.push(("taxonomy", names));
     }
     let singular = f.is_attachment || f.is_single || f.is_page;
     let (object, object_id) = if singular {

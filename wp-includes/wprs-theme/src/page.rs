@@ -200,8 +200,29 @@ fn document_title<C: ThemeContext>(
         [b"Search Results for &#8220;".as_slice(), &s, b"&#8221;"].concat()
     } else if front {
         bloginfo_display(ctx, "name", "blogname")?
-    } else if f.is_post_type_archive || f.is_tax {
-        return unsupported("document titles for post type and custom taxonomy archives");
+    } else if f.is_post_type_archive {
+        return unsupported("document titles for post type archives");
+    } else if f.is_tax {
+        // single_term_title( '', false ): single_cat_title / single_tag_title
+        // when the term is a category or tag.
+        match queried {
+            Some(QueriedObject::Term(term)) => {
+                let hook = if f.is_category {
+                    "single_cat_title"
+                } else if f.is_tag {
+                    "single_tag_title"
+                } else {
+                    "single_term_title"
+                };
+                string(apply_filters(
+                    ctx,
+                    hook,
+                    Value::String(term_field(term, "name")),
+                    &[],
+                ))?
+            }
+            _ => Vec::new(),
+        }
     } else if f.is_home || f.is_singular {
         // single_post_title(): the queried post (the posts page on a static
         // front page setup).
@@ -384,8 +405,8 @@ fn feeds<C: ThemeContext>(
         } else {
             None
         }
-    } else if f.is_post_type_archive || f.is_tax {
-        return unsupported("feed links for post type and custom taxonomy archives");
+    } else if f.is_post_type_archive {
+        return unsupported("feed links for post type archives");
     } else if f.is_category || f.is_tag {
         match queried {
             Some(QueriedObject::Term(term)) => {
@@ -401,6 +422,32 @@ fn feeds<C: ThemeContext>(
                         b" &raquo; ",
                         &term_field(term, "name"),
                         kind,
+                    ]
+                    .concat(),
+                    link,
+                ))
+            }
+            _ => None,
+        }
+    } else if f.is_tax {
+        // feed_links_extra taxtitle: '%1$s %2$s %3$s %4$s Feed' with the
+        // taxonomy's singular_name label.
+        require_unhooked(ctx, "feed_links_extra_show_tax_feed")?;
+        match queried {
+            Some(QueriedObject::Term(term)) => {
+                let singular: &[u8] = match term_field(term, "taxonomy").as_slice() {
+                    b"post_format" => b"Format",
+                    _ => return unsupported("feed links for other taxonomies"),
+                };
+                let link = wprs_feeds::permalinks::get_term_feed_link(ctx, term)?;
+                Some((
+                    [
+                        name.as_slice(),
+                        b" &raquo; ",
+                        &term_field(term, "name"),
+                        b" ",
+                        singular,
+                        b" Feed",
                     ]
                     .concat(),
                     link,
@@ -678,66 +725,26 @@ fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeErro
     Ok((head, foot))
 }
 
-/// wp_print_font_faces for the theme.json font families.
+/// wp_print_font_faces for the theme.json font families (WP_Font_Face_Resolver
+/// and WP_Font_Face, ported in crate::font_face).
 fn font_faces<C: ThemeContext>(ctx: &mut C, merged: &Json) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "wp_theme_json_get_font_families")?;
     require_unhooked(ctx, "font_face_font_display")?;
-    let theme_uri = crate::patterns::template_directory_uri(ctx)?;
-    let mut rules = Vec::new();
-    for origin in ["default", "theme", "custom"] {
-        for family in merged["settings"]["typography"]["fontFamilies"][origin]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
-            for face in family["fontFace"].as_array().into_iter().flatten() {
-                let Some(map) = face.as_object() else {
-                    continue;
-                };
-                if map.keys().any(|k| {
-                    !matches!(
-                        k.as_str(),
-                        "src" | "fontWeight" | "fontStyle" | "fontFamily"
-                    )
-                }) {
-                    return unsupported("font faces with other descriptors");
-                }
-                let name = face["fontFamily"].as_str().unwrap_or_default();
-                let style = face["fontStyle"].as_str().unwrap_or("normal");
-                let weight = face["fontWeight"].as_str().unwrap_or("400");
-                let mut sources = Vec::new();
-                for src in face["src"].as_array().into_iter().flatten() {
-                    let src = src.as_str().unwrap_or_default();
-                    let url = match src.strip_prefix("file:./") {
-                        Some(path) => format!("{theme_uri}/{path}"),
-                        None => return unsupported("font face sources outside the theme"),
-                    };
-                    let format = match url.rsplit('.').next() {
-                        Some("woff2") => "woff2",
-                        Some("woff") => "woff",
-                        Some("ttf") => "truetype",
-                        _ => return unsupported("font face source formats"),
-                    };
-                    sources.push(format!("url('{url}') format('{format}')"));
-                }
-                if name.contains(['\'', ';', '{', '}']) {
-                    return unsupported("font family names needing sanitization");
-                }
-                rules.push(format!(
-                    "@font-face{{font-family:{name};font-style:{style};font-weight:{weight};font-display:fallback;src:{};}}",
-                    sources.join(", ")
-                ));
-            }
-        }
-    }
-    if rules.is_empty() {
+    require_unhooked(ctx, "theme_file_uri")?;
+    let families = &merged["settings"]["typography"]["fontFamilies"];
+    let origins: Vec<&Json> = ["default", "theme", "custom"]
+        .into_iter()
+        .map(|origin| &families[origin])
+        .collect();
+    if origins.iter().all(|list| match list {
+        Json::Array(items) => items.is_empty(),
+        Json::Object(items) => items.is_empty(),
+        _ => true,
+    }) {
         return Ok(Vec::new());
     }
-    Ok(format!(
-        "<style class=\"wp-fonts-local\">\n{}\n</style>\n",
-        rules.join("\n")
-    )
-    .into_bytes())
+    let theme_uri = crate::patterns::template_directory_uri(ctx)?;
+    crate::font_face::print_font_faces(&origins, &theme_uri)
 }
 
 fn sanitize_class(value: &[u8]) -> Vec<u8> {
@@ -848,8 +855,12 @@ fn body_class<C: ThemeContext>(
             classes.push(b"page".to_vec());
             classes.push(format!("page-id-{id}").into_bytes());
             let children = ctx.query_column(&format!("SELECT ID FROM {p}posts WHERE post_parent = {id} AND post_type = 'page' AND post_status = 'publish' LIMIT 1"))?;
+            // get_pages( array( 'parent' => $post_id, 'number' => 1 ) ): with a
+            // parent, get_pages() is not hierarchical, so one published child
+            // page is enough.
+            require_unhooked(ctx, "get_pages")?;
             if !children.is_empty() {
-                return unsupported("parent page body classes");
+                classes.push(b"page-parent".to_vec());
             }
             let parent = Value::String(content::field(post, "post_parent")).to_int();
             if parent != 0 {
@@ -858,8 +869,8 @@ fn body_class<C: ThemeContext>(
             }
         }
     } else if f.is_archive {
-        if f.is_post_type_archive || f.is_tax {
-            return unsupported("post type and custom taxonomy archive body classes");
+        if f.is_post_type_archive {
+            return unsupported("post type archive body classes");
         } else if f.is_author {
             classes.push(b"author".to_vec());
             if let Some(QueriedObject::User(id)) = queried
@@ -891,6 +902,23 @@ fn body_class<C: ThemeContext>(
                 classes.push([prefix, b"-", &class].concat());
                 classes.push([prefix, b"-", &id].concat());
             }
+        } else if f.is_tax
+            && let Some(QueriedObject::Term(term)) = queried
+        {
+            let id = term_field(term, "term_id");
+            let mut class = sanitize_class(&term_field(term, "slug"));
+            if class.is_empty() {
+                class = id.clone();
+            }
+            if Value::String(class.clone()).numeric_value().is_some()
+                || class.iter().all(|c| *c == b'-')
+            {
+                class = id.clone();
+            }
+            let taxonomy = sanitize_class(&term_field(term, "taxonomy"));
+            classes.push([b"tax-".as_slice(), &taxonomy].concat());
+            classes.push([b"term-".as_slice(), &class].concat());
+            classes.push([b"term-".as_slice(), &id].concat());
         }
     }
     if wprs_query::QueryContext::current_user_id(ctx) != 0 {
@@ -963,6 +991,8 @@ fn resource_route(main: &WpQuery, queried: &Option<QueriedObject>) -> Result<Str
                     "/wp/v2/tags/{}",
                     String::from_utf8_lossy(&term_field(term, "term_id"))
                 ),
+                // show_in_rest is false: rest_get_route_for_taxonomy_items is ''.
+                b"post_format" => String::new(),
                 _ => return unsupported("REST routes for other taxonomies"),
             },
             _ => String::new(),

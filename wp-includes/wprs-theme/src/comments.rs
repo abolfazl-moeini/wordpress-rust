@@ -387,7 +387,7 @@ pub(crate) fn comment_author_url<C: ThemeContext>(
 }
 
 /// get_comment_date (mysql2date with translation).
-fn comment_date<C: ThemeContext>(
+pub(crate) fn comment_date<C: ThemeContext>(
     ctx: &mut C,
     format: &str,
     comment: &Row,

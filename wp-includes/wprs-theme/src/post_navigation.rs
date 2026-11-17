@@ -87,10 +87,27 @@ fn adjacent_post_link<C: ThemeContext>(
     let adjacent = if previous { "previous" } else { "next" };
     require_unhooked(ctx, &format!("{adjacent}_post_link"))?;
     let main = ctx.theme_state().main.clone().unwrap_or_default();
-    if previous && main.flags.is_attachment {
-        return unsupported("attachment parent post links");
-    }
-    let Some(post) = adjacent_post(ctx, previous)? else {
+    let post = if previous && main.flags.is_attachment {
+        if let Some(current) = ctx.feed_state().post.clone() {
+            let parent = Value::String(content::field(&current, "post_parent")).to_int();
+            // get_post(0) resolves to the current global post.
+            if parent == 0 {
+                Some(current)
+            } else {
+                let p = ctx.table_prefix();
+                ctx.query_rows(&format!(
+                    "SELECT * FROM {p}posts WHERE ID = {parent} LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+            }
+        } else {
+            None
+        }
+    } else {
+        adjacent_post(ctx, previous)?
+    };
+    let Some(post) = post else {
         return Ok(Vec::new());
     };
     let mut title = content::field(&post, "post_title");

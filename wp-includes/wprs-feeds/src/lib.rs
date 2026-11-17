@@ -107,4 +107,10 @@ pub trait FeedContext:
     fn is_block_theme(&self) -> bool;
     /// get_bloginfo('version').
     fn version(&self) -> &'static str;
+    /// media.php::wp_get_attachment_image( $id, $size ) with no icon and no
+    /// extra attributes. It lives in the theme crate, which depends on this
+    /// one; `None` means no implementation is wired in and the caller refuses.
+    fn attachment_image(&mut self, _id: i64, _size: &[u8]) -> Result<Option<Vec<u8>>, FeedError> {
+        Ok(None)
+    }
 }

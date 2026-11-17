@@ -152,7 +152,11 @@ fn is_image(attachment: &Attachment) -> Result<bool, ThemeError> {
     if mime.starts_with(b"image/") {
         return Ok(true);
     }
-    unsupported("image detection from the file extension")
+    if mime == b"import" {
+        return unsupported("image detection from the file extension");
+    }
+    // `'image' === $ext`: no file extension is spelled 'image'.
+    Ok(false)
 }
 
 /// wp_get_attachment_url for the default upload directory.
@@ -297,7 +301,14 @@ fn image_downsize<C: ThemeContext>(
     let empty = PhpArray::new();
     let meta = attachment.meta.as_ref().unwrap_or(&empty);
     if !image {
-        return unsupported("downsizing non-image attachments");
+        // ! empty( $meta['sizes']['full'] ): a rendered preview (PDF).
+        let full = array(meta.get(&key("sizes")))
+            .and_then(|sizes| sizes.get(&key("full")))
+            .is_some_and(Value::to_bool);
+        if full {
+            return unsupported("rendered previews of non-image attachments");
+        }
+        return Ok(None);
     }
     let mut url = attachment_url(ctx, attachment)?;
     let url_basename = basename(&url).to_vec();
@@ -566,6 +577,15 @@ fn attachment_image<C: ThemeContext>(
     }
     html.extend(b" />");
     Ok(html)
+}
+
+/// wp_get_attachment_image( $id, $size ) with no icon and no attributes.
+pub(crate) fn wp_get_attachment_image<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    attachment_image(ctx, id, size, &[], false)
 }
 
 /// get_the_post_thumbnail( $post, $size, $attr ) for a thumbnail ID already

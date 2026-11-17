@@ -3,6 +3,7 @@
 //! block-template-utils.php). Bundled HTML is compiled into the Rust product;
 //! no PHP files are loaded. Authenticated pages use the request cookie session.
 pub mod admin_bar;
+mod archives;
 mod assets;
 mod attachment;
 pub mod blocks;
@@ -15,7 +16,9 @@ mod date;
 mod excerpt;
 mod files;
 mod fixture_blocks;
+mod font_face;
 pub mod global_styles;
+mod latest_comments;
 mod latest_posts;
 pub mod layout;
 mod navigation;
@@ -35,6 +38,7 @@ pub mod theme_json;
 pub mod themes;
 mod typography;
 pub mod variations;
+mod widget_blocks;
 
 use std::fmt;
 use wprs_feeds::{FeedContext, Response};
@@ -128,6 +132,16 @@ pub fn process_interactivity<C: ThemeContext>(
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     navigation::process(ctx, block, content)
+}
+
+/// media.php::wp_get_attachment_image( $id, $size ), for
+/// FeedContext::attachment_image (prepend_attachment in the_content).
+pub fn wp_get_attachment_image<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    attachment::wp_get_attachment_image(ctx, id, size)
 }
 
 /// canonical.php::redirect_canonical as hooked to template_redirect, for

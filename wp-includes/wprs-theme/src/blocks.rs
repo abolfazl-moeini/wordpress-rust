@@ -188,6 +188,13 @@ pub fn render<C: ThemeContext>(
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let result = match block.name.as_deref() {
         Some(b"core/latest-posts") => crate::latest_posts::render(ctx, block)?,
+        Some(b"core/latest-comments") => crate::latest_comments::render(ctx, block)?,
+        Some(b"core/archives") => crate::archives::render(ctx, block)?,
+        Some(b"core/term-template") => crate::widget_blocks::term_template(ctx, block)?,
+        Some(b"core/block") => crate::widget_blocks::reusable_block(ctx, block)?,
+        Some(b"core/media-text") => crate::widget_blocks::media_text(block, inner)?,
+        Some(b"core/file") => crate::widget_blocks::file(block, inner)?,
+        Some(b"core/playlist") => crate::widget_blocks::playlist(ctx, block)?,
         Some(b"core/post-time-to-read") => crate::fixture_blocks::time_to_read(ctx, block)?,
         Some(b"core/term-name") => crate::fixture_blocks::term_name(ctx, block)?,
         Some(b"core/video") => crate::fixture_blocks::video(ctx, block, inner)?,
@@ -1074,101 +1081,172 @@ pub fn render<C: ThemeContext>(
             wrap("div", &wrapper(ctx, block, &align_class(block))?, &name)
         }
         Some(b"core/post-featured-image") => {
+            // render_block_core_post_featured_image.
             let Some(post) = ctx.feed_state().post.clone() else {
                 return Ok(Some(Vec::new()));
             };
-            if boolean(block, "useFirstImageFromPost", false) {
-                return unsupported("featured image fallback to post content");
-            }
-            let id = post_id(&post);
-            let prefix = ctx.table_prefix();
-            let metadata = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
-            let id = metadata
-                .first()
-                .map_or(0, |value| Value::String(value.clone()).to_int());
-            let id = apply_filters(
-                ctx,
-                "post_thumbnail_id",
-                Value::Int(id),
-                &[content::post_value(&post)],
-            )
-            .to_int();
-            // render_block_core_post_featured_image.
-            for property in [
-                "width",
-                "height",
-                "borderColor",
-                "overlayColor",
-                "customOverlayColor",
-                "gradient",
-                "customGradient",
-            ] {
-                if attribute(block, &[property]).is_some_and(|v| v.to_bool()) {
-                    return unsupported(format!("featured image {property}"));
+            /// PHP string interpolation/concatenation of a scalar attribute.
+            fn text(value: &Value) -> Result<Vec<u8>, ThemeError> {
+                match value {
+                    Value::String(s) => Ok(s.clone()),
+                    Value::Array(_) | Value::Object { .. } => {
+                        unsupported("featured image array-to-string attribute")
+                    }
+                    scalar => Ok(wprs_php::encode_stored(scalar).expect("scalar encoding")),
                 }
             }
-            if attribute(block, &["style", "border"]).is_some()
-                || attribute(block, &["style", "shadow"]).is_some_and(Value::to_bool)
-                || attribute(block, &["dimRatio"]).is_some_and(|v| v.to_int() != 0)
-            {
-                return unsupported("featured image border, shadow or overlay");
+            fn safecss<C: ThemeContext>(ctx: &mut C, css: &[u8]) -> Result<Vec<u8>, ThemeError> {
+                wprs_formatting::safecss::safecss_filter_attr(ctx, css)
+                    .map_err(|error| ThemeError::Unsupported(error.to_string()))
             }
-            let size = string(block, "sizeSlug").unwrap_or_else(|| b"post-thumbnail".to_vec());
-            let is_link = boolean(block, "isLink", false);
+            let set = |name: &str| attribute(block, &[name]).is_some_and(Value::to_bool);
+            // get_block_core_post_featured_image_border_attributes needs
+            // wp_style_engine_get_styles; with no border attributes it is empty.
+            if attribute(block, &["borderColor"]).is_some()
+                || attribute(block, &["style", "border"]).is_some()
+            {
+                return unsupported("featured image border styles");
+            }
+            let id = post_id(&post);
+            let is_link = set("isLink");
+            let size = match attribute(block, &["sizeSlug"]) {
+                None | Some(Value::Null) => b"post-thumbnail".to_vec(),
+                Some(value) => text(value)?,
+            };
+
+            // get_block_core_post_featured_image_overlay_element_markup.
+            let overlay = if set("dimRatio") {
+                let mut classes = vec![
+                    b"wp-block-post-featured-image__overlay".to_vec(),
+                    b"has-background-dim".to_vec(),
+                    [
+                        b"has-background-dim-".as_slice(),
+                        &text(attribute(block, &["dimRatio"]).expect("set"))?,
+                    ]
+                    .concat(),
+                ];
+                if set("overlayColor") {
+                    let color = text(attribute(block, &["overlayColor"]).expect("set"))?;
+                    classes.push([b"has-".as_slice(), &color, b"-background-color"].concat());
+                }
+                if set("gradient") || set("customGradient") {
+                    classes.push(b"has-background-gradient".to_vec());
+                }
+                if set("gradient") {
+                    let gradient = text(attribute(block, &["gradient"]).expect("set"))?;
+                    classes.push([b"has-".as_slice(), &gradient, b"-gradient-background"].concat());
+                }
+                let mut styles = Vec::new();
+                if set("customGradient") {
+                    let gradient = text(attribute(block, &["customGradient"]).expect("set"))?;
+                    styles.push([b"background-image: ".as_slice(), &gradient, b";"].concat());
+                }
+                if set("customOverlayColor") {
+                    let color = text(attribute(block, &["customOverlayColor"]).expect("set"))?;
+                    styles.push([b"background-color: ".as_slice(), &color, b";"].concat());
+                }
+                let class = escaped(ctx, &classes.join(&b' '))?;
+                let style = safecss(ctx, &styles.join(&b' '))?;
+                let style = escaped(ctx, &style)?;
+                [
+                    b"<span class=\"".as_slice(),
+                    &class,
+                    b"\" style=\"",
+                    &style,
+                    b"\" aria-hidden=\"true\"></span>",
+                ]
+                .concat()
+            } else {
+                Vec::new()
+            };
+
             let mut attr: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
             if is_link {
                 let title = content::get_the_title(ctx, &post)?;
-                let title = wprs_php::tags::strip_tags(&title);
-                let title = wprs_formatting::protocols::trim(&title).to_vec();
-                let alt = if title.is_empty() || title == b"0" {
-                    format!("Untitled post {}", post_id(&post)).into_bytes()
+                let alt = if Value::String(title.clone()).to_bool() {
+                    let title = wprs_php::tags::strip_tags(&title);
+                    wprs_formatting::protocols::trim(&title).to_vec()
                 } else {
-                    title
+                    format!("Untitled post {id}").into_bytes()
                 };
                 attr.push((b"alt".to_vec(), alt));
             }
-            let mut style = Vec::new();
-            let safe = |value: &[u8]| {
-                value
-                    .iter()
-                    .all(|b| b.is_ascii_alphanumeric() || b"/. ".contains(b))
+
+            let present = |name: &str| {
+                attribute(block, &[name])
+                    .filter(|v| !matches!(v, Value::Null))
+                    .filter(|v| !matches!(v, Value::String(s) if s.is_empty()))
             };
-            if let Some(ratio) = string(block, "aspectRatio").filter(|r| !r.is_empty() && r != b"0")
-            {
+            let mut style = Vec::new();
+            if set("aspectRatio") {
+                let ratio = text(attribute(block, &["aspectRatio"]).expect("set"))?;
                 if ratio != b"auto" {
-                    if !safe(&ratio) {
-                        return unsupported("featured image aspect ratio CSS");
-                    }
-                    style.extend(b"aspect-ratio:");
-                    style.extend(&ratio);
+                    let css = safecss(ctx, &[b"aspect-ratio:".as_slice(), &ratio].concat())?;
+                    style.extend(escaped(ctx, &css)?);
                     style.push(b';');
                 }
                 style.extend(b"width:100%;");
             }
-            let scale = string(block, "scale").unwrap_or_else(|| b"cover".to_vec());
-            if !scale.is_empty() && scale != b"0" {
-                if !safe(&scale) {
-                    return unsupported("featured image scale CSS");
-                }
-                style.extend(b"object-fit:");
-                style.extend(&scale);
+            let width = present("width").cloned();
+            if let Some(height) = present("height").cloned() {
+                let css = safecss(ctx, &[b"height:".as_slice(), &text(&height)?].concat())?;
+                style.extend(escaped(ctx, &css)?);
                 style.push(b';');
+            } else if width.is_some() {
+                style.extend(b"height:auto;");
+            }
+            if let Some(width) = width {
+                let css = safecss(ctx, &[b"width:".as_slice(), &text(&width)?].concat())?;
+                style.extend(escaped(ctx, &css)?);
+                style.push(b';');
+            }
+            // block.json default "cover" applies when the attribute is absent.
+            let scale = match attribute(block, &["scale"]) {
+                None => Value::String(b"cover".to_vec()),
+                Some(value) => value.clone(),
+            };
+            if scale.to_bool() {
+                let css = safecss(ctx, &[b"object-fit:".as_slice(), &text(&scale)?].concat())?;
+                style.extend(escaped(ctx, &css)?);
+                style.push(b';');
+            }
+            if attribute(block, &["style", "shadow"]).is_some_and(Value::to_bool) {
+                return unsupported("featured image shadow styles");
             }
             if !style.is_empty() {
                 attr.push((b"style".to_vec(), style));
             }
-            let image = crate::attachment::get_the_post_thumbnail(ctx, id, &size, &attr)?;
+
+            let prefix = ctx.table_prefix();
+            let metadata = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
+            let thumbnail = metadata
+                .first()
+                .map_or(0, |value| Value::String(value.clone()).to_int());
+            let thumbnail = apply_filters(
+                ctx,
+                "post_thumbnail_id",
+                Value::Int(thumbnail),
+                &[content::post_value(&post)],
+            )
+            .to_int();
+            let image = crate::attachment::get_the_post_thumbnail(ctx, thumbnail, &size, &attr)?;
+            if image.is_empty() && boolean(block, "useFirstImageFromPost", false) {
+                return unsupported("featured image fallback to post content");
+            }
             if image.is_empty() {
                 // The source returns no wrapper or asset for a missing image.
                 return Ok(Some(Vec::new()));
             }
             let image = if is_link {
-                let target = string(block, "linkTarget").unwrap_or_else(|| b"_self".to_vec());
-                let rel = string(block, "rel").unwrap_or_default();
-                let rel = if rel.is_empty() || rel == b"0" {
-                    Vec::new()
-                } else {
+                let target = match attribute(block, &["linkTarget"]) {
+                    None => b"_self".to_vec(),
+                    Some(value) => text(value)?,
+                };
+                let rel = if set("rel") {
+                    let rel = text(attribute(block, &["rel"]).expect("set"))?;
                     [b"rel=\"".as_slice(), &escaped(ctx, &rel)?, b"\""].concat()
+                } else {
+                    Vec::new()
                 };
                 let link = content::get_permalink(ctx, &post)?;
                 [
@@ -1180,11 +1258,12 @@ pub fn render<C: ThemeContext>(
                     &rel,
                     b">",
                     &image,
+                    &overlay,
                     b"</a>",
                 ]
                 .concat()
             } else {
-                image
+                [image, overlay].concat()
             };
             wrap("figure", &wrapper(ctx, block, b"")?, &image)
         }

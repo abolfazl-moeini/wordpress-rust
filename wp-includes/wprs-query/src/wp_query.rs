@@ -2214,7 +2214,51 @@ fn term_row<C: QueryContext>(
         "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = {} AND {condition} LIMIT 1",
         quote(taxonomy.as_bytes())?
     ))?;
-    Ok(rows.into_iter().next())
+    let Some(mut row) = rows.into_iter().next() else {
+        return Ok(None);
+    };
+    if taxonomy == "post_format" {
+        post_format_get_term(ctx, &mut row)?;
+    }
+    Ok(Some(row))
+}
+
+/// post-formats.php::_post_format_get_term, the core `get_post_format`
+/// filter get_term applies: the name becomes get_post_format_string() of the
+/// slug without its `post-format-` prefix.
+fn post_format_get_term<C: QueryContext>(ctx: &mut C, row: &mut Row) -> Result<(), QueryError> {
+    let Some(slug) = row
+        .iter()
+        .find(|(n, _)| n == "slug")
+        .and_then(|(_, v)| v.clone())
+    else {
+        return Ok(());
+    };
+    // get_post_format_strings() goes through _x( ..., 'Post format' ).
+    match opt(ctx, "WPLANG")? {
+        Value::Bool(false) => (),
+        Value::String(s) if s.is_empty() || s == b"en_US" => (),
+        _ => return Err(QueryError::Unsupported("translated post format strings")),
+    }
+    let format = String::from_utf8_lossy(&slug).replace("post-format-", "");
+    // get_post_format_string: `! $slug` is the standard format.
+    let name: &[u8] = match format.as_str() {
+        "" | "0" | "standard" => b"Standard",
+        "aside" => b"Aside",
+        "chat" => b"Chat",
+        "gallery" => b"Gallery",
+        "link" => b"Link",
+        "image" => b"Image",
+        "quote" => b"Quote",
+        "status" => b"Status",
+        "video" => b"Video",
+        "audio" => b"Audio",
+        _ => b"",
+    };
+    if let Some((_, value)) = row.iter_mut().find(|(n, _)| n == "name") {
+        *value = Some(name.to_vec());
+    }
+    Ok(())
 }
 
 /// WP_Query::get_queried_object.
