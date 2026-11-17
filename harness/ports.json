@@ -4862,5 +4862,87 @@
     "cases": [
       "http:rest-admin-index"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/media": {
+    "rust": "wprs-rest::posts::get_items with ATTACHMENT (view/embed; search, dates, media_type and mime_type refuse)",
+    "cases": [
+      "http:rest-media",
+      "http:rest-media-status-private",
+      "http:rest-media-parent-zero",
+      "http:rest-media-embed-context",
+      "http:rest-media-paged",
+      "http:rest-admin-media",
+      "http:rest-admin-media-private-trash",
+      "http:rest-subscriber-media-status-private",
+      "http:rest-subscriber-media"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/media/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::posts::get_item with ATTACHMENT (view context)",
+    "cases": [
+      "http:rest-media-unattached",
+      "http:rest-media-missing-parent",
+      "http:rest-media-private-parent",
+      "http:rest-media-private",
+      "http:rest-media-missing",
+      "http:rest-media-not-attachment",
+      "http:rest-admin-media-self",
+      "http:rest-admin-media-private-parent",
+      "http:rest-subscriber-media-private-parent"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::media::media_fields (view/embed; video/audio and image previews of other files refuse)",
+    "cases": [
+      "http:rest-media",
+      "http:rest-media-unattached",
+      "http:rest-admin-media"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::prepare_items_query": {
+    "rust": "wprs-rest::posts::get_items (inherit default status; media_type/mime_type refuse)",
+    "cases": [
+      "http:rest-media",
+      "http:rest-media-status-private",
+      "http:rest-media-parent-zero",
+      "http:rest-media-embed-context",
+      "http:rest-media-paged",
+      "http:rest-admin-media",
+      "http:rest-admin-media-private-trash",
+      "http:rest-subscriber-media-status-private",
+      "http:rest-subscriber-media"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::prepare_links": {
+    "rust": "wprs-rest::media::attached_to_link",
+    "cases": [
+      "http:rest-media",
+      "http:rest-admin-media"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_attachment_filename": {
+    "rust": "wprs-rest::media::media_fields filename",
+    "cases": [
+      "http:rest-media-unattached"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_attachment_filesize": {
+    "rust": "wprs-rest::media::media_fields filesize (metadata or no file)",
+    "cases": [
+      "http:rest-media-unattached"
+    ]
+  },
+  "function:wp-includes/post-template.php:prepend_attachment": {
+    "rust": "wprs-rest::media::prepend_attachment (images and files; video/audio refuse)",
+    "cases": [
+      "http:rest-media-unattached",
+      "http:rest-media"
+    ]
+  },
+  "function:wp-includes/post-template.php:wp_get_attachment_link": {
+    "rust": "wprs-rest::media::attachment_link (default arguments, medium size)",
+    "cases": [
+      "http:rest-media-unattached"
+    ]
   }
 }

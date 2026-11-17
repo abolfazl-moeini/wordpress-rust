@@ -4,7 +4,7 @@
 //! no PHP files are loaded. Authenticated pages use the request cookie session.
 pub mod admin_bar;
 mod assets;
-mod attachment;
+pub mod attachment;
 pub mod blocks;
 mod button;
 mod canonical;

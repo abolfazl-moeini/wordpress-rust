@@ -44,6 +44,9 @@ pub(crate) struct PostType {
     pub formats: bool,
     /// get_object_taxonomies, with each REST route ('' when not in REST).
     pub taxonomies: &'static [(&'static str, &'static str)],
+    /// WP_REST_Attachments_Controller: no content/excerpt/password fields,
+    /// the media fields, and no revisions or attachment links.
+    pub media: bool,
 }
 pub(crate) const POST: PostType = PostType {
     name: "post",
@@ -55,6 +58,7 @@ pub(crate) const POST: PostType = PostType {
         ("post_tag", "/wp/v2/tags"),
         ("post_format", ""),
     ],
+    media: false,
 };
 pub(crate) const PAGE: PostType = PostType {
     name: "page",
@@ -62,6 +66,15 @@ pub(crate) const PAGE: PostType = PostType {
     hierarchical: true,
     formats: false,
     taxonomies: &[],
+    media: false,
+};
+pub(crate) const ATTACHMENT: PostType = PostType {
+    name: "attachment",
+    rest_base: "media",
+    hierarchical: false,
+    formats: false,
+    taxonomies: &[],
+    media: true,
 };
 
 /// A term attached to a post, in wp_get_object_terms name order.
@@ -166,6 +179,19 @@ pub(crate) fn check_read_permission<C: RestContext>(
     ctx: &mut C,
     post: &Row,
 ) -> Result<bool, RestError> {
+    check_read_permission_depth(ctx, post, 0)
+}
+
+/// The recursion over inherited parents. A parent cycle recurses until PHP
+/// exhausts its memory limit (a fatal error), which is not reproduced.
+fn check_read_permission_depth<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    depth: usize,
+) -> Result<bool, RestError> {
+    if depth > 64 {
+        return unsupported("cyclic inherited post parents (a PHP fatal error)");
+    }
     // check_is_post_type_allowed: the post's type must be in REST.
     let post_type = field(post, "post_type");
     if !crate::users::REST_POST_TYPES
@@ -189,7 +215,7 @@ pub(crate) fn check_read_permission<C: RestContext>(
         if parent > 0
             && let Some(parent) = get_post(ctx, parent)?
         {
-            return check_read_permission(ctx, &parent);
+            return check_read_permission_depth(ctx, &parent, depth + 1);
         }
         return Ok(true);
     }
@@ -200,6 +226,8 @@ pub(crate) fn check_read_permission<C: RestContext>(
 fn create_cap(ty: &PostType) -> &'static [u8] {
     match ty.name {
         "page" => b"edit_pages",
+        // The attachment type's create_posts capability.
+        "attachment" => b"upload_files",
         _ => b"edit_posts",
     }
 }
@@ -219,13 +247,18 @@ pub(crate) fn get_items_permission<C: RestContext>(
     Ok(Ok(()))
 }
 
+/// The `status` collection parameter's default ('inherit' for attachments).
+fn default_status(ty: &PostType) -> &'static [u8] {
+    if ty.media { b"inherit" } else { b"publish" }
+}
+
 pub(crate) fn sanitize_statuses<C: RestContext>(
     ctx: &mut C,
     ty: &PostType,
     q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     for status in q.statuses.iter().flatten() {
-        if status == b"publish" || crate::can(ctx, create_cap(ty), &[])? {
+        if status == default_status(ty) || crate::can(ctx, create_cap(ty), &[])? {
             continue;
         }
         if status == b"private"
@@ -575,6 +608,9 @@ fn prepare_item<C: RestContext + 'static>(
             },
         );
     }
+    if ty.media {
+        crate::media::install_prepend_attachment(ctx);
+    }
     let rendered_content = if content::post_password_required(ctx, post) {
         Vec::new()
     } else {
@@ -638,7 +674,7 @@ fn prepare_item<C: RestContext + 'static>(
             )?,
         ),
     ];
-    if edit {
+    if edit && !ty.media {
         fields.push(("password", text(&field(post, "post_password"))));
     }
     fields.extend([
@@ -694,6 +730,9 @@ fn prepare_item<C: RestContext + 'static>(
         ("author", Value::Int(int(&field(post, "post_author")))),
         ("featured_media", Value::Int(featured)),
     ]);
+    if ty.media {
+        fields.retain(|(name, _)| !matches!(*name, "content" | "excerpt"));
+    }
     if ty.hierarchical {
         fields.push(("parent", Value::Int(int(&field(post, "post_parent")))));
         fields.push(("menu_order", Value::Int(int(&field(post, "menu_order")))));
@@ -707,7 +746,12 @@ fn prepare_item<C: RestContext + 'static>(
     if ty.formats {
         fields.push(("format", text(&format)));
     }
-    fields.push(("meta", assoc(vec![("footnotes", text(&footnotes))])));
+    if ty.media {
+        // No meta is registered for attachments.
+        fields.push(("meta", list(Vec::new())));
+    } else {
+        fields.push(("meta", assoc(vec![("footnotes", text(&footnotes))])));
+    }
     for (taxonomy, route) in ty.taxonomies {
         if let Some(base) = route.strip_prefix("/wp/v2/") {
             fields.push((base, term_ids(taxonomy.as_bytes())));
@@ -719,6 +763,19 @@ fn prepare_item<C: RestContext + 'static>(
         fields.push(("generated_slug", text(&slug)));
     }
     fields.push(("class_list", class_list));
+    if ty.media {
+        let alt = data
+            .meta(b"_wp_attachment_image_alt")
+            .unwrap_or_default()
+            .to_vec();
+        fields.extend(crate::media::media_fields(
+            ctx,
+            post,
+            rendered_content.clone(),
+            excerpt.clone(),
+            alt,
+        )?);
+    }
     let mut response = RestResponse::new(assoc(fields));
     response.links = prepare_links(ctx, ty, post, featured)?;
     if edit {
@@ -892,14 +949,20 @@ fn prepare_links<C: RestContext>(
         replies,
         vec![("embeddable".into(), Value::Bool(true))],
     );
-    let (latest, count) = latest_revision(ctx, id)?;
-    let history = rest_url(ctx, format!("{base}/{id}/revisions").as_bytes())?;
-    add_link(
-        &mut links,
-        "version-history",
-        history,
-        vec![("count".into(), Value::Int(count))],
-    );
+    let (latest, count) = if ty.media {
+        (0, 0)
+    } else {
+        latest_revision(ctx, id)?
+    };
+    if !ty.media {
+        let history = rest_url(ctx, format!("{base}/{id}/revisions").as_bytes())?;
+        add_link(
+            &mut links,
+            "version-history",
+            history,
+            vec![("count".into(), Value::Int(count))],
+        );
+    }
     if count > 0 {
         let href = rest_url(ctx, format!("{base}/{id}/revisions/{latest}").as_bytes())?;
         add_link(
@@ -929,14 +992,18 @@ fn prepare_links<C: RestContext>(
     if featured != 0 {
         return unsupported("featured media links");
     }
-    let media = rest_url(ctx, b"/wp/v2/media")?;
-    let attachments = add_query_arg(ctx, &[(b"parent".to_vec(), Value::Int(id))], &media)?;
-    add_link(
-        &mut links,
-        "https://api.w.org/attachment",
-        attachments,
-        Vec::new(),
-    );
+    if ty.media {
+        crate::media::attached_to_link(ctx, post, &mut links)?;
+    } else {
+        let media = rest_url(ctx, b"/wp/v2/media")?;
+        let attachments = add_query_arg(ctx, &[(b"parent".to_vec(), Value::Int(id))], &media)?;
+        add_link(
+            &mut links,
+            "https://api.w.org/attachment",
+            attachments,
+            Vec::new(),
+        );
+    }
     for (taxonomy, route) in ty.taxonomies.iter().filter(|(_, r)| !r.is_empty()) {
         let base = rest_url(ctx, route.as_bytes())?;
         let href = add_query_arg(ctx, &[(b"post".to_vec(), Value::Int(id))], &base)?;
@@ -977,7 +1044,8 @@ fn prepare_for<C: RestContext + 'static>(
 ) -> Result<RestResponse, RestError> {
     let mut response = prepare_item(ctx, ty, post, data, q.edit)?;
     if q.embed {
-        response.data = crate::embed_view(response.data, EMBED);
+        let keep = if ty.media { crate::media::EMBED } else { EMBED };
+        response.data = crate::embed_view(response.data, keep);
     }
     Ok(response)
 }
@@ -1074,7 +1142,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         ("orderby", text(&orderby)),
         ("paged", Value::Int(q.page)),
     ]);
-    if ty.hierarchical {
+    if ty.hierarchical || ty.media {
         args.push(("post_parent__in", ints("parent")));
         args.push(("post_parent__not_in", ints("parent_exclude")));
     }
@@ -1094,7 +1162,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         (
             "post_status",
             crate::list(q.statuses.as_ref().map_or_else(
-                || vec![text(b"publish")],
+                || vec![text(default_status(ty))],
                 |statuses| statuses.iter().map(|status| text(status)).collect(),
             )),
         ),

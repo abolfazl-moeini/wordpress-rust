@@ -486,5 +486,37 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// Media (the capability fixture attachments; att-self has a parent cycle on
+// which PHP exhausts its memory, so collections exclude it).
+$att_self = $cap_ids['att-self'];
+foreach ([
+    'rest-media' => '/wp/v2/media&exclude=' . $att_self,
+    'rest-media-unattached' => '/wp/v2/media/' . $cap_ids['att-unattached'],
+    'rest-media-missing-parent' => '/wp/v2/media/' . $cap_ids['att-missing-parent'],
+    'rest-media-private-parent' => '/wp/v2/media/' . $cap_ids['att-private-parent'],
+    'rest-media-private' => '/wp/v2/media/' . $cap_ids['att-private'],
+    'rest-media-missing' => '/wp/v2/media/999999999',
+    'rest-media-not-attachment' => '/wp/v2/media/' . $ids['published'],
+    'rest-media-status-private' => '/wp/v2/media&status=private',
+    'rest-media-parent-zero' => '/wp/v2/media&parent=0&exclude=' . $att_self,
+    'rest-media-embed-context' => '/wp/v2/media&exclude=' . $att_self . '&context=embed',
+    'rest-media-paged' => '/wp/v2/media&exclude=' . $att_self . '&per_page=1&page=2',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+foreach ([
+    'rest-admin-media' => ['/wp/v2/media', $logged_in_cookie, 1],
+    'rest-admin-media-private-trash' => ['/wp/v2/media&status=private,trash', $logged_in_cookie, 1],
+    'rest-admin-media-self' => ['/wp/v2/media/' . $att_self, $logged_in_cookie, 1],
+    'rest-admin-media-private-parent' => ['/wp/v2/media/' . $cap_ids['att-private-parent'], $logged_in_cookie, 1],
+    'rest-subscriber-media-status-private' => ['/wp/v2/media&status=private', $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-media' => ['/wp/v2/media&exclude=' . $att_self, $subscriber_cookie, $subscriber->ID],
+    'rest-subscriber-media-private-parent' => ['/wp/v2/media/' . $cap_ids['att-private-parent'], $subscriber_cookie, $subscriber->ID],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

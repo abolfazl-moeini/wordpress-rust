@@ -460,7 +460,19 @@ impl WpQuery {
         let page_on_front = opt(ctx, "page_on_front")?;
         let q = &mut self.vars;
         let f = &mut self.flags;
-        if f.is_home && show_on_front == text(b"page") && page_on_front.to_bool() {
+        // The front-page conversion applies only when the original query has
+        // no keys besides preview/page/paged/cpage (an empty pagename and
+        // embed ignored); other queries, such as REST collections, keep is_home.
+        let converts = self.query.iter().all(|(k, v)| match k {
+            Key::String(name) => {
+                matches!(
+                    name.as_slice(),
+                    b"preview" | b"page" | b"paged" | b"cpage" | b"embed"
+                ) || (name == b"pagename" && matches!(v, Value::String(s) if s.is_empty()))
+            }
+            Key::Int(_) => false,
+        });
+        if converts && f.is_home && show_on_front == text(b"page") && page_on_front.to_bool() {
             return Err(QueryError::Unsupported("static front page queries"));
         }
         let pagename = s(q, "pagename")?;

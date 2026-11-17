@@ -27,6 +27,8 @@ enum Arg {
     /// The `search` string (sanitize_text_field runs in the controller).
     Search,
     Statuses,
+    /// The attachments controller's `status` (inherit, private, trash).
+    MediaStatuses,
     /// A `boolean` schema argument (rest_is_boolean / rest_sanitize_boolean).
     Bool,
     /// The posts controller's `slug` (wp_parse_slug_list).
@@ -100,6 +102,27 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     }
     let mut args = vec![("context", Context)];
     match route {
+        "/wp/v2/media" => {
+            let any_int = Int {
+                min: None,
+                max: None,
+            };
+            args.extend([PAGE, PER_PAGE]);
+            // Attachment searches also match file names (not ported).
+            args.extend(unported(&["search", "after", "modified_after"]));
+            args.extend([("author", IntArray), ("author_exclude", IntArray)]);
+            args.extend(unported(&["before", "modified_before"]));
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+            args.extend(unported(&["search_semantics"]));
+            args.push(("offset", any_int));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push(("orderby", Enum(POST_ORDERBY)));
+            args.extend([("parent", IntArray), ("parent_exclude", IntArray)]);
+            args.extend(unported(&["search_columns"]));
+            args.push(("slug", Arg::Slugs));
+            args.push(("status", Arg::MediaStatuses));
+            args.extend(unported(&["media_type", "mime_type"]));
+        }
         "/wp/v2/posts" | "/wp/v2/pages" => {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.extend(unported(&["after", "modified_after"]));
@@ -222,6 +245,9 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         r"/wp/v2/posts/(?P<id>[\d]+)" | r"/wp/v2/pages/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
             args.extend(unported(&["excerpt_length", "password"]));
+        }
+        r"/wp/v2/media/(?P<id>[\d]+)" => {
+            args.insert(0, ("id", Unported));
         }
         r"/wp/v2/comments/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
@@ -520,13 +546,18 @@ pub(crate) fn validate<C: crate::RestContext>(
                 }
                 _ => return unsupported("non-string search arguments"),
             },
-            Arg::Statuses => {
+            Arg::Statuses | Arg::MediaStatuses => {
                 let statuses = parse_list_values(value)?;
-                let mut values: Vec<&str> = wprs_model::registry::POST_STATUSES
-                    .iter()
-                    .map(|status| status.name)
-                    .collect();
-                values.push("any");
+                let values: Vec<&str> = if matches!(arg, Arg::MediaStatuses) {
+                    vec!["inherit", "private", "trash"]
+                } else {
+                    let mut values: Vec<&str> = wprs_model::registry::POST_STATUSES
+                        .iter()
+                        .map(|status| status.name)
+                        .collect();
+                    values.push("any");
+                    values
+                };
                 if let Some((at, _)) = statuses.iter().enumerate().find(|(_, status)| {
                     !values
                         .iter()

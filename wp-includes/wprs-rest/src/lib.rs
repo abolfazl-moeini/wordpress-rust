@@ -13,6 +13,7 @@ mod comments;
 mod discovery;
 mod index;
 pub mod json;
+mod media;
 mod params;
 mod post_deletes;
 mod post_updates;
@@ -77,6 +78,7 @@ impl From<wprs_php::pcre::PcreError> for RestError {
 
 pub trait RestContext:
     FeedContext
+    + wprs_theme::ThemeContext
     + wprs_auth::cookie::AuthContext
     + wprs_auth::cookie::SessionStore
     + wprs_auth::capabilities::CapabilityContext
@@ -258,6 +260,8 @@ fn logged_in_ported(route: &str) -> bool {
             route,
             "/wp/v2/users/me"
                 | "/wp/v2/settings"
+                | "/wp/v2/media"
+                | r"/wp/v2/media/(?P<id>[\d]+)"
                 | "/wp/v2/posts"
                 | "/wp/v2/pages"
                 | r"/wp/v2/users/(?P<id>[\d]+)"
@@ -336,6 +340,10 @@ fn permission<C: RestContext>(
         ("/wp/v2/settings", "GET" | "POST" | "PUT" | "PATCH") => settings::permission(ctx),
         ("/wp/v2/posts", "GET") => posts::get_items_permission(ctx, &posts::POST, q),
         ("/wp/v2/pages", "GET") => posts::get_items_permission(ctx, &posts::PAGE, q),
+        ("/wp/v2/media", "GET") => posts::get_items_permission(ctx, &posts::ATTACHMENT, q),
+        (r"/wp/v2/media/(?P<id>[\d]+)", "GET") => {
+            posts::get_item_permission(ctx, &posts::ATTACHMENT, matched, q)
+        }
         (r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)", "GET") => {
             Ok(discovery::taxonomy_permission(matched))
         }
@@ -384,6 +392,16 @@ fn permission<C: RestContext>(
         // is refused unless rest_allow_anonymous_comments is filtered to true.
         ("/wp/v2/posts", "POST") => posts::create_permission(ctx, &posts::POST),
         ("/wp/v2/pages", "POST") => posts::create_permission(ctx, &posts::PAGE),
+        ("/wp/v2/media", "POST") => {
+            // The posts controller's create check (create_posts is
+            // upload_files, so the attachments controller's own upload_files
+            // check passes); a request without files needs no MIME checks.
+            require_unhooked(ctx, "wp_prevent_unsupported_mime_type_uploads")?;
+            posts::create_permission(ctx, &posts::ATTACHMENT)
+        }
+        (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
+        }
         (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             posts::write_permission(ctx, &posts::POST, matched, method == "DELETE")
         }
@@ -726,11 +744,16 @@ fn dispatch<C: RestContext + 'static>(
         }
     };
     let route_pattern = routes::ROUTES[matched.index].0;
-    if method == "GET" && matches!(route_pattern, "/wp/v2/posts" | "/wp/v2/pages") {
-        let ty = if route_pattern == "/wp/v2/posts" {
-            &posts::POST
-        } else {
-            &posts::PAGE
+    if method == "GET"
+        && matches!(
+            route_pattern,
+            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/media"
+        )
+    {
+        let ty = match route_pattern {
+            "/wp/v2/posts" => &posts::POST,
+            "/wp/v2/pages" => &posts::PAGE,
+            _ => &posts::ATTACHMENT,
         };
         if let Err(error) = posts::sanitize_statuses(ctx, ty, &query)? {
             let mut response = RestResponse::new(assoc(vec![
@@ -789,6 +812,10 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
                     "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
+                    "/wp/v2/media" => posts::get_items(ctx, &posts::ATTACHMENT, &query),
+                    r"/wp/v2/media/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::ATTACHMENT, &matched, &query)
+                    }
                     r"/wp/v2/posts/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::POST, &matched, &query)
                     }
@@ -1212,4 +1239,13 @@ pub fn serve<C: RestContext + 'static>(
         headers,
         body,
     })
+}
+
+impl From<wprs_theme::ThemeError> for RestError {
+    fn from(error: wprs_theme::ThemeError) -> Self {
+        match error {
+            wprs_theme::ThemeError::Query(wprs_query::QueryError::Database) => Self::Database,
+            other => Self::Unsupported(other.to_string()),
+        }
+    }
 }

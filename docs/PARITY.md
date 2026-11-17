@@ -12,10 +12,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 400 |
+| function | 4383 | 402 |
 | hook | 3110 | 0 |
-| method | 7528 | 241 |
-| rest-route | 257 | 27 |
+| method | 7528 | 246 |
+| rest-route | 257 | 29 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -5086,7 +5086,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | post_class | wp-includes/post-template.php | not started |  |
 | function | post_custom | wp-includes/post-template.php | not started |  |
 | function | post_password_required | wp-includes/post-template.php | verified | wprs-feeds::content (no wp-postpass cookie); http:feed |
-| function | prepend_attachment | wp-includes/post-template.php | not started |  |
+| function | prepend_attachment | wp-includes/post-template.php | verified | wprs-rest::media::prepend_attachment (images and files; video/audio refuse); http:rest-media-unattached, http:rest-media |
 | function | the_ID | wp-includes/post-template.php | not started |  |
 | function | the_attachment_link | wp-includes/post-template.php | not started |  |
 | function | the_content | wp-includes/post-template.php | not started |  |
@@ -5098,7 +5098,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | walk_page_dropdown_tree | wp-includes/post-template.php | not started |  |
 | function | walk_page_tree | wp-includes/post-template.php | not started |  |
 | function | wp_dropdown_pages | wp-includes/post-template.php | not started |  |
-| function | wp_get_attachment_link | wp-includes/post-template.php | not started |  |
+| function | wp_get_attachment_link | wp-includes/post-template.php | verified | wprs-rest::media::attachment_link (default arguments, medium size); http:rest-media-unattached |
 | function | wp_link_pages | wp-includes/post-template.php | not started |  |
 | function | wp_list_pages | wp-includes/post-template.php | not started |  |
 | function | wp_list_post_revisions | wp-includes/post-template.php | not started |  |
@@ -15078,8 +15078,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Attachments_Controller::edit_media_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::filter_wp_unique_filename | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::finalize_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::get_attachment_filename | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::get_attachment_filesize | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
+| method | WP_REST_Attachments_Controller::get_attachment_filename | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::media_fields filename; http:rest-media-unattached |
+| method | WP_REST_Attachments_Controller::get_attachment_filesize | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::media_fields filesize (metadata or no file); http:rest-media-unattached |
 | method | WP_REST_Attachments_Controller::get_attachment_upload_subdir | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::get_edit_media_item_args | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
@@ -15094,9 +15094,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Attachments_Controller::post_process_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::post_process_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::prepare_items_query | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
+| method | WP_REST_Attachments_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::media_fields (view/embed; video/audio and image previews of other files refuse); http:rest-media, http:rest-media-unattached, http:rest-admin-media |
+| method | WP_REST_Attachments_Controller::prepare_items_query | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::posts::get_items (inherit default status; media_type/mime_type refuse); http:rest-media, http:rest-media-status-private, http:rest-media-parent-zero, http:rest-media-embed-context, http:rest-media-paged, http:rest-admin-media, http:rest-admin-media-private-trash, http:rest-subscriber-media-status-private, http:rest-subscriber-media |
+| method | WP_REST_Attachments_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::attached_to_link; http:rest-media, http:rest-admin-media |
 | method | WP_REST_Attachments_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::remove_client_side_media_processing_filters | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::sideload_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
@@ -16806,8 +16806,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/icons | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/icons/(?P<name>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/media | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/media | wp-includes/rest-api/ | verified | wprs-rest::posts::get_items with ATTACHMENT (view/embed; search, dates, media_type and mime_type refuse); http:rest-media, http:rest-media-status-private, http:rest-media-parent-zero, http:rest-media-embed-context, http:rest-media-paged, http:rest-admin-media, http:rest-admin-media-private-trash, http:rest-subscriber-media-status-private, http:rest-subscriber-media |
+| rest-route | GET /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::posts::get_item with ATTACHMENT (view context); http:rest-media-unattached, http:rest-media-missing-parent, http:rest-media-private-parent, http:rest-media-private, http:rest-media-missing, http:rest-media-not-attachment, http:rest-admin-media-self, http:rest-admin-media-private-parent, http:rest-subscriber-media-private-parent |
 | rest-route | GET /wp/v2/menu-items | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/menu-items/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | not started |  |

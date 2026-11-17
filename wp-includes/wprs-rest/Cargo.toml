@@ -20,3 +20,4 @@ wprs-model = { path = "../wprs-model" }
 wprs-formatting = { path = "../wprs-formatting" }
 wprs-blocks = { path = "../wprs-blocks" }
 wprs-db = { path = "../wprs-db" }
+wprs-theme = { path = "../wprs-theme" }
