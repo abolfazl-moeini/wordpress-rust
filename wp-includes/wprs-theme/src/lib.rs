@@ -14,7 +14,7 @@ pub mod canvas;
 mod categories;
 pub mod comment_feed;
 pub mod comments;
-mod date;
+pub mod date;
 pub mod elements;
 mod excerpt;
 mod files;
@@ -133,6 +133,29 @@ pub trait ThemeContext: FeedContext {
             "authenticated nonce context".into(),
         ))
     }
+    /// pluggable.php::wp_hash( $data ) with the default auth scheme.
+    fn theme_hash(&mut self, _data: &[u8]) -> Result<Vec<u8>, ThemeError> {
+        Err(ThemeError::Unsupported("wp_hash context".into()))
+    }
+    /// wp_get_current_commenter() after sanitize_comment_cookies().
+    fn current_commenter(&mut self) -> Result<Commenter, ThemeError> {
+        if self
+            .request_cookies()
+            .iter()
+            .any(|(name, _)| name.starts_with(b"comment_author_"))
+        {
+            return Err(ThemeError::Unsupported("commenter cookies".into()));
+        }
+        Ok(Commenter::default())
+    }
+}
+
+/// The wp_get_current_commenter() array.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Commenter {
+    pub author: Vec<u8>,
+    pub email: Vec<u8>,
+    pub url: Vec<u8>,
 }
 
 pub fn process_interactivity<C: ThemeContext>(

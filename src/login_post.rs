@@ -284,7 +284,7 @@ pub fn authenticate(
     })
 }
 
-fn safe_redirect(ctx: &mut Ctx, input: &[u8], admin: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn safe_redirect(ctx: &mut Ctx, input: &[u8], admin: &[u8]) -> Result<Vec<u8>> {
     let fallback = login::filter(ctx, "wp_safe_redirect_fallback", admin, &[Value::Int(302)])?;
     let mut url = wprs_auth::pluggable::php_trim(input).to_vec();
     if url.starts_with(b"//") {

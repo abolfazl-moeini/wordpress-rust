@@ -231,6 +231,46 @@ pub(crate) fn require_supported_visitor<C: ThemeContext>(ctx: &mut C) -> Result<
     Ok(())
 }
 
+/// PHP hash_equals: length check, then a comparison without early exit.
+fn hash_equals(known: &[u8], user: &[u8]) -> bool {
+    known.len() == user.len() && known.iter().zip(user).fold(0, |acc, (a, b)| acc | (a ^ b)) == 0
+}
+
+/// comment.php::wp_get_unapproved_comment_author_email.
+pub fn unapproved_comment_author_email<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Vec<u8>, ThemeError> {
+    let get = get_params(ctx)?;
+    let nonempty = |name: &str| get.get(&key(name)).is_some_and(Value::to_bool);
+    let mut email = Vec::new();
+    if nonempty("unapproved") && nonempty("moderation-hash") {
+        let id = get.get(&key("unapproved")).map_or(0, Value::to_int);
+        let Some(Value::String(hash)) = get.get(&key("moderation-hash")).cloned() else {
+            return unsupported("non-string moderation hashes");
+        };
+        if let Some(comment) = get_comment(ctx, id)? {
+            let date = field(&comment, "comment_date_gmt");
+            let expected = ctx.theme_hash(&date)?;
+            if hash_equals(&expected, &hash) {
+                // strtotime( $comment_date_gmt . '+10 minutes' ) in UTC.
+                let posted = std::str::from_utf8(&date)
+                    .ok()
+                    .and_then(|d| {
+                        chrono::NaiveDateTime::parse_from_str(d, "%Y-%m-%d %H:%M:%S").ok()
+                    })
+                    .ok_or_else(|| ThemeError::Unsupported("invalid comment GMT date".into()))?;
+                if ctx.request_time()? < posted.and_utc().timestamp() + 600 {
+                    email = field(&comment, "comment_author_email");
+                }
+            }
+        }
+    }
+    if email.is_empty() || email == b"0" {
+        email = ctx.current_commenter()?.email;
+    }
+    Ok(email)
+}
+
 pub(crate) fn comment_value(row: &Row) -> Value {
     let mut properties = PhpArray::new();
     for (name, value) in row {
@@ -257,10 +297,7 @@ const QUERY_HOOKS: [&str; 8] = [
 ];
 
 /// get_comment.
-pub(crate) fn get_comment<C: ThemeContext>(
-    ctx: &mut C,
-    id: i64,
-) -> Result<Option<Row>, ThemeError> {
+pub fn get_comment<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeError> {
     if id <= 0 {
         return Ok(None);
     }
@@ -421,7 +458,7 @@ pub(crate) fn quote_datetime(bytes: &[u8]) -> Result<String, ThemeError> {
     Ok(format!("'{}'", String::from_utf8_lossy(bytes)))
 }
 
-/// get_page_of_comment for an anonymous visitor (no include_unapproved).
+/// get_page_of_comment with default arguments.
 fn page_of_comment<C: ThemeContext>(
     ctx: &mut C,
     comment: &Row,
@@ -446,9 +483,25 @@ fn page_of_comment<C: ThemeContext>(
         let prefix = ctx.table_prefix();
         let post = int(&field(comment, "comment_post_ID"));
         let before = quote_datetime(&field(comment, "comment_date_gmt"))?;
+        // include_unapproved: the current user's ID, else the commenter email.
+        let user = ctx.current_user_id();
+        let approved = if user != 0 {
+            format!("( comment_approved = '1' OR ( user_id = {user} AND comment_approved = '0' ) )")
+        } else {
+            let email = unapproved_comment_author_email(ctx)?;
+            if email.is_empty() || email == b"0" {
+                "( comment_approved = '1' )".to_string()
+            } else {
+                let email = String::from_utf8(wprs_db::esc_sql(&email))
+                    .map_err(|_| ThemeError::Unsupported("non-UTF-8 commenter email".into()))?;
+                format!(
+                    "( comment_approved = '1' OR ( comment_author_email = '{email}' AND comment_approved = '0' ) )"
+                )
+            }
+        };
         let older = ctx
             .query_column(&format!(
-                "SELECT COUNT(*) FROM {prefix}comments WHERE ( comment_approved = '1' ) AND comment_post_ID = {post} AND comment_parent = 0 AND ( {prefix}comments.comment_date_gmt < {before} )"
+                "SELECT COUNT(*) FROM {prefix}comments WHERE {approved} AND comment_post_ID = {post} AND comment_parent = 0 AND ( {prefix}comments.comment_date_gmt < {before} )"
             ))?
             .first()
             .map_or(0, |n| int(n));
@@ -463,10 +516,7 @@ fn page_of_comment<C: ThemeContext>(
 }
 
 /// get_comment_link with default arguments outside the comment loop.
-pub(crate) fn comment_link<C: ThemeContext>(
-    ctx: &mut C,
-    comment: &Row,
-) -> Result<Vec<u8>, ThemeError> {
+pub fn comment_link<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
     let post = int(&field(comment, "comment_post_ID"));
     let Some(post) = get_post(ctx, post)? else {
         return unsupported("comment links without a post");

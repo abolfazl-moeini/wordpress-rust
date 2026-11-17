@@ -1,0 +1,238 @@
+"""Comment submission (wp-comments-post.php): PHP-vs-Rust responses and full
+database state after each program of real POSTs.
+
+Each program starts from the same transferred snapshot and is restored
+afterwards, so duplicate and flood checks see only the program's own writes.
+Both sides receive each request in the same wall-clock second (comment dates,
+moderation hashes and cookie expiry derive from time()); a program whose
+requests straddle a second boundary is rerun from its restored state.
+All mutation is restricted to the named disposable fixture databases.
+"""
+import json
+import os
+import secrets
+import subprocess
+import threading
+import time
+from urllib.parse import urlencode
+
+import instance
+from compare import differences, normalized
+
+SUITE = 'comment:submission'
+
+
+def programs(data):
+    ids = data['ids']
+    fixture = data['comments']
+    post = ids['published']
+    reader = {'author': 'Harness reader 0', 'email': 'reader0@example.test'}
+
+    def form(post_id=post, **fields):
+        return {'comment_post_ID': str(post_id), 'comment_parent': '0', **fields}
+
+    def step(body, user=None, **extra):
+        return {'method': 'POST', 'form': body, 'user': user, **extra}
+
+    new = {'author': 'New visitor', 'email': 'visitor@example.test', 'url': 'https://visitor.example/'}
+    return [
+        ('get-method', {}, [{'method': 'GET', 'form': None, 'user': None}]),
+        ('empty-body', {}, [step({})]),
+        ('missing-post', {}, [step(form(999999999, comment='Hello', **new))]),
+        ('require-name-email', {}, [step(form(comment='No name'))]),
+        ('invalid-email', {}, [step(form(comment='Bad email', author='Someone', email='not-an-email'))]),
+        ('empty-comment', {}, [step(form(comment='  ', **new))]),
+        ('author-too-long', {}, [step(form(comment='Long', author='a' * 246, email='long@example.test'))]),
+        ('email-too-long', {}, [step(form(comment='Long', author='Long', email='e' * 95 + '@example.test'))]),
+        ('pending-consent', {}, [step(form(comment='A new visitor comment.', **new, **{'wp-comment-cookies-consent': 'yes'}))]),
+        ('pending-no-consent', {}, [step(form(comment='Without cookies.', **new))]),
+        ('approved-previous-author', {}, [step(form(comment='Back again.', **reader, **{'wp-comment-cookies-consent': 'yes'}))]),
+        ('approved-reply', {}, [step(form(comment='A threaded reply.', **reader, comment_parent=str(fixture[0])))]),
+        ('reply-unapproved-parent', {}, [step(form(comment='Reply to held.', **new, comment_parent=str(fixture[4])))]),
+        ('reply-missing-parent', {}, [step(form(comment='Reply to nothing.', **new, comment_parent='999999999'))]),
+        ('duplicate', {}, [step(form(comment='Comment 0', author='Harness reader 0', email='reader0@example.test'))]),
+        ('flood', {}, [step(form(comment='First quick comment.', **new)),
+                       step(form(comment='Second quick comment.', **new))]),
+        ('draft-post', {}, [step(form(ids['draft'], comment='On a draft.', **new))]),
+        ('future-post', {}, [step(form(ids['future'], comment='On a future post.', **new))]),
+        ('password-post', {}, [step(form(ids['password'], comment='On a protected post.', **new))]),
+        ('private-post', {}, [step(form(ids['private'], comment='On a private post.', **new))]),
+        ('closed-page', {}, [step(form(ids['page'], comment='On a page.', **new))]),
+        ('comment-registration', {'comment_registration': '1'}, [step(form(comment='Needs login.', **new))]),
+        ('anonymous-allowed', {'require_name_email': '0'}, [step(form(comment='Anonymous words.'))]),
+        ('manual-moderation', {'comment_moderation': '1'}, [step(form(comment='Held by setting.', **reader))]),
+        ('moderation-key', {'moderation_keys': "\n  casino \nother"}, [step(form(comment='Visit my CASINO.', **reader))]),
+        ('moderation-key-email', {'moderation_keys': 'reader0'}, [step(form(comment='Key in my email.', **reader))]),
+        ('disallowed-key', {'disallowed_keys': 'forbidden#word\nspam'}, [step(form(comment='Some <b>sp</b>am here.', **reader))]),
+        ('disallowed-key-author', {'disallowed_keys': 'Harness'}, [step(form(comment='Author matches.', **reader))]),
+        ('max-links', {}, [step(form(comment='See <a href="https://a.example/">a</a> and <a href="https://b.example/">b</a>.', **reader))]),
+        ('max-links-clickable', {}, [step(form(comment='Links https://a.example/ and https://b.example/ here.', **reader))]),
+        ('max-links-off', {'comment_max_links': '0'}, [step(form(comment='Links https://a.example/ and https://b.example/ and https://c.example/.', **reader))]),
+        ('previously-approved-off', {'comment_previously_approved': '0'}, [step(form(comment='Auto approved.', **new))]),
+        ('kses-content', {}, [step(form(comment='<script>alert(1)</script><p onclick="x()">Para</p> <a href="https://out.example/" rel="me" target="_blank">out</a> <a href="http://127.0.0.1:8081/?p=1">in</a> <strong>bold</strong> <span class="wp-note-mention user-2 evil">@x</span>', **reader))]),
+        ('entities-and-slashes', {}, [step(form(comment='Price &#128; 5 \\o/ it\'s "quoted" \\\\ back & more', author='O\'Brien "Q" \\ <i>Tag</i>', email='reader0@example.test', url='example.com/path?a=1&b=2'))]),
+        ('unicode', {}, [step(form(comment='Café ünïcode — 日本語 😀', author='Zoë 😀', email='zoe@example.test', **{'wp-comment-cookies-consent': 'yes'}))]),
+        ('url-javascript', {}, [step(form(comment='Script URL.', author='Js', email='js@example.test', url='javascript:alert(1)', **{'wp-comment-cookies-consent': 'yes'}))]),
+        ('balance-tags', {'use_balanceTags': '1'}, [step(form(comment='<b>unclosed <i>tags', **reader))]),
+        ('redirect-relative', {}, [step(form(comment='Go elsewhere.', **new, redirect_to='/?p=1'))]),
+        ('redirect-external', {}, [step(form(comment='Go away.', **new, redirect_to='https://untrusted.example/x'))]),
+        ('subscriber', {}, [step(form(comment='Subscriber words.'), 'subscriber')]),
+        ('author-role', {}, [step(form(comment='Author role words <b>x</b> <script>y</script>.'), 'author')]),
+        ('editor', {}, [step(form(comment='Editor <iframe src="x"></iframe> words.'), 'editor')]),
+        ('administrator-no-nonce', {}, [step(form(comment='Admin <script>z</script> words.'), 'administrator')]),
+        ('administrator-nonce', {}, [step(form(comment='Admin <iframe src="https://x.example/"></iframe> unfiltered.', _wp_unfiltered_html_comment=data['users']['administrator']['nonces']['published']), 'administrator')]),
+        ('administrator-bad-nonce', {}, [step(form(comment='Admin <iframe src="y"></iframe> bad nonce.', _wp_unfiltered_html_comment='0123456789'), 'administrator')]),
+        ('administrator-private', {}, [step(form(ids['private'], comment='Private admin.'), 'administrator')]),
+        ('administrator-draft', {}, [step(form(ids['draft'], comment='Draft admin.'), 'administrator')]),
+        ('subscriber-private', {}, [step(form(ids['private'], comment='Private subscriber.'), 'subscriber')]),
+        ('subscriber-flood', {}, [step(form(comment='Subscriber one.'), 'subscriber'),
+                                  step(form(comment='Subscriber two.'), 'subscriber')]),
+        ('second-comment-after-wait', {}, [step(form(comment='First of two.', **new, **{'wp-comment-cookies-consent': 'yes'})),
+                                           step(form(comment='Second of two.', **new, **{'wp-comment-cookies-consent': 'yes'}),
+                                                carry=True, wait=16)]),
+    ]
+
+
+def cases(native, root, local, binary, config, selected, fetch):
+    if selected is not None and selected != SUITE:
+        return []
+    port = instance.ports()[1]
+    native.available(port)
+    pristine = local / 'comment-fixture-checkpoint.json'
+    program_checkpoint = local / 'comment-program-checkpoint.json'
+    payload = local / 'comment-contract-private.json'
+    state = local / 'comment-state-check.json'
+    php = root / 'harness/php/comment-post-check.php'
+    checkpoint_php = str(root / 'harness/php/rest-write-state.php')
+    base = f'http://127.0.0.1:{port}'
+    current = ['setup']
+
+    def oracle(mode):
+        native.wp('eval-file', str(php), mode, str(payload))
+
+    def snapshot(mode):
+        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+        result = json.loads(state.read_text())
+        if mode == 'transfer' and not result['passed']:
+            raise RuntimeError('Comment fixture transfer differs (' + current[0] + ')')
+        return result
+
+    native.wp('eval-file', checkpoint_php, 'save', str(pristine))
+    results = []
+    server = None
+    try:
+        fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as output:
+            json.dump({'nonce': secrets.token_hex(4)}, output)
+        oracle('setup')
+        data = json.loads(payload.read_text())
+        with (local / 'comment-post-server.log').open('w') as log:
+            server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError('Comment target exited; inspect comment-post-server.log')
+                try:
+                    if fetch(base, '/__wprs/health')['status'] == 200:
+                        break
+                except OSError:
+                    pass
+                time.sleep(.05)
+            else:
+                raise RuntimeError('Comment target did not become ready')
+            for name, options, steps in programs(data):
+                current[0] = name
+                for attempt in range(3):
+                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    try:
+                        data['case'] = {'options': options}
+                        payload.write_text(json.dumps(data))
+                        oracle('before')
+                        snapshot('transfer')
+                        errors, stable = run_program(steps, data, fetch, base)
+                        if stable:
+                            after = snapshot('compare')
+                            if not after['passed']:
+                                errors.append({'field': 'database-state', 'differences': after['differences']})
+                    finally:
+                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                    if stable:
+                        break
+                else:
+                    errors = [{'field': 'timing', 'diff': 'requests straddled a second boundary three times'}]
+                results.append({'id': name, 'passed': not errors, 'errors': errors})
+    finally:
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+        try:
+            native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
+            current[0] = 'restore'
+            snapshot('transfer')
+        finally:
+            payload.unlink(missing_ok=True)
+            program_checkpoint.unlink(missing_ok=True)
+    return [{'id': SUITE, 'kind': 'comment', 'passed': all(row['passed'] for row in results),
+             'programs': len(results), 'differences': [row for row in results if not row['passed']]}]
+
+
+def run_program(steps, data, fetch, base):
+    """Send each step to both servers at once; returns (errors, stable)."""
+    origins = {'reference': instance.reference_base(), 'wprs': base}
+    jars = {'reference': {}, 'wprs': {}}
+    errors = []
+    for index, step in enumerate(steps):
+        if step.get('wait'):
+            time.sleep(step['wait'])
+        cookies = {side: {} for side in origins}
+        if step.get('user'):
+            name, value = data['users'][step['user']]['cookie'].split('=', 1)
+            for side in origins:
+                cookies[side][name] = value
+        if step.get('carry'):
+            for side in origins:
+                cookies[side].update(jars[side])
+        body = None
+        headers = {side: {} for side in origins}
+        if step['form'] is not None:
+            body = urlencode(step['form']).encode()
+            for side in origins:
+                headers[side]['Content-Type'] = 'application/x-www-form-urlencoded'
+        for side in origins:
+            if cookies[side]:
+                headers[side]['Cookie'] = '; '.join(f'{k}={v}' for k, v in cookies[side].items())
+        time.sleep(1.1 - time.time() % 1)
+        started = time.time()
+        responses = {}
+
+        def send(side):
+            responses[side] = fetch(origins[side], '/wp-comments-post.php', headers[side], step['method'], body)
+        threads = [threading.Thread(target=send, args=(side,)) for side in origins]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        if int(time.time()) != int(started):
+            return errors, False
+        for side in origins:
+            if side not in responses:
+                raise RuntimeError('Comment request failed')
+            for key, value in responses[side]['headers']:
+                if key.lower() == 'set-cookie':
+                    pair = value.split(';', 1)[0]
+                    cookie, _, cookie_value = pair.partition('=')
+                    if 'Max-Age=0' in value:
+                        jars[side].pop(cookie, None)
+                    else:
+                        jars[side][cookie] = cookie_value
+        errors.extend({'step': index, **d} for d in differences(normalized(responses['reference']),
+                                                                 normalized(responses['wprs'])))
+    return errors, True
+
+
+if __name__ == '__main__':
+    raise SystemExit('Run through ./harness/run case ' + SUITE)

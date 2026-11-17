@@ -1724,7 +1724,7 @@ pub(crate) fn redirect(
 
 /// The 'logout' action: check_admin_referer( 'log-out' ) fails without a
 /// valid nonce, so wp_nonce_ays() renders the confirmation through wp_die().
-fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> Result<Response> {
+fn logout(ctx: &mut Ctx, get: &PhpArray, headers: Vec<(String, String)>) -> Result<Response> {
     let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
     // wp_get_current_user() from the request cookies (front-end scheme).
     let siteurl = option_bytes(ctx, "siteurl")?;
@@ -1785,7 +1785,25 @@ fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> 
         b"\">log out</a>?",
     ]
     .concat();
-    // _default_wp_die_handler( $message, $title, array( 'response' => 403 ) ).
+    let body = [
+        b"<div class=\"wp-die-message\">".as_slice(),
+        &message,
+        b"</div>",
+    ]
+    .concat();
+    die_page(ctx, &title, &body, 403, headers)
+}
+
+/// _default_wp_die_handler( $message, $title, array( 'response' => $status ) )
+/// outside the admin: `$body` is the processed message (wrapped in its
+/// wp-die-message div, with any links already appended).
+pub(crate) fn die_page(
+    ctx: &mut Ctx,
+    title: &[u8],
+    body: &[u8],
+    status: i64,
+    mut headers: Vec<(String, String)>,
+) -> Result<Response> {
     headers.retain(|(name, _)| {
         !name.eq_ignore_ascii_case("Content-Type")
             && !name.eq_ignore_ascii_case("Expires")
@@ -1813,14 +1831,14 @@ fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> 
     page.w("<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t");
     page.robots(ctx, "no_robots")?;
     page.w("\t<title>");
-    page.wb(&title);
+    page.wb(title);
     page.w("</title>\n");
     page.w(include_str!("wp_die_style.html"));
-    page.w("</head>\n<body id=\"error-page\">\n\t<div class=\"wp-die-message\">");
-    page.wb(&message);
-    page.w("</div></body>\n</html>\n\t");
+    page.w("</head>\n<body id=\"error-page\">\n\t");
+    page.wb(body);
+    page.w("</body>\n</html>\n\t");
     Ok(Response {
-        status: 403,
+        status: u16::try_from(status).map_err(|_| "wp_die status outside range".to_string())?,
         headers,
         body: page.out,
     })

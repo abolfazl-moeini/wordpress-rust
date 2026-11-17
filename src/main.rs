@@ -6,6 +6,7 @@ mod autoload_vectors;
 mod block_vectors;
 mod cache_vectors;
 mod cap_check;
+mod comment_post;
 pub mod config;
 mod escaping_vectors;
 mod hook_vectors;
@@ -1617,6 +1618,14 @@ impl wprs_theme::ThemeContext for Ctx {
         )
         .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
     }
+    fn theme_hash(&mut self, data: &[u8]) -> Result<Vec<u8>, wprs_theme::ThemeError> {
+        wprs_auth::cookie::wp_hash(self, data, "auth")
+            .map(String::into_bytes)
+            .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
+    }
+    fn current_commenter(&mut self) -> Result<wprs_theme::Commenter, wprs_theme::ThemeError> {
+        comment_post::current_commenter(self).map_err(wprs_theme::ThemeError::Unsupported)
+    }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
     fn process_interactivity(
@@ -2074,6 +2083,9 @@ fn dispatch(
     }
     if path == "/wp-login.php" {
         return login::serve(ctx, query);
+    }
+    if path == "/wp-comments-post.php" {
+        return comment_post::serve(ctx);
     }
     if let Some(response) = admin::serve(ctx, path)? {
         return Ok(Some(response));
