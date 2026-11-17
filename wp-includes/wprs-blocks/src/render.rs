@@ -82,6 +82,11 @@ pub trait RenderContext: HookContext {
     fn block_style_variation(&mut self, _block: Value) -> Result<Value, RenderError> {
         unsupported("block style variation styles")
     }
+    /// wp_render_elements_support_styles for a registered block with
+    /// non-empty `style.elements`.
+    fn elements_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
+        unsupported("element styles")
+    }
     /// A registered Rust dynamic callback. None means the callback is unported.
     fn render_dynamic_block(
         &mut self,
@@ -981,12 +986,12 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_elements_support_styles",
         10,
         1,
-        |_, a| {
+        |ctx, a| {
             let block = a.first().cloned().unwrap_or(Value::Null);
             if block_type_of(&block).is_none() || empty(attr(&block, &["style", "elements"])) {
                 return Ok(block);
             }
-            unsupported("element styles")
+            ctx.elements_support_styles(block)
         },
     );
     add(

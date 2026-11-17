@@ -12,6 +12,7 @@ pub mod canvas;
 pub mod comment_feed;
 pub mod comments;
 mod date;
+pub mod elements;
 mod excerpt;
 mod files;
 pub mod global_styles;
@@ -25,6 +26,7 @@ mod post_navigation;
 mod query_loop;
 mod redirect;
 mod search;
+pub mod style_engine;
 pub mod stylesheet;
 mod supports;
 pub mod template;
@@ -88,6 +90,8 @@ pub struct ThemeState {
     /// enclosing navigation block's context.
     pub navigation_overlay_classes: Vec<u8>,
     pub unique_id: usize,
+    /// wp_unique_prefixed_id() counters, keyed by prefix.
+    pub prefixed_ids: Vec<(String, usize)>,
     pub navigation_module: bool,
     /// Inline CSS for the block-style-variation-styles handle, in order.
     pub variation_styles: Vec<String>,

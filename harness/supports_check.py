@@ -1,0 +1,95 @@
+"""Read-only colour, border and element-style block-support parity probes.
+Run after preparing the smoke fixture: ./harness/.local/venv/bin/python harness/supports_check.py
+Dynamic blocks rendered with get_block_wrapper_attributes and blocks carrying
+style.elements are compared exactly against the pinned PHP renderer: markup,
+enqueued styles and the generated block-supports stylesheet.
+"""
+import difflib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import runner
+
+
+def block(name, attrs=None, inner=None):
+    opener = f'<!-- wp:{name}' + (' ' + json.dumps(attrs) if attrs else '')
+    if inner is None:
+        return opener + ' /-->'
+    return opener + ' -->' + inner + f'<!-- /wp:{name} -->'
+
+
+SUPPORTS = [
+    {'textColor': 'accent-3'},
+    {'backgroundColor': 'base'},
+    {'textColor': 'contrast', 'backgroundColor': 'accent-1'},
+    {'gradient': 'vivid-cyan-blue-to-vivid-purple'},
+    {'style': {'color': {'text': '#ff0000'}}},
+    {'style': {'color': {'background': '#00ff00', 'text': '#111'}}},
+    {'style': {'color': {'gradient': 'linear-gradient(135deg,rgb(6,147,227) 0%,rgb(155,81,224) 100%)'}}},
+    {'textColor': 'accent-2', 'style': {'color': {'text': '#123456'}}},
+    {'borderColor': 'accent-4', 'style': {'border': {'width': '2px'}}},
+    {'style': {'border': {'color': '#abcdef', 'width': '3px', 'style': 'dashed', 'radius': '8px'}}},
+    {'style': {'border': {'radius': 4, 'width': 1}}},
+    {'style': {'border': {'radius': {'topLeft': '1px', 'bottomRight': '2em'}}}},
+    {'style': {'border': {'top': {'color': 'var:preset|color|accent-5', 'width': '1px', 'style': 'solid'}, 'bottom': {'color': '#000'}}}},
+    {'style': {'elements': {'link': {'color': {'text': 'var:preset|color|accent-3'}}}}},
+    {'style': {'elements': {'link': {'color': {'text': '#ff00ff'}, ':hover': {'color': {'text': 'var:preset|color|contrast'}}}}}},
+    {'style': {'elements': {'heading': {'color': {'text': '#333', 'background': 'var:preset|color|base'}}, 'h2': {'color': {'text': 'red'}}}}},
+    {'style': {'elements': {'button': {'color': {'text': '#fff', 'background': '#000'}}}}},
+    {'textColor': 'base', 'backgroundColor': 'contrast', 'className': 'custom', 'style': {'elements': {'link': {'color': {'text': 'var:preset|color|base'}}}, 'spacing': {'padding': {'top': '1rem'}}, 'typography': {'fontStyle': 'italic'}}},
+    {'fontSize': 'small', 'textColor': 'accent-6', 'style': {'border': {'width': '1px', 'color': 'var:preset|color|contrast'}}},
+    {'style': {'elements': {'link': {'typography': {'textDecoration': 'none'}}}}},
+    {'style': {'color': {'text': 'var:preset|color|accent-1'}}},
+]
+BLOCKS = [
+    ('core/latest-posts', {}),
+    ('core/post-title', {}),
+    ('core/post-date', {}),
+    ('core/site-title', {}),
+    ('core/site-tagline', {}),
+    ('core/post-author-name', {}),
+    ('core/query-title', {}),
+    ('core/post-terms', {'term': 'category'}),
+    ('core/post-excerpt', {}),
+    ('core/post-comments-count', {}),
+]
+EXTRA = [
+    block('core/group', {'style': {'elements': {'link': {'color': {'text': 'var:preset|color|accent-4'}}}}},
+          '<div class="wp-block-group">' + block('core/post-title', {'isLink': True}) + '</div>'),
+    block('core/paragraph', {'style': {'elements': {'link': {'color': {'text': '#0000ff'}}}}},
+          '<p class="has-link-color">A <a href="#">link</a></p>'),
+    block('core/post-title', {'level': 3, 'isLink': True, 'textColor': 'accent-3', 'style': {'elements': {'link': {'color': {'text': 'var:preset|color|accent-1'}}}}})
+    + block('core/post-date', {'style': {'elements': {'link': {'color': {'text': '#010101'}}}}}),
+    block('core/query-title', {'type': 'search', 'backgroundColor': 'accent-2', 'style': {'border': {'radius': '3px'}}}),
+]
+PATHS = ['/', '/?p=1', '/?s=Harness']
+
+
+def main():
+    markups = [block(name, {**base, **attrs}) for name, base in BLOCKS for attrs in SUPPORTS] + EXTRA
+    count = 0
+    with tempfile.TemporaryDirectory(prefix='supports-probes-', dir=runner.LOCAL) as scratch:
+        inputs = Path(scratch) / 'paths.json'
+        for markup in markups:
+            for path in PATHS:
+                inputs.write_text(json.dumps([path]))
+                expected = json.loads(runner.native.wp('eval-file', str(runner.ROOT / 'harness/php/theme-blocks-check.php'), str(inputs), markup))
+                result = subprocess.run([str(runner.BINARY), 'query-check', '--block', markup, '--config', str(runner.target_config()), str(inputs)], text=True, capture_output=True)
+                if result.returncode != 0:
+                    print(markup, path)
+                    print(result.stdout[-4000:], result.stderr[-4000:])
+                    return 1
+                actual = json.loads(result.stdout)
+                if expected != actual:
+                    print(markup, path)
+                    print('\n'.join(difflib.unified_diff(json.dumps(expected, indent=2, ensure_ascii=False).splitlines(), json.dumps(actual, indent=2, ensure_ascii=False).splitlines(), fromfile='reference', tofile='wprs'))[:12000])
+                    return 1
+                count += 1
+    print(f'Block-support probes: {count}/{count} pass (exact markup, styles and generated CSS)')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

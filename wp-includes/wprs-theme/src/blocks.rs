@@ -65,20 +65,14 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
 ) -> Result<Vec<u8>, ThemeError> {
     // Implemented support branches only. Preserve explicit failures for style
     // generation until the corresponding source support callback is ported.
-    for name in [
-        "backgroundColor",
-        "textColor",
-        "gradient",
-        "borderColor",
-        "fitText",
-    ] {
-        if attribute(block, &[name]).is_some_and(Value::to_bool) {
-            return unsupported(format!("dynamic wrapper {name} support"));
-        }
+    if attribute(block, &["fitText"]).is_some_and(Value::to_bool) {
+        return unsupported("dynamic wrapper fitText support");
     }
     let name = block.name.as_deref().unwrap_or_default();
     let block_type = registry::get_registered(name);
     let styles = crate::supports::apply(block)?;
+    let colors = crate::supports::colors(ctx, block)?;
+    let border = crate::supports::border(ctx, block)?;
     let mut classes = Vec::<Vec<u8>>::new();
     if !extra.is_empty() {
         classes.push(extra.to_vec());
@@ -109,6 +103,7 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
             _ => return unsupported("block_default_classname coercion"),
         }
     }
+    let before_typography = classes.len();
     if registry::block_has_support(block_type, &["typography", "fontSize"], false)
         && let Some(size) = string(block, "fontSize")
     {
@@ -122,12 +117,16 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
     {
         classes.push([b"has-".as_slice(), &family, b"-font-family"].concat());
     }
+    if !colors.class.is_empty() {
+        classes.insert(before_typography, colors.class);
+    }
+    if !styles.classes.is_empty() {
+        classes.push(styles.classes);
+    }
+    if !border.class.is_empty() {
+        classes.push(border.class);
+    }
     let joined = classes.join(&b' ');
-    let joined = if styles.classes.is_empty() {
-        joined
-    } else {
-        [joined, styles.classes].join(&b' ')
-    };
     let mut classes = Vec::<Vec<u8>>::new();
     for class in joined
         .split(|b| b" \t\n\r\x0b\x0c".contains(b))
@@ -139,8 +138,38 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
     }
     let classes = classes.join(&b' ');
     let mut out = Vec::new();
-    if !styles.css.is_empty() {
-        out.extend([b"style=\"".as_slice(), &escaped(ctx, &styles.css)?, b"\" "].concat());
+    // WP_Block_Supports::apply_block_supports joins each support's style with
+    // a space; get_block_wrapper_attributes trims it and runs safecss.
+    // Each style-engine string ends with `;` (get_declarations_string).
+    let engine = |css: Vec<u8>| {
+        if css.is_empty() {
+            css
+        } else {
+            [css, b";".to_vec()].concat()
+        }
+    };
+    let style = [
+        engine(colors.style),
+        engine(styles.typography_css),
+        engine(border.style),
+        engine(styles.spacing_css),
+    ]
+    .into_iter()
+    .filter(|style| !style.is_empty())
+    .collect::<Vec<_>>()
+    .join(&b' ');
+    if !style.is_empty() {
+        let mut trimmed = wprs_formatting::protocols::trim(&style).to_vec();
+        while trimmed.last() == Some(&b';') {
+            trimmed.pop();
+        }
+        let trimmed = if Value::String(trimmed.clone()).to_bool() {
+            trimmed
+        } else {
+            Vec::new()
+        };
+        let css = crate::style_engine::safecss(ctx, &trimmed)?;
+        out.extend([b"style=\"".as_slice(), &escaped(ctx, &css)?, b"\" "].concat());
     }
     out.extend([b"class=\"".as_slice(), &escaped(ctx, &classes)?, b"\""].concat());
     if registry::block_has_support(block_type, &["anchor"], false)
@@ -163,6 +192,22 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
         out.extend([b" aria-label=\"".as_slice(), &escaped(ctx, aria)?, b"\""].concat());
     }
     Ok(out)
+}
+/// `isset( $attributes['style']['elements']['link']['color']['text'] )`.
+pub(crate) fn has_link_color(block: &Block) -> bool {
+    attribute(block, &["style", "elements", "link", "color", "text"])
+        .is_some_and(|value| !matches!(value, Value::Null))
+}
+/// The text-align class followed by `has-link-color` when a link colour is set.
+fn align_link_class(block: &Block) -> Vec<u8> {
+    let mut classes = align_class(block);
+    if has_link_color(block) {
+        if !classes.is_empty() {
+            classes.push(b' ');
+        }
+        classes.extend(b"has-link-color");
+    }
+    classes
 }
 fn align_class(block: &Block) -> Vec<u8> {
     string(block, "textAlign").map_or_else(Vec::new, |align| {
@@ -683,7 +728,7 @@ pub fn render<C: ThemeContext>(
             }
             wrap(
                 &tag(block, 2),
-                &wrapper(ctx, block, &align_class(block))?,
+                &wrapper(ctx, block, &align_link_class(block))?,
                 &title,
             )
         }
@@ -755,7 +800,7 @@ pub fn render<C: ThemeContext>(
             if modified && string(block, "datetime").is_none() {
                 classes.extend_from_slice(b"wp-block-post-date__modified-date");
             }
-            let align = align_class(block);
+            let align = align_link_class(block);
             if !align.is_empty() {
                 if !classes.is_empty() {
                     classes.push(b' ');
@@ -1115,7 +1160,11 @@ pub fn render<C: ThemeContext>(
                 ]
                 .concat();
             }
-            wrap("div", &wrapper(ctx, block, &align_class(block))?, &name)
+            wrap(
+                "div",
+                &wrapper(ctx, block, &align_link_class(block))?,
+                &name,
+            )
         }
         Some(b"core/post-featured-image") => {
             let Some(post) = ctx.feed_state().post.clone() else {
@@ -1282,7 +1331,7 @@ pub fn render<C: ThemeContext>(
             }
             wrap(
                 &tag(block, 1),
-                &wrapper(ctx, block, &align_class(block))?,
+                &wrapper(ctx, block, &align_link_class(block))?,
                 &title,
             )
         }
