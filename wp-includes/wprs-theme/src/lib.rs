@@ -26,6 +26,7 @@ mod navigation_items;
 pub mod page;
 pub mod patterns;
 mod post_navigation;
+mod post_time_to_read;
 mod query_loop;
 mod redirect;
 mod search;

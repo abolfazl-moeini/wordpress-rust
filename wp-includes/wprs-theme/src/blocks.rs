@@ -204,6 +204,7 @@ pub fn render<C: ThemeContext>(
         Some(b"core/term-name") => crate::term_blocks::name(ctx, block)?,
         Some(b"core/term-count") => crate::term_blocks::count(ctx, block)?,
         Some(b"core/query-total") => crate::query_loop::query_total(ctx, block)?,
+        Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
         Some(b"core/query") => crate::query_loop::query(ctx, block, inner)?,
         Some(b"core/query-title") => crate::query_loop::query_title(ctx, block)?,
         Some(b"core/term-description") => crate::query_loop::term_description(ctx, block)?,
