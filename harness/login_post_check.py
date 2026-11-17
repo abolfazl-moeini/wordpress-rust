@@ -21,21 +21,23 @@ def cases(native, root, local, binary, config, selected, fetch):
     suite = 'login:password-sign-on'
     if selected is not None and selected != suite:
         return []
-    native.available(18082)
+    port = instance.ports()[1]
+    native.available(port)
     checkpoint = local / 'login-fixture-checkpoint.json'
     payload = local / 'login-contract-private.json'
     state = local / 'login-state-check.json'
     php = root / 'harness/php/login-post-check.php'
-    base = 'http://127.0.0.1:18082'
+    base = f'http://127.0.0.1:{port}'
     def write(data):
         payload.write_text(json.dumps(data))
     def oracle(mode):
         native.wp('eval-file', str(php), mode, str(payload))
+    current_program = "setup"
     def snapshot(mode):
         native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
         result = json.loads(state.read_text())
         if not result['passed']:
-            raise RuntimeError('Login fixture state differs: ' + ','.join(row['kind'] + ':' + row.get('table', '') for row in result['differences']))
+            raise RuntimeError('Login fixture state differs (' + current_program + '): ' + ','.join(row['kind'] + ':' + row.get('table', '') for row in result['differences']))
     native.wp('eval-file', str(root / 'harness/php/rest-write-state.php'), 'save', str(checkpoint))
     results = []
     server = None
@@ -76,7 +78,7 @@ def cases(native, root, local, binary, config, selected, fetch):
         snapshot('transfer')
         with (local / 'login-post-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', '127.0.0.1:18082'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Login target exited; inspect login-post-server.log')
@@ -89,6 +91,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             else:
                 raise RuntimeError('Login target did not become ready')
             for name, role, body, success, confirmation in programs:
+                current_program = name
                 data = json.loads(payload.read_text())
                 data['case'] = {'id': users[role]['id'], 'remember': bool(body.get('rememberme')), 'confirm_email': confirmation}
                 write(data)
@@ -162,7 +165,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             # verifier on each side and clears every auth cookie.
                             time.sleep(1.05 - time.time() % 1)
                             logout = {}
-                            for side, origin in [('reference', 'http://127.0.0.1:8081'), ('wprs', base)]:
+                            for side, origin in [('reference', instance.reference_base()), ('wprs', base)]:
                                 pairs = [value.split(';', 1)[0] for key, value in responses[side]['headers']
                                          if key.lower() == 'set-cookie']
                                 logout[side] = fetch(origin, '/wp-login.php?action=logout&_wpnonce=' + data['logout_nonce'][side],

@@ -109,7 +109,7 @@ fn force_plain<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedErro
         return Ok(false);
     }
     if st.private && wprs_query::QueryContext::current_user_id(ctx) != 0 {
-        return unsupported("read_post checks for private permalinks");
+        return Ok(!ctx.query_can("read_post", &[Value::Int(post_id(post))])?);
     }
     Ok(true)
 }

@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 390 |
+| function | 4383 | 394 |
 | hook | 3110 | 0 |
 | method | 7528 | 217 |
 | rest-route | 257 | 18 |
@@ -2585,7 +2585,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_register_core_ability_categories | wp-includes/abilities.php | not started |  |
 | function | _get_admin_bar_pref | wp-includes/admin-bar.php | not started |  |
 | function | _wp_admin_bar_init | wp-includes/admin-bar.php | not started |  |
-| function | is_admin_bar_showing | wp-includes/admin-bar.php | not started |  |
+| function | is_admin_bar_showing | wp-includes/admin-bar.php | verified | wprs-theme::admin_bar::showing (authenticated front-end user preference and show_admin_bar filter); http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | show_admin_bar | wp-includes/admin-bar.php | not started |  |
 | function | wp_admin_bar_add_secondary_groups | wp-includes/admin-bar.php | not started |  |
 | function | wp_admin_bar_appearance_menu | wp-includes/admin-bar.php | not started |  |
@@ -2599,15 +2599,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_admin_bar_my_sites_menu | wp-includes/admin-bar.php | not started |  |
 | function | wp_admin_bar_new_content_menu | wp-includes/admin-bar.php | not started |  |
 | function | wp_admin_bar_recovery_mode_menu | wp-includes/admin-bar.php | not started |  |
-| function | wp_admin_bar_render | wp-includes/admin-bar.php | not started |  |
+| function | wp_admin_bar_render | wp-includes/admin-bar.php | verified | wprs-theme::admin_bar::render (single-site TT5 default bound toolbar tree; custom node callbacks refuse); http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | wp_admin_bar_search_menu | wp-includes/admin-bar.php | not started |  |
 | function | wp_admin_bar_shortlink_menu | wp-includes/admin-bar.php | not started |  |
 | function | wp_admin_bar_sidebar_toggle | wp-includes/admin-bar.php | not started |  |
 | function | wp_admin_bar_site_menu | wp-includes/admin-bar.php | not started |  |
 | function | wp_admin_bar_updates_menu | wp-includes/admin-bar.php | not started |  |
 | function | wp_admin_bar_wp_menu | wp-includes/admin-bar.php | not started |  |
-| function | wp_enqueue_admin_bar_bump_styles | wp-includes/admin-bar.php | not started |  |
-| function | wp_enqueue_admin_bar_header_styles | wp-includes/admin-bar.php | not started |  |
+| function | wp_enqueue_admin_bar_bump_styles | wp-includes/admin-bar.php | verified | wprs-theme::page::render (default TT5 toolbar bump styles); http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
+| function | wp_enqueue_admin_bar_header_styles | wp-includes/admin-bar.php | verified | wprs-theme::page::render (toolbar print style); http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | wp_ai_client_prompt | wp-includes/ai-client.php | not started |  |
 | function | wp_supports_ai | wp-includes/ai-client.php | not started |  |
 | function | __clear_multi_author_cache | wp-includes/author-template.php | not started |  |
@@ -2891,7 +2891,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_block_core_comment_date | wp-includes/blocks/comment-date.php | not started |  |
 | function | render_block_core_comment_date | wp-includes/blocks/comment-date.php | verified | wprs-theme::comments::date (human-diff refuses); theme:comment-blocks |
 | function | register_block_core_comment_edit_link | wp-includes/blocks/comment-edit-link.php | not started |  |
-| function | render_block_core_comment_edit_link | wp-includes/blocks/comment-edit-link.php | verified | wprs-theme::comments::edit_link (anonymous only); theme:comment-blocks |
+| function | render_block_core_comment_edit_link | wp-includes/blocks/comment-edit-link.php | verified | wprs-theme::comments::edit_link (anonymous only); wprs-theme::comments::edit_link (current viewer edit_comment capability, block attributes and edit URL); theme:comment-blocks, http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | register_block_core_comment_reply_link | wp-includes/blocks/comment-reply-link.php | not started |  |
 | function | render_block_core_comment_reply_link | wp-includes/blocks/comment-reply-link.php | verified | wprs-theme::comments::reply; theme:comment-blocks |
 | function | block_core_comment_template_render_comments | wp-includes/blocks/comment-template.php | verified | wprs-theme::comments::render_comments; theme:comment-blocks |
@@ -3300,7 +3300,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | comment_class | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_class; theme:comment-blocks |
 | function | comment_date | wp-includes/comment-template.php | not started |  |
 | function | comment_excerpt | wp-includes/comment-template.php | not started |  |
-| function | comment_form | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_form (anonymous, html5); theme:comment-blocks |
+| function | comment_form | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_form (anonymous, html5); wprs-theme::comments::comment_form (anonymous and authenticated single-site TT5 forms, profile/logout and unfiltered HTML nonce); theme:comment-blocks, http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | comment_form_title | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_form; theme:comment-blocks |
 | function | comment_id_fields | wp-includes/comment-template.php | not started |  |
 | function | comment_reply_link | wp-includes/comment-template.php | not started |  |
@@ -4455,7 +4455,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | edit_post_link | wp-includes/link-template.php | not started |  |
 | function | edit_tag_link | wp-includes/link-template.php | not started |  |
 | function | edit_term_link | wp-includes/link-template.php | not started |  |
-| function | get_adjacent_post | wp-includes/link-template.php | verified | wprs-theme::post_navigation::adjacent_post (anonymous, no terms); theme:dynamic-blocks |
+| function | get_adjacent_post | wp-includes/link-template.php | verified | wprs-theme::post_navigation::adjacent_post (anonymous, no terms); wprs-theme::post_navigation::adjacent_post (single-site post/page adjacency, published and capability-visible private statuses); theme:dynamic-blocks, http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | get_adjacent_post_link | wp-includes/link-template.php | verified | wprs-theme::post_navigation::adjacent_post_link; theme:dynamic-blocks |
 | function | get_adjacent_post_rel_link | wp-includes/link-template.php | not started |  |
 | function | get_admin_url | wp-includes/link-template.php | not started |  |
@@ -5070,7 +5070,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | set_post_format | wp-includes/post-formats.php | not started |  |
 | function | _wp_link_page | wp-includes/post-template.php | not started |  |
 | function | body_class | wp-includes/post-template.php | not started |  |
-| function | get_body_class | wp-includes/post-template.php | verified | wprs-theme::page::body_class; http:home, http:category, http:tag, http:author, http:date, http:page-two |
+| function | get_body_class | wp-includes/post-template.php | verified | wprs-theme::page::body_class; wprs-theme::page::body_class (logged-in/admin-bar/no-customize-support classes); http:home, http:category, http:tag, http:author, http:date, http:page-two, http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | get_page_template_slug | wp-includes/post-template.php | verified | wprs-rest::posts::prepare_item template field; http:rest-post, http:rest-posts |
 | function | get_post_class | wp-includes/post-template.php | verified | wprs-rest::posts::post_class (outside admin, not home; thumbnails unsupported); http:rest-post, http:rest-posts |
 | function | get_post_parent | wp-includes/post-template.php | not started |  |

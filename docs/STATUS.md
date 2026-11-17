@@ -4,8 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-17 (harness isolation merged into main; front-end, login,
-sitemaps, comments and REST write slices from main summarised below).
+Updated: 2026-11-17 (logged-in front-end pages; latest smoke gate below).
 
 ## Scope and priority
 
@@ -45,6 +44,11 @@ capabilities) and M5 (REST reads).
   block supports, scripts, fonts, footer): home, paged, single posts and
   pages, password posts, category/tag/author/date archives, search, 404.
   Query loops, comments family, search/image/navigation and 46 TT5 patterns.
+- Logged-in TT5 pages: persisted cookie sessions, role/capability-visible private
+  posts, toolbar nodes/assets/bump styles, body classes, comment edit links,
+  logged-in comment form and session-bound logout/unfiltered-HTML nonces.
+  All 31 role/route, session, toolbar preference and mobile-hint cases pass.
+  Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
 - Feeds: posts RSS2 and single-post comment feeds; XML sitemaps and XSL;
   robots.txt; canonical redirects.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
@@ -55,20 +59,20 @@ capabilities) and M5 (REST reads).
 `./harness/run quick` exits 0 when the failing set equals
 `harness/known-failures/smoke.json`.
 
-- Latest run exits 0: 105,955 cases, 26 known failures, zero new failures.
-  Rust formatting, clippy, tests and build pass; all 61 harness unit tests pass.
-  This bootstrap run uses the one-run approval override for introducing the
-  gate itself. Without approval, the guard blocks seven protected changes.
-  The owner approved the bootstrap commit trailer on 2026-11-16.
-- HTTP: all smoke cases pass. The baseline lists only the two native-storage
-  option cases and their suite (SPEC §5.3 deviation).
+- Latest smoke run exits 0: 106,906 cases, three known failures, zero new
+  failures. `Gate: PASS` and `Oracle guard: PASS`; formatting, Clippy, workspace
+  tests, build and harness comparator tests pass. No baseline additions.
+- HTTP: 241 of 241 pass, including the four-role front-end matrix. The baseline
+  lists only two native-storage option cases and their suite (SPEC §5.3).
+- One concurrent run exposed tied-timestamp comment-feed ordering; its focused
+  replay and the subsequent full smoke run pass. No oracle changes were made.
 - Native PHP-storage options: 990 of 992. Two cases and their suite differ by
   design (SPEC §5.3; `docs/DEVIATIONS.md`).
 - Everything else passes: 63,851 golden vectors in 52 suites, 2,048 storage,
   1,072 database, 212 hook, 256 cache, 992 option, 192 autoload, 2,976
-  sanitizer and 303 transient programs; 32,617 capability and 151 auth
+  sanitizer and 303 transient programs; 33,445 capability and 151 auth
   vectors; 87 query cases; schema, installer, block registry, theme checks.
-- Ledger: 239 of 4,383 functions, 151 of 7,528 methods and 18 of 257 REST
+- Ledger: 394 of 4,383 functions, 217 of 7,528 methods and 18 of 257 REST
   routes verified. `docs/PARITY.md` has the full list.
 
 ## Larger fixture families
@@ -85,24 +89,24 @@ capabilities) and M5 (REST reads).
 - Run with `WPRS_FAMILY=unit ./harness/run quick`. See `harness/README.md`.
 - Their baselines are proposals until the owner accepts them
   (`./harness/run baseline-propose`).
-- Completed sampled runs on 2026-11-16: `unit` compared 7,678 HTTP cases
-  across all 11 variants: 15 pass, 7,663 fail with HTTP 501. All 11 fixture
-  transfers pass. `scale` compared 1,608 HTTP cases: all fail with HTTP 501;
-  its fixture transfer passes. Both gates correctly exit 1; no family
-  failures were added to a tracked baseline.
+- Latest unit run (2026-11-17): 1,893 of 7,678 HTTP cases pass across all
+  11 variants; all 11 fixture transfers pass. The gate exits 1 with 5,785
+  failures and no accepted unit baseline; oracle guard passes.
+- Last scale run (2026-11-16): all 1,608 HTTP cases fail with HTTP 501;
+  fixture transfer passes. Neither family gained a failure baseline.
 - The reference cron entry point is excluded from the read-only corpus:
   it executes scheduled writes and belongs in the write-path state suite.
   Malformed XML/JSON responses stay observable without aborting a run.
 
 ## In progress
 
-REST post trash/force-delete and terms; lost-password POST; comment
-submission. Done since: logout with nonce and XML-RPC GET (405).
+REST terms, lost-password POST, comment submission and authenticated admin
+screens. Draft/future previews and remaining theme branches remain unfinished.
 
 ## Next tasks
 
 1. Finish pretty permalinks across every non-plain `unit` variant.
-2. wp-admin shell and block-editor groundwork (admin bar, dashboard, editor
+2. wp-admin shell and block-editor groundwork (dashboard, editor
    bootstrap, the REST endpoints the editor loads, media uploads).
 3. i18n (`.mo` loading, locale switching): both locale variants depend on it.
 

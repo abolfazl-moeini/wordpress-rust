@@ -56,7 +56,15 @@ pub trait QueryContext: HookContext + OptionsWriteContext {
     fn query_rows(&mut self, sql: &str) -> Result<Vec<Row>, QueryError>;
     /// `$wpdb->prefix`.
     fn table_prefix(&self) -> String;
-    /// get_current_user_id(); authenticated collections require explicit statuses.
+    /// Capability checks used by WP_Query's logged-in visibility branches.
+    fn query_can(&mut self, _cap: &str, _args: &[Value]) -> Result<bool, QueryError> {
+        if self.current_user_id() == 0 {
+            Ok(false)
+        } else {
+            Err(QueryError::Unsupported("query capability context"))
+        }
+    }
+    /// get_current_user_id().
     fn current_user_id(&self) -> u64 {
         0
     }

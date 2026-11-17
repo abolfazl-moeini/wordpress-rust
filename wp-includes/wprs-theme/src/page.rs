@@ -858,7 +858,11 @@ fn body_class<C: ThemeContext>(
         }
     }
     if wprs_query::QueryContext::current_user_id(ctx) != 0 {
-        return unsupported("logged-in body classes and the admin bar");
+        classes.push(b"logged-in".to_vec());
+        if ctx.theme_state().admin_bar {
+            classes.push(b"admin-bar".to_vec());
+            classes.push(b"no-customize-support".to_vec());
+        }
     }
     classes.push(b"wp-embed-responsive".to_vec());
     let mut page = paged(main, "page");
@@ -971,6 +975,34 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     let block_handles: Vec<String> = styles.queue.clone();
 
     let mut head = Vec::new();
+    if ctx.theme_state().admin_bar {
+        for (handle, deps) in [
+            ("dashicons", Vec::new()),
+            ("admin-bar", vec!["dashicons".into()]),
+        ] {
+            let mut after = Vec::new();
+            if handle == "admin-bar" {
+                after.push("\n\t\t@media screen { html { margin-top: 32px !important; } }\n\t\t@media screen and ( max-width: 782px ) { html { margin-top: 46px !important; } }\n\t".into());
+                after.push("@media print { #wpadminbar { display:none; } }".into());
+            }
+            styles.register(Style {
+                handle: handle.into(),
+                src: Some(
+                    [
+                        site.as_slice(),
+                        format!("/wp-includes/css/{handle}.min.css").as_bytes(),
+                    ]
+                    .concat(),
+                ),
+                file: None,
+                ver: "7.1.4".into(),
+                deps,
+                after,
+                inlined_src: None,
+            });
+        }
+        styles.queue.insert(0, "admin-bar".into());
+    }
     // wp_head priority 0: viewport meta and the auto-sizes fix.
     head.extend(b"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n");
     let mut auto_sizes = Styles::inline_only("wp-img-auto-sizes-contain");
@@ -1209,6 +1241,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         return unsupported("styles enqueued after wp_head");
     }
     foot.extend(module_foot);
+    foot.extend(crate::admin_bar::scripts(ctx)?);
     foot.extend(crate::comments::footer_scripts(ctx)?);
     // _print_emoji_detection_script.
     for hook in [
@@ -1241,6 +1274,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         .as_bytes(),
     );
 
+    let toolbar = crate::admin_bar::render(ctx, main)?;
     let charset = option(ctx, "blog_charset")?;
     let lang = {
         let locale = option(ctx, "WPLANG")?;
@@ -1262,6 +1296,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         b"</head>\n\n<body class=\"",
         &body_class,
         b"\">\n\n",
+        &toolbar,
         &template_html,
         b"\n",
         &foot,

@@ -39,8 +39,21 @@ fn adjacent_post<C: ThemeContext>(ctx: &mut C, previous: bool) -> Result<Option<
     ] {
         require_unhooked(ctx, &hook)?;
     }
-    if wprs_query::QueryContext::current_user_id(ctx) != 0 {
-        return unsupported("adjacent posts for logged-in users");
+    let user = ctx.current_user_id();
+    let mut status = "p.post_status = 'publish'".to_string();
+    if user != 0 {
+        let cap = if content::field(&post, "post_type") == b"page" {
+            "read_private_pages"
+        } else {
+            "read_private_posts"
+        };
+        if ctx.theme_can(cap, &[])? {
+            status = "(p.post_status = 'publish' OR p.post_status = 'private')".into();
+        } else {
+            status = format!(
+                "(p.post_status = 'publish' OR (p.post_status = 'private' AND p.post_author = {user}))"
+            );
+        }
     }
     let date = quote(&content::field(&post, "post_date"))?;
     let id = wprs_query::wp_query::post_id(&post);
@@ -52,7 +65,7 @@ fn adjacent_post<C: ThemeContext>(ctx: &mut C, previous: bool) -> Result<Option<
     };
     let p = ctx.table_prefix();
     let query = format!(
-        "SELECT p.ID FROM {p}posts AS p  WHERE (p.post_date {op} {date} OR (p.post_date = {date} AND p.ID {op} {id})) AND p.post_type = {post_type}  AND p.post_status = 'publish' ORDER BY p.post_date {order}, p.ID {order} LIMIT 1"
+        "SELECT p.ID FROM {p}posts AS p  WHERE (p.post_date {op} {date} OR (p.post_date = {date} AND p.ID {op} {id})) AND p.post_type = {post_type}  AND {status} ORDER BY p.post_date {order}, p.ID {order} LIMIT 1"
     );
     let Some(found) = ctx.query_column(&query)?.into_iter().next() else {
         return Ok(None);

@@ -1,9 +1,9 @@
 //! The comments block family (blocks/comments.php, comments-title.php,
 //! comment-template.php, avatar.php, comment-*.php, comments-pagination*.php
 //! and post-comments-form.php) with the comment-template.php, comment.php,
-//! link-template.php and pluggable.php helpers they call, for anonymous
-//! visitors without comment cookies on plain permalinks. Other branches
-//! (logged-in users, commenter cookies, moderation previews, legacy
+//! link-template.php and pluggable.php helpers they call, for authenticated and anonymous
+//! visitors without commenter cookies. Other branches
+//! (commenter cookies, moderation previews, legacy
 //! comments_template output, registered-user comment authors) refuse.
 use crate::blocks::{attribute, escaped, wrap, wrapper, wrapper_with_aria};
 use crate::{ThemeContext, ThemeError};
@@ -126,7 +126,7 @@ pub(crate) fn option_bytes<C: ThemeContext>(
     }
 }
 
-fn esc_html<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn esc_html<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
     match wprs_formatting::escaping::esc_html(ctx, input)
         .map_err(|error| ThemeError::Unsupported(format!("HTML escaping: {error:?}")))?
     {
@@ -212,13 +212,9 @@ fn get_params<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, ThemeError> {
         .ok_or_else(|| ThemeError::Unsupported("array query string keys".into()))
 }
 
-/// The visitor branches implemented here: logged out, no commenter cookies
-/// (wp_get_current_commenter is empty) and no moderation preview link
-/// (wp_get_unapproved_comment_author_email is empty).
-pub(crate) fn require_anonymous_visitor<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    if ctx.current_user_id() != 0 {
-        return unsupported("comment blocks for logged-in users");
-    }
+/// Registered and anonymous visitors without commenter cookies or moderation
+/// preview links. wp_get_current_commenter remains empty on these paths.
+pub(crate) fn require_supported_visitor<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     if ctx
         .request_cookies()
         .iter()
@@ -558,11 +554,21 @@ fn order(prefix: &str) -> String {
     ORDER.replace("{p}", prefix)
 }
 
+fn approval_clause<C: ThemeContext>(ctx: &C) -> String {
+    let id = ctx.current_user_id();
+    if id == 0 {
+        "( comment_approved = '1' )".into()
+    } else {
+        format!("( comment_approved = '1' OR ( user_id = {id} AND comment_approved = '0' ) )")
+    }
+}
+
 /// WP_Comment_Query found_comments for the top-level query.
 fn found_comments<C: ThemeContext>(ctx: &mut C, vars: &QueryVars) -> Result<i64, ThemeError> {
     require_unhooked(ctx, &QUERY_HOOKS)?;
     let prefix = ctx.table_prefix();
-    let mut sql = format!("SELECT COUNT(*) FROM {prefix}comments WHERE ( comment_approved = '1' )");
+    let approved = approval_clause(ctx);
+    let mut sql = format!("SELECT COUNT(*) FROM {prefix}comments WHERE {approved}");
     if vars.post != 0 {
         sql.push_str(&format!(" AND comment_post_ID = {}", vars.post));
     }
@@ -586,7 +592,7 @@ fn build_query_vars<C: ThemeContext>(
     ctx: &mut C,
     post: Option<&Row>,
 ) -> Result<QueryVars, ThemeError> {
-    require_anonymous_visitor(ctx)?;
+    require_supported_visitor(ctx)?;
     let mut vars = QueryVars {
         post: post.map_or(0, post_id),
         threaded: option(ctx, "thread_comments")?.to_bool(),
@@ -634,7 +640,8 @@ fn query_comments<C: ThemeContext>(
 ) -> Result<Vec<Thread>, ThemeError> {
     require_unhooked(ctx, &QUERY_HOOKS)?;
     let prefix = ctx.table_prefix();
-    let mut sql = format!("SELECT * FROM {prefix}comments WHERE ( comment_approved = '1' )");
+    let approved = approval_clause(ctx);
+    let mut sql = format!("SELECT * FROM {prefix}comments WHERE {approved}");
     if vars.post != 0 {
         sql.push_str(&format!(" AND comment_post_ID = {}", vars.post));
     }
@@ -1003,7 +1010,7 @@ fn avatar_loading<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>, Th
 }
 
 /// get_avatar( $comment, $size, '', $alt, array( 'class' => ... ) ).
-fn get_avatar<C: ThemeContext>(
+pub(crate) fn get_avatar<C: ThemeContext>(
     ctx: &mut C,
     comment: &Row,
     size: i64,
@@ -1152,7 +1159,7 @@ pub fn author_name<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8
         return Ok(Vec::new());
     }
     let comment = context_comment(ctx)?;
-    require_anonymous_visitor(ctx)?;
+    require_supported_visitor(ctx)?;
     let Some(comment) = comment else {
         return Ok(Vec::new());
     };
@@ -1190,7 +1197,7 @@ pub fn comment_content<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Ve
         return Ok(Vec::new());
     }
     let comment = context_comment(ctx)?;
-    require_anonymous_visitor(ctx)?;
+    require_supported_visitor(ctx)?;
     let Some(comment) = comment else {
         return Ok(Vec::new());
     };
@@ -1216,14 +1223,38 @@ pub fn comment_content<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Ve
 
 /// render_block_core_comment_edit_link: current_user_can( 'edit_comment' )
 /// is false for anonymous visitors.
-pub fn edit_link<C: ThemeContext>(ctx: &mut C, _block: &Block) -> Result<Vec<u8>, ThemeError> {
-    if context(ctx, "commentId").is_none() {
+pub fn edit_link<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let Some(id) = context(ctx, "commentId") else {
+        return Ok(Vec::new());
+    };
+    if !ctx.theme_can("edit_comment", std::slice::from_ref(&id))? {
         return Ok(Vec::new());
     }
-    if ctx.current_user_id() != 0 {
-        return unsupported("comment edit links for logged-in users");
-    }
-    Ok(Vec::new())
+    let link = site_url(
+        ctx,
+        format!("/wp-admin/comment.php?action=editcomment&c={}", id.to_int()).as_bytes(),
+    )?;
+    let link = filter_string(ctx, "get_edit_comment_link", &link, &[id])?;
+    let classes = align_classes(block).join(&b' ');
+    let attrs = wrapper(ctx, block, &classes)?;
+    let target = match attr(block, "linkTarget") {
+        Some(Value::String(s)) if !s.is_empty() => {
+            [b"target=\"".as_slice(), &escaped(ctx, &s)?, b"\""].concat()
+        }
+        _ => Vec::new(),
+    };
+    Ok(wrap(
+        "div",
+        &attrs,
+        &[
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, &link)?,
+            b"\" ",
+            &target,
+            b">Edit</a>",
+        ]
+        .concat(),
+    ))
 }
 
 /// get_comment_reply_link( array( 'depth' => ..., 'max_depth' => ... ), $comment ).
@@ -1251,7 +1282,7 @@ fn reply_link<C: ThemeContext>(
         content::get_permalink(ctx, &post)?
     };
     require_unhooked(ctx, &["comment_reply_link_args"])?;
-    if option(ctx, "comment_registration")?.to_bool() {
+    if ctx.current_user_id() == 0 && option(ctx, "comment_registration")?.to_bool() {
         return unsupported("comment reply login links");
     }
     let id = field(comment, "comment_ID");
@@ -1664,7 +1695,7 @@ fn comment_form<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, The
         require_unhooked(ctx, &["comment_form_comments_closed"])?;
         return Ok(Vec::new());
     }
-    require_anonymous_visitor(ctx)?;
+    require_supported_visitor(ctx)?;
     require_unhooked(
         ctx,
         &[
@@ -1784,16 +1815,39 @@ fn comment_form<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, The
         html.extend(b"</small>");
     }
     html.extend(b"</h3>");
-    if option(ctx, "comment_registration")?.to_bool() {
+    if ctx.current_user_id() == 0 && option(ctx, "comment_registration")?.to_bool() {
         return unsupported("comment forms that require login");
     }
     let action = site_url(ctx, b"/wp-comments-post.php")?;
     html.extend(b"<form action=\"");
     html.extend(content::esc_url(ctx, &action)?);
     html.extend(b"\" method=\"post\" id=\"commentform\" class=\"comment-form\">");
-    html.extend(b"<p class=\"comment-notes\"><span id=\"email-notes\">Your email address will not be published.</span>");
-    html.extend(&required_text);
-    html.extend(b"</p>");
+    let logged_in = ctx.current_user_id() != 0;
+    if logged_in {
+        require_unhooked(
+            ctx,
+            &["comment_form_logged_in", "comment_form_logged_in_after"],
+        )?;
+        let user = crate::admin_bar::user(ctx)?;
+        let name = esc_html(ctx, &field(&user, "display_name"))?;
+        let profile = site_url(ctx, b"/wp-admin/profile.php")?;
+        let permalink = content::get_permalink(ctx, post)?;
+        let permalink = filter_string(ctx, "the_permalink", &permalink, &[Value::Int(id)])?;
+        let logout = crate::admin_bar::logout_url(ctx, &permalink)?;
+        html.extend(b"<p class=\"logged-in-as\">Logged in as ");
+        html.extend(name);
+        html.extend(b". <a href=\"");
+        html.extend(profile);
+        html.extend(b"\">Edit your profile</a>. <a href=\"");
+        html.extend(logout);
+        html.extend(b"\">Log out?</a>");
+        html.extend(&required_text);
+        html.extend(b"</p>");
+    } else {
+        html.extend(b"<p class=\"comment-notes\"><span id=\"email-notes\">Your email address will not be published.</span>");
+        html.extend(&required_text);
+        html.extend(b"</p>");
+    }
     let comment_field = [
         b"<p class=\"comment-form-comment\"><label for=\"comment\">Comment".as_slice(),
         &required_indicator,
@@ -1806,7 +1860,7 @@ fn comment_form<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, The
         &comment_field,
         &[],
     )?);
-    for (name, field_html) in fields {
+    for (name, field_html) in fields.into_iter().filter(|_| !logged_in) {
         let hook = format!("comment_form_field_{name}");
         html.extend(filter_string(ctx, &hook, &field_html, &[])?);
         html.push(b'\n');
@@ -1829,7 +1883,14 @@ fn comment_form<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, The
     )?;
     html.extend(b"<p class=\"form-submit wp-block-button\"><input name=\"submit\" type=\"submit\" id=\"submit\" class=\"wp-block-button__link wp-element-button\" value=\"Post Comment\" /> ");
     html.extend(id_fields);
-    html.extend(b"</p></form>\t</div><!-- #respond -->\n\t");
+    html.extend(b"</p>");
+    if logged_in && ctx.theme_can("unfiltered_html", &[])? {
+        let nonce = ctx.theme_nonce(format!("unfiltered-html-comment_{id}").as_bytes())?;
+        html.extend(b"<input type=\"hidden\" id=\"_wp_unfiltered_html_comment_disabled\" name=\"_wp_unfiltered_html_comment_disabled\" value=\"");
+        html.extend(nonce);
+        html.extend(b"\" /><script>\n(function(){if(window===window.parent){document.getElementById('_wp_unfiltered_html_comment_disabled').name='_wp_unfiltered_html_comment';}})();\n//# sourceURL=wp_comment_form_unfiltered_html_nonce\n</script>\n");
+    }
+    html.extend(b"</form>\t</div><!-- #respond -->\n\t");
     Ok(html)
 }
 

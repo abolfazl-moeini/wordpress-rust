@@ -54,7 +54,7 @@ def check(config, port):
     failures = []
     comparisons = 0
     base = f'http://127.0.0.1:{port}'
-    with (ROOT / 'harness/.local/assets-server.log').open('w') as log:
+    with (instance.DIR / 'assets-server.log').open('w') as log:
         server = subprocess.Popen([str(ROOT / 'target/debug/wprs'), 'serve', '--config', str(config),
                                    '--root', str(ROOT), '--listen', f'127.0.0.1:{port}'], cwd=ROOT, stdout=log, stderr=log)
         try:

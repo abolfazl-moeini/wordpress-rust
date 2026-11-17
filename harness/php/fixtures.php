@@ -207,6 +207,33 @@ $subscriber = get_user_by('login', 'wprs_subscriber');
 $subscriber_token = 'wprs-harness-subscriber-token-00000000000000';
 update_user_meta($subscriber->ID, 'session_tokens', [hash('sha256', $subscriber_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
 $subscriber_cookie = LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($subscriber->ID, 2000000000, 'logged_in', $subscriber_token));
+// Front-end documents authenticated through real persisted cookie sessions.
+foreach (['administrator', 'editor', 'author', 'subscriber'] as $front_role) {
+    $front_user = $front_role === 'administrator' ? get_user_by('id', 1) : get_user_by('login', 'wprs_' . $front_role);
+    $front_token = $front_role === 'administrator' ? $session_token : ($front_role === 'subscriber' ? $subscriber_token : 'wprs-harness-front-' . $front_role . '-token-00000000');
+    update_user_meta($front_user->ID, 'session_tokens', [hash('sha256', $front_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
+    $front_cookie = LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($front_user->ID, 2000000000, 'logged_in', $front_token));
+    foreach (['home' => $base . '/', 'post' => get_permalink($ids['published']), 'page' => get_permalink($ids['page']), 'archive' => get_term_link((int)$category['term_id'], 'category'), 'search' => get_search_link('fixture'), '404' => $base . '/?p=999999999'] as $front_kind => $front_url) {
+        $add('front-' . $front_role . '-' . $front_kind, $front_url);
+        $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $front_cookie];
+    }
+}
+foreach (['mobile-agent' => ['User-Agent' => 'Mobile'], 'mobile-hint' => ['Sec-CH-UA-Mobile' => '?1'], 'desktop-hint' => ['Sec-CH-UA-Mobile' => '?0', 'User-Agent' => 'Mobile']] as $mobile_case => $mobile_headers) {
+    $add('front-' . $mobile_case, $base . '/');
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $logged_in_cookie] + $mobile_headers;
+}
+$add('front-invalid-cookie', $base . '/');
+$corpus[array_key_last($corpus)]['headers'] = ['Cookie' => LOGGED_IN_COOKIE . '=wprs_admin%7C2000000000%7C' . $session_token . '%7Cbad'];
+$add('front-expired-cookie', $base . '/');
+$corpus[array_key_last($corpus)]['headers'] = ['Cookie' => LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie(1, 1700000000, 'logged_in', $session_token))];
+$add('front-missing-session', $base . '/');
+$corpus[array_key_last($corpus)]['headers'] = ['Cookie' => LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie(1, 2000000000, 'logged_in', 'wprs-no-persisted-session-token-0000000000'))];
+$hidden_user = get_user_by('login', 'wprs_contributor');
+update_user_meta($hidden_user->ID, 'show_admin_bar_front', 'false');
+$hidden_token = 'wprs-hidden-toolbar-session-token-00000000';
+update_user_meta($hidden_user->ID, 'session_tokens', [hash('sha256', $hidden_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
+$add('front-toolbar-hidden', get_permalink($ids['published']));
+$corpus[array_key_last($corpus)]['headers'] = ['Cookie' => LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($hidden_user->ID, 2000000000, 'logged_in', $hidden_token))];
 $rest_draft_page = $ensure_post('wprs-rest-draft-page', ['post_type' => 'page', 'post_status' => 'draft']);
 $rest_trash_id = (int)get_option('wprs_rest_trash_fixture', 0);
 if (!$rest_trash_id || !get_post($rest_trash_id)) {

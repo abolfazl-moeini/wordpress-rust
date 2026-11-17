@@ -1,0 +1,417 @@
+//! Single-site front-end toolbar: admin-bar.php and WP_Admin_Bar's bound tree.
+use crate::{ThemeContext, ThemeError};
+use wprs_feeds::content;
+use wprs_hooks::apply_filters;
+use wprs_php::Value;
+use wprs_query::{
+    Row,
+    wp_query::{QueriedObject, WpQuery, get_queried_object, post_id},
+};
+
+fn unsupported<T>(s: &str) -> Result<T, ThemeError> {
+    Err(ThemeError::Unsupported(s.into()))
+}
+pub(crate) fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<String, ThemeError> {
+    Ok(match wprs_options::get(ctx, name, None)? {
+        Value::String(s) => String::from_utf8_lossy(&s).into_owned(),
+        Value::Int(n) => n.to_string(),
+        Value::Bool(true) => "1".into(),
+        _ => String::new(),
+    })
+}
+fn attr<C: ThemeContext>(ctx: &mut C, s: &str) -> Result<String, ThemeError> {
+    Ok(String::from_utf8_lossy(&content::esc_attr(ctx, s.as_bytes())?).into_owned())
+}
+fn url<C: ThemeContext>(ctx: &mut C, s: &str) -> Result<String, ThemeError> {
+    Ok(String::from_utf8_lossy(&content::esc_url(ctx, s.as_bytes())?).into_owned())
+}
+pub(crate) fn user<C: ThemeContext>(ctx: &mut C) -> Result<Row, ThemeError> {
+    let p = ctx.table_prefix();
+    let id = ctx.current_user_id();
+    ctx.query_rows(&format!("SELECT * FROM {p}users WHERE ID = {id} LIMIT 1"))?
+        .into_iter()
+        .next()
+        .ok_or_else(|| ThemeError::Unsupported("missing current user".into()))
+}
+pub fn showing<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
+    let id = ctx.current_user_id();
+    if id == 0 {
+        return Ok(false);
+    }
+    let p = ctx.table_prefix();
+    let pref = ctx.query_column(&format!("SELECT meta_value FROM {p}usermeta WHERE user_id = {id} AND meta_key = 'show_admin_bar_front' ORDER BY umeta_id LIMIT 1"))?;
+    Ok(apply_filters(
+        ctx,
+        "show_admin_bar",
+        Value::Bool(pref.first().is_none_or(|v| v == b"true")),
+        &[],
+    )
+    .to_bool())
+}
+pub(crate) fn logout_url<C: ThemeContext>(
+    ctx: &mut C,
+    redirect: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let mut link = format!("{}/wp-login.php?action=logout", option(ctx, "siteurl")?);
+    if !redirect.is_empty() {
+        link.push_str("&redirect_to=");
+        link.push_str(&String::from_utf8_lossy(
+            &wprs_formatting::query_arg::urlencode(redirect),
+        ));
+    }
+    link.push_str("&_wpnonce=");
+    link.push_str(&String::from_utf8_lossy(&ctx.theme_nonce(b"log-out")?));
+    let link = crate::comments::esc_html(ctx, link.as_bytes())?;
+    match apply_filters(
+        ctx,
+        "logout_url",
+        Value::String(link),
+        &[Value::String(redirect.to_vec())],
+    ) {
+        Value::String(s) => Ok(s),
+        _ => unsupported("non-string logout_url"),
+    }
+}
+
+#[derive(Default)]
+struct Item {
+    id: String,
+    title: String,
+    href: String,
+    class: String,
+    label: String,
+    tabindex: Option<i32>,
+    groups: Vec<Group>,
+}
+struct Group {
+    id: String,
+    class: String,
+    items: Vec<Item>,
+}
+impl Item {
+    fn new(id: &str, title: &str, href: &str) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            href: href.into(),
+            ..Self::default()
+        }
+    }
+    fn label(mut self, s: &str) -> Self {
+        self.label = s.into();
+        self
+    }
+    fn group(mut self, id: &str, class: &str, items: Vec<Item>) -> Self {
+        if !items.is_empty() {
+            self.groups.push(Group {
+                id: id.into(),
+                class: class.into(),
+                items,
+            });
+        }
+        self
+    }
+}
+fn group<C: ThemeContext>(ctx: &mut C, g: &Group, label: &str) -> Result<String, ThemeError> {
+    let mut out = "<ul role='menu'".to_owned();
+    if !label.is_empty() {
+        out.push_str(&format!(" aria-label='{}'", attr(ctx, label)?));
+    }
+    out.push_str(&format!(
+        " id='wp-admin-bar-{}' class=\"{}\">",
+        attr(ctx, &g.id)?,
+        attr(ctx, &g.class)?
+    ));
+    for i in &g.items {
+        out.push_str(&item(ctx, i)?);
+    }
+    out.push_str("</ul>");
+    Ok(out)
+}
+fn item<C: ThemeContext>(ctx: &mut C, i: &Item) -> Result<String, ThemeError> {
+    let parent = !i.groups.is_empty();
+    let classes = format!("{}{}", if parent { "menupop " } else { "" }, i.class);
+    let mut out = format!("<li role='group' id='wp-admin-bar-{}'", attr(ctx, &i.id)?);
+    if !classes.trim().is_empty() {
+        out.push_str(&format!(" class=\"{}\"", attr(ctx, classes.trim())?));
+    }
+    out.push('>');
+    if i.href.is_empty() {
+        out.push_str("<div class=\"ab-item ab-empty-item\"");
+    } else {
+        out.push_str("<a class='ab-item'");
+    }
+    if let Some(t) = i.tabindex {
+        out.push_str(&format!(" tabindex=\"{t}\""));
+    }
+    out.push_str(" role=\"menuitem\"");
+    if parent {
+        out.push_str(" aria-expanded=\"false\"");
+    }
+    if !i.href.is_empty() {
+        out.push_str(&format!(" href='{}'", url(ctx, &i.href)?));
+    }
+    out.push('>');
+    out.push_str(&i.title);
+    out.push_str(if i.href.is_empty() { "</div>" } else { "</a>" });
+    if parent {
+        out.push_str("<div class=\"ab-sub-wrapper\">");
+        for g in &i.groups {
+            out.push_str(&group(ctx, g, &i.label)?);
+        }
+        out.push_str("</div>");
+    }
+    out.push_str("</li>");
+    Ok(out)
+}
+
+pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, ThemeError> {
+    if !ctx.theme_state().admin_bar {
+        return Ok(Vec::new());
+    }
+    for hook in [
+        "wp_admin_bar_class",
+        "admin_bar_init",
+        "add_admin_bar_menus",
+        "admin_bar_menu",
+        "wp_before_admin_bar_render",
+        "wp_after_admin_bar_render",
+        "customize_register",
+        "wp_admin_bar_show_site_icons",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(&format!("{hook} callbacks"));
+        }
+    }
+    let site = option(ctx, "siteurl")?;
+    let admin = format!("{site}/wp-admin/");
+    let u = user(ctx)?;
+    let name = content::field(&u, "display_name");
+    let login = content::field(&u, "user_login");
+    // add_menus priority 0: the large user avatar is requested before my-account.
+    let avatar64 = avatar(ctx, 64)?;
+    let mut info = String::from_utf8_lossy(&avatar64).into_owned();
+    info.push_str(&format!(
+        "<span class='display-name'>{}</span>",
+        String::from_utf8_lossy(&crate::comments::esc_html(ctx, &name)?)
+    ));
+    if name != login {
+        info.push_str(&format!(
+            "<span class='username'>{}</span>",
+            String::from_utf8_lossy(&crate::comments::esc_html(ctx, &login)?)
+        ));
+    }
+    info.push_str("<span class='display-name edit-profile'>Edit Profile</span>");
+    let profile = format!("{admin}profile.php");
+    let logout = String::from_utf8_lossy(&logout_url(ctx, b"")?).into_owned();
+    let account_children = vec![
+        Item::new("user-info", &info, &profile),
+        Item::new("logout", "Log Out", &logout),
+    ];
+
+    let mut top = Vec::new();
+    top.push(Item::new("wp-logo", "<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"screen-reader-text\">About WordPress</span>", &format!("{admin}about.php"))
+        .label("About WordPress").group("wp-logo-default", "ab-submenu", vec![Item::new("about", "About WordPress", &format!("{admin}about.php")), Item::new("contribute", "Get Involved", &format!("{admin}contribute.php"))])
+        .group("wp-logo-external", "ab-sub-secondary ab-submenu", vec![
+            Item::new("wporg", "WordPress.org", "https://wordpress.org/"),
+            Item::new("documentation", "Documentation", "https://wordpress.org/documentation/"),
+            Item::new("learn", "Learn WordPress", "https://learn.wordpress.org/"),
+            Item::new("support-forums", "Support", "https://wordpress.org/support/forums/"),
+            Item::new("feedback", "Feedback", "https://wordpress.org/support/forum/requests-and-feedback"),
+        ]));
+    let blog = option(ctx, "blogname")?;
+    if blog.chars().count() > 40 || blog.is_empty() {
+        return unsupported("toolbar site title excerpt/fallback");
+    }
+    let mut site_items = vec![Item::new("dashboard", "Dashboard", &admin)];
+    if ctx.theme_can("activate_plugins", &[])? {
+        site_items.push(Item::new(
+            "plugins",
+            "Plugins",
+            &format!("{admin}plugins.php"),
+        ));
+    }
+    let mut appearance = Vec::new();
+    if ctx.theme_can("switch_themes", &[])? {
+        appearance.push(Item::new("themes", "Themes", &format!("{admin}themes.php")));
+    }
+    top.push(
+        Item::new("site-name", &blog, &admin)
+            .label(&blog)
+            .group("site-name-default", "ab-submenu", site_items)
+            .group("appearance", "ab-submenu", appearance),
+    );
+    if ctx.theme_can("edit_theme_options", &[])? {
+        let template = ctx.theme_state().template_id.clone();
+        top.push(Item::new(
+            "site-editor",
+            "Edit Site",
+            &format!(
+                "{admin}site-editor.php?postType=wp_template&postId={}&canvas=edit",
+                template
+            ),
+        ));
+    }
+    if ctx.theme_can("edit_posts", &[])? {
+        let p = ctx.table_prefix();
+        let count = ctx
+            .query_column(&format!(
+                "SELECT COUNT(*) FROM {p}comments WHERE comment_approved = '0'"
+            ))?
+            .first()
+            .map_or(0, |s| Value::String(s.clone()).to_int());
+        top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{count}</span><span class=\"screen-reader-text comments-in-moderation-text\">{count} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
+    }
+    let mut new_items = Vec::new();
+    for (cap, id, title, path) in [
+        ("edit_posts", "new-post", "Post", "post-new.php"),
+        ("upload_files", "new-media", "Media", "media-new.php"),
+        ("manage_links", "new-link", "Link", "link-add.php"),
+        (
+            "edit_pages",
+            "new-page",
+            "Page",
+            "post-new.php?post_type=page",
+        ),
+        ("create_users", "new-user", "User", "user-new.php"),
+    ] {
+        if ctx.theme_can(cap, &[])? {
+            new_items.push(Item::new(id, title, &format!("{admin}{path}")));
+        }
+    }
+    if let Some(first) = new_items.first() {
+        top.push(Item::new("new-content", "<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label\">New</span>", &first.href).label("New").group("new-content-default", "ab-submenu", new_items));
+    }
+    let (queried, _) = get_queried_object(ctx, main)?;
+    match queried {
+        Some(QueriedObject::Post(post)) => {
+            let id = post_id(&post);
+            if ctx.theme_can("edit_post", &[Value::Int(id)])? {
+                top.push(Item::new(
+                    "edit",
+                    if content::field(&post, "post_type") == b"page" {
+                        "Edit Page"
+                    } else {
+                        "Edit Post"
+                    },
+                    &format!("{admin}post.php?post={id}&action=edit"),
+                ));
+            }
+        }
+        Some(QueriedObject::Term(term)) => {
+            let id = Value::String(content::field(&term, "term_id")).to_int();
+            if ctx.theme_can("edit_term", &[Value::Int(id)])? {
+                let tax = content::field(&term, "taxonomy");
+                top.push(Item::new(
+                    "edit",
+                    if tax == b"category" {
+                        "Edit Category"
+                    } else {
+                        "Edit Tag"
+                    },
+                    &format!(
+                        "{admin}term.php?taxonomy={}&tag_ID={id}&post_type=post",
+                        String::from_utf8_lossy(&tax)
+                    ),
+                ));
+            }
+        }
+        Some(QueriedObject::User(id)) if ctx.theme_can("edit_user", &[Value::Int(id)])? => {
+            let link = if id as u64 == ctx.current_user_id() {
+                profile.clone()
+            } else {
+                format!("{admin}user-edit.php?user_id={id}")
+            };
+            top.push(Item::new("edit", "Edit User", &link));
+        }
+        _ => {}
+    }
+    let avatar28 = avatar(ctx, 28)?;
+    let howdy = format!(
+        "Howdy, <span class=\"display-name\">{}</span>{}",
+        String::from_utf8_lossy(&crate::comments::esc_html(ctx, &name)?),
+        String::from_utf8_lossy(&avatar28)
+    );
+    let mut account = Item::new("my-account", &howdy, &profile)
+        .label(&format!("Howdy, {}", String::from_utf8_lossy(&name)))
+        .group("user-actions", "ab-submenu", account_children);
+    if !avatar28.is_empty() {
+        account.class = "with-avatar".into();
+    }
+    let home = content::home_url(ctx, b"/")?;
+    let form = format!(
+        "<form action=\"{}\" method=\"get\" id=\"adminbarsearch\"><input class=\"adminbar-input\" name=\"s\" id=\"adminbar-search\" type=\"text\" value=\"\" maxlength=\"150\" /><label for=\"adminbar-search\" class=\"screen-reader-text\">Search</label><input type=\"submit\" class=\"adminbar-button\" value=\"Search\" /></form>",
+        url(ctx, &String::from_utf8_lossy(&home))?
+    );
+    let mut search = Item::new("search", &form, "");
+    search.class = "admin-bar-search".into();
+    search.tabindex = Some(-1);
+    let mobile = ctx.theme_state().mobile;
+    let mobile = apply_filters(ctx, "wp_is_mobile", Value::Bool(mobile), &[]).to_bool();
+    let mut out = format!(
+        "<div id=\"wpadminbar\" class=\"nojq nojs{}\"><div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">",
+        if mobile { " mobile" } else { "" }
+    );
+    out.push_str(&group(
+        ctx,
+        &Group {
+            id: "root-default".into(),
+            class: "ab-top-menu".into(),
+            items: top,
+        },
+        "",
+    )?);
+    out.push_str(&group(
+        ctx,
+        &Group {
+            id: "top-secondary".into(),
+            class: "ab-top-secondary ab-top-menu".into(),
+            items: vec![account, search],
+        },
+        "",
+    )?);
+    out.push_str("</div></div>");
+    Ok(out.into_bytes())
+}
+fn avatar<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>, ThemeError> {
+    let row = vec![
+        (
+            "user_id".into(),
+            Some(ctx.current_user_id().to_string().into_bytes()),
+        ),
+        ("comment_type".into(), Some(b"comment".to_vec())),
+    ];
+    crate::comments::get_avatar(ctx, &row, size, b"", b"")
+}
+
+pub fn scripts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    use wprs_scripts::{Dependencies, Dependency, Kind, Ver};
+    if !ctx.theme_state().admin_bar {
+        return Ok(Vec::new());
+    }
+    let site = option(ctx, "siteurl")?;
+    let mut scripts = Dependencies::new(Kind::Scripts, &site, "7.1.4", &["/wp-includes/js/"]);
+    scripts.add(Dependency::new(
+        "hoverintent-js",
+        Some("/wp-includes/js/hoverintent-js.min.js"),
+        &[],
+        Ver::Text("2.2.1".into()),
+        true,
+    ));
+    scripts.add(Dependency::new(
+        "admin-bar",
+        Some("/wp-includes/js/admin-bar.min.js"),
+        &["hoverintent-js"],
+        Ver::Default,
+        true,
+    ));
+    scripts
+        .enqueue("admin-bar")
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    let settings = wprs_scripts::script_concat_settings(ctx, false)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    let mut out = Vec::new();
+    wprs_scripts::print_footer_scripts(ctx, &mut scripts, &settings, &mut out)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    Ok(out)
+}

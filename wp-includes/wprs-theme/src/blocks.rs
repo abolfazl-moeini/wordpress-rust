@@ -644,7 +644,11 @@ pub fn render<C: ThemeContext>(
                         return Ok(Some(Vec::new()));
                     };
                     if content::post_password_required(ctx, post)
-                        || content::field(post, "post_status") != b"publish"
+                        || (content::field(post, "post_status") != b"publish"
+                            && !ctx.theme_can(
+                                "read_post",
+                                &[Value::Int(wprs_query::wp_query::post_id(post))],
+                            )?)
                     {
                         return Ok(Some(Vec::new()));
                     }

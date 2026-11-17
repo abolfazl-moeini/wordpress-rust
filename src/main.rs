@@ -451,6 +451,25 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("accept")
         .map(|value| value.as_bytes().to_vec());
+    // vars.php::wp_is_mobile: client hint takes precedence over User-Agent.
+    let mobile = request.headers().get("sec-ch-ua-mobile").map_or_else(
+        || {
+            user_agent.as_ref().is_some_and(|ua| {
+                [
+                    "Mobile",
+                    "Android",
+                    "Silk/",
+                    "Kindle",
+                    "BlackBerry",
+                    "Opera Mini",
+                    "Opera Mobi",
+                ]
+                .iter()
+                .any(|s| ua.windows(s.len()).any(|w| w == s.as_bytes()))
+            })
+        },
+        |hint| hint.as_bytes() == b"?1",
+    );
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
@@ -531,6 +550,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
         };
+        ctx.theme.mobile = mobile;
         if conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
             return;
@@ -1277,6 +1297,14 @@ impl wprs_query::QueryContext for Ctx {
     fn table_prefix(&self) -> String {
         self.database.prefix().to_string()
     }
+    fn query_can(
+        &mut self,
+        cap: &str,
+        args: &[wprs_php::Value],
+    ) -> Result<bool, wprs_query::QueryError> {
+        wprs_auth::capabilities::current_user_can(self, cap.as_bytes(), args)
+            .map_err(|_| wprs_query::QueryError::Unsupported("query capability check"))
+    }
     fn current_user_id(&self) -> u64 {
         self.current_user
     }
@@ -1557,6 +1585,31 @@ impl wprs_theme::ThemeContext for Ctx {
     }
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
         self.cookies.clone()
+    }
+    fn theme_can(
+        &mut self,
+        cap: &str,
+        args: &[wprs_php::Value],
+    ) -> Result<bool, wprs_theme::ThemeError> {
+        wprs_auth::capabilities::current_user_can(self, cap.as_bytes(), args)
+            .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
+    }
+    fn theme_nonce(&mut self, action: &[u8]) -> Result<Vec<u8>, wprs_theme::ThemeError> {
+        let site = option_text(self, "siteurl");
+        let names = wprs_auth::cookie::CookieNames::new(&site);
+        let cookie = self
+            .cookies
+            .iter()
+            .find(|(n, _)| n == names.logged_in.as_bytes())
+            .map(|(_, v)| v.clone());
+        let token = wprs_auth::cookie::session_token(cookie.as_deref());
+        wprs_auth::cookie::wp_create_nonce(
+            self,
+            &wprs_php::Value::String(action.to_vec()),
+            self.current_user,
+            &token,
+        )
+        .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
     }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
@@ -2025,6 +2078,23 @@ fn dispatch(
     if ctx.method != "GET" {
         return Ok(None);
     }
+    let names = wprs_auth::cookie::CookieNames::new(&option_text(ctx, "siteurl"));
+    let cookie = |name: &str| {
+        ctx.cookies
+            .iter()
+            .find(|(n, _)| n == name.as_bytes())
+            .map(|(_, v)| v.clone())
+    };
+    let auth = cookie(&names.auth);
+    let logged = cookie(&names.logged_in);
+    ctx.current_user = wprs_auth::cookie::determine_current_user(
+        ctx,
+        auth.as_deref(),
+        logged.as_deref(),
+        false,
+        false,
+    )
+    .map_err(|e| e.to_string())?;
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
     wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;
     if main.flags.is_home

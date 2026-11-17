@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
 //! Block-theme template resolution (template.php, block-template.php and
 //! block-template-utils.php). Bundled HTML is compiled into the Rust product;
-//! no PHP files are loaded. Canvas output remains explicitly unsupported.
+//! no PHP files are loaded. Authenticated pages use the request cookie session.
+pub mod admin_bar;
 mod assets;
 pub mod blocks;
 mod button;
@@ -31,6 +32,7 @@ pub mod variations;
 
 use std::fmt;
 use wprs_feeds::{FeedContext, Response};
+use wprs_php::Value;
 use wprs_query::wp_query::WpQuery;
 
 #[derive(Debug)]
@@ -68,6 +70,9 @@ impl From<wprs_options::OptionError> for ThemeError {
 #[derive(Debug, Default)]
 pub struct ThemeState {
     pub main: Option<WpQuery>,
+    pub template_id: String,
+    pub admin_bar: bool,
+    pub mobile: bool,
     pub rendering_content: Vec<i64>,
     pub rendering_patterns: Vec<String>,
     pub rendering_parts: Vec<String>,
@@ -91,6 +96,19 @@ pub trait ThemeContext: FeedContext {
     fn theme_state(&mut self) -> &mut ThemeState;
     /// `$_COOKIE` for the current request, as (name, value) pairs.
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)>;
+    fn theme_can(&mut self, cap: &str, args: &[Value]) -> Result<bool, ThemeError> {
+        if self.current_user_id() == 0 {
+            return Ok(false);
+        }
+        Err(ThemeError::Unsupported(format!(
+            "capability {cap} with {args:?}"
+        )))
+    }
+    fn theme_nonce(&mut self, _action: &[u8]) -> Result<Vec<u8>, ThemeError> {
+        Err(ThemeError::Unsupported(
+            "authenticated nonce context".into(),
+        ))
+    }
 }
 
 pub fn process_interactivity<C: ThemeContext>(
@@ -110,19 +128,22 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
     }
     ctx.theme_state().main = Some(main.clone());
     ctx.feed_state().post = main.posts.first().cloned();
+    ctx.theme_state().admin_bar = admin_bar::showing(ctx)?;
     let body = page::render(ctx, main)?;
     let mut headers = vec![(
         "Content-Type".to_string(),
         "text/html; charset=UTF-8".to_string(),
     )];
     headers.extend(page::link_headers(ctx, main)?);
-    // WP::send_headers: nocache headers for password-protected singular posts.
-    if main.flags.is_singular
-        && !main.flags.is_404
-        && main
-            .posts
-            .first()
-            .is_some_and(|post| !wprs_feeds::content::field(post, "post_password").is_empty())
+    // WP::send_headers: nocache for logged-in viewers and protected singulars.
+    if main.flags.is_404
+        || ctx.current_user_id() != 0
+        || main.flags.is_singular
+            && !main.flags.is_404
+            && main
+                .posts
+                .first()
+                .is_some_and(|post| !wprs_feeds::content::field(post, "post_password").is_empty())
     {
         headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
         headers.push((
@@ -130,16 +151,7 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
             "no-cache, must-revalidate, max-age=0, no-store, private".into(),
         ));
     }
-    let status = if main.flags.is_404 {
-        headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
-        headers.push((
-            "Cache-Control".into(),
-            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
-        ));
-        404
-    } else {
-        200
-    };
+    let status = if main.flags.is_404 { 404 } else { 200 };
     Ok(Response {
         status,
         headers,

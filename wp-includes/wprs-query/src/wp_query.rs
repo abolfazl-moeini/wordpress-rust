@@ -548,13 +548,6 @@ impl WpQuery {
     /// WP_Query::get_posts.
     pub fn get_posts<C: QueryContext>(&mut self, ctx: &mut C) -> Result<(), QueryError> {
         self.parse_query(ctx)?;
-        if ctx.current_user_id() != 0
-            && (self.flags.is_singular || var_empty(&self.vars, "post_status"))
-        {
-            return Err(QueryError::Unsupported(
-                "logged-in WP_Query without explicit collection statuses",
-            ));
-        }
         do_action(ctx, "pre_get_posts", &[]);
         Self::fill_query_vars(&mut self.vars);
         let prefix = ctx.table_prefix();
@@ -1110,20 +1103,33 @@ impl WpQuery {
                 .filter(|s| s.public)
                 .map(|s| s.name)
                 .collect();
-            let clauses: Vec<String> = queried
-                .iter()
-                .map(|t| -> Result<String, QueryError> {
-                    Ok(format!(
-                        "({posts}.post_type = {} AND ({}))",
-                        quote(t.as_bytes())?,
-                        public
-                            .iter()
-                            .map(|s| format!("{posts}.post_status = '{s}'"))
-                            .collect::<Vec<_>>()
-                            .join(" OR ")
-                    ))
-                })
-                .collect::<Result<_, _>>()?;
+            let mut clauses = Vec::new();
+            for t in queried {
+                let mut statuses: Vec<String> = public
+                    .iter()
+                    .map(|s| format!("{posts}.post_status = '{s}'"))
+                    .collect();
+                let user = ctx.current_user_id();
+                if user != 0 {
+                    let cap = if t == "page" {
+                        "read_private_pages"
+                    } else {
+                        "read_private_posts"
+                    };
+                    if ctx.query_can(cap, &[])? {
+                        statuses.push(format!("{posts}.post_status = 'private'"));
+                    } else {
+                        statuses.push(format!(
+                            "({posts}.post_author = {user} AND {posts}.post_status = 'private')"
+                        ));
+                    }
+                }
+                clauses.push(format!(
+                    "({posts}.post_type = {} AND ({}))",
+                    quote(t.as_bytes())?,
+                    statuses.join(" OR ")
+                ));
+            }
             where_ += &format!(" AND ({})", clauses.join(" OR "));
         } else {
             where_ += &post_type_where;
@@ -1293,7 +1299,22 @@ impl WpQuery {
             }
             if !q_status.contains(&status) {
                 match registry::post_status(&status) {
-                    Some(obj) if !obj.public => self.posts.clear(),
+                    Some(obj) if !obj.public => {
+                        let id = post_id(first);
+                        let user = ctx.current_user_id();
+                        if user == 0 {
+                            self.posts.clear();
+                        } else if obj.protected {
+                            if ctx.query_can("edit_post", &[Value::Int(id)])? {
+                                return Err(QueryError::Unsupported(
+                                    "authenticated draft/future previews",
+                                ));
+                            }
+                            self.posts.clear();
+                        } else if !obj.private || !ctx.query_can("read_post", &[Value::Int(id)])? {
+                            self.posts.clear();
+                        }
+                    }
                     Some(_) => {}
                     None => self.posts.clear(),
                 }

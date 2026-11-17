@@ -4,7 +4,7 @@
 //! password-protected posts refuse explicitly.
 use crate::comments::{
     comment_author, comment_link, comment_value, field, filter, filter_string, get_comment,
-    get_post, int, option_bytes, require_anonymous_visitor, require_unhooked, text,
+    get_post, int, option_bytes, require_supported_visitor, require_unhooked, text,
 };
 use crate::{ThemeContext, ThemeError};
 use wprs_feeds::{Response, content, rss2};
@@ -156,7 +156,10 @@ pub fn serve<C: ThemeContext>(
     if !canonical_form {
         return unsupported("canonical redirects for comment feeds");
     }
-    require_anonymous_visitor(ctx)?;
+    if ctx.current_user_id() != 0 {
+        return unsupported("logged-in comment feeds");
+    }
+    require_supported_visitor(ctx)?;
     require_unhooked(
         ctx,
         &[

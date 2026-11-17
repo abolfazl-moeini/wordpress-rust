@@ -109,6 +109,7 @@ fn add_skip_link<C: ThemeContext>(ctx: &mut C, html: Vec<u8>) -> Result<Vec<u8>,
 /// get_the_block_template_html for the resolved block template.
 pub fn template_html<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, ThemeError> {
     let template = crate::template::select(ctx, main)?;
+    ctx.theme_state().template_id = template.id;
     let content = template.content.into_bytes();
     if content.is_empty() {
         return unsupported("requests without a matching block template");

@@ -2212,6 +2212,7 @@ dependencies = [
  "wprs-options",
  "wprs-php",
  "wprs-query",
+ "wprs-scripts",
 ]
 
 [[package]]
