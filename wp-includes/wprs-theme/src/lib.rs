@@ -32,6 +32,7 @@ mod post_navigation;
 mod post_time_to_read;
 mod query_loop;
 mod redirect;
+mod reusable_block;
 mod search;
 pub mod style_engine;
 pub mod stylesheet;
@@ -114,6 +115,8 @@ pub struct ThemeState {
     pub comments: comments::CommentState,
     /// wp_enqueue_script() requests from rendered blocks, in order.
     pub enqueued_scripts: Vec<String>,
+    /// render_block_core_block's static $seen_refs.
+    pub seen_block_refs: Vec<i64>,
 }
 pub trait ThemeContext: FeedContext {
     fn theme_state(&mut self) -> &mut ThemeState;

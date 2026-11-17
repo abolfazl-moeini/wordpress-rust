@@ -2,7 +2,9 @@
 blocks (breadcrumbs, reusable blocks, media and interactive 7.x blocks)
 against the pinned PHP renderers. Run after preparing the smoke fixture:
     ./harness/.local/venv/bin/python harness/dynamic_blocks_check.py [block ...]
-The theme-block oracle and Rust query-check output are compared exactly.
+With WPRS_FAMILY=unit the UNIT_PATHS run against the unit fixture's plain
+variant. The theme-block oracle and Rust query-check output are compared
+exactly.
 """
 import difflib
 import json
@@ -10,6 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import instance
 import runner
 
 
@@ -29,6 +32,22 @@ BLOCKS = {
         block('breadcrumbs', {'align': 'wide', 'className': 'custom', 'anchor': 'crumbs'}),
         block('breadcrumbs', {'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '1rem'}}, 'color': {'text': '#112233'}}}),
     ],
+    'block': [
+        block('block'),
+        block('block', {'ref': 90001}),
+        block('block', {'ref': '90001'}),
+        block('block', {'ref': 90001.0, 'className': 'ignored'}),
+        block('block', {'ref': 90002}),
+        block('block', {'ref': 90003}),
+        block('block', {'ref': 90004}),
+        block('block', {'ref': 90005}),
+        block('block', {'ref': 90006}),
+        block('block', {'ref': 90007}),
+        block('block', {'ref': 1}),
+        block('block', {'ref': 99999}),
+        block('block', {'ref': 90001, 'content': {'x': {'values': {'a': 1}}}}),
+        block('block', {'ref': 90001}) + block('block', {'ref': 90001}),
+    ],
 }
 PATHS = {
     'breadcrumbs': ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
@@ -36,8 +55,8 @@ PATHS = {
                     '/?year=2024&monthnum=2&day=29', '/?year=2024&paged=2', '/?s=Harness',
                     '/?s=a+b+c+d+e+f+g+h+i+j+k+l', '/?s=zzznomatch&paged=2', '/?p=999', '/?author=1',
                     '/?p=1&page=2', '/?p=1&cpage=2'],
+    'block': ['/', '/?p=1', '/?page_id=2'],
 }
-
 # Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
 # static front page pair and posts in nested categories.
 UNIT_PATHS = {
@@ -45,27 +64,60 @@ UNIT_PATHS = {
                     '/?cat=68', '/?cat=61', '/?cat=68&paged=2', '/?p=1152', '/?p=1151', '/?p=1152&cpage=2',
                     '/?tag=8bit', '/?author=6', '/?author=6&paged=2'],
 }
+# Fixed-ID wp_block rows for the core/block probes. They are inserted into
+# this instance's reference database only for the probe run (and copied to
+# the target by the fixture transfer), then removed again.
+PATTERNS = {
+    90001: ('publish', '', '<!-- wp:paragraph --><p>Synced paragraph.</p><!-- /wp:paragraph -->\n<!-- wp:post-title /-->'),
+    90002: ('draft', '', '<!-- wp:paragraph --><p>Draft pattern.</p><!-- /wp:paragraph -->'),
+    90003: ('publish', 'secret', '<!-- wp:paragraph --><p>Protected pattern.</p><!-- /wp:paragraph -->'),
+    90004: ('publish', '', '<!-- wp:paragraph --><p>Recursive.</p><!-- /wp:paragraph --><!-- wp:block {"ref":90004} /-->'),
+    90005: ('publish', '', 'Classic pattern text\n\nwith two paragraphs.'),
+    90006: ('publish', '', '<!-- wp:block {"ref":90001} /--><!-- wp:block {"ref":90004} /-->'),
+    90007: ('publish', '', '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">Grouped</h2><!-- /wp:heading --><!-- wp:latest-posts {"postsToShow":2} /--></div><!-- /wp:group -->'),
+}
+SETUP = {'block': {id: ['wp_block', *row] for id, row in PATTERNS.items()}}
+
+
+class Mismatch(Exception):
+    pass
+
+
+def probe(name, paths, inputs):
+    count = 0
+    for markup in BLOCKS[name]:
+        # One request per invocation: wp_unique_id() counters persist
+        # across the oracle's simulated requests.
+        for path in paths.get(name, []):
+            inputs.write_text(json.dumps([path]))
+            expected = json.loads(runner.native.wp('eval-file', str(runner.ROOT / 'harness/php/theme-blocks-check.php'), str(inputs), markup))
+            actual = json.loads(subprocess.check_output([str(runner.BINARY), 'query-check', '--block', markup, '--config', str(runner.target_config()), str(inputs)], text=True))
+            if expected != actual:
+                print(markup, path)
+                print('\n'.join(difflib.unified_diff(json.dumps(expected, indent=2, ensure_ascii=False).splitlines(), json.dumps(actual, indent=2, ensure_ascii=False).splitlines(), fromfile='reference', tofile='wprs'))[:12000])
+                raise Mismatch(name)
+            count += 1
+    return count
 
 
 def main(names):
-    import instance
     paths = UNIT_PATHS if instance.FAMILY == 'unit' else PATHS
     count = 0
     with tempfile.TemporaryDirectory(prefix='dynamic-block-probes-', dir=runner.LOCAL) as scratch:
         inputs = Path(scratch) / 'paths.json'
         for name in names:
-            for markup in BLOCKS[name]:
-                # One request per invocation: wp_unique_id() counters persist
-                # across the oracle's simulated requests.
-                for path in paths.get(name, []):
-                    inputs.write_text(json.dumps([path]))
-                    expected = json.loads(runner.native.wp('eval-file', str(runner.ROOT / 'harness/php/theme-blocks-check.php'), str(inputs), markup))
-                    actual = json.loads(subprocess.check_output([str(runner.BINARY), 'query-check', '--block', markup, '--config', str(runner.target_config()), str(inputs)], text=True))
-                    if expected != actual:
-                        print(markup, path)
-                        print('\n'.join(difflib.unified_diff(json.dumps(expected, indent=2, ensure_ascii=False).splitlines(), json.dumps(actual, indent=2, ensure_ascii=False).splitlines(), fromfile='reference', tofile='wprs'))[:12000])
-                        return 1
-                    count += 1
+            setup = SETUP.get(name)
+            if setup:
+                runner.native.wp('eval-file', str(runner.ROOT / 'harness/php/probe-posts.php'), 'insert', json.dumps(setup))
+                runner.transfer()
+            try:
+                count += probe(name, paths, inputs)
+            except Mismatch:
+                return 1
+            finally:
+                if setup:
+                    runner.native.wp('eval-file', str(runner.ROOT / 'harness/php/probe-posts.php'), 'delete', json.dumps(setup))
+                    runner.transfer()
     print(f'Dynamic block probes ({", ".join(names)}): {count}/{count} pass (exact markup, styles and generated CSS)')
     return 0
 

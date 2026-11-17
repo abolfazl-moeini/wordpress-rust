@@ -933,10 +933,20 @@ fn block_hooks_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, Fee
     let Some(post) = current_post(ctx) else {
         return unsupported("block hooks without a post");
     };
+    Ok(text(&apply_block_hooks_from_post(ctx, content, &post)?))
+}
+
+/// apply_block_hooks_to_content_from_post_object( $content, $post ) with no
+/// hooked blocks.
+pub fn apply_block_hooks_from_post<C: FeedContext>(
+    ctx: &mut C,
+    content: Vec<u8>,
+    post: &Row,
+) -> Result<Vec<u8>, FeedError> {
     if ctx.hooks().has("hooked_block_types", None, None).to_bool() {
         return unsupported("hooked block types");
     }
-    let id = post_id(&post);
+    let id = post_id(post);
     let prefix = ctx.table_prefix();
     let meta = ctx.query_column(&format!(
         "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_ignored_hooked_blocks' LIMIT 1"
@@ -958,7 +968,7 @@ fn block_hooks_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, Fee
         None
     };
     let inner = wrapped_classic.clone().unwrap_or_else(|| content.clone());
-    let wrapper: &[u8] = match field(&post, "post_type").as_slice() {
+    let wrapper: &[u8] = match field(post, "post_type").as_slice() {
         b"wp_navigation" => b"core/navigation",
         b"wp_block" => b"core/block",
         _ => b"core/post-content",
@@ -986,7 +996,7 @@ fn block_hooks_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, Fee
     if let Some(classic_wrapped) = wrapped_classic {
         out = replace(&out, &classic_wrapped, &content);
     }
-    Ok(text(&out))
+    Ok(out)
 }
 fn blocks_contain(blocks: &[Block], name: &[u8]) -> bool {
     blocks
@@ -995,18 +1005,25 @@ fn blocks_contain(blocks: &[Block], name: &[u8]) -> bool {
 }
 
 fn run_shortcode_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
-    let content = arg(a);
+    Ok(text(&run_shortcode(ctx, arg(a))?))
+}
+/// WP_Embed::run_shortcode: only [embed] is registered while it runs.
+pub fn run_shortcode<C: FeedContext>(ctx: &mut C, content: Vec<u8>) -> Result<Vec<u8>, FeedError> {
     if registered_shortcodes_in(ctx, &content, Some(b"embed"))? {
         return unsupported("[embed] shortcode");
     }
-    Ok(text(&content))
+    Ok(content)
 }
 fn autoembed_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
-    let content = autop::replace_in_html_tags(&arg(a), b"\n", b"<!-- wp-line-break -->")?;
+    Ok(text(&autoembed(&arg(a))?))
+}
+/// WP_Embed::autoembed for content without URLs to embed.
+pub fn autoembed(content: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let content = autop::replace_in_html_tags(content, b"\n", b"<!-- wp-line-break -->")?;
     if pcre::preg_match(b"#(^|\\s|>)https?://#i", &content)?.is_some() {
         return unsupported("oEmbed auto-embeds");
     }
-    Ok(text(&replace(&content, b"<!-- wp-line-break -->", b"\n")))
+    Ok(replace(&content, b"<!-- wp-line-break -->", b"\n"))
 }
 fn do_blocks_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     let content = arg(a);
