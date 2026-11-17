@@ -101,7 +101,8 @@ fn post_row<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, FeedErr
 
 /// wp_force_plain_post_permalink for anonymous requests.
 fn force_plain<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
-    let status = s(post, "post_status");
+    // get_post_status(): attachments inherit their parent's status.
+    let status = wprs_query::wp_query::get_post_status(ctx, post, &s(post, "post_status"))?;
     let Some(st) = wprs_model::registry::post_status(&status) else {
         return Ok(true);
     };

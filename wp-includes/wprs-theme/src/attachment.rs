@@ -176,6 +176,25 @@ fn attachment_url<C: ThemeContext>(
     Ok(url)
 }
 
+/// wp_get_attachment_url: the uploads URL of the attached file, else the
+/// GUID; `None` stands for PHP's false.
+pub(crate) fn wp_get_attachment_url<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let Some(attachment) = attachment(ctx, id)? else {
+        return Ok(None);
+    };
+    let url = if attachment.file.is_empty() || attachment.file == b"0" {
+        // get_the_guid( $post->ID ).
+        require_unhooked(ctx, &["get_the_guid"])?;
+        content::field(&attachment.post, "guid")
+    } else {
+        attachment_url(ctx, &attachment)?
+    };
+    Ok((!url.is_empty() && url != b"0").then_some(url))
+}
+
 /// wp_get_additional_image_sizes() at the front end: only the two sizes core
 /// registers on init (the bundled themes add none).
 fn additional_size(size: &[u8]) -> Option<(i64, i64)> {

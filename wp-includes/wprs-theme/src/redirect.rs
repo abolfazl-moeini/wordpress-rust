@@ -621,8 +621,25 @@ fn canonical_url<C: ThemeContext>(
         }
     } else if rw.using_permalinks() {
         let (queried_obj, queried_id) = queried(ctx, main, &mut cache)?.clone();
-        if f.is_attachment && redirect_url.is_none() {
-            return unsupported("canonical attachment redirects");
+        let only_attachment_vars = main
+            .query
+            .iter()
+            .all(|(k, _)| matches!(key_bytes(k).as_slice(), b"attachment" | b"attachment_id"));
+        if f.is_attachment && only_attachment_vars && redirect_url.is_none() {
+            // get_attachment_link( attachment_id ), or of the global post.
+            let post = if get_has(&get, "attachment_id") {
+                load_post(ctx, var_int(main, "attachment_id"))?
+            } else {
+                main.posts.first().cloned()
+            };
+            if let Some(post) = post {
+                let url = pl::get_attachment_link(ctx, &post)?;
+                if get_has(&get, "attachment_id") && !php_empty(&url) {
+                    redirect.query = remove_args(ctx, &["attachment_id"], &redirect.query)?;
+                }
+                redirect_obj = Some(post);
+                redirect_url = Some(url);
+            }
         } else if f.is_single && get_has(&get, "p") && redirect_url.is_none() {
             let id = var_int(main, "p");
             if let Some(post) = load_post(ctx, id)? {
@@ -932,10 +949,30 @@ fn canonical_url<C: ThemeContext>(
             return unsupported("wp-register.php redirects");
         }
     }
-    let is_attachment_redirect = false;
+    let mut is_attachment_redirect = false;
     if f.is_attachment && !wprs_options::get(ctx, "wp_attachment_pages_enabled", None)?.to_bool() {
-        // wp_get_attachment_url() and the parent-status redirect object.
-        return unsupported("canonical attachment URL redirects");
+        // get_post( 0 ) and wp_get_attachment_url( 0 ) read the global post.
+        let attachment_id = var_int(main, "attachment_id");
+        let attachment_post = if attachment_id != 0 {
+            load_post(ctx, attachment_id)?
+        } else {
+            main.posts.first().cloned()
+        };
+        let parent_id = attachment_post.as_ref().map_or(0, |post| {
+            Value::String(post_field(post, "post_parent").unwrap_or_default().to_vec()).to_int()
+        });
+        let attachment_url = match &attachment_post {
+            Some(post) => crate::attachment::wp_get_attachment_url(ctx, post_id(post))?,
+            None => None,
+        };
+        if attachment_url != redirect_url {
+            // An attached attachment inherits the parent post's status.
+            if parent_id != 0 {
+                redirect_obj = load_post(ctx, parent_id)?;
+            }
+            redirect_url = attachment_url;
+        }
+        is_attachment_redirect = true;
     }
     // Query arguments that survive are appended to the redirect URL.
     redirect.query = strip_leading_query_noise(&redirect.query);

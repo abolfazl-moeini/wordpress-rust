@@ -350,8 +350,8 @@ fn is_front_page<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<bool, 
 pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template, ThemeError> {
     let theme = active(ctx)?;
     let f = &query.flags;
-    if f.is_embed || f.is_attachment || f.is_tax || f.is_post_type_archive {
-        return unsupported("embed/attachment/custom taxonomy/post type template hierarchy");
+    if f.is_embed || f.is_tax || f.is_post_type_archive {
+        return unsupported("embed/custom taxonomy/post type template hierarchy");
     }
     let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
     let one = |name: &str| vec![format!("{name}.php")];
@@ -369,6 +369,23 @@ pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template,
     }
     if f.is_privacy_policy {
         groups.push(("privacypolicy", one("privacy-policy")));
+    }
+    if f.is_attachment {
+        // get_attachment_template: the queried attachment's MIME type parts.
+        let mut names = Vec::new();
+        if let Some(post) = query.posts.first() {
+            let mime = field(post, "post_mime_type");
+            let (kind, subtype) = mime.split_once('/').unwrap_or((mime.as_str(), ""));
+            // list( $type, $subtype ) = explode( '/', ... ) keeps only two parts.
+            let subtype = subtype.split('/').next().unwrap_or("");
+            if !subtype.is_empty() && subtype != "0" {
+                names.push(format!("{kind}-{subtype}.php"));
+                names.push(format!("{subtype}.php"));
+            }
+            names.push(format!("{kind}.php"));
+        }
+        names.push("attachment.php".into());
+        groups.push(("attachment", names));
     }
     if f.is_single || f.is_page {
         let post = query
