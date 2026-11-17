@@ -43,7 +43,7 @@ fn int(bytes: &[u8]) -> i64 {
     Value::String(bytes.to_vec()).to_int()
 }
 
-fn invalid() -> RestErrorResponse {
+pub(crate) fn invalid() -> RestErrorResponse {
     RestErrorResponse {
         code: "rest_term_invalid",
         message: "Term does not exist.",
@@ -77,7 +77,7 @@ fn require_term_filters_unhooked<C: RestContext>(
 }
 
 /// get_term((int) $id, $taxonomy) restricted to the taxonomy.
-fn get_term<C: RestContext>(
+pub(crate) fn get_term<C: RestContext>(
     ctx: &mut C,
     tax: &Taxonomy,
     id: i64,
@@ -100,12 +100,21 @@ pub(crate) fn get_item_permission<C: RestContext>(
     ctx: &mut C,
     tax: &Taxonomy,
     matched: &Matched,
+    q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let id = int(matched.param("id").unwrap_or_default());
-    Ok(match get_term(ctx, tax, id)? {
-        Some(_) => Ok(()),
-        None => Err(invalid()),
-    })
+    let Some(term) = get_term(ctx, tax, id)? else {
+        return Ok(Err(invalid()));
+    };
+    let term_id = int(&field(&term, "term_id"));
+    if q.edit && !crate::can(ctx, b"edit_term", &[Value::Int(term_id)])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_context",
+            message: "Sorry, you are not allowed to edit this term.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
 }
 
 /// taxonomy.php::get_term_link on plain permalinks.
@@ -151,7 +160,7 @@ fn term_link<C: RestContext>(
 }
 
 /// WP_REST_Terms_Controller::prepare_item_for_response in view context.
-fn prepare_item<C: RestContext>(
+pub(crate) fn prepare_item<C: RestContext>(
     ctx: &mut C,
     tax: &Taxonomy,
     term: &Row,
@@ -231,6 +240,21 @@ pub(crate) fn get_items_permission<C: RestContext>(
     tax: &Taxonomy,
     q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
+    // edit_terms: manage_categories for both core taxonomies.
+    if q.edit && !crate::can(ctx, b"manage_categories", &[])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_context",
+            message: "Sorry, you are not allowed to edit terms in this taxonomy.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
+        && q.post
+            .as_ref()
+            .is_some_and(|p| p.first().is_some_and(|id| *id != 0))
+    {
+        return crate::unsupported("logged-in term reads for a post");
+    }
     let Some(&post_id) = q.post.as_ref().and_then(|p| p.first()) else {
         return Ok(Ok(()));
     };

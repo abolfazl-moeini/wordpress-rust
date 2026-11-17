@@ -641,5 +641,54 @@ foreach ([
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// REST category and tag writes: create, update and force-delete, by role.
+foreach ([
+    'rest-term-create-category' => ['/wp/v2/categories', 'POST', ['name' => 'REST <b>category</b> & more', 'description' => 'A <em>described</em> <script>x</script> term.'], $logged_in_cookie, 1],
+    'rest-term-create-child-category' => ['/wp/v2/categories', 'POST', ['name' => 'Child category', 'slug' => 'Child Slug', 'parent' => $cat_term], $logged_in_cookie, 1],
+    'rest-term-create-category-exists' => ['/wp/v2/categories', 'POST', ['name' => 'Harness category'], $logged_in_cookie, 1],
+    'rest-term-create-category-slug-taken' => ['/wp/v2/categories', 'POST', ['name' => 'Another', 'slug' => 'wprs-tag'], $logged_in_cookie, 1],
+    'rest-term-create-category-bad-parent' => ['/wp/v2/categories', 'POST', ['name' => 'Bad parent', 'parent' => 999999], $logged_in_cookie, 1],
+    'rest-term-create-category-missing-name' => ['/wp/v2/categories', 'POST', ['description' => 'No name'], $logged_in_cookie, 1],
+    'rest-term-create-category-blank-name' => ['/wp/v2/categories', 'POST', ['name' => '   '], $logged_in_cookie, 1],
+    'rest-term-create-tag' => ['/wp/v2/tags', 'POST', ['name' => 'REST tag'], $logged_in_cookie, 1],
+    'rest-term-create-tag-exists' => ['/wp/v2/tags', 'POST', ['name' => 'harness TAG'], $logged_in_cookie, 1],
+    'rest-term-create-tag-parent' => ['/wp/v2/tags', 'POST', ['name' => 'Tag parent', 'parent' => 1], $logged_in_cookie, 1],
+    'rest-term-author-create-tag' => ['/wp/v2/tags', 'POST', ['name' => 'Author tag'], $author_cookie, $author_id],
+    'rest-term-author-create-category' => ['/wp/v2/categories', 'POST', ['name' => 'Author category'], $author_cookie, $author_id],
+    'rest-term-editor-create-category' => ['/wp/v2/categories', 'POST', ['name' => 'Editor category'], $editor_cookie, $editor_id],
+    'rest-term-subscriber-create-tag' => ['/wp/v2/tags', 'POST', ['name' => 'Subscriber tag'], $subscriber_cookie, $subscriber->ID],
+    'rest-term-update-category' => ['/wp/v2/categories/' . $cat_term, 'POST', ['name' => 'Renamed category', 'description' => 'New description.'], $logged_in_cookie, 1],
+    'rest-term-update-category-slug' => ['/wp/v2/categories/' . $cat_term, 'PATCH', ['slug' => 'renamed-category'], $logged_in_cookie, 1],
+    'rest-term-update-category-parent' => ['/wp/v2/categories/' . $cat_term, 'PUT', ['parent' => 1], $logged_in_cookie, 1],
+    'rest-term-update-category-duplicate-slug' => ['/wp/v2/categories/' . $cat_term, 'POST', ['slug' => 'uncategorized'], $logged_in_cookie, 1],
+    'rest-term-update-tag-noop' => ['/wp/v2/tags/' . $tag_term, 'POST', [], $logged_in_cookie, 1],
+    'rest-term-update-tag' => ['/wp/v2/tags/' . $tag_term, 'POST', ['name' => 'Renamed tag'], $logged_in_cookie, 1],
+    'rest-term-update-tag-parent' => ['/wp/v2/tags/' . $tag_term, 'POST', ['parent' => 0], $logged_in_cookie, 1],
+    'rest-term-update-missing' => ['/wp/v2/tags/999999', 'POST', ['name' => 'Missing'], $logged_in_cookie, 1],
+    'rest-term-author-update-tag' => ['/wp/v2/tags/' . $tag_term, 'POST', ['name' => 'Author rename'], $author_cookie, $author_id],
+    'rest-term-delete-category-no-force' => ['/wp/v2/categories/' . $cat_term, 'DELETE', [], $logged_in_cookie, 1],
+    'rest-term-delete-category' => ['/wp/v2/categories/' . $cat_term . '&force=true', 'DELETE', [], $logged_in_cookie, 1],
+    'rest-term-delete-default-category' => ['/wp/v2/categories/1', 'DELETE', ['force' => true], $logged_in_cookie, 1],
+    'rest-term-delete-tag' => ['/wp/v2/tags/' . $tag_term, 'DELETE', ['force' => true], $logged_in_cookie, 1],
+    'rest-term-editor-delete-tag' => ['/wp/v2/tags/' . $tag_term, 'DELETE', ['force' => true], $editor_cookie, $editor_id],
+    'rest-term-author-delete-tag' => ['/wp/v2/tags/' . $tag_term, 'DELETE', ['force' => true], $author_cookie, $author_id],
+    'rest-term-delete-missing' => ['/wp/v2/categories/999999', 'DELETE', ['force' => true], $logged_in_cookie, 1],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+// Logged-in category and tag reads, including the edit context.
+foreach ([
+    'rest-term-read-admin-categories-edit' => ['/wp/v2/categories&context=edit', $logged_in_cookie, 1],
+    'rest-term-read-admin-tag-edit' => ['/wp/v2/tags/' . $tag_term . '&context=edit', $logged_in_cookie, 1],
+    'rest-term-read-author-tags-edit' => ['/wp/v2/tags&context=edit', $author_cookie, $author_id],
+    'rest-term-read-author-category-edit' => ['/wp/v2/categories/' . $cat_term . '&context=edit', $author_cookie, $author_id],
+    'rest-term-read-subscriber-tags' => ['/wp/v2/tags', $subscriber_cookie, $subscriber->ID],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

@@ -539,7 +539,7 @@ fn update_term_count<C: RestContext>(
 }
 
 /// wp_set_object_terms( $id, $term_ids, $taxonomy ) with integer IDs.
-fn set_object_terms<C: RestContext>(
+pub(crate) fn set_object_terms<C: RestContext>(
     ctx: &mut C,
     id: i64,
     terms: &[i64],
