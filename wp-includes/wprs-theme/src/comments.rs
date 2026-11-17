@@ -362,7 +362,10 @@ pub(crate) fn comment_author<C: ThemeContext>(
 }
 
 /// get_comment_author_url.
-fn comment_author_url<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn comment_author_url<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+) -> Result<Vec<u8>, ThemeError> {
     let mut url = field(comment, "comment_author_url");
     if url == b"http://" {
         url.clear();

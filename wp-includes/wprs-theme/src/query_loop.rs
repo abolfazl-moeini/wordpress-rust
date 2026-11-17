@@ -1328,3 +1328,51 @@ fn term_description_display<C: ThemeContext>(
     let value = wprs_formatting::autop::wpautop(&value, true).map_err(pcre)?;
     wprs_formatting::autop::shortcode_unautop(ctx, &value).map_err(pcre)
 }
+
+/// render_block_core_query_total.
+pub fn query_total<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    crate::widgets::default_locale(ctx)?;
+    let attributes = wrapper(ctx, block, b"")?;
+    let (query, current_page) = if inherits(ctx) {
+        let main = main_query(ctx)?;
+        let paged = main.vars.get(&key("paged")).map_or(1, Value::to_int);
+        (main, paged.max(1))
+    } else {
+        let page_key = match context(ctx, "queryId") {
+            Some(Value::Null) | None => b"query-page".to_vec(),
+            Some(Value::Array(_) | Value::Object { .. }) => {
+                return unsupported("non-scalar queryId context");
+            }
+            Some(id) => [b"query-".as_slice(), &strval(&id), b"-page"].concat(),
+        };
+        let page = get_param(ctx, &page_key)?.map_or(1, |v| v.to_int());
+        (custom_query(ctx, page)?, page)
+    };
+    let max_rows = query.found_posts;
+    let per_page = query
+        .vars
+        .get(&key("posts_per_page"))
+        .map_or(0, Value::to_int);
+    let start = if max_rows == 0 {
+        0
+    } else {
+        (current_page - 1) * per_page + 1
+    };
+    let end = (start + per_page - 1).min(max_rows);
+    let display = match crate::blocks::attribute(block, &["displayType"]) {
+        Some(Value::String(s)) => s.clone(),
+        _ => b"total-results".to_vec(),
+    };
+    let output = if display == b"range-display" {
+        if start == end {
+            format!("Displaying {start} of {max_rows}")
+        } else {
+            format!("Displaying {start} \u{2013} {end} of {max_rows}")
+        }
+    } else if max_rows == 1 {
+        format!("{max_rows} result found")
+    } else {
+        format!("{max_rows} results found")
+    };
+    Ok(wrap("div", &attributes, output.as_bytes()))
+}
