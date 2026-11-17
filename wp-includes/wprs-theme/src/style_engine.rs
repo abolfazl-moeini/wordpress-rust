@@ -856,24 +856,7 @@ pub fn get_styles<C: ThemeContext>(
             _ => declarations_string(ctx, &declarations)?,
         };
         if store && let Some(selector) = selector.filter(|s| !s.is_empty() && *s != "0") {
-            // The layout store prints `property:value;`; every stored
-            // declaration must survive filter_declaration unchanged.
-            let mut stored = Vec::new();
-            for (property, value) in &declarations {
-                let filtered = filter_declaration(ctx, property, value)?;
-                if filtered != [property.as_slice(), b":", value].concat() {
-                    return unsupported("stored style declaration changed by safecss");
-                }
-                stored.push((
-                    String::from_utf8_lossy(property).into_owned(),
-                    String::from_utf8_lossy(value).into_owned(),
-                ));
-            }
-            if !stored.is_empty() {
-                ctx.theme_state()
-                    .layout_styles
-                    .add(selector.to_string(), stored);
-            }
+            store_rule(ctx, selector, &declarations)?;
         }
     }
     if !parsed.classnames.is_empty() {
@@ -886,4 +869,42 @@ pub fn get_styles<C: ThemeContext>(
         out.classnames = unique.join(&b' ');
     }
     Ok(out)
+}
+
+/// WP_Style_Engine::store_css_rule in the block-supports context, for
+/// declarations already passed through WP_Style_Engine_CSS_Declarations.
+/// The request store prints `property:value;`, so every declaration must
+/// survive filter_declaration unchanged.
+pub fn store_rule<C: ThemeContext>(
+    ctx: &mut C,
+    selector: &str,
+    declarations: &[Declaration],
+) -> Result<(), ThemeError> {
+    let mut stored = Vec::new();
+    for (property, value) in declarations {
+        let filtered = filter_declaration(ctx, property, value)?;
+        if filtered != [property.as_slice(), b":", value].concat() {
+            return unsupported("stored style declaration changed by safecss");
+        }
+        stored.push((
+            String::from_utf8_lossy(property).into_owned(),
+            String::from_utf8_lossy(value).into_owned(),
+        ));
+    }
+    if !stored.is_empty() {
+        ctx.theme_state()
+            .layout_styles
+            .add(selector.to_string(), stored);
+    }
+    Ok(())
+}
+
+/// Raw (property, value) pairs as WP_Style_Engine_CSS_Declarations keeps them.
+pub fn declarations_from(pairs: Vec<(&str, Value)>) -> Declarations {
+    Declarations(
+        pairs
+            .into_iter()
+            .map(|(property, value)| (property.as_bytes().to_vec(), value))
+            .collect(),
+    )
 }

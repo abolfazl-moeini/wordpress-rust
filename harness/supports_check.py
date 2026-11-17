@@ -118,6 +118,13 @@ BACKGROUNDS = [
     block('core/quote', {'style': {'background': {'gradient': 'radial-gradient(#fff,#000)'}}}, '<blockquote class="wp-block-quote"><!-- wp:paragraph --><p>Q</p><!-- /wp:paragraph --></blockquote>'),
 ]
 EXTRA += BACKGROUNDS
+EXTRA += [
+    group({'style': {'position': {'type': 'sticky', 'top': '0px'}}}),
+    group({'style': {'position': {'type': 'sticky', 'top': 0}}}) + group({'style': {'position': {'type': 'sticky', 'top': '20px'}}}),
+    group({'style': {'position': {'type': 'fixed', 'top': '1rem', 'left': '0'}}}),
+    group({'style': {'position': {'type': 'sticky'}, 'elements': {'link': {'color': {'text': '#f00'}}}}}),
+    group({'style': {'position': {'type': ''}}}),
+]
 PATHS = ['/', '/?p=1', '/?s=Harness']
 
 

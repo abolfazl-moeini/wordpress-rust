@@ -556,3 +556,70 @@ pub fn render_background<C: ThemeContext>(
     }
     Ok(tags.get_updated_html())
 }
+
+/// block-supports/position.php::wp_render_position_support, after the
+/// support check in the render filter.
+pub fn render_position<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Value,
+    content: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let data = crate::global_styles::data(ctx)?;
+    let mut allowed: Vec<&[u8]> = Vec::new();
+    if data["settings"]["position"]["sticky"] == serde_json::Value::Bool(true) {
+        allowed.push(b"sticky");
+    }
+    if data["settings"]["position"]["fixed"] == serde_json::Value::Bool(true) {
+        allowed.push(b"fixed");
+    }
+    // wp_unique_id( 'wp-container-' ).
+    ctx.theme_state().unique_id += 1;
+    let class_name = format!("wp-container-{}", ctx.theme_state().unique_id);
+    let selector = format!(".{class_name}");
+    let position =
+        |name: &str| style_engine::array_get(block, &["attrs", "style", "position", name]);
+    let position_type = match position("type") {
+        Some(Value::String(kind)) => kind.clone(),
+        None | Some(Value::Null) => Vec::new(),
+        Some(_) => return Ok(content.to_vec()),
+    };
+    if !allowed.contains(&position_type.as_slice()) {
+        return Ok(content.to_vec());
+    }
+    let mut rules: Vec<Vec<(&str, Value)>> = Vec::new();
+    for side in ["top", "right", "bottom", "left"] {
+        let Some(value) = position(side).filter(|v| !matches!(v, Value::Null)) else {
+            continue;
+        };
+        let mut value = value.clone();
+        if side == "top" {
+            if matches!(&value, Value::String(s) if s == b"0") || value == Value::Int(0) {
+                value = Value::String(b"0px".to_vec());
+            }
+            let text = style_engine::php_string(&value)?;
+            value = Value::String(
+                [
+                    b"calc(".as_slice(),
+                    &text,
+                    b" + var(--wp-admin--admin-bar--position-offset, 0px))",
+                ]
+                .concat(),
+            );
+        }
+        rules.push(vec![(side, value)]);
+    }
+    rules.push(vec![
+        ("position", Value::String(position_type.clone())),
+        ("z-index", Value::String(b"10".to_vec())),
+    ]);
+    for rule in rules {
+        let declarations =
+            style_engine::declarations_object(ctx, &style_engine::declarations_from(rule))?;
+        style_engine::store_rule(ctx, &selector, &declarations)?;
+    }
+    let mut tags = wprs_html::tag_processor::TagProcessor::new(content.to_vec());
+    tags.next_tag(None);
+    tags.add_class(class_name.as_bytes());
+    tags.add_class(&[b"is-position-".as_slice(), &position_type].concat());
+    Ok(tags.get_updated_html())
+}

@@ -100,6 +100,15 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
+    /// wp_render_position_support for a block with a non-empty
+    /// `style.position`. None keeps the branch explicit.
+    fn render_position_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
     /// wp_render_elements_support_styles for a registered block with
     /// non-empty `style.elements`.
     fn elements_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
@@ -711,12 +720,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_position_support",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             if !block_has_support(block_type_of(block), &["position"], false)
                 || empty(attr(block, &["style", "position"]))
             {
                 return Ok(Value::String(content_of(a)));
+            }
+            let block = block.clone();
+            if let Some(content) = ctx.render_position_support(&block, &content_of(a))? {
+                return Ok(Value::String(content));
             }
             unsupported("position block support")
         },
