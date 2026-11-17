@@ -1154,6 +1154,25 @@ fn archive_title<C: ThemeContext>(
         (post_date(ctx, "F Y")?, b"Month:")
     } else if f.is_day {
         (post_date(ctx, "F j, Y")?, b"Day:")
+    } else if f.is_tax
+        && let (Some(wprs_query::wp_query::QueriedObject::Term(term)), _) =
+            wprs_query::wp_query::get_queried_object(ctx, main)?
+        && field(&term, "taxonomy") == b"post_format"
+    {
+        // is_tax( 'post_format', 'post-format-*' ) compares the term's slug.
+        let title: &[u8] = match field(&term, "slug").as_slice() {
+            b"post-format-aside" => b"Asides",
+            b"post-format-gallery" => b"Galleries",
+            b"post-format-image" => b"Images",
+            b"post-format-video" => b"Videos",
+            b"post-format-quote" => b"Quotes",
+            b"post-format-link" => b"Links",
+            b"post-format-status" => b"Statuses",
+            b"post-format-audio" => b"Audio",
+            b"post-format-chat" => b"Chats",
+            _ => b"Archives",
+        };
+        (title.to_vec(), b"")
     } else if f.is_tax || f.is_post_type_archive {
         return unsupported("archive titles for taxonomies and post type archives");
     } else {

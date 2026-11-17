@@ -539,6 +539,31 @@ pub fn get_term_link<C: FeedContext>(ctx: &mut C, term: &Row) -> Result<Vec<u8>,
     } else {
         link
     };
+    // post-formats.php::_post_format_link, the core `term_link` default.
+    let link = if taxonomy == "post_format" {
+        let short = slug.replace("post-format-", "");
+        if rw.extra_permastruct(&taxonomy).is_some() {
+            String::from_utf8_lossy(&link)
+                .replace(&format!("/{slug}"), &format!("/{short}"))
+                .into_bytes()
+        } else {
+            // remove_query_arg( 'post_format' ), then add_query_arg.
+            let link = wprs_formatting::query_arg::add_query_arg(
+                ctx,
+                &[(b"post_format".to_vec(), Value::Bool(false))],
+                &link,
+            )
+            .map_err(|error| FeedError::Unsupported(error.to_string()))?;
+            wprs_formatting::query_arg::add_query_arg(
+                ctx,
+                &[(b"post_format".to_vec(), text(short.as_bytes()))],
+                &link,
+            )
+            .map_err(|error| FeedError::Unsupported(error.to_string()))?
+        }
+    } else {
+        link
+    };
     filter(
         ctx,
         "term_link",
@@ -699,8 +724,12 @@ pub fn get_term_feed_link<C: FeedContext>(ctx: &mut C, term: &Row) -> Result<Vec
             format!("?feed={DEFAULT_FEED}&amp;cat={term_id}")
         } else if taxonomy == "post_tag" {
             format!("?feed={DEFAULT_FEED}&amp;tag={slug}")
+        } else if let Some(var) =
+            wprs_model::registry::taxonomy(taxonomy.as_bytes()).and_then(|t| t.query_var)
+        {
+            format!("?feed={DEFAULT_FEED}&amp;{var}={slug}")
         } else {
-            return unsupported("feed links for custom taxonomies");
+            return unsupported("feed links for taxonomies without a query var");
         };
         home(ctx, path.as_bytes())?
     } else {

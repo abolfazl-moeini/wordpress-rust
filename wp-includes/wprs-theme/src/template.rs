@@ -350,8 +350,8 @@ fn is_front_page<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<bool, 
 pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template, ThemeError> {
     let theme = active(ctx)?;
     let f = &query.flags;
-    if f.is_embed || f.is_tax || f.is_post_type_archive {
-        return unsupported("embed/custom taxonomy/post type template hierarchy");
+    if f.is_embed || f.is_post_type_archive {
+        return unsupported("embed/post type archive template hierarchy");
     }
     let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
     let one = |name: &str| vec![format!("{name}.php")];
@@ -369,6 +369,25 @@ pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template,
     }
     if f.is_privacy_policy {
         groups.push(("privacypolicy", one("privacy-policy")));
+    }
+    if f.is_tax {
+        // get_taxonomy_template: the queried term's slug and ID.
+        let mut names = Vec::new();
+        let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, query)?;
+        if let Some(wprs_query::wp_query::QueriedObject::Term(term)) = queried {
+            let slug = field(&term, "slug");
+            if !slug.is_empty() && slug != "0" {
+                let taxonomy = field(&term, "taxonomy");
+                slug_candidates(&format!("taxonomy-{taxonomy}-"), &slug, &mut names);
+                names.push(format!(
+                    "taxonomy-{taxonomy}-{}.php",
+                    field(&term, "term_id")
+                ));
+                names.push(format!("taxonomy-{taxonomy}.php"));
+            }
+        }
+        names.push("taxonomy.php".into());
+        groups.push(("taxonomy", names));
     }
     if f.is_attachment {
         // get_attachment_template: the queried attachment's MIME type parts.

@@ -176,6 +176,16 @@ pub fn feed_document_title<C: ThemeContext>(
     result
 }
 
+/// get_taxonomy( $taxonomy )->labels->singular_name for public taxonomies.
+pub(crate) fn taxonomy_singular_name(taxonomy: &[u8]) -> Result<&'static [u8], ThemeError> {
+    match taxonomy {
+        b"category" => Ok(b"Category"),
+        b"post_tag" => Ok(b"Tag"),
+        b"post_format" => Ok(b"Format"),
+        _ => unsupported("labels of other taxonomies"),
+    }
+}
+
 /// WP_Query::is_front_page() for the main query and its queried object.
 pub(crate) fn is_front_page<C: ThemeContext>(
     ctx: &mut C,
@@ -226,8 +236,19 @@ fn document_title<C: ThemeContext>(
         [b"Search Results for &#8220;".as_slice(), &s, b"&#8221;"].concat()
     } else if front {
         bloginfo_display(ctx, "name", "blogname")?
-    } else if f.is_post_type_archive || f.is_tax {
-        return unsupported("document titles for post type and custom taxonomy archives");
+    } else if f.is_post_type_archive {
+        return unsupported("document titles for post type archives");
+    } else if f.is_tax {
+        // single_term_title( '', false ).
+        match queried {
+            Some(QueriedObject::Term(term)) => string(apply_filters(
+                ctx,
+                "single_term_title",
+                Value::String(term_field(term, "name")),
+                &[],
+            ))?,
+            _ => Vec::new(),
+        }
     } else if f.is_home || f.is_singular {
         // single_post_title: the queried object's title, if it has one.
         match queried {
@@ -409,8 +430,8 @@ fn feeds<C: ThemeContext>(
         } else {
             None
         }
-    } else if f.is_post_type_archive || f.is_tax {
-        return unsupported("feed links for post type and custom taxonomy archives");
+    } else if f.is_post_type_archive {
+        return unsupported("feed links for post type archives");
     } else if f.is_category || f.is_tag {
         match queried {
             Some(QueriedObject::Term(term)) => {
@@ -426,6 +447,27 @@ fn feeds<C: ThemeContext>(
                         b" &raquo; ",
                         &term_field(term, "name"),
                         kind,
+                    ]
+                    .concat(),
+                    link,
+                ))
+            }
+            _ => None,
+        }
+    } else if f.is_tax {
+        require_unhooked(ctx, "feed_links_extra_show_tax_feed")?;
+        match queried {
+            Some(QueriedObject::Term(term)) => {
+                let singular = taxonomy_singular_name(&term_field(term, "taxonomy"))?;
+                let link = wprs_feeds::permalinks::get_term_feed_link(ctx, term)?;
+                Some((
+                    [
+                        name.as_slice(),
+                        b" &raquo; ",
+                        &term_field(term, "name"),
+                        b" ",
+                        singular,
+                        b" Feed",
                     ]
                     .concat(),
                     link,
@@ -867,8 +909,8 @@ fn body_class<C: ThemeContext>(
             }
         }
     } else if f.is_archive {
-        if f.is_post_type_archive || f.is_tax {
-            return unsupported("post type and custom taxonomy archive body classes");
+        if f.is_post_type_archive {
+            return unsupported("post type archive body classes");
         } else if f.is_author {
             classes.push(b"author".to_vec());
             if let Some(QueriedObject::User(id)) = queried
@@ -899,6 +941,30 @@ fn body_class<C: ThemeContext>(
                 }
                 classes.push([prefix, b"-", &class].concat());
                 classes.push([prefix, b"-", &id].concat());
+            }
+        } else if f.is_tax
+            && let Some(QueriedObject::Term(term)) = queried
+        {
+            {
+                let id = term_field(term, "term_id");
+                let mut class = sanitize_class(&term_field(term, "slug"));
+                if class.is_empty() {
+                    class = id.clone();
+                }
+                if Value::String(class.clone()).numeric_value().is_some()
+                    || class.iter().all(|c| *c == b'-')
+                {
+                    class = id.clone();
+                }
+                classes.push(
+                    [
+                        b"tax-".as_slice(),
+                        &sanitize_class(&term_field(term, "taxonomy")),
+                    ]
+                    .concat(),
+                );
+                classes.push([b"term-".as_slice(), &class].concat());
+                classes.push([b"term-".as_slice(), &id].concat());
             }
         }
     }
@@ -972,6 +1038,8 @@ fn resource_route(main: &WpQuery, queried: &Option<QueriedObject>) -> Result<Str
                     "/wp/v2/tags/{}",
                     String::from_utf8_lossy(&term_field(term, "term_id"))
                 ),
+                // rest_get_route_for_term: post_format is not shown in REST.
+                b"post_format" => String::new(),
                 _ => return unsupported("REST routes for other taxonomies"),
             },
             _ => String::new(),

@@ -2180,6 +2180,26 @@ fn term_row<C: QueryContext>(
     Ok(rows.into_iter().next())
 }
 
+/// post-formats.php::get_post_format_string.
+pub fn get_post_format_string(slug: &[u8]) -> &'static str {
+    if !Value::String(slug.to_vec()).to_bool() {
+        return "Standard";
+    }
+    match slug {
+        b"standard" => "Standard",
+        b"aside" => "Aside",
+        b"chat" => "Chat",
+        b"gallery" => "Gallery",
+        b"link" => "Link",
+        b"image" => "Image",
+        b"quote" => "Quote",
+        b"status" => "Status",
+        b"video" => "Video",
+        b"audio" => "Audio",
+        _ => "",
+    }
+}
+
 /// WP_Query::get_queried_object.
 #[derive(Debug, Clone)]
 pub enum QueriedObject {
@@ -2239,6 +2259,21 @@ pub fn get_queried_object<C: QueryContext>(
         } else {
             None
         };
+        // get_term()'s `get_post_format` filter: _post_format_get_term.
+        let term = term.map(|mut row| {
+            if post_field(&row, "taxonomy") == Some(b"post_format")
+                && let Some(slug) = post_field(&row, "slug").map(<[u8]>::to_vec)
+            {
+                let short = String::from_utf8_lossy(&slug).replace("post-format-", "");
+                let name = get_post_format_string(short.as_bytes()).as_bytes().to_vec();
+                for (field, value) in row.iter_mut() {
+                    if field == "name" {
+                        *value = Some(name.clone());
+                    }
+                }
+            }
+            row
+        });
         return Ok(match term {
             Some(row) => {
                 let id = row
