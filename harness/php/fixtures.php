@@ -732,5 +732,47 @@ foreach ([
     $add($case, $base . '/?rest_route=/wp/v2/settings');
     $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// Block editor REST reads (edit-form-blocks.php and site-editor.php preload
+// paths), by role.
+$editor_get = static function (array $cases) use (&$corpus, $add, $base): void {
+    foreach ($cases as $case => [$route, $cookie, $user]) {
+        $add($case, $base . '/?rest_route=' . $route);
+        if ($cookie !== null) {
+            $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+            $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+            $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+        }
+    }
+};
+$editor_get([
+    'rest-editor-types-view' => ['/wp/v2/types&context=view', $logged_in_cookie, 1],
+    'rest-editor-types-edit' => ['/wp/v2/types&context=edit', $logged_in_cookie, 1],
+    'rest-editor-type-post-edit' => ['/wp/v2/types/post&context=edit', $logged_in_cookie, 1],
+    'rest-editor-type-page-edit' => ['/wp/v2/types/page&context=edit', $logged_in_cookie, 1],
+    'rest-editor-type-attachment-edit' => ['/wp/v2/types/attachment&context=edit', $logged_in_cookie, 1],
+    'rest-editor-type-template-edit' => ['/wp/v2/types/wp_template&context=edit', $logged_in_cookie, 1],
+    'rest-editor-type-template-part-edit' => ['/wp/v2/types/wp_template_part&context=edit', $logged_in_cookie, 1],
+    'rest-editor-type-hidden-edit' => ['/wp/v2/types/revision&context=edit', $logged_in_cookie, 1],
+    'rest-editor-types-edit-editor' => ['/wp/v2/types&context=edit', $editor_cookie, $editor_id],
+    'rest-editor-types-edit-author' => ['/wp/v2/types&context=edit', $author_cookie, $author_id],
+    'rest-editor-types-edit-contributor' => ['/wp/v2/types&context=edit', $contributor_cookie, $contributor_id],
+    'rest-editor-types-edit-subscriber' => ['/wp/v2/types&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-editor-type-page-edit-author' => ['/wp/v2/types/page&context=edit', $author_cookie, $author_id],
+    'rest-editor-type-post-edit-subscriber' => ['/wp/v2/types/post&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-editor-types-edit-anonymous' => ['/wp/v2/types&context=edit', null, 0],
+    'rest-editor-type-post-edit-anonymous' => ['/wp/v2/types/post&context=edit', null, 0],
+    'rest-editor-type-post-fields' => ['/wp/v2/types/post&context=edit&_fields=labels.singular_name,supports,viewable', $logged_in_cookie, 1],
+    'rest-editor-taxonomies-view' => ['/wp/v2/taxonomies&context=view', $logged_in_cookie, 1],
+    'rest-editor-taxonomies-edit' => ['/wp/v2/taxonomies&context=edit', $logged_in_cookie, 1],
+    'rest-editor-taxonomy-category-edit' => ['/wp/v2/taxonomies/category&context=edit', $logged_in_cookie, 1],
+    'rest-editor-taxonomy-pattern-edit' => ['/wp/v2/taxonomies/wp_pattern_category&context=edit', $logged_in_cookie, 1],
+    'rest-editor-taxonomies-edit-author' => ['/wp/v2/taxonomies&context=edit', $author_cookie, $author_id],
+    'rest-editor-taxonomies-edit-subscriber' => ['/wp/v2/taxonomies&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-editor-taxonomy-menus-edit-author' => ['/wp/v2/taxonomies/nav_menu&context=edit', $author_cookie, $author_id],
+    'rest-editor-taxonomies-edit-anonymous' => ['/wp/v2/taxonomies&context=edit', null, 0],
+    'rest-editor-taxonomy-hidden' => ['/wp/v2/taxonomies/post_format', $logged_in_cookie, 1],
+    'rest-editor-taxonomy-tag-fields' => ['/wp/v2/taxonomies/post_tag&context=edit&_fields=capabilities.assign_terms,labels.name,visibility.show_ui', $editor_cookie, $editor_id],
+    'rest-editor-type-embed' => ['/wp/v2/types/wp_block&context=embed', $author_cookie, $author_id],
+]);
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
