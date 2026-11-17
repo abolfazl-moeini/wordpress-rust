@@ -28,7 +28,7 @@ mod redirect;
 mod search;
 pub mod style_engine;
 pub mod stylesheet;
-mod supports;
+pub mod supports;
 pub mod template;
 mod terms;
 pub mod theme_json;

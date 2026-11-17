@@ -1,146 +1,9 @@
-//! Inline typography and spacing branches of WP_Block_Supports.
-use crate::{ThemeError, blocks::attribute};
+//! WP_Block_Supports `apply` callbacks used by get_block_wrapper_attributes:
+//! colors, typography, border, spacing, dimensions and shadow, in
+//! registration order, through the style engine.
+use crate::{ThemeContext, ThemeError, blocks::attribute, style_engine};
 use wprs_blocks::{Block, registry};
 use wprs_php::Value;
-
-#[derive(Default)]
-pub struct Styles {
-    /// Inline declarations from the typography support.
-    pub typography_css: Vec<u8>,
-    /// Inline declarations from the spacing support.
-    pub spacing_css: Vec<u8>,
-    pub classes: Vec<u8>,
-}
-
-fn value(value: &Value) -> Result<Vec<u8>, ThemeError> {
-    let Value::String(value) = value else {
-        return Err(ThemeError::Unsupported(
-            "non-string inline CSS value".into(),
-        ));
-    };
-    if let Some(slug) = value.strip_prefix(b"var:preset|spacing|") {
-        if !slug.is_empty()
-            && slug
-                .iter()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == &b'-')
-        {
-            return Ok([b"var(--wp--preset--spacing--".as_slice(), slug, b")"].concat());
-        }
-    } else if value
-        .iter()
-        .all(|byte| byte.is_ascii_alphanumeric() || b" .%+-".contains(byte))
-    {
-        return Ok(wprs_formatting::protocols::trim(value).to_vec());
-    }
-    Err(ThemeError::Unsupported(
-        "inline CSS value sanitization".into(),
-    ))
-}
-
-pub fn apply(block: &Block) -> Result<Styles, ThemeError> {
-    let block_type = block.name.as_deref().and_then(registry::get_registered);
-    let mut styles = Styles::default();
-    if let Some(Value::Array(style)) = attribute(block, &["style"])
-        && style.iter().any(|(key, _)| !matches!(key, wprs_php::Key::String(name) if matches!(name.as_slice(), b"typography" | b"spacing" | b"layout" | b"color" | b"border" | b"elements")))
-    {
-        return Err(ThemeError::Unsupported("dynamic inline style feature".into()));
-    }
-    let mut declarations = Vec::new();
-    if let Some(Value::Array(properties)) = attribute(block, &["style", "typography"]) {
-        for (key, _) in properties.iter() {
-            if !matches!(key, wprs_php::Key::String(name) if matches!(name.as_slice(), b"fontStyle" | b"fontWeight" | b"lineHeight" | b"textColumns" | b"textDecoration" | b"textIndent" | b"textTransform" | b"letterSpacing" | b"writingMode" | b"textAlign"))
-            {
-                return Err(ThemeError::Unsupported("dynamic typography feature".into()));
-            }
-        }
-        for (property, support, css) in [
-            ("fontStyle", "__experimentalFontStyle", "font-style"),
-            ("fontWeight", "__experimentalFontWeight", "font-weight"),
-            ("lineHeight", "lineHeight", "line-height"),
-            ("textColumns", "textColumns", "column-count"),
-            (
-                "textDecoration",
-                "__experimentalTextDecoration",
-                "text-decoration",
-            ),
-            ("textIndent", "textIndent", "text-indent"),
-            (
-                "textTransform",
-                "__experimentalTextTransform",
-                "text-transform",
-            ),
-            (
-                "letterSpacing",
-                "__experimentalLetterSpacing",
-                "letter-spacing",
-            ),
-            ("writingMode", "__experimentalWritingMode", "writing-mode"),
-        ] {
-            if !registry::block_has_support(block_type, &["typography", support], false)
-                || registry::should_skip_serialization(block_type, "typography", Some(property))
-            {
-                continue;
-            }
-            if let Some(value_) = attribute(block, &["style", "typography", property])
-                .filter(|value| !matches!(value, Value::Null))
-            {
-                let value = value(value_)?;
-                if !value.is_empty() {
-                    declarations.push([css.as_bytes(), b":", &value].concat());
-                }
-            }
-        }
-        if registry::block_has_support(block_type, &["typography", "textAlign"], false)
-            && !registry::should_skip_serialization(block_type, "typography", Some("textAlign"))
-            && let Some(Value::String(align)) =
-                attribute(block, &["style", "typography", "textAlign"])
-        {
-            styles.classes = [b"has-text-align-".as_slice(), align].concat();
-        }
-    }
-    styles.typography_css = declarations.join(&b';');
-    declarations.clear();
-    if let Some(Value::Array(properties)) = attribute(block, &["style", "spacing"]) {
-        if properties.iter().any(|(key, _)| !matches!(key, wprs_php::Key::String(name) if matches!(name.as_slice(), b"padding" | b"margin" | b"blockGap"))) {
-            return Err(ThemeError::Unsupported("dynamic spacing feature".into()));
-        }
-        for property in ["padding", "margin"] {
-            if !registry::block_has_support(block_type, &["spacing", property], false)
-                || registry::should_skip_serialization(block_type, "spacing", Some(property))
-            {
-                continue;
-            }
-            if let Some(style) = attribute(block, &["style", "spacing", property])
-                .filter(|value| !matches!(value, Value::Null))
-            {
-                if let Value::Array(sides) = style {
-                    if sides.iter().any(|(key, _)| !matches!(key, wprs_php::Key::String(name) if matches!(name.as_slice(), b"top" | b"right" | b"bottom" | b"left"))) {
-                        return Err(ThemeError::Unsupported("dynamic logical spacing".into()));
-                    }
-                    for side in ["top", "right", "bottom", "left"] {
-                        if let Some(style) = registry::array_get(sides, &[side])
-                            .filter(|value| !matches!(value, Value::Null))
-                        {
-                            let value = value(style)?;
-                            if !value.is_empty() {
-                                declarations.push(
-                                    [format!("{property}-{side}:").as_bytes(), &value].concat(),
-                                );
-                            }
-                        }
-                    }
-                } else {
-                    let value = value(style)?;
-                    if !value.is_empty() {
-                        declarations.push([property.as_bytes(), b":", &value].concat());
-                    }
-                }
-            }
-        }
-    }
-    styles.spacing_css = declarations.join(&b';');
-    Ok(styles)
-}
 
 fn key(name: &str) -> wprs_php::Key {
     wprs_php::Key::from_bytes(name.as_bytes().to_vec())
@@ -167,7 +30,7 @@ pub struct Applied {
     pub style: Vec<u8>,
 }
 
-fn styles_to_applied(styles: crate::style_engine::Styles) -> Applied {
+fn styles_to_applied(styles: style_engine::Styles) -> Applied {
     Applied {
         class: styles.classnames,
         style: styles.css,
@@ -175,7 +38,7 @@ fn styles_to_applied(styles: crate::style_engine::Styles) -> Applied {
 }
 
 /// block-supports/colors.php::wp_apply_colors_support.
-pub fn colors<C: crate::ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+pub fn colors<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
     let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
         return Ok(Applied::default());
     };
@@ -245,7 +108,7 @@ pub fn colors<C: crate::ThemeContext>(ctx: &mut C, block: &Block) -> Result<Appl
     }
     let mut styles = wprs_php::PhpArray::new();
     styles.insert(key("color"), Value::Array(color));
-    let styles = crate::style_engine::get_styles(ctx, &Value::Array(styles), None, false, true)?;
+    let styles = style_engine::get_styles(ctx, &Value::Array(styles), None, false, true)?;
     Ok(styles_to_applied(styles))
 }
 
@@ -262,14 +125,14 @@ fn has_border_feature(block_type: &registry::BlockType, feature: &str) -> bool {
 
 fn px(value: &Value) -> Result<Value, ThemeError> {
     if value.numeric_value().is_some() {
-        let text = crate::style_engine::php_string(value)?;
+        let text = style_engine::php_string(value)?;
         return Ok(Value::String([text, b"px".to_vec()].concat()));
     }
     Ok(value.clone())
 }
 
 /// block-supports/border.php::wp_apply_border_support.
-pub fn border<C: crate::ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+pub fn border<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
     let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
         return Ok(Applied::default());
     };
@@ -322,6 +185,304 @@ pub fn border<C: crate::ThemeContext>(ctx: &mut C, block: &Block) -> Result<Appl
     }
     let mut styles = wprs_php::PhpArray::new();
     styles.insert(key("border"), Value::Array(border));
-    let styles = crate::style_engine::get_styles(ctx, &Value::Array(styles), None, false, false)?;
+    let styles = style_engine::get_styles(ctx, &Value::Array(styles), None, false, false)?;
     Ok(styles_to_applied(styles))
+}
+
+fn group(name: &str, values: Vec<(&str, Value)>) -> Value {
+    let mut inner = wprs_php::PhpArray::new();
+    for (property, value) in values {
+        inner.insert(key(property), value);
+    }
+    let mut outer = wprs_php::PhpArray::new();
+    outer.insert(key(name), Value::Array(inner));
+    Value::Array(outer)
+}
+
+/// block-supports/typography.php::wp_typography_get_preset_inline_style_value.
+fn preset_inline_style_value(value: &Value, property: &str) -> Result<Value, ThemeError> {
+    if !value.to_bool() {
+        return Ok(value.clone());
+    }
+    let text = style_engine::php_string(value)?;
+    let needle = format!("var:preset|{property}|");
+    if !text.windows(needle.len()).any(|w| w == needle.as_bytes()) {
+        return Ok(value.clone());
+    }
+    let index = text.iter().rposition(|b| *b == b'|').map_or(0, |i| i + 1);
+    let slug = style_engine::kebab_case(&text[index..])?;
+    Ok(Value::String(
+        format!(
+            "var(--wp--preset--{property}--{});",
+            String::from_utf8_lossy(&slug)
+        )
+        .into_bytes(),
+    ))
+}
+
+fn to_json(value: &Value) -> Result<serde_json::Value, ThemeError> {
+    Ok(match value {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(b) => serde_json::Value::Bool(*b),
+        Value::Int(i) => serde_json::Value::from(*i),
+        Value::Float(f) => serde_json::Number::from_f64(*f)
+            .map(serde_json::Value::Number)
+            .ok_or_else(|| ThemeError::Unsupported("non-finite font size".into()))?,
+        Value::String(s) => serde_json::Value::String(
+            String::from_utf8(s.clone())
+                .map_err(|_| ThemeError::Unsupported("non-UTF-8 font size".into()))?,
+        ),
+        _ => return Err(ThemeError::Unsupported("non-scalar font size".into())),
+    })
+}
+
+/// block-supports/typography.php::wp_get_typography_font_size_value for a
+/// block's custom size with the global settings.
+pub fn font_size_value<C: ThemeContext>(ctx: &mut C, size: &Value) -> Result<Value, ThemeError> {
+    if matches!(size, Value::Null) {
+        return Ok(Value::Null);
+    }
+    if !size.to_bool() {
+        return Ok(size.clone());
+    }
+    let data = crate::global_styles::data(ctx)?;
+    let preset = serde_json::json!({ "size": to_json(size)? });
+    let raw = style_engine::php_string(size)?;
+    match crate::typography::font_size(&preset, &data["settings"], &data["settings"]) {
+        Some(value) if value.as_bytes() != raw.as_slice() => Ok(Value::String(value.into_bytes())),
+        Some(_) => Ok(size.clone()),
+        None => Err(ThemeError::Unsupported("font size value".into())),
+    }
+}
+
+/// block-supports/typography.php::wp_apply_typography_support.
+pub fn typography<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+    let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
+        return Ok(Applied::default());
+    };
+    let Some(supports) =
+        registry::array_get(&block_type.supports, &["typography"]).filter(|value| value.to_bool())
+    else {
+        return Ok(Applied::default());
+    };
+    if registry::should_skip_serialization(Some(block_type), "typography", None) {
+        return Ok(Applied::default());
+    }
+    let has = |name: &str| match supports {
+        Value::Array(supports) => {
+            registry::array_get(supports, &[name]).is_some_and(Value::to_bool)
+        }
+        _ => false,
+    };
+    let skip = |name: &str| {
+        registry::should_skip_serialization(Some(block_type), "typography", Some(name))
+    };
+    let stored = |name: &str| attribute(block, &["style", "typography", name]);
+    let mut styles: Vec<(&str, Value)> = Vec::new();
+    if has("fontSize") && !skip("fontSize") {
+        let value = match preset_attribute(block, "fontSize") {
+            Some(slug) => Value::String([b"var:preset|font-size|".to_vec(), slug].concat()),
+            None => font_size_value(ctx, stored("fontSize").unwrap_or(&Value::Null))?,
+        };
+        styles.push(("fontSize", value));
+    }
+    if has("__experimentalFontFamily") && !skip("fontFamily") {
+        let value = match preset_attribute(block, "fontFamily") {
+            Some(slug) => Value::String([b"var:preset|font-family|".to_vec(), slug].concat()),
+            None if isset(stored("fontFamily")) => {
+                preset_inline_style_value(stored("fontFamily").unwrap(), "font-family")?
+            }
+            None => Value::Null,
+        };
+        styles.push(("fontFamily", value));
+    }
+    for (property, support, css) in [
+        ("fontStyle", "__experimentalFontStyle", "font-style"),
+        ("fontWeight", "__experimentalFontWeight", "font-weight"),
+    ] {
+        if has(support) && !skip(property) && isset(stored(property)) {
+            styles.push((
+                property,
+                preset_inline_style_value(stored(property).unwrap(), css)?,
+            ));
+        }
+    }
+    if has("lineHeight") && !skip("lineHeight") {
+        styles.push((
+            "lineHeight",
+            stored("lineHeight").cloned().unwrap_or(Value::Null),
+        ));
+    }
+    if has("textAlign") && !skip("textAlign") {
+        styles.push((
+            "textAlign",
+            stored("textAlign").cloned().unwrap_or(Value::Null),
+        ));
+    }
+    if has("textColumns") && !skip("textColumns") && isset(stored("textColumns")) {
+        styles.push(("textColumns", stored("textColumns").unwrap().clone()));
+    }
+    for (property, support, css) in [
+        (
+            "textDecoration",
+            "__experimentalTextDecoration",
+            "text-decoration",
+        ),
+        (
+            "textTransform",
+            "__experimentalTextTransform",
+            "text-transform",
+        ),
+        (
+            "letterSpacing",
+            "__experimentalLetterSpacing",
+            "letter-spacing",
+        ),
+    ] {
+        if has(support) && !skip(property) && isset(stored(property)) {
+            styles.push((
+                property,
+                preset_inline_style_value(stored(property).unwrap(), css)?,
+            ));
+        }
+    }
+    if has("__experimentalWritingMode") && !skip("writingMode") && isset(stored("writingMode")) {
+        styles.push(("writingMode", stored("writingMode").unwrap().clone()));
+    }
+    if has("textIndent") && !skip("textIndent") && isset(stored("textIndent")) {
+        styles.push(("textIndent", stored("textIndent").unwrap().clone()));
+    }
+    let engine = style_engine::get_styles(ctx, &group("typography", styles), None, false, true)?;
+    let mut classes = Vec::new();
+    if !engine.classnames.is_empty() {
+        classes.push(engine.classnames);
+    }
+    if has("textAlign") && !skip("textAlign") && isset(stored("textAlign")) {
+        let align = style_engine::php_string(stored("textAlign").unwrap())?;
+        classes.push([b"has-text-align-".to_vec(), align].concat());
+    }
+    Ok(Applied {
+        class: classes.join(&b' '),
+        style: engine.css,
+    })
+}
+
+/// block-supports/spacing.php::wp_apply_spacing_support.
+pub fn spacing<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+    let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
+        return Ok(Applied::default());
+    };
+    if registry::should_skip_serialization(Some(block_type), "spacing", None) {
+        return Ok(Applied::default());
+    }
+    if !attribute(block, &["style"]).is_some_and(Value::to_bool) {
+        return Ok(Applied::default());
+    }
+    let mut styles = Vec::new();
+    for property in ["padding", "margin"] {
+        let value = if registry::block_has_support(Some(block_type), &["spacing", property], false)
+            && !registry::should_skip_serialization(Some(block_type), "spacing", Some(property))
+        {
+            attribute(block, &["style", "spacing", property])
+                .cloned()
+                .unwrap_or(Value::Null)
+        } else {
+            Value::Null
+        };
+        styles.push((property, value));
+    }
+    let engine = style_engine::get_styles(ctx, &group("spacing", styles), None, false, false)?;
+    Ok(Applied {
+        class: Vec::new(),
+        style: engine.css,
+    })
+}
+
+/// block-supports/dimensions.php::wp_apply_dimensions_support.
+pub fn dimensions<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+    let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
+        return Ok(Applied::default());
+    };
+    if registry::should_skip_serialization(Some(block_type), "dimensions", None) {
+        return Ok(Applied::default());
+    }
+    if !attribute(block, &["style"]).is_some_and(Value::to_bool) {
+        return Ok(Applied::default());
+    }
+    let mut styles = Vec::new();
+    for feature in ["minHeight", "minWidth", "height", "width"] {
+        let value =
+            if registry::block_has_support(Some(block_type), &["dimensions", feature], false)
+                && !registry::should_skip_serialization(
+                    Some(block_type),
+                    "dimensions",
+                    Some(feature),
+                )
+            {
+                attribute(block, &["style", "dimensions", feature])
+                    .cloned()
+                    .unwrap_or(Value::Null)
+            } else {
+                Value::Null
+            };
+        styles.push((feature, value));
+    }
+    let engine = style_engine::get_styles(ctx, &group("dimensions", styles), None, false, false)?;
+    Ok(Applied {
+        class: Vec::new(),
+        style: engine.css,
+    })
+}
+
+/// block-supports/shadow.php::wp_apply_shadow_support.
+pub fn shadow<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+    let block_type = block.name.as_deref().and_then(registry::get_registered);
+    if !registry::block_has_support(block_type, &["shadow"], false)
+        || registry::should_skip_serialization(block_type, "shadow", None)
+    {
+        return Ok(Applied::default());
+    }
+    let mut styles = wprs_php::PhpArray::new();
+    styles.insert(
+        key("shadow"),
+        attribute(block, &["style", "shadow"])
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    let engine = style_engine::get_styles(ctx, &Value::Array(styles), None, false, false)?;
+    Ok(Applied {
+        class: Vec::new(),
+        style: engine.css,
+    })
+}
+
+/// block-supports/typography.php::wp_render_typography_support (the custom
+/// font-size branch; fitText still refuses before this is reached).
+pub fn render_typography<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Value,
+    content: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let Some(custom) =
+        style_engine::array_get(block, &["attrs", "style", "typography", "fontSize"])
+            .filter(|value| !matches!(value, Value::Null))
+            .cloned()
+    else {
+        return Ok(content.to_vec());
+    };
+    let fluid = font_size_value(ctx, &custom)?;
+    if !fluid.to_bool() || fluid == custom {
+        return Ok(content.to_vec());
+    }
+    let quoted = wprs_php::pcre::preg_quote(&style_engine::php_string(&custom)?, Some(b'/'));
+    let pattern = [b"/font-size\\s*:\\s*".as_slice(), &quoted, b"\\s*;?/"].concat();
+    let replacement = [
+        b"font-size:".as_slice(),
+        &crate::blocks::escaped(ctx, &style_engine::php_string(&fluid)?)?,
+        b";",
+    ]
+    .concat();
+    wprs_php::pcre::preg_replace(&pattern, &replacement, content, Some(1))
+        .map(|(out, _)| out)
+        .map_err(|error| ThemeError::Unsupported(format!("typography font-size replace: {error}")))
 }

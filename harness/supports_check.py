@@ -42,6 +42,15 @@ SUPPORTS = [
     {'fontSize': 'small', 'textColor': 'accent-6', 'style': {'border': {'width': '1px', 'color': 'var:preset|color|contrast'}}},
     {'style': {'elements': {'link': {'typography': {'textDecoration': 'none'}}}}},
     {'style': {'color': {'text': 'var:preset|color|accent-1'}}},
+    {'style': {'typography': {'fontSize': '2.5rem'}}},
+    {'style': {'typography': {'fontSize': '12px', 'lineHeight': '1.5', 'letterSpacing': '2px'}}},
+    {'style': {'typography': {'fontSize': 'clamp(1rem, 2vw, 3rem)', 'textTransform': 'uppercase'}}},
+    {'style': {'typography': {'fontFamily': 'var:preset|font-family|manrope', 'fontWeight': '700', 'textDecoration': 'underline'}}},
+    {'fontFamily': 'fira-code', 'style': {'typography': {'fontStyle': 'italic', 'textAlign': 'center'}}},
+    {'style': {'spacing': {'padding': {'top': 'var:preset|spacing|30', 'left': '2px'}, 'margin': {'bottom': '1em'}}}},
+    {'style': {'spacing': {'padding': '10px', 'margin': 'var:preset|spacing|20'}}},
+    {'style': {'dimensions': {'minHeight': '100px'}, 'shadow': 'var:preset|shadow|natural'}},
+    {'style': {'shadow': '6px 6px 9px rgba(0, 0, 0, 0.2)'}},
 ]
 BLOCKS = [
     ('core/latest-posts', {}),
@@ -63,6 +72,15 @@ EXTRA = [
     block('core/post-title', {'level': 3, 'isLink': True, 'textColor': 'accent-3', 'style': {'elements': {'link': {'color': {'text': 'var:preset|color|accent-1'}}}}})
     + block('core/post-date', {'style': {'elements': {'link': {'color': {'text': '#010101'}}}}}),
     block('core/query-title', {'type': 'search', 'backgroundColor': 'accent-2', 'style': {'border': {'radius': '3px'}}}),
+]
+EXTRA += [
+    block('core/paragraph', {'style': {'typography': {'fontSize': '2.5rem'}}},
+          '<p style="font-size:2.5rem">Fluid paragraph</p>'),
+    block('core/paragraph', {'style': {'typography': {'fontSize': '13px'}}},
+          '<p style="font-size: 13px;">Small paragraph</p>'),
+    block('core/heading', {'level': 3, 'style': {'typography': {'fontSize': '48px'}, 'elements': {'link': {'color': {'text': 'var:preset|color|accent-2'}}}}},
+          '<h3 class="wp-block-heading has-link-color" style="font-size:48px">Heading <a href="#">link</a></h3>'),
+    block('core/post-title', {'style': {'typography': {'fontSize': 32}}}),
 ]
 PATHS = ['/', '/?p=1', '/?s=Harness']
 

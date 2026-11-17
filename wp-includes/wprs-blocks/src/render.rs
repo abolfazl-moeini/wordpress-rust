@@ -82,6 +82,15 @@ pub trait RenderContext: HookContext {
     fn block_style_variation(&mut self, _block: Value) -> Result<Value, RenderError> {
         unsupported("block style variation styles")
     }
+    /// wp_render_typography_support for a block with a custom
+    /// `style.typography.fontSize`. None keeps the branch explicit.
+    fn render_typography_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
     /// wp_render_elements_support_styles for a registered block with
     /// non-empty `style.elements`.
     fn elements_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
@@ -584,7 +593,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_typography_support",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             if !empty(attr(block, &["fitText"])) {
                 return unsupported("fit-text typography support");
@@ -592,6 +601,10 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             if attr(block, &["style", "typography", "fontSize"])
                 .is_some_and(|v| !matches!(v, Value::Null))
             {
+                let block = block.clone();
+                if let Some(content) = ctx.render_typography_support(&block, &content_of(a))? {
+                    return Ok(Value::String(content));
+                }
                 return unsupported("typography font size support");
             }
             Ok(Value::String(content_of(a)))

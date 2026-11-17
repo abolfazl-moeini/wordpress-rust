@@ -70,9 +70,13 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
     }
     let name = block.name.as_deref().unwrap_or_default();
     let block_type = registry::get_registered(name);
-    let styles = crate::supports::apply(block)?;
+    // WP_Block_Supports::apply_block_supports, in registration order.
     let colors = crate::supports::colors(ctx, block)?;
+    let typography = crate::supports::typography(ctx, block)?;
     let border = crate::supports::border(ctx, block)?;
+    let spacing = crate::supports::spacing(ctx, block)?;
+    let dimensions = crate::supports::dimensions(ctx, block)?;
+    let shadow = crate::supports::shadow(ctx, block)?;
     let mut classes = Vec::<Vec<u8>>::new();
     if !extra.is_empty() {
         classes.push(extra.to_vec());
@@ -103,28 +107,10 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
             _ => return unsupported("block_default_classname coercion"),
         }
     }
-    let before_typography = classes.len();
-    if registry::block_has_support(block_type, &["typography", "fontSize"], false)
-        && let Some(size) = string(block, "fontSize")
-    {
-        classes.push([b"has-".as_slice(), &size, b"-font-size"].concat());
-    }
-    if registry::block_has_support(
-        block_type,
-        &["typography", "__experimentalFontFamily"],
-        false,
-    ) && let Some(family) = string(block, "fontFamily")
-    {
-        classes.push([b"has-".as_slice(), &family, b"-font-family"].concat());
-    }
-    if !colors.class.is_empty() {
-        classes.insert(before_typography, colors.class);
-    }
-    if !styles.classes.is_empty() {
-        classes.push(styles.classes);
-    }
-    if !border.class.is_empty() {
-        classes.push(border.class);
+    for class in [colors.class, typography.class, border.class] {
+        if !class.is_empty() {
+            classes.push(class);
+        }
     }
     let joined = classes.join(&b' ');
     let mut classes = Vec::<Vec<u8>>::new();
@@ -140,19 +126,13 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
     let mut out = Vec::new();
     // WP_Block_Supports::apply_block_supports joins each support's style with
     // a space; get_block_wrapper_attributes trims it and runs safecss.
-    // Each style-engine string ends with `;` (get_declarations_string).
-    let engine = |css: Vec<u8>| {
-        if css.is_empty() {
-            css
-        } else {
-            [css, b";".to_vec()].concat()
-        }
-    };
     let style = [
-        engine(colors.style),
-        engine(styles.typography_css),
-        engine(border.style),
-        engine(styles.spacing_css),
+        colors.style,
+        typography.style,
+        border.style,
+        spacing.style,
+        dimensions.style,
+        shadow.style,
     ]
     .into_iter()
     .filter(|style| !style.is_empty())
