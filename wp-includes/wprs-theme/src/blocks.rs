@@ -63,6 +63,18 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
     extra: &[u8],
     aria: Option<&[u8]>,
 ) -> Result<Vec<u8>, ThemeError> {
+    wrapper_attributes(ctx, block, extra, b"", aria)
+}
+
+/// get_block_wrapper_attributes( array( 'class' => $extra, 'style' =>
+/// $extra_style, 'aria-label' => $aria ) ).
+pub(crate) fn wrapper_attributes<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    extra: &[u8],
+    extra_style: &[u8],
+    aria: Option<&[u8]>,
+) -> Result<Vec<u8>, ThemeError> {
     // Implemented support branches only. Preserve explicit failures for style
     // generation until the corresponding source support callback is ported.
     if attribute(block, &["fitText"]).is_some_and(Value::to_bool) {
@@ -138,16 +150,19 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
     .filter(|style| !style.is_empty())
     .collect::<Vec<_>>()
     .join(&b' ');
-    if !style.is_empty() {
-        let mut trimmed = wprs_formatting::protocols::trim(&style).to_vec();
-        while trimmed.last() == Some(&b';') {
-            trimmed.pop();
+    if !style.is_empty() || !extra_style.is_empty() {
+        // array_filter( array( rtrim( trim( $new ), ';' ), rtrim( trim( $extra ), ';' ) ) ).
+        let mut styles = Vec::new();
+        for part in [style.as_slice(), extra_style] {
+            let mut trimmed = wprs_formatting::protocols::trim(part).to_vec();
+            while trimmed.last() == Some(&b';') {
+                trimmed.pop();
+            }
+            if Value::String(trimmed.clone()).to_bool() {
+                styles.push(trimmed);
+            }
         }
-        let trimmed = if Value::String(trimmed.clone()).to_bool() {
-            trimmed
-        } else {
-            Vec::new()
-        };
+        let trimmed = styles.join(&b';');
         let css = crate::style_engine::safecss(ctx, &trimmed)?;
         out.extend([b"style=\"".as_slice(), &escaped(ctx, &css)?, b"\" "].concat());
     }
@@ -231,6 +246,7 @@ pub fn render<C: ThemeContext>(
         Some(b"core/query-total") => crate::query_loop::query_total(ctx, block)?,
         Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
         Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
+        Some(b"core/breadcrumbs") => crate::breadcrumbs::render(ctx, block)?,
         // render_block_core_file: the saved markup unless the PDF preview
         // needs the file view script module and its directives.
         Some(b"core/file") => {

@@ -7,6 +7,7 @@ mod archives;
 mod assets;
 pub mod attachment;
 pub mod blocks;
+mod breadcrumbs;
 mod button;
 mod calendar;
 mod canonical;
