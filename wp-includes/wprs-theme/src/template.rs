@@ -17,6 +17,9 @@ pub struct Template {
     pub source: String,
     pub content: String,
     pub has_theme_file: bool,
+    /// The wp_template_part_area term name of a database template part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
 }
 
 fn unsupported<T>(part: impl Into<String>) -> Result<T, ThemeError> {
@@ -70,6 +73,7 @@ fn make(theme: &str, slug: &str, kind: &str, content: String, source: &str) -> T
         source: source.into(),
         content,
         has_theme_file: files::file(kind, slug).is_some(),
+        area: None,
     }
 }
 fn file_content(content: &str, theme: &str) -> Result<String, ThemeError> {
@@ -121,10 +125,40 @@ fn database<C: QueryContext>(
         literal(slug),
         literal(theme)
     );
-    Ok(ctx
-        .query_rows(&sql)?
+    let Some(post) = ctx.query_rows(&sql)?.into_iter().next() else {
+        return Ok(None);
+    };
+    if kind != "wp_template_part" {
+        return Ok(Some(make(
+            theme,
+            slug,
+            kind,
+            field(&post, "post_content"),
+            "custom",
+        )));
+    }
+    // _build_block_template_result_from_post: the area comes from the
+    // wp_template_part_area term, and the content goes through
+    // apply_block_hooks_to_content wrapped in a mock template-part block.
+    // With no hooked blocks that injects the theme attribute into nested
+    // template parts and re-serializes; the wrapper (and the
+    // ignoredHookedBlocks metadata it carries) is removed again.
+    if ctx.hooks().has("hooked_block_types", None, None).to_bool() {
+        return unsupported("hooked block types in database template parts");
+    }
+    let id: i64 = field(&post, "ID")
+        .parse()
+        .map_err(|_| ThemeError::Unsupported("non-numeric template part ID".into()))?;
+    let area = ctx.query_column(&format!(
+        "SELECT t.name FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON tt.term_id = t.term_id INNER JOIN {p}term_relationships tr ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy = 'wp_template_part_area' AND tr.object_id = {id} ORDER BY t.name ASC LIMIT 1"
+    ))?;
+    let area = area
         .first()
-        .map(|post| make(theme, slug, kind, field(post, "post_content"), "custom")))
+        .map(|name| String::from_utf8_lossy(name).into_owned());
+    let content = file_content(&field(&post, "post_content"), theme)?;
+    let mut template = make(theme, slug, kind, content, "custom");
+    template.area = area;
+    Ok(Some(template))
 }
 /// get_block_template: direct lookup also includes drafts/trash, like PHP.
 /// File discovery is restricted to compiled assets, never a request-owned path.

@@ -37,6 +37,11 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     let (_, active_id) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
     let front_page = wprs_options::get(ctx, "page_on_front", None)?.to_int();
     let inside_navigation = ctx.theme_state().inside_navigation > 0;
+    let overlay_classes = if inside_navigation {
+        ctx.theme_state().navigation_overlay_classes.clone()
+    } else {
+        Vec::new()
+    };
     // get_pages() hierarchical: only pages reachable from a top-level page.
     let parent_of =
         |post: &wprs_query::Row| Value::String(content::field(post, "post_parent")).to_int();
@@ -97,6 +102,7 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
             ancestors: &ancestors,
             front_page,
             navigation: inside_navigation,
+            overlay_classes: &overlay_classes,
         },
         0,
         &mut html,
@@ -186,9 +192,30 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
     {
         return unsupported("filtered navigation fallback blocks");
     }
+    // block_core_page_list_build_css_colors: named overlay colors from the
+    // navigation context (custom overlay colors are refused above).
+    let mut overlay = Vec::new();
+    let text_color = string(block, "overlayTextColor");
+    let background_color = string(block, "overlayBackgroundColor");
+    let slug = |color: &[u8]| {
+        crate::stylesheet::kebab(&String::from_utf8_lossy(color)).map(String::into_bytes)
+    };
+    if let Some(color) = &text_color {
+        overlay.push(b"has-text-color".to_vec());
+        overlay.push([b"has-".as_slice(), &slug(color)?, b"-color"].concat());
+    }
+    if let Some(color) = &background_color {
+        overlay.push(b"has-background".to_vec());
+        overlay.push([b"has-".as_slice(), &slug(color)?, b"-background-color"].concat());
+    }
+    let previous = std::mem::replace(
+        &mut ctx.theme_state().navigation_overlay_classes,
+        overlay.join(&b' '),
+    );
     ctx.theme_state().inside_navigation += 1;
     let result = wprs_blocks::render::do_blocks(ctx, &fallback);
     ctx.theme_state().inside_navigation -= 1;
+    ctx.theme_state().navigation_overlay_classes = previous;
     let (pages, _) = result.map_err(|error| ThemeError::Unsupported(error.to_string()))?;
     // block_core_navigation_build_css_font_sizes classes come first.
     let mut classes = match attribute(block, &["fontSize"]) {
@@ -218,7 +245,12 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
         block,
         &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
     )?;
-    let pages = wrap("ul", &container, &pages);
+    let mut pages = wrap("ul", &container, &pages);
+    // get_inner_blocks_html: the responsive menu is interactive, so submenus
+    // get their directives. The fallback's only child is core/page-list.
+    if has_page_submenus(ctx)? {
+        pages = add_directives_to_submenu(pages);
+    }
     let name = string(block, "ariaLabel").unwrap_or_default();
     let names = &mut ctx.theme_state().navigation_names;
     let count = if let Some((_, count)) = names.iter_mut().find(|(existing, _)| existing == &name) {
@@ -363,6 +395,8 @@ pub fn process<C: ThemeContext>(
                         })?;
                     if value
                         != serde_json::json!({"overlayOpenedBy":{"click":false,"hover":false,"focus":false},"type":"overlay","roleAttribute":"","ariaLabel":"Menu"})
+                        && value
+                            != serde_json::json!({"submenuOpenedBy":{"click":false,"hover":false,"focus":false},"type":"submenu","modal":null,"previousFocus":null})
                     {
                         return unsupported("custom navigation directive context");
                     }
@@ -371,8 +405,20 @@ pub fn process<C: ThemeContext>(
                     if namespace
                         && matches!(
                             value.as_slice(),
-                            b"actions.openMenuOnClick" | b"actions.closeMenuOnClick"
+                            b"actions.openMenuOnClick"
+                                | b"actions.closeMenuOnClick"
+                                | b"actions.toggleMenuOnClick"
                         ) => {}
+                b"data-wp-on--pointerenter" if namespace && value == b"actions.openMenuOnHover" => {
+                }
+                b"data-wp-on--pointerleave"
+                    if namespace && value == b"actions.closeMenuOnHover" => {}
+                b"data-wp-on--focus" if namespace && value == b"actions.openMenuOnFocus" => {}
+                // No server state defines isSubmenuOpen: it evaluates to null
+                // and data_wp_bind_processor removes the bound attribute.
+                b"data-wp-bind--aria-expanded" if namespace && value == b"state.isSubmenuOpen" => {
+                    tags.remove_attribute(b"aria-expanded");
+                }
                 b"data-wp-on--keydown" if namespace && value == b"actions.handleMenuKeydown" => (),
                 b"data-wp-on--focusout" if namespace && value == b"actions.handleMenuFocusout" => {}
                 b"data-wp-watch"
@@ -413,6 +459,7 @@ struct PageListState<'a> {
     active_id: i64,
     ancestors: &'a [i64],
     front_page: i64,
+    overlay_classes: &'a [u8],
     navigation: bool,
 }
 
@@ -449,6 +496,7 @@ fn render_pages<C: ThemeContext>(
         }
         if depth > 0 {
             classes.push(b' ');
+            classes.extend(state.overlay_classes.trim_ascii());
         }
         if page.id == state.front_page {
             classes.extend(b" menu-item-home");
@@ -495,4 +543,81 @@ fn render_pages<C: ThemeContext>(
         out.extend(b"</li>");
     }
     Ok(())
+}
+
+/// WP_Navigation_Block_Renderer::has_submenus for a core/page-list child:
+/// whether any page get_pages() returns has a parent. Hierarchical get_pages()
+/// keeps only pages reachable from the top level through published pages.
+fn has_page_submenus<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
+    if ctx.hooks().has("get_pages", None, None).to_bool() {
+        return unsupported("filtered get_pages navigation submenus");
+    }
+    let p = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT ID, post_parent FROM {p}posts WHERE post_type = 'page' AND post_status = 'publish'"
+    ))?;
+    let pages: Vec<(i64, i64)> = rows
+        .iter()
+        .map(|row| {
+            (
+                post_id(row),
+                Value::String(content::field(row, "post_parent")).to_int(),
+            )
+        })
+        .collect();
+    let mut reachable = vec![0_i64];
+    let mut index = 0;
+    while index < reachable.len() {
+        let parent = reachable[index];
+        let children: Vec<i64> = pages
+            .iter()
+            .filter(|(id, page_parent)| *page_parent == parent && !reachable.contains(id))
+            .map(|(id, _)| *id)
+            .collect();
+        if parent != 0 && !children.is_empty() {
+            return Ok(true);
+        }
+        reachable.extend(children);
+        index += 1;
+    }
+    Ok(false)
+}
+
+/// block_core_navigation_add_directives_to_submenu with hover visibility
+/// (the only visibility the responsive fallback supports). The recursion in
+/// PHP shares one tag processor, so it visits every has-child item in order.
+fn add_directives_to_submenu(html: Vec<u8>) -> Vec<u8> {
+    use wprs_html::tag_processor::{AttributeValue, Query};
+    let query = |tag: &[u8], class: &[u8]| Query {
+        tag_name: Some(tag.to_vec()),
+        class_name: Some(class.to_vec()),
+        match_offset: 1,
+        visit_closers: false,
+    };
+    let item = query(b"LI", b"has-child");
+    let button = query(b"BUTTON", b"wp-block-navigation-submenu__toggle");
+    let submenu = query(b"UL", b"wp-block-navigation__submenu-container");
+    let text = |value: &str| AttributeValue::Text(value.as_bytes().to_vec());
+    let mut tags = TagProcessor::new(html);
+    while tags.next_tag(Some(&item)) {
+        tags.set_attribute(b"data-wp-interactive", text("core/navigation"));
+        tags.set_attribute(b"data-wp-context", text(r#"{ "submenuOpenedBy": { "click": false, "hover": false, "focus": false }, "type": "submenu", "modal": null, "previousFocus": null }"#));
+        tags.set_attribute(b"data-wp-watch", text("callbacks.initMenu"));
+        tags.set_attribute(b"data-wp-on--focusout", text("actions.handleMenuFocusout"));
+        tags.set_attribute(b"data-wp-on--keydown", text("actions.handleMenuKeydown"));
+        tags.set_attribute(b"tabindex", text("-1"));
+        tags.set_attribute(b"data-wp-on--pointerenter", text("actions.openMenuOnHover"));
+        tags.set_attribute(
+            b"data-wp-on--pointerleave",
+            text("actions.closeMenuOnHover"),
+        );
+        if tags.next_tag(Some(&button)) {
+            tags.set_attribute(b"data-wp-on--click", text("actions.toggleMenuOnClick"));
+            tags.set_attribute(b"data-wp-bind--aria-expanded", text("state.isSubmenuOpen"));
+        }
+        if tags.next_tag(Some(&submenu)) {
+            tags.set_attribute(b"data-wp-on--focus", text("actions.openMenuOnFocus"));
+        }
+    }
+    tags.get_updated_html()
 }

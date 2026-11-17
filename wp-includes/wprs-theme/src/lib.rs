@@ -81,6 +81,9 @@ pub struct ThemeState {
     pub layout_styles: layout::StyleStore,
     pub navigation_names: Vec<(Vec<u8>, usize)>,
     pub inside_navigation: usize,
+    /// block_core_page_list_build_css_colors overlay classes from the
+    /// enclosing navigation block's context.
+    pub navigation_overlay_classes: Vec<u8>,
     pub unique_id: usize,
     pub navigation_module: bool,
     /// Inline CSS for the block-style-variation-styles handle, in order.

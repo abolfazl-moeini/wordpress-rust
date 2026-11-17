@@ -436,25 +436,30 @@ pub fn render<C: ThemeContext>(
             let Some(part) = crate::template::get_published_part(ctx, &theme, &slug)? else {
                 return Ok(Some(Vec::new()));
             };
-            if part.source != "theme" {
-                return unsupported("database template-part area metadata");
+            let action = if part.source == "theme" {
+                "render_block_core_template_part_file"
+            } else {
+                "render_block_core_template_part_post"
+            };
+            if ctx.hooks().has(action, None, None).to_bool() {
+                return unsupported(format!("template-part {action} action"));
             }
-            if ctx
-                .hooks()
-                .has("render_block_core_template_part_file", None, None)
-                .to_bool()
-            {
-                return unsupported("template-part file action path");
-            }
-            let data: serde_json::Value = serde_json::from_str(include_str!(
-                "../../../wp-content/themes/twentytwentyfive/theme.json"
-            ))
-            .expect("pinned theme.json");
-            let area = data["templateParts"]
-                .as_array()
-                .and_then(|parts| parts.iter().find(|part| part["name"] == slug))
-                .and_then(|part| part["area"].as_str())
-                .unwrap_or("uncategorized");
+            let theme_area;
+            let area = if part.source == "theme" {
+                let data: serde_json::Value = serde_json::from_str(include_str!(
+                    "../../../wp-content/themes/twentytwentyfive/theme.json"
+                ))
+                .expect("pinned theme.json");
+                theme_area = data["templateParts"]
+                    .as_array()
+                    .and_then(|parts| parts.iter().find(|part| part["name"] == slug))
+                    .and_then(|part| part["area"].as_str())
+                    .map(str::to_owned);
+                theme_area.as_deref().unwrap_or("uncategorized")
+            } else {
+                // WP_TEMPLATE_PART_AREA_UNCATEGORIZED without an area term.
+                part.area.as_deref().unwrap_or("uncategorized")
+            };
             let default_tag = match area {
                 "header" => "header",
                 "footer" => "footer",

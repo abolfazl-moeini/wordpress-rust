@@ -3,7 +3,7 @@ use crate::{ThemeError, theme_json, typography};
 use serde_json::Value;
 use wprs_blocks::registry;
 
-fn kebab(text: &str) -> Result<String, ThemeError> {
+pub(crate) fn kebab(text: &str) -> Result<String, ThemeError> {
     if !text.is_ascii() {
         return Err(ThemeError::Unsupported(
             "non-ASCII CSS preset or custom property names".into(),
