@@ -94,7 +94,7 @@ fn paged(main: &WpQuery, name: &str) -> i64 {
         .map_or(0, Value::to_int)
 }
 
-fn search_query<C: ThemeContext>(
+pub(crate) fn search_query<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     escape: bool,
@@ -192,10 +192,7 @@ fn document_title<C: ThemeContext>(
         return Ok(pre);
     }
     let f = main.flags;
-    let front = f.is_home && option(ctx, "show_on_front")? != b"page";
-    if option(ctx, "show_on_front")? == b"page" {
-        return unsupported("document titles with a static front page");
-    }
+    let front = crate::template::is_front_page(ctx, main)?;
     let title: Vec<u8> = if f.is_404 {
         b"Page not found".to_vec()
     } else if f.is_search {
@@ -205,7 +202,9 @@ fn document_title<C: ThemeContext>(
         bloginfo_display(ctx, "name", "blogname")?
     } else if f.is_post_type_archive || f.is_tax {
         return unsupported("document titles for post type and custom taxonomy archives");
-    } else if f.is_singular {
+    } else if f.is_home || f.is_singular {
+        // single_post_title(): the queried post (the posts page on a static
+        // front page setup).
         match queried {
             Some(QueriedObject::Post(post)) => string(apply_filters(
                 ctx,
@@ -759,7 +758,7 @@ fn body_class<C: ThemeContext>(
     require_unhooked(ctx, "sanitize_html_class")?;
     let f = main.flags;
     let mut classes: Vec<Vec<u8>> = Vec::new();
-    let front = f.is_home;
+    let front = crate::template::is_front_page(ctx, main)?;
     if front {
         classes.push(b"home".to_vec());
     }
@@ -787,7 +786,7 @@ fn body_class<C: ThemeContext>(
         classes.push(b"paged".to_vec());
     }
     if f.is_attachment {
-        return unsupported("attachment body classes");
+        classes.push(b"attachment".to_vec());
     }
     if f.is_404 {
         classes.push(b"error404".to_vec());
@@ -830,7 +829,22 @@ fn body_class<C: ThemeContext>(
                 }
             }
         }
-        if f.is_page {
+        if f.is_attachment {
+            let mime = content::field(post, "post_mime_type");
+            let mut subtype = mime.clone();
+            for prefix in [
+                b"application/".as_slice(),
+                b"image/",
+                b"text/",
+                b"audio/",
+                b"video/",
+                b"music/",
+            ] {
+                subtype = content::replace(&subtype, prefix, b"");
+            }
+            classes.push(format!("attachmentid-{id}").into_bytes());
+            classes.push([b"attachment-".as_slice(), &subtype].concat());
+        } else if f.is_page {
             classes.push(b"page".to_vec());
             classes.push(format!("page-id-{id}").into_bytes());
             let children = ctx.query_column(&format!("SELECT ID FROM {p}posts WHERE post_parent = {id} AND post_type = 'page' AND post_status = 'publish' LIMIT 1"))?;
@@ -987,10 +1001,19 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
 
     // Styles enqueued while rendering the template.
     let mut styles = Styles::default();
+    let active_theme = crate::themes::active(ctx)?;
     for handle in ctx.render_state().enqueued_styles.clone() {
-        let Some(style) = block_style(&handle, &site) else {
+        let Some(mut style) = block_style(&handle, &site) else {
             return unsupported(&format!("style handle {handle}"));
         };
+        // enqueue_block_styles_assets: a theme block style's inline_style is
+        // added to the block's own style handle, which prints only once the
+        // block renders (block assets load on demand).
+        if let Some(name) = handle.strip_prefix("wp-block-") {
+            style
+                .after
+                .extend(active_theme.inline_block_styles(&format!("core/{name}")));
+        }
         styles.register(style);
         styles.enqueue(&handle);
     }
@@ -1064,7 +1087,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     // wp_enqueue_global_styles and wp_add_global_styles_for_blocks.
     require_unhooked(ctx, "wp_get_custom_css")?;
     // wp_get_custom_css_post via the custom_css_post_id theme mod.
-    let mods = wprs_options::get(ctx, "theme_mods_twentytwentyfive", None)?;
+    let active_theme = crate::themes::active(ctx)?;
+    let mods = wprs_options::get(ctx, &format!("theme_mods_{}", active_theme.slug), None)?;
     let post_id_mod = match &mods {
         Value::Array(mods) => mods
             .get(&Key::from_bytes(b"custom_css_post_id".to_vec()))
@@ -1076,7 +1100,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         Some(_) | None => {
             let p = ctx.table_prefix();
             if !ctx
-                .query_column(&format!("SELECT ID FROM {p}posts WHERE post_type = 'custom_css' AND post_name = 'twentytwentyfive' LIMIT 1"))?
+                .query_column(&format!("SELECT ID FROM {p}posts WHERE post_type = 'custom_css' AND post_name = '{}' LIMIT 1", active_theme.slug))?
                 .is_empty()
                 || post_id_mod.is_some_and(|id| id > 0)
             {
@@ -1121,18 +1145,21 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         inlined_src: None,
     });
     styles.enqueue("wp-block-template-skip-link");
-    // twentytwentyfive_enqueue_styles.
-    let theme_uri = crate::patterns::template_directory_uri(ctx)?;
-    styles.register(Style {
-        handle: "twentytwentyfive-style".into(),
-        src: Some(format!("{theme_uri}/style.min.css").into_bytes()),
-        file: Some(crate::assets::THEME_STYLE),
-        ver: "1.4".into(),
-        deps: Vec::new(),
-        after: Vec::new(),
-        inlined_src: None,
-    });
-    styles.enqueue("twentytwentyfive-style");
+    // The theme's own wp_enqueue_scripts stylesheet (twentytwentyfive_enqueue_styles);
+    // Twenty Twenty-Three has no functions.php and enqueues none.
+    if let Some((handle, file, contents)) = active_theme.stylesheet {
+        let theme_uri = crate::patterns::template_directory_uri(ctx)?;
+        styles.register(Style {
+            handle: handle.into(),
+            src: Some(format!("{theme_uri}/{file}").into_bytes()),
+            file: Some(contents),
+            ver: "1.4".into(),
+            deps: Vec::new(),
+            after: Vec::new(),
+            inlined_src: None,
+        });
+        styles.enqueue(handle);
+    }
     styles.maybe_inline(40000);
     // Priority 2-3: feed links.
     head.extend(feeds(ctx, main, &queried)?);

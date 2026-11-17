@@ -187,6 +187,11 @@ pub fn render<C: ThemeContext>(
     inner: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let result = match block.name.as_deref() {
+        Some(b"core/latest-posts") => crate::latest_posts::render(ctx, block)?,
+        Some(b"core/post-time-to-read") => crate::fixture_blocks::time_to_read(ctx, block)?,
+        Some(b"core/term-name") => crate::fixture_blocks::term_name(ctx, block)?,
+        Some(b"core/video") => crate::fixture_blocks::video(ctx, block, inner)?,
+        Some(b"core/breadcrumbs") => crate::fixture_blocks::breadcrumbs(ctx, block)?,
         Some(b"core/post-terms") => crate::terms::render(ctx, block)?,
         Some(b"core/button") => crate::button::render(block, inner)?,
         Some(b"core/cover") => crate::button::cover(block, inner)?,
@@ -219,7 +224,8 @@ pub fn render<C: ThemeContext>(
         Some(b"core/comments-pagination-numbers") => crate::comments::numbers(ctx, block)?,
         Some(b"core/post-comments-form") => crate::comments::form(ctx, block)?,
         Some(b"core/site-logo") => {
-            let mods = wprs_options::get(ctx, "theme_mods_twentytwentyfive", None)?;
+            let theme = crate::themes::active(ctx)?;
+            let mods = wprs_options::get(ctx, &format!("theme_mods_{}", theme.slug), None)?;
             let logo = if let Value::Array(mods) = mods {
                 registry::array_get(&mods, &["custom_logo"])
                     .cloned()
@@ -490,10 +496,9 @@ pub fn render<C: ThemeContext>(
             }
             let theme_area;
             let area = if part.source == "theme" {
-                let data: serde_json::Value = serde_json::from_str(include_str!(
-                    "../../../wp-content/themes/twentytwentyfive/theme.json"
-                ))
-                .expect("pinned theme.json");
+                let data: serde_json::Value =
+                    serde_json::from_str(crate::themes::active(ctx)?.theme_json)
+                        .expect("pinned theme.json");
                 theme_area = data["templateParts"]
                     .as_array()
                     .and_then(|parts| parts.iter().find(|part| part["name"] == slug))
@@ -548,54 +553,7 @@ pub fn render<C: ThemeContext>(
         }
         Some(b"core/search") => crate::search::render(ctx, block)?,
         Some(b"core/post-navigation-link") => crate::post_navigation::render(ctx, block)?,
-        Some(b"core/image") => {
-            // render_block_core_image.
-            if !inner.windows(4).any(|w| w.eq_ignore_ascii_case(b"<img")) {
-                return Ok(Some(Vec::new()));
-            }
-            let mut processor = wprs_html::tag_processor::TagProcessor::new(inner);
-            let img = wprs_html::tag_processor::Query {
-                tag_name: Some(b"img".to_vec()),
-                class_name: None,
-                match_offset: 1,
-                visit_closers: false,
-            };
-            let src = processor
-                .next_tag(Some(&img))
-                .then(|| processor.get_attribute(b"src"))
-                .flatten();
-            match src {
-                Some(wprs_html::tag_processor::Attribute::Value(v))
-                    if !v.is_empty() && v != b"0" => {}
-                Some(wprs_html::tag_processor::Attribute::True) => {}
-                _ => return Ok(Some(Vec::new())),
-            }
-            if attribute(block, &["data-id"]).is_some() {
-                return unsupported("image data-id attributes");
-            }
-            let figcaption = wprs_html::tag_processor::Query {
-                tag_name: Some(b"figcaption".to_vec()),
-                class_name: None,
-                match_offset: 1,
-                visit_closers: false,
-            };
-            if processor.next_tag(Some(&figcaption))
-                && attribute(block, &["caption"]).is_none_or(|c| !c.to_bool())
-            {
-                return unsupported("empty image figcaptions");
-            }
-            // block_core_image_get_lightbox_settings: core enables no lightbox.
-            if attribute(block, &["lightbox"]).is_some() {
-                return unsupported("image lightbox attributes");
-            }
-            let data = crate::global_styles::data(ctx)?;
-            if !data["settings"]["lightbox"].is_null()
-                || !data["settings"]["blocks"]["core/image"]["lightbox"]["enabled"].is_null()
-            {
-                return unsupported("theme image lightbox settings");
-            }
-            processor.get_updated_html()
-        }
+        Some(b"core/image") => crate::fixture_blocks::image(ctx, block, inner)?,
         Some(b"core/heading") => {
             let mut processor = wprs_html::tag_processor::TagProcessor::new(inner);
             while processor.next_tag(None) {
@@ -628,7 +586,9 @@ pub fn render<C: ThemeContext>(
                 Value::String(s) if s.is_empty() || s == b"en_US" => (),
                 _ => return unsupported("translated theme patterns"),
             }
-            let content = crate::patterns::get(&slug)?;
+            // The pattern registry holds the active theme's patterns.
+            let content = (crate::themes::active(ctx)?.pattern)(&slug)
+                .ok_or_else(|| ThemeError::Unsupported(format!("theme pattern {slug}")))?;
             // Patterns call get_template_directory_uri() for theme assets.
             let content = if content.contains("{{template_directory_uri}}") {
                 let uri = crate::patterns::template_directory_uri(ctx)?;

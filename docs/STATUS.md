@@ -4,8 +4,8 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-17 (hover navigation submenus, home/social links and
-pinned social icons; exact PHP default string trimming).
+Updated: 2026-11-17 (bundled Twenty Twenty-Three, attachment and static-front
+queries, Atom/RSS/RDF and comment feeds, latest-posts and other blocks).
 
 ## Scope and priority
 
@@ -92,10 +92,10 @@ capabilities) and M5 (REST reads).
 - Run with `WPRS_FAMILY=unit ./harness/run quick`. See `harness/README.md`.
 - Their baselines are proposals until the owner accepts them
   (`./harness/run baseline-propose`).
-- Latest unit run (2026-11-17): 3,785 of 7,678 HTTP cases pass across all
-  11 variants; all 11 fixture transfers pass. Zero regressions against the
-  previous run. Gate exits 1 with 3,893 failures and no accepted unit baseline;
-  oracle guard passes. Unit ~3.5 min, smoke ~5 min (parallel harness).
+- Latest unit run (2026-11-17): 4,593 of 7,689 HTTP cases pass across all
+  11 variants; all 11 fixture transfers pass. The gate exits 1 with no
+  accepted unit baseline; oracle guard passes. Full unit run ~4.5 min, smoke
+  quick ~5.5 min.
 - Last scale run (2026-11-16): all 1,608 HTTP cases fail with HTTP 501;
   fixture transfer passes. Neither family gained a failure baseline.
 - The reference cron entry point is excluded from the read-only corpus:

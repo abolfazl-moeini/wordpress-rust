@@ -23,16 +23,27 @@ pub fn redirect_response<C: FeedContext>(
     main: &WpQuery,
     target: &[u8],
 ) -> Result<Option<Response>, ThemeError> {
+    wp_redirect(ctx, main, target, 301)
+}
+
+/// pluggable.php::wp_redirect( $target, $status ) on a request whose headers
+/// so far are WP::handle_404's (nocache on a 404) and the Content-Type.
+pub fn wp_redirect<C: FeedContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    target: &[u8],
+    status: i64,
+) -> Result<Option<Response>, ThemeError> {
     let location = string(apply_filters(
         ctx,
         "wp_redirect",
         text(target),
-        &[Value::Int(301)],
+        &[Value::Int(status)],
     ))?;
     let status = apply_filters(
         ctx,
         "wp_redirect_status",
-        Value::Int(301),
+        Value::Int(status),
         &[text(&location)],
     )
     .to_int();

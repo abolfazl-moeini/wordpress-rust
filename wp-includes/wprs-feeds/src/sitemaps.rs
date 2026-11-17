@@ -656,6 +656,57 @@ fn sitemap_list<C: FeedContext>(ctx: &mut C) -> Result<Vec<Entry>, FeedError> {
     Ok(sitemaps)
 }
 
+/// sitemaps.php::get_sitemap_url; None where the source returns false.
+pub fn get_sitemap_url<C: FeedContext>(
+    ctx: &mut C,
+    name: &Value,
+    subtype: &Value,
+    page: &Value,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    if matches!(name, Value::String(n) if n == b"index") {
+        return robots::index_url(ctx).map(Some);
+    }
+    // WP_Sitemaps::init registers no providers when sitemaps are disabled.
+    if !robots::sitemaps_enabled(ctx)? {
+        return Ok(None);
+    }
+    // WP_Sitemaps_Registry::get_provider: a string key only.
+    let Value::String(name) = name else {
+        return Ok(None);
+    };
+    let Some(provider) = providers(ctx)?
+        .into_iter()
+        .find(|p| p.name().as_bytes() == name.as_slice())
+    else {
+        return Ok(None);
+    };
+    let subtype_name = match subtype {
+        Value::Null => Vec::new(),
+        Value::String(s) => s.clone(),
+        _ => return unsupported("non-string sitemap subtype"),
+    };
+    if subtype.to_bool()
+        && !provider
+            .subtypes(ctx)?
+            .iter()
+            .any(|t| t.as_bytes() == subtype_name.as_slice())
+    {
+        return Ok(None);
+    }
+    // absint( $page ), then at least 1.
+    let mut page = page.to_int().unsigned_abs().min(i64::MAX as u64) as i64;
+    if page <= 0 {
+        page = 1;
+    }
+    // A truthy subtype matched a registered name; a falsy one is dropped.
+    let subtype_name = if subtype.to_bool() {
+        String::from_utf8_lossy(&subtype_name).into_owned()
+    } else {
+        String::new()
+    };
+    provider.sitemap_url(ctx, &subtype_name, page).map(Some)
+}
+
 /// WP_Sitemaps::register_sitemaps / WP_Sitemaps_Registry::add_provider.
 fn providers<C: FeedContext>(ctx: &mut C) -> Result<Vec<Provider>, FeedError> {
     require_unhooked(ctx, "wp_sitemaps_add_provider")?;

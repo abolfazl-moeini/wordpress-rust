@@ -43,6 +43,11 @@ pub fn template_directory_uri<C: ThemeContext>(ctx: &mut C) -> Result<String, Th
     String::from_utf8(uri).map_err(|_| ThemeError::Unsupported("non-UTF-8 theme URI".into()))
 }
 
+/// Twenty Twenty-Five's translated patterns, for themes::Bundled::pattern.
+pub fn twentytwentyfive(slug: &str) -> Option<&'static str> {
+    get(slug).ok()
+}
+
 pub fn get(slug: &str) -> Result<&'static str, ThemeError> {
     match slug {
         "twentytwentyfive/header" => Ok(include_str!(

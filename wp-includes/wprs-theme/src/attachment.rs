@@ -434,11 +434,17 @@ fn has_edit_hash(name: &[u8]) -> bool {
 }
 
 /// wp_get_attachment_image( $id, $size, false, $attr ).
-pub(crate) fn wp_get_attachment_image<C: ThemeContext>(
+/// wp_get_attachment_image, optionally inside get_the_post_thumbnail's
+/// begin/end_fetch_post_thumbnail_html actions: the default
+/// _wp_post_thumbnail_context_filter makes the context 'the_post_thumbnail'
+/// and _wp_post_thumbnail_class_filter appends ' wp-post-image' to the class
+/// on wp_get_attachment_image_attributes.
+fn attachment_image<C: ThemeContext>(
     ctx: &mut C,
     id: i64,
     size: &[u8],
     attr: &[(Vec<u8>, Vec<u8>)],
+    post_thumbnail: bool,
 ) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(
         ctx,
@@ -498,7 +504,11 @@ pub(crate) fn wp_get_attachment_image<C: ThemeContext>(
         ctx,
         "img",
         &array,
-        &text(b"wp_get_attachment_image"),
+        &text(if post_thumbnail {
+            b"the_post_thumbnail".as_slice()
+        } else {
+            b"wp_get_attachment_image"
+        }),
     )?;
     for name in ["decoding", "loading", "fetchpriority"] {
         let Some(value) = loading.get(&key(name)) else {
@@ -534,6 +544,9 @@ pub(crate) fn wp_get_attachment_image<C: ThemeContext>(
         && !wprs_feeds::media::sizes_includes_valid_auto(sizes)
     {
         *sizes = [b"auto, ".as_slice(), sizes].concat();
+    }
+    if post_thumbnail && let Some((_, class)) = attrs.iter_mut().find(|(n, _)| n == b"class") {
+        class.extend(b" wp-post-image");
     }
     width = width.abs();
     height = height.abs();
@@ -575,5 +588,5 @@ pub(crate) fn get_the_post_thumbnail<C: ThemeContext>(
     if thumbnail_id == 0 {
         return Ok(Vec::new());
     }
-    wp_get_attachment_image(ctx, thumbnail_id, size, attr)
+    attachment_image(ctx, thumbnail_id, size, attr, true)
 }

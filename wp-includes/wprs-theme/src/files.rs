@@ -1,5 +1,10 @@
 //! Compiled, unchanged non-PHP Twenty Twenty-Five template assets.
-pub fn file(kind: &str, slug: &str) -> Option<&'static str> {
+/// A bundled theme's template or template-part file.
+pub fn theme_file(theme: &str, kind: &str, slug: &str) -> Option<&'static str> {
+    crate::themes::bundled(theme.as_bytes()).and_then(|t| (t.file)(kind, slug))
+}
+
+pub fn twentytwentyfive(kind: &str, slug: &str) -> Option<&'static str> {
     match (kind, slug) {
         ("wp_template", "404") => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/templates/404.html"
@@ -45,6 +50,51 @@ pub fn file(kind: &str, slug: &str) -> Option<&'static str> {
         )),
         ("wp_template_part", "vertical-header") => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfive/parts/vertical-header.html"
+        )),
+        _ => None,
+    }
+}
+
+pub fn twentytwentythree(kind: &str, slug: &str) -> Option<&'static str> {
+    match (kind, slug) {
+        ("wp_template", "404") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/templates/404.html"
+        )),
+        ("wp_template", "archive") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/templates/archive.html"
+        )),
+        ("wp_template", "blank") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/templates/blank.html"
+        )),
+        ("wp_template", "blog-alternative") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/templates/blog-alternative.html"
+        )),
+        ("wp_template", "home") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/templates/home.html"
+        )),
+        ("wp_template", "index") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/templates/index.html"
+        )),
+        ("wp_template", "page") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/templates/page.html"
+        )),
+        ("wp_template", "search") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/templates/search.html"
+        )),
+        ("wp_template", "single") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/templates/single.html"
+        )),
+        ("wp_template_part", "comments") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/parts/comments.html"
+        )),
+        ("wp_template_part", "footer") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/parts/footer.html"
+        )),
+        ("wp_template_part", "header") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/parts/header.html"
+        )),
+        ("wp_template_part", "post-meta") => Some(include_str!(
+            "../../../wp-content/themes/twentytwentythree/parts/post-meta.html"
         )),
         _ => None,
     }

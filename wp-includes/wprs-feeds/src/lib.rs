@@ -4,13 +4,17 @@
 //! feed-rss2.php and post-template.php content/excerpt/title paths. Only the
 //! anonymous, plain-permalink single-site paths are ported; unported
 //! branches raise [`FeedError::Unsupported`].
+pub mod atom;
 pub mod canonical;
 pub mod clickable;
 pub mod content;
+pub mod feed;
 pub mod links;
 pub mod media;
 pub mod permalinks;
+pub mod rdf;
 pub mod robots;
+pub mod rss;
 pub mod rss2;
 pub mod sitemaps;
 pub mod terms;

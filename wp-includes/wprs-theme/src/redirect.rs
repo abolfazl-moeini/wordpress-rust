@@ -302,7 +302,10 @@ fn redirect_guess_404_permalink<C: FeedContext>(
         return Ok(None);
     };
     if truthy(var(main, "feed")) {
-        return Ok(Some(pl::get_post_comments_feed_link(ctx, &post)?));
+        let feed = var_bytes(main, "feed");
+        return Ok(Some(pl::get_post_comments_feed_link_for(
+            ctx, &post, &feed,
+        )?));
     }
     let page = var_int(main, "page");
     if page > 1 {
@@ -481,7 +484,8 @@ fn canonical_url<C: ThemeContext>(
     if f.is_feed && post_id_q != 0 {
         let post = load_post(ctx, post_id_q)?;
         if let Some(post) = post {
-            let url = pl::get_post_comments_feed_link(ctx, &post)?;
+            let feed = var_bytes(main, "feed");
+            let url = pl::get_post_comments_feed_link_for(ctx, &post, &feed)?;
             redirect.query = remove_if_not_in_url(
                 ctx,
                 &redirect.query,
@@ -797,7 +801,18 @@ fn canonical_url<C: ThemeContext>(
             redirect.query = remove_args(ctx, &["page"], &redirect.query)?;
         }
         if truthy(var(main, "sitemap")) {
-            return unsupported("canonical sitemap redirects");
+            let null = Value::Null;
+            redirect_url = wprs_feeds::sitemaps::get_sitemap_url(
+                ctx,
+                var(main, "sitemap").unwrap_or(&null),
+                var(main, "sitemap-subtype").unwrap_or(&null),
+                var(main, "paged").unwrap_or(&null),
+            )?;
+            redirect.query = remove_args(
+                ctx,
+                &["sitemap", "sitemap-subtype", "paged"],
+                &redirect.query,
+            )?;
         } else if truthy(var(main, "paged")) || f.is_feed || truthy(var(main, "cpage")) {
             let paged = var_int(main, "paged");
             let feed = var_bytes(main, "feed");
@@ -1225,4 +1240,130 @@ fn strip_leading_query_noise(query: &[u8]) -> Vec<u8> {
 
 fn replace_all(subject: &[u8], search: &[u8], with: &[u8]) -> Vec<u8> {
     wprs_formatting::query_arg::replace_all(subject, search, with)
+}
+
+/// link-template.php::set_url_scheme on a plain-HTTP request: is_ssl() and
+/// force_ssl_admin() are false on this front controller.
+fn set_url_scheme<C: FeedContext>(
+    ctx: &mut C,
+    url: &[u8],
+    scheme: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let resolved: &[u8] = match scheme {
+        b"http" | b"https" | b"relative" => scheme,
+        _ => b"http",
+    };
+    let ws = |b: u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = url.iter().position(|b| !ws(*b)).unwrap_or(url.len());
+    let end = url.iter().rposition(|b| !ws(*b)).map_or(start, |e| e + 1);
+    let mut url = url[start..end.max(start)].to_vec();
+    if url.starts_with(b"//") {
+        url = [b"http:".as_slice(), &url].concat();
+    }
+    // '#^\w+://...#': a run of word characters, then "://".
+    let word = url
+        .iter()
+        .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+        .count();
+    let has_scheme = word > 0 && url[word..].starts_with(b"://");
+    if resolved == b"relative" {
+        if has_scheme {
+            let rest = &url[word + 3..];
+            let host = rest.iter().take_while(|b| **b != b'/').count();
+            url = rest[host..].to_vec();
+        }
+        let lead = url.iter().take_while(|b| ws(**b)).count();
+        url.drain(..lead);
+        if url.first() == Some(&b'/') {
+            let lead = url.iter().take_while(|b| **b == b'/' || ws(**b)).count();
+            url = [b"/".as_slice(), &url[lead..]].concat();
+        }
+    } else if has_scheme {
+        url = [resolved, b"://", &url[word + 3..]].concat();
+    }
+    string(apply_filters(
+        ctx,
+        "set_url_scheme",
+        text(&url),
+        &[text(resolved), text(scheme)],
+    ))
+}
+
+/// get_home_url( null, $path, $scheme ) / get_site_url( null, $path, $scheme ).
+fn option_url<C: FeedContext>(
+    ctx: &mut C,
+    option: &str,
+    path: &[u8],
+    scheme: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let configured = string(wprs_options::get(ctx, option, None)?)?;
+    let mut url = set_url_scheme(ctx, &configured, scheme)?;
+    if !path.is_empty() && path != b"0" {
+        url.push(b'/');
+        let start = path.iter().position(|b| *b != b'/').unwrap_or(path.len());
+        url.extend_from_slice(&path[start..]);
+    }
+    let hook = if option == "home" {
+        "home_url"
+    } else {
+        "site_url"
+    };
+    string(apply_filters(
+        ctx,
+        hook,
+        text(&url),
+        &[text(path), text(scheme), Value::Null],
+    ))
+}
+
+/// canonical.php::wp_redirect_admin_locations (template_redirect, priority
+/// 1000): the wp_redirect() target for a 404 on a well-known admin or login
+/// path, with its status.
+pub fn redirect_admin_locations<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    if !(main.flags.is_404 && pl::rewrite(ctx)?.using_permalinks()) {
+        return Ok(None);
+    }
+    let mut uri = ctx.request_uri();
+    while uri.last().is_some_and(|b| matches!(b, b'/' | b'\\')) {
+        uri.pop();
+    }
+    let admins = [
+        option_url(ctx, "home", b"wp-admin", b"relative")?,
+        option_url(ctx, "home", b"dashboard", b"relative")?,
+        option_url(ctx, "home", b"admin", b"relative")?,
+        option_url(ctx, "siteurl", b"dashboard", b"relative")?,
+        option_url(ctx, "siteurl", b"admin", b"relative")?,
+    ];
+    if admins.contains(&uri) {
+        // admin_url(): get_admin_url( null, '', 'admin' ).
+        let url = option_url(ctx, "siteurl", b"wp-admin/", b"admin")?;
+        let url = string(apply_filters(
+            ctx,
+            "admin_url",
+            text(&url),
+            &[text(b""), Value::Null, text(b"admin")],
+        ))?;
+        return Ok(Some(url));
+    }
+    let logins = [
+        option_url(ctx, "home", b"wp-login.php", b"relative")?,
+        option_url(ctx, "home", b"login.php", b"relative")?,
+        option_url(ctx, "home", b"login", b"relative")?,
+        option_url(ctx, "siteurl", b"login", b"relative")?,
+    ];
+    if logins.contains(&uri) {
+        // wp_login_url(): site_url( 'wp-login.php', 'login' ), then login_url.
+        let url = option_url(ctx, "siteurl", b"wp-login.php", b"login")?;
+        let url = string(apply_filters(
+            ctx,
+            "login_url",
+            text(&url),
+            &[text(b""), Value::Bool(false)],
+        ))?;
+        return Ok(Some(url));
+    }
+    Ok(None)
 }

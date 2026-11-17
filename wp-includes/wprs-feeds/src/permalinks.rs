@@ -101,10 +101,15 @@ fn post_row<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, FeedErr
 
 /// wp_force_plain_post_permalink for anonymous requests.
 fn force_plain<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
-    let status = s(post, "post_status");
+    // get_post_status_object( get_post_status( $post ) ): attachments
+    // resolve 'inherit' through their parent (unattached ones are 'publish').
+    let status = wprs_query::wp_query::get_post_status(ctx, post)?;
     let Some(st) = wprs_model::registry::post_status(&status) else {
         return Ok(true);
     };
+    if wprs_model::registry::post_type(&s(post, "post_type")).is_none() {
+        return Ok(true);
+    }
     if st.public {
         return Ok(false);
     }
@@ -646,22 +651,59 @@ pub fn get_search_feed_link<C: FeedContext>(
     ctx: &mut C,
     search: &[u8],
 ) -> Result<Vec<u8>, FeedError> {
+    get_search_feed_link_for(ctx, search, DEFAULT_FEED)
+}
+
+/// get_search_feed_link( $search_query, $feed ), with `search` the value
+/// get_search_link() encodes.
+pub fn get_search_feed_link_for<C: FeedContext>(
+    ctx: &mut C,
+    search: &[u8],
+    feed: &str,
+) -> Result<Vec<u8>, FeedError> {
     let rw = rewrite(ctx)?;
     let link = get_search_link(ctx, search)?;
     let link = if rw.search_permastruct().is_none() {
         let mut l = link;
-        l.extend_from_slice(format!("&feed={DEFAULT_FEED}").as_bytes());
+        l.extend_from_slice(format!("&feed={feed}").as_bytes());
         l
     } else {
         let mut l = trailingslashit(link);
-        l.extend_from_slice(format!("feed/{DEFAULT_FEED}/").as_bytes());
+        l.extend_from_slice(format!("feed/{feed}/").as_bytes());
         l
     };
     filter(
         ctx,
         "search_feed_link",
         link,
-        &[text(DEFAULT_FEED.as_bytes()), text(b"posts")],
+        &[text(feed.as_bytes()), text(b"posts")],
+    )
+}
+
+/// get_search_comments_feed_link( $search_query, $feed ), with `search` the
+/// value get_search_link() encodes.
+pub fn get_search_comments_feed_link<C: FeedContext>(
+    ctx: &mut C,
+    search: &[u8],
+    feed: &str,
+) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let link = get_search_feed_link_for(ctx, search, feed)?;
+    let (key, value) = if rw.search_permastruct().is_none() {
+        (
+            b"feed".to_vec(),
+            Value::String(format!("comments-{feed}").into_bytes()),
+        )
+    } else {
+        (b"withcomments".to_vec(), Value::Int(1))
+    };
+    let link = wprs_formatting::query_arg::add_query_arg(ctx, &[(key, value)], &link)
+        .map_err(|error| FeedError::Unsupported(error.to_string()))?;
+    filter(
+        ctx,
+        "search_feed_link",
+        link,
+        &[text(feed.as_bytes()), text(b"comments")],
     )
 }
 
@@ -726,6 +768,20 @@ pub fn get_post_comments_feed_link<C: FeedContext>(
     ctx: &mut C,
     post: &Row,
 ) -> Result<Vec<u8>, FeedError> {
+    get_post_comments_feed_link_for(ctx, post, b"")
+}
+
+/// get_post_comments_feed_link( $post_id, $feed ).
+pub fn get_post_comments_feed_link_for<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    feed: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let feed: Vec<u8> = if feed.is_empty() || feed == b"0" {
+        DEFAULT_FEED.as_bytes().to_vec()
+    } else {
+        feed.to_vec()
+    };
     let id = post_id(post);
     let rw = rewrite(ctx)?;
     let unattached = s(post, "post_type") == b"attachment" && int_of(&s(post, "post_parent")) == 0;
@@ -740,7 +796,11 @@ pub fn get_post_comments_feed_link<C: FeedContext>(
         } else {
             get_permalink(ctx, post)?
         };
-        let url = [trailingslashit(url).as_slice(), b"feed"].concat();
+        let mut url = [trailingslashit(url).as_slice(), b"feed"].concat();
+        if feed != DEFAULT_FEED.as_bytes() {
+            url.push(b'/');
+            url.extend_from_slice(&feed);
+        }
         user_trailingslashit(ctx, url, "single_feed")?
     } else {
         let var = if unattached {
@@ -750,7 +810,13 @@ pub fn get_post_comments_feed_link<C: FeedContext>(
         } else {
             "p"
         };
-        home(ctx, format!("/?feed={DEFAULT_FEED}&{var}={id}").as_bytes())?
+        let path = [
+            b"/?feed=".as_slice(),
+            &feed,
+            format!("&{var}={id}").as_bytes(),
+        ]
+        .concat();
+        home(ctx, &path)?
     };
     filter(ctx, "post_comments_feed_link", url, &[])
 }

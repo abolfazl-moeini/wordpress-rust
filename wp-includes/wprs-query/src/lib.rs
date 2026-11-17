@@ -2,7 +2,7 @@
 //! Request parsing and the main post query: wp-includes/class-wp.php,
 //! class-wp-query.php and class-wp-tax-query.php. Ported for anonymous
 //! front-end requests on a plain-permalink single site; unported query
-//! features (meta/date queries, page paths, attachments, rewrite rules,
+//! features (meta/date queries, page paths, rewrite rules,
 //! logged-in visibility) fail explicitly rather than guessing.
 pub mod rewrite;
 pub mod tax_query;

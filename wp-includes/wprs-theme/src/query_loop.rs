@@ -899,10 +899,19 @@ fn pagination_numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec
         // paginate_links defaults.
         let first = decode_esc_url(&pagenum_link(ctx, 1)?)?;
         let base_url = first.split(|c| *c == b'?').next().unwrap_or_default();
-        let base = [trailingslashit(base_url).as_slice(), b"%_%"].concat();
         let rw = wprs_feeds::permalinks::rewrite(ctx)?;
+        // Sites without trailing slashes get `/page/2` links, not `/page/2/`.
+        let no_slashes = rw.using_permalinks() && !rw.use_trailing_slashes;
+        let base_url = if no_slashes {
+            wprs_feeds::permalinks::untrailingslashit(base_url.to_vec())
+        } else {
+            trailingslashit(base_url)
+        };
+        let base = [base_url.as_slice(), b"%_%"].concat();
         let mut format = Vec::new();
-        if rw.using_index_permalinks() && !first.windows(9).any(|w| w == b"index.php") {
+        // ! strpos( $pagenum_link, 'index.php' ): a match at offset 0 counts as none.
+        let index_at = base.windows(9).position(|w| w == b"index.php");
+        if rw.using_index_permalinks() && !index_at.is_some_and(|at| at > 0) {
             format.extend(b"index.php/");
         }
         if rw.using_permalinks() {
@@ -914,6 +923,10 @@ fn pagination_numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec
             format.extend(tail);
         } else {
             format.extend(b"?paged=%#%");
+        }
+        if no_slashes {
+            let lead = format.iter().take_while(|c| **c == b'/').count();
+            format = [b"/".as_slice(), &format[lead..]].concat();
         }
         paginate_links(ctx, &base, &format, total, current, mid_size, Vec::new())?
     } else {
@@ -1129,10 +1142,17 @@ fn archive_title<C: ThemeContext>(
     } else if f.is_tag {
         (single_term_title(ctx, main)?.unwrap_or_default(), b"Tag:")
     } else if f.is_author {
-        // get_the_author(): $authordata from the global post.
-        let name = match &post {
-            Some(post) => {
-                let author = Value::String(field(post, "post_author")).to_int();
+        // get_the_author(): $authordata from the global post. Without one,
+        // WP::register_globals set it to get_userdata( get_queried_object_id() ).
+        let author = match &post {
+            Some(post) => Some(Value::String(field(post, "post_author")).to_int()),
+            None => match wprs_query::wp_query::get_queried_object(ctx, main)? {
+                (Some(wprs_query::wp_query::QueriedObject::User(id)), _) => Some(id),
+                _ => None,
+            },
+        };
+        let name = match author {
+            Some(author) => {
                 let prefix = ctx.table_prefix();
                 ctx.query_column(&format!(
                     "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"

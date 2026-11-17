@@ -2,7 +2,7 @@
 //! compiled JSON sources; neither resolution nor builds read or execute PHP.
 use crate::ThemeError;
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use wprs_blocks::registry;
 
 pub fn constants() -> Value {
@@ -52,39 +52,44 @@ fn get<'a>(tree: &'a Value, path: &[&str]) -> &'a Value {
     path.iter().fold(tree, |value, key| &value[*key])
 }
 
-fn partials() -> Vec<Value> {
-    [
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/blocks/01-display.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/blocks/02-subtitle.json"),
-        include_str!(
-            "../../../wp-content/themes/twentytwentyfive/styles/blocks/03-annotation.json"
-        ),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/blocks/post-terms-1.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/sections/section-1.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/sections/section-2.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/sections/section-3.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/sections/section-4.json"),
-        include_str!("../../../wp-content/themes/twentytwentyfive/styles/sections/section-5.json"),
-    ]
-    .into_iter()
-    .map(|source| serde_json::from_str(source).expect("pinned variation"))
-    .collect()
+fn partials(theme: &crate::themes::Bundled) -> Vec<Value> {
+    theme
+        .block_partials
+        .iter()
+        .map(|source| serde_json::from_str(source).expect("pinned variation"))
+        .collect()
 }
 
-fn variation_names(block: &str) -> Vec<String> {
+/// constants() plus the active theme's block style variation names per block
+/// type, which style_schema reads through variation_names.
+fn theme_constants(theme: &crate::themes::Bundled) -> Value {
+    let mut c = constants();
+    let mut names = serde_json::Map::new();
+    for partial in partials(theme) {
+        let slug = partial["slug"].as_str().unwrap().to_owned();
+        for block in partial["blockTypes"].as_array().unwrap() {
+            let entry = names
+                .entry(block.as_str().unwrap().to_owned())
+                .or_insert_with(|| Value::Array(Vec::new()));
+            entry
+                .as_array_mut()
+                .unwrap()
+                .push(Value::String(slug.clone()));
+        }
+    }
+    c["_THEME_BLOCK_VARIATIONS"] = Value::Object(names);
+    c
+}
+
+fn variation_names(block: &str, c: &Value) -> Vec<String> {
     let mut names: Vec<String> = registry::metadata(block)
         .and_then(|v| v["styles"].as_array().cloned())
         .unwrap_or_default()
         .iter()
         .filter_map(|v| v["name"].as_str().map(str::to_owned))
         .collect();
-    for partial in partials() {
-        if partial["blockTypes"]
-            .as_array()
-            .is_some_and(|blocks| blocks.iter().any(|b| b == block))
-        {
-            names.push(partial["slug"].as_str().unwrap().to_owned());
-        }
+    if let Some(theme) = c["_THEME_BLOCK_VARIATIONS"][block].as_array() {
+        names.extend(theme.iter().filter_map(|v| v.as_str().map(str::to_owned)));
     }
     names
 }
@@ -119,7 +124,7 @@ fn style_schema(c: &Value, input: &Value, block: Option<&str>, nested: bool) -> 
             }
         }
         if !nested && let Some(variations) = input["variations"].as_object() {
-            let valid = variation_names(block);
+            let valid = variation_names(block, c);
             for (name, styles) in variations.iter().filter(|(name, _)| valid.contains(name)) {
                 let variation = style_schema(c, styles, Some(block), true);
                 set(&mut schema, &["variations", name], variation);
@@ -195,7 +200,39 @@ fn setting_nodes(tree: &Value) -> Vec<Vec<String>> {
     nodes
 }
 
+/// WP_Theme_JSON_Schema::migrate_v2_to_v3.
+fn migrate_v2_to_v3(tree: &mut Value, origin: &str) {
+    tree["version"] = json!(3);
+    if origin == "custom" {
+        return;
+    }
+    let isset = |tree: &Value, path: &str| tree.pointer(path).is_some_and(|v| !v.is_null());
+    let font_sizes = isset(tree, "/settings/typography/fontSizes");
+    let spacing_sizes = isset(tree, "/settings/spacing/spacingSizes");
+    let spacing_scale = isset(tree, "/settings/spacing/spacingScale");
+    if font_sizes {
+        set(
+            tree,
+            &["settings", "typography", "defaultFontSizes"],
+            json!(false),
+        );
+    }
+    if spacing_sizes || spacing_scale {
+        set(
+            tree,
+            &["settings", "spacing", "defaultSpacingSizes"],
+            json!(false),
+        );
+    }
+    if spacing_sizes && let Some(spacing) = tree["settings"]["spacing"].as_object_mut() {
+        spacing.shift_remove("spacingScale");
+    }
+}
+
 fn normalize(mut tree: Value, origin: &str, c: &Value) -> Result<Value, ThemeError> {
+    if tree["version"] == 2 {
+        migrate_v2_to_v3(&mut tree, origin);
+    }
     if tree["version"] != 3 {
         return Err(ThemeError::Unsupported(
             "theme.json schema migration before version 3".into(),
@@ -212,7 +249,7 @@ fn normalize(mut tree: Value, origin: &str, c: &Value) -> Result<Value, ThemeErr
         .cloned()
     {
         for block in registry::all() {
-            for name in variation_names(block.name) {
+            for name in variation_names(block.name, c) {
                 if let Some(styles) = shared.get(&name) {
                     let mut styles = styles.clone();
                     if let Some(local) =
@@ -456,8 +493,8 @@ fn merge(target: &mut Value, source: &Value, c: &Value) -> Result<(), ThemeError
 
 /// Resolve the source layers separately as well as the final hierarchy. This
 /// makes the input to stylesheet generation inspectable by the native harness.
-fn bundled() -> Result<Value, ThemeError> {
-    let c = constants();
+fn bundled(bundled_theme: &crate::themes::Bundled) -> Result<Value, ThemeError> {
+    let c = theme_constants(bundled_theme);
     let mut core = normalize(
         serde_json::from_str(include_str!("../../theme.json")).expect("pinned core theme.json"),
         "default",
@@ -495,11 +532,9 @@ fn bundled() -> Result<Value, ThemeError> {
         }
     }
     let blocks = normalize(blocks, "blocks", &c)?;
-    let mut theme: Value = serde_json::from_str(include_str!(
-        "../../../wp-content/themes/twentytwentyfive/theme.json"
-    ))
-    .expect("pinned theme.json");
-    for partial in partials() {
+    let mut theme: Value =
+        serde_json::from_str(bundled_theme.theme_json).expect("pinned theme.json");
+    for partial in partials(bundled_theme) {
         let slug = partial["slug"].as_str().unwrap();
         let mut styles = partial["styles"].clone();
         for block in partial["blockTypes"].as_array().unwrap() {
@@ -531,15 +566,26 @@ fn bundled() -> Result<Value, ThemeError> {
     Ok(json!({"core":core,"blocks":blocks,"theme":supported,"merged":merged}))
 }
 
-fn bundled_data() -> &'static Value {
-    static BUNDLED: OnceLock<Value> = OnceLock::new();
-    BUNDLED.get_or_init(|| bundled().expect("pinned theme sources resolve"))
+/// The resolved bundled origins of one theme, computed once per process.
+fn bundled_data(theme: &'static crate::themes::Bundled) -> &'static Value {
+    static BUNDLED: Mutex<Vec<(&'static str, &'static Value)>> = Mutex::new(Vec::new());
+    let mut cache = BUNDLED.lock().expect("bundled theme.json cache");
+    if let Some((_, value)) = cache.iter().find(|(slug, _)| *slug == theme.slug) {
+        return value;
+    }
+    let value: &'static Value = Box::leak(Box::new(
+        bundled(theme).expect("pinned theme sources resolve"),
+    ));
+    cache.push((theme.slug, value));
+    value
 }
 
-/// Resolve all origins for the differential theme.json API.
+/// Resolve all origins for the differential theme.json API (Twenty
+/// Twenty-Five, the theme the harness vectors run against).
 pub fn resolve(user: Value) -> Result<Value, ThemeError> {
-    let mut result = bundled_data().clone();
-    let c = constants();
+    let theme = &crate::themes::TWENTYTWENTYFIVE;
+    let mut result = bundled_data(theme).clone();
+    let c = theme_constants(theme);
     let user = normalize(
         if user.is_null() {
             json!({"version":3})
@@ -561,10 +607,18 @@ pub fn resolve(user: Value) -> Result<Value, ThemeError> {
 struct MergedCache(Option<(String, Arc<Value>)>);
 
 impl MergedCache {
-    fn resolve(&mut self, user: Value) -> Result<Arc<Value>, ThemeError> {
+    fn resolve(
+        &mut self,
+        theme: &'static crate::themes::Bundled,
+        user: Value,
+    ) -> Result<Arc<Value>, ThemeError> {
         // Object order can affect generated CSS. Value equality ignores that
         // order, so compare the ordered JSON representation instead.
-        let input = serde_json::to_string(&user).expect("theme.json value serializes");
+        let input = format!(
+            "{}\n{}",
+            theme.slug,
+            serde_json::to_string(&user).expect("theme.json value serializes")
+        );
         if let Some((key, merged)) = &self.0
             && key == &input
         {
@@ -572,8 +626,8 @@ impl MergedCache {
         }
         // Resolve only the merged origin; cloning the other bundled origins
         // here would allocate trees which front-end rendering never reads.
-        let mut merged = bundled_data()["merged"].clone();
-        let c = constants();
+        let mut merged = bundled_data(theme)["merged"].clone();
+        let c = theme_constants(theme);
         let normalized = normalize(
             if user.is_null() {
                 json!({"version": 3})
@@ -590,9 +644,15 @@ impl MergedCache {
     }
 }
 
-pub(crate) fn resolve_merged(user: Value) -> Result<Arc<Value>, ThemeError> {
+pub(crate) fn resolve_merged(
+    theme: &'static crate::themes::Bundled,
+    user: Value,
+) -> Result<Arc<Value>, ThemeError> {
     static CACHE: Mutex<MergedCache> = Mutex::new(MergedCache(None));
-    CACHE.lock().expect("merged theme.json cache").resolve(user)
+    CACHE
+        .lock()
+        .expect("merged theme.json cache")
+        .resolve(theme, user)
 }
 
 fn spacing_sizes(scale: &Value) -> Result<Value, ThemeError> {
@@ -679,21 +739,49 @@ mod cache_tests {
     #[test]
     fn merged_cache_tracks_edits_deletion_and_rejected_updates() {
         let mut cache = MergedCache::default();
-        let original = cache.resolve(Value::Null).unwrap();
+        let original = cache
+            .resolve(&crate::themes::TWENTYTWENTYFIVE, Value::Null)
+            .unwrap();
         assert_eq!(*original, resolve(Value::Null).unwrap()["merged"]);
-        assert!(Arc::ptr_eq(&original, &cache.resolve(Value::Null).unwrap()));
+        assert!(Arc::ptr_eq(
+            &original,
+            &cache
+                .resolve(&crate::themes::TWENTYTWENTYFIVE, Value::Null)
+                .unwrap()
+        ));
 
         for color in ["#123456", "#abcdef"] {
             let user = json!({"version": 3, "styles": {"color": {"text": color}}});
-            let edited = cache.resolve(user.clone()).unwrap();
+            let edited = cache
+                .resolve(&crate::themes::TWENTYTWENTYFIVE, user.clone())
+                .unwrap();
             assert_eq!(*edited, resolve(user.clone()).unwrap()["merged"]);
             assert_eq!(edited["styles"]["color"]["text"], color);
-            assert!(Arc::ptr_eq(&edited, &cache.resolve(user.clone()).unwrap()));
-            assert!(cache.resolve(json!({"version": 2})).is_err());
+            assert!(Arc::ptr_eq(
+                &edited,
+                &cache
+                    .resolve(&crate::themes::TWENTYTWENTYFIVE, user.clone())
+                    .unwrap()
+            ));
+            assert!(
+                cache
+                    .resolve(&crate::themes::TWENTYTWENTYFIVE, json!({"version": 1}))
+                    .is_err()
+            );
             // Rejected edits must not replace the last valid cache entry.
-            assert!(Arc::ptr_eq(&edited, &cache.resolve(user).unwrap()));
+            assert!(Arc::ptr_eq(
+                &edited,
+                &cache
+                    .resolve(&crate::themes::TWENTYTWENTYFIVE, user)
+                    .unwrap()
+            ));
         }
-        assert_eq!(*cache.resolve(Value::Null).unwrap(), *original);
+        assert_eq!(
+            *cache
+                .resolve(&crate::themes::TWENTYTWENTYFIVE, Value::Null)
+                .unwrap(),
+            *original
+        );
 
         let first: Value = serde_json::from_str(
             r##"{"version":3,"settings":{"custom":{"first":"a","second":"b"}}}"##,
@@ -703,8 +791,12 @@ mod cache_tests {
             r##"{"version":3,"settings":{"custom":{"second":"b","first":"a"}}}"##,
         )
         .unwrap();
-        let first = cache.resolve(first).unwrap();
-        let second = cache.resolve(reordered.clone()).unwrap();
+        let first = cache
+            .resolve(&crate::themes::TWENTYTWENTYFIVE, first)
+            .unwrap();
+        let second = cache
+            .resolve(&crate::themes::TWENTYTWENTYFIVE, reordered.clone())
+            .unwrap();
         assert!(!Arc::ptr_eq(&first, &second));
         assert_eq!(
             serde_json::to_string(&*second).unwrap(),

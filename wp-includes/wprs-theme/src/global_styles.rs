@@ -7,16 +7,12 @@ pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     if let Some(data) = &ctx.theme_state().global_data {
         return Ok(data.clone());
     }
-    if !matches!(wprs_options::get(ctx, "stylesheet", None)?, wprs_php::Value::String(s) if s == b"twentytwentyfive")
-        || !matches!(wprs_options::get(ctx, "template", None)?, wprs_php::Value::String(s) if s == b"twentytwentyfive")
-    {
-        return Err(ThemeError::Unsupported(
-            "global styles for unbundled or child theme".into(),
-        ));
-    }
+    let theme = crate::themes::active(ctx).map_err(|_| {
+        ThemeError::Unsupported("global styles for unbundled or child theme".into())
+    })?;
     let mut user_data = Value::Null;
     let p = ctx.table_prefix();
-    let rows = ctx.query_column(&format!("SELECT p.post_content FROM {p}posts p WHERE p.post_type = 'wp_global_styles' AND p.post_status = 'publish' AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = 'twentytwentyfive') ORDER BY p.post_date DESC LIMIT 1"))?;
+    let rows = ctx.query_column(&format!("SELECT p.post_content FROM {p}posts p WHERE p.post_type = 'wp_global_styles' AND p.post_status = 'publish' AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = '{}') ORDER BY p.post_date DESC LIMIT 1", theme.slug))?;
     if let Some(content) = rows.first() {
         let user: Value = serde_json::from_slice(content)
             .map_err(|_| ThemeError::Unsupported("invalid user global styles JSON".into()))?;
@@ -29,7 +25,7 @@ pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     if let Some(object) = user_data.as_object_mut() {
         object.remove("isGlobalStylesUserThemeJSON");
     }
-    let data = crate::theme_json::resolve_merged(user_data)?;
+    let data = crate::theme_json::resolve_merged(theme, user_data)?;
     ctx.theme_state().global_data = Some(data.clone());
     Ok(data)
 }
@@ -65,13 +61,9 @@ pub fn merged<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     if let Some(merged) = &ctx.theme_state().merged_data {
         return Ok(merged.clone());
     }
-    if !matches!(wprs_options::get(ctx, "stylesheet", None)?, wprs_php::Value::String(s) if s == b"twentytwentyfive")
-        || !matches!(wprs_options::get(ctx, "template", None)?, wprs_php::Value::String(s) if s == b"twentytwentyfive")
-    {
-        return Err(ThemeError::Unsupported(
-            "global styles for unbundled or child theme".into(),
-        ));
-    }
+    crate::themes::active(ctx).map_err(|_| {
+        ThemeError::Unsupported("global styles for unbundled or child theme".into())
+    })?;
     for hook in [
         "wp_theme_json_data_default",
         "wp_theme_json_data_blocks",

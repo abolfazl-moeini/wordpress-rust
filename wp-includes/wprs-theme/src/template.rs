@@ -5,7 +5,7 @@ use wprs_hooks::apply_filters;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{
     QueryContext, Row,
-    wp_query::{WpQuery, post_field, post_id},
+    wp_query::{QueriedObject, WpQuery, post_field, post_id},
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -59,7 +59,9 @@ fn option<C: QueryContext>(ctx: &mut C, name: &str) -> Result<String, ThemeError
 }
 fn active<C: QueryContext>(ctx: &mut C) -> Result<String, ThemeError> {
     let stylesheet = option(ctx, "stylesheet")?;
-    if stylesheet != "twentytwentyfive" || option(ctx, "template")? != stylesheet {
+    if crate::themes::bundled(stylesheet.as_bytes()).is_none()
+        || option(ctx, "template")? != stylesheet
+    {
         return unsupported(format!("unbundled or child theme {stylesheet}"));
     }
     Ok(stylesheet)
@@ -72,7 +74,7 @@ fn make(theme: &str, slug: &str, kind: &str, content: String, source: &str) -> T
         r#type: kind.into(),
         source: source.into(),
         content,
-        has_theme_file: files::file(kind, slug).is_some(),
+        has_theme_file: files::theme_file(theme, kind, slug).is_some(),
         area: None,
     }
 }
@@ -189,7 +191,7 @@ pub fn get_block_template<C: QueryContext>(
     if theme != stylesheet {
         return Ok(None);
     }
-    files::file(kind, slug)
+    files::theme_file(theme, kind, slug)
         .map(|content| {
             Ok(make(
                 theme,
@@ -213,7 +215,7 @@ pub fn get_published_part<C: QueryContext>(
     if let Some(part) = database(ctx, theme, slug, "wp_template_part", true)? {
         return Ok(Some(part));
     }
-    files::file("wp_template_part", slug)
+    files::theme_file(theme, "wp_template_part", slug)
         .map(|content| {
             Ok(make(
                 theme,
@@ -251,8 +253,30 @@ fn slug_candidates(prefix: &str, slug: &str, candidates: &mut Vec<String>) {
     }
     candidates.push(format!("{prefix}{slug}.php"));
 }
+/// functions.php::validate_file( $file ) === 0 (no allowed-file list), on
+/// the wp_normalize_path form of the name.
 fn valid_file(name: &str) -> bool {
-    !name.contains("../") && !name.contains("..\\") && !name.contains(':') && !name.starts_with('/')
+    if name.is_empty() {
+        return true;
+    }
+    // wp_normalize_path: backslashes to slashes, then `|(?<=.)/+|` to '/'.
+    let mut file = String::with_capacity(name.len());
+    for (index, c) in name.replace('\\', "/").chars().enumerate() {
+        if c == '/' && index > 0 && file.ends_with('/') && file.len() > 1 {
+            continue;
+        }
+        file.push(c);
+    }
+    if file == "../" {
+        return false;
+    }
+    if file.matches("../").count() > 1 {
+        return false;
+    }
+    if file.contains("../") && !file.ends_with("../") {
+        return false;
+    }
+    file.as_bytes().get(1) != Some(&b':')
 }
 fn custom_template<C: QueryContext>(ctx: &mut C, id: i64) -> Result<Option<String>, ThemeError> {
     let p = ctx.table_prefix();
@@ -307,13 +331,13 @@ fn resolve<C: QueryContext>(
         if let Some(mut template) = database(ctx, theme, slug, "wp_template", true)? {
             // locate_block_template's anonymous empty-custom-template fallback.
             if template.content.is_empty()
-                && let Some(file) = files::file("wp_template", slug)
+                && let Some(file) = files::theme_file(theme, "wp_template", slug)
             {
                 template.content = file.into();
             }
             return Ok(Some(template));
         }
-        if let Some(file) = files::file("wp_template", slug) {
+        if let Some(file) = files::theme_file(theme, "wp_template", slug) {
             return Ok(Some(make(
                 theme,
                 slug,
@@ -325,14 +349,50 @@ fn resolve<C: QueryContext>(
     }
     Ok(None)
 }
+/// WP_Query::is_front_page() on the main query.
+pub(crate) fn is_front_page<C: QueryContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+) -> Result<bool, ThemeError> {
+    let show = option(ctx, "show_on_front")?;
+    if show == "posts" && query.flags.is_home {
+        return Ok(true);
+    }
+    if show != "page" {
+        return Ok(false);
+    }
+    let front = wprs_options::get(ctx, "page_on_front", None)?;
+    if !front.to_bool() || !query.flags.is_page {
+        return Ok(false);
+    }
+    // is_page( get_option( 'page_on_front' ) ).
+    let front = match front {
+        Value::String(s) => String::from_utf8(s)
+            .map_err(|_| ThemeError::Unsupported("invalid UTF-8 page_on_front".into()))?,
+        Value::Int(n) => n.to_string(),
+        _ => return unsupported("non-scalar page_on_front"),
+    };
+    let Some(QueriedObject::Post(page)) = wprs_query::wp_query::get_queried_object(ctx, query)?.0
+    else {
+        return Ok(false);
+    };
+    if field(&page, "ID") == front
+        || field(&page, "post_title") == front
+        || field(&page, "post_name") == front
+    {
+        return Ok(true);
+    }
+    if front.find('/').is_some_and(|at| at > 0) {
+        return unsupported("is_page with a page path");
+    }
+    Ok(false)
+}
 /// template-loader.php condition order for supported anonymous query branches.
 pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template, ThemeError> {
     let theme = active(ctx)?;
     let f = &query.flags;
-    if f.is_embed || f.is_attachment || f.is_tax || f.is_post_type_archive || f.is_privacy_policy {
-        return unsupported(
-            "embed/attachment/custom taxonomy/post type/privacy template hierarchy",
-        );
+    if f.is_embed || f.is_tax || f.is_post_type_archive || f.is_privacy_policy {
+        return unsupported("embed/custom taxonomy/post type/privacy template hierarchy");
     }
     let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
     let one = |name: &str| vec![format!("{name}.php")];
@@ -342,36 +402,95 @@ pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template,
     if f.is_search {
         groups.push(("search", one("search")));
     }
-    if f.is_home && option(ctx, "show_on_front")? == "posts" {
+    if is_front_page(ctx, query)? {
         groups.push(("frontpage", one("front-page")));
     }
     if f.is_home {
         groups.push(("home", vec!["home.php".into(), "index.php".into()]));
     }
-    if f.is_single || f.is_page {
-        let post = query
-            .posts
-            .first()
-            .ok_or_else(|| ThemeError::Unsupported("missing singular post".into()))?;
+    let singular = f.is_attachment || f.is_single || f.is_page;
+    let (object, object_id) = if singular {
+        wprs_query::wp_query::get_queried_object(ctx, query)?
+    } else {
+        (None, 0)
+    };
+    let object = match object {
+        Some(QueriedObject::Post(row)) => Some(row),
+        None => None,
+        Some(_) => return unsupported("non-post singular queried object"),
+    };
+    if f.is_attachment {
+        // get_attachment_template.
         let mut names = Vec::new();
-        if let Some(custom) = custom_template(ctx, post_id(post))? {
-            names.push(custom);
-        }
-        let slug = field(post, "post_name");
-        if f.is_single {
-            let prefix = format!("single-{}-", field(post, "post_type"));
-            slug_candidates(&prefix, &slug, &mut names);
-            names.push(format!("single-{}.php", field(post, "post_type")));
-            names.push("single.php".into());
-            groups.push(("single", names));
-        } else {
-            if !slug.is_empty() {
-                slug_candidates("page-", &slug, &mut names);
+        if let Some(attachment) = &object {
+            let mime = field(attachment, "post_mime_type");
+            let (kind, subtype) = if mime.contains('/') {
+                let mut parts = mime.split('/');
+                (
+                    parts.next().unwrap_or_default().to_string(),
+                    parts.next().unwrap_or_default().to_string(),
+                )
+            } else {
+                (mime.clone(), String::new())
+            };
+            if !subtype.is_empty() && subtype != "0" {
+                names.push(format!("{kind}-{subtype}.php"));
+                names.push(format!("{subtype}.php"));
             }
-            names.push(format!("page-{}.php", post_id(post)));
-            names.push("page.php".into());
-            groups.push(("page", names));
+            names.push(format!("{kind}.php"));
         }
+        names.push("attachment.php".into());
+        groups.push(("attachment", names));
+    }
+    if f.is_single {
+        // get_single_template.
+        let mut names = Vec::new();
+        if let Some(post) = &object
+            && !field(post, "post_type").is_empty()
+        {
+            if let Some(custom) = custom_template(ctx, post_id(post))? {
+                names.push(custom);
+            }
+            let kind = field(post, "post_type");
+            slug_candidates(
+                &format!("single-{kind}-"),
+                &field(post, "post_name"),
+                &mut names,
+            );
+            names.push(format!("single-{kind}.php"));
+        }
+        names.push("single.php".into());
+        groups.push(("single", names));
+    }
+    if f.is_page {
+        // get_page_template: get_page_template_slug() reads the global post.
+        let template = match query.posts.first() {
+            Some(post) => custom_template(ctx, post_id(post))?,
+            None => None,
+        };
+        let mut pagename = var(query, "pagename");
+        if pagename.is_empty()
+            && object_id != 0
+            && let Some(post) = &object
+        {
+            pagename = field(post, "post_name");
+        }
+        let mut names = Vec::new();
+        if let Some(template) = template {
+            names.push(template);
+        }
+        if !pagename.is_empty() && pagename != "0" {
+            let decoded = decode(&pagename);
+            if decoded != pagename && valid_file(&decoded) {
+                names.push(format!("page-{decoded}.php"));
+            }
+            names.push(format!("page-{pagename}.php"));
+        }
+        if object_id != 0 {
+            names.push(format!("page-{object_id}.php"));
+        }
+        names.push("page.php".into());
+        groups.push(("page", names));
     }
     if f.is_singular {
         groups.push(("singular", one("singular")));
@@ -434,6 +553,9 @@ pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template,
     groups.push(("index", one("index")));
     for (kind, candidates) in groups {
         if let Some(found) = resolve(ctx, &theme, kind, candidates)? {
+            if kind == "attachment" {
+                ctx.hooks().remove("the_content", "prepend_attachment", 10);
+            }
             return Ok(found);
         }
     }

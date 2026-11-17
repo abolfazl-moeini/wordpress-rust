@@ -2106,6 +2106,19 @@ fn dispatch(
     {
         return Ok(Some(response));
     }
+    // redirect_canonical is hooked to template_redirect (priority 10) before
+    // WP_Sitemaps::render_sitemaps is, so it answers sitemap requests first.
+    let sitemap_var = |name: &[u8]| {
+        main.vars
+            .get(&wprs_php::Key::from_bytes(name.to_vec()))
+            .is_some_and(wprs_php::Value::to_bool)
+    };
+    if (sitemap_var(b"sitemap") || sitemap_var(b"sitemap-stylesheet"))
+        && let Some(response) =
+            wprs_theme::redirect_canonical(ctx, &main).map_err(|error| error.to_string())?
+    {
+        return Ok(Some(response));
+    }
     // WP_Sitemaps::render_sitemaps on template_redirect (priority 10), before
     // the template loader's robots and theme output.
     match wprs_feeds::sitemaps::render_sitemaps(ctx, &main.vars.clone())
@@ -2125,23 +2138,8 @@ fn dispatch(
             .map(Some)
             .map_err(|error| error.to_string());
     }
-    if main.flags.is_comment_feed {
-        return wprs_theme::comment_feed::serve(ctx, &wp, &main)
-            .map(Some)
-            .map_err(|e| e.to_string());
-    }
-    if main.flags.is_404
-        || main.flags.is_search
-        || main.flags.is_home
-        || main.flags.is_singular
-        || main.flags.is_archive
-        || main.flags.is_post_type_archive
-        || main.flags.is_tax
-    {
-        let title = wprs_theme::page::feed_document_title(ctx, &main).map_err(|e| e.to_string())?;
-        wprs_feeds::FeedContext::feed_state(ctx).document_title = Some(title);
-    }
-    wprs_feeds::rss2::serve(ctx, &wp, &main)
+    // template-loader.php: is_feed() runs do_feed() after template_redirect.
+    wprs_theme::comment_feed::serve(ctx, &wp, &main)
         .map(Some)
         .map_err(|e| e.to_string())
 }

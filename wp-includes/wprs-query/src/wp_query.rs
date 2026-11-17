@@ -2,7 +2,7 @@
 //! and get_posts for anonymous requests with `fields => all`.
 //!
 //! Not ported (explicit errors): meta queries, `date_query` arguments,
-//! out-of-range date variables (their _doing_it_wrong notices), attachments,
+//! out-of-range date variables (their _doing_it_wrong notices),
 //! `post_name__in`, mime types, comment_count and password variables,
 //! logged-in visibility, `perm`, query caching and `posts_*` filters other
 //! than `posts_request`/`the_posts`, which run with their source arguments.
@@ -107,6 +107,35 @@ fn option_eq_int(option: &Value, value: i64) -> bool {
         other => other.to_int() == value,
     }
 }
+/// PHP 8 loose `==` between an option value and a page_id query variable
+/// (an integer from parse_query, or the raw page_on_front option).
+fn loose_eq(option: &Value, value: &Value) -> Result<bool, QueryError> {
+    Ok(match (option, value) {
+        (_, Value::Int(n)) => option_eq_int(option, *n),
+        (Value::Int(n), _) => option_eq_int(value, *n),
+        (Value::String(a), Value::String(b)) => {
+            match (option.numeric_value(), value.numeric_value()) {
+                (Some(Value::Int(x)), Some(Value::Int(y))) => x == y,
+                (Some(x), Some(y)) => as_float(&x) == as_float(&y),
+                _ => a == b,
+            }
+        }
+        (Value::Bool(b), other) | (other, Value::Bool(b)) => *b == other.to_bool(),
+        (Value::Null, Value::String(s)) | (Value::String(s), Value::Null) => s.is_empty(),
+        (Value::Null, Value::Null) => true,
+        _ => {
+            return Err(QueryError::Unsupported(
+                "loose comparison of non-scalar page IDs",
+            ));
+        }
+    })
+}
+fn as_float(value: &Value) -> f64 {
+    match value {
+        Value::Float(f) => *f,
+        other => other.to_int() as f64,
+    }
+}
 fn digits_only(bytes: &[u8], extra: &[u8]) -> Vec<u8> {
     bytes
         .iter()
@@ -122,6 +151,10 @@ fn ptrim(bytes: &[u8]) -> Vec<u8> {
         .rposition(|c| !strip(c))
         .map_or(start, |i| i + 1);
     bytes[start..end].to_vec()
+}
+/// PHP `'' !== $value` on a filled query variable.
+fn not_identical_empty(value: Option<&Value>) -> bool {
+    !matches!(value, Some(Value::String(s)) if s.is_empty())
 }
 fn opt<C: QueryContext>(ctx: &mut C, name: &str) -> Result<Value, QueryError> {
     Ok(wprs_options::get(ctx, name, None)?)
@@ -323,8 +356,9 @@ impl WpQuery {
         };
         set(q, "attachment_id", Value::Int(attachment_id));
 
-        if ne_empty_string(get(q, "attachment")) || attachment_id != 0 {
-            return Err(QueryError::Unsupported("attachment queries"));
+        if not_identical_empty(get(q, "attachment")) || attachment_id != 0 {
+            f.is_single = true;
+            f.is_attachment = true;
         } else if !s(q, "name")?.is_empty() || int(get(q, "p")) != 0 {
             f.is_single = true;
         } else if !s(q, "pagename")?.is_empty() || int(get(q, "page_id")) != 0 {
@@ -456,13 +490,36 @@ impl WpQuery {
         {
             f.is_home = true;
         }
+        // Correct `is_*` for 'page_on_front' and 'page_for_posts'.
         let show_on_front = opt(ctx, "show_on_front")?;
-        let page_on_front = opt(ctx, "page_on_front")?;
-        let q = &mut self.vars;
-        let f = &mut self.flags;
-        if f.is_home && show_on_front == text(b"page") && page_on_front.to_bool() {
-            return Err(QueryError::Unsupported("static front page queries"));
+        if self.flags.is_home && show_on_front == text(b"page") {
+            let page_on_front = opt(ctx, "page_on_front")?;
+            if page_on_front.to_bool() {
+                // wp_parse_args( $this->query ); an empty 'pagename' and
+                // 'embed' are ignored.
+                let mut keys: Vec<Key> = self.query.iter().map(|(k, _)| k.clone()).collect();
+                if matches!(self.query.get(&key("pagename")), Some(Value::String(s)) if s.is_empty())
+                {
+                    keys.retain(|k| *k != key("pagename"));
+                }
+                keys.retain(|k| *k != key("embed"));
+                let allowed = [key("preview"), key("page"), key("paged"), key("cpage")];
+                if keys.iter().all(|k| allowed.contains(k)) {
+                    let f = &mut self.flags;
+                    f.is_page = true;
+                    f.is_home = false;
+                    let q = &mut self.vars;
+                    set(q, "page_id", page_on_front);
+                    // Correct <!--nextpage--> for 'page_on_front'.
+                    if !var_empty(q, "paged") {
+                        let paged = get(q, "paged").cloned().unwrap_or(Value::Null);
+                        set(q, "page", paged);
+                        q.remove(&key("paged"));
+                    }
+                }
+            }
         }
+        let q = &mut self.vars;
         let pagename = s(q, "pagename")?;
         if !pagename.is_empty() {
             let mut object = crate::wp::get_page_by_path(ctx, &pagename, "page")?;
@@ -479,12 +536,6 @@ impl WpQuery {
                         self.flags.is_single = true;
                     }
                 }
-            }
-            if object
-                .as_ref()
-                .is_some_and(|row| post_field(row, "post_type") == Some(b"attachment"))
-            {
-                return Err(QueryError::Unsupported("attachment queries"));
             }
             if let Some(row) = object {
                 self.queried_object_id = Some(post_id(&row));
@@ -506,18 +557,16 @@ impl WpQuery {
             }
         }
         let q = &mut self.vars;
-        let page_id = int(get(q, "page_id"));
-        if page_id != 0 {
-            let page_for_posts = opt(ctx, "page_for_posts")?;
-            let privacy = opt(ctx, "wp_page_for_privacy_policy")?;
-            let f = &mut self.flags;
-            if show_on_front == text(b"page") && option_eq_int(&page_for_posts, page_id) {
+        let page_id = get(q, "page_id").cloned().unwrap_or(Value::Null);
+        if page_id.to_bool() {
+            if show_on_front == text(b"page") && loose_eq(&opt(ctx, "page_for_posts")?, &page_id)? {
+                let f = &mut self.flags;
                 f.is_page = false;
                 f.is_home = true;
                 f.is_posts_page = true;
             }
-            if option_eq_int(&privacy, page_id) {
-                f.is_privacy_policy = true;
+            if loose_eq(&opt(ctx, "wp_page_for_privacy_policy")?, &page_id)? {
+                self.flags.is_privacy_policy = true;
             }
         }
         for name in ["post_type", "post_status"] {
@@ -700,6 +749,19 @@ impl WpQuery {
             ppp = 1;
         }
         set(q, "posts_per_page", Value::Int(ppp));
+        if self.flags.is_home
+            && (self.query.is_empty()
+                || matches!(get(&self.vars, "preview"), Some(Value::String(p)) if p == b"true"))
+            && opt(ctx, "show_on_front")? == text(b"page")
+        {
+            let page_on_front = opt(ctx, "page_on_front")?;
+            if page_on_front.to_bool() {
+                self.flags.is_page = true;
+                self.flags.is_home = false;
+                set(&mut self.vars, "page_id", page_on_front);
+            }
+        }
+        let q = &mut self.vars;
         if isset(q, "page") {
             let page_var = get(q, "page");
             let value = if is_scalar(page_var) {
@@ -857,11 +919,36 @@ impl WpQuery {
                         .as_ref()
                         .is_some_and(|row| post_field(row, "post_type") == Some(b"attachment"))
                 {
-                    return Err(QueryError::Unsupported("attachment queries"));
+                    self.flags.is_attachment = true;
+                    post_type = text(b"attachment");
+                    let q = &mut self.vars;
+                    set(q, "post_type", text(b"attachment"));
+                    self.flags.is_page = true;
+                    set(q, "attachment_id", Value::Int(reqpage_id));
                 }
             }
+        } else if not_identical_empty(get(&self.vars, "attachment")) {
+            let attachment = match get(&self.vars, "attachment") {
+                Some(Value::String(v)) => v.clone(),
+                Some(Value::Int(n)) => n.to_string().into_bytes(),
+                _ => {
+                    return Err(QueryError::Unsupported(
+                        "non-string attachment query variable",
+                    ));
+                }
+            };
+            let attachment = sanitize_title_for_query(ctx, &wp_basename(&attachment))?;
+            let q = &mut self.vars;
+            set(q, "attachment", Value::String(attachment.clone()));
+            set(q, "name", Value::String(attachment.clone()));
+            where_ += &format!(" AND {posts}.post_name = '{}'", sql_text(&attachment)?);
         }
         let q = &mut self.vars;
+        // If an attachment is requested by number, let it supersede any post number.
+        let attachment_id = int(get(q, "attachment_id"));
+        if attachment_id != 0 {
+            set(q, "p", Value::Int(attachment_id.unsigned_abs() as i64));
+        }
         let p = int(get(q, "p"));
         if p != 0 {
             where_ += &format!(" AND {posts}.ID = {p}");
@@ -897,12 +984,13 @@ impl WpQuery {
                 }
             }
         }
-        let page_id = int(get(q, "page_id"));
-        if page_id != 0 {
+        let page_id_var = get(q, "page_id").cloned().unwrap_or(Value::Null);
+        if page_id_var.to_bool() {
             let show = opt(ctx, "show_on_front")?;
             let for_posts = opt(ctx, "page_for_posts")?;
-            if show != text(b"page") || !option_eq_int(&for_posts, page_id) {
-                set(&mut self.vars, "p", Value::Int(page_id));
+            if show != text(b"page") || !loose_eq(&for_posts, &page_id_var)? {
+                let page_id = sql_text(&php_string(Some(&page_id_var))?)?;
+                set(&mut self.vars, "p", page_id_var);
                 where_ = format!(" AND {posts}.ID = {page_id}");
             }
         }
@@ -1477,12 +1565,22 @@ impl WpQuery {
 
         // Singular visibility for anonymous users.
         if !self.posts.is_empty() && (self.flags.is_single || self.flags.is_page) {
-            let first = &self.posts[0];
-            let status = post_field(first, "post_status")
-                .unwrap_or_default()
-                .to_vec();
-            if post_field(first, "post_type") == Some(b"attachment") {
-                return Err(QueryError::Unsupported("singular attachment results"));
+            let first = self.posts[0].clone();
+            let status = get_post_status(ctx, &first)?;
+            let first = &first;
+            if post_field(first, "post_type") == Some(b"attachment")
+                && Value::String(
+                    post_field(first, "post_parent")
+                        .unwrap_or_default()
+                        .to_vec(),
+                )
+                .to_int()
+                    == 0
+            {
+                let f = &mut self.flags;
+                f.is_page = false;
+                f.is_single = true;
+                f.is_attachment = true;
             }
             if !q_status.contains(&status) {
                 match registry::post_status(&status) {
@@ -2003,6 +2101,61 @@ pub(crate) fn sanitize_title_for_query<C: QueryContext>(
     }
 }
 
+/// post.php::get_post_status for a loaded post row.
+pub fn get_post_status<C: QueryContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, QueryError> {
+    if ctx.hooks().has("get_post_status", None, None).to_bool() {
+        return Err(QueryError::Unsupported("get_post_status filter adapters"));
+    }
+    let kind = post_field(post, "post_type").unwrap_or_default();
+    let mut status = post_field(post, "post_status").unwrap_or_default().to_vec();
+    if kind == b"attachment" && status == b"inherit" {
+        let parent =
+            Value::String(post_field(post, "post_parent").unwrap_or_default().to_vec()).to_int();
+        let parent_post = if parent == 0 {
+            None
+        } else {
+            // get_post( $post->post_parent ): WP_Post::get_instance.
+            let prefix = ctx.table_prefix();
+            ctx.query_rows(&format!(
+                "SELECT * FROM {prefix}posts WHERE ID = {parent} LIMIT 1"
+            ))?
+            .into_iter()
+            .next()
+        };
+        status = match parent_post {
+            None => b"publish".to_vec(),
+            Some(_) if post_id(post) == parent => b"publish".to_vec(),
+            Some(parent_post) => {
+                let parent_status = get_post_status(ctx, &parent_post)?;
+                if parent_status == b"trash" {
+                    let prefix = ctx.table_prefix();
+                    let rows = ctx.query_column(&format!(
+                        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {parent} AND meta_key = '_wp_trash_meta_status' ORDER BY meta_id ASC LIMIT 1"
+                    ))?;
+                    // get_post_meta( ..., true ): first value, or '' when absent.
+                    let value = match rows.first() {
+                        Some(stored) => wprs_php::storage::decode_stored(stored),
+                        None => text(b""),
+                    };
+                    match value {
+                        // Assume publish as above.
+                        v if !v.to_bool() => b"publish".to_vec(),
+                        Value::String(s) => s,
+                        _ => return Err(QueryError::Unsupported("non-string trash status meta")),
+                    }
+                } else {
+                    parent_status
+                }
+            }
+        };
+    } else if kind == b"attachment"
+        && !matches!(status.as_slice(), b"private" | b"trash" | b"auto-draft")
+    {
+        status = b"publish".to_vec();
+    }
+    Ok(status)
+}
+
 /// Load full post rows for split-query IDs in the requested order
 /// (_prime_post_caches then get_post).
 fn load_posts<C: QueryContext>(
@@ -2139,7 +2292,31 @@ pub fn get_queried_object<C: QueryContext>(
         return Err(QueryError::Unsupported("post type archive queried objects"));
     }
     if f.is_posts_page {
-        return Err(QueryError::Unsupported("posts page queried objects"));
+        // get_post( get_option( 'page_for_posts' ) ).
+        let id = match opt(ctx, "page_for_posts")? {
+            Value::Int(n) => n,
+            Value::String(v) if v.iter().all(u8::is_ascii_digit) && !v.is_empty() => {
+                Value::String(v).to_int()
+            }
+            _ => return Err(QueryError::Unsupported("non-numeric page_for_posts")),
+        };
+        if id == 0 {
+            return Err(QueryError::Unsupported("get_post of the global post"));
+        }
+        let prefix = ctx.table_prefix();
+        let row = ctx
+            .query_rows(&format!(
+                "SELECT * FROM {prefix}posts WHERE ID = {id} LIMIT 1"
+            ))?
+            .into_iter()
+            .next();
+        return Ok(match row {
+            Some(row) => {
+                let id = post_id(&row);
+                (Some(QueriedObject::Post(row)), id)
+            }
+            None => (None, 0),
+        });
     }
     if f.is_singular
         && let Some(post) = query.posts.first()

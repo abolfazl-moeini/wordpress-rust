@@ -1,0 +1,7 @@
+[
+    {
+        "block": "core/list",
+        "name": "checkmark-list",
+        "inline_style": "\n\t\t\t\tul.is-style-checkmark-list {\n\t\t\t\t\tlist-style-type: \"\\2713\";\n\t\t\t\t}\n\n\t\t\t\tul.is-style-checkmark-list li {\n\t\t\t\t\tpadding-inline-start: 1ch;\n\t\t\t\t}"
+    }
+]
