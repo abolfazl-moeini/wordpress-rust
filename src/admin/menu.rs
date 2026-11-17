@@ -1,0 +1,993 @@
+//! wp-admin/menu.php, wp-admin/includes/menu.php and menu-header.php
+//! (_wp_menu_output), with the plugin.php page-parent helpers they use.
+use super::page::{Admin, esc_attr, lossy, php_json, update_counts};
+use super::{Result, require_unhooked, unsupported};
+use crate::Ctx;
+use wprs_php::Value;
+use wprs_query::QueryContext as _;
+
+/// A `$menu`/`$submenu` entry: the positional array WordPress stores.
+pub(crate) type Item = Vec<String>;
+
+#[derive(Default)]
+pub(crate) struct Menu {
+    /// `$menu`, in insertion order until sorted.
+    pub menu: Vec<(i64, Item)>,
+    /// `$submenu`, keyed by parent file, each in insertion order.
+    pub submenu: Vec<(String, Vec<(i64, Item)>)>,
+    pub menu_nopriv: Vec<String>,
+    pub submenu_nopriv: Vec<(String, String)>,
+    pub real_parent: Vec<(String, String)>,
+}
+
+fn item(fields: &[&str]) -> Item {
+    fields.iter().map(|f| (*f).to_string()).collect()
+}
+
+impl Menu {
+    fn sub(&self, parent: &str) -> Option<&Vec<(i64, Item)>> {
+        self.submenu
+            .iter()
+            .find(|(p, _)| p == parent)
+            .map(|(_, s)| s)
+    }
+    fn sub_mut(&mut self, parent: &str) -> &mut Vec<(i64, Item)> {
+        if let Some(at) = self.submenu.iter().position(|(p, _)| p == parent) {
+            return &mut self.submenu[at].1;
+        }
+        self.submenu.push((parent.to_string(), Vec::new()));
+        &mut self.submenu.last_mut().expect("just pushed").1
+    }
+    fn set_sub(&mut self, parent: &str, index: i64, entry: Item) {
+        let sub = self.sub_mut(parent);
+        match sub.iter_mut().find(|(i, _)| *i == index) {
+            Some(slot) => slot.1 = entry,
+            None => sub.push((index, entry)),
+        }
+    }
+    fn set_menu(&mut self, index: i64, entry: Item) {
+        match self.menu.iter_mut().find(|(i, _)| *i == index) {
+            Some(slot) => slot.1 = entry,
+            None => self.menu.push((index, entry)),
+        }
+    }
+    fn real_parent(&self, file: &str) -> Option<&String> {
+        self.real_parent
+            .iter()
+            .find(|(f, _)| f == file)
+            .map(|(_, p)| p)
+    }
+    fn submenu_nopriv_has(&self, parent: &str, file: &str) -> bool {
+        self.submenu_nopriv
+            .iter()
+            .any(|(p, f)| p == parent && f == file)
+    }
+}
+
+fn number(n: i64) -> Result<String> {
+    if !(0..1000).contains(&n) {
+        return unsupported("number_format_i18n with thousands separators");
+    }
+    Ok(n.to_string())
+}
+
+/// menu.php followed by includes/menu.php up to user_can_access_admin_page().
+/// Returns false when the current user may not access `$pagenow`.
+pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin) -> Result<bool> {
+    for hook in [
+        "_admin_menu",
+        "admin_menu",
+        "custom_menu_order",
+        "menu_order",
+        "add_menu_classes",
+        "customize_register",
+        "admin_page_access_denied",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut m = Menu::default();
+    m.set_menu(
+        2,
+        item(&[
+            "Dashboard",
+            "read",
+            "index.php",
+            "",
+            "menu-top menu-top-first menu-icon-dashboard",
+            "menu-dashboard",
+            "dashicons-dashboard",
+        ]),
+    );
+    m.set_sub("index.php", 0, item(&["Home", "read", "index.php"]));
+    let counts = update_counts(ctx, admin)?;
+    let capability = if admin.can(ctx, "update_core")? {
+        "update_core"
+    } else if admin.can(ctx, "update_plugins")? {
+        "update_plugins"
+    } else if admin.can(ctx, "update_themes")? {
+        "update_themes"
+    } else {
+        "update_languages"
+    };
+    let total = number(counts.total)?;
+    m.set_sub(
+        "index.php",
+        10,
+        item(&[
+            &format!(
+                "Updates <span class=\"update-plugins count-{}\"><span class=\"update-count\">{total}</span></span>",
+                counts.total
+            ),
+            capability,
+            "update-core.php",
+        ]),
+    );
+    m.set_menu(
+        4,
+        item(&["", "read", "separator1", "", "wp-menu-separator"]),
+    );
+    m.set_menu(
+        10,
+        item(&[
+            "Media",
+            "upload_files",
+            "upload.php",
+            "",
+            "menu-top menu-icon-media",
+            "menu-media",
+            "dashicons-admin-media",
+        ]),
+    );
+    m.set_sub(
+        "upload.php",
+        5,
+        item(&["Library", "upload_files", "upload.php"]),
+    );
+    m.set_sub(
+        "upload.php",
+        10,
+        item(&["Add Media File", "upload_files", "media-new.php"]),
+    );
+    m.set_menu(
+        15,
+        item(&[
+            "Links",
+            "manage_links",
+            "link-manager.php",
+            "",
+            "menu-top menu-icon-links",
+            "menu-links",
+            "dashicons-admin-links",
+        ]),
+    );
+    m.set_sub(
+        "link-manager.php",
+        5,
+        item(&["All Links", "manage_links", "link-manager.php"]),
+    );
+    m.set_sub(
+        "link-manager.php",
+        10,
+        item(&["Add Link", "manage_links", "link-add.php"]),
+    );
+    m.set_sub(
+        "link-manager.php",
+        15,
+        item(&[
+            "Link Categories",
+            "manage_categories",
+            "edit-tags.php?taxonomy=link_category",
+        ]),
+    );
+    if admin.can(ctx, "edit_posts")? {
+        let p = ctx.table_prefix();
+        let moderated = super::page::count_moderated(ctx, &p)?;
+        let n = number(moderated)?;
+        let noun = if moderated == 1 {
+            "Comment"
+        } else {
+            "Comments"
+        };
+        m.set_menu(
+            25,
+            item(&[
+                &format!(
+                    "Comments <span class=\"awaiting-mod count-{moderated}\"><span class=\"pending-count\" aria-hidden=\"true\">{n}</span><span class=\"comments-in-moderation-text screen-reader-text\">{n} {noun} in moderation</span></span>"
+                ),
+                "edit_posts",
+                "edit-comments.php",
+                "",
+                "menu-top menu-icon-comments",
+                "menu-comments",
+                "dashicons-admin-comments",
+            ]),
+        );
+    }
+    m.set_sub(
+        "edit-comments.php",
+        0,
+        item(&["All Comments", "edit_posts", "edit-comments.php"]),
+    );
+    // The built-in post types (custom types with a menu are not ported).
+    m.set_menu(
+        5,
+        item(&[
+            "Posts",
+            "edit_posts",
+            "edit.php",
+            "",
+            "menu-top menu-icon-post open-if-no-js",
+            "menu-posts",
+            "dashicons-admin-post",
+        ]),
+    );
+    m.set_sub(
+        "edit.php",
+        5,
+        item(&["All Posts", "edit_posts", "edit.php"]),
+    );
+    m.set_sub(
+        "edit.php",
+        10,
+        item(&["Add Post", "edit_posts", "post-new.php"]),
+    );
+    m.set_sub(
+        "edit.php",
+        15,
+        item(&[
+            "Categories",
+            "manage_categories",
+            "edit-tags.php?taxonomy=category",
+        ]),
+    );
+    m.set_sub(
+        "edit.php",
+        16,
+        item(&[
+            "Tags",
+            "manage_post_tags",
+            "edit-tags.php?taxonomy=post_tag",
+        ]),
+    );
+    m.set_menu(
+        20,
+        item(&[
+            "Pages",
+            "edit_pages",
+            "edit.php?post_type=page",
+            "",
+            "menu-top menu-icon-page",
+            "menu-pages",
+            "dashicons-admin-page",
+        ]),
+    );
+    m.set_sub(
+        "edit.php?post_type=page",
+        5,
+        item(&["All Pages", "edit_pages", "edit.php?post_type=page"]),
+    );
+    m.set_sub(
+        "edit.php?post_type=page",
+        10,
+        item(&["Add Page", "edit_pages", "post-new.php?post_type=page"]),
+    );
+    m.set_menu(
+        59,
+        item(&["", "read", "separator2", "", "wp-menu-separator"]),
+    );
+    let appearance = if admin.can(ctx, "switch_themes")? {
+        "switch_themes"
+    } else {
+        "edit_theme_options"
+    };
+    m.set_menu(
+        60,
+        item(&[
+            "Appearance",
+            appearance,
+            "themes.php",
+            "",
+            "menu-top menu-icon-appearance",
+            "menu-appearance",
+            "dashicons-admin-appearance",
+        ]),
+    );
+    let theme_count = if admin.can(ctx, "update_themes")? {
+        format!(
+            "<span class=\"update-plugins count-{}\"><span class=\"theme-count\">{}</span></span>",
+            counts.themes,
+            number(counts.themes)?
+        )
+    } else {
+        String::new()
+    };
+    m.set_sub(
+        "themes.php",
+        5,
+        item(&[&format!("Themes {theme_count}"), appearance, "themes.php"]),
+    );
+    // wp_is_block_theme(): the bundled block theme.
+    m.set_sub(
+        "themes.php",
+        6,
+        item(&["Editor", "edit_theme_options", "site-editor.php"]),
+    );
+    m.set_sub(
+        "themes.php",
+        9,
+        item(&["Fonts", "edit_theme_options", "font-library.php"]),
+    );
+    let plugin_count = if admin.can(ctx, "update_plugins")? {
+        format!(
+            "<span class=\"update-plugins count-{}\"><span class=\"plugin-count\">{}</span></span>",
+            counts.plugins,
+            number(counts.plugins)?
+        )
+    } else {
+        String::new()
+    };
+    m.set_menu(
+        65,
+        item(&[
+            &format!("Plugins {plugin_count}"),
+            "activate_plugins",
+            "plugins.php",
+            "",
+            "menu-top menu-icon-plugins",
+            "menu-plugins",
+            "dashicons-admin-plugins",
+        ]),
+    );
+    m.set_sub(
+        "plugins.php",
+        5,
+        item(&["Installed Plugins", "activate_plugins", "plugins.php"]),
+    );
+    m.set_sub(
+        "plugins.php",
+        10,
+        item(&["Add Plugin", "install_plugins", "plugin-install.php"]),
+    );
+    if admin.can(ctx, "list_users")? {
+        m.set_menu(
+            70,
+            item(&[
+                "Users",
+                "list_users",
+                "users.php",
+                "",
+                "menu-top menu-icon-users",
+                "menu-users",
+                "dashicons-admin-users",
+            ]),
+        );
+        m.real_parent
+            .push(("profile.php".into(), "users.php".into()));
+        m.set_sub(
+            "users.php",
+            5,
+            item(&["All Users", "list_users", "users.php"]),
+        );
+        if admin.can(ctx, "create_users")? {
+            m.set_sub(
+                "users.php",
+                10,
+                item(&["Add User", "create_users", "user-new.php"]),
+            );
+        }
+        m.set_sub("users.php", 15, item(&["Profile", "read", "profile.php"]));
+    } else {
+        m.set_menu(
+            70,
+            item(&[
+                "Profile",
+                "read",
+                "profile.php",
+                "",
+                "menu-top menu-icon-users",
+                "menu-users",
+                "dashicons-admin-users",
+            ]),
+        );
+        m.real_parent
+            .push(("users.php".into(), "profile.php".into()));
+        m.set_sub("profile.php", 5, item(&["Profile", "read", "profile.php"]));
+        if admin.can(ctx, "create_users")? {
+            m.set_sub(
+                "profile.php",
+                10,
+                item(&["Add User", "create_users", "user-new.php"]),
+            );
+        }
+    }
+    let mut site_health = String::new();
+    if admin.can(ctx, "view_site_health_checks")? {
+        let issues = wprs_options::transients::get(ctx, "health-check-site-status-result")
+            .map_err(|e| e.to_string())?;
+        let critical = match issues {
+            Value::Bool(false) => 0,
+            Value::String(json) => match serde_json::from_slice::<serde_json::Value>(&json) {
+                Ok(serde_json::Value::Object(map)) if !map.is_empty() => {
+                    map.get("critical").and_then(|c| c.as_i64()).unwrap_or(0)
+                }
+                _ => 0,
+            },
+            _ => return unsupported("non-string site health results"),
+        };
+        site_health = format!(
+            "<span class=\"menu-counter site-health-counter count-{critical}\"><span class=\"count\">{}</span></span>",
+            number(critical)?
+        );
+    }
+    m.set_menu(
+        75,
+        item(&[
+            "Tools",
+            "edit_posts",
+            "tools.php",
+            "",
+            "menu-top menu-icon-tools",
+            "menu-tools",
+            "dashicons-admin-tools",
+        ]),
+    );
+    m.set_sub(
+        "tools.php",
+        5,
+        item(&["Available Tools", "edit_posts", "tools.php"]),
+    );
+    m.set_sub("tools.php", 10, item(&["Import", "import", "import.php"]));
+    m.set_sub("tools.php", 15, item(&["Export", "export", "export.php"]));
+    m.set_sub(
+        "tools.php",
+        20,
+        item(&[
+            &format!("Site Health {site_health}"),
+            "view_site_health_checks",
+            "site-health.php",
+        ]),
+    );
+    m.set_sub(
+        "tools.php",
+        25,
+        item(&[
+            "Export Personal Data",
+            "export_others_personal_data",
+            "export-personal-data.php",
+        ]),
+    );
+    m.set_sub(
+        "tools.php",
+        30,
+        item(&[
+            "Erase Personal Data",
+            "erase_others_personal_data",
+            "erase-personal-data.php",
+        ]),
+    );
+    m.set_menu(
+        80,
+        item(&[
+            "Settings",
+            "manage_options",
+            "options-general.php",
+            "",
+            "menu-top menu-icon-settings",
+            "menu-settings",
+            "dashicons-admin-settings",
+        ]),
+    );
+    for (index, title, cap, file) in [
+        (10, "General", "manage_options", "options-general.php"),
+        (12, "Connectors", "manage_options", "options-connectors.php"),
+        (15, "Writing", "manage_options", "options-writing.php"),
+        (20, "Reading", "manage_options", "options-reading.php"),
+        (25, "Discussion", "manage_options", "options-discussion.php"),
+        (30, "Media", "manage_options", "options-media.php"),
+        (40, "Permalinks", "manage_options", "options-permalink.php"),
+        (
+            45,
+            "Privacy",
+            "manage_privacy_options",
+            "options-privacy.php",
+        ),
+    ] {
+        m.set_sub("options-general.php", index, item(&[title, cap, file]));
+    }
+    m.set_menu(
+        99,
+        item(&["", "read", "separator-last", "", "wp-menu-separator"]),
+    );
+    for (file, parent) in [
+        ("post.php", "edit.php"),
+        ("post-new.php", "edit.php"),
+        ("edit-pages.php", "edit.php?post_type=page"),
+        ("page-new.php", "edit.php?post_type=page"),
+        ("wpmu-admin.php", "tools.php"),
+        ("ms-admin.php", "tools.php"),
+    ] {
+        m.real_parent.push((file.into(), parent.into()));
+    }
+
+    // includes/menu.php: remove submenu items the user cannot access.
+    let mut submenu = std::mem::take(&mut m.submenu);
+    for (parent, items) in &mut submenu {
+        let mut kept = Vec::new();
+        for (index, entry) in items.drain(..) {
+            if admin.can(ctx, &entry[1])? {
+                kept.push((index, entry));
+            } else {
+                m.submenu_nopriv.push((parent.clone(), entry[2].clone()));
+            }
+        }
+        *items = kept;
+    }
+    submenu.retain(|(_, items)| !items.is_empty());
+    m.submenu = submenu;
+    // Loop over submenus and remove top-level menus whose first submenu
+    // item moved: the parent file becomes the first submenu file.
+    for at in 0..m.menu.len() {
+        let old_parent = m.menu[at].1[2].clone();
+        let Some(subs) = m.sub(&old_parent) else {
+            continue;
+        };
+        let new_parent = subs[0].1[2].clone();
+        if new_parent != old_parent {
+            m.real_parent.retain(|(f, _)| *f != old_parent);
+            m.real_parent.push((old_parent.clone(), new_parent.clone()));
+            m.menu[at].1[2] = new_parent.clone();
+            let moved = m.sub(&old_parent).cloned().unwrap_or_default();
+            for (index, entry) in moved {
+                m.set_sub(&new_parent, index, entry);
+            }
+            m.submenu.retain(|(p, _)| *p != old_parent);
+            let copied: Vec<(String, String)> = m
+                .submenu_nopriv
+                .iter()
+                .filter(|(p, _)| *p == old_parent)
+                .map(|(_, f)| (new_parent.clone(), f.clone()))
+                .collect();
+            if !copied.is_empty() {
+                m.submenu_nopriv.retain(|(p, _)| *p != new_parent);
+                m.submenu_nopriv.extend(copied);
+            }
+        }
+    }
+    // admin_menu: _add_themes_utility_last and
+    // _add_plugin_file_editor_to_tools (priority 101, block theme).
+    add_submenu_page(
+        ctx,
+        admin,
+        &mut m,
+        "tools.php",
+        "Theme File Editor",
+        "edit_themes",
+        "theme-editor.php",
+    )?;
+    add_submenu_page(
+        ctx,
+        admin,
+        &mut m,
+        "tools.php",
+        "Plugin File Editor",
+        "edit_plugins",
+        "plugin-editor.php",
+    )?;
+    // Remove menus the user cannot access, and single-item submenus that
+    // repeat their parent.
+    let mut kept = Vec::new();
+    for (index, entry) in std::mem::take(&mut m.menu) {
+        if !admin.can(ctx, &entry[1])? {
+            m.menu_nopriv.push(entry[2].clone());
+        }
+        if let Some(subs) = m.sub(&entry[2])
+            && subs.len() == 1
+            && subs[0].1[2] == entry[2]
+        {
+            let file = entry[2].clone();
+            m.submenu.retain(|(p, _)| *p != file);
+        }
+        if m.sub(&entry[2]).is_none_or(|s| s.is_empty()) && m.menu_nopriv.contains(&entry[2]) {
+            continue;
+        }
+        kept.push((index, entry));
+    }
+    // uksort( $menu, 'strnatcasecmp' ) on integer keys.
+    kept.sort_by_key(|(index, _)| *index);
+    // Remove consecutive separators and a trailing one.
+    let mut cleaned: Vec<(i64, Item)> = Vec::new();
+    let mut prev_separator = false;
+    for (index, entry) in kept {
+        if entry[4].to_ascii_lowercase().contains("wp-menu-separator") {
+            if prev_separator {
+                continue;
+            }
+            prev_separator = true;
+        } else {
+            prev_separator = false;
+        }
+        cleaned.push((index, entry));
+    }
+    if cleaned
+        .last()
+        .is_some_and(|(_, e)| e[4] == "wp-menu-separator")
+    {
+        cleaned.pop();
+    }
+    m.menu = cleaned;
+    admin.menu = m;
+    if !user_can_access_admin_page(ctx, admin)? {
+        return Ok(false);
+    }
+    add_menu_classes(&mut admin.menu);
+    Ok(true)
+}
+
+/// add_submenu_page() for a core page without a callback.
+#[allow(clippy::too_many_arguments)]
+fn add_submenu_page(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    m: &mut Menu,
+    parent: &str,
+    title: &str,
+    capability: &str,
+    slug: &str,
+) -> Result<()> {
+    let parent = m
+        .real_parent(parent)
+        .cloned()
+        .unwrap_or_else(|| parent.to_string());
+    if !admin.can(ctx, capability)? {
+        m.submenu_nopriv.push((parent, slug.into()));
+        return Ok(());
+    }
+    if m.sub(&parent).is_none() && slug != parent {
+        let mut first = None;
+        for (_, entry) in &m.menu {
+            if entry[2] == parent {
+                first = Some(entry.clone());
+            }
+        }
+        if let Some(entry) = first
+            && admin.can(ctx, &entry[1])?
+        {
+            let index = 0;
+            m.sub_mut(&parent)
+                .push((index, entry[..entry.len().min(4)].to_vec()));
+        }
+    }
+    let sub = m.sub_mut(&parent);
+    let next = sub.iter().map(|(i, _)| *i + 1).max().unwrap_or(0).max(0);
+    sub.push((next, item(&[title, capability, slug, title])));
+    Ok(())
+}
+
+/// add_menu_classes().
+fn add_menu_classes(m: &mut Menu) {
+    let mut first_item = false;
+    let mut last_order: Option<usize> = None;
+    let count = m.menu.len();
+    for i in 0..count {
+        let (order, top) = (m.menu[i].0, m.menu[i].1.clone());
+        if order == 0 {
+            m.menu[i].1[4] = add_cssclass("menu-top-first", &top[4]);
+            last_order = Some(i);
+            continue;
+        }
+        if top[2].starts_with("separator")
+            && let Some(last) = last_order
+        {
+            first_item = true;
+            let classes = m.menu[last].1[4].clone();
+            m.menu[last].1[4] = add_cssclass("menu-top-last", &classes);
+            continue;
+        }
+        if first_item {
+            first_item = false;
+            let classes = m.menu[i].1[4].clone();
+            m.menu[i].1[4] = add_cssclass("menu-top-first", &classes);
+        }
+        if i + 1 == count {
+            let classes = m.menu[i].1[4].clone();
+            m.menu[i].1[4] = add_cssclass("menu-top-last", &classes);
+        }
+        last_order = Some(i);
+    }
+}
+
+fn add_cssclass(class: &str, classes: &str) -> String {
+    if classes.is_empty() {
+        class.into()
+    } else {
+        format!("{classes} {class}")
+    }
+}
+
+/// get_admin_page_parent() for a core page ($plugin_page unset). Sets
+/// `$parent_file` as WordPress does.
+pub(crate) fn get_admin_page_parent(admin: &mut Admin) -> String {
+    let pagenow = admin.pagenow;
+    let typenow = admin.typenow.clone();
+    for (parent_page, items) in &admin.menu.submenu {
+        for (_, sub) in items {
+            let mut parent = parent_page.clone();
+            if let Some(real) = admin.menu.real_parent(&parent) {
+                parent = real.clone();
+            }
+            let typed = !typenow.is_empty() && format!("{pagenow}?post_type={typenow}") == sub[2];
+            let untyped = typenow.is_empty()
+                && pagenow == sub[2]
+                && (admin.parent_file.is_empty() || !admin.parent_file.contains('?'));
+            if typed || untyped {
+                admin.parent_file = parent.clone();
+                return parent;
+            }
+        }
+    }
+    String::new()
+}
+
+/// user_can_access_admin_page() for a core page.
+fn user_can_access_admin_page(ctx: &mut Ctx, admin: &mut Admin) -> Result<bool> {
+    let parent = get_admin_page_parent(admin);
+    let pagenow = admin.pagenow;
+    if admin.menu.submenu_nopriv_has(&parent, pagenow) {
+        return Ok(false);
+    }
+    if parent.is_empty() {
+        if admin.menu.menu_nopriv.iter().any(|f| f == pagenow) {
+            return Ok(false);
+        }
+        if admin.menu.submenu_nopriv_has(pagenow, pagenow) {
+            return Ok(false);
+        }
+        if admin.menu.submenu_nopriv.iter().any(|(_, f)| f == pagenow) {
+            return Ok(false);
+        }
+        return Ok(true);
+    }
+    if let Some(items) = admin.menu.sub(&parent).cloned() {
+        for (_, sub) in items {
+            if sub[2] == pagenow {
+                return admin.can(ctx, &sub[1]);
+            }
+        }
+    }
+    for (_, entry) in admin.menu.menu.clone() {
+        if entry[2] == parent {
+            return admin.can(ctx, &entry[1]);
+        }
+    }
+    Ok(true)
+}
+
+/// get_admin_page_title() with `$title` already set by the screen.
+/// menu-header.php: the parent_file/submenu_file filters, then _wp_menu_output.
+pub(crate) fn output(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    get_admin_page_parent(admin);
+    let self_file = admin.pagenow;
+    let parent_file = admin.parent_file.clone();
+    let submenu_file = admin.submenu_file.clone();
+    let typenow = admin.typenow.clone();
+    let mut out = String::from(
+        "\n<div id=\"adminmenumain\" role=\"navigation\" aria-label=\"Main menu\">\n<a href=\"#wpbody-content\" class=\"screen-reader-shortcut\">Skip to main content</a>\n<a href=\"#wp-toolbar\" class=\"screen-reader-shortcut\">Skip to toolbar</a>\n<div id=\"adminmenuback\"></div>\n<div id=\"adminmenuwrap\">\n<ul id=\"adminmenu\">\n\n",
+    );
+    let mut first = true;
+    let menu = admin.menu.menu.clone();
+    for (_, entry) in &menu {
+        let mut class: Vec<String> = Vec::new();
+        let mut aria = String::new();
+        if first {
+            class.push("wp-first-item".into());
+            first = false;
+        }
+        let submenu_items: Vec<Item> = admin
+            .menu
+            .sub(&entry[2])
+            .map(|s| s.iter().map(|(_, i)| i.clone()).collect())
+            .unwrap_or_default();
+        if !submenu_items.is_empty() {
+            class.push("wp-has-submenu".into());
+        }
+        if (!parent_file.is_empty() && entry[2] == parent_file)
+            || (typenow.is_empty() && self_file == entry[2])
+        {
+            if !submenu_items.is_empty() {
+                class.push("wp-has-current-submenu wp-menu-open".into());
+            } else {
+                class.push("current".into());
+                aria.push_str("aria-current=\"page\"");
+            }
+        } else {
+            class.push("wp-not-current-submenu".into());
+            if !submenu_items.is_empty() {
+                aria.push_str("data-ariahaspopup");
+            }
+        }
+        if let Some(extra) = entry.get(4).filter(|c| !c.is_empty()) {
+            class.push(esc_attr(ctx, extra.as_bytes())?);
+        }
+        let class = if class.is_empty() {
+            String::new()
+        } else {
+            format!(" class=\"{}\"", class.join(" "))
+        };
+        let id_field = entry.get(5).cloned().unwrap_or_default();
+        let id = if id_field.is_empty() {
+            String::new()
+        } else {
+            let id: String = id_field
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | '.') {
+                        c
+                    } else {
+                        '-'
+                    }
+                })
+                .collect();
+            format!(" id=\"{id}\"")
+        };
+        let is_separator = class.contains("wp-menu-separator");
+        let (img, img_class) = match entry.get(6) {
+            Some(icon) if icon.starts_with("dashicons-") => (
+                "<br />".to_string(),
+                format!(
+                    " dashicons-before {}",
+                    super::page::sanitize_html_class(ctx, icon.as_bytes(), "")?
+                ),
+            ),
+            Some(icon) if !icon.is_empty() => {
+                return unsupported(&format!("menu icon {icon}"));
+            }
+            _ => (String::new(), " dashicons-before".to_string()),
+        };
+        let title = texturize(ctx, &entry[0])?;
+        let aria_hidden = if is_separator {
+            " aria-hidden=\"true\""
+        } else {
+            ""
+        };
+        out.push_str(&format!("\n\t<li{class}{id}{aria_hidden}>"));
+        if is_separator {
+            out.push_str("<div class=\"separator\"></div>");
+        } else if !submenu_items.is_empty() {
+            out.push_str(&format!("\n\t<a href='{}'{class} {aria}><div class='wp-menu-image{img_class}' aria-hidden='true'>{img}</div><div class='wp-menu-name'>{title}</div></a>", submenu_items[0][2]));
+        } else if !entry[2].is_empty() && admin.can(ctx, &entry[1])? {
+            out.push_str(&format!("\n\t<a href='{}'{class} {aria}><div class='wp-menu-image{img_class}' aria-hidden='true'>{img}</div><div class='wp-menu-name'>{}</div></a>", entry[2], entry[0]));
+        }
+        if !submenu_items.is_empty() {
+            out.push_str("\n\t<ul class='wp-submenu wp-submenu-wrap'>");
+            out.push_str(&format!(
+                "<li class='wp-submenu-head' aria-hidden='true'>{}</li>",
+                entry[0]
+            ));
+            let mut first_sub = true;
+            for sub in &submenu_items {
+                if !admin.can(ctx, &sub[1])? {
+                    continue;
+                }
+                let mut class: Vec<String> = Vec::new();
+                let mut aria = String::new();
+                if first_sub {
+                    class.push("wp-first-item".into());
+                    first_sub = false;
+                }
+                match &submenu_file {
+                    Some(file) => {
+                        if *file == sub[2] {
+                            class.push("current".into());
+                            aria.push_str(" aria-current=\"page\"");
+                        }
+                    }
+                    None => {
+                        if self_file == sub[2] {
+                            class.push("current".into());
+                            aria.push_str(" aria-current=\"page\"");
+                        }
+                    }
+                }
+                if let Some(extra) = sub.get(4).filter(|c| !c.is_empty()) {
+                    class.push(esc_attr(ctx, extra.as_bytes())?);
+                }
+                let class = if class.is_empty() {
+                    String::new()
+                } else {
+                    format!(" class=\"{}\"", class.join(" "))
+                };
+                let title = texturize(ctx, &sub[0])?;
+                out.push_str(&format!(
+                    "<li{class}><a href='{}'{class}{aria}>{title}</a></li>",
+                    sub[2]
+                ));
+            }
+            out.push_str("</ul>");
+        }
+        out.push_str("</li>");
+    }
+    out.push_str("<li id=\"collapse-menu\" class=\"hide-if-no-js\"><button type=\"button\" id=\"collapse-button\" aria-label=\"Collapse Main Menu\" aria-expanded=\"true\"><span class=\"collapse-button-icon\" aria-hidden=\"true\"></span><span class=\"collapse-button-label\">Collapse Menu</span></button></li>");
+    out.push_str("</ul>\n</div>\n</div>\n");
+    Ok(out)
+}
+
+fn texturize(ctx: &mut Ctx, value: &str) -> Result<String> {
+    wprs_formatting::texturize::wptexturize(ctx, value.as_bytes())
+        .map(|v| lossy(&v))
+        .map_err(|e| format!("{e:?}"))
+}
+
+/// The text outside nested elements of a menu label (the
+/// `$extract_root_text` closure of wp_enqueue_command_palette_assets).
+fn root_text(label: &str) -> Result<String> {
+    let mut out = String::new();
+    let mut depth = 0usize;
+    let mut rest = label;
+    while let Some(at) = rest.find('<') {
+        if depth == 0 {
+            out.push_str(&rest[..at]);
+        }
+        let Some(end) = rest[at..].find('>') else {
+            return unsupported("malformed menu labels");
+        };
+        let tag = &rest[at + 1..at + end];
+        if tag.starts_with('/') {
+            depth = depth.saturating_sub(1);
+        } else if !tag.ends_with('/') && !tag.starts_with("br") {
+            depth += 1;
+        }
+        rest = &rest[at + end + 1..];
+    }
+    if depth == 0 {
+        out.push_str(rest);
+    }
+    if out.contains('&') {
+        return unsupported("character references in menu labels");
+    }
+    Ok(out.trim().to_string())
+}
+
+/// wp_enqueue_command_palette_assets()'s settings JSON from the final menu.
+pub(crate) fn command_palette_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    let mut commands = Vec::new();
+    let menu = admin.menu.menu.clone();
+    for (_, entry) in &menu {
+        if entry[0].is_empty() || (!entry[1].is_empty() && !admin.can(ctx, &entry[1])?) {
+            continue;
+        }
+        let label = root_text(&entry[0])?;
+        let slug = entry[2].clone();
+        if !is_php_slug(&slug) {
+            return unsupported("menu commands for plugin pages");
+        }
+        commands.push(serde_json::json!({"label": label, "url": slug, "name": slug}));
+        let subs: Vec<Item> = admin
+            .menu
+            .sub(&slug)
+            .map(|s| s.iter().map(|(_, i)| i.clone()).collect())
+            .unwrap_or_default();
+        for sub in subs {
+            if sub[0].is_empty() || (!sub[1].is_empty() && !admin.can(ctx, &sub[1])?) {
+                continue;
+            }
+            let sub_label = root_text(&sub[0])?;
+            if !is_php_slug(&sub[2]) {
+                return unsupported("menu commands for plugin pages");
+            }
+            commands.push(serde_json::json!({
+                "label": format!("{label} > {sub_label}"),
+                "url": sub[2],
+                "name": format!("{slug}-{}", sub[2]),
+            }));
+        }
+    }
+    Ok(php_json(&serde_json::json!({
+        "is_network_admin": false,
+        "menu_commands": commands,
+    })))
+}
+
+/// preg_match( '/\.php($|\?)/', $slug ).
+fn is_php_slug(slug: &str) -> bool {
+    slug.ends_with(".php") || slug.contains(".php?")
+}

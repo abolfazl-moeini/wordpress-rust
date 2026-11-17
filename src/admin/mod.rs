@@ -1,0 +1,102 @@
+//! wp-admin entry: admin.php's bootstrap checks, auth_redirect() and the
+//! authenticated screens that are ported (wp-admin/admin.php,
+//! admin-header.php, menu.php, menu-header.php, admin-footer.php).
+mod anonymous;
+mod cron;
+mod menu;
+mod page;
+mod screens;
+
+use crate::Ctx;
+use wprs_feeds::Response;
+use wprs_hooks::HookContext;
+use wprs_php::Value;
+
+pub(crate) type Result<T> = std::result::Result<T, String>;
+
+pub(crate) fn unsupported<T>(part: &str) -> Result<T> {
+    Err(format!("wp-admin behavior is not implemented: {part}"))
+}
+
+pub(crate) fn text(value: &[u8]) -> Value {
+    Value::String(value.to_vec())
+}
+
+pub(crate) fn require_unhooked(ctx: &mut Ctx, hook: &str) -> Result<()> {
+    if ctx.hooks().has(hook, None, None).to_bool() {
+        return unsupported(&format!("{hook} callbacks"));
+    }
+    Ok(())
+}
+
+/// The admin screens this port routes, keyed by request path ($pagenow).
+fn pagenow(path: &str) -> Option<&'static str> {
+    Some(match path {
+        "/wp-admin/" | "/wp-admin/index.php" => "index.php",
+        "/wp-admin/edit.php" => "edit.php",
+        "/wp-admin/post.php" => "post.php",
+        "/wp-admin/profile.php" => "profile.php",
+        "/wp-admin/options-general.php" => "options-general.php",
+        "/wp-admin/tools.php" => "tools.php",
+        _ => return None,
+    })
+}
+
+pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>> {
+    let Some(pagenow) = pagenow(path) else {
+        return Ok(None);
+    };
+    if ctx.method != "GET" {
+        return Ok(None);
+    }
+    if let Some(constant) = ctx.unported_login_constant {
+        return Err(format!("admin auth redirect with {constant}"));
+    }
+    // admin.php: nocache_headers(), then the database upgrade checks.
+    if wprs_options::get(ctx, "db_upgraded", None)
+        .map_err(|e| e.to_string())?
+        .to_bool()
+    {
+        return unsupported("admin bootstrap after a database upgrade");
+    }
+    if ctx.hooks().has("nocache_headers", None, None).to_bool() {
+        return unsupported("admin nocache_headers filter");
+    }
+    match wprs_options::get(ctx, "siteurl", None).map_err(|e| e.to_string())? {
+        Value::String(url) if url.starts_with(b"http://") => (),
+        _ => return unsupported("admin redirect for HTTPS or non-string site URLs"),
+    };
+    // auth_redirect(): wp_validate_auth_cookie( '', '' ) reads AUTH_COOKIE
+    // over plain HTTP.
+    require_unhooked(ctx, "secure_auth_redirect")?;
+    require_unhooked(ctx, "auth_redirect_scheme")?;
+    require_unhooked(ctx, "determine_current_user")?;
+    let siteurl = page::option_bytes(ctx, "siteurl")?;
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+    let auth = ctx
+        .cookies
+        .iter()
+        .find(|(n, _)| n == names.auth.as_bytes())
+        .map(|(_, v)| v.clone())
+        .filter(|v| !v.is_empty());
+    let user_id = match auth {
+        Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
+            .map_err(|e| e.to_string())?,
+        None => None,
+    };
+    let Some(user_id) = user_id else {
+        return anonymous::redirect(ctx);
+    };
+    ctx.current_user = user_id;
+    wprs_hooks::do_action(
+        ctx,
+        "auth_redirect",
+        &[Value::Int(
+            i64::try_from(user_id).map_err(|_| "user IDs past i64")?,
+        )],
+    );
+    if page::user_option(ctx, user_id, "use_ssl")?.to_bool() {
+        return unsupported("the use_ssl user option redirect");
+    }
+    screens::serve(ctx, pagenow, query).map(Some)
+}

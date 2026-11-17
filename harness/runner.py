@@ -1071,6 +1071,8 @@ def run(command, selected=None):
         report['cases'].extend(admin_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         from login_post_check import cases as login_post_cases
         report['cases'].extend(login_post_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
+        from admin_screens_check import cases as admin_screen_cases
+        report['cases'].extend(admin_screen_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.

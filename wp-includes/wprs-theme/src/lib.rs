@@ -76,6 +76,8 @@ pub struct ThemeState {
     pub template_id: String,
     pub admin_bar: bool,
     pub mobile: bool,
+    /// The User-Agent matches /Macintosh|Mac OS X|Mac_PowerPC/i.
+    pub apple_os: bool,
     pub rendering_content: Vec<i64>,
     pub rendering_patterns: Vec<String>,
     pub rendering_parts: Vec<String>,

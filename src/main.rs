@@ -2033,7 +2033,7 @@ fn dispatch(
     if path == "/wp-login.php" {
         return login::serve(ctx, query);
     }
-    if let Some(response) = admin::serve(ctx, path)? {
+    if let Some(response) = admin::serve(ctx, path, query)? {
         return Ok(Some(response));
     }
     // Requests that do not map to a file reach index.php through the rewrite

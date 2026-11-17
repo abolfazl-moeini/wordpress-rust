@@ -72,6 +72,11 @@ pub struct Dependency {
     pub before: Vec<String>,
     pub after: Vec<String>,
     pub textdomain: Option<String>,
+    /// A style registered with `$src === true` ('colors'): the URL the
+    /// style_loader_src filter produced for it (empty when it returned false).
+    pub bool_src: Option<String>,
+    /// A style's `$args` (media); None is 'all'.
+    pub media: Option<String>,
 }
 impl Dependency {
     pub fn new(handle: &str, src: Option<&str>, deps: &[&str], ver: Ver, footer: bool) -> Self {
@@ -85,6 +90,8 @@ impl Dependency {
             before: Vec::new(),
             after: Vec::new(),
             textdomain: None,
+            bool_src: None,
+            media: None,
         }
     }
 }
@@ -187,6 +194,53 @@ impl Dependencies {
             None => return false,
         }
         true
+    }
+
+    /// WP_Styles::add_inline_style.
+    pub fn add_inline_style(&mut self, handle: &str, code: &str) -> bool {
+        if code.is_empty() {
+            return false;
+        }
+        match self.get_mut(handle) {
+            Some(d) => {
+                d.after.push(code.into());
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Appends a dependency to a registered item (`->deps[] = $dep`).
+    pub fn add_dependency(&mut self, handle: &str, dep: &str) {
+        if let Some(d) = self.get_mut(handle) {
+            d.deps.push(dep.into());
+        }
+    }
+
+    /// The URL the style_loader_src filter produced for a `$src === true` item.
+    pub fn set_bool_src(&mut self, handle: &str, url: String) {
+        if let Some(d) = self.get_mut(handle) {
+            d.bool_src = Some(url);
+        }
+    }
+
+    /// The registered handles reachable from `handles` through dependencies,
+    /// the set WP_Script_Modules::get_import_map walks.
+    pub fn closure(&self, handles: &[String]) -> Vec<String> {
+        let mut seen: Vec<String> = Vec::new();
+        let mut stack: Vec<String> = handles.to_vec();
+        stack.extend(self.done.iter().cloned());
+        while let Some(handle) = stack.pop() {
+            if seen.contains(&handle) {
+                continue;
+            }
+            let Some(d) = self.get(&handle) else {
+                continue;
+            };
+            stack.extend(d.deps.iter().cloned());
+            seen.push(handle);
+        }
+        seen
     }
 
     /// WP_Scripts::set_translations with the default domain.
@@ -359,7 +413,7 @@ impl Dependencies {
             if !self.done.contains(&handle) && self.get(&handle).is_some() {
                 let printed = match self.kind {
                     Kind::Scripts => self.do_script(ctx, &handle, group, settings, out)?,
-                    Kind::Styles => self.do_style(&handle)?,
+                    Kind::Styles => self.do_style(ctx, &handle, out)?,
                 };
                 if printed {
                     self.done.push(handle.clone());
@@ -565,23 +619,136 @@ impl Dependencies {
         Ok(true)
     }
 
-    /// WP_Styles::do_item for concatenated items and aliases.
-    fn do_style(&mut self, handle: &str) -> Result<bool, ScriptError> {
+    /// WP_Styles::print_inline_style( $handle, false ).
+    fn inline_style(&self, handle: &str) -> Option<String> {
+        let d = self.get(handle)?;
+        if d.after.is_empty() {
+            return None;
+        }
+        let mut output = d.after.clone();
+        if !self.do_concat {
+            output.push(format!(
+                "/*# sourceURL={} */",
+                rawurlencode(&format!("{handle}-inline-css"))
+            ));
+        }
+        Some(output.join("\n"))
+    }
+
+    /// WP_Styles::do_item.
+    fn do_style<C: ScriptsContext>(
+        &mut self,
+        ctx: &mut C,
+        handle: &str,
+        out: &mut Vec<u8>,
+    ) -> Result<bool, ScriptError> {
         let obj = self.get(handle).cloned().expect("registered handle");
-        if !obj.after.is_empty() {
-            return unsupported("inline styles");
-        }
+        let inline_style = self.inline_style(handle);
+        let inline_style_tag = match &inline_style {
+            Some(css) => {
+                if css.to_ascii_lowercase().contains("</style") {
+                    return unsupported("inline styles containing a style closer");
+                }
+                format!("<style id=\"{handle}-inline-css\">\n{css}\n</style>\n")
+            }
+            None => String::new(),
+        };
         if self.do_concat
-            && let Some(src) = &obj.src
-            && self.in_default_dir(src)
+            && obj.bool_src.is_none()
+            && let Some(src) = obj.src.as_ref().filter(|src| self.in_default_dir(src))
         {
+            let _ = src;
             self.concat.push_str(&format!("{handle},"));
+            if let Some(css) = inline_style {
+                self.print_code.push_str(&css);
+            }
             return Ok(true);
         }
-        if obj.src.is_none() {
+        let href = match (&obj.bool_src, &obj.src) {
+            (Some(url), _) => url.clone(),
+            (None, Some(src)) if !src.is_empty() => {
+                let mut src = src.clone();
+                let absolute = src.starts_with("//")
+                    || src.starts_with("http://")
+                    || src.starts_with("https://")
+                    || (!self.content_url.is_empty() && src.starts_with(self.content_url.as_str()));
+                if !absolute {
+                    src = format!("{}{}", self.base_url, src);
+                }
+                let ver_to_add = match &obj.ver {
+                    Ver::Default => self.default_version.clone(),
+                    Ver::Null => String::new(),
+                    Ver::Text(v) if v.is_empty() => self.default_version.clone(),
+                    Ver::Text(v) => v.clone(),
+                };
+                if !ver_to_add.is_empty() {
+                    let fragment = src.find('#').map(|at| src.split_off(at));
+                    src.push(if src.contains('?') { '&' } else { '?' });
+                    src.push_str("ver=");
+                    src.push_str(&rawurlencode(&ver_to_add));
+                    if let Some(fragment) = fragment {
+                        src.push_str(&fragment);
+                    }
+                }
+                let filtered = apply_filters(ctx, "style_loader_src", text(&src), &[text(handle)]);
+                string(filtered, "style_loader_src")?
+            }
+            _ => {
+                if !inline_style_tag.is_empty() {
+                    if self.do_concat {
+                        self.print_html.push_str(&inline_style_tag);
+                    } else {
+                        out.extend(inline_style_tag.as_bytes());
+                    }
+                }
+                return Ok(true);
+            }
+        };
+        let href = wprs_formatting::url::esc_url(ctx, text(&href), Value::Null, text("display"))
+            .map_err(|e| ScriptError(e.to_string()))?;
+        let href = string(href, "esc_url")?;
+        if href.is_empty() {
             return Ok(true);
         }
-        unsupported("non-concatenated style link tags")
+        if self.text_direction == "rtl" {
+            return unsupported("right-to-left style link tags");
+        }
+        let media = obj.media.clone().unwrap_or_else(|| "all".into());
+        let attr = |ctx: &mut C, value: &str| -> Result<String, ScriptError> {
+            let escaped = wprs_formatting::escaping::esc_attr(ctx, value.as_bytes()).map_err(
+                |e| match e {
+                    wprs_formatting::escaping::EscapeError::Unsupported(part) => {
+                        ScriptError(part.into())
+                    }
+                    wprs_formatting::escaping::EscapeError::Context(_) => {
+                        ScriptError("esc_attr option lookup".into())
+                    }
+                },
+            )?;
+            string(escaped, "esc_attr")
+        };
+        let tag = format!(
+            "<link rel='stylesheet' id='{}-css' href='{href}' media='{}' />\n",
+            attr(ctx, handle)?,
+            attr(ctx, &media)?
+        );
+        let tag = string(
+            apply_filters(
+                ctx,
+                "style_loader_tag",
+                text(&tag),
+                &[text(handle), text(&href), text(&media)],
+            ),
+            "style_loader_tag",
+        )?;
+        if self.do_concat {
+            self.print_html.push_str(&tag);
+            self.print_html.push_str(&inline_style_tag);
+        } else {
+            out.extend(tag.as_bytes());
+            out.extend(inline_style_tag.as_bytes());
+        }
+        Ok(true)
     }
 
     /// _print_scripts.
@@ -644,7 +811,17 @@ impl Dependencies {
             out.extend(string(href, "attribute_escape")?.into_bytes());
             out.extend(b"' media='all' />\n");
             if !self.print_code.is_empty() {
-                return unsupported("concatenated inline style code");
+                if self.print_code.to_ascii_lowercase().contains("</style") {
+                    return unsupported("inline styles containing a style closer");
+                }
+                out.extend(
+                    format!(
+                        "<style>\n{}\n/*# sourceURL={} */\n</style>\n",
+                        self.print_code,
+                        rawurlencode(&format!("css-inline-concat-{concat}"))
+                    )
+                    .as_bytes(),
+                );
             }
         }
         out.extend(self.print_html.as_bytes());
