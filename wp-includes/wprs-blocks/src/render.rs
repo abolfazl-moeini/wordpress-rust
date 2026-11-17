@@ -504,9 +504,12 @@ fn render_inner<C: RenderContext>(
             }
         }
         if directives {
-            content = ctx
-                .process_interactivity(block, &content)?
-                .ok_or_else(|| RenderError::Unsupported("Interactivity API directives".into()))?;
+            content = ctx.process_interactivity(block, &content)?.ok_or_else(|| {
+                RenderError::Unsupported(format!(
+                    "Interactivity API directives ({})",
+                    String::from_utf8_lossy(block.name.as_deref().unwrap_or_default())
+                ))
+            })?;
         }
     }
     // Assets enqueued for blocks that rendered nothing are dequeued again.

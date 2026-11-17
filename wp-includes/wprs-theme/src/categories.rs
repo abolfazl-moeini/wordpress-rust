@@ -156,18 +156,6 @@ fn walk(
     Ok(output)
 }
 
-/// Refuse padded counts over a term hierarchy (_pad_term_counts()).
-fn require_flat_hierarchy<C: ThemeContext>(ctx: &mut C, taxonomy: &str) -> Result<(), ThemeError> {
-    let prefix = ctx.table_prefix();
-    let nested = ctx.query_column(&format!(
-        "SELECT 1 FROM {prefix}term_taxonomy WHERE taxonomy = '{taxonomy}' AND parent > 0 LIMIT 1"
-    ))?;
-    if !nested.is_empty() {
-        return unsupported("padded term counts over a term hierarchy");
-    }
-    Ok(())
-}
-
 /// The current term from the main query for Walker_Category's classes.
 fn current_term<C: ThemeContext>(ctx: &mut C, taxonomy: &str) -> Result<Option<Row>, ThemeError> {
     let Some(main) = ctx.theme_state().main.clone() else {
@@ -211,9 +199,6 @@ fn list_categories<C: ThemeContext>(
     top_level: bool,
     no_terms: &str,
 ) -> Result<Vec<u8>, ThemeError> {
-    if show_count && hierarchical {
-        require_flat_hierarchy(ctx, taxonomy)?;
-    }
     let categories = get_terms(
         ctx,
         &TermArgs {
@@ -224,6 +209,8 @@ fn list_categories<C: ThemeContext>(
             hierarchical,
             parent: top_level.then_some(0),
             number: 0,
+            // wp_list_categories / wp_dropdown_categories default.
+            pad_counts: show_count && hierarchical,
         },
     )?;
     if categories.is_empty() {
@@ -323,9 +310,6 @@ fn dropdown_categories<C: ThemeContext>(
     show_option_none: &str,
     selected: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
-    if show_count && hierarchical {
-        require_flat_hierarchy(ctx, taxonomy)?;
-    }
     let categories = get_terms(
         ctx,
         &TermArgs {
@@ -336,6 +320,8 @@ fn dropdown_categories<C: ThemeContext>(
             hierarchical,
             parent: top_level.then_some(0),
             number: 0,
+            // wp_list_categories / wp_dropdown_categories default.
+            pad_counts: show_count && hierarchical,
         },
     )?;
     let mut output = format!(
