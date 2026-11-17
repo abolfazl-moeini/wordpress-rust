@@ -631,7 +631,7 @@ pub fn get_page_by_path<C: QueryContext>(
     }
     let prefix = ctx.table_prefix();
     let rows = ctx.query_rows(&format!(
-        "SELECT ID, post_name, post_parent, post_type FROM {prefix}posts WHERE post_name IN ({}) AND post_type IN ('{post_type}','attachment')",
+        "\n\t\tSELECT ID, post_name, post_parent, post_type\n\t\tFROM {prefix}posts\n\t\tWHERE post_name IN ({})\n\t\tAND post_type IN ('{post_type}','attachment')\n\t",
         quoted.join(",")
     ))?;
     struct P {
@@ -680,7 +680,10 @@ pub fn get_page_by_path<C: QueryContext>(
     if found == 0 {
         return Ok(None);
     }
-    let rows = ctx.query_rows(&format!("SELECT * FROM {prefix}posts WHERE ID = {found}"))?;
+    // get_post: WP_Post::get_instance.
+    let rows = ctx.query_rows(&format!(
+        "SELECT * FROM {prefix}posts WHERE ID = {found} LIMIT 1"
+    ))?;
     Ok(rows.into_iter().next())
 }
 

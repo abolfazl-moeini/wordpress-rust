@@ -13,6 +13,7 @@ pub mod permalinks;
 pub mod robots;
 pub mod rss2;
 pub mod sitemaps;
+pub mod terms;
 
 pub struct Response {
     pub status: u16,
@@ -67,6 +68,8 @@ impl From<wprs_blocks::render::RenderError> for FeedError {
 /// Request-owned loop state: `global $post` and hook-callback failures.
 #[derive(Debug, Default)]
 pub struct FeedState {
+    /// wp_unique_prefixed_id counters used by media shortcodes.
+    pub shortcodes: content::shortcodes::State,
     pub post: Option<Row>,
     pub error: Option<FeedError>,
     pub media: media::MediaState,
@@ -78,6 +81,12 @@ pub struct FeedState {
     /// and the post it set up. The `$page`, `$pages`, `$multipage`, `$more`
     /// and `$numpages` globals are generated from this pair when read.
     pub postdata: Option<(content::PostdataQuery, Row)>,
+    /// The `{$taxonomy}_relationships` object cache: term rows per (object
+    /// ID, taxonomy), in the order the priming query returned them.
+    pub object_terms: std::collections::HashMap<(i64, String), Vec<Row>>,
+    /// wp_get_document_title() for archive, search and singular posts feeds,
+    /// computed by the theme before the feed renders.
+    pub document_title: Option<Vec<u8>>,
 }
 
 pub trait FeedContext:

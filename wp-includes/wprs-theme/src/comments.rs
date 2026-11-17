@@ -483,8 +483,21 @@ pub(crate) fn comment_link<C: ThemeContext>(
     if option_bytes(ctx, "default_comments_page")? == b"oldest" && cpage == 1 {
         cpage = 0;
     }
+    let rewrite = wprs_feeds::permalinks::rewrite(ctx)?;
     if cpage != 0 && page_comments {
-        link = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?;
+        link = if rewrite.using_permalinks() {
+            [
+                wprs_feeds::permalinks::trailingslashit(link).as_slice(),
+                rewrite.comments_pagination_base.as_bytes(),
+                format!("-{cpage}").as_bytes(),
+            ]
+            .concat()
+        } else {
+            add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?
+        };
+    }
+    if rewrite.using_permalinks() {
+        link = wprs_feeds::permalinks::user_trailingslashit(ctx, link, "comment")?;
     }
     link.extend_from_slice(b"#comment-");
     link.extend(field(comment, "comment_ID"));
@@ -1594,7 +1607,18 @@ fn comments_pagenum_link<C: ThemeContext>(
         pagenum > 1
     };
     if add {
-        result = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(pagenum))], &result)?;
+        let rewrite = wprs_feeds::permalinks::rewrite(ctx)?;
+        result = if rewrite.using_permalinks() {
+            let link = [
+                wprs_feeds::permalinks::trailingslashit(result).as_slice(),
+                rewrite.comments_pagination_base.as_bytes(),
+                format!("-{pagenum}").as_bytes(),
+            ]
+            .concat();
+            wprs_feeds::permalinks::user_trailingslashit(ctx, link, "commentpaged")?
+        } else {
+            add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(pagenum))], &result)?
+        };
     }
     result.extend(b"#comments");
     filter_string(ctx, "get_comments_pagenum_link", &result, &[])

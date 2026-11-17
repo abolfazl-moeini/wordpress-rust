@@ -237,6 +237,8 @@ fn custom_query<C: ThemeContext>(
     let vars = build_query_vars(ctx, page)?;
     let mut query = wprs_query::wp_query::WpQuery::default();
     query.query(ctx, vars)?;
+    // update_post_caches() for the block query's posts.
+    wprs_feeds::terms::prime_post_terms(ctx, &query.posts)?;
     Ok(query)
 }
 
@@ -296,8 +298,7 @@ fn has_link_color(block: &Block) -> bool {
 
 /// get_the_terms rows (name ASC) for a post and taxonomy.
 fn terms<C: ThemeContext>(ctx: &mut C, id: i64, taxonomy: &str) -> Result<Vec<Row>, ThemeError> {
-    let p = ctx.table_prefix();
-    Ok(ctx.query_rows(&format!("SELECT t.term_id, t.slug FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id INNER JOIN {p}term_relationships tr ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {id} AND tt.taxonomy = '{taxonomy}' ORDER BY t.name ASC"))?)
+    Ok(wprs_feeds::terms::get_the_terms(ctx, id, taxonomy)?)
 }
 
 fn field(row: &Row, name: &str) -> Vec<u8> {

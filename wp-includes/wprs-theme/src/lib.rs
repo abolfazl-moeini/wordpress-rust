@@ -124,6 +124,8 @@ pub fn process_interactivity<C: ThemeContext>(
 }
 
 pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+    // WP_Query::get_posts: update_post_caches() primes the main query's terms.
+    wprs_feeds::terms::prime_post_terms(ctx, &main.posts)?;
     if let Some(response) = redirect::redirect_canonical(ctx, main)? {
         return Ok(response);
     }

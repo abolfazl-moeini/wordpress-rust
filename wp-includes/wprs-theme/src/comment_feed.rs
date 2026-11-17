@@ -1,6 +1,6 @@
 //! wp-includes/feed-rss2-comments.php for a single post's comments feed
 //! (`?feed=rss2&p=N`), with WP::send_headers' comment-feed branch, for
-//! anonymous visitors. Site-wide/search comment feeds, page comment feeds and
+//! anonymous visitors. Site-wide/search comment feeds and
 //! password-protected posts refuse explicitly.
 use crate::comments::{
     comment_author, comment_link, comment_value, field, filter, filter_string, get_comment,
@@ -136,8 +136,8 @@ pub fn serve<C: ThemeContext>(
     if !f.is_singular {
         return unsupported("site-wide and search comment feeds");
     }
-    if !f.is_single {
-        return unsupported("page and attachment comment feeds");
+    if !f.is_single && !f.is_page {
+        return unsupported("attachment comment feeds");
     }
     let [post] = query.posts.as_slice() else {
         return unsupported("singular comment feeds without exactly one post");
@@ -145,7 +145,12 @@ pub fn serve<C: ThemeContext>(
     // redirect_canonical: only the canonical get_post_comments_feed_link()
     // form (optionally followed by cpage) is served; anything else redirects.
     let uri = ctx.request_uri();
-    let canonical = format!("/?feed=rss2&p={}", post_id(post));
+    // get_post_comments_feed_link on plain permalinks: pages use page_id.
+    let canonical = if f.is_page {
+        format!("/?feed=rss2&page_id={}", post_id(post))
+    } else {
+        format!("/?feed=rss2&p={}", post_id(post))
+    };
     let rest = uri.strip_prefix(canonical.as_bytes());
     let canonical_form = rest.is_some_and(|rest| {
         rest.is_empty()
@@ -273,9 +278,13 @@ pub fn serve<C: ThemeContext>(
     out.extend(b"\t</title>\n\t<atom:link href=\"");
     out.extend(rss2::self_link(ctx)?);
     out.extend(b"\" rel=\"self\" type=\"application/rss+xml\" />\n\t<link>");
-    let permalink = content::get_permalink(ctx, post)?;
-    let permalink = filter_string(ctx, "the_permalink_rss", &permalink, &[])?;
-    out.extend(content::esc_url(ctx, &permalink)?);
+    if f.is_single {
+        let permalink = content::get_permalink(ctx, post)?;
+        let permalink = filter_string(ctx, "the_permalink_rss", &permalink, &[])?;
+        out.extend(content::esc_url(ctx, &permalink)?);
+    } else {
+        out.extend(rss2::bloginfo_rss(ctx, "url")?);
+    }
     out.extend(b"</link>\n\t<description>");
     out.extend(rss2::bloginfo_rss(ctx, "description")?);
     out.extend(b"</description>\n\t<lastBuildDate>");

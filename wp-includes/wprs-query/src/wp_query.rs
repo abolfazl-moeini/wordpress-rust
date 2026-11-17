@@ -1,8 +1,8 @@
 //! wp-includes/class-wp-query.php: parse_query, parse_tax_query, parse_search
 //! and get_posts for anonymous requests with `fields => all`.
 //!
-//! Not ported (explicit errors): meta and date queries, hour/minute/second/
-//! year/monthnum/day/w variables, page paths (`pagename`), attachments,
+//! Not ported (explicit errors): meta queries, `date_query` arguments,
+//! out-of-range date variables (their _doing_it_wrong notices), attachments,
 //! `post_name__in`, mime types, comment_count and password variables,
 //! logged-in visibility, `perm`, query caching and `posts_*` filters other
 //! than `posts_request`/`the_posts`, which run with their source arguments.
@@ -72,6 +72,8 @@ pub struct WpQuery {
     pub max_num_pages: i64,
     pub comments: Vec<i64>,
     pub queried_object_id: Option<i64>,
+    /// The queried object parse_query set from `pagename` (get_page_by_path).
+    pub queried_post: Option<Row>,
     /// is_main_query() and whether `$_GET['s']` is non-empty (parse_search).
     pub main: bool,
     pub get_s_nonempty: bool,
@@ -321,12 +323,6 @@ impl WpQuery {
         };
         set(q, "attachment_id", Value::Int(attachment_id));
 
-        let date_vars = ["hour", "minute", "second"]
-            .iter()
-            .any(|name| !matches!(get(q, name), Some(Value::String(s)) if s.is_empty()))
-            || ["day", "monthnum", "year", "w"]
-                .iter()
-                .any(|name| int(get(q, name)) != 0);
         if ne_empty_string(get(q, "attachment")) || attachment_id != 0 {
             return Err(QueryError::Unsupported("attachment queries"));
         } else if !s(q, "name")?.is_empty() || int(get(q, "p")) != 0 {
@@ -342,8 +338,37 @@ impl WpQuery {
             {
                 f.is_search = true;
             }
-            if date_vars {
-                return Err(QueryError::Unsupported("WP_Date_Query variables"));
+            for name in ["second", "minute", "hour"] {
+                if !matches!(get(q, name), Some(Value::String(s)) if s.is_empty()) {
+                    f.is_time = true;
+                    f.is_date = true;
+                }
+            }
+            let (year, monthnum, day) = (
+                int(get(q, "year")),
+                int(get(q, "monthnum")),
+                int(get(q, "day")),
+            );
+            if day != 0 && !f.is_date {
+                let date = format!("{year:04}-{monthnum:02}-{day:02}");
+                if monthnum != 0 && year != 0 && !wp_checkdate(ctx, monthnum, day, year, &date) {
+                    set(q, "error", text(b"404"));
+                } else {
+                    f.is_day = true;
+                    f.is_date = true;
+                }
+            }
+            if monthnum != 0 && !f.is_date {
+                if 12 < monthnum {
+                    set(q, "error", text(b"404"));
+                } else {
+                    f.is_month = true;
+                    f.is_date = true;
+                }
+            }
+            if year != 0 && !f.is_date {
+                f.is_year = true;
+                f.is_date = true;
             }
             let m = s(q, "m")?;
             if !m.is_empty() {
@@ -354,6 +379,9 @@ impl WpQuery {
                     6..=7 => f.is_month = true,
                     _ => f.is_year = true,
                 }
+            }
+            if int(get(q, "w")) != 0 {
+                f.is_date = true;
             }
             self.tax_query = parse_tax_query(ctx, q, f.is_singular, self.query_vars_changed)?;
             let f = &mut self.flags;
@@ -435,9 +463,49 @@ impl WpQuery {
         if f.is_home && show_on_front == text(b"page") && page_on_front.to_bool() {
             return Err(QueryError::Unsupported("static front page queries"));
         }
-        if !s(q, "pagename")?.is_empty() {
-            return Err(QueryError::Unsupported("page path queries"));
+        let pagename = s(q, "pagename")?;
+        if !pagename.is_empty() {
+            let mut object = crate::wp::get_page_by_path(ctx, &pagename, "page")?;
+            if object
+                .as_ref()
+                .is_some_and(|row| post_field(row, "post_type") == Some(b"attachment"))
+            {
+                let structure = php_string(Some(&opt(ctx, "permalink_structure")?))?;
+                if starts_with_postname_tag(&structure) {
+                    // See if we also have a post with the same slug.
+                    if let Some(post) = crate::wp::get_page_by_path(ctx, &pagename, "post")? {
+                        object = Some(post);
+                        self.flags.is_page = false;
+                        self.flags.is_single = true;
+                    }
+                }
+            }
+            if object
+                .as_ref()
+                .is_some_and(|row| post_field(row, "post_type") == Some(b"attachment"))
+            {
+                return Err(QueryError::Unsupported("attachment queries"));
+            }
+            if let Some(row) = object {
+                self.queried_object_id = Some(post_id(&row));
+                self.queried_post = Some(row);
+            }
+            if show_on_front == text(b"page")
+                && let Some(id) = self.queried_object_id
+                && option_eq_int(&opt(ctx, "page_for_posts")?, id)
+            {
+                let f = &mut self.flags;
+                f.is_page = false;
+                f.is_home = true;
+                f.is_posts_page = true;
+            }
+            if let Some(id) = self.queried_object_id
+                && option_eq_int(&opt(ctx, "wp_page_for_privacy_policy")?, id)
+            {
+                self.flags.is_privacy_policy = true;
+            }
         }
+        let q = &mut self.vars;
         let page_id = int(get(q, "page_id"));
         if page_id != 0 {
             let page_for_posts = opt(ctx, "page_for_posts")?;
@@ -688,15 +756,110 @@ impl WpQuery {
                 }
             }
         }
+        // Handle the other individual date parameters.
+        // parse_query left integers (or '' for hour/minute/second); other
+        // values would reach WP_Date_Query's is_numeric checks unported.
+        let mut date_parameters: Vec<(&str, i64)> = Vec::new();
+        for name in ["hour", "minute", "second"] {
+            match get(q, name) {
+                Some(Value::String(s)) if s.is_empty() => {}
+                Some(Value::Int(n)) => date_parameters.push((name, *n)),
+                _ => return Err(QueryError::Unsupported("non-integer date query variables")),
+            }
+        }
+        for (name, param) in [
+            ("year", "year"),
+            ("monthnum", "monthnum"),
+            ("w", "week"),
+            ("day", "day"),
+        ] {
+            match get(q, name) {
+                Some(Value::Int(0)) => {}
+                Some(Value::Int(n)) => date_parameters.push((param, *n)),
+                value if empty(value) => {}
+                _ => return Err(QueryError::Unsupported("non-integer date query variables")),
+            }
+        }
+        if !date_parameters.is_empty() {
+            where_ += &date_query_sql(ctx, &prefix, &date_parameters)?;
+        }
+        // If we've got a post_type AND it's not "any" post_type.
+        let q = &mut self.vars;
+        let post_type_var = get(q, "post_type").cloned();
+        if !empty(post_type_var.as_ref()) && post_type_var != Some(text(b"any")) {
+            for t in array_cast_strings(post_type_var.as_ref())? {
+                let Some(obj) = registry::post_type(&t) else {
+                    continue;
+                };
+                let Some(query_var) = obj.query_var else {
+                    continue;
+                };
+                if var_empty(q, query_var) {
+                    continue;
+                }
+                let value = get(q, query_var).cloned().unwrap_or(Value::Null);
+                if !obj.hierarchical {
+                    set(q, "name", value);
+                } else {
+                    set(q, "pagename", value);
+                    set(q, "name", text(b""));
+                }
+                break;
+            }
+        }
         if !s(q, "title")?.is_empty() {
             return Err(QueryError::Unsupported("title queries"));
         }
         let name = s(q, "name")?;
+        let pagename = s(q, "pagename")?;
         if !name.is_empty() {
             let name = sanitize_title_for_query(ctx, &name)?;
             let q = &mut self.vars;
             set(q, "name", Value::String(name.clone()));
             where_ += &format!(" AND {posts}.post_name = '{}'", sql_text(&name)?);
+        } else if !pagename.is_empty() {
+            let reqpage: Option<Row> = if self.queried_object_id.is_some() {
+                self.queried_post.clone()
+            } else {
+                let post_type_var = get(&self.vars, "post_type").cloned();
+                if post_type_var != Some(text(b"page")) {
+                    let mut found = None;
+                    for t in array_cast_strings(post_type_var.as_ref())? {
+                        let Some(obj) = registry::post_type(&t).filter(|o| o.hierarchical) else {
+                            continue;
+                        };
+                        found = crate::wp::get_page_by_path(ctx, &pagename, obj.name)?;
+                        if found.is_some() {
+                            break;
+                        }
+                    }
+                    found
+                } else {
+                    crate::wp::get_page_by_path(ctx, &pagename, "page")?
+                }
+            };
+            let reqpage_id = self
+                .queried_object_id
+                .unwrap_or_else(|| reqpage.as_ref().map_or(0, post_id));
+            let page_for_posts = opt(ctx, "page_for_posts")?;
+            if opt(ctx, "show_on_front")? != text(b"page")
+                || empty(Some(&page_for_posts))
+                || !option_eq_int(&page_for_posts, reqpage_id)
+            {
+                let basename = sanitize_title_for_query(ctx, &wp_basename(&pagename))?;
+                let q = &mut self.vars;
+                set(q, "pagename", Value::String(basename.clone()));
+                set(q, "name", Value::String(basename));
+                where_ += &format!(" AND ({posts}.ID = '{reqpage_id}')");
+                // get_post( $reqpage ): the row get_page_by_path returned.
+                if reqpage_id != 0
+                    && reqpage
+                        .as_ref()
+                        .is_some_and(|row| post_field(row, "post_type") == Some(b"attachment"))
+                {
+                    return Err(QueryError::Unsupported("attachment queries"));
+                }
+            }
         }
         let q = &mut self.vars;
         let p = int(get(q, "p"));
@@ -911,10 +1074,34 @@ impl WpQuery {
             ids.sort();
             where_ += &format!(" AND {posts}.post_author IN ({}) ", join_ids(&ids));
         }
-        if !s(q, "author_name")?.is_empty() {
-            return Err(QueryError::Unsupported("author_name queries"));
+        // Author stuff for nice URLs.
+        let mut whichauthor = String::new();
+        let mut author_name = s(q, "author_name")?;
+        if !author_name.is_empty() {
+            if author_name.contains(&b'/') {
+                let picked = {
+                    let parts: Vec<&[u8]> = author_name.split(|c| *c == b'/').collect();
+                    let last = parts[parts.len() - 1];
+                    if !last.is_empty() && last != b"0" {
+                        last.to_vec() // No trailing slash.
+                    } else {
+                        parts[parts.len() - 2].to_vec() // There was a trailing slash.
+                    }
+                };
+                author_name = picked;
+            }
+            let author_name = sanitize_title_for_query(ctx, &author_name)?;
+            let user = user_id_by_slug(ctx, &author_name)?;
+            let q = &mut self.vars;
+            set(q, "author_name", Value::String(author_name));
+            set(q, "author", user.map_or(Value::Bool(false), Value::Int));
+            whichauthor += &format!(
+                " AND ({posts}.post_author = {})",
+                user.unwrap_or(0).unsigned_abs()
+            );
         }
         where_ += &search;
+        where_ += &whichauthor;
 
         // Order.
         let q = &mut self.vars;
@@ -1891,6 +2078,10 @@ pub fn get_queried_object<C: QueryContext>(
     ctx: &mut C,
     query: &WpQuery,
 ) -> Result<(Option<QueriedObject>, i64), QueryError> {
+    // parse_query already set the queried object for a found `pagename`.
+    if let (Some(post), Some(id)) = (&query.queried_post, query.queried_object_id) {
+        return Ok((Some(QueriedObject::Post(post.clone())), id));
+    }
     let f = query.flags;
     let truthy = |name: &str| get(&query.vars, name).is_some_and(|v| v.to_bool());
     if f.is_category || f.is_tag || f.is_tax {
@@ -1959,7 +2150,13 @@ pub fn get_queried_object<C: QueryContext>(
         let author = get(&query.vars, "author").map_or(0, |v| v.to_int());
         if author == 0 {
             if truthy("author_name") {
-                return Err(QueryError::Unsupported("author_name queried objects"));
+                let name = php_string(get(&query.vars, "author_name"))?;
+                // get_user_by( 'slug' ) found the row, so get_userdata succeeds.
+                if let Some(id) = user_id_by_slug(ctx, &name)?
+                    && id != 0
+                {
+                    return Ok((Some(QueriedObject::User(id)), id));
+                }
             }
             return Ok((None, 0));
         }
@@ -2234,4 +2431,261 @@ fn parse_tax_query<C: QueryContext>(
     let tax = TaxQuery::new(clauses);
     do_action(ctx, "parse_tax_query", &[]);
     Ok(tax)
+}
+
+/// functions.php::wp_checkdate on integer query variables.
+fn wp_checkdate<C: QueryContext>(
+    ctx: &mut C,
+    month: i64,
+    day: i64,
+    year: i64,
+    source_date: &str,
+) -> bool {
+    // PHP checkdate().
+    let checkdate = (1..=12).contains(&month) && (1..=32767).contains(&year) && day >= 1 && {
+        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+        day <= match month {
+            2 if leap => 29,
+            2 => 28,
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        }
+    };
+    apply_filters(
+        ctx,
+        "wp_checkdate",
+        Value::Bool(checkdate),
+        &[text(source_date.as_bytes())],
+    )
+    .to_bool()
+}
+
+/// preg_match('/^[^%]*%(?:postname)%/', $permalink_structure).
+fn starts_with_postname_tag(structure: &[u8]) -> bool {
+    structure
+        .iter()
+        .position(|c| *c == b'%')
+        .is_some_and(|at| structure[at..].starts_with(b"%postname%"))
+}
+
+/// PHP `(array) $value` as strings (foreach over post types).
+fn array_cast_strings(value: Option<&Value>) -> Result<Vec<Vec<u8>>, QueryError> {
+    match value {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(list)) => list.iter().map(|(_, v)| php_string(Some(v))).collect(),
+        Some(v) => Ok(vec![php_string(Some(v))?]),
+    }
+}
+
+/// formatting.php::wp_basename without a suffix. urlencode() turns `\` into
+/// %5C, which is then replaced by `/`, so both separate path segments.
+fn wp_basename(path: &[u8]) -> Vec<u8> {
+    let sep = |c: &u8| *c == b'/' || *c == b'\\';
+    let end = path.iter().rposition(|c| !sep(c)).map_or(0, |i| i + 1);
+    let trimmed = &path[..end];
+    let start = trimmed.iter().rposition(sep).map_or(0, |i| i + 1);
+    trimmed[start..].to_vec()
+}
+
+/// get_user_by( 'slug', $value ) through WP_User::get_data_by: the user ID.
+fn user_id_by_slug<C: QueryContext>(ctx: &mut C, value: &[u8]) -> Result<Option<i64>, QueryError> {
+    let value = ptrim(value);
+    if value.is_empty() || value == b"0" {
+        return Ok(None);
+    }
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT * FROM {prefix}users WHERE user_nicename = {} LIMIT 1",
+        quote(&value)?
+    ))?;
+    Ok(rows
+        .first()
+        .map(|row| Value::String(post_field(row, "ID").unwrap_or_default().to_vec()).to_int()))
+}
+
+/// WP_Date_Query::validate_column( 'post_date' ) on a single site.
+fn date_query_column<C: QueryContext>(ctx: &mut C, prefix: &str) -> Result<String, QueryError> {
+    let mut valid = PhpArray::new();
+    for (i, column) in [
+        "post_date",
+        "post_date_gmt",
+        "post_modified",
+        "post_modified_gmt",
+        "comment_date",
+        "comment_date_gmt",
+        "user_registered",
+    ]
+    .iter()
+    .enumerate()
+    {
+        valid.insert(Key::Int(i as i64), text(column.as_bytes()));
+    }
+    // A column missing from the filtered list falls back to 'post_date',
+    // which is the column WP_Query passes, so only the filter's type matters.
+    match apply_filters(ctx, "date_query_valid_columns", Value::Array(valid), &[]) {
+        Value::Array(_) => {}
+        _ => {
+            return Err(QueryError::Unsupported(
+                "non-array date_query_valid_columns",
+            ));
+        }
+    }
+    // Remove unsafe characters.
+    Ok(format!("{prefix}posts.post_date")
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '.'))
+        .collect())
+}
+
+/// Weeks in a year as gmdate( 'W', mktime( 0, 0, 0, 12, 28, $year ) ) gives
+/// them; None outside the years this port models.
+fn iso_week_count(year: i64) -> Option<i64> {
+    // mktime() maps two-digit years: 0-69 to 2000-2069, 70-100 to 1970-2000.
+    let year = match year {
+        0..=69 => year + 2000,
+        70..=100 => year + 1900,
+        101..=9999 => year,
+        _ => return None,
+    };
+    let p = |y: i64| (y + y / 4 - y / 100 + y / 400) % 7;
+    Some(if p(year) == 4 || p(year - 1) == 3 {
+        53
+    } else {
+        52
+    })
+}
+
+/// WP_Date_Query::validate_date_values for the clause WP_Query builds from
+/// its date variables. Invalid values only raise _doing_it_wrong notices in
+/// the source; those notices are not ported, so such values are refused.
+fn validate_date_values(params: &[(&str, i64)]) -> Result<(), QueryError> {
+    let value = |name: &str| params.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
+    let week_count = match value("year") {
+        Some(year) => iso_week_count(year),
+        None => Some(53),
+    };
+    let week_valid = value("week").is_none_or(|w| match week_count {
+        Some(max) => (1..=max).contains(&w),
+        None => (1..=52).contains(&w),
+    });
+    if !week_valid && week_count.is_none() {
+        return Err(QueryError::Unsupported(
+            "WP_Date_Query week counts for this year",
+        ));
+    }
+    let valid = week_valid
+        && [
+            ("day", 1, 31),
+            ("hour", 0, 23),
+            ("minute", 0, 59),
+            ("second", 0, 59),
+        ]
+        .iter()
+        .all(|(name, min, max)| value(name).is_none_or(|v| (*min..=*max).contains(&v)));
+    if !valid {
+        return Err(QueryError::Unsupported(
+            "WP_Date_Query invalid date value notices",
+        ));
+    }
+    Ok(())
+}
+
+/// functions.php::_wp_mysql_week.
+fn mysql_week<C: QueryContext>(ctx: &mut C, column: &str) -> Result<String, QueryError> {
+    let start_of_week = opt(ctx, "start_of_week")?.to_int();
+    Ok(match start_of_week {
+        1 => format!("WEEK( {column}, 1 )"),
+        2..=6 => format!("WEEK( DATE_SUB( {column}, INTERVAL {start_of_week} DAY ), 0 )"),
+        _ => format!("WEEK( {column}, 0 )"),
+    })
+}
+
+/// WP_Date_Query::build_time_query with the '=' comparison.
+fn build_time_query(
+    column: &str,
+    hour: Option<i64>,
+    minute: Option<i64>,
+    second: Option<i64>,
+) -> Option<String> {
+    // Cases where just one unit is set.
+    match (hour, minute, second) {
+        (None, None, None) => return None,
+        (Some(h), None, None) => return Some(format!("HOUR( {column} ) = {h}")),
+        (None, Some(m), None) => return Some(format!("MINUTE( {column} ) = {m}")),
+        (None, None, Some(s)) => return Some(format!("SECOND( {column} ) = {s}")),
+        _ => {}
+    }
+    // Single units were already handled. Since hour & second isn't allowed,
+    // minute must to be set.
+    let minute = minute?;
+    let (mut format, mut time) = match hour {
+        Some(h) => ("%H.".to_string(), format!("{h:02}.")),
+        None => ("0.".to_string(), "0.".to_string()),
+    };
+    format += "%i";
+    time += &format!("{minute:02}");
+    if let Some(s) = second {
+        format += "%s";
+        time += &format!("{s:02}");
+    }
+    // wpdb::prepare( "DATE_FORMAT( $column, %s ) $compare %f" ): %f is
+    // rewritten to the locale-independent %F (six decimals).
+    let time: f64 = time.parse().unwrap_or(0.0);
+    Some(format!("DATE_FORMAT( {column}, '{format}' ) = {time:.6}"))
+}
+
+/// `new WP_Date_Query( array( $date_parameters ) )->get_sql()` as
+/// WP_Query::get_posts builds it from the hour/minute/second/year/monthnum/
+/// w/day query variables (parameter order: hour, minute, second, year,
+/// monthnum, week, day).
+fn date_query_sql<C: QueryContext>(
+    ctx: &mut C,
+    prefix: &str,
+    params: &[(&str, i64)],
+) -> Result<String, QueryError> {
+    // __construct: $this->column = $this->validate_column( $this->column ).
+    date_query_column(ctx, prefix)?;
+    // sanitize_query: the first-order clause is validated.
+    validate_date_values(params)?;
+    // get_sql_for_clause: the inherited 'post_date' column, compare '='.
+    let column = date_query_column(ctx, prefix)?;
+    let value = |name: &str| params.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
+    let mut where_parts = Vec::new();
+    for (sql_part, name) in [
+        ("YEAR", "year"),
+        ("MONTH", "monthnum"),
+        ("_wp_mysql_week", "week"),
+        ("DAYOFMONTH", "day"),
+    ] {
+        if let Some(v) = value(name)
+            && v != 0
+        {
+            where_parts.push(if sql_part == "_wp_mysql_week" {
+                format!("{} = {v}", mysql_week(ctx, &column)?)
+            } else {
+                format!("{sql_part}( {column} ) = {v}")
+            });
+        }
+    }
+    let (hour, minute, second) = (value("hour"), value("minute"), value("second"));
+    if (hour.is_some() || minute.is_some() || second.is_some())
+        && let Some(time_query) = build_time_query(&column, hour, minute, second)
+    {
+        where_parts.push(time_query);
+    }
+    // get_sql_for_query and get_sql_clauses at depth 0, relation AND.
+    let chunk = match where_parts.len() {
+        0 => String::new(),
+        1 => where_parts.remove(0),
+        _ => format!("( {} )", where_parts.join(" AND ")),
+    };
+    let where_ = if chunk.is_empty() {
+        chunk
+    } else {
+        format!(" AND ( \n  {chunk}\n)")
+    };
+    match apply_filters(ctx, "get_date_sql", text(where_.as_bytes()), &[]) {
+        Value::String(v) => sql_text(&v),
+        _ => Err(QueryError::Unsupported("non-string get_date_sql")),
+    }
 }

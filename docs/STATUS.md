@@ -4,8 +4,8 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-17 (featured images, post-author/avatar blocks, more/nextpage
-content, canonical query recovery; parallel harness).
+Updated: 2026-11-17 (date/page/author queries, term caching, pretty-page
+scripts and comment links, feed titles, emoji and caption shortcodes).
 
 ## Scope and priority
 
@@ -30,7 +30,7 @@ capabilities) and M5 (REST reads).
 - Foundations: PHP value semantics, stored-value JSON codec, database
   session, hooks, object cache, options, transients, sanitizers, escaping,
   KSES, UTF-8, URL parsing, HTML decoder and tag processor, block parser.
-- Main query for anonymous requests with plain permalinks: 86 URLs match PHP.
+- Main queries include date archives, hierarchical page paths and author slugs.
 - Auth: salts, password hashes, nonces, auth cookies, capabilities
   (`map_meta_cap`, `has_cap`, `user_can`).
 - REST: posts, pages, users, terms, comments, types, taxonomies and statuses
@@ -38,8 +38,8 @@ capabilities) and M5 (REST reads).
   revisions, trash and force-delete (writes verified with database-state
   comparison).
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
-  builders and canonical redirects (unit postname variant: 190 of 698 sampled
-  HTTP cases pass).
+  builders and canonical redirects (unit postname variant: 420 of 698 sampled
+  HTTP cases pass); pretty comment links and speculative-loading scripts.
 - Front end (Twenty Twenty-Five, plain permalinks): complete block-theme
   documents through template-canvas.php (wp_head styles queue, global styles,
   block supports, scripts, fonts, footer): home, paged, single posts and
@@ -50,8 +50,8 @@ capabilities) and M5 (REST reads).
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
-- Feeds: posts RSS2 and single-post comment feeds; XML sitemaps and XSL;
-  robots.txt; canonical redirects.
+- Feeds: posts RSS2 with archive/search titles, post/page comment feeds, emoji
+  staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 
@@ -60,7 +60,7 @@ capabilities) and M5 (REST reads).
 `./harness/run quick` exits 0 when the failing set equals
 `harness/known-failures/smoke.json`.
 
-- Latest smoke run exits 0: 106,906 cases, three known failures, zero new
+- Latest smoke run exits 0: 111,046 cases, three known failures, zero new
   failures. `Gate: PASS` and `Oracle guard: PASS`; formatting, Clippy, workspace
   tests, build and harness comparator tests pass. No baseline additions.
 - HTTP: 241 of 241 pass, including the four-role front-end matrix. The baseline
@@ -72,7 +72,7 @@ capabilities) and M5 (REST reads).
   design (SPEC §5.3; `docs/DEVIATIONS.md`).
 - Everything else passes: 63,851 golden vectors in 52 suites, 2,048 storage,
   1,072 database, 212 hook, 256 cache, 992 option, 192 autoload, 2,976
-  sanitizer and 303 transient programs; 33,445 capability and 151 auth
+  sanitizer and 303 transient programs; 37,585 capability and 151 auth
   vectors; 87 query cases; schema, installer, block registry, theme checks.
 - Ledger: 394 of 4,383 functions, 217 of 7,528 methods and 18 of 257 REST
   routes verified. `docs/PARITY.md` has the full list.
@@ -91,10 +91,10 @@ capabilities) and M5 (REST reads).
 - Run with `WPRS_FAMILY=unit ./harness/run quick`. See `harness/README.md`.
 - Their baselines are proposals until the owner accepts them
   (`./harness/run baseline-propose`).
-- Latest unit run (2026-11-17): 2,250 of 7,689 HTTP cases pass across all
-  11 variants; all 11 fixture transfers pass. The gate exits 1 with 5,439
-  failures and no accepted unit baseline; oracle guard passes. A full unit
-  run takes ~3.5 min, smoke quick ~5 min (parallel harness).
+- Latest unit run (2026-11-17): 3,779 of 7,678 HTTP cases pass across all
+  11 variants; all 11 fixture transfers pass. Zero regressions against the
+  previous run. Gate exits 1 with 3,899 failures and no accepted unit baseline;
+  oracle guard passes. Unit ~3.5 min, smoke ~5 min (parallel harness).
 - Last scale run (2026-11-16): all 1,608 HTTP cases fail with HTTP 501;
   fixture transfer passes. Neither family gained a failure baseline.
 - The reference cron entry point is excluded from the read-only corpus:
@@ -105,8 +105,10 @@ capabilities) and M5 (REST reads).
 
 REST terms, lost-password POST, comment submission and authenticated admin
 screens. Draft/future previews and remaining theme branches remain unfinished.
-Theme.json resolution is cached process-wide (Arc-shared trees, one
-content-keyed revision; published user data read per request).
+Caption shortcodes and no-source audio render; galleries, media playback and
+shortcodes in HTML attributes still refuse. Navigation submenus remain pending.
+Missing-static-path fallthrough is deferred: existing asset checks require 404.
+Theme.json uses Arc-shared trees and one content-keyed process cache revision.
 
 ## Next tasks
 

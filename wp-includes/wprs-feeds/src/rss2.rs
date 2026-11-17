@@ -90,7 +90,10 @@ fn document_title<C: FeedContext>(ctx: &mut C, query: &WpQuery) -> Result<Vec<u8
         || f.is_post_type_archive
         || f.is_tax
     {
-        return unsupported("document titles for archives, searches and singular feeds");
+        return match ctx.feed_state().document_title.clone() {
+            Some(title) => Ok(title),
+            None => unsupported("document titles for archives, searches and singular feeds"),
+        };
     }
     let paged = query
         .vars
@@ -366,6 +369,8 @@ fn render<C: FeedContext>(
         return unsupported("RSS2 site icons");
     }
     ctx.feed_state().wp_query = Some(std::sync::Arc::new(query.clone()));
+    // The feed query's update_post_caches() primed its posts' terms.
+    crate::terms::prime_post_terms(ctx, &query.posts)?;
     // while ( have_posts() ) : the_post();
     for post in &query.posts {
         ctx.feed_state().post = Some(post.clone());
@@ -402,13 +407,11 @@ fn comments_open<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedEr
 }
 
 fn categories<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
-    let prefix = ctx.table_prefix();
     let id = post_id(post);
     let mut names: Vec<Vec<u8>> = Vec::new();
     for taxonomy in ["category", "post_tag"] {
-        let rows = ctx.query_rows(&format!(
-            "SELECT t.name, t.term_id FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id INNER JOIN {prefix}term_relationships AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ('{taxonomy}') AND tr.object_id IN ({id}) ORDER BY t.name ASC"
-        ))?;
+        // get_the_category() / get_the_tags(): get_the_terms from the cache.
+        let rows = crate::terms::get_the_terms(ctx, id, taxonomy)?;
         for row in rows {
             let name = row
                 .iter()

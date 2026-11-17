@@ -4,6 +4,7 @@ pub mod autop;
 pub mod balance;
 pub mod chars;
 pub mod email;
+pub mod emoji;
 pub mod entities;
 mod entity_names;
 pub mod escaping;

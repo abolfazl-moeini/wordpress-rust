@@ -285,6 +285,8 @@ struct Login {
     action: String,
     interim_login: bool,
     get: PhpArray,
+    /// $_GET after wp_magic_quotes, without the POST fields of $_REQUEST.
+    query_get: PhpArray,
     scripts: Dependencies,
     styles: Dependencies,
     settings: Option<ConcatSettings>,
@@ -544,7 +546,7 @@ impl Login {
             self.w("\t\t</p>\n\t\t");
             self.privacy_policy_link(ctx)?;
         }
-        self.w("\t</div>\n\t\n\t");
+        self.w("\t</div>\n\t");
         if !self.interim_login
             && apply_filters(
                 ctx,
@@ -554,8 +556,13 @@ impl Login {
             )
             .to_bool()
         {
-            // get_available_languages(): no language packs are installed.
+            let languages = get_available_languages(ctx)?;
+            if !languages.is_empty() {
+                self.language_switcher(ctx, languages)?;
+            }
+            self.w("\t");
         }
+        self.w("\n\t");
         if !input_id.is_empty() {
             let script = wprs_scripts::wp_remove_surrounding_empty_script_tags(&format!(
                 "\t\t<script>\n\t\ttry{{document.getElementById('{input_id}').focus();}}catch(e){{}}\n\t\tif(typeof wpOnload==='function')wpOnload();\n\t\t</script>\n\t\t"
@@ -565,6 +572,54 @@ impl Login {
         }
         self.login_footer_action(ctx)?;
         self.w("\t</body>\n\t</html>\n\t");
+        Ok(())
+    }
+
+    /// login_footer()'s language switcher form for the installed languages.
+    fn language_switcher(&mut self, ctx: &mut Ctx, languages: Vec<Vec<u8>>) -> Result<()> {
+        self.w("\t\t\t<div class=\"language-switcher\">\n\t\t\t\t<form id=\"language-switcher\" method=\"get\">\n\n\t\t\t\t\t<label for=\"language-switcher-locales\">\n\t\t\t\t\t\t");
+        // _e( 'Language' ): the en_US locale has no translations loaded.
+        self.w("Language<span class=\"dashicons dashicons-translation\" aria-hidden=\"true\"></span>\n\t\t\t\t\t</label>\n\n\t\t\t\t\t");
+        let selected = determine_locale(ctx)?;
+        require_unhooked(ctx, "login_language_dropdown_args")?;
+        let dropdown = wp_dropdown_languages(ctx, &languages, &selected)?;
+        self.wb(&dropdown);
+        self.w("\n\t\t\t\t\t");
+        // $interim_login is false here: the switcher is only shown without it.
+        self.w("\n\t\t\t\t\t");
+        let redirect_to = self
+            .query_get
+            .get(&Key::from_bytes(b"redirect_to".to_vec()))
+            .cloned();
+        match redirect_to {
+            None => {}
+            Some(Value::String(v)) if v.is_empty() => {}
+            Some(Value::String(v)) => {
+                let url = sanitize_url(ctx, &v)?;
+                self.w("\t\t\t\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"");
+                self.wb(&url);
+                self.w("\" />\n\t\t\t\t\t");
+            }
+            Some(_) => return unsupported("non-string redirect_to in the language switcher"),
+        }
+        self.w("\n\t\t\t\t\t");
+        let action = self
+            .query_get
+            .get(&Key::from_bytes(b"action".to_vec()))
+            .cloned();
+        match action {
+            None => {}
+            Some(Value::String(v)) if v.is_empty() => {}
+            Some(Value::String(v)) => {
+                let action = esc_attr(ctx, &v)?;
+                self.w("\t\t\t\t\t\t<input type=\"hidden\" name=\"action\" value=\"");
+                self.wb(&action);
+                self.w("\" />\n\t\t\t\t\t");
+            }
+            Some(_) => return unsupported("non-string action in the language switcher"),
+        }
+        // esc_attr_e( 'Change' ) in the en_US locale.
+        self.w("\n\t\t\t\t\t\t<input type=\"submit\" class=\"button\" value=\"Change\">\n\n\t\t\t\t\t</form>\n\t\t\t\t</div>\n\t\t");
         Ok(())
     }
 
@@ -947,6 +1002,172 @@ impl Login {
     }
 }
 
+/// The WordPress installation directory (`serve --root`), whose
+/// `wp-content/languages` is WP_LANG_DIR.
+pub(crate) static INSTALL_ROOT: std::sync::OnceLock<std::path::PathBuf> =
+    std::sync::OnceLock::new();
+
+/// php's basename( $path, $suffix ) for a file name without directories.
+fn strip_suffix<'a>(name: &'a [u8], suffix: &[u8]) -> &'a [u8] {
+    if name.len() > suffix.len() && name.ends_with(suffix) {
+        &name[..name.len() - suffix.len()]
+    } else {
+        name
+    }
+}
+
+/// glob( $path . '*' . $suffix ): sorted names in WP_LANG_DIR with the suffix.
+fn glob_language_files(dir: &std::path::Path, suffix: &[u8]) -> Result<Vec<Vec<u8>>> {
+    use std::os::unix::ffi::OsStrExt;
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("reading WP_LANG_DIR: {e}")),
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("reading WP_LANG_DIR: {e}"))?;
+        let name = entry.file_name().as_bytes().to_vec();
+        if !name.starts_with(b".") && name.ends_with(suffix) {
+            names.push(name);
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+/// l10n.php::get_available_languages() for WP_LANG_DIR, through
+/// WP_Textdomain_Registry::get_language_files_from_path.
+fn get_available_languages(ctx: &mut Ctx) -> Result<Vec<Vec<u8>>> {
+    require_unhooked(ctx, "pre_get_language_files_from_path")?;
+    require_unhooked(ctx, "get_available_languages")?;
+    let Some(root) = INSTALL_ROOT.get() else {
+        return unsupported("get_available_languages without an installation root");
+    };
+    let dir = root.join("wp-content").join("languages");
+    let mut files = glob_language_files(&dir, b".mo")?;
+    files.extend(glob_language_files(&dir, b".l10n.php")?);
+    let mut languages: Vec<Vec<u8>> = Vec::new();
+    for file in &files {
+        let name = strip_suffix(strip_suffix(file, b".mo"), b".l10n.php");
+        if !name.starts_with(b"continents-cities")
+            && !name.starts_with(b"ms-")
+            && !name.starts_with(b"admin-")
+            && !languages.iter().any(|l| l == name)
+        {
+            languages.push(name.to_vec());
+        }
+    }
+    Ok(languages)
+}
+
+/// l10n.php::determine_locale() on wp-login.php without wp_lang (refused in
+/// serve) and with the default site locale (WPLANG empty; refused otherwise).
+fn determine_locale(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    require_unhooked(ctx, "pre_determine_locale")?;
+    require_unhooked(ctx, "locale")?;
+    require_unhooked(ctx, "determine_locale")?;
+    if !option_bytes(ctx, "WPLANG")?.is_empty() {
+        return unsupported("determine_locale for a non-default site locale");
+    }
+    Ok(b"en_US".to_vec())
+}
+
+/// formatting.php::sanitize_url( $url ): esc_url( $url, null, 'db' ).
+fn sanitize_url(ctx: &mut Ctx, url: &[u8]) -> Result<Vec<u8>> {
+    let value = wprs_formatting::url::esc_url(ctx, text(url), Value::Null, s("db"))
+        .map_err(|e| e.to_string())?;
+    bytes(value, "sanitize_url")
+}
+
+/// general-template.php::selected( $selected, $current, false ) for strings.
+fn selected_attr(selected: &[u8], current: &[u8]) -> &'static str {
+    if selected == current {
+        " selected='selected'"
+    } else {
+        ""
+    }
+}
+
+fn translation_string(value: Option<&Value>, what: &str) -> Result<Vec<u8>> {
+    match value {
+        Some(Value::String(v)) => Ok(v.clone()),
+        _ => unsupported(&format!("non-string {what} in available_translations")),
+    }
+}
+
+/// l10n.php::wp_dropdown_languages() with login_footer's arguments:
+/// id language-switcher-locales, name wp_lang, show_available_translations
+/// false, explicit_option_en_us true and echo.
+fn wp_dropdown_languages(ctx: &mut Ctx, languages: &[Vec<u8>], selected: &[u8]) -> Result<Vec<u8>> {
+    // translation-install.php::wp_get_available_translations().
+    if ctx.installing {
+        return unsupported("wp_get_available_translations while installing");
+    }
+    let translations = wprs_options::site_transients::get(ctx, "available_translations")
+        .map_err(|e| e.to_string())?;
+    let translations = match translations {
+        Value::Array(array) => array,
+        Value::Bool(false) => {
+            return unsupported("translations_api request to wordpress.org");
+        }
+        _ => return unsupported("non-array available_translations site transient"),
+    };
+    let mut structure: Vec<Vec<u8>> = Vec::new();
+    // show_option_en_us with explicit_option_en_us.
+    structure.push(
+        [
+            b"<option value=\"en_US\" lang=\"en\" data-installed=\"1\"".as_slice(),
+            selected_attr(b"", selected).as_bytes(),
+            b">English (United States)</option>",
+        ]
+        .concat(),
+    );
+    for locale in languages {
+        let (language, native_name, lang) = match translations.get(&Key::from_bytes(locale.clone()))
+        {
+            Some(Value::Array(translation)) => {
+                let get = |name: &str| translation.get(&Key::from_bytes(name.as_bytes().to_vec()));
+                let language = translation_string(get("language"), "language")?;
+                let native_name = translation_string(get("native_name"), "native_name")?;
+                // current( $translation['iso'] ).
+                let lang = match get("iso") {
+                    Some(Value::Array(iso)) => match iso.iter().next() {
+                        None => Vec::new(),
+                        Some((_, Value::String(v))) => v.clone(),
+                        Some(_) => return unsupported("non-string iso in available_translations"),
+                    },
+                    _ => return unsupported("non-array iso in available_translations"),
+                };
+                (language, native_name, lang)
+            }
+            Some(_) => return unsupported("non-array entry in available_translations"),
+            None => (locale.clone(), locale.clone(), Vec::new()),
+        };
+        let value = esc_attr(ctx, &language)?;
+        let lang = esc_attr(ctx, &lang)?;
+        let name = esc_html(ctx, &native_name)?;
+        structure.push(
+            [
+                b"<option value=\"".as_slice(),
+                &value,
+                b"\" lang=\"",
+                &lang,
+                b"\"",
+                selected_attr(&language, selected).as_bytes(),
+                b" data-installed=\"1\">",
+                &name,
+                b"</option>",
+            ]
+            .concat(),
+        );
+    }
+    let mut output = b"<select name=\"wp_lang\" id=\"language-switcher-locales\">".to_vec();
+    output.extend(structure.join(&b"\n"[..]));
+    output.extend_from_slice(b"</select>");
+    Ok(output)
+}
+
 /// wp_get_toggletip( $content, array( 'id' => $id, 'label' => $label ) ).
 fn toggletip(ctx: &mut Ctx, content: &[u8], id: &str, label: &str) -> Result<Vec<u8>> {
     use wprs_html::tag_processor::{AttributeValue, Query, TagProcessor};
@@ -1126,6 +1347,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     };
     let post = add_magic_quotes(raw_post.clone());
     let mut get = add_magic_quotes(get);
+    let query_get = get.clone();
     for (key, value) in post.iter() {
         get.insert(key.clone(), value.clone());
     }
@@ -1315,6 +1537,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         action: action.clone(),
         interim_login,
         get,
+        query_get,
         scripts,
         styles,
         settings: None,
@@ -1578,6 +1801,7 @@ fn logout(ctx: &mut Ctx, get: &PhpArray, mut headers: Vec<(String, String)>) -> 
         action: "logout".into(),
         interim_login: false,
         get: PhpArray::new(),
+        query_get: PhpArray::new(),
         scripts: Dependencies::new(wprs_scripts::Kind::Scripts, "", "", &[]),
         styles: Dependencies::new(wprs_scripts::Kind::Styles, "", "", &[]),
         settings: None,

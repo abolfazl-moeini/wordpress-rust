@@ -60,9 +60,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         return Ok(Vec::new());
     }
     let id = post_id(&post);
-    let p = ctx.table_prefix();
-    let taxonomy_name = String::from_utf8_lossy(&taxonomy);
-    let rows = ctx.query_rows(&format!("SELECT t.*,tt.term_taxonomy_id,tt.taxonomy,tt.description,tt.parent,tt.count FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id INNER JOIN {p}term_relationships tr ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {id} AND tt.taxonomy = '{taxonomy_name}' ORDER BY t.name ASC"))?;
+    let taxonomy_name = String::from_utf8_lossy(&taxonomy).into_owned();
+    let rows = wprs_feeds::terms::get_the_terms(ctx, id, &taxonomy_name)?;
     let mut terms = PhpArray::new();
     for (index, row) in rows.iter().enumerate() {
         terms.insert(Key::Int(index as i64), term_value(row));
@@ -141,9 +140,13 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
             }
         }
     }
-    let separator = string(block, "separator")
-        .filter(|value| !value.is_empty() && value != b"0")
-        .unwrap_or_else(|| b" ".to_vec());
+    // block.json defaults separator to ", "; an empty one becomes " ".
+    let separator = match attribute(block, &["separator"]) {
+        None => b", ".to_vec(),
+        Some(_) => string(block, "separator")
+            .filter(|value| !value.is_empty() && value != b"0")
+            .unwrap_or_else(|| b" ".to_vec()),
+    };
     let separator = match wprs_formatting::escaping::esc_html(ctx, &separator)
         .map_err(|error| ThemeError::Unsupported(format!("term separator escaping: {error:?}")))?
     {

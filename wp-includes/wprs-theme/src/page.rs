@@ -159,6 +159,23 @@ fn user_nicename<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Vec<u8>
         .next())
 }
 
+/// wp_get_document_title for a posts feed (get_wp_title_rss), computed by
+/// the theme because the feed crate has no queried-object title helpers.
+/// The global post is the query's first post, as WP::register_globals sets.
+pub fn feed_document_title<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+) -> Result<Vec<u8>, ThemeError> {
+    let saved = ctx.feed_state().post.clone();
+    ctx.feed_state().post = main.posts.first().cloned();
+    let result = (|| {
+        let (queried, _) = get_queried_object(ctx, main)?;
+        document_title(ctx, main, &queried)
+    })();
+    ctx.feed_state().post = saved;
+    result
+}
+
 /// wp_get_document_title.
 fn document_title<C: ThemeContext>(
     ctx: &mut C,
@@ -797,7 +814,12 @@ fn body_class<C: ThemeContext>(
             classes.push([b"single-".as_slice(), &sanitize_class(&post_type)].concat());
             classes.push(format!("postid-{id}").into_bytes());
             if post_type == b"post" {
-                let format = ctx.query_column(&format!("SELECT t.slug FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id INNER JOIN {p}term_relationships tr ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {id} AND tt.taxonomy = 'post_format' LIMIT 1"))?;
+                // get_post_format(): the first cached post_format term.
+                let format: Vec<Vec<u8>> =
+                    wprs_feeds::terms::get_the_terms(ctx, id, "post_format")?
+                        .iter()
+                        .map(|row| content::field(row, "slug"))
+                        .collect();
                 match format.first() {
                     Some(slug) => {
                         let slug = content::replace(slug, b"post-format-", b"");
@@ -1240,6 +1262,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     if !late.is_empty() {
         return unsupported("styles enqueued after wp_head");
     }
+    // wp_footer priority 10, registered before the script-module hooks.
+    foot.extend(speculation_rules(ctx)?);
     foot.extend(module_foot);
     foot.extend(crate::admin_bar::scripts(ctx)?);
     foot.extend(crate::comments::footer_scripts(ctx)?);
@@ -1342,4 +1366,136 @@ pub fn link_headers<C: ThemeContext>(
         ));
     }
     Ok(headers)
+}
+
+/// URL path of an option URL with a trailing slash, as
+/// WP_URL_Pattern_Prefixer::get_default_contexts() derives each context.
+fn context_path(url: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    let rest = url
+        .strip_prefix(b"http://")
+        .or_else(|| url.strip_prefix(b"https://"))
+        .ok_or_else(|| ThemeError::Unsupported("non-HTTP URL pattern context".into()))?;
+    let mut path = match rest.iter().position(|b| *b == b'/') {
+        Some(i) => rest[i..].to_vec(),
+        None => Vec::new(),
+    };
+    if path.iter().any(|b| b"?#".contains(b)) {
+        return unsupported("URL pattern contexts with queries or fragments");
+    }
+    while path.ends_with(b"/") {
+        path.pop();
+    }
+    path.push(b'/');
+    // escape_pattern_string, and the brace grouping for ':' contexts.
+    if path.iter().any(|b| b"+*?:{}()\\".contains(b)) {
+        return unsupported("URL pattern contexts needing escapes");
+    }
+    Ok(path)
+}
+
+/// WP_URL_Pattern_Prefixer::prefix_path_pattern.
+fn prefix_path_pattern(context: &[u8], pattern: &[u8]) -> Vec<u8> {
+    let pattern = pattern.strip_prefix(context).unwrap_or(pattern);
+    let mut start = 0;
+    while pattern.get(start) == Some(&b'/') {
+        start += 1;
+    }
+    [context, &pattern[start..]].concat()
+}
+
+/// A JSON string with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES.
+fn json_string(value: &[u8]) -> Result<String, ThemeError> {
+    let text = std::str::from_utf8(value)
+        .map_err(|_| ThemeError::Unsupported("non-UTF-8 speculation rule".into()))?;
+    let mut out = String::from("\"");
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '<' => out.push_str("\\u003C"),
+            '>' => out.push_str("\\u003E"),
+            c if c.is_ascii() && !c.is_ascii_control() => out.push(c),
+            _ => return unsupported("speculation rules with non-ASCII or control characters"),
+        }
+    }
+    out.push('"');
+    Ok(out)
+}
+
+/// wp_print_speculation_rules with the default configuration.
+fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    // wp_get_speculation_rules_configuration: logged-out pretty permalinks only.
+    let permalinks = option(ctx, "permalink_structure")?;
+    for hook in [
+        "wp_speculation_rules_configuration",
+        "wp_speculation_rules_href_exclude_paths",
+        "wp_load_speculation_rules",
+        "home_url",
+        "site_url",
+        "content_url",
+        "plugins_url",
+        "upload_dir",
+        "stylesheet_directory_uri",
+        "template_directory_uri",
+        "wp_inline_script_attributes",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if ctx.current_user_id() != 0 || permalinks.is_empty() {
+        return Ok(Vec::new());
+    }
+    for name in ["upload_path", "upload_url_path"] {
+        if !option(ctx, name)?.is_empty() {
+            return unsupported("custom upload paths in speculation rules");
+        }
+    }
+    let home = context_path(&option(ctx, "home")?)?;
+    let site_url = option(ctx, "siteurl")?;
+    let site = context_path(&site_url)?;
+    let content = [site.as_slice(), b"wp-content/"].concat();
+    let uploads = [content.as_slice(), b"uploads/"].concat();
+    let plugins = [content.as_slice(), b"plugins/"].concat();
+    let template = [
+        content.as_slice(),
+        b"themes/",
+        &option(ctx, "stylesheet")?,
+        b"/",
+    ]
+    .concat();
+    let stylesheet = [
+        content.as_slice(),
+        b"themes/",
+        &option(ctx, "template")?,
+        b"/",
+    ]
+    .concat();
+    let mut excludes: Vec<Vec<u8>> = Vec::new();
+    for (context, pattern) in [
+        (&site, b"/wp-*.php".as_slice()),
+        (&site, b"/wp-admin/*"),
+        (&uploads, b"/*"),
+        (&content, b"/*"),
+        (&plugins, b"/*"),
+        (&template, b"/*"),
+        (&stylesheet, b"/*"),
+        (&home, b"/*\\?(.+)"),
+    ] {
+        let path = prefix_path_pattern(context, pattern);
+        // array_unique keeps the first occurrence.
+        if !excludes.contains(&path) {
+            excludes.push(path);
+        }
+    }
+    let excludes = excludes
+        .iter()
+        .map(|path| json_string(path))
+        .collect::<Result<Vec<_>, _>>()?
+        .join(",");
+    let json = format!(
+        "{{\"prefetch\":[{{\"source\":\"document\",\"where\":{{\"and\":[{{\"href_matches\":{}}},{{\"not\":{{\"href_matches\":[{excludes}]}}}},{{\"not\":{{\"selector_matches\":{}}}}},{{\"not\":{{\"selector_matches\":{}}}}}]}},\"eagerness\":\"conservative\"}}]}}",
+        json_string(&prefix_path_pattern(&home, b"/*"))?,
+        json_string(b"a[rel~=\"nofollow\"]")?,
+        json_string(b".no-prefetch, .no-prefetch a")?,
+    );
+    Ok(format!("<script type=\"speculationrules\">\n{json}\n</script>\n").into_bytes())
 }

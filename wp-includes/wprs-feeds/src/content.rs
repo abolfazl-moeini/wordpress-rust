@@ -1070,12 +1070,14 @@ fn insecure_home_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, F
     }
     Ok(text(&arg(a)))
 }
+#[path = "shortcodes.rs"]
+pub mod shortcodes;
+
 fn do_shortcode_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
-    let content = arg(a);
-    if registered_shortcodes_in(ctx, &content, None)? {
-        return unsupported("shortcode rendering");
-    }
-    Ok(text(&content))
+    let mut state = std::mem::take(&mut ctx.feed_state().shortcodes);
+    let result = shortcodes::do_shortcode_with_state(ctx, &arg(a), false, &mut state);
+    ctx.feed_state().shortcodes = state;
+    result.map(|output| text(&output))
 }
 fn content_tags_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&crate::media::wp_filter_content_tags(
@@ -1095,18 +1097,13 @@ fn balance_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError
 fn smilies_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&smilies::convert_smilies(ctx, &arg(a))?))
 }
-fn staticize_emoji_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
-    let content = arg(a);
-    // wp_staticize_emoji returns ASCII and emoji-free text unchanged; any
-    // character in the emoji ranges (or &#x entities) needs the emoji tables.
-    let possible = content.windows(3).any(|w| w == b"&#x")
-        || String::from_utf8_lossy(&content)
-            .chars()
-            .any(|c| matches!(c as u32, 0xa9 | 0xae | 0x2000..=0x3300 | 0xfe0f | 0x1f000..));
-    if possible {
-        return unsupported("emoji staticizing");
+fn staticize_emoji_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    use wprs_formatting::emoji::{EmojiError, wp_staticize_emoji};
+    match wp_staticize_emoji(ctx, &arg(a)) {
+        Ok(out) => Ok(text(&out)),
+        Err(EmojiError::Pcre(e)) => Err(e.into()),
+        Err(EmojiError::Unsupported(part)) => unsupported(part),
     }
-    Ok(text(&content))
 }
 fn oembed_feed_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     let mut p = wprs_html::tag_processor::TagProcessor::new(arg(a));

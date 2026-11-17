@@ -626,8 +626,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .iter()
                 .copied()
                 .find(|name| config.constant(name).is_some());
+            let asset_root = root.canonicalize()?;
+            let _ = login::INSTALL_ROOT.set(asset_root.clone());
             let boot = Arc::new(Boot {
-                asset_root: root.canonicalize()?,
+                asset_root,
                 secrets,
                 unported_login_constant,
                 unported_write_constant: WRITE_CONSTANTS
@@ -2127,6 +2129,17 @@ fn dispatch(
         return wprs_theme::comment_feed::serve(ctx, &wp, &main)
             .map(Some)
             .map_err(|e| e.to_string());
+    }
+    if main.flags.is_404
+        || main.flags.is_search
+        || main.flags.is_home
+        || main.flags.is_singular
+        || main.flags.is_archive
+        || main.flags.is_post_type_archive
+        || main.flags.is_tax
+    {
+        let title = wprs_theme::page::feed_document_title(ctx, &main).map_err(|e| e.to_string())?;
+        wprs_feeds::FeedContext::feed_state(ctx).document_title = Some(title);
     }
     wprs_feeds::rss2::serve(ctx, &wp, &main)
         .map(Some)

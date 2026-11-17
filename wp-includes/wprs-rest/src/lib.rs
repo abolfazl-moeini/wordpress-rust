@@ -396,20 +396,59 @@ pub(crate) fn allowed_methods<C: RestContext>(
     Ok(allowed)
 }
 
-/// WP_REST_Server::get_target_hints_for_link for a self link built by core.
+/// WP_REST_Server::get_target_hints_for_link for a self link built by core,
+/// with WP_REST_Request::from_url for the request it builds.
 pub(crate) fn target_hints<C: RestContext>(
     ctx: &mut C,
     href: &[u8],
 ) -> Result<Option<Value>, RestError> {
+    // parse_url( $url ): the query ends at a fragment.
     let query = href
         .iter()
         .position(|c| *c == b'?')
         .map_or(&[][..], |at| &href[at + 1..]);
-    let parsed = wprs_php::functions::parse_str(query).unwrap_or_default();
-    let route = match parsed.get(&Key::from_bytes(b"rest_route".to_vec())) {
-        Some(Value::String(route)) if !route.is_empty() => route.clone(),
-        _ => return Ok(None),
+    let query = query
+        .iter()
+        .position(|c| *c == b'#')
+        .map_or(query, |at| &query[..at]);
+    let mut parsed = wprs_php::functions::parse_str(query).unwrap_or_default();
+    let api_root = url::rest_url(ctx, b"")?;
+    let route = if wprs_options::get(ctx, "permalink_structure", None)?.to_bool()
+        && href.starts_with(&api_root)
+    {
+        // Pretty permalinks on, and URL is under the API root.
+        let mut root = api_root.as_slice();
+        while let [rest @ .., b'/' | b'\\'] = root {
+            root = rest;
+        }
+        let part = &href[root.len()..];
+        // parse_url( $api_url_part, PHP_URL_PATH ) for a path-only string.
+        if part.starts_with(b"//") || part.contains(&b':') {
+            return unsupported("REST link path with an authority or colon");
+        }
+        let end = part
+            .iter()
+            .position(|c| *c == b'?' || *c == b'#')
+            .unwrap_or(part.len());
+        part[..end].to_vec()
+    } else {
+        // ?rest_route=... set directly.
+        let key = Key::from_bytes(b"rest_route".to_vec());
+        match parsed.get(&key) {
+            Some(value) if value.to_bool() => {
+                let Value::String(route) = value else {
+                    return unsupported("non-string rest_route in a REST link");
+                };
+                let route = route.clone();
+                parsed.remove(&key);
+                route
+            }
+            _ => return Ok(None),
+        }
     };
+    if route.is_empty() || route == b"0" {
+        return Ok(None);
+    }
     require_unhooked(ctx, "rest_request_from_url")?;
     let Some(matched) = match_route(&route, "GET")? else {
         return Ok(None);
