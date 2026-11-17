@@ -151,7 +151,7 @@ pub(crate) fn admin_url(ctx: &mut Ctx, path: &str, scheme: &str) -> Result<Vec<u
 }
 
 /// includes_url( $path ).
-fn includes_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
+pub(crate) fn includes_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
     let mut url = site_url(ctx, "/wp-includes/", None)?;
     if !path.is_empty() {
         url.extend(path.trim_start_matches('/').as_bytes());

@@ -2064,6 +2064,35 @@ fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>
 }
 
 /// index.php front controller for GET requests that the ported layers cover.
+/// functions.php::do_favicon: redirect to the site icon or the default
+/// WordPress logo, after WP::send_headers and the template_redirect Link headers.
+fn do_favicon(
+    ctx: &mut Ctx,
+    main: &wprs_query::wp_query::WpQuery,
+) -> Result<wprs_feeds::Response, String> {
+    wprs_hooks::do_action(ctx, "do_faviconico", &[]);
+    if option_text(ctx, "site_icon") != b"" && option_text(ctx, "site_icon") != b"0" {
+        return Err("Theme rendering is not implemented: site icon favicons".into());
+    }
+    let fallback = login::includes_url(ctx, "images/w-logo-gray-white-bg.png")?;
+    let url = match wprs_hooks::apply_filters(
+        ctx,
+        "get_site_icon_url",
+        wprs_php::Value::String(fallback),
+        &[wprs_php::Value::Int(32), wprs_php::Value::Int(0)],
+    ) {
+        wprs_php::Value::String(url) => url,
+        _ => return Err("Theme rendering is not implemented: non-string site icon URLs".into()),
+    };
+    let charset = String::from_utf8_lossy(&option_text(ctx, "blog_charset")).into_owned();
+    let mut headers = vec![(
+        "Content-Type".to_string(),
+        format!("text/html; charset={charset}"),
+    )];
+    headers.extend(wprs_theme::page::link_headers(ctx, main).map_err(|e| e.to_string())?);
+    login::redirect(ctx, headers, url, 302)
+}
+
 /// canonical.php::wp_redirect_admin_locations.
 fn wp_redirect_admin_locations(
     ctx: &mut Ctx,
@@ -2246,6 +2275,9 @@ fn dispatch(
         return wprs_feeds::robots::serve(ctx)
             .map(Some)
             .map_err(|error| error.to_string());
+    }
+    if main.flags.is_favicon {
+        return do_favicon(ctx, &main).map(Some);
     }
     if main.flags.is_trackback && !main.flags.is_feed {
         return wprs_theme::trackback(ctx, &main)

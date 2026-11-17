@@ -190,6 +190,83 @@ fn is_front_page<C: FeedContext>(
     Ok(queried(ctx, main, cache)?.1 == front)
 }
 
+/// category.php::get_category_by_path( $path ) with a full match: the
+/// category's term ID, or None.
+fn get_category_by_path<C: ThemeContext>(
+    ctx: &mut C,
+    path: &[u8],
+) -> Result<Option<i64>, ThemeError> {
+    for hook in [
+        "get_terms_args",
+        "get_terms",
+        "terms_clauses",
+        "get_term",
+        "get_category",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported("get_category_by_path term filters");
+        }
+    }
+    let sanitize = |ctx: &mut C, title: &[u8]| -> Result<Vec<u8>, ThemeError> {
+        wprs_formatting::slug::sanitize_title::<C, std::convert::Infallible>(ctx, title, b"")
+            .map_err(|e| ThemeError::Unsupported(format!("sanitize_title: {e:?}")))
+    };
+    let encoded = wprs_formatting::query_arg::rawurlencode(&wprs_php::functions::urldecode(path));
+    let encoded = String::from_utf8_lossy(&encoded)
+        .replace("%2F", "/")
+        .replace("%20", " ");
+    let paths = format!("/{}", encoded.trim_matches('/'));
+    let leaf = paths.rsplit('/').next().unwrap_or_default();
+    let leaf = sanitize(ctx, leaf.as_bytes())?;
+    let mut full_path = Vec::new();
+    for dir in paths.split('/') {
+        if !dir.is_empty() {
+            full_path.push(b'/');
+        }
+        full_path.extend(sanitize(ctx, dir.as_bytes())?);
+    }
+    let p = ctx.table_prefix();
+    let slug = String::from_utf8(wprs_db::esc_sql(&leaf))
+        .map_err(|_| ThemeError::Unsupported("non-UTF-8 category slugs".into()))?;
+    let rows = ctx.query_rows(&format!(
+        "SELECT t.term_id, t.slug, tt.parent FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('category') AND t.slug IN ('{slug}') ORDER BY t.name ASC"
+    ))?;
+    let int = |row: &Row, name: &str| {
+        Value::String(post_field(row, name).unwrap_or_default().to_vec()).to_int()
+    };
+    for category in &rows {
+        let mut path = [b"/".as_slice(), &leaf].concat();
+        let (mut id, mut parent) = (int(category, "term_id"), int(category, "parent"));
+        let mut depth = 0;
+        while parent != 0 && parent != id {
+            depth += 1;
+            if depth > 64 {
+                return unsupported("cyclic category parents");
+            }
+            let Some(row) = ctx
+                .query_rows(&format!(
+                    "SELECT t.term_id, t.slug, tt.parent FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = 'category' AND t.term_id = {parent} LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+            else {
+                return unsupported("get_category_by_path with a missing parent");
+            };
+            path = [
+                b"/".as_slice(),
+                post_field(&row, "slug").unwrap_or_default(),
+                &path,
+            ]
+            .concat();
+            (id, parent) = (int(&row, "term_id"), int(&row, "parent"));
+        }
+        if path == full_path {
+            return Ok(Some(int(category, "term_id")));
+        }
+    }
+    Ok(None)
+}
+
 /// post.php::get_post_status for a loaded post row.
 fn get_post_status<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
     let kind = post_field(post, "post_type").unwrap_or_default();
@@ -808,7 +885,23 @@ fn canonical_url<C: ThemeContext>(
             && rw.permalink_structure.contains("%category%")
             && truthy(var(main, "category_name"))
         {
-            return unsupported("canonical %category% permalink checks");
+            let category = get_category_by_path(ctx, &var_bytes(main, "category_name"))?;
+            let in_term = match category {
+                Some(term_id) => wprs_feeds::terms::get_the_terms(ctx, queried_id, "category")?
+                    .iter()
+                    .any(|row| {
+                        post_field(row, "term_id")
+                            .is_some_and(|id| Value::String(id.to_vec()).to_int() == term_id)
+                    }),
+                None => false,
+            };
+            if !in_term && let Some(post) = load_post(ctx, queried_id)? {
+                redirect_url = Some(pl::get_permalink(ctx, &post)?);
+                redirect_obj = Some(post);
+            } else if !in_term {
+                // get_permalink( 0 ) / get_post( 0 ) fall back to the global post.
+                return unsupported("canonical %category% checks without a queried post");
+            }
         }
         if f.is_singular && truthy(var(main, "page")) {
             let page = var_int(main, "page");
