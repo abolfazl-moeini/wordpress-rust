@@ -690,5 +690,19 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// REST settings updates, by role.
+foreach ([
+    'rest-settings-update-title' => ['POST', ['title' => 'REST <b>site</b> & "title"', 'description' => "Tag\tline &amp; more"], $logged_in_cookie, 1],
+    'rest-settings-update-reading' => ['PUT', ['posts_per_page' => 5, 'use_smilies' => false, 'start_of_week' => '3'], $logged_in_cookie, 1],
+    'rest-settings-update-front' => ['PATCH', ['show_on_front' => 'page', 'page_on_front' => $ids['page'], 'default_comment_status' => 'closed'], $logged_in_cookie, 1],
+    'rest-settings-update-formats' => ['POST', ['date_format' => 'Y-m-d', 'time_format' => 'H:i', 'default_ping_status' => 'closed', 'default_category' => $cat_term], $logged_in_cookie, 1],
+    'rest-settings-update-same' => ['POST', ['posts_per_page' => 2], $logged_in_cookie, 1],
+    'rest-settings-update-empty' => ['POST', [], $logged_in_cookie, 1],
+    'rest-settings-update-editor' => ['POST', ['title' => 'Editor title'], $editor_cookie, $editor_id],
+    'rest-settings-update-subscriber' => ['POST', ['title' => 'Subscriber title'], $subscriber_cookie, $subscriber->ID],
+] as $case => [$method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/settings');
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

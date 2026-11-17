@@ -863,6 +863,9 @@ fn dispatch<C: RestContext + 'static>(
                     (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         post_save::update(ctx, &posts::PAGE, &matched, get)
                     }
+                    ("/wp/v2/settings", "POST" | "PUT" | "PATCH") => {
+                        settings::update_item(ctx, get)
+                    }
                     ("/wp/v2/categories", "POST") => {
                         term_writes::create(ctx, &terms::CATEGORY, get)
                     }
