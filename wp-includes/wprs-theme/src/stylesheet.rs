@@ -1152,9 +1152,15 @@ fn style_nodes_with(
                 }
                 variations.push(VariationNode {
                     name: variation.clone(),
-                    path: ["styles", "blocks", name.as_str(), "variations", variation.as_str()]
-                        .map(str::to_owned)
-                        .to_vec(),
+                    path: [
+                        "styles",
+                        "blocks",
+                        name.as_str(),
+                        "variations",
+                        variation.as_str(),
+                    ]
+                    .map(str::to_owned)
+                    .to_vec(),
                     selector: block_style_variation_selector(variation, &meta.selector),
                 });
             }
@@ -1371,7 +1377,13 @@ fn block_style_variation_selector(variation: &str, block_selector: &str) -> Stri
                     let end = part[start..]
                         .find(|c: char| c.is_whitespace() || c == ':')
                         .map_or(part.len(), |i| start + i);
-                    format!("{}{}{}{}", &part[..start], &part[start..end], class, &part[end..])
+                    format!(
+                        "{}{}{}{}",
+                        &part[..start],
+                        &part[start..end],
+                        class,
+                        &part[end..]
+                    )
                 }
                 None => part,
             }
@@ -1385,7 +1397,10 @@ fn variation_feature_selector(variation: &VariationNode, feature_selector: &str)
     let prefix = format!(".is-style-{} ", variation.name);
     let parts: Vec<String> = split_selector_list(feature_selector)
         .into_iter()
-        .map(|part| part.strip_prefix(&prefix).map_or(part.clone(), str::to_owned))
+        .map(|part| {
+            part.strip_prefix(&prefix)
+                .map_or(part.clone(), str::to_owned)
+        })
         .collect();
     block_style_variation_selector(&variation.name, &parts.join(", "))
 }
@@ -1393,11 +1408,12 @@ fn variation_feature_selector(variation: &VariationNode, feature_selector: &str)
 /// The style-variation portion of WP_Theme_JSON::get_styles_for_block.
 fn variation_rules(meta: &StyleNode, data: &Value) -> Result<String, ThemeError> {
     let mut declarations: Vec<(String, Vec<(String, String)>)> = Vec::new();
-    let mut set = |selector: String, value: Vec<(String, String)>| {
-        match declarations.iter_mut().find(|(s, _)| *s == selector) {
-            Some(slot) => slot.1 = value,
-            None => declarations.push((selector, value)),
-        }
+    let mut set = |selector: String, value: Vec<(String, String)>| match declarations
+        .iter_mut()
+        .find(|(s, _)| *s == selector)
+    {
+        Some(slot) => slot.1 = value,
+        None => declarations.push((selector, value)),
     };
     let mut layouts: Vec<(String, String)> = Vec::new();
     let mut custom: Vec<(String, String)> = Vec::new();
@@ -1425,11 +1441,20 @@ fn variation_rules(meta: &StyleNode, data: &Value) -> Result<String, ThemeError>
             ));
         }
         for (feature_selector, value) in features {
-            set(variation_feature_selector(variation, &feature_selector), value);
+            set(
+                variation_feature_selector(variation, &feature_selector),
+                value,
+            );
         }
-        set(variation.selector.clone(), compute_style_properties(&node, data)?);
+        set(
+            variation.selector.clone(),
+            compute_style_properties(&node, data)?,
+        );
         if let Some(css) = node["css"].as_str() {
-            custom.push((variation.selector.clone(), blocks_custom_css(css, &variation.selector)?));
+            custom.push((
+                variation.selector.clone(),
+                blocks_custom_css(css, &variation.selector)?,
+            ));
         }
         if !node["spacing"]["blockGap"].is_null()
             && let Some(name) = &meta.name

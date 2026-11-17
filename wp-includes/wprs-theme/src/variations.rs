@@ -50,8 +50,7 @@ pub fn apply<C: ThemeContext>(ctx: &mut C, block: Value) -> Result<Value, ThemeE
     // wp_unique_id( $variation . '--' ).
     ctx.theme_state().unique_id += 1;
     let instance = format!("{variation}--{}", ctx.theme_state().unique_id);
-    let css =
-        crate::stylesheet::variation_instance_styles(&data, &block_name, &instance, &merged)?;
+    let css = crate::stylesheet::variation_instance_styles(&data, &block_name, &instance, &merged)?;
     if css.is_empty() {
         return Ok(Value::Array(parsed));
     }
