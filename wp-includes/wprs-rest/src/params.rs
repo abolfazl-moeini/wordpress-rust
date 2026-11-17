@@ -530,6 +530,10 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | "/wp/v2/pages"
                                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                                 | r"/wp/v2/pages/(?P<id>[\d]+)"
+                                | "/wp/v2/categories"
+                                | "/wp/v2/tags"
+                                | r"/wp/v2/categories/(?P<id>[\d]+)"
+                                | r"/wp/v2/tags/(?P<id>[\d]+)"
                         ) =>
                 {
                     query.edit = true

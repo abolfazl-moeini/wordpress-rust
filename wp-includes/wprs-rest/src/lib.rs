@@ -10,12 +10,14 @@
 //! Routes that are registered by core but not ported also raise Unsupported,
 //! so an unported endpoint is never reported as `rest_no_route`.
 mod comments;
+mod cron;
 mod discovery;
 mod index;
 pub mod json;
 mod media;
 mod params;
 mod post_deletes;
+mod post_save;
 mod post_updates;
 mod post_writes;
 mod posts;
@@ -23,6 +25,7 @@ mod registries;
 pub mod routes;
 mod search;
 mod settings;
+mod term_writes;
 mod terms;
 pub mod url;
 mod users;
@@ -84,6 +87,7 @@ pub trait RestContext:
     + wprs_auth::cookie::SessionStore
     + wprs_auth::capabilities::CapabilityContext
     + wprs_model::RowContext
+    + wprs_options::OptionsWriteContext
 {
     /// wp_set_current_user.
     fn set_current_user(&mut self, user_id: u64);
@@ -271,6 +275,10 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/users/(?P<id>[\d]+)"
                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                 | r"/wp/v2/pages/(?P<id>[\d]+)"
+                | "/wp/v2/categories"
+                | "/wp/v2/tags"
+                | r"/wp/v2/categories/(?P<id>[\d]+)"
+                | r"/wp/v2/tags/(?P<id>[\d]+)"
         )
 }
 pub(crate) fn forbidden() -> RestErrorResponse {
@@ -325,6 +333,7 @@ fn permission<C: RestContext>(
     matched: &Matched,
     method: &str,
     q: &params::Query,
+    args: &PhpArray,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let route = routes::ROUTES[matched.index].0;
     if method == "GET" && (route == "/" || index::NAMESPACE_ROUTES.contains(&route)) {
@@ -363,10 +372,10 @@ fn permission<C: RestContext>(
         ("/wp/v2/tags", "GET") => terms::get_items_permission(ctx, &terms::POST_TAG, q),
         (r"/wp/v2/comments/(?P<id>[\d]+)", "GET") => comments::get_item_permission(ctx, matched),
         (r"/wp/v2/categories/(?P<id>[\d]+)", "GET") => {
-            terms::get_item_permission(ctx, &terms::CATEGORY, matched)
+            terms::get_item_permission(ctx, &terms::CATEGORY, matched, q)
         }
         (r"/wp/v2/tags/(?P<id>[\d]+)", "GET") => {
-            terms::get_item_permission(ctx, &terms::POST_TAG, matched)
+            terms::get_item_permission(ctx, &terms::POST_TAG, matched, q)
         }
         (r"/wp/v2/posts/(?P<id>[\d]+)", "GET") => {
             posts::get_item_permission(ctx, &posts::POST, matched, q)
@@ -400,8 +409,8 @@ fn permission<C: RestContext>(
         // taxonomy edit/assign/delete term caps, edit_comment); a logged-out
         // user has none, so each returns a WP_Error. Anonymous comment creation
         // is refused unless rest_allow_anonymous_comments is filtered to true.
-        ("/wp/v2/posts", "POST") => posts::create_permission(ctx, &posts::POST),
-        ("/wp/v2/pages", "POST") => posts::create_permission(ctx, &posts::PAGE),
+        ("/wp/v2/posts", "POST") => post_save::create_permission(ctx, &posts::POST, args),
+        ("/wp/v2/pages", "POST") => post_save::create_permission(ctx, &posts::PAGE, args),
         ("/wp/v2/media", "POST") => {
             // The posts controller's create check (create_posts is
             // upload_files, so the attachments controller's own upload_files
@@ -412,19 +421,30 @@ fn permission<C: RestContext>(
         (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
         }
-        (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            posts::write_permission(ctx, &posts::POST, matched, method == "DELETE")
+        (r"/wp/v2/posts/(?P<id>[\d]+)", "DELETE") => {
+            posts::write_permission(ctx, &posts::POST, matched, true)
         }
-        (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            posts::write_permission(ctx, &posts::PAGE, matched, method == "DELETE")
+        (r"/wp/v2/pages/(?P<id>[\d]+)", "DELETE") => {
+            posts::write_permission(ctx, &posts::PAGE, matched, true)
         }
-        ("/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/comments", "POST")
-        | (
-            r"/wp/v2/categories/(?P<id>[\d]+)"
-            | r"/wp/v2/tags/(?P<id>[\d]+)"
-            | r"/wp/v2/comments/(?P<id>[\d]+)",
-            "POST" | "PUT" | "PATCH" | "DELETE",
-        ) => Ok(Err(forbidden())),
+        (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+            post_save::update_permission(ctx, &posts::POST, matched, args)
+        }
+        (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+            post_save::update_permission(ctx, &posts::PAGE, matched, args)
+        }
+        ("/wp/v2/categories", "POST") => term_writes::create_permission(ctx, &terms::CATEGORY),
+        ("/wp/v2/tags", "POST") => term_writes::create_permission(ctx, &terms::POST_TAG),
+        (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            term_writes::write_permission(ctx, &terms::CATEGORY, matched, method == "DELETE")
+        }
+        (r"/wp/v2/tags/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            term_writes::write_permission(ctx, &terms::POST_TAG, matched, method == "DELETE")
+        }
+        ("/wp/v2/comments", "POST")
+        | (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            Ok(Err(forbidden()))
+        }
         _ => unsupported(format!("REST route {method} {route}")),
     }
 }
@@ -434,10 +454,11 @@ pub(crate) fn allowed_methods<C: RestContext>(
     ctx: &mut C,
     matched: &Matched,
     q: &params::Query,
+    args: &PhpArray,
 ) -> Result<Vec<&'static str>, RestError> {
     let mut allowed = Vec::new();
     for method in routes::ROUTES[matched.index].1 {
-        if permission(ctx, matched, method, q)?.is_ok() {
+        if permission(ctx, matched, method, q, args)?.is_ok() {
             allowed.push(*method);
         }
     }
@@ -505,7 +526,7 @@ pub(crate) fn target_hints<C: RestContext>(
     let Ok(q) = params::validate(ctx, routes::ROUTES[matched.index].0, &parsed)? else {
         return Ok(None);
     };
-    let allowed = allowed_methods(ctx, &matched, &q)?;
+    let allowed = allowed_methods(ctx, &matched, &q, &PhpArray::new())?;
     if allowed.is_empty() {
         return Ok(None);
     }
@@ -654,13 +675,12 @@ pub(crate) fn embed_view(data: Value, keep: &[(&str, &[&str])]) -> Value {
     Value::Array(out)
 }
 
-/// WP_REST_Server::dispatch and respond_to_request for ported handlers.
-fn dispatch<C: RestContext + 'static>(
-    ctx: &mut C,
-    route: &[u8],
+/// WP_REST_Request::get_params: URL parameters overridden by a JSON body.
+fn request_arguments<C: RestContext>(
+    ctx: &C,
     method: &str,
     get: &PhpArray,
-) -> Result<RestResponse, RestError> {
+) -> Result<PhpArray, RestError> {
     let mut arguments = get.clone();
     let (body, content_type) = ctx.request_body();
     if !body.is_empty() {
@@ -691,6 +711,17 @@ fn dispatch<C: RestContext + 'static>(
             arguments.insert(key.clone(), value.clone());
         }
     }
+    Ok(arguments)
+}
+
+/// WP_REST_Server::dispatch and respond_to_request for ported handlers.
+fn dispatch<C: RestContext + 'static>(
+    ctx: &mut C,
+    route: &[u8],
+    method: &str,
+    get: &PhpArray,
+) -> Result<RestResponse, RestError> {
+    let arguments = request_arguments(ctx, method, get)?;
     let get = &arguments;
     for name in [
         "rest_pre_dispatch",
@@ -789,7 +820,27 @@ fn dispatch<C: RestContext + 'static>(
             return Ok(response);
         }
     }
-    let outcome: Outcome = match permission(ctx, &matched, method, &query)? {
+    if method == "POST"
+        && matches!(route_pattern, "/wp/v2/categories" | "/wp/v2/tags")
+        && get.get(&Key::from_bytes(b"name".to_vec())).is_none()
+    {
+        // WP_REST_Request::has_valid_params: required arguments come first.
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"rest_missing_callback_param")),
+            ("message", text(b"Missing parameter(s): name")),
+            (
+                "data",
+                assoc(vec![
+                    ("status", Value::Int(400)),
+                    ("params", list(vec![text(b"name")])),
+                ]),
+            ),
+        ]));
+        response.status = 400;
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
+    let outcome: Outcome = match permission(ctx, &matched, method, &query, get)? {
         Err(error) => Ok(Err(error)),
         Ok(()) => {
             let route = routes::ROUTES[matched.index].0;
@@ -798,8 +849,8 @@ fn dispatch<C: RestContext + 'static>(
                     return unsupported(format!("REST writes with {name} configured"));
                 }
                 match (route, method) {
-                    ("/wp/v2/posts", "POST") => post_writes::create(ctx, &posts::POST, get),
-                    ("/wp/v2/pages", "POST") => post_writes::create(ctx, &posts::PAGE, get),
+                    ("/wp/v2/posts", "POST") => post_save::create(ctx, &posts::POST, get),
+                    ("/wp/v2/pages", "POST") => post_save::create(ctx, &posts::PAGE, get),
                     (r"/wp/v2/posts/(?P<id>[\d]+)", "DELETE") => {
                         post_deletes::delete(ctx, &posts::POST, &matched, get)
                     }
@@ -807,10 +858,29 @@ fn dispatch<C: RestContext + 'static>(
                         post_deletes::delete(ctx, &posts::PAGE, &matched, get)
                     }
                     (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        post_updates::update(ctx, &posts::POST, &matched, get)
+                        post_save::update(ctx, &posts::POST, &matched, get)
                     }
                     (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        post_updates::update(ctx, &posts::PAGE, &matched, get)
+                        post_save::update(ctx, &posts::PAGE, &matched, get)
+                    }
+                    ("/wp/v2/settings", "POST" | "PUT" | "PATCH") => {
+                        settings::update_item(ctx, get)
+                    }
+                    ("/wp/v2/categories", "POST") => {
+                        term_writes::create(ctx, &terms::CATEGORY, get)
+                    }
+                    ("/wp/v2/tags", "POST") => term_writes::create(ctx, &terms::POST_TAG, get),
+                    (r"/wp/v2/categories/(?P<id>[\d]+)", "DELETE") => {
+                        term_writes::delete(ctx, &terms::CATEGORY, &matched, get)
+                    }
+                    (r"/wp/v2/tags/(?P<id>[\d]+)", "DELETE") => {
+                        term_writes::delete(ctx, &terms::POST_TAG, &matched, get)
+                    }
+                    (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        term_writes::update(ctx, &terms::CATEGORY, &matched, get)
+                    }
+                    (r"/wp/v2/tags/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        term_writes::update(ctx, &terms::POST_TAG, &matched, get)
                     }
                     _ => unsupported(format!("REST handler {method} {route}")),
                 }
@@ -1172,12 +1242,29 @@ pub fn serve<C: RestContext + 'static>(
         let matched = match_route(&route, &method)?
             .filter(|m| m.index == index)
             .ok_or_else(|| RestError::Unsupported("rematching REST route".into()))?;
-        let q = match params::validate(ctx, routes::ROUTES[matched.index].0, get)? {
+        // Successful post writes and term creates/updates set the request's
+        // context to 'edit' before rest_send_allow_header runs.
+        let mut allow_get = get.clone();
+        let route_pattern = routes::ROUTES[matched.index].0;
+        let term_route = route_pattern.starts_with("/wp/v2/categories")
+            || route_pattern.starts_with("/wp/v2/tags");
+        if method != "GET" && result.status < 300 && !(term_route && method == "DELETE") {
+            allow_get.insert(Key::from_bytes(b"context".to_vec()), text(b"edit"));
+        }
+        let q = match params::validate(ctx, route_pattern, &allow_get)? {
             Ok(q) => q,
             // Invalid parameters: permission callbacks still see the request.
-            Err(_) => params::Query::defaults(get),
+            Err(_) => params::Query::defaults(&allow_get),
         };
-        let allowed = allowed_methods(ctx, &matched, &q)?;
+        // The permission callbacks see the request's own arguments; GET
+        // requests keep the URL-parameter-only checks of the ported reads.
+        let empty = PhpArray::new();
+        let arguments = if method == "GET" {
+            empty
+        } else {
+            request_arguments(ctx, &method, get)?
+        };
+        let allowed = allowed_methods(ctx, &matched, &q, &arguments)?;
         if !allowed.is_empty() {
             result.header("Allow", allowed.join(", "), true);
         }
