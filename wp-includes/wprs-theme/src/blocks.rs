@@ -205,6 +205,15 @@ pub fn render<C: ThemeContext>(
         Some(b"core/term-count") => crate::term_blocks::count(ctx, block)?,
         Some(b"core/query-total") => crate::query_loop::query_total(ctx, block)?,
         Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
+        Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
+        // render_block_core_file: the saved markup unless the PDF preview
+        // needs the file view script module and its directives.
+        Some(b"core/file") => {
+            if attribute(block, &["displayPreview"]).is_some_and(Value::to_bool) {
+                return unsupported("file block PDF preview interactivity");
+            }
+            inner.to_vec()
+        }
         // render_block_core_shortcode: wpautop( $content ); shortcodes run
         // later in the_content.
         Some(b"core/shortcode") => wprs_formatting::autop::wpautop(inner, true)

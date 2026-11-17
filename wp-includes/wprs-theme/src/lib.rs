@@ -17,6 +17,7 @@ pub mod comments;
 mod date;
 mod excerpt;
 mod files;
+mod footnotes;
 pub mod global_styles;
 mod latest_comments;
 mod latest_posts;

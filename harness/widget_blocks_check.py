@@ -97,6 +97,11 @@ BLOCKS = {
         '<!-- wp:shortcode -->\nline one\nline two\n\n[caption]x[/caption]\n<!-- /wp:shortcode -->',
         '<!-- wp:shortcode /-->',
     ],
+    'file': [
+        '<!-- wp:file {"id":9,"href":"http://example.com/a.pdf"} --><div class="wp-block-file"><a href="http://example.com/a.pdf">a</a><a href="http://example.com/a.pdf" class="wp-block-file__button wp-element-button" download>Download</a></div><!-- /wp:file -->',
+        '<!-- wp:file {"id":9,"href":"http://example.com/a.pdf","displayPreview":false,"className":"x"} --><div class="wp-block-file x"><a href="http://example.com/a.pdf">a</a></div><!-- /wp:file -->',
+    ],
+    'footnotes': [block('footnotes'), block('footnotes', {'className': 'x'})],
     'term-name': [
         block('term-name'),
         block('term-name', {'level': 2, 'isLink': True}),
@@ -127,6 +132,8 @@ PATHS = {
     'latest-comments': ['/', '/?p=1', '/?p=5', '/?cat=1'],
     'post-time-to-read': ['/', '/?p=1', '/?page_id=2', '/?p=999'],
     'shortcode': ['/'],
+    'file': ['/'],
+    'footnotes': ['/', '/?p=1', '/?p=999'],
     'term-name': ['/', '/?cat=1', '/?cat=2', '/?tag=wprs-tag', '/?p=1'],
     'term-count': ['/?cat=1', '/?tag=wprs-tag', '/'],
     'query-total': ['/', '/?paged=2', '/?cat=1', '/?s=Harness', '/?s=zzznomatch', '/?query-4-page=2', '/?query-4-page=3',
