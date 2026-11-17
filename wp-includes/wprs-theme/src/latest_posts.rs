@@ -1,0 +1,342 @@
+//! blocks/latest-posts.php::render_block_core_latest_posts.
+//!
+//! Featured images for posts that have a thumbnail and the `full_post`
+//! content mode refuse explicitly; every other branch is ported.
+use crate::blocks::{escape_html, escaped, wrapper};
+use crate::{ThemeContext, ThemeError};
+use std::sync::Arc;
+use wprs_blocks::{Block, registry};
+use wprs_feeds::content;
+use wprs_hooks::{Callback, apply_filters};
+use wprs_php::{Key, PhpArray, Value};
+use wprs_query::{Row, wp_query::post_id};
+
+const LENGTH_CALLBACK: &str = "block_core_latest_posts_get_excerpt_length";
+
+fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
+    Err(ThemeError::Unsupported(part.into()))
+}
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+/// WP_Block's `$attributes`: the parsed attributes over block.json defaults.
+fn attributes(block: &Block) -> PhpArray {
+    let mut attrs = registry::get_registered(b"core/latest-posts")
+        .map(|t| t.attribute_defaults.clone())
+        .unwrap_or_default();
+    if let Value::Array(given) = &block.attrs {
+        for (name, value) in given.iter() {
+            attrs.insert(name.clone(), value.clone());
+        }
+    }
+    attrs
+}
+
+/// `isset( $attributes[...] ) && $attributes[...]`.
+fn truthy(attrs: &PhpArray, path: &[&str]) -> bool {
+    registry::array_get(attrs, path).is_some_and(|v| !matches!(v, Value::Null) && v.to_bool())
+}
+
+fn is_set(attrs: &PhpArray, path: &[&str]) -> bool {
+    registry::array_get(attrs, path).is_some_and(|v| !matches!(v, Value::Null))
+}
+
+fn get(attrs: &PhpArray, name: &str) -> Value {
+    attrs.get(&key(name)).cloned().unwrap_or(Value::Null)
+}
+
+fn require_unhooked<C: ThemeContext>(ctx: &mut C, hook: &str) -> Result<(), ThemeError> {
+    if ctx.hooks().has(hook, None, None).to_bool() {
+        return unsupported(&format!("{hook} callbacks"));
+    }
+    Ok(())
+}
+
+/// PHP string conversion for the scalar values used in class names.
+fn strval(value: &Value) -> Vec<u8> {
+    match value {
+        Value::String(s) => s.clone(),
+        Value::Int(i) => i.to_string().into_bytes(),
+        Value::Bool(true) => b"1".to_vec(),
+        Value::Float(f) if f.fract() == 0.0 && f.abs() < 1e15 => {
+            (*f as i64).to_string().into_bytes()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// post-thumbnail-template.php::has_post_thumbnail for a post or page.
+fn has_post_thumbnail<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<bool, ThemeError> {
+    let id = post_id(post);
+    let prefix = ctx.table_prefix();
+    let thumbnail = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
+    let thumbnail = thumbnail
+        .first()
+        .map_or(0, |v| Value::String(v.clone()).to_int());
+    let thumbnail = apply_filters(
+        ctx,
+        "post_thumbnail_id",
+        Value::Int(thumbnail),
+        &[content::post_value(post)],
+    )
+    .to_int();
+    Ok(apply_filters(
+        ctx,
+        "has_post_thumbnail",
+        Value::Bool(thumbnail != 0),
+        &[Value::Int(id), Value::Int(thumbnail)],
+    )
+    .to_bool())
+}
+
+/// get_the_date( $format ) for the current post (date_format when empty).
+fn get_the_date<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Row,
+    format: &str,
+) -> Result<Vec<u8>, ThemeError> {
+    let date = crate::date::post_datetime(ctx, &content::field(post, "post_date"))?;
+    let pattern = if format.is_empty() {
+        crate::date::date_format(ctx)?
+    } else {
+        format.to_string()
+    };
+    Ok(crate::date::format(ctx, &date, &pattern)?.into_bytes())
+}
+
+/// get_the_author_meta( 'display_name' ) for the post's `$authordata`.
+fn author_display_name<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
+    let author = Value::String(content::field(post, "post_author")).to_int();
+    let prefix = ctx.table_prefix();
+    let names = if author > 0 {
+        ctx.query_column(&format!(
+            "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
+        ))?
+    } else {
+        Vec::new()
+    };
+    let user_id = if names.is_empty() { 0 } else { author };
+    let name = names.first().cloned().unwrap_or_default();
+    match apply_filters(
+        ctx,
+        "get_the_author_display_name",
+        Value::String(name),
+        &[Value::Int(user_id), Value::Bool(false)],
+    ) {
+        Value::String(s) => Ok(s),
+        Value::Int(n) => Ok(n.to_string().into_bytes()),
+        Value::Null | Value::Bool(false) => Ok(Vec::new()),
+        _ => unsupported("author display name coercion"),
+    }
+}
+
+fn query_args(attrs: &PhpArray) -> PhpArray {
+    let mut args = PhpArray::new();
+    args.insert(key("posts_per_page"), get(attrs, "postsToShow"));
+    args.insert(key("post_status"), Value::String(b"publish".to_vec()));
+    args.insert(key("order"), get(attrs, "order"));
+    args.insert(key("orderby"), get(attrs, "orderBy"));
+    args.insert(key("ignore_sticky_posts"), Value::Bool(true));
+    args.insert(key("no_found_rows"), Value::Bool(true));
+    if let Some(Value::Array(categories)) = attrs.get(&key("categories"))
+        && !categories.is_empty()
+    {
+        // array_column( $attributes['categories'], 'id' ).
+        let mut ids = PhpArray::new();
+        let mut index = 0;
+        for (_, row) in categories.iter() {
+            if let Value::Array(row) = row
+                && let Some(id) = row.get(&key("id"))
+            {
+                ids.insert(Key::Int(index), id.clone());
+                index += 1;
+            }
+        }
+        args.insert(key("category__in"), Value::Array(ids));
+    }
+    if is_set(attrs, &["selectedAuthor"]) {
+        args.insert(key("author"), get(attrs, "selectedAuthor"));
+    }
+    args
+}
+
+pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let attrs = attributes(block);
+    if matches!(attrs.get(&key("categories")), Some(Value::String(_))) {
+        return unsupported("latest-posts string categories");
+    }
+    if truthy(&attrs, &["displayPostContent"])
+        && matches!(attrs.get(&key("displayPostContentRadio")), Some(Value::String(s)) if s == b"full_post")
+    {
+        return unsupported("latest-posts full post content");
+    }
+    let excerpt_length = get(&attrs, "excerptLength");
+    let length = match &excerpt_length {
+        Value::Int(n) => *n,
+        _ => return unsupported("non-integer latest-posts excerptLength"),
+    };
+    for hook in [
+        "loop_start",
+        "the_post",
+        "loop_end",
+        "get_post_time",
+        "get_the_date",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    query.query(ctx, query_args(&attrs))?;
+    // update_post_caches() for the block query's posts.
+    wprs_feeds::terms::prime_post_terms(ctx, &query.posts)?;
+
+    // add_filter( 'excerpt_length', ..., 20 ) for the whole loop.
+    let filtered_length = excerpt_length.clone();
+    ctx.hooks().add(
+        "excerpt_length",
+        LENGTH_CALLBACK,
+        20,
+        Callback {
+            function: Arc::new(move |_: &mut C, _: &[Value]| filtered_length.clone()),
+            accepted_args: 1,
+        },
+    );
+    let previous = ctx.feed_state().post.clone();
+    let result = items(ctx, &attrs, &query, length);
+    // $post = $previous_post; setup_postdata() on the global query when set.
+    ctx.feed_state().post = previous.clone();
+    if let Some(previous) = &previous
+        && let Some(main) = ctx.feed_state().wp_query.clone()
+    {
+        content::setup_postdata(ctx, &main, previous);
+    }
+    ctx.hooks().remove("excerpt_length", LENGTH_CALLBACK, 20);
+    let list_items = result?;
+
+    let layout = match attrs.get(&key("layout")) {
+        Some(Value::Array(layout)) => layout.clone(),
+        _ => PhpArray::new(),
+    };
+    let legacy_grid =
+        matches!(attrs.get(&key("postLayout")), Some(Value::String(s)) if s == b"grid");
+    let layout_grid = match layout.get(&key("type")) {
+        Some(Value::Null) | None => legacy_grid,
+        Some(Value::String(t)) => t == b"grid",
+        Some(_) => false,
+    };
+    let column_count = match layout.get(&key("columnCount")) {
+        Some(v) if !matches!(v, Value::Null) => v.clone(),
+        _ => get(&attrs, "columns"),
+    };
+    let mut classes: Vec<Vec<u8>> = vec![b"wp-block-latest-posts__list".to_vec()];
+    if layout_grid {
+        classes.push(b"is-grid".to_vec());
+        if column_count.to_bool() {
+            let title = [b"columns-".as_slice(), &strval(&column_count)].concat();
+            let class = wprs_formatting::slug::sanitize_title::<C, std::convert::Infallible>(
+                ctx, &title, b"",
+            )
+            .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?;
+            classes.push(class);
+            if layout
+                .get(&key("minimumColumnWidth"))
+                .is_some_and(Value::to_bool)
+            {
+                classes.push(b"has-native-responsive-grid".to_vec());
+            }
+        }
+    }
+    if truthy(&attrs, &["displayPostDate"]) {
+        classes.push(b"has-dates".to_vec());
+    }
+    if truthy(&attrs, &["displayAuthor"]) {
+        classes.push(b"has-author".to_vec());
+    }
+    if is_set(&attrs, &["style", "elements", "link", "color", "text"]) {
+        classes.push(b"has-link-color".to_vec());
+    }
+    let wrapper_attributes = wrapper(ctx, block, &classes.join(&b' '))?;
+    Ok([
+        b"<ul ".as_slice(),
+        &wrapper_attributes,
+        b">",
+        &list_items,
+        b"</ul>",
+    ]
+    .concat())
+}
+
+fn items<C: ThemeContext>(
+    ctx: &mut C,
+    attrs: &PhpArray,
+    query: &wprs_query::wp_query::WpQuery,
+    length: i64,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut out = Vec::new();
+    for post in &query.posts {
+        // $query->the_post().
+        ctx.feed_state().post = Some(post.clone());
+        content::setup_postdata(ctx, query, post);
+        let link = content::get_permalink(ctx, post)?;
+        let post_link = content::esc_url(ctx, &link)?;
+        let mut title = content::get_the_title(ctx, post)?;
+        if title.is_empty() || title == b"0" {
+            title = b"(no title)".to_vec();
+        }
+        out.extend(b"<li>");
+        if truthy(attrs, &["displayFeaturedImage"]) && has_post_thumbnail(ctx, post)? {
+            return unsupported("latest-posts featured images");
+        }
+        out.extend(b"<a class=\"wp-block-latest-posts__post-title\" href=\"");
+        out.extend(content::esc_url(ctx, &post_link)?);
+        out.extend(b"\">");
+        out.extend(&title);
+        out.extend(b"</a>");
+        if truthy(attrs, &["displayAuthor"]) {
+            let name = author_display_name(ctx, post)?;
+            if !name.is_empty() && name != b"0" {
+                out.extend(b"<div class=\"wp-block-latest-posts__post-author\">by ");
+                out.extend(name);
+                out.extend(b"</div>");
+            }
+        }
+        if truthy(attrs, &["displayPostDate"]) {
+            let iso = get_the_date(ctx, post, "c")?;
+            let local = get_the_date(ctx, post, "")?;
+            out.extend(b"<time datetime=\"");
+            out.extend(escaped(ctx, &iso)?);
+            out.extend(b"\" class=\"wp-block-latest-posts__post-date\">");
+            out.extend(local);
+            out.extend(b"</time>");
+        }
+        if truthy(attrs, &["displayPostContent"])
+            && matches!(attrs.get(&key("displayPostContentRadio")), Some(Value::String(s)) if s == b"excerpt")
+        {
+            let mut excerpt = content::get_the_excerpt(ctx, post)?;
+            if excerpt.ends_with(b" [&hellip;]") {
+                let filtered = apply_filters(ctx, "excerpt_length", Value::Int(length), &[]);
+                if filtered.to_int() <= length {
+                    excerpt.truncate(excerpt.len() - 11);
+                    excerpt.extend(
+                        b"\xe2\x80\xa6 <a class=\"wp-block-latest-posts__read-more\" href=\"",
+                    );
+                    excerpt.extend(content::esc_url(ctx, &post_link)?);
+                    excerpt.extend(
+                        b"\" rel=\"noopener\">Read more<span class=\"screen-reader-text\">: ",
+                    );
+                    excerpt.extend(escape_html(ctx, &title)?);
+                    excerpt.extend(b"</span></a>");
+                }
+            }
+            if content::post_password_required(ctx, post) {
+                excerpt = b"This content is password protected.".to_vec();
+            }
+            out.extend(b"<div class=\"wp-block-latest-posts__post-excerpt\">");
+            out.extend(excerpt);
+            out.extend(b"</div>");
+        }
+        out.extend(b"</li>\n");
+    }
+    Ok(out)
+}

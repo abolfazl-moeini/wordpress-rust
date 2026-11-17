@@ -4,8 +4,8 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-17 (hover navigation submenus, home/social links and
-pinned social icons; exact PHP default string trimming).
+Updated: 2026-11-17 (latest-posts block, grid layout support, category__*/tag__*
+query variables).
 
 ## Scope and priority
 
@@ -46,6 +46,9 @@ capabilities) and M5 (REST reads).
   pages, password posts, category/tag/author/date archives, search, 404.
   Query loops, comments family, search/image/navigation and 46 TT5 patterns.
   Hover submenus, home/social links: 108 exact PHP block probes pass.
+  Latest-posts (excerpts, author, dates, category/author filters, legacy and
+  grid layouts): 132 exact probes (`harness/latest_posts_check.py`). Featured
+  images with a thumbnail, `full_post` content and string categories refuse.
 - Logged-in TT5 pages: persisted cookie sessions, role/capability-visible private
   posts, toolbar nodes/assets/bump styles, body classes, comment edit links,
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
@@ -113,7 +116,8 @@ Theme.json uses Arc-shared trees and one content-keyed process cache revision.
 
 ## Next tasks
 
-1. Continue remaining dynamic blocks (latest-posts), then pretty permalinks.
+1. Continue remaining dynamic blocks, element/colour wrapper supports, then
+   pretty permalinks.
 2. wp-admin shell and block-editor groundwork (dashboard, editor
    bootstrap, the REST endpoints the editor loads, media uploads).
 3. i18n (`.mo` loading, locale switching): both locale variants depend on it.

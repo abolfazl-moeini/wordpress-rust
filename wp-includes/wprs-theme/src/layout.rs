@@ -304,6 +304,10 @@ pub fn render<C: ThemeContext>(
                     | "orientation"
                     | "verticalAlignment"
                     | "flexWrap"
+                    | "columnCount"
+                    | "minimumColumnWidth"
+                    | "rowCount"
+                    | "autoFit"
             )
         }) {
             return Ok(None);
@@ -323,6 +327,7 @@ pub fn render<C: ThemeContext>(
         "default" => "is-layout-flow",
         "constrained" => "is-layout-constrained",
         "flex" => "is-layout-flex",
+        "grid" => "is-layout-grid",
         _ => return Ok(None),
     };
     let mut classes = Vec::new();
@@ -566,6 +571,15 @@ pub fn render<C: ThemeContext>(
             }
             styles.add(selector, declarations);
         }
+        "grid" => grid_styles(
+            &mut styles,
+            &selector,
+            &used,
+            has_gap,
+            skip_gap,
+            &gap,
+            &fallback,
+        )?,
         _ => unreachable!(),
     }
     if !styles.0.is_empty() {
@@ -595,4 +609,129 @@ pub fn render<C: ThemeContext>(
         tags.add_class(class.as_bytes());
     }
     Ok(Some(tags.get_updated_html()))
+}
+
+/// PHP string conversion of a scalar layout property.
+fn php_string(value: &Json) -> Result<String, ThemeError> {
+    match value {
+        Json::String(text) => Ok(text.clone()),
+        Json::Number(number) if number.is_i64() || number.is_u64() => Ok(number.to_string()),
+        Json::Bool(true) => Ok("1".into()),
+        Json::Bool(false) | Json::Null => Ok(String::new()),
+        _ => Err(ThemeError::Unsupported(
+            "non-scalar grid layout value".into(),
+        )),
+    }
+}
+
+/// PHP `empty()` for a layout property.
+fn is_empty(value: Option<&Json>) -> bool {
+    match value {
+        None | Some(Json::Null) | Some(Json::Bool(false)) => true,
+        Some(Json::String(text)) => text.is_empty() || text == "0",
+        Some(Json::Number(number)) => number.as_f64() == Some(0.0),
+        Some(Json::Array(values)) => values.is_empty(),
+        Some(Json::Object(values)) => values.is_empty(),
+        Some(Json::Bool(true)) => false,
+    }
+}
+
+/// The `grid` branch of layout.php::wp_get_layout_style without viewport
+/// overrides.
+fn grid_styles(
+    styles: &mut StyleStore,
+    selector: &str,
+    layout: &Json,
+    has_gap: bool,
+    skip_gap: bool,
+    gap: &Json,
+    fallback: &Json,
+) -> Result<(), ThemeError> {
+    let fallback_side = |side: &str| -> Json {
+        match fallback {
+            Json::Object(values) => values
+                .get(side)
+                .filter(|value| !value.is_null())
+                .or_else(|| values.values().next())
+                .cloned()
+                .unwrap_or(Json::Null),
+            other => other.clone(),
+        }
+    };
+    let mut responsive = php_string(&fallback_side("left"))?;
+    let mut gap_value = None;
+    if has_gap && !gap.is_null() {
+        let combined = if gap.is_object() {
+            ["top", "left"]
+                .iter()
+                .map(|side| {
+                    let value = gap
+                        .get(side)
+                        .filter(|value| !value.is_null())
+                        .cloned()
+                        .unwrap_or_else(|| fallback_side(side));
+                    if value.is_string() {
+                        css_value(&value)
+                    } else {
+                        php_string(&value)
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?
+                .join(" ")
+        } else {
+            css_value(gap)?
+        };
+        let combined = combined.trim().to_string();
+        responsive = combined.clone();
+        gap_value = Some(combined);
+    }
+    if responsive == "0" {
+        responsive = "0px".into();
+    }
+    let column_count = layout.get("columnCount");
+    let minimum = layout.get("minimumColumnWidth");
+    let placement = if is_empty(layout.get("autoFit")) {
+        "auto-fill"
+    } else {
+        "auto-fit"
+    };
+    let columns = if !is_empty(column_count) && !is_empty(minimum) {
+        let count = php_string(column_count.expect("column count"))?;
+        let minimum = php_string(minimum.expect("minimum width"))?;
+        format!(
+            "repeat({placement}, minmax(max(min({minimum}, 100%), (100% - ({responsive} * ({count} - 1))) /{count}), 1fr))"
+        )
+    } else if !is_empty(column_count) {
+        let count = php_string(column_count.expect("column count"))?;
+        format!("repeat({count}, minmax(0, 1fr))")
+    } else {
+        let minimum = if is_empty(minimum) {
+            "12rem".to_string()
+        } else {
+            php_string(minimum.expect("minimum width"))?
+        };
+        format!("repeat({placement}, minmax(min({minimum}, 100%), 1fr))")
+    };
+    let mut declarations = vec![("grid-template-columns".to_string(), columns)];
+    if is_empty(column_count) || !is_empty(minimum) {
+        declarations.push(("container-type".into(), "inline-size".into()));
+    }
+    styles.add(selector.to_string(), declarations);
+    if !is_empty(column_count) && !is_empty(layout.get("rowCount")) {
+        let rows = php_string(&layout["rowCount"])?;
+        styles.add(
+            selector.to_string(),
+            vec![(
+                "grid-template-rows".into(),
+                format!("repeat({rows}, minmax(1rem, auto))"),
+            )],
+        );
+    }
+    if has_gap
+        && !skip_gap
+        && let Some(gap) = gap_value
+    {
+        styles.add(selector.to_string(), vec![("gap".into(), gap)]);
+    }
+    Ok(())
 }

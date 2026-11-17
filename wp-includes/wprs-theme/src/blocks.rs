@@ -38,7 +38,10 @@ fn tag(block: &Block, default: i64) -> String {
 pub(crate) fn escaped<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
     Ok(content::esc_attr(ctx, input)?)
 }
-fn escape_html<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn escape_html<C: ThemeContext>(
+    ctx: &mut C,
+    input: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
     match wprs_formatting::escaping::esc_html(ctx, input)
         .map_err(|error| ThemeError::Unsupported(format!("HTML escaping: {error:?}")))?
     {
@@ -192,6 +195,7 @@ pub fn render<C: ThemeContext>(
         Some(b"core/cover") => crate::button::cover(block, inner)?,
         Some(b"core/list") => crate::button::list(inner),
         Some(b"core/post-excerpt") => crate::excerpt::render(ctx, block)?,
+        Some(b"core/latest-posts") => crate::latest_posts::render(ctx, block)?,
         Some(b"core/query") => crate::query_loop::query(ctx, block, inner)?,
         Some(b"core/query-title") => crate::query_loop::query_title(ctx, block)?,
         Some(b"core/term-description") => crate::query_loop::term_description(ctx, block)?,

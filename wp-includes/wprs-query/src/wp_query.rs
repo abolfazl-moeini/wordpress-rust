@@ -2354,18 +2354,37 @@ fn parse_tax_query<C: QueryContext>(
             );
         }
     }
-    for name in [
-        "category__in",
-        "category__not_in",
-        "category__and",
-        "tag__in",
-        "tag__not_in",
-        "tag__and",
+    // A single category__and term becomes category__in.
+    if !var_empty(q, "category__and") {
+        let and = php_array_cast(get(q, "category__and"));
+        if and.iter().count() == 1 {
+            let first = absint(and.iter().next().map(|(_, v)| v));
+            if !matches!(
+                get(q, "category__in"),
+                None | Some(Value::Null) | Some(Value::Array(_))
+            ) {
+                return Err(QueryError::Unsupported(
+                    "scalar category__in with a single category__and",
+                ));
+            }
+            push_list(q, "category__in", Value::Int(first));
+            q.remove(&Key::from_bytes(b"category__and".to_vec()));
+        }
+    }
+    for (name, operator, field, children) in [
+        ("category__in", "IN", true, Some(false)),
+        ("category__not_in", "NOT IN", false, Some(false)),
+        ("category__and", "AND", true, Some(false)),
     ] {
-        if !var_empty(q, name) {
-            return Err(QueryError::Unsupported(
-                "category__*/tag__* query variables",
-            ));
+        if let Some(ids) = term_id_list(q, name)? {
+            let mut clause = Clause::new("category", ids).operator(operator);
+            if field {
+                clause = clause.field("term_id");
+            }
+            if let Some(children) = children {
+                clause = clause.children(children);
+            }
+            clauses.push(clause);
         }
     }
     let tag = s(q, "tag")?;
@@ -2400,6 +2419,15 @@ fn parse_tax_query<C: QueryContext>(
         let id = absint(get(q, "tag_id"));
         set(q, "tag_id", Value::Int(id));
         clauses.push(Clause::new("post_tag", vec![Value::Int(id)]));
+    }
+    for (name, operator) in [
+        ("tag__in", "IN"),
+        ("tag__not_in", "NOT IN"),
+        ("tag__and", "AND"),
+    ] {
+        if let Some(ids) = term_id_list(q, name)? {
+            clauses.push(Clause::new("post_tag", ids).operator(operator));
+        }
     }
     for (name, operator) in [("tag_slug__in", None), ("tag_slug__and", Some("AND"))] {
         let Some(Value::Array(slugs)) = get(q, name).cloned() else {
@@ -2688,4 +2716,47 @@ fn date_query_sql<C: QueryContext>(
         Value::String(v) => sql_text(&v),
         _ => Err(QueryError::Unsupported("non-string get_date_sql")),
     }
+}
+
+/// `(array) $value`.
+fn php_array_cast(value: Option<&Value>) -> PhpArray {
+    match value {
+        None | Some(Value::Null) => PhpArray::new(),
+        Some(Value::Array(list)) => list.clone(),
+        Some(scalar) => {
+            let mut list = PhpArray::new();
+            list.insert(Key::Int(0), scalar.clone());
+            list
+        }
+    }
+}
+
+/// `array_map( 'absint', array_unique( (array) $q[$name] ) )`, sorted and
+/// stored back, for a non-empty term ID query variable.
+fn term_id_list(q: &mut PhpArray, name: &str) -> Result<Option<Vec<Value>>, QueryError> {
+    if var_empty(q, name) {
+        return Ok(None);
+    }
+    let list = php_array_cast(get(q, name));
+    // array_unique compares the string forms and keeps the first occurrence.
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    let mut ids: Vec<i64> = Vec::new();
+    for (_, value) in list.iter() {
+        if matches!(value, Value::Array(_)) {
+            return Err(QueryError::Unsupported("nested term ID query variables"));
+        }
+        let text = php_string(Some(value))?;
+        if seen.contains(&text) {
+            continue;
+        }
+        seen.push(text);
+        ids.push(absint(Some(value)));
+    }
+    ids.sort();
+    let mut stored = PhpArray::new();
+    for (index, id) in ids.iter().enumerate() {
+        stored.insert(Key::Int(index as i64), Value::Int(*id));
+    }
+    set(q, name, Value::Array(stored));
+    Ok(Some(ids.into_iter().map(Value::Int).collect()))
 }

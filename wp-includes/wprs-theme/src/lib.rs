@@ -15,6 +15,7 @@ mod date;
 mod excerpt;
 mod files;
 pub mod global_styles;
+mod latest_posts;
 pub mod layout;
 mod navigation;
 mod navigation_items;
