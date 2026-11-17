@@ -13,9 +13,9 @@ closed or that the machine will remain awake. A genuine blocker may need owner
 input; continue any independent authorized work while that question is open.
 Never hide parity failures or claim unfinished milestones are complete.
 
-Docker remains deferred. Use the native PHP/MySQL reference. Read
-`docs/STATUS.md` at the start of a resumed session, then the applicable spec and
-pinned WordPress sources. Keep this task list and STATUS current.
+Docker remains deferred. Use the native PHP/MySQL reference. Read `AGENTS.md`
+and `docs/STATUS.md` at the start of a resumed session, then the applicable spec
+and pinned WordPress sources. Keep this task list and STATUS current.
 
 ## Current owner-approved scope
 
@@ -92,7 +92,11 @@ Security and data integrity still apply to every implemented path.
 - [x] Single-site expired-transient batch cleanup and native SQL evidence.
 - [ ] Deprecated transient diagnostics.
 - [x] Preserve SQL NULL/empty-string fixture differences and verify corruption detection.
-- [ ] Expand active single-site M0 fixtures/settings: unit content, scale, permalinks, locales and block themes.
+- [x] Active single-site M0 fixtures/settings: `unit` and `scale` families, generated URL corpus, and the
+      permalink/time zone/locale/theme matrix (`harness/families.py`). Their baselines await owner acceptance.
+- [x] Regression gate with an owner-approved known-failure baseline, oracle guard, per-worktree harness instances.
+- [ ] Work down the `unit` and `scale` family failures; add the theme unit test media (attachments are skipped).
+- [ ] Run the CI `differential` job on a Linux runner and fix what it finds.
 - [x] Pinned single-site fresh-schema DDL, empty-database guard and native DDL matrix.
 - [x] Fresh installer default options and five persisted roles, verified against PHP in four prefix configurations.
 - [x] Fresh installer administrator, first-run content and completion marker (all 12 tables match PHP in four configurations).
@@ -150,8 +154,9 @@ partial resources are ignored and inactive; no extra HTTP listener is running.
 1. Select the next integrated core capability under SPEC §2.5; read its pinned source and contract.
 2. Add or extend the oracle/contract checks needed for that capability; avoid unrelated helper corpus expansion.
 3. Implement a coherent slice that advances that core capability, including only the helpers it needs.
-4. Run appropriate regression checks without suppressing unfinished failures.
-5. Update the ledger, STATUS and this queue; commit the verified slice.
+4. Run `./harness/run quick`; it must exit 0. Fix regressions; remove baseline cases that now pass.
+5. Update the ledger and this queue, refresh the numbers in STATUS, and commit the verified slice
+   with a message that says which parity cases moved.
 6. Start the next unblocked slice immediately.
 
 ## Follow-up oracle edge case

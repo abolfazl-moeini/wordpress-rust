@@ -1,0 +1,14 @@
+{
+  "family": "smoke",
+  "note": "Owner-approved failing cases. The gate passes only when the failing set equals this list. Remove a case when it passes; adding one needs owner approval (harness/oracle_guard.py).",
+  "groups": [
+    {
+      "reason": "JSON stored values have different byte lengths from PHP serialization at the autoload-size boundary (SPEC.md section 5.3; docs/DEVIATIONS.md).",
+      "ids": [
+        "native-options:0525",
+        "native-options:0567",
+        "suite:native-options"
+      ]
+    }
+  ]
+}

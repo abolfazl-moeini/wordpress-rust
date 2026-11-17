@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import random
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -17,6 +18,8 @@ import urllib.error
 import urllib.request
 
 from compare import differences, normalized
+import gate
+import oracle_guard
 from hook_corpus import programs as hook_programs
 from cache_corpus import programs as cache_programs
 from options_corpus import programs as option_programs
@@ -40,8 +43,15 @@ from utf8_corpus import programs as utf8_programs, generate_requests as generate
 # Byte-preserving transport adds array/key envelopes around PHP JSON depth 512.
 sys.setrecursionlimit(10000)
 
+import instance
+
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL = ROOT / 'harness/.local'
+# This instance's scratch files, reports and target configuration. Credentials
+# and tools are shared between instances (see instance.py).
+LOCAL = instance.DIR
+SHARED = instance.SHARED
+REFERENCE_DB = instance.REFERENCE_DB
+TARGET_DB = instance.TARGET_DB
 loader = importlib.machinery.SourceFileLoader('native', str(ROOT / 'harness/native'))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 native = importlib.util.module_from_spec(spec)
@@ -101,11 +111,11 @@ def json_write(path, data, *, compact=False):
 
 
 def target_config():
-    credentials = json.loads((LOCAL / 'credentials.json').read_text())
+    credentials = json.loads((SHARED / 'credentials.json').read_text())
     path = LOCAL / 'wprs.toml'
     # The target shares the reference wp-config keys and salts so nonces, auth
     # cookies and other salted output are comparable byte for byte.
-    lines = ['[database]', 'host = "127.0.0.1"', 'port = 3307', 'name = "wprs_test"',
+    lines = ['[database]', 'host = "127.0.0.1"', f'port = {instance.MYSQL_PORT}', f'name = "{TARGET_DB}"',
              'user = "wprs_test"', 'password = ' + json.dumps(credentials['wprs_password']),
              'charset = "utf8mb4"', 'prefix = "wp_"', 'pool_max = 1', '[wordpress]']
     for name in ['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
@@ -117,11 +127,27 @@ def target_config():
     return path
 
 
-def prepare():
-    print('Preparing native oracle, fixtures, goldens and inventory...', flush=True)
+def transfer():
+    """Reset the disposable target database from this instance's reference."""
+    print(native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json')))
+    if not json.loads((LOCAL / 'snapshot.json').read_text())['passed']:
+        raise RuntimeError('Fixture transfer differs; inspect snapshot.json')
+
+
+def prepare_instance():
+    """Start this instance's reference and load this checkout's fixtures.
+
+    Fixtures are idempotent, so this runs before every comparison: a branch
+    that adds fixture rows sees them, and no run depends on what an earlier
+    run left behind."""
     execute([ROOT / 'harness/native', 'start'])
     print(native.wp('eval-file', str(ROOT / 'harness/php/fixtures.php'), str(LOCAL / 'corpus.json')))
     target_config()
+
+
+def prepare():
+    print('Preparing native oracle, fixtures, goldens and inventory...', flush=True)
+    prepare_instance()
     from config_corpus import generate as generate_config
     print(f'{generate_config(native, ROOT)} configuration oracle cases generated')
     json_write(LOCAL / 'hook-inputs.json', hook_programs())
@@ -145,9 +171,7 @@ def prepare():
     print(native.wp('eval-file', str(ROOT / 'harness/php/sanitize-option-golden.php'),
                     str(LOCAL / 'sanitize-option-inputs.json'), str(ROOT / 'harness/golden/sanitize-option.json')))
     print(native.wp('eval-file', str(ROOT / 'harness/php/database-golden.php'), str(ROOT / 'harness/golden/database.json')))
-    print(native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json')))
-    if not json.loads((LOCAL / 'snapshot.json').read_text())['passed']:
-        raise RuntimeError('Fixture transfer differs; inspect snapshot.json')
+    transfer()
     # Deterministic generative corpus, supplemented by explicit PHP edge cases.
     values = [None, False, True, 0, 1, -1, 1.9, -1.9, '', '0', '-0', '  -42px',
               '1e3', '1e-3', '0x10', '0b10', '.5', '-.5', '+42', 'foo', [], [0], {}, {'a': 1},
@@ -246,6 +270,10 @@ def prepare():
     json_write(LOCAL / 'storage-inputs.json', storage_values)
     print(native.wp('eval-file', str(ROOT / 'harness/php/storage-golden.php'),
                     str(LOCAL / 'storage-inputs.json'), str(ROOT / 'harness/golden/storage.json')))
+    prepare_inventory()
+
+
+def prepare_inventory():
     print(execute([native.PHP, ROOT / 'harness/php/inventory.php', ROOT / 'reference/wordpress', LOCAL / 'inventory.json']).strip())
     print(native.wp('eval-file', str(ROOT / 'harness/php/runtime-inventory.php'), str(LOCAL / 'inventory.json')))
     commands = json.loads(native.wp('cli', 'cmd-dump'))
@@ -267,7 +295,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def fetch(base, path, extra_headers=None, method=None, data=None):
-    headers = {'Host': '127.0.0.1:8081', 'User-Agent': 'wprs-differential/0.1', **(extra_headers or {})}
+    headers = {'Host': instance.HOST, 'User-Agent': 'wprs-differential/0.1', **(extra_headers or {})}
     request = urllib.request.Request(base + path, headers=headers, method=method, data=data)
     # Ignore proxy environment variables for the local test services.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
@@ -290,7 +318,7 @@ def http_fixture_options(overrides):
     saved = []
     try:
         for name, value in overrides.items():
-            for database in ('wprs_reference', 'wprs_test'):
+            for database in (REFERENCE_DB, TARGET_DB):
                 old = native.sql(f"SELECT COUNT(*), COALESCE(MAX(HEX(option_value)), '') FROM {database}.wp_options WHERE option_name='{name}'")
                 count, _, old_hex = old.partition('\t')
                 if count != '1' or any(c not in '0123456789ABCDEFabcdef' for c in old_hex):
@@ -363,8 +391,8 @@ def http_case(case):
                 if not json.loads((LOCAL / 'rest-write-before.json').read_text())['passed']:
                     raise RuntimeError('REST write precondition snapshots differ')
                 time.sleep(1.05 - time.time() % 1)
-            reference = normalized(fetch('http://127.0.0.1:8081', case['path'], headers, method, data))
-            actual = normalized(fetch('http://127.0.0.1:8080', case['path'], headers, method, data))
+            reference = normalized(fetch(instance.reference_base(), case['path'], headers, method, data))
+            actual = normalized(fetch(instance.wprs_base(), case['path'], headers, method, data))
             if method != 'GET':
                 native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'rest-write-after.json'))
                 state = json.loads((LOCAL / 'rest-write-after.json').read_text())
@@ -527,7 +555,7 @@ def capability_fixture_options(overrides):
     saved = []
     try:
         for name, value in overrides.items():
-            for database in ('wprs_reference', 'wprs_test'):
+            for database in (REFERENCE_DB, TARGET_DB):
                 old = native.sql(f"SELECT COUNT(*), COALESCE(MAX(HEX(option_value)), '') FROM {database}.wp_options WHERE option_name='{name}'")
                 count, _, old_hex = old.partition('\t')
                 if count != '1' or any(c not in '0123456789ABCDEFabcdef' for c in old_hex):
@@ -613,7 +641,7 @@ def database_cases(selected):
     ]
     # Deliberately corrupt only the disposable target options; restore each exact
     # value before proceeding. SQL text and credentials are never printed.
-    original = native.sql("SELECT option_name,HEX(option_value) FROM wprs_test.wp_options WHERE option_name IN ('wprs_db_version','db_version')")
+    original = native.sql(f"SELECT option_name,HEX(option_value) FROM {TARGET_DB}.wp_options WHERE option_name IN ('wprs_db_version','db_version')")
     saved = dict(line.split('\t', 1) for line in original.splitlines())
     for case_id, option, replacement, message in [
         ('database:missing-marker', 'wprs_db_version', None, 'Databases made by PHP WordPress are not supported'),
@@ -627,9 +655,9 @@ def database_cases(selected):
             # Renaming the marker models absence without changing option IDs,
             # autoload flags, row counts or auto_increment metadata.
             if replacement is None:
-                native.sql(f"UPDATE wprs_test.wp_options SET option_name='wprs_harness_hidden_marker' WHERE option_name='{option}'")
+                native.sql(f"UPDATE {TARGET_DB}.wp_options SET option_name='wprs_harness_hidden_marker' WHERE option_name='{option}'")
             else:
-                native.sql(f"UPDATE wprs_test.wp_options SET option_value='{replacement}' WHERE option_name='{option}'")
+                native.sql(f"UPDATE {TARGET_DB}.wp_options SET option_value='{replacement}' WHERE option_name='{option}'")
             command = 'serve' if case_id == 'database:serve-refuses-unmarked' else 'db-check'
             probe = subprocess.run([str(BINARY), command, '--config', str(config)], text=True, capture_output=True, timeout=15)
             cases.append({'id': case_id, 'passed': probe.returncode != 0 and message in probe.stderr,
@@ -637,9 +665,9 @@ def database_cases(selected):
                           'actual_error': probe.stderr.strip()})
         finally:
             if replacement is None:
-                native.sql(f"UPDATE wprs_test.wp_options SET option_name='{option}' WHERE option_name='wprs_harness_hidden_marker'")
+                native.sql(f"UPDATE {TARGET_DB}.wp_options SET option_name='{option}' WHERE option_name='wprs_harness_hidden_marker'")
             else:
-                native.sql(f"UPDATE wprs_test.wp_options SET option_value=UNHEX('{saved[option]}') WHERE option_name='{option}'")
+                native.sql(f"UPDATE {TARGET_DB}.wp_options SET option_value=UNHEX('{saved[option]}') WHERE option_name='{option}'")
     return [{'kind': 'database', **case} for case in cases if case['id'] in wanted]
 
 
@@ -917,6 +945,10 @@ def transient_live_cases(selected):
     case_id = 'transients:live-ctx'
     if selected is not None and selected != case_id:
         return []
+    # Earlier checks legitimately make the reference write rows (a first-use
+    # widget option, an expired theme cache). Reset the target here so the
+    # comparison below measures only what the two probes themselves leave behind.
+    transfer()
     expected = json.loads(native.wp('eval-file', str(ROOT / 'harness/php/transients-check.php')))
     process = subprocess.run([str(BINARY), 'transients-check', '--config', str(target_config()),
                               '--cleanup-now', str(expected['cleanup']['now'])],
@@ -937,7 +969,7 @@ def nullable_state_cases(selected):
     case_id = 'state:null-vs-empty'
     if selected is not None and selected != case_id:
         return []
-    rows = native.sql("SELECT meta_id,meta_value IS NULL FROM wprs_test.wp_postmeta WHERE meta_key='wprs_sql_null'").splitlines()
+    rows = native.sql(f"SELECT meta_id,meta_value IS NULL FROM {TARGET_DB}.wp_postmeta WHERE meta_key='wprs_sql_null'").splitlines()
     if len(rows) != 1:
         raise RuntimeError('Prepare the nullable metadata fixture before replaying this case')
     row_id, was_null = rows[0].split('\t')
@@ -945,11 +977,11 @@ def nullable_state_cases(selected):
     if was_null != '1':
         raise RuntimeError('Nullable target fixture is not SQL NULL; refusing to overwrite unknown state')
     try:
-        native.sql(f"UPDATE wprs_test.wp_postmeta SET meta_value='' WHERE meta_id={row_id}")
+        native.sql(f"UPDATE {TARGET_DB}.wp_postmeta SET meta_value='' WHERE meta_id={row_id}")
         native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'null-negative.json'))
         corrupted = json.loads((LOCAL / 'null-negative.json').read_text())
     finally:
-        native.sql(f"UPDATE wprs_test.wp_postmeta SET meta_value=NULL WHERE meta_id={row_id}")
+        native.sql(f"UPDATE {TARGET_DB}.wp_postmeta SET meta_value=NULL WHERE meta_id={row_id}")
     native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'null-restored.json'))
     restored = json.loads((LOCAL / 'null-restored.json').read_text())
     passed = (not corrupted['passed'] and any(d['kind'] == 'rows' and d.get('table') == 'wp_postmeta'
@@ -958,7 +990,16 @@ def nullable_state_cases(selected):
              'corruption_detected': corrupted, 'restored': restored}]
 
 
+MINIMUM_FREE_GIB = 8
+
+
 def build_and_tests():
+    # A build that runs out of disk fails half way through linking and leaves a
+    # confusing error. Refuse early instead, with the way out.
+    free = shutil.disk_usage(ROOT).free / 2**30
+    if free < MINIMUM_FREE_GIB:
+        raise RuntimeError(f'Only {free:.1f} GiB free; the build needs {MINIMUM_FREE_GIB} GiB. '
+                           'Run `cargo clean` in worktrees that are finished, then retry.')
     execute(['cargo', 'fmt', '--all', '--check'])
     execute(['cargo', 'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'])
     execute(['cargo', 'test', '--workspace'])
@@ -968,17 +1009,30 @@ def build_and_tests():
 
 
 def parity():
-    return execute([BINARY, 'parity'])
+    return execute([BINARY, 'parity', '--inventory', LOCAL / 'inventory.json', '--report', LOCAL / 'report.json'])
 
 
 def run(command, selected=None):
-    if command in ('prepare', 'full') or not (LOCAL / 'corpus.json').exists():
+    if command == 'baseline-propose':
+        import families
+        return families.propose(sys.modules[__name__])
+    if instance.FAMILY != 'smoke':
+        # The unit and scale families have their own instance, fixture and
+        # generated HTTP corpus; the smoke-only checks below do not apply.
+        import families
+        return families.run(sys.modules[__name__], command, selected)
+    if command in ('prepare', 'full'):
         prepare()
+    elif command == 'quick' or not (LOCAL / 'corpus.json').exists():
+        # Committed golden vectors are reused. Fixtures and the target snapshot
+        # are rebuilt, so a stale or foreign snapshot cannot cause a failure.
+        prepare_instance()
+        transfer()
+        if not (LOCAL / 'inventory.json').exists():
+            prepare_inventory()
     if command == 'prepare':
         return 0
     target_config()
-    if command == 'quick':
-        native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json'))
     if command != 'case':
         build_and_tests()
     corpus = json.loads((LOCAL / 'corpus.json').read_text())
@@ -1020,15 +1074,15 @@ def run(command, selected=None):
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.
-            native.available(8080)
+            native.available(instance.ports()[1])
             with (LOCAL / 'wprs.log').open('w') as log:
-                server = subprocess.Popen([str(BINARY), 'serve', '--config', str(target_config())], cwd=ROOT, stdout=log, stderr=log)
+                server = subprocess.Popen([str(BINARY), 'serve', '--config', str(target_config()), '--listen', instance.wprs_listen()], cwd=ROOT, stdout=log, stderr=log)
                 try:
                     for _ in range(100):
                         if server.poll() is not None:
-                            raise RuntimeError('Rust server exited; inspect harness/.local/wprs.log')
+                            raise RuntimeError(f'Rust server exited; inspect {LOCAL / "wprs.log"}')
                         try:
-                            health = fetch('http://127.0.0.1:8080', '/__wprs/health')
+                            health = fetch(instance.wprs_base(), '/__wprs/health')
                             if server.poll() is None and health['status'] == 200:
                                 break
                         except OSError:
@@ -1068,20 +1122,42 @@ def run(command, selected=None):
     for kind, count in report['summary'].items():
         print(f"{kind}: {count['passed']} passed, {count['failed']} failed")
     failures = [c for c in report['cases'] if not c['passed']]
-    for failure in failures[:3]:
-        if selected:
+    if selected:
+        # Reproducing one case reports that case as it is, baseline or not.
+        for failure in failures[:3]:
             print(json.dumps(failure, ensure_ascii=False, indent=2))
-        elif failure.get('differences'):
-            print(failure['id'], failure['differences'][0].get('diff', json.dumps(failure['differences'][0])))
+        print('Full report:', path)
+        return int(bool(failures))
+    return finish(report, path, complete=command in ('quick', 'full'))
+
+
+def finish(report, path, complete):
+    """Print the summary and return the gate's exit code for a suite run."""
+    failures = [c for c in report['cases'] if not c['passed']]
+    verdict = gate.evaluate(report['cases'], gate.load(instance.FAMILY), complete)
+    # Show regressions first: they are what this change has to fix.
+    new = set(verdict['regressions'])
+    for failure in sorted(failures, key=lambda c: c['id'] not in new)[:3]:
+        label = 'NEW ' if failure['id'] in new else 'known '
+        if failure.get('differences'):
+            print(label + failure['id'], failure['differences'][0].get('diff', json.dumps(failure['differences'][0])))
         else:
-            print(failure['id'], 'expected:', failure.get('expected'), 'actual:', failure.get('actual'))
-    print('Full report:', path.relative_to(ROOT))
-    return int(bool(failures))
+            print(label + failure['id'], 'expected:', failure.get('expected'), 'actual:', failure.get('actual'))
+    guard = oracle_guard.check() if complete else None
+    json_write(LOCAL / 'gate.json', {'family': instance.FAMILY, 'gate': verdict, 'oracle_guard': guard})
+    print(f'{len(failures)} failing case(s) in total; every one stays listed in the report.')
+    print(gate.describe(verdict, instance.FAMILY))
+    blocked = False
+    if guard:
+        print(oracle_guard.report(guard))
+        blocked = bool(guard['blocked']) and not guard['approval']
+    print('Full report:', path)
+    return int(not verdict['passed'] or blocked)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'golden'], nargs='?', default='quick')
+    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'golden', 'baseline-propose'], nargs='?', default='quick')
     parser.add_argument('case_id', nargs='?')
     args = parser.parse_args()
     if args.command == 'case' and not args.case_id:
@@ -1095,7 +1171,7 @@ if __name__ == '__main__':
     except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as error:
         if isinstance(error, subprocess.CalledProcessError):
             detail = error.stderr or str(error)
-            credentials = LOCAL / 'credentials.json'
+            credentials = SHARED / 'credentials.json'
             if credentials.exists():
                 for value in json.loads(credentials.read_text()).values():
                     if isinstance(value, str):

@@ -3,6 +3,7 @@
 Run under harness/.local/with-lock; uses the existing reference and target config.
 """
 import argparse
+import instance
 import hashlib
 from email.utils import parsedate_to_datetime
 import importlib.machinery
@@ -69,7 +70,7 @@ def check(config, port):
             else:
                 raise RuntimeError('Asset target did not become ready')
             for path in paths:
-                reference = fetch('http://127.0.0.1:8081', path)
+                reference = fetch(instance.reference_base(), path)
                 actual = fetch(base, path)
                 comparisons += 1
                 selected_headers = ['Content-Type'] + (['ETag', 'Cache-Control'] if '/load-' in path else [])
@@ -91,7 +92,7 @@ def check(config, port):
                 if etag:
                     for header in [etag, etag.replace('"', '\\"')]:
                         comparisons += 1
-                        ref304 = fetch('http://127.0.0.1:8081', path, headers={'If-None-Match': header})
+                        ref304 = fetch(instance.reference_base(), path, headers={'If-None-Match': header})
                         got304 = fetch(base, path, headers={'If-None-Match': header})
                         if ref304[0] != 304 or got304[0] != 304 or got304[2]:
                             failures.append({'path': path, 'error': 'conditional request differs'})
@@ -117,7 +118,7 @@ def cases(config, selected):
     suite = 'assets:public'
     if selected is not None and selected != suite:
         return []
-    return [{'id': suite, 'kind': 'assets', **check(config, 18080)}]
+    return [{'id': suite, 'kind': 'assets', **check(config, instance.ports()[1] + 10000)}]
 
 
 if __name__ == '__main__':

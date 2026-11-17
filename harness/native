@@ -12,15 +12,29 @@ import sys
 import time
 import urllib.request
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import instance
+
 ROOT = Path(__file__).resolve().parents[1]
-LOCAL = ROOT / 'harness/.local'
-MYSQL = Path(os.environ.get('WPRS_MYSQL_HOME', str(LOCAL / 'tools/mysql-8.0.40-macos14-arm64')))
+# SHARED holds the MySQL server, tools and credentials used by every instance.
+# LOCAL is this instance's own site copy, logs and process files.
+SHARED = instance.SHARED
+LOCAL = instance.DIR
+MYSQL = Path(os.environ.get('WPRS_MYSQL_HOME', str(SHARED / 'tools/mysql-8.0.40-macos14-arm64')))
 PHP = os.environ.get('WPRS_PHP', str(Path.home() / 'Library/Application Support/Herd/bin/php83'))
 WP = os.environ.get('WPRS_WP_CLI', '/opt/homebrew/bin/wp')
-SOCKET = LOCAL / 'mysql.sock'
-URL = 'http://127.0.0.1:8081'
-SITE = LOCAL / 'wordpress'
-CLIENT = LOCAL / 'root.cnf'
+SOCKET = SHARED / 'mysql.sock'
+# Logical site address stored in the database; the listener port may differ.
+URL = instance.SITE_URL
+SITE = instance.SITE
+CLIENT = SHARED / 'root.cnf'
+
+
+def http_get(path, timeout=30):
+    """Request this instance's reference server under the logical Host name."""
+    request = urllib.request.Request(instance.reference_base() + path, headers={'Host': instance.HOST})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return opener.open(request, timeout=timeout)
 
 
 def run(args, **kwargs):
@@ -73,13 +87,13 @@ def available(port):
 def start_mysql():
     if ping():
         return
-    available(3307)
+    available(instance.MYSQL_PORT)
     args = [MYSQL / 'bin/mysqld', '--no-defaults', f'--basedir={MYSQL}',
-            f'--datadir={LOCAL / "mysql"}', f'--socket={SOCKET}', '--port=3307',
+            f'--datadir={SHARED / "mysql"}', f'--socket={SOCKET}', f'--port={instance.MYSQL_PORT}',
             '--bind-address=127.0.0.1', '--mysqlx=OFF',
-            f'--pid-file={LOCAL / "mysql.pid"}', f'--log-error={LOCAL / "mysql.log"}',
+            f'--pid-file={SHARED / "mysql.pid"}', f'--log-error={SHARED / "mysql.log"}',
             '--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci']
-    with (LOCAL / 'mysql-start.log').open('a') as log:
+    with (SHARED / 'mysql-start.log').open('a') as log:
         child = subprocess.Popen([str(a) for a in args], stdin=subprocess.DEVNULL,
                                  stdout=log, stderr=log, start_new_session=True)
     for _ in range(300):
@@ -91,30 +105,43 @@ def start_mysql():
     raise RuntimeError('MySQL readiness timed out; inspect harness/.local/mysql.log')
 
 
-def wp(*args, **kwargs):
-    return run([PHP, '-d', 'opcache.enable_cli=1', WP, f'--path={SITE}', *args], **kwargs)
+def wp(*args, check_missing=False, **kwargs):
+    command = [PHP, '-d', 'opcache.enable_cli=1', WP, f'--path={SITE}', *args]
+    if check_missing:
+        # `wp option get` exits 1 for an absent option; report that as None.
+        result = subprocess.run([str(x) for x in command], text=True, capture_output=True)
+        return result.stdout.strip() if result.returncode == 0 else None
+    return run(command, **kwargs)
+
+
+def health_marker():
+    # Each instance has its own marker, so a listener that belongs to another
+    # instance is never mistaken for this one.
+    marker = json.loads((SHARED / 'credentials.json').read_text())['http_marker']
+    return marker if instance.LEGACY else marker + ':' + instance.NAME
 
 
 def start_http():
     # Probe the unique environment health file before deciding it is our server.
-    marker = json.loads((LOCAL / 'credentials.json').read_text())['http_marker']
+    marker = health_marker()
+    port = instance.ports()[0]
     try:
-        with urllib.request.urlopen(URL + '/wprs-native-health.txt', timeout=2) as response:
+        with http_get('/wprs-native-health.txt', timeout=2) as response:
             if response.read().decode() == marker:
                 return
     except OSError:
         pass
-    available(8081)
+    available(port)
     with (LOCAL / 'php.log').open('a') as log:
         child = subprocess.Popen([PHP, '-d', 'opcache.enable_cli=1', '-S',
-                                  '127.0.0.1:8081', '-t', str(SITE),
+                                  f'127.0.0.1:{port}', '-t', str(SITE),
                                   str(ROOT / 'harness/native-router.php')],
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                  start_new_session=True)
     (LOCAL / 'php.pid').write_text(str(child.pid))
     for _ in range(100):
         try:
-            with urllib.request.urlopen(URL + '/wprs-native-health.txt', timeout=1) as response:
+            with http_get('/wprs-native-health.txt', timeout=1) as response:
                 if response.read().decode() == marker:
                     return
         except OSError:
@@ -125,10 +152,11 @@ def start_http():
     raise RuntimeError('PHP readiness timed out')
 
 
-def setup():
+def ensure_shared():
+    """Tools, credentials and the one MySQL server that every instance uses."""
     require_tools()
-    LOCAL.mkdir(parents=True, exist_ok=True)
-    credentials = LOCAL / 'credentials.json'
+    SHARED.mkdir(parents=True, exist_ok=True)
+    credentials = SHARED / 'credentials.json'
     if not credentials.exists():
         private_file(credentials, json.dumps({
             'reference_password': secrets.token_hex(24),
@@ -142,26 +170,31 @@ def setup():
     c = json.loads(credentials.read_text())
     # This root account exists only in this disposable, isolated test instance.
     private_file(CLIENT, f'[client]\nuser=root\nprotocol=socket\nsocket={SOCKET}\n')
-    if not (LOCAL / 'mysql').exists():
+    if not (SHARED / 'mysql').exists():
         run([MYSQL / 'bin/mysqld', '--no-defaults', f'--basedir={MYSQL}',
-             f'--datadir={LOCAL / "mysql"}', '--initialize-insecure'])
+             f'--datadir={SHARED / "mysql"}', '--initialize-insecure'])
     start_mysql()
-    for database, user, password in [
-        ('wprs_reference', 'wprs_reference', c['reference_password']),
-        ('wprs_test', 'wprs_test', c['wprs_password'])
-    ]:
+    for user, password in [('wprs_reference', c['reference_password']),
+                           ('wprs_test', c['wprs_password'])]:
         # Names are fixed, passwords are locally generated hexadecimal strings.
-        sql(f"CREATE DATABASE IF NOT EXISTS {database} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
-            f"CREATE USER IF NOT EXISTS '{user}'@'127.0.0.1' IDENTIFIED BY '{password}';\n"
-            f"GRANT ALL ON {database}.* TO '{user}'@'127.0.0.1';")
-        private_file(LOCAL / f'{user}.cnf',
+        sql(f"CREATE USER IF NOT EXISTS '{user}'@'127.0.0.1' IDENTIFIED BY '{password}';")
+        private_file(SHARED / f'{user}.cnf',
                      f'[client]\nuser={user}\npassword={password}\n'
-                     'host=127.0.0.1\nport=3307\nprotocol=tcp\n')
+                     f'host=127.0.0.1\nport={instance.MYSQL_PORT}\nprotocol=tcp\n')
+    return c
+
+
+def ensure_instance(c):
+    """This instance's two databases and its own copy of the reference site."""
+    LOCAL.mkdir(parents=True, exist_ok=True)
+    for database, user in [(instance.REFERENCE_DB, 'wprs_reference'), (instance.TARGET_DB, 'wprs_test')]:
+        sql(f"CREATE DATABASE IF NOT EXISTS `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n"
+            f"GRANT ALL ON `{database}`.* TO '{user}'@'127.0.0.1';")
     if not SITE.exists():
         shutil.copytree(ROOT / 'reference/wordpress', SITE)
     defines = {
-        'DB_NAME': 'wprs_reference', 'DB_USER': 'wprs_reference',
-        'DB_PASSWORD': c['reference_password'], 'DB_HOST': '127.0.0.1:3307',
+        'DB_NAME': instance.REFERENCE_DB, 'DB_USER': 'wprs_reference',
+        'DB_PASSWORD': c['reference_password'], 'DB_HOST': f'127.0.0.1:{instance.MYSQL_PORT}',
         'DB_CHARSET': 'utf8mb4', 'DB_COLLATE': '', 'WP_HOME': URL, 'WP_SITEURL': URL,
         'DISABLE_WP_CRON': True, 'AUTOMATIC_UPDATER_DISABLED': True,
         'WP_AUTO_UPDATE_CORE': False, **c['salts']
@@ -171,13 +204,17 @@ def setup():
     private_file(SITE / 'wp-config.php', '<?php\n' + '\n'.join(
         f"define('{key}', {literal(value)});" for key, value in defines.items()) +
         "\n$table_prefix = 'wp_';\nif (!defined('ABSPATH')) { define('ABSPATH', __DIR__ . '/'); }\nrequire_once ABSPATH . 'wp-settings.php';\n")
-    (SITE / 'wprs-native-health.txt').write_text(c['http_marker'])
+    (SITE / 'wprs-native-health.txt').write_text(health_marker())
     installed = subprocess.run([PHP, WP, f'--path={SITE}', 'core', 'is-installed'],
                                capture_output=True).returncode == 0
     if not installed:
         wp('core', 'install', f'--url={URL}', '--title=WordPress Rust Reference',
            '--admin_user=wprs_admin', '--admin_email=reference@example.test',
            '--skip-email', '--prompt=admin_password', input=c['admin_password'] + '\n')
+
+
+def setup():
+    ensure_instance(ensure_shared())
     start_http()
     check()
 
@@ -188,13 +225,14 @@ def check():
         raise RuntimeError('Reference MySQL is stopped; run ./harness/native start')
     print('PHP:', run([PHP, '-r', 'echo PHP_VERSION;']))
     print('MySQL:', sql('SELECT VERSION();'))
-    print('Databases:', sql("SHOW DATABASES LIKE 'wprs_%';").replace('\n', ', '))
+    print('Instance:', instance.NAME, '| databases:', instance.REFERENCE_DB, instance.TARGET_DB,
+          '| ports:', *instance.ports())
     # Verify both restricted users connect and cannot access the other database.
-    for user, own, other in [('wprs_reference', 'wprs_reference', 'wprs_test'),
-                             ('wprs_test', 'wprs_test', 'wprs_reference')]:
-        client = [MYSQL / 'bin/mysql', f'--defaults-file={LOCAL / (user + ".cnf")}', '--batch']
-        run(client, input=f'USE {own}; SELECT DATABASE();')
-        refused = subprocess.run([str(x) for x in client], input=f'USE {other};', text=True,
+    for user, own, other in [('wprs_reference', instance.REFERENCE_DB, instance.TARGET_DB),
+                             ('wprs_test', instance.TARGET_DB, instance.REFERENCE_DB)]:
+        client = [MYSQL / 'bin/mysql', f'--defaults-file={SHARED / (user + ".cnf")}', '--batch']
+        run(client, input=f'USE `{own}`; SELECT DATABASE();')
+        refused = subprocess.run([str(x) for x in client], input=f'USE `{other}`;', text=True,
                                  capture_output=True)
         if refused.returncode == 0 or '1044' not in refused.stderr:
             raise RuntimeError(f'Database isolation failed for {user}')
@@ -206,7 +244,7 @@ def check():
         raise RuntimeError('Installed WordPress db_version differs from pin')
     print('WordPress:', pinned['version'], 'db_version:', pinned['db_version'])
     for path, expected_type in [('/', 'text/html'), ('/?rest_route=/wp/v2/posts', 'application/json')]:
-        with urllib.request.urlopen(URL + path, timeout=30) as response:
+        with http_get(path) as response:
             body = response.read()
             if response.status != 200 or expected_type not in response.headers.get('Content-Type', ''):
                 raise RuntimeError(f'HTTP verification failed: {path}')
@@ -217,19 +255,20 @@ def check():
     probe = SITE / 'wprs-opcache-check.php'
     probe.write_text('<?php header("Content-Type: application/json"); echo json_encode([PHP_VERSION, opcache_get_status(false)["opcache_enabled"] ?? false]);')
     try:
-        with urllib.request.urlopen(URL + '/' + probe.name, timeout=10) as response:
+        with http_get('/' + probe.name, timeout=10) as response:
             version, enabled = json.load(response)
             if not version.startswith('8.3.') or not enabled:
                 raise RuntimeError('HTTP PHP 8.3 + OPcache verification failed')
     finally:
         probe.unlink()
     print('HTTP PHP 8.3 + OPcache: enabled')
-    print('Native reference environment ready:', URL)
+    print('Native reference environment ready:', instance.reference_base(), f'(Host: {instance.HOST})')
 
 
-def stop():
-    # MySQL shutdown authenticates to our socket; never touch the global service.
-    if ping():
+def stop(everything=False):
+    # MySQL is shared by every instance, so only `stop --all` shuts it down.
+    # Its shutdown authenticates to our socket; never touch the global service.
+    if everything and ping():
         run([MYSQL / 'bin/mysqladmin', f'--defaults-file={CLIENT}', 'shutdown'])
     pidfile = LOCAL / 'php.pid'
     if pidfile.exists():
@@ -239,24 +278,30 @@ def stop():
         if str(ROOT / 'harness/native-router.php') in command:
             os.kill(pid, 15)
         pidfile.unlink()
-    print('Native harness services stopped; databases preserved.')
+    print('Reference server for instance', instance.NAME, 'stopped; databases preserved.'
+          + (' Shared MySQL stopped.' if everything else ' Shared MySQL left running (use stop --all).'))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['setup', 'start', 'stop', 'check'])
+    parser.add_argument('--all', action='store_true', help='with stop: also stop the shared MySQL server')
     args = parser.parse_args()
     if args.command == 'setup':
         setup()
     elif args.command == 'start':
-        require_tools()
-        start_mysql()
-        start_http()
-        check()
+        if (SITE / 'wp-config.php').exists() and (SHARED / 'credentials.json').exists():
+            require_tools()
+            start_mysql()
+            start_http()
+            check()
+        else:
+            # First use of this instance (a new worktree or fixture family).
+            setup()
     elif args.command == 'check':
         check()
     else:
-        stop()
+        stop(args.all)
 
 
 if __name__ == '__main__':

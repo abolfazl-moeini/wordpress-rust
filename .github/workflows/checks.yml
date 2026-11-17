@@ -1,5 +1,8 @@
 name: Checks
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 jobs:
   rust-and-harness:
     runs-on: ubuntu-latest
@@ -16,3 +19,75 @@ jobs:
           python-version: '3.13'
       - run: pip install -r harness/requirements.txt
       - run: PYTHONPATH=harness python -m unittest discover -s harness/tests -v
+
+  # Changes that could weaken the parity oracle need the project owner's
+  # approval (an Oracle-Change-Approved trailer). See harness/oracle_guard.py.
+  oracle-guard:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check protected oracle files
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            base="origin/$BASE_REF"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base="$BEFORE"
+          else
+            base="$(git merge-base HEAD origin/main)"
+            [ "$base" != "$(git rev-parse HEAD)" ] || base="$(git rev-parse HEAD~1)"
+          fi
+          python3 harness/oracle_guard.py --base "$base"
+
+  # The full differential gate against the PHP reference. Started by hand.
+  # EXPERIMENTAL: written on macOS and not yet run on a Linux runner; expect to
+  # adjust the MySQL and PHP setup the first time it runs.
+  differential:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      MYSQL_ARCHIVE: mysql-8.0.40-linux-glibc2.28-x86_64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, mbstring, dom, gd, zip, opcache
+          ini-values: opcache.enable_cli=1
+          tools: wp-cli
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Download the pinned reference and MySQL 8.0
+        run: |
+          mkdir -p harness/.local/downloads harness/.local/tools reference
+          version=$(python3 -c "import json; print(json.load(open('reference/REFERENCE_VERSION'))['version'])")
+          curl -fL --retry 2 "https://downloads.wordpress.org/release/wordpress-$version.tar.gz" -o "harness/.local/downloads/wordpress-$version.tar.gz"
+          grep "wordpress-$version.tar.gz" harness/native-downloads.sha256 | sha256sum -c -
+          tar -xzf "harness/.local/downloads/wordpress-$version.tar.gz" -C reference
+          curl -fL --retry 2 "https://cdn.mysql.com/archives/mysql-8.0/$MYSQL_ARCHIVE.tar.xz" -o /tmp/mysql.tar.xz
+          tar -xJf /tmp/mysql.tar.xz -C harness/.local/tools
+          sudo apt-get update && sudo apt-get install -y libaio1t64 libnuma1 || sudo apt-get install -y libaio1 libnuma1
+      - name: Differential gate
+        env:
+          WPRS_MYSQL_HOME: ${{ github.workspace }}/harness/.local/tools/${{ env.MYSQL_ARCHIVE }}
+        run: |
+          export WPRS_PHP="$(command -v php)" WPRS_WP_CLI="$(command -v wp)"
+          ./harness/native setup
+          ./harness/run quick
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate
+          path: harness/.local/gate.json
