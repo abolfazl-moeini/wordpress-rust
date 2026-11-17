@@ -1101,7 +1101,7 @@ pub fn get_avatar<C: ThemeContext>(
 
 /// get_avatar( $user_id, $size, '', $alt, array( 'class' => $class ) ); an
 /// empty class is get_avatar's default null class.
-pub(crate) fn get_user_avatar<C: ThemeContext>(
+pub fn get_user_avatar<C: ThemeContext>(
     ctx: &mut C,
     user: i64,
     size: i64,

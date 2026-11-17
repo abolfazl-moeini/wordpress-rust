@@ -6,6 +6,7 @@ mod cron;
 mod dashboard;
 mod menu;
 mod page;
+mod profile;
 mod screens;
 
 use crate::Ctx;

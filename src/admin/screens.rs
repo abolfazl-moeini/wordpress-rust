@@ -10,7 +10,7 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if !query.is_empty() {
         return unsupported("admin screens with query arguments");
     }
-    if !matches!(pagenow, "tools.php" | "index.php") {
+    if !matches!(pagenow, "tools.php" | "index.php" | "profile.php") {
         return unsupported(&format!("the {pagenow} screen"));
     }
     let mut admin = match bootstrap(ctx, pagenow)? {
@@ -18,15 +18,21 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         Err(denied) => return Ok(denied),
     };
     // The screen file up to admin-header.php.
+    let mut profile = None;
     match pagenow {
         "tools.php" => tools_prepare(ctx, &mut admin)?,
         "index.php" => super::dashboard::prepare(ctx, &mut admin)?,
+        "profile.php" => profile = Some(super::profile::prepare(ctx, &mut admin)?),
         _ => return unsupported(&format!("the {pagenow} screen")),
     }
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
     let content = match pagenow {
         "tools.php" => tools(ctx, &mut admin)?,
+        "profile.php" => {
+            let profile = profile.ok_or("profile.php without its prepared state")?;
+            super::profile::render(ctx, &mut admin, &profile)?
+        }
         _ => {
             let content = super::dashboard::render(ctx, &mut admin)?;
             super::dashboard::localize(ctx, &mut admin)?;

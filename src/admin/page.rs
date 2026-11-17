@@ -313,6 +313,8 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         .map_err(err)?;
     for handle in [
         "common",
+        "password-strength-meter",
+        "user-profile",
         "wp-pointer",
         "wp-auth-check",
         "site-icon",
@@ -562,6 +564,26 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         "{\"ajax\":{\"url\":\"/wp-admin/admin-ajax.php\"}}",
     );
     s.add_inline_script("jquery-ui-core", "jQuery.uiBackCompat = true;", false);
+    let zxcvbn = format!("{site}/wp-includes/js/zxcvbn.min.js");
+    raw(
+        s,
+        "zxcvbn-async",
+        "_zxcvbnSettings",
+        &format!("{{\"src\":\"{zxcvbn}\"}}"),
+    );
+    raw(
+        s,
+        "password-strength-meter",
+        "pwsL10n",
+        "{\"unknown\":\"Password strength unknown\",\"short\":\"Very weak\",\"bad\":\"Weak\",\"good\":\"Medium\",\"strong\":\"Strong\",\"mismatch\":\"Mismatch\"}",
+    );
+    // `(int) $_GET['user_id']`: screens with query arguments are refused.
+    let reset = nonce(ctx, "reset-password-for-0")?;
+    admin.scripts.localize_raw(
+        "user-profile",
+        "userProfileL10n",
+        &format!("{{\"user_id\":\"0\",\"nonce\":\"{reset}\"}}"),
+    );
     let rest_nonce = nonce(ctx, "wp_rest")?;
     admin.scripts.localize_raw(
         "wp-api-request",
@@ -579,9 +601,6 @@ pub(crate) const UNPORTED_EXTRA: &[&str] = &[
     "json2",
     "mediaelement",
     "mediaelement-core",
-    "zxcvbn-async",
-    "password-strength-meter",
-    "user-profile",
     "customize-controls",
     "media-models",
     "wp-embed",
