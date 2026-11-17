@@ -10,6 +10,7 @@ import subprocess
 import time
 from urllib.parse import unquote, urlencode
 
+import instance
 from compare import differences, normalized
 
 
@@ -96,7 +97,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 if name not in {'missing-test-cookie', 'valid-no-test-cookie'}:
                     headers['Cookie'] = 'wordpress_test_cookie=WP%20Cookie%20check'
                 responses = {side: fetch(origin, '/wp-login.php', headers, 'POST', urlencode(body).encode())
-                             for side, origin in [('reference', 'http://127.0.0.1:8081'), ('wprs', base)]}
+                             for side, origin in [('reference', instance.reference_base()), ('wprs', base)]}
                 data['end'] = int(time.time())
                 data['responses'] = responses
                 write(data)
@@ -130,7 +131,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         errors.extend('response-' + d['field'] for d in differences(want, got))
                         for tamper in [False, True]:
                             replay = {}
-                            for side, origin in [('reference', 'http://127.0.0.1:8081'), ('wprs', base)]:
+                            for side, origin in [('reference', instance.reference_base()), ('wprs', base)]:
                                 cookies = []
                                 for key, value in responses[side]['headers']:
                                     if key.lower() == 'set-cookie':
