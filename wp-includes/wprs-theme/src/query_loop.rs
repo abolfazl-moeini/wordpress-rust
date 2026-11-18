@@ -630,7 +630,10 @@ fn trailingslashit(url: &[u8]) -> Vec<u8> {
 }
 
 /// get_pagenum_link($pagenum, false) on plain permalinks, before escaping.
-fn pagenum_url<C: ThemeContext>(ctx: &mut C, pagenum: i64) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn pagenum_url<C: ThemeContext>(
+    ctx: &mut C,
+    pagenum: i64,
+) -> Result<Vec<u8>, ThemeError> {
     let pretty = !matches!(wprs_options::get(ctx, "permalink_structure", None)?, Value::String(s) if s.is_empty());
     let uri = ctx.request_uri();
     // remove_query_arg('paged') on REQUEST_URI.

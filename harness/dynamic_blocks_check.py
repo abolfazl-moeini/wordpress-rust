@@ -1,0 +1,208 @@
+"""Read-only parity probes for core dynamic blocks ported after the widget
+blocks (breadcrumbs, reusable blocks, media and interactive 7.x blocks)
+against the pinned PHP renderers. Run after preparing the smoke fixture:
+    ./harness/.local/venv/bin/python harness/dynamic_blocks_check.py [block ...]
+With WPRS_FAMILY=unit the UNIT_PATHS run against the unit fixture's plain
+variant. The theme-block oracle and Rust query-check output are compared
+exactly.
+"""
+import difflib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import instance
+import runner
+
+
+def block(name, attrs=None):
+    return f'<!-- wp:{name} ' + json.dumps(attrs) + ' /-->' if attrs else f'<!-- wp:{name} /-->'
+
+
+MEDIA_TEXT = ('<!-- wp:media-text {"mediaId":12,"mediaType":"image"} --><div class="wp-block-media-text is-stacked-on-mobile"><figure class="wp-block-media-text__media"><img src="http://127.0.0.1:8081/a.png" alt="" class="wp-image-12 size-full"/></figure><div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Beside the media.</p><!-- /wp:paragraph --></div></div><!-- /wp:media-text -->')
+IMAGE = ('<!-- wp:image {{"id":{id},"sizeSlug":"large","linkDestination":"none"}} --><figure class="wp-block-image size-large">'
+         '<img src="http://127.0.0.1:8081/{id}.jpg" alt="" class="wp-image-{id}"/></figure><!-- /wp:image -->')
+
+
+def gallery(attrs, images='', caption=''):
+    return ('<!-- wp:gallery ' + json.dumps(attrs) + ' --><figure class="wp-block-gallery has-nested-images columns-default is-cropped">'
+            + (images or IMAGE.format(id=12) + IMAGE.format(id=13)) + caption + '</figure><!-- /wp:gallery -->')
+
+
+BLOCKS = {
+    'breadcrumbs': [
+        block('breadcrumbs'),
+        block('breadcrumbs', {'showOnHomePage': True}),
+        block('breadcrumbs', {'showHomeItem': False}),
+        block('breadcrumbs', {'showCurrentItem': False}),
+        block('breadcrumbs', {'showHomeItem': False, 'showCurrentItem': False, 'showOnHomePage': True}),
+        block('breadcrumbs', {'separator': '\\ "x" >'}),
+        block('breadcrumbs', {'separator': 5, 'prefersTaxonomy': True}),
+        block('breadcrumbs', {'align': 'wide', 'className': 'custom', 'anchor': 'crumbs'}),
+        block('breadcrumbs', {'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '1rem'}}, 'color': {'text': '#112233'}}}),
+    ],
+    'block': [
+        block('block'),
+        block('block', {'ref': 90001}),
+        block('block', {'ref': '90001'}),
+        block('block', {'ref': 90001.0, 'className': 'ignored'}),
+        block('block', {'ref': 90002}),
+        block('block', {'ref': 90003}),
+        block('block', {'ref': 90004}),
+        block('block', {'ref': 90005}),
+        block('block', {'ref': 90006}),
+        block('block', {'ref': 90007}),
+        block('block', {'ref': 1}),
+        block('block', {'ref': 99999}),
+        block('block', {'ref': 90001, 'content': {'x': {'values': {'a': 1}}}}),
+        block('block', {'ref': 90001}) + block('block', {'ref': 90001}),
+    ],
+    'media-text': [
+        MEDIA_TEXT,
+        MEDIA_TEXT.replace('"mediaType":"image"', '"mediaType":"image","useFeaturedImage":true'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"mediaPosition":"right"').replace(' is-stacked-on-mobile', ' has-media-on-the-right is-stacked-on-mobile'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"imageFill":true,"focalPoint":{"x":0.25,"y":0.755}').replace(' is-stacked-on-mobile', ' is-stacked-on-mobile is-image-fill'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"imageFill":true,"mediaSizeSlug":"large"'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"imageFill":true,"focalPoint":{"x":-0.001}'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":"false"'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true').replace('<figure class="wp-block-media-text__media">', '<figure class="wp-block-media-text__media" style="x">'),
+        MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true,"mediaPosition":"right"') + MEDIA_TEXT.replace('"mediaType":"image"', '"useFeaturedImage":true'),
+        '<!-- wp:media-text {"useFeaturedImage":true,"align":"wide","className":"custom"} --><div class="wp-block-media-text alignwide custom"><figure class="wp-block-media-text__media"></figure><div class="wp-block-media-text__content"></div></div><!-- /wp:media-text -->',
+    ],
+    'gallery': [
+        gallery({'linkTo': 'none'}),
+        gallery({'columns': 2, 'linkTo': 'none'}),
+        gallery({'style': {'spacing': {'blockGap': '1rem'}}}),
+        gallery({'style': {'spacing': {'blockGap': {'left': 'var:preset|spacing|30', 'top': '2px'}}}}),
+        gallery({'style': {'spacing': {'blockGap': {'top': '2px'}}}}),
+        gallery({'style': {'spacing': {'blockGap': '0'}}}),
+        gallery({'style': {'spacing': {'blockGap': 'calc(1px + 2px)'}}}),
+        gallery({'style': {'spacing': {'blockGap': None}}}),
+        gallery({}, IMAGE.format(id=12).replace('{"id":12,', '{"id":12,"data-id":"x7",') + IMAGE.format(id=13).replace('"id":13,', '')),
+        gallery({'align': 'wide', 'className': 'custom', 'imageCrop': False}, '', '<figcaption class="blocks-gallery-caption wp-element-caption">Gallery caption</figcaption>'),
+        '<!-- wp:group --><div class="wp-block-group">' + gallery({}) + '</div><!-- /wp:group -->' + gallery({'columns': 3}),
+        gallery({'randomOrder': False}),
+    ],
+    'video': [
+        '<!-- wp:video {"id":%s} --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"%s></video></figure><!-- /wp:video -->' % (id, extra)
+        for id, extra in [('90101', ''), ('90101', ' style="max-width:100%"'), ('"90101"', ''), ('90102', ''), ('90103', ''),
+                          ('90104', ''), ('1', ''), ('0', ''), ('90101', ' width="5" style="a&amp;b"')]
+    ] + ['<!-- wp:video {"id":90101} --><figure class="wp-block-video"><img src="x"></figure><!-- /wp:video -->', block('video')],
+    'navigation-overlay-close': [
+        block('navigation-overlay-close'),
+        block('navigation-overlay-close', {'displayMode': 'text'}),
+        block('navigation-overlay-close', {'displayMode': 'both', 'text': 'Shut'}),
+        block('navigation-overlay-close', {'displayMode': 'bogus', 'text': 'x'}),
+        block('navigation-overlay-close', {'displayMode': 'text', 'text': ''}),
+        block('navigation-overlay-close', {'className': 'custom', 'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '4px'}}, 'color': {'text': '#123456'}}}),
+    ],
+    'icon': [block('icon'), block('icon', {'icon': ''}), block('icon', {'flipHorizontal': True})],
+    'term-template': [
+        '<!-- wp:terms-query %s --><div class="wp-block-terms-query"><!-- wp:term-template %s --><!-- wp:term-name {"isLink":true} /--><!-- wp:term-count /--><!-- /wp:term-template --></div><!-- /wp:terms-query -->' % (json.dumps(q), json.dumps(t))
+        for q, t in [
+            ({}, {}),
+            ({'termQuery': {'perPage': 1, 'taxonomy': 'category', 'order': 'desc', 'orderBy': 'count', 'include': [], 'hideEmpty': True, 'showNested': False, 'inherit': False}}, {}),
+            ({'termQuery': {'perPage': 10, 'taxonomy': 'post_tag', 'order': 'asc', 'orderBy': 'name', 'include': [], 'hideEmpty': False, 'showNested': False, 'inherit': False}}, {'className': 'custom'}),
+            ({'termQuery': {'perPage': 10, 'taxonomy': 'category', 'order': 'asc', 'orderBy': 'name', 'include': [], 'hideEmpty': False, 'showNested': False, 'inherit': True}}, {}),
+            ({'termQuery': {'perPage': 10, 'taxonomy': 'nonexistent', 'order': 'asc', 'orderBy': 'name', 'include': [], 'hideEmpty': True, 'showNested': False, 'inherit': False}}, {}),
+            ({}, {'style': {'elements': {'link': {'color': {'text': '#ff0000'}}}}, 'align': 'wide'}),
+        ]
+    ] + [block('term-template')],
+    'image': [
+        IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption">Caption</figcaption></figure>'),
+        IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption"><!-- c --><b>x</b></figcaption></figure>'),
+    ],
+}
+PATHS = {
+    'breadcrumbs': ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
+                    '/?cat=1&paged=2', '/?tag=wprs-tag', '/?m=2024', '/?m=202402', '/?m=20240229',
+                    '/?year=2024&monthnum=2&day=29', '/?year=2024&paged=2', '/?s=Harness',
+                    '/?s=a+b+c+d+e+f+g+h+i+j+k+l', '/?s=zzznomatch&paged=2', '/?p=999', '/?author=1',
+                    '/?p=1&page=2', '/?p=1&cpage=2'],
+    'block': ['/', '/?p=1', '/?page_id=2'],
+    'media-text': ['/', '/?p=1', '/?p=999'],
+    'gallery': ['/', '/?p=1'],
+    'video': ['/'],
+    'image': ['/'],
+    'navigation-overlay-close': ['/'],
+    'icon': ['/'],
+    'term-template': ['/', '/?cat=1', '/?tag=wprs-tag', '/?p=1'],
+}
+# Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
+# static front page pair and posts in nested categories.
+UNIT_PATHS = {
+    'breadcrumbs': ['/?page_id=1986', '/?page_id=1986&page=2', '/?page_id=172', '/?page_id=1813', '/?page_id=1991',
+                    '/?cat=68', '/?cat=61', '/?cat=68&paged=2', '/?p=1152', '/?p=1151', '/?p=1152&cpage=2',
+                    '/?tag=8bit', '/?author=6', '/?author=6&paged=2'],
+    # Posts with featured images (image attachments, alt text) and without.
+    'term-template': ['/?cat=39', '/?cat=64', '/?cat=68', '/?tag=8bit', '/'],
+    'media-text': ['/?p=1983', '/?p=1839', '/?p=1011', '/?p=1163', '/?p=1152', '/', '/?cat=7'],
+}
+# Fixed-ID wp_block rows for the core/block probes. They are inserted into
+# this instance's reference database only for the probe run (and copied to
+# the target by the fixture transfer), then removed again.
+PATTERNS = {
+    90001: ('publish', '', '<!-- wp:paragraph --><p>Synced paragraph.</p><!-- /wp:paragraph -->\n<!-- wp:post-title /-->'),
+    90002: ('draft', '', '<!-- wp:paragraph --><p>Draft pattern.</p><!-- /wp:paragraph -->'),
+    90003: ('publish', 'secret', '<!-- wp:paragraph --><p>Protected pattern.</p><!-- /wp:paragraph -->'),
+    90004: ('publish', '', '<!-- wp:paragraph --><p>Recursive.</p><!-- /wp:paragraph --><!-- wp:block {"ref":90004} /-->'),
+    90005: ('publish', '', 'Classic pattern text\n\nwith two paragraphs.'),
+    90006: ('publish', '', '<!-- wp:block {"ref":90001} /--><!-- wp:block {"ref":90004} /-->'),
+    90007: ('publish', '', '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:heading --><h2 class="wp-block-heading">Grouped</h2><!-- /wp:heading --><!-- wp:latest-posts {"postsToShow":2} /--></div><!-- /wp:group -->'),
+}
+SETUP = {'block': {id: ['wp_block', *row] for id, row in PATTERNS.items()}}
+VIDEOS = {
+    90101: ['attachment', 'inherit', '', '', {'_wp_attached_file': '2024/01/a.mp4', '_wp_attachment_metadata': {'width': 640, 'height': 360, 'mime_type': 'video/mp4'}}],
+    90102: ['attachment', 'inherit', '', '', {'_wp_attachment_metadata': {'width': '640', 'height': 360}}],
+    90103: ['attachment', 'inherit', '', '', {'_wp_attachment_metadata': {'width': 0, 'height': 360}}],
+    90104: ['attachment', 'inherit', '', ''],
+}
+SETUP['video'] = VIDEOS
+
+
+class Mismatch(Exception):
+    pass
+
+
+def probe(name, paths, inputs):
+    count = 0
+    for markup in BLOCKS[name]:
+        # One request per invocation: wp_unique_id() counters persist
+        # across the oracle's simulated requests.
+        for path in paths.get(name, []):
+            inputs.write_text(json.dumps([path]))
+            expected = json.loads(runner.native.wp('eval-file', str(runner.ROOT / 'harness/php/theme-blocks-check.php'), str(inputs), markup))
+            actual = json.loads(subprocess.check_output([str(runner.BINARY), 'query-check', '--block', markup, '--config', str(runner.target_config()), str(inputs)], text=True))
+            if expected != actual:
+                print(markup, path)
+                print('\n'.join(difflib.unified_diff(json.dumps(expected, indent=2, ensure_ascii=False).splitlines(), json.dumps(actual, indent=2, ensure_ascii=False).splitlines(), fromfile='reference', tofile='wprs'))[:12000])
+                raise Mismatch(name)
+            count += 1
+    return count
+
+
+def main(names):
+    paths = UNIT_PATHS if instance.FAMILY == 'unit' else PATHS
+    count = 0
+    with tempfile.TemporaryDirectory(prefix='dynamic-block-probes-', dir=runner.LOCAL) as scratch:
+        inputs = Path(scratch) / 'paths.json'
+        for name in names:
+            setup = SETUP.get(name)
+            if setup:
+                runner.native.wp('eval-file', str(runner.ROOT / 'harness/php/probe-posts.php'), 'insert', json.dumps(setup))
+                runner.transfer()
+            try:
+                count += probe(name, paths, inputs)
+            except Mismatch:
+                return 1
+            finally:
+                if setup:
+                    runner.native.wp('eval-file', str(runner.ROOT / 'harness/php/probe-posts.php'), 'delete', json.dumps(setup))
+                    runner.transfer()
+    print(f'Dynamic block probes ({", ".join(names)}): {count}/{count} pass (exact markup, styles and generated CSS)')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:] or list(BLOCKS)))

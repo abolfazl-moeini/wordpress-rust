@@ -7,6 +7,7 @@ mod archives;
 mod assets;
 pub mod attachment;
 pub mod blocks;
+mod breadcrumbs;
 pub mod bundled;
 mod button;
 mod calendar;
@@ -20,18 +21,22 @@ pub mod elements;
 mod excerpt;
 mod files;
 mod footnotes;
+mod gallery;
 pub mod global_styles;
 mod latest_comments;
 mod latest_posts;
 pub mod layout;
+mod media_text;
 mod navigation;
 mod navigation_items;
+mod overlay_close;
 pub mod page;
 pub mod patterns;
 mod post_navigation;
 mod post_time_to_read;
 mod query_loop;
 mod redirect;
+mod reusable_block;
 mod search;
 pub mod style_engine;
 pub mod stylesheet;
@@ -40,10 +45,12 @@ mod tag_cloud;
 pub mod template;
 mod term_blocks;
 mod term_query;
+mod term_template;
 mod terms;
 pub mod theme_json;
 mod typography;
 pub mod variations;
+mod video;
 mod widgets;
 
 use std::fmt;
@@ -121,6 +128,8 @@ pub struct ThemeState {
     pub comments: comments::CommentState,
     /// wp_enqueue_script() requests from rendered blocks, in order.
     pub enqueued_scripts: Vec<String>,
+    /// render_block_core_block's static $seen_refs.
+    pub seen_block_refs: Vec<i64>,
 }
 pub trait ThemeContext: FeedContext + wprs_formatting::kses::KsesContext {
     fn theme_state(&mut self) -> &mut ThemeState;

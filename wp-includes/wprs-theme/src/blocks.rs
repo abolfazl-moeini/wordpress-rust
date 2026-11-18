@@ -63,6 +63,18 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
     extra: &[u8],
     aria: Option<&[u8]>,
 ) -> Result<Vec<u8>, ThemeError> {
+    wrapper_attributes(ctx, block, extra, b"", aria)
+}
+
+/// get_block_wrapper_attributes( array( 'class' => $extra, 'style' =>
+/// $extra_style, 'aria-label' => $aria ) ).
+pub(crate) fn wrapper_attributes<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    extra: &[u8],
+    extra_style: &[u8],
+    aria: Option<&[u8]>,
+) -> Result<Vec<u8>, ThemeError> {
     // Implemented support branches only. Preserve explicit failures for style
     // generation until the corresponding source support callback is ported.
     if attribute(block, &["fitText"]).is_some_and(Value::to_bool) {
@@ -138,16 +150,19 @@ pub(crate) fn wrapper_with_aria<C: ThemeContext>(
     .filter(|style| !style.is_empty())
     .collect::<Vec<_>>()
     .join(&b' ');
-    if !style.is_empty() {
-        let mut trimmed = wprs_formatting::protocols::trim(&style).to_vec();
-        while trimmed.last() == Some(&b';') {
-            trimmed.pop();
+    if !style.is_empty() || !extra_style.is_empty() {
+        // array_filter( array( rtrim( trim( $new ), ';' ), rtrim( trim( $extra ), ';' ) ) ).
+        let mut styles = Vec::new();
+        for part in [style.as_slice(), extra_style] {
+            let mut trimmed = wprs_formatting::protocols::trim(part).to_vec();
+            while trimmed.last() == Some(&b';') {
+                trimmed.pop();
+            }
+            if Value::String(trimmed.clone()).to_bool() {
+                styles.push(trimmed);
+            }
         }
-        let trimmed = if Value::String(trimmed.clone()).to_bool() {
-            trimmed
-        } else {
-            Vec::new()
-        };
+        let trimmed = styles.join(&b';');
         let css = crate::style_engine::safecss(ctx, &trimmed)?;
         out.extend([b"style=\"".as_slice(), &escaped(ctx, &css)?, b"\" "].concat());
     }
@@ -231,6 +246,14 @@ pub fn render<C: ThemeContext>(
         Some(b"core/query-total") => crate::query_loop::query_total(ctx, block)?,
         Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
         Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
+        Some(b"core/breadcrumbs") => crate::breadcrumbs::render(ctx, block)?,
+        Some(b"core/block") => crate::reusable_block::render(ctx, block)?,
+        Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
+        Some(b"core/gallery") => crate::gallery::render(ctx, block, inner)?,
+        Some(b"core/video") => crate::video::render(ctx, block, inner)?,
+        Some(b"core/navigation-overlay-close") => crate::overlay_close::close(ctx, block)?,
+        Some(b"core/icon") => crate::overlay_close::icon(ctx, block)?,
+        Some(b"core/term-template") => crate::term_template::render(ctx, block)?,
         // render_block_core_file: the saved markup unless the PDF preview
         // needs the file view script module and its directives.
         Some(b"core/file") => {
@@ -621,8 +644,25 @@ pub fn render<C: ThemeContext>(
                 Some(wprs_html::tag_processor::Attribute::True) => {}
                 _ => return Ok(Some(Vec::new())),
             }
-            if attribute(block, &["data-id"]).is_some() {
-                return unsupported("image data-id attributes");
+            if attribute(block, &["metadata", "bindings", "id"]).is_some() {
+                return unsupported("image id bindings");
+            }
+            // The gallery's render_block_data hook adds `data-id` to its images.
+            match attribute(block, &["data-id"]) {
+                None | Some(Value::Null) => {}
+                Some(Value::String(id)) => {
+                    processor.set_attribute(
+                        b"data-id",
+                        wprs_html::tag_processor::AttributeValue::Text(id.clone()),
+                    );
+                }
+                Some(Value::Int(id)) => {
+                    processor.set_attribute(
+                        b"data-id",
+                        wprs_html::tag_processor::AttributeValue::Text(id.to_string().into_bytes()),
+                    );
+                }
+                Some(_) => return unsupported("non-string image data-id"),
             }
             let figcaption = wprs_html::tag_processor::Query {
                 tag_name: Some(b"figcaption".to_vec()),
@@ -633,7 +673,16 @@ pub fn render<C: ThemeContext>(
             if processor.next_tag(Some(&figcaption))
                 && attribute(block, &["caption"]).is_none_or(|c| !c.to_bool())
             {
-                return unsupported("empty image figcaptions");
+                // block_core_image_extract_empty_figcaption_element: skip
+                // comments; only a directly following closer is empty.
+                while processor.next_token()
+                    && processor.get_token_name().as_deref() == Some(b"#comment")
+                {}
+                if processor.get_tag().as_deref() == Some(b"FIGCAPTION")
+                    && processor.is_tag_closer()
+                {
+                    return unsupported("empty image figcaption removal");
+                }
             }
             // block_core_image_get_lightbox_settings: core enables no lightbox.
             if attribute(block, &["lightbox"]).is_some() {

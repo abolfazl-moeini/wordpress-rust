@@ -84,7 +84,15 @@ fn valid(value: &Value, schema: &serde_json::Value) -> Result<bool, ThemeError> 
     for keyword in schema.keys() {
         if !matches!(
             keyword.as_str(),
-            "type" | "default" | "enum" | "minimum" | "maximum" | "role"
+            "type"
+                | "default"
+                | "enum"
+                | "minimum"
+                | "maximum"
+                | "role"
+                | "source"
+                | "selector"
+                | "attribute"
         ) {
             return unsupported(format!("attribute schema keyword {keyword}"));
         }
@@ -100,6 +108,12 @@ fn valid(value: &Value, schema: &serde_json::Value) -> Result<bool, ThemeError> 
             _ => false,
         },
         Some("string") => matches!(value, Value::String(_)),
+        // rest_is_object: an array or the empty string.
+        Some("object") => match value {
+            Value::Array(_) => true,
+            Value::String(s) => s.is_empty(),
+            _ => false,
+        },
         Some(kind @ ("number" | "integer")) => {
             let integer = match value {
                 Value::Int(_) => true,
