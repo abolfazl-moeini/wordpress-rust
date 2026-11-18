@@ -186,7 +186,7 @@ struct Ctx {
     /// `$_SERVER['HTTP_REFERER']`.
     http_referer: Option<Vec<u8>>,
     http_origin: Option<Vec<u8>>,
-    method_override: bool,
+    method_override: Option<Vec<u8>>,
     /// `$_COOKIE`: names with values URL-decoded as PHP does.
     cookies: Vec<(Vec<u8>, Vec<u8>)>,
     /// `$_SERVER['HTTP_X_WP_NONCE']`.
@@ -442,7 +442,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("if-none-match")
         .map(|v| v.as_bytes().to_vec());
-    let method_override = request.headers().contains_key("x-http-method-override");
+    let method_override = request
+        .headers()
+        .get("x-http-method-override")
+        .map(|v| v.as_bytes().to_vec());
     // PHP's cookie parser: `;`-separated pairs, URL-decoded values; the first
     // occurrence of a name wins. Name mangling of `.`/space is not ported and
     // such names are kept verbatim.
@@ -800,7 +803,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         unported_login_constant: None,
                         unported_write_constant: None,
                         show_post_preview: false,
-                        method_override: false,
+                        method_override: None,
                     };
                     let result = (|| {
                         // The CLI installer validates the address as the setup screen does.
@@ -944,7 +947,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     unported_login_constant: None,
                     unported_write_constant: None,
                     show_post_preview: false,
-                    method_override: false,
+                    method_override: None,
                 };
                 ctx.request_uri = path.as_bytes().to_vec();
                 if block.is_some() || canvas {
@@ -1028,7 +1031,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_login_constant: None,
                 unported_write_constant: None,
                 show_post_preview: false,
-                method_override: false,
+                method_override: None,
             };
             let mut results = Vec::new();
             let names = [
@@ -1105,7 +1108,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_login_constant: None,
                 unported_write_constant: None,
                 show_post_preview: false,
-                method_override: false,
+                method_override: None,
             };
             let result = transient_vectors::live_probe(&mut ctx);
             let cleanup = ctx.database.drop_temporary_options(&mut ctx.connection);
@@ -1447,7 +1450,7 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         show_post_preview: false,
         rest_body: Default::default(),
         request_headers: Default::default(),
-        method_override: false,
+        method_override: None,
     })
 }
 
@@ -1941,8 +1944,8 @@ impl wprs_rest::RestContext for Ctx {
     fn http_origin(&self) -> Option<Vec<u8>> {
         self.http_origin.clone()
     }
-    fn method_override(&self) -> bool {
-        self.method_override
+    fn method_override(&self) -> Option<Vec<u8>> {
+        self.method_override.clone()
     }
     fn request_method(&self) -> &str {
         &self.method

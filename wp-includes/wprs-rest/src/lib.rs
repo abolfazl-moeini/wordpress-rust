@@ -100,8 +100,8 @@ pub trait RestContext:
     fn set_current_user(&mut self, user_id: u64);
     /// get_http_origin(): the request's Origin header, if any.
     fn http_origin(&self) -> Option<Vec<u8>>;
-    /// Whether the request carries X-HTTP-Method-Override.
-    fn method_override(&self) -> bool;
+    /// `$_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE']`, if sent.
+    fn method_override(&self) -> Option<Vec<u8>>;
     /// `$_SERVER['REQUEST_METHOD']`.
     fn request_method(&self) -> &str;
     /// `$_COOKIE[$name]`.
@@ -1454,10 +1454,21 @@ pub fn serve<C: RestContext + 'static>(
     if get.get(&Key::from_bytes(b"_jsonp".to_vec())).is_some() {
         return unsupported("REST query parameter _jsonp");
     }
-    if ctx.method_override() {
-        return unsupported("X-HTTP-Method-Override");
-    }
-    let method = ctx.request_method().to_string();
+    // HTTP method override for clients that can't use PUT/PATCH/DELETE:
+    // $_GET['_method'] first, then X-HTTP-Method-Override
+    // (WP_REST_Request::set_method upper-cases it).
+    let mut method_overridden = false;
+    let method = match get.get(&Key::from_bytes(b"_method".to_vec())) {
+        Some(Value::String(m)) => String::from_utf8_lossy(m).to_ascii_uppercase(),
+        Some(_) => return unsupported("non-string _method"),
+        None => match ctx.method_override() {
+            Some(m) => {
+                method_overridden = true;
+                String::from_utf8_lossy(&m).to_ascii_uppercase()
+            }
+            None => ctx.request_method().to_string(),
+        },
+    };
     if !matches!(
         method.as_str(),
         "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
@@ -1571,7 +1582,9 @@ pub fn serve<C: RestContext + 'static>(
         &[],
     )
     .to_bool();
-    if nocache || force_nocache {
+    // No-cache headers also follow a method override that ended in a 4xx.
+    let overridden_4xx = method_overridden && (400..500).contains(&result.status);
+    if nocache || force_nocache || overridden_4xx {
         // wp_get_nocache_headers(); Last-Modified => false removes the header.
         require_unhooked(ctx, "nocache_headers")?;
         send_header(
@@ -1588,11 +1601,40 @@ pub fn serve<C: RestContext + 'static>(
     }
     // rest_pre_serve_request: rest_send_cors_headers, _oembed_rest_pre_serve_request.
     require_unhooked(ctx, "rest_pre_serve_request")?;
-    if ctx.http_origin().is_some() {
-        return unsupported("REST CORS origins");
-    }
-    if !logged_in {
-        headers.push(("Vary".into(), "Origin".into()));
+    // rest_send_cors_headers: get_http_origin() is the non-empty Origin
+    // header through the http_origin filter.
+    require_unhooked(ctx, "http_origin")?;
+    match ctx.http_origin().filter(|origin| !origin.is_empty()) {
+        Some(origin) => {
+            // Requests from file:// and data: URLs send "Origin: null".
+            let origin = if origin == b"null" {
+                origin
+            } else {
+                match wprs_formatting::url::sanitize_url(ctx, Value::String(origin), Value::Null) {
+                    Ok(Value::String(url)) => url,
+                    Ok(_) => return unsupported("non-string sanitized REST origin"),
+                    Err(error) => return unsupported(error.to_string()),
+                }
+            };
+            send_header(
+                &mut headers,
+                "Access-Control-Allow-Origin",
+                String::from_utf8_lossy(&origin).into_owned(),
+            );
+            send_header(
+                &mut headers,
+                "Access-Control-Allow-Methods",
+                "OPTIONS, GET, POST, PUT, PATCH, DELETE".into(),
+            );
+            send_header(
+                &mut headers,
+                "Access-Control-Allow-Credentials",
+                "true".into(),
+            );
+            headers.push(("Vary".into(), "Origin".into()));
+        }
+        None if !logged_in => headers.push(("Vary".into(), "Origin".into())),
+        None => {}
     }
     let status = result.status;
     let data = response_to_data(ctx, get, result)?;

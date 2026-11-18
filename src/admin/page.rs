@@ -107,6 +107,60 @@ pub(crate) fn user_option(ctx: &mut Ctx, user_id: u64, name: &str) -> Result<Val
     Ok(Value::Bool(false))
 }
 
+/// update_user_option( $user_id, $name, $value, false ): update_user_meta on
+/// the blog-prefixed key (update_metadata: no write when the single stored
+/// value is unchanged, add_metadata when the key is absent). Only values
+/// that need no SQL escaping and that maybe_serialize stores verbatim.
+pub(crate) fn update_user_option(
+    ctx: &mut Ctx,
+    user_id: u64,
+    name: &str,
+    value: &str,
+) -> Result<()> {
+    for hook in [
+        "sanitize_user_meta_{name}",
+        "update_user_metadata",
+        "add_user_metadata",
+        "update_user_meta",
+        "updated_user_meta",
+        "add_user_meta",
+        "added_user_meta",
+    ] {
+        require_unhooked(ctx, &hook.replace("{name}", name))?;
+    }
+    let safe = |s: &str| {
+        s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'=' | b'&'))
+    };
+    if !safe(name) || !safe(value) || value.starts_with(['{', '[', '"']) {
+        return unsupported("user option values outside the safe subset");
+    }
+    let p = ctx.table_prefix();
+    let key = format!("{p}{name}");
+    let existing = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {p}usermeta WHERE user_id = {user_id} AND meta_key = '{key}'"
+        ))
+        .map_err(|e| e.to_string())?;
+    match existing.as_slice() {
+        [] => {
+            ctx.query_rows(&format!(
+                "INSERT INTO {p}usermeta (user_id, meta_key, meta_value) VALUES ({user_id}, '{key}', '{value}')"
+            ))
+            .map_err(|e| e.to_string())?;
+        }
+        [old] if old.as_slice() == value.as_bytes() => {}
+        [_] => {
+            ctx.query_rows(&format!(
+                "UPDATE {p}usermeta SET meta_value = '{value}' WHERE user_id = {user_id} AND meta_key = '{key}'"
+            ))
+            .map_err(|e| e.to_string())?;
+        }
+        _ => return unsupported("user options stored more than once"),
+    }
+    Ok(())
+}
+
 pub(crate) fn nonce(ctx: &mut Ctx, action: &str) -> Result<String> {
     ctx.theme_nonce(action.as_bytes())
         .map(|n| lossy(&n))
@@ -1189,7 +1243,30 @@ fn wp_user_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
             admin.user_settings = stored;
             return Ok(());
         }
-        return unsupported("saving a changed user settings cookie");
+        let last_saved = user_option(ctx, uid, "user-settings-time")?.to_int();
+        let time_name = format!("wp-settings-time-{uid}");
+        let current = ctx
+            .cookies
+            .iter()
+            .find(|(n, _)| n == time_name.as_bytes())
+            .map(|(_, v)| {
+                let digits: String = lossy(v).chars().filter(char::is_ascii_digit).collect();
+                // (int) of a digit string: PHP saturates at PHP_INT_MAX.
+                digits
+                    .parse::<i64>()
+                    .unwrap_or(if digits.is_empty() { 0 } else { i64::MAX })
+            })
+            .unwrap_or(0);
+        // The cookie is newer than the saved value: update the user option
+        // and leave the cookie as-is ($_COOKIE keeps the browser's value).
+        if current > last_saved {
+            update_user_option(ctx, uid, "user-settings", &cookie)?;
+            let saved_at = ctx.now() - 5;
+            update_user_option(ctx, uid, "user-settings-time", &saved_at.to_string())?;
+            admin.user_settings = cookie;
+            return Ok(());
+        }
+        // Otherwise the stored value wins and the cookies are reset below.
     }
     let now = ctx.now();
     let expires = now + 31_536_000;
