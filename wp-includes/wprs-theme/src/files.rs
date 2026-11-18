@@ -152,3 +152,57 @@ pub(crate) fn twentytwentyfour(kind: &str, slug: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
+/// The bundled theme's template or template part slugs in the order
+/// _get_block_templates_paths() lists the files on the pinned reference
+/// (the directory iteration order of its RecursiveDirectoryIterator).
+pub fn slugs(theme: &str, kind: &str) -> &'static [&'static str] {
+    match (theme, kind) {
+        ("twentytwentyfive", "wp_template") => &[
+            "single",
+            "page",
+            "index",
+            "home",
+            "404",
+            "page-no-title",
+            "search",
+            "archive",
+        ],
+        ("twentytwentyfive", "wp_template_part") => &[
+            "vertical-header",
+            "footer-columns",
+            "footer-newsletter",
+            "header-large-title",
+            "footer",
+            "sidebar",
+            "header",
+        ],
+        ("twentytwentyfour", "wp_template") => &[
+            "single",
+            "page",
+            "index",
+            "home",
+            "page-with-sidebar",
+            "404",
+            "page-no-title",
+            "page-wide",
+            "search",
+            "single-with-sidebar",
+            "archive",
+        ],
+        ("twentytwentyfour", "wp_template_part") => &["post-meta", "footer", "sidebar", "header"],
+        ("twentytwentythree", "wp_template") => &[
+            "single",
+            "page",
+            "index",
+            "home",
+            "404",
+            "blank",
+            "blog-alternative",
+            "search",
+            "archive",
+        ],
+        ("twentytwentythree", "wp_template_part") => &["post-meta", "comments", "footer", "header"],
+        _ => &[],
+    }
+}

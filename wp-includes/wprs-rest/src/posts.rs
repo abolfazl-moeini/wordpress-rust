@@ -103,6 +103,33 @@ pub(crate) const WP_BLOCK: PostType = PostType {
     viewable: false,
     synced_pattern: true,
 };
+/// The site editor's post types (internal, not viewable).
+const fn site_type(
+    name: &'static str,
+    rest_base: &'static str,
+    taxonomies: &'static [(&'static str, &'static str)],
+    author: bool,
+) -> PostType {
+    PostType {
+        name,
+        rest_base,
+        hierarchical: false,
+        formats: false,
+        taxonomies,
+        media: false,
+        author,
+        thumbnail: false,
+        comments: false,
+        viewable: false,
+        synced_pattern: false,
+    }
+}
+pub(crate) const WP_GLOBAL_STYLES: PostType = site_type(
+    "wp_global_styles",
+    "global-styles",
+    &[("wp_theme", "")],
+    false,
+);
 pub(crate) const ATTACHMENT: PostType = PostType {
     name: "attachment",
     rest_base: "media",

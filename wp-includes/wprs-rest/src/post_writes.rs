@@ -106,11 +106,32 @@ pub(crate) fn sanitize_saved<C: RestContext>(
         "content" | "excerpt" => b"post",
         _ => return Ok(value),
     };
-    if name == "content" && global_styles_user_json(&value) {
-        return unsupported("wp_filter_global_styles_post on saved post content");
-    }
+    let value = if name == "content" && global_styles_user_json(&value) {
+        filter_global_styles_post(&value)?
+    } else {
+        value
+    };
     wprs_formatting::kses::kses_context(ctx, &value, &Value::String(context.to_vec()))
         .map_err(|error| RestError::Unsupported(format!("post field kses: {error:?}")))
+}
+
+/// wp_filter_global_styles_post for a user global styles document that
+/// holds only its schema version (as get_user_data_from_wp_global_styles
+/// creates it): WP_Theme_JSON::remove_insecure_properties keeps the version,
+/// and wp_json_encode re-encodes it compactly with the flag last. Documents
+/// with settings or styles refuse.
+fn filter_global_styles_post(value: &[u8]) -> Result<Vec<u8>, RestError> {
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_slice::<serde_json::Value>(value)
+    else {
+        return unsupported("wp_filter_global_styles_post on saved post content");
+    };
+    let version = map.get("version").and_then(serde_json::Value::as_i64);
+    match version {
+        Some(version) if map.len() == 2 && map["isGlobalStylesUserThemeJSON"] == true => Ok(
+            format!("{{\"version\":{version},\"isGlobalStylesUserThemeJSON\":true}}").into_bytes(),
+        ),
+        _ => unsupported("wp_filter_global_styles_post on global styles with settings or styles"),
+    }
 }
 
 /// wp_filter_global_styles_post's test: a JSON object with a truthy

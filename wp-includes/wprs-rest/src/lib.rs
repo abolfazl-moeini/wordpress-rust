@@ -9,10 +9,12 @@
 //! ported and raise [`RestError::Unsupported`] before any output is produced.
 //! Routes that are registered by core but not ported also raise Unsupported,
 //! so an unported endpoint is never reported as `rest_no_route`.
+mod block_patterns;
 mod comments;
 mod cron;
 mod discovery;
 mod global_styles;
+pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub mod json;
 mod media;
@@ -29,6 +31,7 @@ mod revisions;
 pub mod routes;
 mod search;
 mod settings;
+mod site_terms;
 mod templates;
 mod term_writes;
 mod terms;
@@ -283,6 +286,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp/v2/menu-locations"
                 | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
                 | "/wp/v2/block-patterns/categories"
+                | "/wp/v2/block-patterns/patterns"
                 | "/wp/v2/media"
                 | r"/wp/v2/media/(?P<id>[\d]+)"
                 | "/wp/v2/posts"
@@ -450,6 +454,7 @@ fn permission<C: RestContext>(
         ("/wp/v2/menu-locations" | r"/wp/v2/menu-locations/(?P<location>[\w-]+)", "GET") => {
             registries::menu_locations_permission(ctx)
         }
+        ("/wp/v2/block-patterns/patterns", "GET") => block_patterns::permission(ctx),
         ("/wp/v2/block-patterns/categories", "GET") => {
             registries::pattern_categories_permission(ctx)
         }
@@ -1100,6 +1105,7 @@ fn dispatch<C: RestContext + 'static>(
                         registries::menu_location(ctx, &matched)
                     }
                     "/wp/v2/block-patterns/categories" => registries::pattern_categories(ctx),
+                    "/wp/v2/block-patterns/patterns" => block_patterns::get_items(ctx),
                     "/wp/v2/comments" => comments::get_items(ctx, &query),
                     "/wp/v2/types" => discovery::get_types(ctx, &query),
                     r"/wp/v2/types/(?P<type>[\w-]+)" => discovery::get_type(ctx, &matched, &query),

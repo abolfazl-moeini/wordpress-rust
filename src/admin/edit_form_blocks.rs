@@ -161,7 +161,6 @@ pub(crate) fn build(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    template_part_instances_unchanged(ctx)?;
     admin.scripts.add_inline_script(
         "wp-blocks",
         &format!("wp.blocks.setCategories( {} );", json(&block_categories())?),
@@ -177,7 +176,12 @@ pub(crate) fn build(
             initial_edits.push(("excerpt", text(&field(post, "post_excerpt"))));
         }
     }
-    let definitions = Value::from_json(data["definitions"].clone());
+    // The template-part variations depend on the stored template parts.
+    let mut definitions = data["definitions"].clone();
+    definitions["core/template-part"]["variations"] =
+        wprs_theme::block_templates::build_template_part_block_variations(ctx)
+            .map_err(|e| e.to_string())?;
+    let definitions = Value::from_json(definitions);
     admin.scripts.add_inline_script(
         "wp-blocks",
         &format!(
@@ -417,34 +421,6 @@ pub(crate) fn block_categories() -> Value {
         })
         .collect(),
     )
-}
-
-/// The generated block definitions include the template-part variations of
-/// the theme's parts and the stored template parts they were generated
-/// with; any other stored template part state refuses.
-fn template_part_instances_unchanged(ctx: &mut Ctx) -> Result<()> {
-    let p = ctx.table_prefix();
-    let rows = ctx
-        .query_rows(&format!(
-            "SELECT ID, post_name, post_status, post_modified_gmt FROM {p}posts WHERE post_type = 'wp_template_part' ORDER BY ID"
-        ))
-        .map_err(|e| e.to_string())?;
-    let expected = &wprs_blocks::editor_data::get()["stored_template_parts"];
-    let actual: Vec<serde_json::Value> = rows
-        .iter()
-        .map(|row| {
-            serde_json::json!({
-                "ID": lossy(&field(row, "ID")),
-                "post_name": lossy(&field(row, "post_name")),
-                "post_status": lossy(&field(row, "post_status")),
-                "post_modified_gmt": lossy(&field(row, "post_modified_gmt")),
-            })
-        })
-        .collect();
-    if expected.as_array() != Some(&actual) {
-        return unsupported("block definitions for these stored template parts");
-    }
-    Ok(())
 }
 
 /// WP_Theme::get_page_templates( $post ): the theme.json customTemplates
@@ -870,19 +846,16 @@ fn add_query_arg(ctx: &mut Ctx, name: &str, value: &str, url: &str) -> Result<St
     Ok(lossy(&out))
 }
 
-/// WP_Theme_JSON_Resolver::get_user_global_styles_post_id(): the active
-/// theme's user global styles post (creating it is not ported).
-fn user_global_styles_post_id(ctx: &mut Ctx, theme: &wprs_theme::bundled::Bundled) -> Result<i64> {
-    let p = ctx.table_prefix();
-    let stylesheet = theme.stylesheet;
-    let rows = ctx
-        .query_column(&format!(
-            "SELECT {p}posts.ID FROM {p}posts LEFT JOIN {p}term_relationships ON ({p}posts.ID = {p}term_relationships.object_id) WHERE 1=1 AND ( {p}term_relationships.term_taxonomy_id IN (SELECT tt.term_taxonomy_id FROM {p}term_taxonomy tt INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = '{stylesheet}') ) AND {p}posts.post_type = 'wp_global_styles' AND (({p}posts.post_status = 'publish')) GROUP BY {p}posts.ID ORDER BY {p}posts.post_date DESC LIMIT 0, 1"
-        ))
-        .map_err(|e| e.to_string())?;
-    match rows.first() {
-        Some(id) => Ok(int(id)),
-        None => unsupported("creating the user global styles post"),
+/// WP_Theme_JSON_Resolver::get_user_global_styles_post_id(), creating the
+/// active theme's user global styles post when it has none.
+fn user_global_styles_post_id(
+    ctx: &mut Ctx,
+    _theme: &wprs_theme::bundled::Bundled,
+) -> Result<String> {
+    match wprs_rest::get_or_create_user_global_styles_post_id(ctx) {
+        Ok(id) => Ok(id.map(|id| id.to_string()).unwrap_or_default()),
+        Err(wprs_rest::RestError::Unsupported(part)) => unsupported(&part),
+        Err(wprs_rest::RestError::Database) => Err("database error".into()),
     }
 }
 

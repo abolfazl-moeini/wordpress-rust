@@ -480,3 +480,45 @@ pub(crate) fn user_global_styles_post_id<C: RestContext>(
     ))?;
     Ok(rows.first().map(|id| Value::String(id.clone()).to_int()))
 }
+
+/// WP_Theme_JSON_Resolver::get_user_global_styles_post_id(): the active
+/// theme's user global styles post, created as
+/// get_user_data_from_wp_global_styles( $theme, true ) creates it when the
+/// theme has none.
+pub fn get_or_create_user_global_styles_post_id<C: RestContext>(
+    ctx: &mut C,
+) -> Result<Option<i64>, RestError> {
+    let theme = active_theme(ctx)?;
+    if let Some(id) = user_global_styles_post_id(ctx, theme)? {
+        return Ok(Some(id));
+    }
+    let stylesheet = theme.stylesheet;
+    // wp_insert_post( ..., true ); the content_save_pre filters
+    // (wp_filter_global_styles_post for users without unfiltered_html) run
+    // in sanitize_post.
+    let content = b"{\"version\": 3, \"isGlobalStylesUserThemeJSON\": true }".to_vec();
+    let prepared: crate::post_save::Prepared = vec![
+        ("post_content", content),
+        ("post_status", b"publish".to_vec()),
+        ("post_title", b"Custom Styles".to_vec()),
+        ("post_type", b"wp_global_styles".to_vec()),
+        // sprintf( 'wp-global-styles-%s', urlencode( $stylesheet ) ).
+        (
+            "post_name",
+            format!("wp-global-styles-{stylesheet}").into_bytes(),
+        ),
+    ];
+    let id = match crate::post_save::insert_post_with(
+        ctx,
+        &crate::posts::WP_GLOBAL_STYLES,
+        None,
+        &prepared,
+        false,
+        false,
+    )? {
+        Ok(id) => id,
+        Err(_) => return Ok(None),
+    };
+    crate::site_terms::tax_input(ctx, id, "wp_theme", stylesheet)?;
+    Ok(Some(id))
+}

@@ -1,0 +1,44 @@
+<?php
+// Private, disposable-fixture-only site editor contract states. Each state
+// changes the reference before a case; the check transfers it to the
+// target and restores the checkpoint afterwards.
+//   state no-global-styles  the active theme has no user global styles post
+//   state fresh-theme       ... and no wp_theme term (a fresh install)
+//   state no-template-parts no stored wp_template_part posts at all
+//   state custom-header     a published, customised header template part
+global $wpdb;
+if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') { throw new RuntimeException('Site editor contract requires the disposable reference'); }
+$mode = $args[0];
+if ($mode !== 'state') { throw new RuntimeException('Unknown site editor contract mode'); }
+$state = $args[1];
+$stylesheet = get_stylesheet();
+$styles = static function () use ($stylesheet) {
+    return get_posts(['post_type' => 'wp_global_styles', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids',
+        'tax_query' => [['taxonomy' => 'wp_theme', 'field' => 'name', 'terms' => $stylesheet]]]);
+};
+switch ($state) {
+    case 'no-global-styles':
+    case 'fresh-theme':
+        foreach ($styles() as $id) { wp_delete_post($id, true); }
+        if ($state === 'fresh-theme') {
+            foreach (get_posts(['post_type' => ['wp_template', 'wp_template_part'], 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']) as $id) { wp_delete_post($id, true); }
+            $term = get_term_by('name', $stylesheet, 'wp_theme');
+            if ($term) { wp_delete_term($term->term_id, 'wp_theme'); }
+        }
+        break;
+    case 'no-template-parts':
+        foreach (get_posts(['post_type' => 'wp_template_part', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']) as $id) { wp_delete_post($id, true); }
+        break;
+    case 'custom-header':
+        wp_set_current_user(1);
+        $id = wp_insert_post(['post_type' => 'wp_template_part', 'post_status' => 'publish', 'post_name' => 'header',
+            'post_title' => 'Header', 'post_date' => '2024-03-02 10:00:00', 'post_date_gmt' => '2024-03-02 02:00:00',
+            'post_content' => "<!-- wp:group {\"layout\":{\"type\":\"constrained\"}} -->\n<div class=\"wp-block-group\"><!-- wp:site-title /-->\n\n<!-- wp:paragraph -->\n<p>Customised header</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:group -->",
+            'tax_input' => ['wp_theme' => [$stylesheet], 'wp_template_part_area' => ['header']], 'meta_input' => ['origin' => 'theme']], true);
+        if (is_wp_error($id)) { throw new RuntimeException('Custom header fixture failed'); }
+        wp_set_current_user(0);
+        break;
+    default:
+        throw new RuntimeException('Unknown site editor state');
+}
+echo "site editor state $state prepared\n";

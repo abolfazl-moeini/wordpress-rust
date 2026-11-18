@@ -509,9 +509,19 @@ fn update_term_count<C: RestContext>(
     let Some(registered) = wprs_model::registry::taxonomy(taxonomy.as_bytes()) else {
         return unsupported("term counts for unregistered taxonomies");
     };
-    if registered.object_type != ["post"] {
+    // _update_post_term_count over the taxonomy's object types (all post
+    // types here; attachment object types count differently).
+    if registered.object_type.iter().any(|t| {
+        t.starts_with("attachment") || wprs_model::registry::post_type(t.as_bytes()).is_none()
+    }) {
         return unsupported("term counts outside post taxonomies");
     }
+    let types = registered
+        .object_type
+        .iter()
+        .map(|t| format!("'{t}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
     for hook in [
         "update_post_term_count_statuses",
         "edit_term_taxonomy",
@@ -523,7 +533,7 @@ fn update_term_count<C: RestContext>(
     for tt_id in tt_ids.iter().filter(|id| **id != 0) {
         let count = ctx
             .query_column(&format!(
-                "SELECT COUNT(*) FROM {prefix}term_relationships, {prefix}posts WHERE {prefix}posts.ID = {prefix}term_relationships.object_id AND post_status IN ('publish') AND post_type IN ('post') AND term_taxonomy_id = {tt_id}"
+                "SELECT COUNT(*) FROM {prefix}term_relationships, {prefix}posts WHERE {prefix}posts.ID = {prefix}term_relationships.object_id AND post_status IN ('publish') AND post_type IN ({types}) AND term_taxonomy_id = {tt_id}"
             ))?
             .first()
             .map(|count| Value::String(count.clone()).to_int())
@@ -1024,10 +1034,12 @@ pub(crate) fn insert_post_with<C: RestContext>(
     } else if status == b"future" && timestamp(&post_date_gmt)? - now < 60 {
         status = b"publish".to_vec();
     }
+    // get_default_comment_status(): pages are closed; other types read the
+    // option only when they support comments (trackbacks for pings).
     let comment_status = match field(&postarr, "comment_status") {
         value if !value.is_empty() => value,
         _ if update => b"closed".to_vec(),
-        _ if ty.name == "page" => b"closed".to_vec(),
+        _ if ty.name == "page" || !ty.comments => b"closed".to_vec(),
         _ => crate::string_of(
             wprs_options::get(ctx, "default_comment_status", None)?,
             "default_comment_status",
@@ -1035,7 +1047,7 @@ pub(crate) fn insert_post_with<C: RestContext>(
     };
     let ping_status = match field(&postarr, "ping_status") {
         value if !value.is_empty() => value,
-        _ if ty.name == "page" => b"closed".to_vec(),
+        _ if ty.name != "post" => b"closed".to_vec(),
         _ => crate::string_of(
             wprs_options::get(ctx, "default_ping_status", None)?,
             "default_ping_status",
@@ -1218,7 +1230,7 @@ fn transition_post_status<C: RestContext>(
             &Value::Null,
         )?;
     }
-    if new == b"publish" {
+    if new == b"publish" && matches!(ty.name, "post" | "page") {
         // _delete_option_fresh_site (publish_post and publish_page).
         wprs_options::update(
             ctx,

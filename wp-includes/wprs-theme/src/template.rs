@@ -72,6 +72,11 @@ fn make(theme: &str, slug: &str, kind: &str, content: String, source: &str) -> T
         area: None,
     }
 }
+/// _inject_theme_attribute_in_template_part_block over parsed content,
+/// re-serialized (apply_block_hooks_to_content without hooked blocks).
+pub(crate) fn inject_theme_attribute(content: &str, theme: &str) -> Result<String, ThemeError> {
+    file_content(content, theme)
+}
 fn file_content(content: &str, theme: &str) -> Result<String, ThemeError> {
     fn inject(blocks: &mut [wprs_blocks::Block], theme: &str) {
         for block in blocks {
