@@ -193,12 +193,12 @@ fn attr<'a>(block: &'a Block, name: &str) -> Option<&'a Value> {
 
 /// resolve_pattern_blocks( $blocks ), with its static `$inner_content` and
 /// `$seen_refs` as explicit state.
-struct PatternState {
-    inner_content: Option<Vec<Option<Vec<u8>>>>,
-    seen: Vec<String>,
+pub(crate) struct PatternState {
+    pub(crate) inner_content: Option<Vec<Option<Vec<u8>>>>,
+    pub(crate) seen: Vec<String>,
 }
 
-fn resolve_pattern_blocks<C: RestContext>(
+pub(crate) fn resolve_pattern_blocks<C: RestContext>(
     ctx: &mut C,
     theme: &'static wprs_theme::bundled::Bundled,
     mut blocks: Vec<Block>,

@@ -209,8 +209,9 @@ pub fn get_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
         b"page" => get_page_link(ctx, post),
         b"attachment" => get_attachment_link(ctx, post),
         // Built-in post types other than page and attachment take the post
-        // branch of get_permalink(); of those only wp_block is ported.
-        b"post" | b"wp_block" => get_post_link(ctx, post),
+        // branch of get_permalink().
+        b"post" | b"wp_block" | b"wp_template" | b"wp_template_part" | b"wp_global_styles"
+        | b"wp_navigation" => get_post_link(ctx, post),
         _ => unsupported("permalinks for other post types"),
     }
 }

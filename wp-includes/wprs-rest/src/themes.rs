@@ -526,9 +526,9 @@ fn prepare<C: RestContext>(
     add_link(&mut links, "collection", collection, Vec::new());
     // WP_Theme_JSON_Resolver::get_user_global_styles_post_id() creates the
     // post when it is missing.
-    let Some(id) = crate::global_styles::user_global_styles_post_id(ctx, theme)? else {
-        return unsupported("creating the user global styles post");
-    };
+    let id = crate::global_styles::get_or_create_user_global_styles_post_id(ctx)?
+        .map(|id| id.to_string())
+        .unwrap_or_default();
     let href = rest_url(ctx, format!("wp/v2/global-styles/{id}").as_bytes())?;
     add_link(
         &mut links,

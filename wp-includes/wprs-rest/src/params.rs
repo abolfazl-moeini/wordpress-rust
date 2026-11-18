@@ -100,7 +100,10 @@ const PER_PAGE: (&str, Arg) = (
 fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let unported =
         |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
-    if route == "/wp/v2/settings" || route == "/wp/v2/block-patterns/categories" {
+    if route == "/wp/v2/settings"
+        || route == "/wp/v2/block-patterns/categories"
+        || route == "/wp/v2/block-patterns/patterns"
+    {
         // The settings GET endpoint registers no arguments (not even context).
         return Some(Vec::new());
     }

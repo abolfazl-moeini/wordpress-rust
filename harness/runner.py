@@ -1081,6 +1081,8 @@ def run(command, selected=None):
         report['cases'].extend(preview_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         from editor_check import cases as editor_cases
         report['cases'].extend(editor_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
+        from site_editor_check import cases as site_editor_cases
+        report['cases'].extend(site_editor_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         from media_upload_check import cases as media_upload_cases
         report['cases'].extend(media_upload_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]

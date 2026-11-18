@@ -222,8 +222,20 @@ def ensure_instance(c):
            '--skip-email', '--prompt=admin_password', input=c['admin_password'] + '\n')
 
 
+def install_reference_plugins():
+    """Copy the harness must-use plugins into this instance's reference site.
+
+    Runs on every start, so an existing instance picks up a changed plugin."""
+    target = SITE / 'wp-content/mu-plugins'
+    target.mkdir(parents=True, exist_ok=True)
+    for source in sorted((ROOT / 'harness/php/mu-plugins').glob('*.php')):
+        if not (target / source.name).exists() or (target / source.name).read_bytes() != source.read_bytes():
+            shutil.copyfile(source, target / source.name)
+
+
 def setup():
     ensure_instance(ensure_shared())
+    install_reference_plugins()
     start_http()
     check()
 
@@ -302,6 +314,7 @@ def main():
         if (SITE / 'wp-config.php').exists() and (SHARED / 'credentials.json').exists():
             require_tools()
             start_mysql()
+            install_reference_plugins()
             start_http()
             check()
         else:
