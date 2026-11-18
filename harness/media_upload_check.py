@@ -8,18 +8,23 @@ files are removed afterwards. Both sides receive each request in the same
 wall-clock second (post dates and the year/month upload folder derive from
 time()); a program whose requests straddle a second boundary is rerun.
 
-Uploaded originals must match byte for byte. Generated image sub-sizes are
-not part of this gated suite: their bytes, and so the `filesize` values in
-their metadata, come from a different encoder (SPEC.md §2.3). Their
-dimensions and names are reported by `media_upload_check.py --sizes` until
-the owner decides how the comparator should treat them.
+Uploaded originals must match byte for byte. Generated image sub-sizes
+(`-WxH` and `-scaled` files) come from a different encoder (SPEC.md §2.3;
+owner-approved rule in harness/NORMALISE.md): their names, dimensions and
+MIME types must match, and the `filesize` values recorded for them in
+`_wp_attachment_metadata` and REST `media_details` are masked.
+Uploads past the 2560px big-image threshold are not gated yet: the REST
+response's own `filesize` field (outside `media_details`) is the `-scaled`
+copy's size, and masking it awaits the owner's decision.
 All mutation is restricted to the named disposable fixture databases.
 """
 import base64
 import json
 import os
+import re
 import secrets
 import shutil
+import struct
 import subprocess
 import threading
 import time
@@ -82,6 +87,13 @@ def programs(data):
     prose = b'Hello from the media harness.\nSecond line of plain prose.\n'
     png = image['png-64x48']
     return [
+        ('raw-png-800-sizes', [raw('wide.png', image['png-800x600'], 'image/png')]),
+        ('raw-jpeg-1600-sizes', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg')]),
+        ('raw-jpeg-1600-then-get-edit', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('delete-force-sized-jpeg', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                     json_step('DELETE', '/wp/v2/media/{last}&force=true')]),
+        ('async-png-800-sizes', [async_upload(data, 'wide.png', image['png-800x600'], 'image/png')]),
         ('raw-text', [raw('notes.txt', prose, 'text/plain')]),
         ('raw-text-then-get-edit', [raw('notes.txt', prose, 'text/plain'), get('/wp/v2/media/{last}&context=edit')]),
         ('raw-text-duplicate-name', [raw('notes.txt', prose, 'text/plain'), raw('notes.txt', prose, 'text/plain')]),
@@ -288,8 +300,48 @@ def option_differences(native):
     return result
 
 
+# Generated image sub-sizes: `name-300x225.jpg`, `name-scaled.jpg`.
+GENERATED = re.compile(r'-(?:[0-9]+x[0-9]+|scaled)\.[A-Za-z0-9]+$')
+
+
+def image_type(data):
+    """( MIME type, width, height ) from an image header, or None."""
+    if data.startswith(b'\x89PNG\r\n\x1a\n') and len(data) >= 24:
+        return ('image/png', *struct.unpack('>II', data[16:24]))
+    if data[:6] in (b'GIF87a', b'GIF89a') and len(data) >= 10:
+        return ('image/gif', *struct.unpack('<HH', data[6:10]))
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP' and len(data) >= 30:
+        chunk = data[12:16]
+        if chunk == b'VP8 ':
+            width, height = struct.unpack('<HH', data[26:30])
+            return ('image/webp', width & 0x3fff, height & 0x3fff)
+        if chunk == b'VP8L':
+            bits = int.from_bytes(data[21:25], 'little')
+            return ('image/webp', (bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1)
+        if chunk == b'VP8X':
+            return ('image/webp', int.from_bytes(data[24:27], 'little') + 1, int.from_bytes(data[27:30], 'little') + 1)
+        return None
+    if data[:2] == b'\xff\xd8':
+        at = 2
+        while at + 9 < len(data):
+            if data[at] != 0xff:
+                return None
+            while at < len(data) and data[at] == 0xff:
+                at += 1
+            marker = data[at]
+            at += 1
+            if marker in (0xd8, 0x01) or 0xd0 <= marker <= 0xd7:
+                continue
+            if marker in (0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf):
+                height, width = struct.unpack('>HH', data[at + 3:at + 7])
+                return ('image/jpeg', width, height)
+            at += struct.unpack('>H', data[at:at + 2])[0]
+    return None
+
+
 def compare_files(uploads, before):
-    """The new files under uploads: same relative names, same bytes."""
+    """The new files under uploads: same relative names; same bytes, except
+    generated sub-sizes, which must have the same MIME type and dimensions."""
     new = {side: {rel: path for rel, path in snapshot_files(root).items() if rel not in before[side]}
            for side, root in uploads.items()}
     errors = []
@@ -297,9 +349,48 @@ def compare_files(uploads, before):
         errors.append({'field': 'uploads', 'reference': sorted(new['reference']), 'wprs': sorted(new['wprs'])})
         return errors
     for rel, path in new['reference'].items():
-        if path.read_bytes() != new['wprs'][rel].read_bytes():
-            errors.append({'field': 'uploads', 'file': rel, 'diff': 'file contents differ'})
+        expected, actual = path.read_bytes(), new['wprs'][rel].read_bytes()
+        if expected == actual:
+            continue
+        if GENERATED.search(rel):
+            kinds = image_type(expected), image_type(actual)
+            if kinds[0] is not None and kinds[0] == kinds[1]:
+                continue
+            errors.append({'field': 'uploads', 'file': rel, 'diff': 'generated image type or dimensions differ',
+                           'reference': kinds[0], 'wprs': kinds[1]})
+            continue
+        errors.append({'field': 'uploads', 'file': rel, 'diff': 'file contents differ'})
     return errors
+
+
+def mask_media_filesizes(value):
+    """REST `media_details`: `filesize` inside `sizes.*`, and the top-level
+    `filesize` when `original_image` is set (a `-scaled` copy), are encoder
+    output and replaced by a marker on both sides (harness/NORMALISE.md)."""
+    if isinstance(value, list):
+        return [mask_media_filesizes(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    result = {}
+    for key, item in value.items():
+        if key == 'media_details' and isinstance(item, dict):
+            item = dict(item)
+            if 'filesize' in item and 'original_image' in item:
+                item['filesize'] = '<filesize>'
+            if isinstance(item.get('sizes'), dict):
+                item['sizes'] = {name: ({**size, 'filesize': '<filesize>'} if isinstance(size, dict) and 'filesize' in size else size)
+                                 for name, size in item['sizes'].items()}
+            result[key] = item
+        else:
+            result[key] = mask_media_filesizes(item)
+    return result
+
+
+def masked_response(response):
+    result = normalized(response)
+    if isinstance(result['body'], (dict, list)):
+        result['body'] = mask_media_filesizes(result['body'])
+    return result
 
 
 def run_program(steps, data, fetch, base):
@@ -350,8 +441,8 @@ def run_program(steps, data, fetch, base):
                     last[side] = body['id']
             except ValueError:
                 pass
-        errors.extend({'step': index, **d} for d in differences(normalized(responses['reference']),
-                                                                 normalized(responses['wprs'])))
+        errors.extend({'step': index, **d} for d in differences(masked_response(responses['reference']),
+                                                                 masked_response(responses['wprs'])))
     return errors, True
 
 

@@ -20,6 +20,34 @@ only the stored payload passed to that function. The direct 192-program policy
 corpus remains unmodified. Native mismatches are never converted into passes or
 excluded from reports. Both corpora and their source/storage metadata are checked.
 
+## Generated image sub-sizes are compared by dimensions
+
+Reference: wp-includes/class-wp-image-editor-imagick.php (`multi_resize`,
+`make_subsize`), wp-admin/includes/image.php::wp_create_image_subsizes.
+SPEC §2.3 already allows resized image bytes to differ from GD/Imagick output.
+Owner decision 2026-11-18: because the bytes differ, so does the `filesize`
+WordPress records for each generated file. The `media:upload` suite therefore
+compares generated `-WxH` and `-scaled` files by MIME type and dimensions, and
+masks `filesize` inside `sizes.*` (and the top-level `filesize` of a `-scaled`
+attachment) in `_wp_attachment_metadata` and REST `media_details`
+(harness/NORMALISE.md). File names, dimensions, MIME types and the rest of the
+stored metadata must still match. User-visible effect: generated files and the
+sizes shown for them differ in bytes. Evidence: `harness/media_sizes_report.py`;
+pinned by the `media:upload` image sub-size programs.
+
+## Fixed 2 MiB upload limit
+
+Reference: wp-includes/media.php::wp_max_upload_size, which returns
+`min( upload_max_filesize, post_max_size )` from php.ini (filterable through
+`upload_size_limit`). wprs has no php.ini; it uses the PHP defaults of the
+reference configuration (2M and 8M), so wp_max_upload_size() is a fixed
+2 MiB (`MAX_UPLOAD_SIZE` in src/admin). User-visible effect: media-new.php,
+the media modal and the block editor show "Maximum upload file size: 2 MB"
+and the uploaders refuse larger files client-side; the limit is not yet
+configurable in `wprs.toml`. The HTTP front end's request-body limits are
+separate. Pinned by the `media-new.php` cases in harness/admin_screens_check.py
+and the post editor cases in harness/editor_check.py.
+
 ## Initial single-site phase
 
 Owner decision 2026-11-16: multisite, legacy/classic theme compatibility, XML-RPC
