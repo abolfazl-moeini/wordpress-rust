@@ -155,7 +155,7 @@ fn add_user_locales<C: RestContext>(ctx: &mut C, data: &mut PhpArray) -> Result<
 }
 
 /// rest_is_field_included.
-fn field_included(field: &[u8], fields: &[Vec<u8>]) -> bool {
+pub(crate) fn field_included(field: &[u8], fields: &[Vec<u8>]) -> bool {
     fields.iter().any(|accepted| {
         accepted == field
             || (accepted.starts_with(field) && accepted.get(field.len()) == Some(&b'.'))

@@ -278,11 +278,14 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/media/(?P<id>[\d]+)"
                 | "/wp/v2/posts"
                 | "/wp/v2/pages"
+                | "/wp/v2/blocks"
                 | r"/wp/v2/users/(?P<id>[\d]+)"
                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                 | r"/wp/v2/pages/(?P<id>[\d]+)"
                 | "/wp/v2/categories"
                 | "/wp/v2/tags"
+                | "/wp/v2/wp_pattern_category"
+                | "/wp/v2/comments"
                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                 | r"/wp/v2/tags/(?P<id>[\d]+)"
                 | "/wp/v2/types"
@@ -453,7 +456,21 @@ fn permission<C: RestContext>(
         ("/wp/v2/comments", "GET") => comments::get_items_permission(ctx, q),
         ("/wp/v2/categories", "GET") => terms::get_items_permission(ctx, &terms::CATEGORY, q),
         ("/wp/v2/tags", "GET") => terms::get_items_permission(ctx, &terms::POST_TAG, q),
+        ("/wp/v2/wp_pattern_category", "GET") => {
+            terms::get_items_permission(ctx, &terms::WP_PATTERN_CATEGORY, q)
+        }
         (r"/wp/v2/comments/(?P<id>[\d]+)", "GET") => comments::get_item_permission(ctx, matched),
+        (r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)", "GET") => {
+            terms::get_item_permission(ctx, &terms::WP_PATTERN_CATEGORY, matched, q)
+        }
+        (r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            term_writes::write_permission(
+                ctx,
+                &terms::WP_PATTERN_CATEGORY,
+                matched,
+                method == "DELETE",
+            )
+        }
         (r"/wp/v2/categories/(?P<id>[\d]+)", "GET") => {
             terms::get_item_permission(ctx, &terms::CATEGORY, matched, q)
         }
@@ -465,6 +482,15 @@ fn permission<C: RestContext>(
         }
         (r"/wp/v2/pages/(?P<id>[\d]+)", "GET") => {
             posts::get_item_permission(ctx, &posts::PAGE, matched, q)
+        }
+        (r"/wp/v2/blocks/(?P<id>[\d]+)", "GET") => {
+            posts::get_item_permission(ctx, &posts::WP_BLOCK, matched, q)
+        }
+        (r"/wp/v2/blocks/(?P<id>[\d]+)", "DELETE") => {
+            posts::write_permission(ctx, &posts::WP_BLOCK, matched, true)
+        }
+        (r"/wp/v2/blocks/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+            post_save::update_permission(ctx, &posts::WP_BLOCK, matched, args)
         }
         (r"/wp/v2/users/(?P<id>[\d]+)", "GET") => users::get_item_permission(ctx, matched),
         ("/wp/v2/users/me", "GET") => Ok(Ok(())),
@@ -518,11 +544,19 @@ fn permission<C: RestContext>(
         }
         ("/wp/v2/categories", "POST") => term_writes::create_permission(ctx, &terms::CATEGORY),
         ("/wp/v2/tags", "POST") => term_writes::create_permission(ctx, &terms::POST_TAG),
+        ("/wp/v2/wp_pattern_category", "POST") => {
+            term_writes::create_permission(ctx, &terms::WP_PATTERN_CATEGORY)
+        }
         (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             term_writes::write_permission(ctx, &terms::CATEGORY, matched, method == "DELETE")
         }
         (r"/wp/v2/tags/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             term_writes::write_permission(ctx, &terms::POST_TAG, matched, method == "DELETE")
+        }
+        ("/wp/v2/comments", "POST")
+            if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 =>
+        {
+            comments::create_permission_for_get(ctx, q)
         }
         ("/wp/v2/comments", "POST")
         | (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
@@ -984,6 +1018,7 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
                     "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
+                    "/wp/v2/blocks" => posts::get_items(ctx, &posts::WP_BLOCK, &query),
                     "/wp/v2/media" => posts::get_items(ctx, &posts::ATTACHMENT, &query),
                     r"/wp/v2/media/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::ATTACHMENT, &matched, &query)
@@ -1016,6 +1051,9 @@ fn dispatch<C: RestContext + 'static>(
                     r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
                     "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
                     "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG, &query),
+                    "/wp/v2/wp_pattern_category" => {
+                        terms::get_items(ctx, &terms::WP_PATTERN_CATEGORY, &query)
+                    }
                     r"/wp/v2/categories/(?P<id>[\d]+)" => {
                         terms::get_item(ctx, &terms::CATEGORY, &matched, &query)
                     }

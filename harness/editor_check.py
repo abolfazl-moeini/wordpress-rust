@@ -161,6 +161,30 @@ def requests(data):
         ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Objects', 'content': objects, 'status': 'draft'}),
         ('DELETE', '/?rest_route=/wp/v2/posts/{id}&force=true', None),
     ]))
+    # The requests the editor sends after loading (recorded from the
+    # reference in a browser); apiFetch adds _locale=user to every request.
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        get(f'{role}:lazy-blocks', role, '/?rest_route=/wp/v2/blocks&context=edit&per_page=100&page=1&_locale=user')
+        get(f'{role}:lazy-pattern-categories', role,
+            '/?rest_route=/wp/v2/wp_pattern_category&context=view&per_page=100&_fields=id,name,description,slug&_locale=user')
+        get(f'{role}:lazy-notes-draft', role,
+            f'/?rest_route=/wp/v2/comments&context=edit&post={draft}&type=note&status=all&per_page=100&_locale=user')
+        get(f'{role}:lazy-notes-published', role,
+            f'/?rest_route=/wp/v2/comments&context=edit&post={published}&type=note&status=all&per_page=100&_locale=user')
+        get(f'{role}:lazy-users-me', role, '/?rest_route=/wp/v2/users/me&context=edit&_locale=user')
+    get('administrator:blocks-view', 'administrator', '/?rest_route=/wp/v2/blocks')
+    get('administrator:blocks-embed', 'administrator', '/?rest_route=/wp/v2/blocks&context=embed')
+    get('administrator:blocks-drafts', 'administrator', '/?rest_route=/wp/v2/blocks&status=draft&context=edit')
+    get('contributor:posts-edit-context', 'contributor', '/?rest_route=/wp/v2/posts&context=edit&per_page=5')
+    get('author:pattern-categories-edit', 'author', '/?rest_route=/wp/v2/wp_pattern_category&context=edit&_fields=id,name')
+    get('administrator:pattern-categories-search', 'administrator', '/?rest_route=/wp/v2/wp_pattern_category&search=patterns&_fields=id')
+    get('author:comments-protected-param', 'author', f'/?rest_route=/wp/v2/comments&post={published}&type=note')
+    out.append(('author:flow-locale-user-save', 'author', 'FLOW', '/wp-admin/post-new.php', [
+        ('GET', '/?rest_route=/wp/v2/comments&context=edit&post={id}&type=note&status=all&per_page=100&_locale=user', None),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves&_locale=user', {'id': '{id}', 'title': 'Locale', 'content': '<p>a</p>'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}&_locale=user', {'id': '{id}', 'title': 'Locale', 'content': '<p>b</p>', 'status': 'draft'}),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{id}&force=true&_locale=user', None),
+    ]))
     # Rich-editing browsers get the TinyMCE default editor settings.
     for agent in USER_AGENTS:
         out.append((f'administrator:screen-post-new-{agent}', 'administrator', 'GET', '/wp-admin/post-new.php', None, agent))

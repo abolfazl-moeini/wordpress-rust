@@ -47,6 +47,17 @@ pub(crate) struct PostType {
     /// WP_REST_Attachments_Controller: no content/excerpt/password fields,
     /// the media fields, and no revisions or attachment links.
     pub media: bool,
+    /// post_type_supports( 'author' ): the author field, link and action.
+    pub author: bool,
+    /// post_type_supports( 'thumbnail' ): the featured_media field.
+    pub thumbnail: bool,
+    /// post_type_supports( 'comments' ): comment/ping status and replies.
+    pub comments: bool,
+    /// is_post_type_viewable(): class_list and the permalink fields.
+    pub viewable: bool,
+    /// WP_REST_Blocks_Controller: raw-only title/content and
+    /// wp_pattern_sync_status lifted out of meta.
+    pub synced_pattern: bool,
 }
 pub(crate) const POST: PostType = PostType {
     name: "post",
@@ -59,6 +70,11 @@ pub(crate) const POST: PostType = PostType {
         ("post_format", ""),
     ],
     media: false,
+    author: true,
+    thumbnail: true,
+    comments: true,
+    viewable: true,
+    synced_pattern: false,
 };
 pub(crate) const PAGE: PostType = PostType {
     name: "page",
@@ -67,6 +83,11 @@ pub(crate) const PAGE: PostType = PostType {
     formats: false,
     taxonomies: &[],
     media: false,
+    author: true,
+    thumbnail: true,
+    comments: true,
+    viewable: true,
+    synced_pattern: false,
 };
 /// The wp_block (synced pattern) post type, for its collection's checks.
 pub(crate) const WP_BLOCK: PostType = PostType {
@@ -76,6 +97,11 @@ pub(crate) const WP_BLOCK: PostType = PostType {
     formats: false,
     taxonomies: &[("wp_pattern_category", "/wp/v2/wp_pattern_category")],
     media: false,
+    author: false,
+    thumbnail: false,
+    comments: false,
+    viewable: false,
+    synced_pattern: true,
 };
 pub(crate) const ATTACHMENT: PostType = PostType {
     name: "attachment",
@@ -84,6 +110,11 @@ pub(crate) const ATTACHMENT: PostType = PostType {
     formats: false,
     taxonomies: &[],
     media: true,
+    author: true,
+    thumbnail: true,
+    comments: true,
+    viewable: true,
+    synced_pattern: false,
 };
 
 /// A term attached to a post, in wp_get_object_terms name order.
@@ -209,6 +240,11 @@ fn check_read_permission_depth<C: RestContext>(
     {
         return Ok(false);
     }
+    // WP_REST_Blocks_Controller::check_read_permission: read_post first
+    // (mapped to edit_posts for wp_block).
+    if post_type == b"wp_block" && !crate::can(ctx, b"read_post", &[Value::Int(post_id(post))])? {
+        return Ok(false);
+    }
     let status = field(post, "post_status");
     if status == b"publish" || crate::can(ctx, b"read_post", &[Value::Int(post_id(post))])? {
         return Ok(true);
@@ -248,7 +284,8 @@ pub(crate) fn get_items_permission<C: RestContext>(
     ty: &PostType,
     q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
-    if q.edit && !crate::can(ctx, create_cap(ty), &[])? {
+    // `$post_type->cap->edit_posts`.
+    if q.edit && !crate::can(ctx, type_cap(ty, "edit_posts")?.as_bytes(), &[])? {
         return Ok(Err(RestErrorResponse {
             code: "rest_forbidden_context",
             message: "Sorry, you are not allowed to edit posts in this post type.",
@@ -656,7 +693,11 @@ fn prepare_item<C: RestContext + 'static>(
     require_unhooked(ctx, "default_post_metadata")?;
     let footnotes = data.meta(b"footnotes").unwrap_or_default().to_vec();
     let term_ids = |taxonomy: &[u8]| list(data.terms(taxonomy).map(|t| Value::Int(t.id)).collect());
-    let class_list = post_class(ctx, ty, post, data)?;
+    let class_list = if ty.viewable {
+        post_class(ctx, ty, post, data)?
+    } else {
+        Value::Null
+    };
     let raw_guid = text(&field(post, "guid"));
     let raw_content = field(post, "post_content");
     let mut fields = vec![
@@ -698,18 +739,38 @@ fn prepare_item<C: RestContext + 'static>(
         ("link", text(&link)),
         (
             "title",
-            if edit {
+            if edit && ty.synced_pattern {
+                // WP_REST_Blocks_Controller::filter_response_by_context.
+                assoc(vec![("raw", text(&field(post, "post_title")))])
+            } else if edit {
                 assoc(vec![
                     ("raw", text(&field(post, "post_title"))),
                     ("rendered", text(&title)),
                 ])
+            } else if ty.synced_pattern {
+                // The schema gives title.raw the view context too.
+                assoc(vec![("raw", text(&field(post, "post_title")))])
             } else {
                 assoc(vec![("rendered", text(&title))])
             },
         ),
         (
             "content",
-            if edit {
+            if edit && ty.synced_pattern {
+                assoc(vec![
+                    ("raw", text(&raw_content)),
+                    ("protected", Value::Bool(protected)),
+                    (
+                        "block_version",
+                        Value::Int(i64::from(wprs_blocks::render::has_blocks(&raw_content))),
+                    ),
+                ])
+            } else if ty.synced_pattern {
+                assoc(vec![
+                    ("raw", text(&raw_content)),
+                    ("protected", Value::Bool(protected)),
+                ])
+            } else if edit {
                 assoc(vec![
                     ("raw", text(&raw_content)),
                     ("rendered", text(&rendered_content)),
@@ -744,6 +805,12 @@ fn prepare_item<C: RestContext + 'static>(
         ("author", Value::Int(int(&field(post, "post_author")))),
         ("featured_media", Value::Int(featured)),
     ]);
+    if !ty.author {
+        fields.retain(|(name, _)| *name != "author");
+    }
+    if !ty.thumbnail {
+        fields.retain(|(name, _)| *name != "featured_media");
+    }
     if ty.media {
         fields.retain(|(name, _)| !matches!(*name, "content" | "excerpt"));
     }
@@ -751,8 +818,10 @@ fn prepare_item<C: RestContext + 'static>(
         fields.push(("parent", Value::Int(int(&field(post, "post_parent")))));
         fields.push(("menu_order", Value::Int(int(&field(post, "menu_order")))));
     }
-    fields.push(("comment_status", text(&field(post, "comment_status"))));
-    fields.push(("ping_status", text(&field(post, "ping_status"))));
+    if ty.comments {
+        fields.push(("comment_status", text(&field(post, "comment_status"))));
+        fields.push(("ping_status", text(&field(post, "ping_status"))));
+    }
     if ty.formats {
         fields.push(("sticky", Value::Bool(sticky)));
     }
@@ -771,12 +840,22 @@ fn prepare_item<C: RestContext + 'static>(
             fields.push((base, term_ids(taxonomy.as_bytes())));
         }
     }
-    if edit {
+    if ty.synced_pattern {
+        // $data['meta']['wp_pattern_sync_status'] ?? '' as a top-level field.
+        let status = data
+            .meta(b"wp_pattern_sync_status")
+            .unwrap_or_default()
+            .to_vec();
+        fields.push(("wp_pattern_sync_status", text(&status)));
+    }
+    if edit && ty.viewable {
         let (template, slug) = sample_permalink(ctx, ty, post)?;
         fields.push(("permalink_template", text(&template)));
         fields.push(("generated_slug", text(&slug)));
     }
-    fields.push(("class_list", class_list));
+    if ty.viewable {
+        fields.push(("class_list", class_list));
+    }
     if ty.media {
         let alt = data
             .meta(b"_wp_attachment_image_alt")
@@ -823,8 +902,7 @@ fn available_actions<C: RestContext>(ctx: &mut C, ty: &PostType) -> Result<Vec<S
     {
         rels.push("https://api.w.org/action-sticky".to_string());
     }
-    // post_type_supports($type, 'author') holds for post and page.
-    if crate::can(ctx, edit_others.as_bytes(), &[])? {
+    if ty.author && crate::can(ctx, edit_others.as_bytes(), &[])? {
         rels.push("https://api.w.org/action-assign-author".to_string());
     }
     for (taxonomy, route) in ty.taxonomies {
@@ -835,6 +913,8 @@ fn available_actions<C: RestContext>(ctx: &mut C, ty: &PostType) -> Result<Vec<S
         let (edit_terms, assign_terms): (&[u8], &[u8]) = match *taxonomy {
             "category" => (b"edit_categories", b"assign_categories"),
             "post_tag" => (b"edit_post_tags", b"assign_post_tags"),
+            // The default taxonomy capabilities.
+            "wp_pattern_category" => (b"manage_categories", b"edit_posts"),
             _ => return unsupported("action links for other taxonomies"),
         };
         let create = if *taxonomy == "category" {
@@ -924,7 +1004,7 @@ fn prepare_links<C: RestContext>(
     let about = rest_url(ctx, format!("wp/v2/types/{}", ty.name).as_bytes())?;
     add_link(&mut links, "about", about, Vec::new());
     let author = int(&field(post, "post_author"));
-    if author != 0 {
+    if ty.author && author != 0 {
         let href = rest_url(ctx, format!("wp/v2/users/{author}").as_bytes())?;
         add_link(
             &mut links,
@@ -933,14 +1013,16 @@ fn prepare_links<C: RestContext>(
             vec![("embeddable".into(), Value::Bool(true))],
         );
     }
-    let comments = rest_url(ctx, b"wp/v2/comments")?;
-    let replies = add_query_arg(ctx, &[(b"post".to_vec(), Value::Int(id))], &comments)?;
-    add_link(
-        &mut links,
-        "replies",
-        replies,
-        vec![("embeddable".into(), Value::Bool(true))],
-    );
+    if ty.comments {
+        let comments = rest_url(ctx, b"wp/v2/comments")?;
+        let replies = add_query_arg(ctx, &[(b"post".to_vec(), Value::Int(id))], &comments)?;
+        add_link(
+            &mut links,
+            "replies",
+            replies,
+            vec![("embeddable".into(), Value::Bool(true))],
+        );
+    }
     let (latest, count) = if ty.media {
         (0, 0)
     } else {
@@ -1038,6 +1120,16 @@ fn prepare_for<C: RestContext + 'static>(
     if q.embed {
         let keep = if ty.media { crate::media::EMBED } else { EMBED };
         response.data = crate::embed_view(response.data, keep);
+        if ty.synced_pattern
+            && let Value::Array(data) = &mut response.data
+        {
+            // filter_response_by_context runs after the context filter; the
+            // embed context has no meta, so the status is ''.
+            data.insert(
+                Key::from_bytes(b"wp_pattern_sync_status".to_vec()),
+                text(b""),
+            );
+        }
     }
     Ok(response)
 }
@@ -1282,7 +1374,13 @@ pub(crate) fn get_items<C: RestContext + 'static>(
     let all_terms = object_terms(ctx, ty, &ids)?;
     let mut items = Vec::new();
     for post in query.posts.clone() {
-        if !check_read_permission(ctx, &post)? {
+        // check_update_permission in the edit context: the type's edit_post.
+        let permitted = if q.edit {
+            crate::can(ctx, b"edit_post", &[Value::Int(post_id(&post))])?
+        } else {
+            check_read_permission(ctx, &post)?
+        };
+        if !permitted {
             continue;
         }
         let id = post_id(&post);

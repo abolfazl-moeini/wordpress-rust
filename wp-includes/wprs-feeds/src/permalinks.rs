@@ -208,7 +208,9 @@ pub fn get_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
     match s(post, "post_type").as_slice() {
         b"page" => get_page_link(ctx, post),
         b"attachment" => get_attachment_link(ctx, post),
-        b"post" => get_post_link(ctx, post),
+        // Built-in post types other than page and attachment take the post
+        // branch of get_permalink(); of those only wp_block is ported.
+        b"post" | b"wp_block" => get_post_link(ctx, post),
         _ => unsupported("permalinks for other post types"),
     }
 }

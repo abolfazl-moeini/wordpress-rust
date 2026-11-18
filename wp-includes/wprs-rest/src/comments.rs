@@ -1,4 +1,5 @@
 //! WP_REST_Comments_Controller view-context reads for a logged-out request
+//! (and, logged in, the block editor's empty notes listing)
 //! with default collection parameters, plus get_comment_link and
 //! get_page_of_comment on plain permalinks.
 use crate::posts::{check_read_permission as check_post_read, get_post, row_object};
@@ -61,15 +62,24 @@ fn get_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, Rest
         .next())
 }
 
-/// WP_REST_Comments_Controller::check_read_post_permission for a logged-out
-/// user without a password parameter.
+/// WP_REST_Comments_Controller::check_read_post_permission without a
+/// password parameter. `edit_access` is can_access_password_content for a
+/// single requested post: the edit context with edit_post.
 fn check_read_post_permission<C: RestContext>(ctx: &mut C, post: &Row) -> Result<bool, RestError> {
+    check_read_post_permission_for(ctx, post, false)
+}
+fn check_read_post_permission_for<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    edit_access: bool,
+) -> Result<bool, RestError> {
     if !matches!(field(post, "post_type").as_slice(), b"post" | b"page") {
         return unsupported("comment reads on other post types");
     }
-    if content::post_password_required(ctx, post) {
-        // current_user_can('edit_post') is false for a logged-out user.
-        return Ok(false);
+    let id = int(&field(post, "ID"));
+    let password_filter = edit_access && crate::can(ctx, b"edit_post", &[Value::Int(id)])?;
+    if !password_filter && content::post_password_required(ctx, post) {
+        return crate::can(ctx, b"edit_post", &[Value::Int(id)]);
     }
     check_post_read(ctx, post)
 }
@@ -413,29 +423,52 @@ pub(crate) fn get_items_permission<C: RestContext>(
     ctx: &mut C,
     q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
-    for &post_id in q.post.iter().flatten() {
+    let is_note = q.string("type") == Some(b"note".as_slice());
+    let posts: Vec<i64> = q.post.iter().flatten().copied().collect();
+    // Only a single requested post checks password access.
+    let single = posts.len() == 1;
+    for &post_id in &posts {
         let post = if post_id > 0 {
             get_post(ctx, post_id)?
         } else {
             None
         };
-        if let Some(post) = post {
-            if !check_read_post_permission(ctx, &post)? {
+        if let Some(post) = &post {
+            if !check_read_post_permission_for(ctx, post, single && q.edit)? {
                 return Ok(Err(RestErrorResponse {
                     code: "rest_cannot_read_post",
                     message: "Sorry, you are not allowed to read the post for this comment.",
-                    status: crate::UNAUTHORIZED,
+                    status: crate::auth_required_code(ctx),
                 }));
             }
-        } else if post_id == 0 {
+        } else if post_id == 0 && !crate::can(ctx, b"moderate_comments", &[])? {
             return Ok(Err(RestErrorResponse {
                 code: "rest_cannot_read",
                 message: "Sorry, you are not allowed to read comments without a post.",
-                status: crate::UNAUTHORIZED,
+                status: crate::auth_required_code(ctx),
             }));
         }
+        // check_post_type_supports_notes holds for post and page, the only
+        // types check_read_post_permission accepts.
     }
-    // Protected parameters need edit_posts (a logged-out user lacks it).
+    // Re-map edit context capabilities when requesting notes for a post.
+    let forbidden_context = RestErrorResponse {
+        code: "rest_forbidden_context",
+        message: "Sorry, you are not allowed to edit comments.",
+        status: crate::auth_required_code(ctx),
+    };
+    if q.edit && is_note && !posts.is_empty() {
+        for &post_id in &posts {
+            if !crate::can(ctx, b"edit_post", &[Value::Int(post_id)])? {
+                return Ok(Err(forbidden_context));
+            }
+        }
+    } else if q.edit && !crate::can(ctx, b"moderate_comments", &[])? {
+        return Ok(Err(forbidden_context));
+    }
+    if crate::can(ctx, b"edit_posts", &[])? {
+        return Ok(Ok(()));
+    }
     let mut forbidden = Vec::new();
     for param in ["author", "author_exclude", "author_email", "type", "status"] {
         let set = match param {
@@ -452,7 +485,7 @@ pub(crate) fn get_items_permission<C: RestContext>(
         return Ok(Err(RestErrorResponse {
             code: "rest_forbidden_param",
             message: interned(message),
-            status: crate::UNAUTHORIZED,
+            status: crate::auth_required_code(ctx),
         }));
     }
     Ok(Ok(()))
@@ -477,6 +510,143 @@ pub(crate) fn get_item<C: RestContext>(
 /// WP_REST_Comments_Controller::get_items with default parameters.
 /// A `&'static str` for one of the finitely many forbidden-parameter
 /// messages (subsets of five parameter names), leaked once each.
+/// create_item_permissions_check for a logged-in user, evaluated by
+/// rest_send_allow_header on a GET request's sanitized parameters (where
+/// `post` is an ID list, so `(int) $request['post']` is 1 when it is set).
+/// Only note requests are ported.
+pub(crate) fn create_permission_for_get<C: RestContext>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if ctx.request_method() != "GET" || q.string("type") != Some(b"note".as_slice()) {
+        return unsupported("logged-in comment create permissions other than notes");
+    }
+    let has = |name: &str| {
+        q.raw
+            .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+            .is_some()
+    };
+    let moderator = crate::can(ctx, b"moderate_comments", &[])?;
+    if has("author") && !moderator {
+        // get_current_user_id() !== an ID list.
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_invalid_author",
+            message: "Sorry, you are not allowed to edit 'author' for comments.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    if has("author_ip") && !moderator {
+        return unsupported("comment author_ip permission checks");
+    }
+    let post_id = match &q.post {
+        Some(ids) if !ids.is_empty() => 1,
+        _ => 0,
+    };
+    if post_id != 0 {
+        // check_target_post_permission( $post_id, $request, true ).
+        if !crate::can(ctx, b"edit_post", &[Value::Int(post_id)])? {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_cannot_create_note",
+                message: "Sorry, you are not allowed to create notes for this post.",
+                status: crate::auth_required_code(ctx),
+            }));
+        }
+        let invalid_post = RestErrorResponse {
+            code: "rest_comment_invalid_post_id",
+            message: "Sorry, you are not allowed to create this comment without a post.",
+            status: 403,
+        };
+        let Some(post) = get_post(ctx, post_id)? else {
+            return Ok(Err(invalid_post));
+        };
+        if !matches!(field(&post, "post_type").as_slice(), b"post" | b"page") {
+            return unsupported("note permissions for other post types");
+        }
+        if field(&post, "post_status") == b"trash" {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_comment_trash_post",
+                message: "Sorry, you are not allowed to create a comment on this post.",
+                status: 403,
+            }));
+        }
+        let single = q.post.as_ref().is_some_and(|ids| ids.len() == 1);
+        if !check_read_post_permission_for(ctx, &post, single && q.edit)? {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_cannot_read_post",
+                message: "Sorry, you are not allowed to read the post for this comment.",
+                status: crate::auth_required_code(ctx),
+            }));
+        }
+    }
+    if has("status") && !crate::can(ctx, b"edit_post", &[Value::Int(post_id)])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_invalid_status",
+            message: "Sorry, you are not allowed to edit 'status' for comments.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    if post_id == 0 {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_invalid_post_id",
+            message: "Sorry, you are not allowed to create this comment without a post.",
+            status: 403,
+        }));
+    }
+    Ok(Ok(()))
+}
+
+/// A logged-in user's notes listing for one post, as the block editor sends
+/// it (`type=note&status=all&context=edit&post=<id>`), with default ordering
+/// and paging. Only an empty result is ported; preparing notes is not.
+fn post_notes<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
+    let posts: Vec<i64> = q.post.iter().flatten().copied().collect();
+    let plain = posts.len() == 1 && posts[0] > 0 && q.string("type") == Some(b"note".as_slice());
+    // WP_Comment_Query's status: 'all' is approved or pending.
+    let approved = match q.string("status").unwrap_or(b"approve") {
+        b"approve" => "comment_approved = '1'",
+        b"all" => "( comment_approved = '0' OR comment_approved = '1' )",
+        _ => return unsupported("note listings with other statuses"),
+    };
+    let others = [
+        "search",
+        "after",
+        "before",
+        "author",
+        "author_exclude",
+        "exclude",
+        "include",
+        "offset",
+        "order",
+        "orderby",
+        "parent",
+        "parent_exclude",
+    ];
+    if !plain
+        || others.iter().any(|name| {
+            q.raw
+                .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+                .is_some()
+        })
+    {
+        return unsupported("logged-in comment listings other than a post's notes");
+    }
+    // WP_Comment_Query: comment_type 'note', status 'all' (approved or
+    // pending), one post.
+    let prefix = ctx.table_prefix();
+    let count = ctx.query_column(&format!(
+        "SELECT COUNT(*) FROM {prefix}comments WHERE {approved} AND comment_post_ID IN ({}) AND comment_type IN ('note')",
+        posts[0]
+    ))?;
+    if count.first().is_none_or(|n| int(n) != 0) {
+        return unsupported("listing existing notes in the edit context");
+    }
+    let mut response = RestResponse::new(list(Vec::new()));
+    response.header("X-WP-Total", "0".to_string(), true);
+    response.header("X-WP-TotalPages", "0".to_string(), true);
+    crate::pagination_links(ctx, &mut response, q, b"wp/v2/comments", q.page, 0)?;
+    Ok(Ok(response))
+}
+
 fn interned(message: String) -> &'static str {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
@@ -535,6 +705,9 @@ fn comment_orderby(prefix: &str, orderby: &[u8], order: &str, include: &[i64]) -
 pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     require_unhooked(ctx, "rest_comment_query")?;
     require_comment_filters_unhooked(ctx)?;
+    if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 {
+        return post_notes(ctx, q);
+    }
     let prefix = ctx.table_prefix();
     let per_page = q.per_page;
     let offset = match q.ints("offset") {

@@ -1473,7 +1473,25 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
                 return unsupported("TinyMCE scripts printed earlier");
             }
             let site = lossy(&option_bytes(ctx, "siteurl")?);
-            out.push_str(&DEFAULT_EDITOR_RICHEDIT.replace("{site}", &site));
+            let mut editor = DEFAULT_EDITOR_RICHEDIT.replace("{site}", &site);
+            // wp_register_tinymce_scripts: with compressed scripts
+            // (can_compress_scripts, concatenation on in the admin) the
+            // single wp-tinymce.js replaces the root and compat3x pair.
+            let concat =
+                wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
+            if concat.compress_scripts && concat.concatenate_scripts {
+                let pair = format!(
+                    "<script id=\"wp-tinymce-root-js\" src=\"{site}/wp-includes/js/tinymce/tinymce.min.js?ver=49110-20250317\"></script>\n<script id=\"wp-tinymce-js\" src=\"{site}/wp-includes/js/tinymce/plugins/compat3x/plugin.min.js?ver=49110-20250317\"></script>"
+                );
+                if !editor.contains(&pair) {
+                    return Err("TinyMCE script pair missing from the editor template".into());
+                }
+                editor = editor.replace(
+                    &pair,
+                    &format!("<script id=\"wp-tinymce-js\" src=\"{site}/wp-includes/js/tinymce/wp-tinymce.js?ver=49110-20250317\"></script>"),
+                );
+            }
+            out.push_str(&editor);
             let linking = nonce(ctx, "internal-linking")?;
             out.push_str(
                 &super::dashboard::LINK_DIALOG
