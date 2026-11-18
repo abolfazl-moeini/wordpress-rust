@@ -15,6 +15,14 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         };
         return super::options::handle(ctx, &mut admin, &mut request);
     }
+    if pagenow == "comment.php" {
+        let request = super::options::Request::parse(ctx, query)?;
+        let mut admin = match bootstrap(ctx, pagenow, "")? {
+            Ok(admin) => admin,
+            Err(denied) => return Ok(denied),
+        };
+        return super::comment::handle(ctx, &mut admin, &request);
+    }
     if matches!(pagenow, "post-new.php" | "post.php") {
         return editor_screen(ctx, pagenow, query);
     }

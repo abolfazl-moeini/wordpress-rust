@@ -25,7 +25,7 @@ fn empty(value: Option<&Vec<u8>>) -> bool {
 }
 
 /// stripslashes() for values wp_magic_quotes() slashed.
-fn unslash(value: &[u8]) -> Vec<u8> {
+pub(crate) fn unslash(value: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(value.len());
     let mut i = 0;
     while i < value.len() {
@@ -98,7 +98,7 @@ impl Request {
                     .next()
                     .is_some_and(|v| v.eq_ignore_ascii_case(b"application/x-www-form-urlencoded"))
             }) {
-                return unsupported("non-form options.php requests");
+                return unsupported("non-form admin POST requests");
             }
             let post = wprs_php::functions::parse_str(&ctx.rest_body.0)
                 .ok_or("unparseable options.php form")?;
@@ -114,7 +114,7 @@ impl Request {
         Ok(Self { get, post })
     }
     /// $_REQUEST (request_order "GP": POST overrides GET).
-    fn request(&self, name: &str) -> Option<Vec<u8>> {
+    pub(crate) fn request(&self, name: &str) -> Option<Vec<u8>> {
         bytes(&self.post, name).or_else(|| bytes(&self.get, name))
     }
 }
@@ -352,7 +352,7 @@ fn wp_get_referer(ctx: &Ctx, referer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>
 }
 
 /// wp_verify_nonce( $_REQUEST['_wpnonce'], $action ) for the current user.
-fn verify_nonce(ctx: &mut Ctx, request: &Request, action: &str) -> Result<bool> {
+pub(crate) fn verify_nonce(ctx: &mut Ctx, request: &Request, action: &str) -> Result<bool> {
     let Some(nonce) = request.request("_wpnonce") else {
         return Ok(false);
     };
@@ -377,7 +377,7 @@ fn verify_nonce(ctx: &mut Ctx, request: &Request, action: &str) -> Result<bool> 
 }
 
 /// wp_nonce_ays( $action ) for an action other than log-out.
-fn nonce_ays(ctx: &mut Ctx, admin: &Admin, referer: Option<&[u8]>) -> Result<Response> {
+pub(crate) fn nonce_ays(ctx: &mut Ctx, admin: &Admin, referer: Option<&[u8]>) -> Result<Response> {
     let mut html = String::from("The link you followed has expired.");
     if let Some(referer) = wp_get_referer(ctx, referer.map(<[u8]>::to_vec))? {
         if referer.windows(7).any(|w| w == b"updated") {

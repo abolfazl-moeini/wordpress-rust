@@ -1090,6 +1090,8 @@ def run(command, selected=None):
         report['cases'].extend(media_upload_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         from cron_check import cases as cron_cases
         report['cases'].extend(cron_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
+        from admin_comment_check import cases as admin_comment_cases
+        report['cases'].extend(admin_comment_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.

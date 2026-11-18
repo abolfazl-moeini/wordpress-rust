@@ -3,6 +3,7 @@
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
 mod anonymous;
 mod block_editor_settings;
+mod comment;
 mod cron;
 mod dashboard;
 mod edit;
@@ -54,6 +55,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
+        "/wp-admin/comment.php" => "comment.php",
         _ => return None,
     })
 }

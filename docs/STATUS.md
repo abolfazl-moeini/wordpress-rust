@@ -66,6 +66,10 @@ capabilities) and M5 (REST reads).
   comment, auto-draft and recovery-key cleanup; update-check events run with
   no callbacks (SPEC 6.21). `cron:wp-cron`, 29 state programs. Site Health
   and export-file cleanup refuse before writing.
+- Comment moderation: wp-admin/comment.php action links (trash, untrash, spam,
+  unspam, approve, unapprove, delete) with wp_set_comment_status and the
+  trash/spam meta (`admin:comment-moderation`, 20 state programs). Edit form,
+  confirmation screens, edit-comments.php and approval notification mail: not yet.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 
