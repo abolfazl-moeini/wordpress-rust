@@ -15,7 +15,8 @@ require_once ABSPATH . 'wp-admin/includes/post.php';
 $ids = get_option('wprs_fixture_ids');
 $users = [];
 foreach (['administrator', 'editor', 'author', 'contributor', 'subscriber'] as $role) {
-    $user = get_user_by('login', 'wprs_' . $role);
+    // The administrator is user 1, as in the admin screen sessions.
+    $user = $role === 'administrator' ? get_user_by('id', 1) : get_user_by('login', 'wprs_' . $role);
     if (!$user) { throw new RuntimeException('Missing role fixture'); }
     $users[$role] = $user->ID;
 }

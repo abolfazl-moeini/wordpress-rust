@@ -104,6 +104,22 @@ def requests(data):
             ('GET', '/?p={id}', None),
             ('GET', '/', None),
         ]))
+    # Autosaves: a draft updated in place, a published post's new
+    # autosave revision, an unchanged repeat, and refusals.
+    autosave = {'title': 'Autosaved title', 'content': '<!-- wp:paragraph -->\n<p>Autosaved body.</p>\n<!-- /wp:paragraph -->', 'excerpt': ''}
+    for role in ['administrator', 'editor']:
+        out.append((f'{role}:flow-autosave-draft', role, 'FLOW', '/wp-admin/post-new.php', [
+            ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', dict(autosave, id='{id}')),
+            ('GET', '/?rest_route=/wp/v2/posts/{id}/autosaves&context=edit', None),
+        ]))
+    out.append(('administrator:autosave-published', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
+    out.append(('editor:autosave-others-published', 'editor', 'POST',
+                f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
+    out.append(('contributor:autosave-denied', 'contributor', 'POST',
+                f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
+    out.append(('administrator:autosave-missing', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/posts/999999/autosaves', dict(autosave, id=999999)))
     # Rich-editing browsers get the TinyMCE default editor settings.
     for agent in USER_AGENTS:
         out.append((f'administrator:screen-post-new-{agent}', 'administrator', 'GET', '/wp-admin/post-new.php', None, agent))
@@ -239,7 +255,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 try:
                     if method == 'FLOW':
                         diffs, responses = flow(fetch, origins, data, user, body)
-                    elif screen:
+                    elif screen or write:
                         with ThreadPoolExecutor(2) as pool:
                             futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body, agent)
                                        for side in origins}

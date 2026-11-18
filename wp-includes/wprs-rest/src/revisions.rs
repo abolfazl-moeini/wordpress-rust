@@ -255,10 +255,15 @@ fn prepare_revision<C: RestContext + 'static>(
         let name = field(revision, "post_name");
         let marker = format!("{parent}-autosave");
         let is_autosave = name.windows(marker.len()).any(|w| w == marker.as_bytes());
-        if !is_autosave {
-            return unsupported("preview links of non-autosave revisions");
+        if is_autosave {
+            fields.push(("preview_link", preview_link(ctx, parent)?));
+        } else {
+            // The draft updated in place: get_preview_post_link( $post ).
+            require_unhooked(ctx, "preview_post_link")?;
+            let link = content::get_permalink(ctx, revision)?;
+            let link = add_query_arg(ctx, &[(b"preview".to_vec(), text(b"true"))], &link)?;
+            fields.push(("preview_link", text(&link)));
         }
-        fields.push(("preview_link", preview_link(ctx, parent)?));
     }
     let mut data = assoc(fields);
     if q.embed {
@@ -434,4 +439,204 @@ pub(crate) fn get_autosave<C: RestContext + 'static>(
         }));
     };
     Ok(Ok(prepare(ctx, ty, &autosave, q, true)?))
+}
+
+/// wp_check_post_lock( $post_id ): another user's lock within the window.
+fn post_lock_is_active<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+    let prefix = ctx.table_prefix();
+    let meta = |ctx: &mut C, key: &str| -> Result<Option<Vec<u8>>, RestError> {
+        Ok(ctx
+            .query_column(&format!(
+                "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '{key}' ORDER BY meta_id ASC LIMIT 1"
+            ))?
+            .into_iter()
+            .next())
+    };
+    let Some(lock) = meta(ctx, "_edit_lock")?.filter(|l| !l.is_empty() && l != b"0") else {
+        return Ok(false);
+    };
+    let mut parts = lock.splitn(2, |&b| b == b':');
+    let time = int(parts.next().unwrap_or_default());
+    let user = match parts.next() {
+        Some(user) => int(user),
+        None => int(&meta(ctx, "_edit_last")?.unwrap_or_default()),
+    };
+    if user <= 0
+        || ctx
+            .query_column(&format!("SELECT ID FROM {prefix}users WHERE ID = {user}"))?
+            .is_empty()
+    {
+        return Ok(false);
+    }
+    require_unhooked(ctx, "wp_check_post_lock_window")?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let current = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+    Ok(time != 0 && time > now - 150 && user != current)
+}
+
+/// WP_REST_Autosaves_Controller::create_item. A draft by the current user
+/// without another user's lock is updated in place (wp_update_post under
+/// DOING_AUTOSAVE); autosave revisions of other posts are not ported.
+pub(crate) fn create_autosave<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+    args: &wprs_php::PhpArray,
+    q: &crate::params::Query,
+) -> Outcome {
+    let parent = match get_parent(ctx, ty, matched.param("id").unwrap_or_default())? {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    let id = post_id(&parent);
+    let (prepared, edit_date) = match crate::post_save::prepare(ctx, ty, Some(&parent), args)? {
+        Ok(prepared) => prepared,
+        Err(error) => return Ok(Err(error)),
+    };
+    let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+    let status = field(&parent, "post_status");
+    let is_draft = status == b"draft" || status == b"auto-draft";
+    let own_draft = is_draft && int(&field(&parent, "post_author")) == user;
+    if !own_draft || post_lock_is_active(ctx, id)? {
+        let autosave_id = create_post_autosave(ctx, &parent, &prepared, args, user)?;
+        let autosave = get_post(ctx, autosave_id)?.ok_or(RestError::Database)?;
+        let mut q = crate::params::Query::defaults(&q.raw);
+        q.edit = true;
+        return Ok(Ok(prepare(ctx, ty, &autosave, &q, true)?));
+    }
+    if let Err(error) =
+        crate::post_save::insert_post_with(ctx, ty, Some(parent), &prepared, edit_date, true)?
+    {
+        return Ok(Err(error));
+    }
+    let post = get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let mut q = crate::params::Query::defaults(&q.raw);
+    q.edit = true;
+    Ok(Ok(prepare(ctx, ty, &post, &q, true)?))
+}
+
+/// WP_REST_Autosaves_Controller::create_post_autosave: a new autosave
+/// revision when the submitted fields differ from the post, or the user's
+/// existing autosave when nothing changed. Overwriting an existing
+/// autosave and revisioned meta are not ported.
+fn create_post_autosave<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    prepared: &crate::post_save::Prepared,
+    args: &wprs_php::PhpArray,
+    user: i64,
+) -> Result<i64, RestError> {
+    use crate::post_writes::{model_error, row_fields, set, site_time};
+    match crate::post_writes::param(args, "meta") {
+        None => {}
+        Some(Value::Array(meta)) if meta.is_empty() => {}
+        Some(_) => return unsupported("autosaves with revisioned meta"),
+    }
+    for hook in [
+        "_wp_post_revision_fields",
+        "wp_creating_autosave",
+        "_wp_put_post_revision",
+        "wp_insert_post_data",
+        "wp_insert_post",
+        "save_post",
+        "save_post_revision",
+        "wp_after_insert_post",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let id = post_id(post);
+    // _wp_post_revision_data( $post_data, true ): fields missing from the
+    // request are null (empty).
+    let value = |name: &str| -> Vec<u8> {
+        prepared
+            .iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let fields = ["post_title", "post_content", "post_excerpt"];
+    let different = fields.iter().any(|name| {
+        crate::post_updates::normalize_whitespace(&value(name))
+            != crate::post_updates::normalize_whitespace(&field(post, name))
+    });
+    let prefix = ctx.table_prefix();
+    let old = ctx.query_column(&format!(
+        "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision' AND post_status = 'inherit' AND post_name = '{id}-autosave-v1' AND post_author = {user} ORDER BY post_date DESC LIMIT 1"
+    ))?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let local = site_time(ctx, now)?;
+    let gmt = wprs_php::date::gmdate_mysql(now).into_bytes();
+    if let Some(old) = old.first() {
+        let old = int(old);
+        if !different {
+            return Ok(old);
+        }
+        // wp_update_post( $new_autosave + ID + post_author ): the empty
+        // revision dates make wp_insert_post stamp the current time.
+        let mut changes: Vec<(&str, wprs_db::Field)> = fields
+            .iter()
+            .map(|name| (*name, wprs_db::Field::Text(value(name))))
+            .collect();
+        changes.push(("post_author", wprs_db::Field::Int(user)));
+        changes.push(("post_date", wprs_db::Field::Text(local.clone())));
+        changes.push(("post_date_gmt", wprs_db::Field::Text(gmt.clone())));
+        changes.push(("post_modified", wprs_db::Field::Text(local.clone())));
+        changes.push(("post_modified_gmt", wprs_db::Field::Text(gmt.clone())));
+        for hook in [
+            "pre_post_update",
+            "post_updated",
+            "edit_post",
+            "edit_post_revision",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+        ctx.update_rows("posts", &changes, &[("ID", wprs_db::Field::Int(old))])
+            .map_err(model_error)?;
+        return Ok(old);
+    }
+    let mut revision: Row = Vec::new();
+    for name in fields {
+        set(&mut revision, name, value(name));
+    }
+    for (name, v) in [
+        ("post_parent", id.to_string()),
+        ("post_name", format!("{id}-autosave-v1")),
+        ("post_status", "inherit".into()),
+        ("post_type", "revision".into()),
+        ("comment_status", "closed".into()),
+        ("ping_status", "closed".into()),
+        ("post_author", user.to_string()),
+    ] {
+        set(&mut revision, name, v.into_bytes());
+    }
+    for name in [
+        "post_content_filtered",
+        "post_password",
+        "to_ping",
+        "pinged",
+        "post_mime_type",
+        "guid",
+    ] {
+        set(&mut revision, name, Vec::new());
+    }
+    for (name, v) in [
+        ("post_date", &local),
+        ("post_date_gmt", &gmt),
+        ("post_modified", &local),
+        ("post_modified_gmt", &gmt),
+    ] {
+        set(&mut revision, name, v.clone());
+    }
+    let revision_id = ctx
+        .insert_row("posts", &row_fields(&revision))
+        .map_err(model_error)? as i64;
+    let guid =
+        wprs_feeds::links::home_url(ctx, format!("?p={revision_id}").as_bytes(), Value::Null)?;
+    ctx.update_rows(
+        "posts",
+        &[("guid", wprs_db::Field::Text(guid))],
+        &[("ID", wprs_db::Field::Int(revision_id))],
+    )
+    .map_err(model_error)?;
+    Ok(revision_id)
 }

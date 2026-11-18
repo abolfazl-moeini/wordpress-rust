@@ -946,6 +946,12 @@ fn dispatch<C: RestContext + 'static>(
                     (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         post_save::update(ctx, &posts::POST, &matched, get)
                     }
+                    (r"/wp/v2/posts/(?P<id>[\d]+)/autosaves", "POST") => {
+                        revisions::create_autosave(ctx, &posts::POST, &matched, get, &query)
+                    }
+                    (r"/wp/v2/pages/(?P<id>[\d]+)/autosaves", "POST") => {
+                        revisions::create_autosave(ctx, &posts::PAGE, &matched, get, &query)
+                    }
                     (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         post_save::update(ctx, &posts::PAGE, &matched, get)
                     }

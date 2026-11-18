@@ -71,6 +71,11 @@ pub(crate) fn save_revision<C: RestContext>(
     Ok(())
 }
 
+/// normalize_whitespace().
+pub(crate) fn normalize_whitespace(bytes: &[u8]) -> Vec<u8> {
+    normalize(bytes)
+}
+
 fn normalize(bytes: &[u8]) -> Vec<u8> {
     let trim = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\r' | b'\n' | 0 | 11);
     let start = bytes

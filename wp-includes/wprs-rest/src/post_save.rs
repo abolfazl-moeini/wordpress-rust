@@ -698,7 +698,7 @@ fn delete_post_meta<C: RestContext>(
 }
 
 /// The prepared post of prepare_item_for_database: only the fields set.
-type Prepared = Vec<(&'static str, Vec<u8>)>;
+pub(crate) type Prepared = Vec<(&'static str, Vec<u8>)>;
 
 fn prepared_get<'a>(prepared: &'a Prepared, name: &str) -> Option<&'a Vec<u8>> {
     prepared
@@ -708,7 +708,7 @@ fn prepared_get<'a>(prepared: &'a Prepared, name: &str) -> Option<&'a Vec<u8>> {
 }
 
 /// prepare_item_for_database; Err is the WP_Error response.
-fn prepare<C: RestContext>(
+pub(crate) fn prepare<C: RestContext>(
     ctx: &mut C,
     ty: &posts::PostType,
     existing: Option<&Row>,
@@ -857,6 +857,19 @@ fn insert_post<C: RestContext>(
     before: Option<Row>,
     prepared: &Prepared,
     edit_date: bool,
+) -> Result<Result<i64, RestErrorResponse>, RestError> {
+    insert_post_with(ctx, ty, before, prepared, edit_date, false)
+}
+
+/// wp_insert_post/wp_update_post; `doing_autosave` is DOING_AUTOSAVE, under
+/// which wp_save_post_revision does nothing.
+pub(crate) fn insert_post_with<C: RestContext>(
+    ctx: &mut C,
+    ty: &posts::PostType,
+    before: Option<Row>,
+    prepared: &Prepared,
+    edit_date: bool,
+    doing_autosave: bool,
 ) -> Result<Result<i64, RestErrorResponse>, RestError> {
     let update = before.is_some();
     let now = wprs_auth::cookie::AuthContext::now(ctx);
@@ -1137,11 +1150,13 @@ fn insert_post<C: RestContext>(
         let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
         // post_updated: wp_save_post_revision, wp_check_for_changed_slugs and
         // wp_check_for_changed_dates.
-        let prefix = ctx.table_prefix();
-        if !ctx.query_rows(&format!("SELECT meta_key FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"))?.is_empty() {
-            return unsupported("REST updates with revisioned post metadata");
+        if !doing_autosave {
+            let prefix = ctx.table_prefix();
+            if !ctx.query_rows(&format!("SELECT meta_key FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"))?.is_empty() {
+                return unsupported("REST updates with revisioned post metadata");
+            }
+            save_revision(ctx, id, &after)?;
         }
-        save_revision(ctx, id, &after)?;
         check_for_changed_slugs(ctx, ty, id, &after, before)?;
         check_for_changed_dates(ctx, ty, id, &after, before)?;
     }
