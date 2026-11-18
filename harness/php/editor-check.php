@@ -11,6 +11,8 @@ $file = $args[1];
 $data = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
 $write = static function () use (&$data, $file) { file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR)); chmod($file, 0600); };
 if ($mode !== 'setup') { throw new RuntimeException('Unknown editor contract mode'); }
+// docs/DEVIATIONS.md: the reference never loads Pattern Directory patterns.
+if (apply_filters('should_load_remote_block_patterns', true)) { throw new RuntimeException('Remote block patterns are enabled in the reference; run ./harness/native start'); }
 require_once ABSPATH . 'wp-admin/includes/post.php';
 $ids = get_option('wprs_fixture_ids');
 $users = [];

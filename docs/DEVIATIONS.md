@@ -71,3 +71,25 @@ recorded differences (ADR 0013):
 `installer:fresh-site` runs the real `wp_install()` against side-by-side tables
 with those three behaviors disabled and compares every row of all 12 tables,
 apart from the JSON storage codec, bcrypt salts and wall-clock timestamps.
+
+## Remote block patterns are never loaded
+
+Reference: wp-includes/block-patterns.php::_load_remote_block_patterns,
+_load_remote_featured_patterns and _register_remote_theme_patterns. WordPress
+fetches the core, featured and theme-declared patterns from the wordpress.org
+Pattern Directory (through /wp/v2/pattern-directory/patterns) unless the
+`should_load_remote_block_patterns` filter returns false. wprs never calls
+wordpress.org (SPEC §6.21), so it registers only core, theme and
+code-registered patterns, as WordPress does with that filter returning false.
+
+User-visible effect: the block and site editors' pattern inserter and
+/wp/v2/block-patterns/patterns list no Pattern Directory patterns, and the
+categories those patterns would add are not listed.
+
+Owner-approved 2026-11-18: the harness reference installs
+`harness/php/mu-plugins/wprs-reference.php` (copied into the reference site's
+must-use plugins by `harness/native` on setup and on every start), which adds
+`add_filter('should_load_remote_block_patterns', '__return_false')`, so both
+sides compare like for like. `harness/php/editor-check.php` refuses to run if
+the filter would still load remote patterns; the `editor:*block-patterns*`
+cases compare the pattern registry PHP-vs-Rust.
