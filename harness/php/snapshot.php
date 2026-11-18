@@ -89,6 +89,18 @@ foreach ($tables as $table) {
                         continue;
                     }
                     $decoded = $decoder($value);
+                    // Owner-approved 2026-11-18 (harness/NORMALISE.md): generated
+                    // image sub-sizes are encoder output (SPEC §2.3), so their
+                    // `filesize` in attachment metadata is masked, as is the
+                    // top-level one of a `-scaled` copy (`original_image` set).
+                    if (($row['meta_key'] ?? null) === '_wp_attachment_metadata' && is_array($decoded)) {
+                        if (isset($decoded['original_image']) && array_key_exists('filesize', $decoded)) { $decoded['filesize'] = '<filesize>'; }
+                        if (isset($decoded['sizes']) && is_array($decoded['sizes'])) {
+                            foreach ($decoded['sizes'] as $size => $entry) {
+                                if (is_array($entry) && array_key_exists('filesize', $entry)) { $decoded['sizes'][$size]['filesize'] = '<filesize>'; }
+                            }
+                        }
+                    }
                     // Scalars stay WordPress text on disk; structured values are compared semantically.
                     $row[$column] = is_array($decoded) || is_object($decoded) ? ['structured' => $decoded] : ['scalar' => (string)$decoded];
                 }
