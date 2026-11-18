@@ -147,7 +147,9 @@ def target_config():
              'user = "wprs_test"', 'password = ' + json.dumps(credentials['wprs_password']),
              'charset = "utf8mb4"', 'prefix = "wp_"', 'pool_max = 1']
     # wp_mail never sends from the harness: messages are appended to this
-    # instance's mail log. [wordpress] stays last: checks append constants.
+    # instance's mail log, compared with the reference capture
+    # (harness/php/mu-plugins/wprs-mail-capture.php). [wordpress] stays last:
+    # checks append constants to this file.
     lines += ['[mail]', 'transport = "log"', 'log_path = ' + json.dumps(str(LOCAL / 'mail-target.jsonl')),
               '[wordpress]']
     for name in ['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
@@ -1055,13 +1057,13 @@ def parity():
 # Self-contained state suites: each sets up, transfers and restores its own
 # fixture state, so they need no earlier suite. In report order.
 STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check', 'login_reset_check',
-                'preview_check', 'editor_check', 'site_editor_check', 'media_upload_check', 'cron_check',
+                'login_mail_check', 'preview_check', 'editor_check', 'site_editor_check', 'media_upload_check', 'cron_check',
                 'admin_comment_check', 'admin_terms_check']
 # A complete quick gate runs them on helper instances of this checkout (their
 # own databases, reference server and ports, named <instance>s1..s3) while
 # this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
 SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check'],
-              ['admin_screens_check', 'cron_check', 'site_editor_check', 'login_post_check'],
+              ['admin_screens_check', 'cron_check', 'site_editor_check', 'login_post_check', 'login_mail_check'],
               ['comment_post_check', 'admin_terms_check', 'admin_comment_check', 'login_reset_check']]
 
 
