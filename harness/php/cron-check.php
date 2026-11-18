@@ -1,0 +1,159 @@
+<?php
+// Disposable-fixture-only wp-cron.php programs. Each program rewrites the
+// cron option (and any rows its events act on) in the reference before the
+// snapshot is transferred to the target.
+global $wpdb;
+if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') { throw new RuntimeException('Cron contract requires the disposable reference'); }
+$mode = $args[0];
+$file = $args[1];
+$data = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+$write = static function () use (&$data, $file) { file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR)); chmod($file, 0600); };
+if ($mode === 'setup') {
+    $data['ids'] = get_option('wprs_fixture_ids');
+    $write();
+    echo "cron fixtures prepared\n";
+    return;
+}
+if ($mode !== 'before') { throw new RuntimeException('Unknown cron contract mode'); }
+
+$ids = $data['ids'];
+$program = $data['case']['program'];
+$now = time();
+// Keep every fixture event scheduled (so nothing on init reschedules it) but
+// out of reach: twenty years later.
+$crons = _get_cron_array();
+$shifted = [];
+foreach ($crons as $timestamp => $hooks) { $shifted[$timestamp + 631152000] = $hooks; }
+$events = [];
+$single = static function ($timestamp, $hook, $args = []) use (&$events) {
+    $events[$timestamp][$hook][md5(serialize($args))] = ['schedule' => false, 'args' => $args];
+};
+$recurring = static function ($timestamp, $schedule, $interval, $hook, $args = []) use (&$events) {
+    $events[$timestamp][$hook][md5(serialize($args))] = ['schedule' => $schedule, 'args' => $args, 'interval' => $interval];
+};
+$expired_transient = static function ($name, $age) use ($wpdb, $now) {
+    $wpdb->insert($wpdb->options, ['option_name' => '_transient_timeout_' . $name, 'option_value' => (string)($now - $age), 'autoload' => 'off']);
+    $wpdb->insert($wpdb->options, ['option_name' => '_transient_' . $name, 'option_value' => 'stale ' . $name, 'autoload' => 'off']);
+};
+$future_in_past = static function ($id, $age) use ($wpdb, $now) {
+    $gmt = gmdate('Y-m-d H:i:s', $now - $age);
+    $wpdb->update($wpdb->posts, ['post_date_gmt' => $gmt, 'post_date' => get_date_from_gmt($gmt)], ['ID' => $id]);
+    clean_post_cache($id);
+};
+
+switch ($program) {
+    case 'nothing-due':
+        $single($now + 3600, 'wprs_cron_probe', ['later']);
+        break;
+    case 'post-fields':
+    case 'post-empty-body':
+    case 'publish-future-due':
+        $future_in_past($ids['future'], 3600);
+        $single($now - 3600, 'publish_future_post', [$ids['future']]);
+        break;
+    case 'publish-future-due-string-arg':
+        $future_in_past($ids['future'], 120);
+        $single($now - 120, 'publish_future_post', [(string)$ids['future']]);
+        break;
+    case 'publish-future-early':
+        $single($now - 60, 'publish_future_post', [$ids['future']]);
+        break;
+    case 'publish-missing-post':
+        $single($now - 60, 'publish_future_post', [999999999]);
+        break;
+    case 'publish-already-published':
+        $single($now - 60, 'publish_future_post', [$ids['published']]);
+        break;
+    case 'publish-draft':
+        $single($now - 60, 'publish_future_post', [$ids['draft']]);
+        break;
+    case 'transients-daily':
+        $expired_transient('wprs_cron_old', 7200);
+        $expired_transient('wprs_cron_older', 86400 * 3);
+        $wpdb->insert($wpdb->options, ['option_name' => '_transient_timeout_wprs_cron_fresh', 'option_value' => (string)($now + 7200), 'autoload' => 'off']);
+        $wpdb->insert($wpdb->options, ['option_name' => '_transient_wprs_cron_fresh', 'option_value' => 'fresh', 'autoload' => 'off']);
+        $recurring($now - 100, 'daily', DAY_IN_SECONDS, 'delete_expired_transients');
+        break;
+    case 'recurring-overdue':
+        $recurring($now - 3 * DAY_IN_SECONDS - 100, 'daily', DAY_IN_SECONDS, 'wprs_cron_probe');
+        $recurring($now - 7300, 'hourly', HOUR_IN_SECONDS, 'wprs_cron_hourly', ['x' => 1]);
+        $recurring($now - 1, 'weekly', WEEK_IN_SECONDS, 'wprs_cron_weekly');
+        break;
+    case 'recurring-due-now':
+        $recurring($now, 'twicedaily', 12 * HOUR_IN_SECONDS, 'wprs_cron_probe');
+        break;
+    case 'unknown-schedule':
+        $recurring($now - 60, 'fortnightly', 2 * WEEK_IN_SECONDS, 'wprs_cron_probe');
+        break;
+    case 'custom-single':
+        $single($now - 30, 'wprs_cron_probe', ['a', 2, true, null, ['nested' => 'yes']]);
+        break;
+    case 'multiple-due':
+        $single($now - 500, 'wprs_cron_first');
+        $single($now - 500, 'wprs_cron_second', [7]);
+        $single($now - 20, 'wprs_cron_third');
+        $single($now + 900, 'wprs_cron_later');
+        $expired_transient('wprs_cron_multi', 600);
+        $recurring($now - 20, 'hourly', HOUR_IN_SECONDS, 'delete_expired_transients');
+        break;
+    case 'locked-fresh':
+    case 'locked-stale':
+    case 'doing-param-no-lock':
+    case 'doing-param-matching':
+    case 'doing-param-mismatch':
+        $expired_transient('wprs_cron_lock', 600);
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'delete_expired_transients');
+        if ($program === 'locked-fresh') { set_transient('doing_cron', sprintf('%.22F', microtime(true) + 30)); }
+        if ($program === 'locked-stale') { set_transient('doing_cron', sprintf('%.22F', $now - 120)); }
+        if ($program === 'doing-param-matching' || $program === 'doing-param-mismatch') { set_transient('doing_cron', '1700000000.5000000000000000000000'); }
+        break;
+    case 'scheduled-delete':
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_delete');
+        break;
+    case 'scheduled-delete-expired':
+        $make = static function ($title, $type = 'post') {
+            $id = wp_insert_post(['post_title' => $title, 'post_content' => 'Body of ' . $title, 'post_status' => 'draft', 'post_type' => $type], true);
+            if (is_wp_error($id)) { throw new RuntimeException($id->get_error_message()); }
+            add_post_meta($id, 'wprs_cron_meta', 'kept until deleted');
+            wp_trash_post($id);
+            return $id;
+        };
+        $old = $make('Expired trash');
+        wp_set_post_tags($old, ['wprs-cron-tag'], true);
+        update_post_meta($old, '_wp_trash_meta_time', $now - 31 * DAY_IN_SECONDS);
+        $old_page = $make('Expired trash page', 'page');
+        update_post_meta($old_page, '_wp_trash_meta_time', $now - 40 * DAY_IN_SECONDS);
+        $recent = $make('Recent trash');
+        update_post_meta($recent, '_wp_trash_meta_time', $now - 29 * DAY_IN_SECONDS);
+        // Stray trash meta on a live post and comment is only removed.
+        add_post_meta($ids['published'], '_wp_trash_meta_status', 'publish');
+        add_post_meta($ids['published'], '_wp_trash_meta_time', $now - 60 * DAY_IN_SECONDS);
+        $comment = (int)$wpdb->get_var($wpdb->prepare("SELECT comment_ID FROM $wpdb->comments WHERE comment_approved = '1' AND comment_post_ID = %d ORDER BY comment_ID LIMIT 1", $ids['published']));
+        add_comment_meta($comment, '_wp_trash_meta_status', '1');
+        add_comment_meta($comment, '_wp_trash_meta_time', $now - 60 * DAY_IN_SECONDS);
+        add_post_meta(999999990, '_wp_trash_meta_time', $now - 60 * DAY_IN_SECONDS);
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_delete');
+        break;
+    case 'auto-draft-expired':
+        foreach ([['Old auto-draft', 'post', 10], ['Old page auto-draft', 'page', 8], ['New auto-draft', 'post', 6]] as [$title, $type, $days]) {
+            $id = wp_insert_post(['post_title' => $title, 'post_status' => 'auto-draft', 'post_type' => $type], true);
+            if (is_wp_error($id)) { throw new RuntimeException($id->get_error_message()); }
+            add_post_meta($id, 'wprs_cron_meta', $title);
+            $wpdb->update($wpdb->posts, ['post_date' => gmdate('Y-m-d H:i:s', $now - $days * DAY_IN_SECONDS)], ['ID' => $id]);
+            clean_post_cache($id);
+        }
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_auto_draft_delete');
+        break;
+    case 'auto-draft-delete':
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_auto_draft_delete');
+        break;
+    default:
+        throw new RuntimeException('Unknown cron program ' . $program);
+}
+foreach ($events as $timestamp => $hooks) {
+    foreach ($hooks as $hook => $keyed) {
+        foreach ($keyed as $key => $event) { $shifted[$timestamp][$hook][$key] = $event; }
+    }
+}
+uksort($shifted, 'strnatcasecmp');
+_set_cron_array($shifted);

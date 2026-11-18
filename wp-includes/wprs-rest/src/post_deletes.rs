@@ -63,141 +63,11 @@ pub(crate) fn delete<C: RestContext + 'static>(
     if !matches!(status.as_slice(), b"draft" | b"pending" | b"trash") {
         return unsupported("REST deletion outside draft/pending/trash posts");
     }
-    // _reset_front_page_settings_for_post (wp_trash_post, before_delete_post)
-    // and _reset_privacy_policy_page_for_post (before_delete_post).
-    for option in [
-        "page_on_front",
-        "page_for_posts",
-        "wp_page_for_privacy_policy",
-    ] {
-        if wprs_options::get(ctx, option, None)?.to_int() == id {
-            return unsupported("REST deletion of site-setting pages");
-        }
-    }
-    if let Value::Array(sticky) = wprs_options::get(ctx, "sticky_posts", None)?
-        && sticky.iter().any(|(_, value)| value.to_int() == id)
-    {
-        return unsupported("REST deletion of sticky posts");
-    }
+    delete_checks(ctx, ty, id, &status)?;
     let prefix = ctx.table_prefix();
-    if !ctx
-        .query_column(&format!(
-            "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("REST post deletion with comments");
-    }
-    if !ctx
-        .query_column(&format!(
-            "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type <> 'revision' LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("REST post deletion with children or attachments");
-    }
-    // _wp_delete_post_menu_item (delete_post) removes menu items for the post.
-    if !ctx
-        .query_column(&format!(
-            "SELECT meta_id FROM {prefix}postmeta WHERE meta_key = '_menu_item_object_id' AND meta_value = '{id}' LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("REST post deletion with navigation menu items");
-    }
-    // A scheduled publish_future_post event would be cleared from cron.
-    if let Value::Array(cron) = wprs_options::get(ctx, "cron", None)?
-        && cron.iter().any(|(_, hooks)| {
-            let Value::Array(hooks) = hooks else {
-                return false;
-            };
-            let Some(Value::Array(events)) =
-                hooks.get(&wprs_php::Key::from_bytes(b"publish_future_post".to_vec()))
-            else {
-                return false;
-            };
-            // wp_clear_scheduled_hook('publish_future_post', [$post_id]) only
-            // matches events whose args are exactly [$post_id].
-            events.iter().any(|(_, event)| {
-                matches!(event, Value::Array(event)
-                if matches!(
-                    event.get(&wprs_php::Key::from_bytes(b"args".to_vec())),
-                    Some(Value::Array(args))
-                        if args.iter().count() == 1
-                            && args.iter().all(|(_, arg)| arg.to_int() == id)
-                ))
-            })
-        })
-    {
-        return unsupported("REST post deletion with scheduled publish_future_post events");
-    }
-    for hook in [
-        "pre_trash_post",
-        "wp_trash_post",
-        "trashed_post",
-        "trash_post_comments",
-        "pre_delete_post",
-        "before_delete_post",
-        "delete_post",
-        "deleted_post",
-        "after_delete_post",
-        "delete_postmeta",
-        "deleted_postmeta",
-        "delete_post_meta",
-        "deleted_post_meta",
-        "add_post_metadata",
-        "add_post_meta",
-        "added_post_meta",
-        "delete_term_relationships",
-        "deleted_term_relationships",
-        "pre_post_update",
-        "edit_post",
-        "post_updated",
-        "save_post",
-        "wp_insert_post",
-        "transition_post_status",
-        "wp_insert_post_data",
-        "wp_after_insert_post",
-        "pre_wp_unique_post_slug",
-        "wp_unique_post_slug",
-        "add_trashed_suffix_to_trashed_posts",
-    ] {
-        crate::require_unhooked(ctx, hook)?;
-    }
-    for hook in [
-        format!("delete_post_{}", ty.name),
-        format!("deleted_post_{}", ty.name),
-        format!("edit_post_{}", ty.name),
-        format!("save_post_{}", ty.name),
-        format!("trash_{}", ty.name),
-        format!("{}_to_trash", String::from_utf8_lossy(&status)),
-        format!("wp_{}_revisions_to_keep", ty.name),
-        "wp_revisions_to_keep".to_string(),
-        "wp_save_post_revision_check_for_changes".to_string(),
-        "wp_save_post_revision_post_has_changed".to_string(),
-        "_wp_post_revision_fields".to_string(),
-    ] {
-        crate::require_unhooked(ctx, &hook)?;
-    }
     if force {
         let previous = posts::written_response(ctx, ty, id)?.data;
-        let revisions = ctx.query_column(&format!(
-            "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision'"
-        ))?;
-        let mut ids: Vec<i64> = revisions
-            .into_iter()
-            .map(|value| Value::String(value).to_int())
-            .collect();
-        ids.push(id);
-        for id in ids {
-            ctx.query_column(&format!(
-                "DELETE FROM {prefix}postmeta WHERE post_id = {id}"
-            ))?;
-            ctx.query_column(&format!(
-                "DELETE FROM {prefix}term_relationships WHERE object_id = {id}"
-            ))?;
-            ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {id}"))?;
-        }
+        delete_rows(ctx, id)?;
         return Ok(Ok(RestResponse::new(assoc(vec![
             ("deleted", Value::Bool(true)),
             ("previous", previous),
@@ -250,4 +120,156 @@ pub(crate) fn delete<C: RestContext + 'static>(
         .map_err(model_error)?;
     crate::post_updates::save_revision(ctx, id, &post)?;
     Ok(Ok(posts::written_response(ctx, ty, id)?))
+}
+
+/// The cases wp_trash_post/wp_delete_post leave to code that is not ported
+/// (front-page and privacy settings, sticky posts, comments, children,
+/// attachments, menu items, scheduled publishing) and the hooks they fire.
+pub(crate) fn delete_checks<C: RestContext>(
+    ctx: &mut C,
+    ty: &posts::PostType,
+    id: i64,
+    status: &[u8],
+) -> Result<(), RestError> {
+    // _reset_front_page_settings_for_post (wp_trash_post, before_delete_post)
+    // and _reset_privacy_policy_page_for_post (before_delete_post).
+    for option in [
+        "page_on_front",
+        "page_for_posts",
+        "wp_page_for_privacy_policy",
+    ] {
+        if wprs_options::get(ctx, option, None)?.to_int() == id {
+            return unsupported("deleting site-setting pages");
+        }
+    }
+    if let Value::Array(sticky) = wprs_options::get(ctx, "sticky_posts", None)?
+        && sticky.iter().any(|(_, value)| value.to_int() == id)
+    {
+        return unsupported("deleting sticky posts");
+    }
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_column(&format!(
+            "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("deleting posts with comments");
+    }
+    if !ctx
+        .query_column(&format!(
+            "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type <> 'revision' LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("deleting posts with children or attachments");
+    }
+    // _wp_delete_post_menu_item (delete_post) removes menu items for the post.
+    if !ctx
+        .query_column(&format!(
+            "SELECT meta_id FROM {prefix}postmeta WHERE meta_key = '_menu_item_object_id' AND meta_value = '{id}' LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("deleting posts with navigation menu items");
+    }
+    // A scheduled publish_future_post event would be cleared from cron.
+    if let Value::Array(cron) = wprs_options::get(ctx, "cron", None)?
+        && cron.iter().any(|(_, hooks)| {
+            let Value::Array(hooks) = hooks else {
+                return false;
+            };
+            let Some(Value::Array(events)) =
+                hooks.get(&wprs_php::Key::from_bytes(b"publish_future_post".to_vec()))
+            else {
+                return false;
+            };
+            // wp_clear_scheduled_hook('publish_future_post', [$post_id]) only
+            // matches events whose args are exactly [$post_id].
+            events.iter().any(|(_, event)| {
+                matches!(event, Value::Array(event)
+                if matches!(
+                    event.get(&wprs_php::Key::from_bytes(b"args".to_vec())),
+                    Some(Value::Array(args))
+                        if args.iter().count() == 1
+                            && args.iter().all(|(_, arg)| arg.to_int() == id)
+                ))
+            })
+        })
+    {
+        return unsupported("deleting posts with scheduled publish_future_post events");
+    }
+    for hook in [
+        "pre_trash_post",
+        "wp_trash_post",
+        "trashed_post",
+        "trash_post_comments",
+        "pre_delete_post",
+        "before_delete_post",
+        "delete_post",
+        "deleted_post",
+        "after_delete_post",
+        "delete_postmeta",
+        "deleted_postmeta",
+        "delete_post_meta",
+        "deleted_post_meta",
+        "add_post_metadata",
+        "add_post_meta",
+        "added_post_meta",
+        "delete_term_relationships",
+        "deleted_term_relationships",
+        "pre_post_update",
+        "edit_post",
+        "post_updated",
+        "save_post",
+        "wp_insert_post",
+        "transition_post_status",
+        "wp_insert_post_data",
+        "wp_after_insert_post",
+        "pre_wp_unique_post_slug",
+        "wp_unique_post_slug",
+        "add_trashed_suffix_to_trashed_posts",
+    ] {
+        crate::require_unhooked(ctx, hook)?;
+    }
+    for hook in [
+        format!("delete_post_{}", ty.name),
+        format!("deleted_post_{}", ty.name),
+        format!("edit_post_{}", ty.name),
+        format!("save_post_{}", ty.name),
+        format!("trash_{}", ty.name),
+        format!("{}_to_trash", String::from_utf8_lossy(status)),
+        format!("wp_{}_revisions_to_keep", ty.name),
+        "wp_revisions_to_keep".to_string(),
+        "wp_save_post_revision_check_for_changes".to_string(),
+        "wp_save_post_revision_post_has_changed".to_string(),
+        "_wp_post_revision_fields".to_string(),
+    ] {
+        crate::require_unhooked(ctx, &hook)?;
+    }
+    Ok(())
+}
+
+/// wp_delete_post( $id, true ) once delete_checks passed: the revisions,
+/// then the post, each with its meta and term relationships.
+pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
+    let revisions = ctx.query_column(&format!(
+        "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision'"
+    ))?;
+    let mut ids: Vec<i64> = revisions
+        .into_iter()
+        .map(|value| Value::String(value).to_int())
+        .collect();
+    ids.push(id);
+    for id in ids {
+        ctx.query_column(&format!(
+            "DELETE FROM {prefix}postmeta WHERE post_id = {id}"
+        ))?;
+        ctx.query_column(&format!(
+            "DELETE FROM {prefix}term_relationships WHERE object_id = {id}"
+        ))?;
+        ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {id}"))?;
+    }
+    Ok(())
 }

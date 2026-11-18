@@ -64,3 +64,39 @@ wprs-media = { path = "wp-includes/wprs-media" }
 wprs-scripts = { path = "wp-includes/wprs-scripts" }
 
 wprs-theme = { path = "wp-includes/wprs-theme" }
+
+# Image decoding, resizing and encoding run on every image upload. Unoptimized
+# they take seconds per upload in development and test builds, which breaks
+# the same-second request pairs of the media parity suite.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.adler2]
+opt-level = 3
+[profile.dev.package.simd-adler32]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.gif]
+opt-level = 3
+[profile.dev.package.weezl]
+opt-level = 3
+[profile.dev.package.moxcms]
+opt-level = 3
+[profile.dev.package.pxfm]
+opt-level = 3
+[profile.dev.package.wprs-media]
+opt-level = 3

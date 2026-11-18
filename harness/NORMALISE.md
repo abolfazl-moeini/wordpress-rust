@@ -56,3 +56,19 @@ Focused live-clock contracts:
   header, nonces, body output and every existing shared comparator case retain
   their previous comparison rules. This adds coverage of new reauth responses;
   it does not relax any existing case or failure baseline.
+
+Generated image sub-sizes (owner-approved 2026-11-18):
+
+- `media:upload` compares every new file under `wp-content/uploads` by name.
+  Uploaded originals and all other files must match byte for byte. A file whose
+  name ends in `-WxH.<ext>` or `-scaled.<ext>` is a generated sub-size, encoded
+  by Imagick on the reference and by the `image` crate in wprs (SPEC.md §2.3,
+  `docs/DEVIATIONS.md`): for it, the MIME type and the width and height read
+  from the image header must match instead of the bytes.
+- In `_wp_attachment_metadata` (database snapshot comparison) and in REST
+  `media_details`, the `filesize` member of each `sizes.*` entry is replaced by
+  a marker on both sides, as is the top-level `filesize` when `original_image`
+  is set (the top-level file is then the generated `-scaled` copy). The key must
+  still be present on both sides; every other member (file names, dimensions,
+  MIME types, `original_image`, `image_meta`, the original's `filesize`) and
+  key order stay exact. Evidence: `harness/media_sizes_report.py`.

@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-18 (media uploads, attachment updates/deletes, srcset, media-new.php).
+Updated: 2026-11-18 (wp-cron.php runner; media uploads, srcset, media-new.php).
 
 ## Scope and priority
 
@@ -61,6 +61,10 @@ capabilities) and M5 (REST reads).
   decision pending). upload.php (library) and attachment post.php: not yet.
 - Feeds: posts RSS2 with archive/search titles, post/page comment feeds, emoji
   staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
+- Cron: wp-cron.php (lock, reschedule, publish_future_post, expired transients,
+  trash and auto-draft cleanup; `cron:wp-cron`, 24 state programs). Expired
+  trashed comments and other core-hooked events refuse before
+  writing; no in-process scheduler or spawn_cron yet.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 
