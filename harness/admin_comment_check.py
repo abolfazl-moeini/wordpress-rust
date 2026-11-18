@@ -23,6 +23,15 @@ SCREEN_SUITE = 'admin:edit-comments'
 # (case, role, query string) for GETs of the comments list screen.
 SCREENS = [
     ('all-administrator', 'administrator', ''),
+    ('all-explicit', 'administrator', 'comment_status=all'),
+    ('mine', 'administrator', 'comment_status=mine&user_id=1'),
+    ('moderated', 'administrator', 'comment_status=moderated'),
+    ('approved', 'administrator', 'comment_status=approved'),
+    ('spam', 'administrator', 'comment_status=spam'),
+    ('trash', 'administrator', 'comment_status=trash'),
+    ('unknown-status', 'administrator', 'comment_status=frob'),
+    ('user-filter', 'administrator', 'user_id=1'),
+    ('empty-view', 'administrator', 'comment_status=spam&user_id=1'),
 ]
 
 # (program, role, action, nonce kind or None for a bad nonce, extra query, Referer header)
@@ -110,6 +119,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             screen_rows = []
             if SCREEN_SUITE in suites:
                 current[0] = 'screens'
+                native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                oracle('screens')
                 snapshot('transfer')
                 for name, role, query in SCREENS:
                     path = '/wp-admin/edit-comments.php' + ('?' + query if query else '')
@@ -120,6 +131,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         if stable:
                             break
                     screen_rows.append({'id': name, 'passed': stable and not errors, 'errors': errors})
+                native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
             for name, role, action, nonce, extra, referer in (PROGRAMS if SUITE in suites else []):
                 current[0] = name
                 for _attempt in range(3):

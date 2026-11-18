@@ -16,6 +16,32 @@ if ($mode === 'setup') {
     $write();
     return;
 }
+if ($mode === 'screens') {
+    // One comment in each list-table view, with distinct dates so the
+    // comment_date_gmt order has no ties.
+    global $wpdb;
+    // Several fixture comments share one comment_date_gmt, and MySQL orders
+    // such ties by plan, which differs between the PHP-written and the
+    // transferred table. Separate them by a second per ID so both servers
+    // see one order.
+    $wpdb->query("UPDATE {$wpdb->comments} SET comment_date = comment_date - INTERVAL comment_ID SECOND, comment_date_gmt = comment_date_gmt - INTERVAL comment_ID SECOND");
+    clean_comment_cache($wpdb->get_col("SELECT comment_ID FROM {$wpdb->comments}"));
+    $post = $data['ids']['published'];
+    $screen = static function ($text, $approved, $date, $extra = []) use ($post) {
+        $id = wp_insert_comment(array_merge(['comment_post_ID' => $post, 'comment_content' => $text, 'comment_approved' => $approved,
+            'comment_author' => 'Listed visitor', 'comment_author_email' => 'listed@example.test',
+            'comment_date' => $date, 'comment_date_gmt' => $date], $extra));
+        if (!$id) { throw new RuntimeException('Could not add comment'); }
+        return $id;
+    };
+    $screen('Held, from an address', '0', '2024-03-01 09:00:00', ['comment_author_IP' => '192.0.2.10']);
+    $screen('Spam inserted directly', 'spam', '2024-03-02 09:00:00', ['comment_author_IP' => '2001:db8::7']);
+    wp_spam_comment($screen('Approved, then spammed', '1', '2024-03-03 09:00:00'));
+    wp_trash_comment($screen('Held, then trashed', '0', '2024-03-04 09:00:00'));
+    wp_trash_comment($screen('Approved, then trashed', '1', '2024-03-05 09:00:00', ['comment_author_IP' => '198.51.100.4']));
+    $screen('Written by the administrator', '1', '2024-03-06 09:00:00', ['user_id' => 1, 'comment_author' => 'admin']);
+    return;
+}
 if ($mode !== 'before') { throw new RuntimeException('Unknown comment moderation mode'); }
 $ids = $data['ids'];
 $program = $data['case']['program'];

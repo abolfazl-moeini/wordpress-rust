@@ -50,18 +50,59 @@ pub(crate) struct CommentsTable {
     counts: (i64, i64, i64, i64, i64),
     mine: i64,
     types: Vec<(&'static str, &'static str)>,
+    /// The global $comment_status.
+    status: &'static str,
 }
 
-/// The query arguments the screen accepts so far: none.
-fn check_query(query: &str) -> Result<()> {
-    if !query.is_empty() {
-        return unsupported("edit-comments.php with query arguments");
+const STATUSES: [&str; 6] = ["all", "mine", "moderated", "approved", "spam", "trash"];
+
+/// The query arguments the screen accepts so far: comment_status and
+/// user_id, with plain values. Returns ($comment_status, $user_id).
+fn check_query(query: &str) -> Result<(&'static str, Option<i64>)> {
+    let mut status: Option<&[u8]> = None;
+    let mut user: Option<&[u8]> = None;
+    for pair in query.split('&').filter(|p| !p.is_empty()) {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if !value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        {
+            return unsupported("edit-comments.php query values that need decoding");
+        }
+        match key {
+            "comment_status" => status = Some(value.as_bytes()),
+            "user_id" => user = Some(value.as_bytes()),
+            _ => return unsupported("edit-comments.php with query arguments"),
+        }
     }
-    Ok(())
+    let status = STATUSES
+        .iter()
+        .find(|s| status == Some(s.as_bytes()))
+        .copied()
+        .unwrap_or("all");
+    let user = match user {
+        None | Some(b"") => None,
+        Some(value) if value.iter().all(u8::is_ascii_digit) && value.len() < 10 => Some(int(value)),
+        Some(_) => return unsupported("edit-comments.php with a non-numeric user_id"),
+    };
+    Ok((status, user))
 }
 
-fn status_where() -> &'static str {
-    "( comment_approved = '0' OR comment_approved = '1' ) AND comment_type NOT IN ('note')"
+/// WP_Comment_Query's 'status' clause for the list table's status map,
+/// then type__not_in and user_id.
+fn status_where(status: &str, user: Option<i64>) -> String {
+    let approved = match status {
+        "moderated" => "( comment_approved = '0' )",
+        "approved" => "( comment_approved = '1' )",
+        "spam" => "( comment_approved = 'spam' )",
+        "trash" => "( comment_approved = 'trash' )",
+        _ => "( comment_approved = '0' OR comment_approved = '1' )",
+    };
+    let mut out = format!("{approved} AND comment_type NOT IN ('note')");
+    if let Some(user) = user {
+        out.push_str(&format!(" AND user_id = {user}"));
+    }
+    out
 }
 
 /// edit-comments.php up to admin-header.php. Err(message) is the
@@ -71,7 +112,7 @@ pub(crate) fn prepare(
     admin: &mut Admin,
     query: &str,
 ) -> Result<std::result::Result<CommentsTable, String>> {
-    check_query(query)?;
+    let (status, user) = check_query(query)?;
     if !admin.can(ctx, "edit_posts")? {
         return Ok(Err("<h1>You need a higher level of permission.</h1><p>Sorry, you are not allowed to edit comments.</p>".into()));
     }
@@ -97,6 +138,7 @@ pub(crate) fn prepare(
         "get_comment_time",
         "get_comment_author_IP",
         "get_edit_post_link",
+        "get_comment_metadata",
     ] {
         require_unhooked(ctx, hook)?;
     }
@@ -128,7 +170,7 @@ pub(crate) fn prepare(
     let ids = ctx
         .query_column(&format!(
             "SELECT {prefix}comments.comment_ID FROM {prefix}comments WHERE {} ORDER BY {prefix}comments.comment_date_gmt DESC LIMIT 0,{number_wanted}",
-            status_where()
+            status_where(status, user)
         ))
         .map_err(|e| e.to_string())?;
     let mut rows = Vec::new();
@@ -152,7 +194,7 @@ pub(crate) fn prepare(
     let total_items = ctx
         .query_column(&format!(
             "SELECT COUNT(*) FROM {prefix}comments WHERE {}",
-            status_where()
+            status_where(status, user)
         ))
         .map_err(|e| e.to_string())?
         .first()
@@ -162,12 +204,14 @@ pub(crate) fn prepare(
     } else {
         0
     };
+    if total_pages > 1 {
+        return unsupported("edit-comments.php with more than one page");
+    }
     let counts = super::dashboard::comment_counts(ctx)?;
     let mine = ctx
         .query_column(&format!(
-            "SELECT COUNT(*) FROM {prefix}comments WHERE {} AND user_id = {}",
-            status_where(),
-            ctx.current_user
+            "SELECT COUNT(*) FROM {prefix}comments WHERE {}",
+            status_where("all", Some(ctx.current_user as i64))
         ))
         .map_err(|e| e.to_string())?
         .first()
@@ -224,6 +268,7 @@ pub(crate) fn prepare(
         counts,
         mine,
         types,
+        status,
     }))
 }
 
@@ -291,7 +336,7 @@ fn views(ctx: &mut Ctx, table: &CommentsTable) -> Result<String> {
     ];
     let mut items = Vec::new();
     for (status, label, n, class, extra) in rows {
-        let current = if status == "all" {
+        let current = if status == table.status {
             " class=\"current\" aria-current=\"page\""
         } else {
             ""
@@ -304,12 +349,30 @@ fn views(ctx: &mut Ctx, table: &CommentsTable) -> Result<String> {
     ))
 }
 
-const BULK: [(&str, &str); 4] = [
-    ("unapprove", "Unapprove"),
-    ("approve", "Approve"),
-    ("spam", "Mark as spam"),
-    ("trash", "Move to Trash"),
-];
+/// get_bulk_actions() for a status (EMPTY_TRASH_DAYS is set).
+fn bulk_actions(status: &str) -> Vec<(&'static str, &'static str)> {
+    let mut out = Vec::new();
+    if matches!(status, "all" | "approved") {
+        out.push(("unapprove", "Unapprove"));
+    }
+    if matches!(status, "all" | "moderated") {
+        out.push(("approve", "Approve"));
+    }
+    if matches!(status, "all" | "moderated" | "approved" | "trash") {
+        out.push(("spam", "Mark as spam"));
+    }
+    if status == "trash" {
+        out.push(("untrash", "Restore"));
+    } else if status == "spam" {
+        out.push(("unspam", "Not spam"));
+    }
+    if matches!(status, "trash" | "spam") {
+        out.push(("delete", "Delete permanently"));
+    } else {
+        out.push(("trash", "Move to Trash"));
+    }
+    out
+}
 
 fn tablenav(ctx: &mut Ctx, table: &CommentsTable, which: &str) -> Result<String> {
     let mut out = String::new();
@@ -332,7 +395,7 @@ fn tablenav(ctx: &mut Ctx, table: &CommentsTable, which: &str) -> Result<String>
             ("bottom", "action2", "doaction2")
         };
         out.push_str(&format!("<label for=\"bulk-action-selector-{suffix}\" class=\"screen-reader-text\">Select bulk action</label><select name=\"{name}\" id=\"bulk-action-selector-{suffix}\">\n<option value=\"-1\">Bulk actions</option>\n"));
-        for (value, label) in BULK {
+        for (value, label) in bulk_actions(table.status) {
             out.push_str(&format!("\t<option value=\"{value}\">{label}</option>\n"));
         }
         out.push_str(&format!("</select>\n<input type=\"submit\" name=\"bulk_action\" id=\"{id}\" class=\"button action button-compact\" value=\"Apply\"  />\n"));
@@ -345,6 +408,18 @@ fn tablenav(ctx: &mut Ctx, table: &CommentsTable, which: &str) -> Result<String>
             out.push_str(&format!("\t<option value='{kind}'>{label}</option>\n"));
         }
         out.push_str("</select><input type=\"submit\" name=\"filter_action\" id=\"post-query-submit\" class=\"button button-compact\" value=\"Filter\"  />");
+    }
+    if matches!(table.status, "spam" | "trash")
+        && !table.comments.is_empty()
+        && can(ctx, "moderate_comments", &[])?
+    {
+        out.push_str(&nonce_field(ctx, "bulk-destroy", "_destroy_nonce")?);
+        let title = if table.status == "spam" {
+            "Empty Spam"
+        } else {
+            "Empty Trash"
+        };
+        out.push_str(&format!("<input type=\"submit\" name=\"delete_all\" id=\"delete_all\" class=\"button apply\" value=\"{title}\"  />"));
     }
     out.push_str("</div>");
     out.push_str(&pagination(table, which));
@@ -387,7 +462,37 @@ fn pagination(table: &CommentsTable, which: &str) -> String {
 }
 
 fn column_headers(ctx: &mut Ctx, n: u32) -> Result<String> {
-    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    // The current URL without paged; each sortable header adds its orderby.
+    let site = option_bytes(ctx, "siteurl")?;
+    let origin_end = site
+        .iter()
+        .enumerate()
+        .skip(8)
+        .find(|(_, b)| **b == b'/')
+        .map_or(site.len(), |(at, _)| at);
+    let current = [&site[..origin_end], ctx.request_uri.as_slice()].concat();
+    let current = wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[(b"paged".to_vec(), Value::Bool(false))],
+        &current,
+    )
+    .map_err(|e| e.to_string())?;
+    let mut links = Vec::new();
+    for orderby in ["comment_author", "comment_post_ID", "comment_date"] {
+        let link = wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[
+                (
+                    b"orderby".to_vec(),
+                    Value::String(orderby.as_bytes().to_vec()),
+                ),
+                (b"order".to_vec(), Value::String(b"asc".to_vec())),
+            ],
+            &current,
+        )
+        .map_err(|e| e.to_string())?;
+        links.push((orderby, esc_url(ctx, &link)?));
+    }
     let id = |key: &str| {
         if n == 1 {
             format!("id='{key}'")
@@ -399,8 +504,12 @@ fn column_headers(ctx: &mut Ctx, n: u32) -> Result<String> {
         let abbr = abbr.map_or(String::new(), |a| format!("   abbr=\"{a}\""));
         let space = if abbr.is_empty() { "  " } else { "" };
         format!(
-            "<th scope=\"col\" {} class='manage-column column-{key} sortable desc' {space}{abbr}><a href=\"{site}/wp-admin/edit-comments.php?orderby={orderby}&#038;order=asc\"><span>{label}</span><span class=\"sorting-indicators\"><span class=\"sorting-indicator asc\" aria-hidden=\"true\"></span><span class=\"sorting-indicator desc\" aria-hidden=\"true\"></span></span> <span class=\"screen-reader-text\">Sort ascending.</span></a></th>",
-            id(key)
+            "<th scope=\"col\" {} class='manage-column column-{key} sortable desc' {space}{abbr}><a href=\"{}\"><span>{label}</span><span class=\"sorting-indicators\"><span class=\"sorting-indicator asc\" aria-hidden=\"true\"></span><span class=\"sorting-indicator desc\" aria-hidden=\"true\"></span></span> <span class=\"screen-reader-text\">Sort ascending.</span></a></th>",
+            id(key),
+            links
+                .iter()
+                .find(|(o, _)| *o == orderby)
+                .map_or("", |(_, l)| l.as_str())
         )
     };
     let mut out = format!(
@@ -433,10 +542,14 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &CommentsTable) ->
     );
     out.push_str(&views(ctx, table)?);
     out.push_str("<form id=\"comments-form\" method=\"get\">\n");
-    out.push_str("\n<p class=\"search-box\">\n\t<label class=\"screen-reader-text\" for=\"comment-search-input\">Search Comments:</label>\n\t<input type=\"search\" id=\"comment-search-input\" name=\"s\" value=\"\" />\n\t\t<input type=\"submit\" id=\"search-submit\" class=\"button button-compact\" value=\"Search Comments\"  /></p>\n\t\t\n");
+    out.push('\n');
+    if !table.comments.is_empty() {
+        out.push_str("<p class=\"search-box\">\n\t<label class=\"screen-reader-text\" for=\"comment-search-input\">Search Comments:</label>\n\t<input type=\"search\" id=\"comment-search-input\" name=\"s\" value=\"\" />\n\t\t<input type=\"submit\" id=\"search-submit\" class=\"button button-compact\" value=\"Search Comments\"  /></p>\n\t\t");
+    }
+    out.push('\n');
     let now = chrono::DateTime::from_timestamp(wprs_auth::cookie::AuthContext::now(ctx), 0)
         .ok_or("timestamp out of range")?;
-    out.push_str(&format!("<input type=\"hidden\" name=\"comment_status\" value=\"all\" />\n<input type=\"hidden\" name=\"pagegen_timestamp\" value=\"{}\" />\n\n<input type=\"hidden\" name=\"_total\" value=\"{}\" />\n<input type=\"hidden\" name=\"_per_page\" value=\"{}\" />\n<input type=\"hidden\" name=\"_page\" value=\"{}\" />\n\n\n", now.format("%Y-%m-%d %H:%M:%S"), table.total_items, table.per_page, table.pagenum));
+    out.push_str(&format!("<input type=\"hidden\" name=\"comment_status\" value=\"{}\" />\n<input type=\"hidden\" name=\"pagegen_timestamp\" value=\"{}\" />\n\n<input type=\"hidden\" name=\"_total\" value=\"{}\" />\n<input type=\"hidden\" name=\"_per_page\" value=\"{}\" />\n<input type=\"hidden\" name=\"_page\" value=\"{}\" />\n\n\n", table.status, now.format("%Y-%m-%d %H:%M:%S"), table.total_items, table.per_page, table.pagenum));
     // display(): the fetch-list nonce, then the top tablenav with items.
     out.push_str(&nonce_field(
         ctx,
@@ -455,7 +568,9 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &CommentsTable) ->
     out.push_str("\t</tbody>\n\n\t<tfoot>\n\t<tr>\n\t\t");
     out.push_str(&column_headers(ctx, 2)?);
     out.push_str("\t</tr>\n\t</tfoot>\n\n</table>\n\t\t");
-    out.push_str(&tablenav(ctx, table, "bottom")?);
+    if !table.comments.is_empty() {
+        out.push_str(&tablenav(ctx, table, "bottom")?);
+    }
     out.push_str("</form>\n</div>\n\n<div id=\"ajax-response\"></div>\n\n");
     out.push_str(&comment_reply(ctx, admin)?);
     Ok(out)
@@ -482,10 +597,14 @@ fn comment_reply(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
 
 fn rows(ctx: &mut Ctx, table: &CommentsTable, comments: &[Row]) -> Result<String> {
     if comments.is_empty() {
-        return Ok(
-            "<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"5\">No comments found.</td></tr>"
-                .into(),
-        );
+        let message = match table.status {
+            "moderated" => "No comments awaiting moderation.",
+            "trash" => "No comments found in Trash.",
+            _ => "No comments found.",
+        };
+        return Ok(format!(
+            "<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"5\">{message}</td></tr>"
+        ));
     }
     let mut out = String::new();
     for comment in comments {
@@ -537,7 +656,7 @@ fn row(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<String> {
     // cb.
     out.push_str(&format!("<td class=\"check-column\">\t\t<input id=\"cb-select-{id}\" type=\"checkbox\" name=\"delete_comments[]\" value=\"{id}\" />\n\t\t<label for=\"cb-select-{id}\">\n\t\t\t<span class=\"screen-reader-text\">\n\t\t\tSelect comment\t\t\t</span>\n\t\t</label>\n\t\t\t</td>"));
     // author.
-    let author = author_column(ctx, comment)?;
+    let author = author_column(ctx, table, comment)?;
     out.push_str(&format!(
         "<td class='author column-author' data-colname=\"Author\">{author}</td>"
     ));
@@ -572,7 +691,7 @@ fn row(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<String> {
         esc_html(ctx, &field(comment, "comment_author"))?,
         esc_url(ctx, &field(comment, "comment_author_url"))?,
         lossy(&field(comment, "comment_approved"))));
-    out.push_str(&row_actions(ctx, comment, id, post_id, status)?);
+    out.push_str(&row_actions(ctx, table.status, id, post_id, status)?);
     out.push_str("</th>");
     // response.
     out.push_str("<td class='response column-response' data-colname=\"In response to\">");
@@ -612,7 +731,7 @@ fn comment_row(ctx: &mut Ctx, id: i64) -> Result<Option<Row>> {
 }
 
 /// column_author(): the avatar and name, URL, email and IP.
-fn author_column(ctx: &mut Ctx, comment: &Row) -> Result<String> {
+fn author_column(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<String> {
     let url = wprs_theme::comments::comment_author_url(ctx, comment).map_err(theme)?;
     let mut display = lossy(&url);
     for prefix in ["https://www.", "http://www.", "https://", "http://"] {
@@ -650,44 +769,137 @@ fn author_column(ctx: &mut Ctx, comment: &Row) -> Result<String> {
     }
     let ip = field(comment, "comment_author_IP");
     if !ip.is_empty() {
-        return unsupported("comment author IP links");
+        if !ip
+            .iter()
+            .all(|b| b.is_ascii_hexdigit() || matches!(b, b'.' | b':'))
+        {
+            return unsupported("comment author IPs that need escaping");
+        }
+        let base = crate::login::admin_url(ctx, "edit-comments.php", "admin")?;
+        let add = wprs_formatting::query_arg::add_query_arg;
+        let mut link = add(
+            ctx,
+            &[
+                (b"s".to_vec(), Value::String(ip.clone())),
+                (b"mode".to_vec(), Value::String(b"detail".to_vec())),
+            ],
+            &base,
+        )
+        .map_err(|e| e.to_string())?;
+        if table.status == "spam" {
+            link = add(
+                ctx,
+                &[(b"comment_status".to_vec(), Value::String(b"spam".to_vec()))],
+                &link,
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        out.push_str(&format!(
+            "<a href=\"{}\">{}</a>",
+            esc_url(ctx, &link)?,
+            esc_html(ctx, &ip)?
+        ));
     }
     Ok(out)
 }
 
-fn row_actions(
-    ctx: &mut Ctx,
-    comment: &Row,
-    id: i64,
-    post_id: i64,
-    status: &str,
-) -> Result<String> {
+/// get_comment_meta( $id, '_wp_trash_meta_status', true ).
+fn trash_meta_status(ctx: &mut Ctx, id: i64) -> Result<Vec<u8>> {
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}commentmeta WHERE comment_id = {id} AND meta_key = '_wp_trash_meta_status' ORDER BY meta_id ASC LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next()
+        .unwrap_or_default())
+}
+
+/// handle_row_actions() for the primary column.
+fn row_actions(ctx: &mut Ctx, view: &str, id: i64, post_id: i64, status: &str) -> Result<String> {
     let approve_nonce = nonce(ctx, &format!("approve-comment_{id}"))?;
     let del_nonce = nonce(ctx, &format!("delete-comment_{id}"))?;
     let url = |action: &str, nonce: &str| {
         format!("comment.php?action={action}&#038;c={id}&#038;_wpnonce={nonce}")
     };
-    let mut actions: Vec<(&str, String)> = Vec::new();
-    actions.push(("approve", format!("<a href=\"{}\" data-wp-lists=\"dim:the-comment-list:comment-{id}:unapproved:e7e7d3:e7e7d3:new=approved\" class=\"vim-a aria-button-if-js\" aria-label=\"Approve this comment\">Approve</a>", url("approvecomment", &approve_nonce))));
-    actions.push(("unapprove", format!("<a href=\"{}\" data-wp-lists=\"dim:the-comment-list:comment-{id}:unapproved:e7e7d3:e7e7d3:new=unapproved\" class=\"vim-u aria-button-if-js\" aria-label=\"Unapprove this comment\">Unapprove</a>", url("unapprovecomment", &approve_nonce))));
-    if !matches!(status, "spam" | "trash") {
-        actions.push(("reply", format!("<button type=\"button\" data-comment-id=\"{id}\" data-post-id=\"{post_id}\" data-action=\"replyto\" class=\"vim-r comment-inline button-link\" aria-expanded=\"false\" aria-label=\"Reply to this comment\">Reply</button>")));
-        actions.push(("quickedit", format!("<button type=\"button\" data-comment-id=\"{id}\" data-post-id=\"{post_id}\" data-action=\"edit\" class=\"vim-q comment-inline button-link\" aria-expanded=\"false\" aria-label=\"Quick edit this comment inline\">Quick&nbsp;Edit</button>")));
-        actions.push(("edit", format!("<a href=\"comment.php?action=editcomment&amp;c={id}\" aria-label=\"Edit this comment\">Edit</a>")));
+    // Preordered: approve, unapprove, reply, quickedit, edit, spam,
+    // unspam, trash, untrash, delete; empty ones are filtered out.
+    let mut slots: [(&str, String); 10] = [
+        ("approve", String::new()),
+        ("unapprove", String::new()),
+        ("reply", String::new()),
+        ("quickedit", String::new()),
+        ("edit", String::new()),
+        ("spam", String::new()),
+        ("unspam", String::new()),
+        ("trash", String::new()),
+        ("untrash", String::new()),
+        ("delete", String::new()),
+    ];
+    if view != "all" {
+        if status == "approved" {
+            slots[1].1 = format!(
+                "<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}:e7e7d3:action=dim-comment&amp;new=unapproved\" class=\"vim-u vim-destructive aria-button-if-js\" aria-label=\"Unapprove this comment\">Unapprove</a>",
+                url("unapprovecomment", &approve_nonce)
+            );
+        } else if status == "unapproved" {
+            slots[0].1 = format!(
+                "<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}:e7e7d3:action=dim-comment&amp;new=approved\" class=\"vim-a vim-destructive aria-button-if-js\" aria-label=\"Approve this comment\">Approve</a>",
+                url("approvecomment", &approve_nonce)
+            );
+        }
+    } else {
+        slots[0].1 = format!(
+            "<a href=\"{}\" data-wp-lists=\"dim:the-comment-list:comment-{id}:unapproved:e7e7d3:e7e7d3:new=approved\" class=\"vim-a aria-button-if-js\" aria-label=\"Approve this comment\">Approve</a>",
+            url("approvecomment", &approve_nonce)
+        );
+        slots[1].1 = format!(
+            "<a href=\"{}\" data-wp-lists=\"dim:the-comment-list:comment-{id}:unapproved:e7e7d3:e7e7d3:new=unapproved\" class=\"vim-u aria-button-if-js\" aria-label=\"Unapprove this comment\">Unapprove</a>",
+            url("unapprovecomment", &approve_nonce)
+        );
     }
     if status != "spam" {
-        actions.push(("spam", format!("<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}::spam=1\" class=\"vim-s vim-destructive aria-button-if-js\" aria-label=\"Mark this comment as spam\">Spam</a>", url("spamcomment", &del_nonce))));
+        slots[5].1 = format!(
+            "<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}::spam=1\" class=\"vim-s vim-destructive aria-button-if-js\" aria-label=\"Mark this comment as spam\">Spam</a>",
+            url("spamcomment", &del_nonce)
+        );
     } else {
-        return unsupported("spam comment rows");
+        slots[6].1 = format!(
+            "<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}:66cc66:unspam=1\" class=\"vim-z vim-destructive aria-button-if-js\" aria-label=\"Restore this comment from the spam\">Not Spam</a>",
+            url("unspamcomment", &del_nonce)
+        );
+    }
+    if status == "trash" {
+        slots[8].1 = format!(
+            "<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}:66cc66:untrash=1\" class=\"vim-z vim-destructive aria-button-if-js\" aria-label=\"Restore this comment from the Trash\">Restore</a>",
+            url("untrashcomment", &del_nonce)
+        );
     }
     if matches!(status, "spam" | "trash") {
-        return unsupported("trashed comment rows");
+        slots[9].1 = format!(
+            "<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}::delete=1\" class=\"delete vim-d vim-destructive aria-button-if-js\" aria-label=\"Delete this comment permanently\">Delete Permanently</a>",
+            url("deletecomment", &del_nonce)
+        );
+    } else {
+        slots[7].1 = format!(
+            "<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}::trash=1\" class=\"delete vim-d vim-destructive aria-button-if-js\" aria-label=\"Move this comment to the Trash\">Trash</a>",
+            url("trashcomment", &del_nonce)
+        );
+        slots[4].1 = format!(
+            "<a href=\"comment.php?action=editcomment&amp;c={id}\" aria-label=\"Edit this comment\">Edit</a>"
+        );
+        slots[3].1 = format!(
+            "<button type=\"button\" data-comment-id=\"{id}\" data-post-id=\"{post_id}\" data-action=\"edit\" class=\"vim-q comment-inline button-link\" aria-expanded=\"false\" aria-label=\"Quick edit this comment inline\">Quick&nbsp;Edit</button>"
+        );
+        slots[2].1 = format!(
+            "<button type=\"button\" data-comment-id=\"{id}\" data-post-id=\"{post_id}\" data-action=\"replyto\" class=\"vim-r comment-inline button-link\" aria-expanded=\"false\" aria-label=\"Reply to this comment\">Reply</button>"
+        );
     }
-    actions.push(("trash", format!("<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}::trash=1\" class=\"delete vim-d vim-destructive aria-button-if-js\" aria-label=\"Move this comment to the Trash\">Trash</a>", url("trashcomment", &del_nonce))));
-    let _ = comment;
     let mut out = String::from("<div class=\"row-actions\">");
-    for (i, (action, link)) in actions.iter().enumerate() {
-        let i = i + 1;
+    let mut i = 0;
+    for (action, link) in slots.iter().filter(|(_, link)| !link.is_empty()) {
+        i += 1;
         let separator = if (matches!(*action, "approve" | "unapprove") && i == 2) || i == 1 {
             ""
         } else {
@@ -695,6 +907,14 @@ fn row_actions(
         };
         let class = if matches!(*action, "reply" | "quickedit") {
             format!("{action} hide-if-no-js")
+        } else if (*action == "untrash" && status == "trash")
+            || (*action == "unspam" && status == "spam")
+        {
+            if trash_meta_status(ctx, id)? == b"1" {
+                format!("{action} approve")
+            } else {
+                format!("{action} unapprove")
+            }
         } else {
             (*action).to_string()
         };

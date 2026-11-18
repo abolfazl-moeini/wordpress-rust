@@ -70,8 +70,9 @@ capabilities) and M5 (REST reads).
   unspam, approve, unapprove, delete) with wp_set_comment_status and the
   trash/spam meta (`admin:comment-moderation`, 20 state programs). Edit form,
   confirmation screens and approval notification mail: not yet. edit-comments.php:
-  the default all-comments view (`admin:edit-comments`); filters, other statuses,
-  paging, IP links and spam/trash rows refuse.
+  every status view, user_id filter, IP links, spam/trash rows (`admin:edit-comments`,
+  10 screens, administrator); search, type/post filters, sorting, paging, bulk
+  actions, undo notices and other roles refuse.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 
