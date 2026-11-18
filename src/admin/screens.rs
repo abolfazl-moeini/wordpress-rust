@@ -18,6 +18,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if matches!(pagenow, "post-new.php" | "post.php") {
         return editor_screen(ctx, pagenow, query);
     }
+    if pagenow == "site-editor.php" {
+        return super::site_editor::serve(ctx, query);
+    }
     if pagenow == "async-upload.php" {
         if ctx.method != "POST" {
             return unsupported("async-upload.php without a POST upload");
@@ -146,7 +149,7 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
 
 /// admin.php up to `load-{$pagenow}`: cron events, the admin menu, admin_init
 /// and the current screen. Err(response) is the access-denied wp_die().
-fn bootstrap(
+pub(super) fn bootstrap(
     ctx: &mut Ctx,
     pagenow: &'static str,
     typenow: &str,

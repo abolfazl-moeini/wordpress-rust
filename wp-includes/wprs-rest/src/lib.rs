@@ -1819,7 +1819,7 @@ pub fn preload<C: RestContext + 'static>(
         };
         let get = match &query {
             Some(query) if !query.is_empty() => {
-                wprs_php::functions::parse_str(query.as_bytes()).unwrap_or_default()
+                wprs_php::functions::parse_str_arrays(query.as_bytes())
             }
             _ => PhpArray::new(),
         };

@@ -17,6 +17,7 @@ mod page;
 mod profile;
 mod screens;
 mod settings;
+mod site_editor;
 
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -54,6 +55,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
+        "/wp-admin/site-editor.php" => "site-editor.php",
         _ => return None,
     })
 }
@@ -106,6 +108,17 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         return anonymous::redirect(ctx);
     };
     ctx.current_user = user_id;
+    // blocks/post-excerpt.php: `if ( is_admin() )` adds
+    // block_core_post_excerpt_excerpt_length (101) at PHP_INT_MAX.
+    ctx.hooks().add(
+        "excerpt_length",
+        "block_core_post_excerpt_excerpt_length",
+        i64::MAX,
+        wprs_hooks::Callback {
+            function: std::sync::Arc::new(|_: &mut Ctx, _: &[Value]| Value::Int(101)),
+            accepted_args: 1,
+        },
+    );
     wprs_hooks::do_action(
         ctx,
         "auth_redirect",

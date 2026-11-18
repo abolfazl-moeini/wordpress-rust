@@ -175,6 +175,11 @@ SAVES = [
 
 def site_editor_requests():
     out = []
+    for name, query in SCREENS:
+        out.append((f'administrator:screen-{name}', 'administrator', 'GET', '/wp-admin/site-editor.php' + query, None, 'site-editor'))
+    out.append(('administrator:fresh-theme:screen-root', 'administrator', 'GET', '/wp-admin/site-editor.php', None, 'fresh-theme'))
+    for role in ['editor', 'author', 'subscriber']:
+        out.append((f'{role}:screen-root', role, 'GET', '/wp-admin/site-editor.php', None, 'site-editor'))
     for name, route in READS:
         out.append((f'administrator:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'site-editor'))
     for role in ['editor', 'author', 'contributor', 'anonymous']:
