@@ -134,6 +134,31 @@ switch ($program) {
         add_post_meta(999999990, '_wp_trash_meta_time', $now - 60 * DAY_IN_SECONDS);
         $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_delete');
         break;
+    case 'scheduled-delete-comments':
+        $add = static function ($post, $text, $approved = 1, $parent = 0) use ($now) {
+            return wp_insert_comment(['comment_post_ID' => $post, 'comment_content' => $text, 'comment_approved' => $approved,
+                'comment_parent' => $parent, 'comment_author' => 'Cron tester', 'comment_author_email' => 'cron@example.test',
+                'comment_date' => gmdate('Y-m-d H:i:s', $now - 90 * DAY_IN_SECONDS), 'comment_date_gmt' => gmdate('Y-m-d H:i:s', $now - 90 * DAY_IN_SECONDS)]);
+        };
+        // A trashed comment with a live reply: the reply moves up a level and
+        // the post's approved count is recomputed.
+        $top = $add($ids['published'], 'Old top-level comment');
+        $reply = $add($ids['published'], 'Reply that survives', 1, $top);
+        add_comment_meta($top, 'wprs_cron_meta', 'gone with the comment');
+        wp_trash_comment($top);
+        update_comment_meta($top, '_wp_trash_meta_time', $now - 45 * DAY_IN_SECONDS);
+        $recent = $add($ids['published'], 'Recently trashed');
+        wp_trash_comment($recent);
+        // An expired trashed post that still has comments, approved and held.
+        $old = wp_insert_post(['post_title' => 'Expired trash with comments', 'post_content' => 'Body', 'post_status' => 'publish'], true);
+        if (is_wp_error($old)) { throw new RuntimeException($old->get_error_message()); }
+        $first = $add($old, 'Approved on doomed post');
+        $add($old, 'Held on doomed post', 0);
+        $add($old, 'Reply on doomed post', 1, $first);
+        wp_trash_post($old);
+        update_post_meta($old, '_wp_trash_meta_time', $now - 35 * DAY_IN_SECONDS);
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_delete');
+        break;
     case 'auto-draft-expired':
         foreach ([['Old auto-draft', 'post', 10], ['Old page auto-draft', 'page', 8], ['New auto-draft', 'post', 6]] as [$title, $type, $days]) {
             $id = wp_insert_post(['post_title' => $title, 'post_status' => 'auto-draft', 'post_type' => $type], true);

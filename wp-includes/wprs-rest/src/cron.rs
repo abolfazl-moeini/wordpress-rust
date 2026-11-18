@@ -485,15 +485,28 @@ fn scheduled_delete<C: RestContext>(ctx: &mut C, run: bool) -> Result<(), RestEr
         if id == 0 {
             continue;
         }
-        let approved = ctx.query_column(&format!(
-            "SELECT comment_approved FROM {prefix}comments WHERE comment_ID = {id}"
-        ))?;
-        if approved.first().is_some_and(|status| status == b"trash") {
-            return unsupported("wp_delete_comment for expired trashed comments");
-        }
-        if run {
-            delete_meta(ctx, "comment", id, "_wp_trash_meta_time")?;
-            delete_meta(ctx, "comment", id, "_wp_trash_meta_status")?;
+        let comment = ctx
+            .query_rows(&format!(
+                "SELECT * FROM {prefix}comments WHERE comment_ID = {id}"
+            ))?
+            .into_iter()
+            .next();
+        match comment {
+            Some(comment)
+                if crate::post_writes::field(&comment, "comment_approved") == b"trash" =>
+            {
+                // wp_delete_comment( $comment ): already in the trash, so deleted.
+                crate::comment_deletes::delete_checks(ctx, &comment)?;
+                if run {
+                    crate::comment_deletes::delete_comment(ctx, id, true)?;
+                }
+            }
+            _ => {
+                if run {
+                    delete_meta(ctx, "comment", id, "_wp_trash_meta_time")?;
+                    delete_meta(ctx, "comment", id, "_wp_trash_meta_status")?;
+                }
+            }
         }
     }
     Ok(())

@@ -48,6 +48,7 @@ PROGRAMS = [
     ('auto-draft-delete', 'GET', '', None),
     ('scheduled-delete-expired', 'GET', '', None),
     ('auto-draft-expired', 'GET', '', None),
+    ('scheduled-delete-comments', 'GET', '', None),
 ]
 
 

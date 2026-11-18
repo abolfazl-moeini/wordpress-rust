@@ -65,6 +65,15 @@ pub(crate) fn delete<C: RestContext + 'static>(
     }
     delete_checks(ctx, ty, id, &status)?;
     let prefix = ctx.table_prefix();
+    if !force
+        && !ctx
+            .query_column(&format!(
+                "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
+            ))?
+            .is_empty()
+    {
+        return unsupported("REST trash of posts with comments");
+    }
     if force {
         let previous = posts::written_response(ctx, ty, id)?.data;
         delete_rows(ctx, id)?;
@@ -148,13 +157,11 @@ pub(crate) fn delete_checks<C: RestContext>(
         return unsupported("deleting sticky posts");
     }
     let prefix = ctx.table_prefix();
-    if !ctx
-        .query_column(&format!(
-            "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("deleting posts with comments");
+    // wp_delete_post force-deletes the post's comments.
+    for comment in ctx.query_rows(&format!(
+        "SELECT * FROM {prefix}comments WHERE comment_post_ID = {id} ORDER BY comment_ID DESC"
+    ))? {
+        crate::comment_deletes::delete_checks(ctx, &comment)?;
     }
     if !ctx
         .query_column(&format!(
@@ -254,6 +261,14 @@ pub(crate) fn delete_checks<C: RestContext>(
 /// then the post, each with its meta and term relationships.
 pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
+    // Comments go newest first, with comment counting deferred: the recount
+    // lands on the post this then deletes.
+    let comments = ctx.query_column(&format!(
+        "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} ORDER BY comment_ID DESC"
+    ))?;
+    for comment in comments {
+        crate::comment_deletes::delete_comment(ctx, Value::String(comment).to_int(), false)?;
+    }
     let revisions = ctx.query_column(&format!(
         "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision'"
     ))?;
