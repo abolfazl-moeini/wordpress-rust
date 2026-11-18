@@ -7,7 +7,7 @@
 //! changed slugs and dates), for posts and pages.
 use crate::post_updates::save_revision;
 use crate::post_writes::{
-    field, local_datetime, model_error, param, sanitize_saved_text, set, site_time, title_slug,
+    field, local_datetime, model_error, param, sanitize_saved, set, site_time, title_slug,
 };
 use crate::{
     Matched, Outcome, RestContext, RestError, RestErrorResponse, cron, posts, require_unhooked,
@@ -907,9 +907,6 @@ pub(crate) fn insert_post_with<C: RestContext>(
     if previous_status == b"trash" {
         return unsupported("REST updates of trashed posts");
     }
-    if !crate::can(ctx, b"unfiltered_html", &[])? {
-        return unsupported("REST post writes without unfiltered_html (kses save filters)");
-    }
     if wprs_options::get(ctx, "use_balanceTags", None)?.to_bool() {
         return unsupported("REST post writes with automatic tag balancing");
     }
@@ -946,9 +943,9 @@ pub(crate) fn insert_post_with<C: RestContext>(
         require_unhooked(ctx, &hook)?;
     }
     // sanitize_post( 'db' ): the title/content/excerpt save filters.
-    let title = sanitize_saved_text("title", &field(&postarr, "post_title"));
-    let content = sanitize_saved_text("content", &field(&postarr, "post_content"));
-    let excerpt = sanitize_saved_text("excerpt", &field(&postarr, "post_excerpt"));
+    let title = sanitize_saved(ctx, "title", &field(&postarr, "post_title"))?;
+    let content = sanitize_saved(ctx, "content", &field(&postarr, "post_content"))?;
+    let excerpt = sanitize_saved(ctx, "excerpt", &field(&postarr, "post_excerpt"))?;
     let empty = |value: &[u8]| value.is_empty() || value == b"0";
     if ty.name == "post" && empty(&title) && empty(&content) && empty(&excerpt) {
         return Ok(Err(RestErrorResponse {

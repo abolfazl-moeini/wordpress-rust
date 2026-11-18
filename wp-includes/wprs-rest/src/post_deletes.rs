@@ -220,29 +220,16 @@ pub(crate) fn delete<C: RestContext + 'static>(
         }
         slug.extend_from_slice(b"__trashed");
     }
-    let quoted = String::from_utf8(wprs_db::esc_sql(&slug))
-        .map_err(|_| RestError::Unsupported("non-UTF8 trash slug".into()))?;
-    // wp_unique_post_slug: pages also collide with attachments.
-    let types = if ty.name == "page" {
-        "'page', 'attachment'"
-    } else {
-        "'post'"
-    };
-    if !ctx
-        .query_column(&format!(
-            "SELECT ID FROM {prefix}posts WHERE post_name = '{quoted}' AND post_type IN ({types}) AND ID <> {id} LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("REST trash slug collisions");
-    }
+    // wp_insert_post: wp_unique_post_slug( $post_name, ..., 'trash', ... ).
+    let parent = Value::String(field(&post, "post_parent")).to_int();
+    let slug = crate::post_save::unique_post_slug(ctx, slug, id, b"trash", ty, parent)?;
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     add_meta(ctx, id, "_wp_trash_meta_status", status)?;
     add_meta(ctx, id, "_wp_trash_meta_time", now.to_string().into_bytes())?;
     if add_suffix {
         add_meta(ctx, id, "_wp_desired_post_slug", desired)?;
     }
-    crate::post_writes::sanitize_saved_row(&mut post);
+    crate::post_writes::sanitize_saved_row(ctx, &mut post)?;
     set(&mut post, "post_status", b"trash".to_vec());
     set(&mut post, "post_name", slug);
     if field(&post, "post_date_gmt") == b"0000-00-00 00:00:00" {

@@ -120,6 +120,47 @@ def requests(data):
                 f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
     out.append(('administrator:autosave-missing', 'administrator', 'POST',
                 '/?rest_route=/wp/v2/posts/999999/autosaves', dict(autosave, id=999999)))
+    # Users without unfiltered_html: the kses save filters on title,
+    # content and excerpt (post policy, style filtering, value rules).
+    unsafe = ('<!-- wp:paragraph {"style":{"color":{"text":"#f00"}}} -->\n'
+              '<p class="has-text-color" style="color:#f00;">Hi <script>alert(1)</script>'
+              '<a href="javascript:alert(1)" onclick="x" target="_blank" rel="noopener">x</a>'
+              '<span style="position:fixed; color: red ;behavior:url(x)">s</span></p>\n'
+              '<!-- /wp:paragraph -->\n'
+              '<iframe src="x"></iframe><img src="a.png" alt="" loading="lazy" onerror="x">'
+              '<ol reversed start="3" type="i"><li value="2">x</li></ol><details open>d</details>'
+              '<div data-wp-bind--hidden="x" data-foo="1" aria-label="q" role="note" hidden>q</div>'
+              '<td colspan="2" style="width:50%">c</td><area shape="rect" coords="1" href="x"/>'
+              '<a href="x" style="">e</a><p style="0">z</p><input type="text"><form action="x">f</form>')
+    unsafe_title = '<b>Bold</b> <script>x</script> <span class="a">title</span>&#150;'
+    unsafe_excerpt = '<em>ex</em><div onclick="x" style="color:red">d</div>'
+    out.append(('author:flow-kses-publish', 'author', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': unsafe_title, 'content': unsafe, 'excerpt': unsafe_excerpt, 'status': 'draft'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', {'id': '{id}', 'title': ' Autosaved <i>t</i> ', 'content': unsafe}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': unsafe_title, 'content': unsafe, 'status': 'publish'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', {'id': '{id}', 'title': unsafe_title, 'content': unsafe + '<p onclick="y">more</p>'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', {'id': '{id}', 'excerpt': unsafe_excerpt}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}/autosaves&context=edit', None),
+        ('GET', '/?p={id}', None),
+    ]))
+    out.append(('contributor:flow-kses-pending', 'contributor', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', {'id': '{id}', 'title': unsafe_title, 'content': unsafe, 'excerpt': unsafe_excerpt}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': unsafe_title, 'content': unsafe, 'status': 'publish'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': unsafe_title, 'content': unsafe, 'status': 'pending'}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{id}&force=true', None),
+    ]))
+    out.append(('contributor:flow-kses-draft-trash', 'contributor', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Trashed draft', 'content': unsafe, 'status': 'draft'}),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{id}', None),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{id}&force=true', None),
+    ]))
+    objects = ('<object data="http://example.com/a.swf" type="application/pdf">a</object>'
+               '<object data="http://example.com/a.pdf?x" type="application/pdf">b</object><object type="text/html"/>')
+    out.append(('author:flow-kses-objects', 'author', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Objects', 'content': objects, 'status': 'draft'}),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{id}&force=true', None),
+    ]))
     # Rich-editing browsers get the TinyMCE default editor settings.
     for agent in USER_AGENTS:
         out.append((f'administrator:screen-post-new-{agent}', 'administrator', 'GET', '/wp-admin/post-new.php', None, agent))

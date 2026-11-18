@@ -38,19 +38,34 @@ pub fn replay(input: Value) -> Result<Value, String> {
 mod tests {
     use super::*;
     #[test]
-    fn unsupported_kses_policies_return_errors() {
-        for tags in [
-            json!({"a":{"style":true}}),
-            json!({"a":{"href":{"maxlen":10}}}),
-            json!({"a":{"data-wp-bind--href":true}}),
+    fn kses_attribute_rules_and_remaining_gaps() {
+        // wp_kses_attr / wp_kses_attr_check on `<a href=x>` (kses.php).
+        for (tags, expected) in [
+            (json!({"a":{"style":true}}), "<a>"),
+            (json!({"a":{"href":{"maxlen":10}}}), "<a href=\"x\">"),
+            (json!({"a":{"href":{"maxlen":0}}}), "<a>"),
+            (json!({"a":{"href":{"values":["x","y"]}}}), "<a href=\"x\">"),
+            (json!({"a":{"href":{"valueless":"y"}}}), "<a>"),
+            (json!({"a":{"href":{"required":true}}}), "<a href=\"x\">"),
+            (json!({"a":{"title":{"required":true},"href":true}}), "<a>"),
+            (json!({"a":{"data-wp-bind--href":true}}), "<a>"),
         ] {
-            let error = crate::url_vectors::replay(
+            let actual = crate::url_vectors::replay(
                 "wp_kses_data",
                 json!({"hex":"3c6120687265663d783e", "tags":tags}),
             )
-            .unwrap_err();
-            assert!(error.contains("KSES attribute value limits/CSS/directive adapters"));
+            .unwrap();
+            assert_eq!(actual["result"]["bytes"], json!(hex(expected)), "{tags}");
         }
+        let error = crate::url_vectors::replay(
+            "wp_kses_data",
+            json!({"hex":"3c6120687265663d783e", "tags":{"a":{"href":{"value_callback":"is_numeric"}}}}),
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("KSES value callbacks other than PDF objects"),
+            "{error}"
+        );
     }
     #[test]
     fn pinned_kses_data_content_and_filters() {

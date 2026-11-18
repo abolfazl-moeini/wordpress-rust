@@ -10,4 +10,5 @@ wprs-hooks = { path = "../wprs-hooks" }
 
 wprs-html = { path = "../wprs-html" }
 wprs-blocks = { path = "../wprs-blocks" }
+serde_json.workspace = true
 stacker = "0.1"

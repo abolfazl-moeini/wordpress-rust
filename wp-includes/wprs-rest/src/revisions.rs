@@ -555,7 +555,9 @@ fn create_post_autosave<C: RestContext>(
             .unwrap_or_default()
     };
     let fields = ["post_title", "post_content", "post_excerpt"];
-    let different = fields.iter().any(|name| {
+    // Only the fields the request sets are in $new_autosave.
+    let present = |name: &str| prepared.iter().any(|(k, _)| *k == name);
+    let different = fields.iter().filter(|name| present(name)).any(|name| {
         crate::post_updates::normalize_whitespace(&value(name))
             != crate::post_updates::normalize_whitespace(&field(post, name))
     });
@@ -566,6 +568,24 @@ fn create_post_autosave<C: RestContext>(
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     let local = site_time(ctx, now)?;
     let gmt = wprs_php::date::gmdate_mysql(now).into_bytes();
+    // wp_update_post / _wp_put_post_revision both reach wp_insert_post,
+    // whose sanitize_post( 'db' ) runs the title/content/excerpt save filters.
+    let mut saved: Vec<(&str, Vec<u8>)> = Vec::new();
+    for name in fields {
+        let filtered = crate::post_writes::sanitize_saved(
+            ctx,
+            name.trim_start_matches("post_"),
+            &value(name),
+        )?;
+        saved.push((name, filtered));
+    }
+    let value = |name: &str| -> Vec<u8> {
+        saved
+            .iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
     if let Some(old) = old.first() {
         let old = int(old);
         if !different {
@@ -573,10 +593,28 @@ fn create_post_autosave<C: RestContext>(
         }
         // wp_update_post( $new_autosave + ID + post_author ): the empty
         // revision dates make wp_insert_post stamp the current time.
-        let mut changes: Vec<(&str, wprs_db::Field)> = fields
-            .iter()
-            .map(|name| (*name, wprs_db::Field::Text(value(name))))
-            .collect();
+        // wp_update_post merges the old autosave's other fields, and
+        // sanitize_post( 'db' ) filters the merged row again.
+        let stored = ctx
+            .query_rows(&format!(
+                "SELECT post_title, post_content, post_excerpt FROM {prefix}posts WHERE ID = {old}"
+            ))?
+            .into_iter()
+            .next()
+            .ok_or_else(|| RestError::Unsupported("autosave vanished".into()))?;
+        let mut changes: Vec<(&str, wprs_db::Field)> = Vec::new();
+        for name in fields {
+            let filtered = if present(name) {
+                value(name)
+            } else {
+                crate::post_writes::sanitize_saved(
+                    ctx,
+                    name.trim_start_matches("post_"),
+                    &field(&stored, name),
+                )?
+            };
+            changes.push((name, wprs_db::Field::Text(filtered)));
+        }
         changes.push(("post_author", wprs_db::Field::Int(user)));
         changes.push(("post_date", wprs_db::Field::Text(local.clone())));
         changes.push(("post_date_gmt", wprs_db::Field::Text(gmt.clone())));
