@@ -2165,6 +2165,7 @@ dependencies = [
  "chrono-tz",
  "clap",
  "dns-lookup",
+ "getrandom 0.3.4",
  "httpdate",
  "rayon",
  "serde",
