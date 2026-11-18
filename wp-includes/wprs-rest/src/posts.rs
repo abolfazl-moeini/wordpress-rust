@@ -878,7 +878,10 @@ fn sample_permalink<C: RestContext>(
 }
 
 /// wp_get_latest_revision_id_and_total_count.
-fn latest_revision<C: RestContext>(ctx: &mut C, id: i64) -> Result<(i64, i64), RestError> {
+pub(crate) fn latest_revision<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<(i64, i64), RestError> {
     let prefix = ctx.table_prefix();
     let latest = ctx.query_column(&format!(
         "SELECT SQL_CALC_FOUND_ROWS {prefix}posts.ID FROM {prefix}posts WHERE 1=1 AND {prefix}posts.post_parent = {id} AND {prefix}posts.post_type = 'revision' AND (({prefix}posts.post_status = 'inherit')) ORDER BY {prefix}posts.post_date DESC, {prefix}posts.ID DESC LIMIT 0, 1"

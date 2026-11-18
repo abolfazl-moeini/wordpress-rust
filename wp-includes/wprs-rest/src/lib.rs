@@ -12,6 +12,7 @@
 mod comments;
 mod cron;
 mod discovery;
+mod global_styles;
 mod index;
 pub mod json;
 mod media;
@@ -28,6 +29,7 @@ mod search;
 mod settings;
 mod term_writes;
 mod terms;
+mod themes;
 mod type_objects;
 pub mod url;
 mod users;
@@ -282,6 +284,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                 | r"/wp/v2/tags/(?P<id>[\d]+)"
                 | "/wp/v2/types"
+                | "/wp/v2/themes"
                 | r"/wp/v2/types/(?P<type>[\w-]+)"
                 | "/wp/v2/taxonomies"
                 | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
@@ -293,6 +296,9 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
                 | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves"
                 | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#
+                | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#
+                | r"/wp/v2/global-styles/(?P<id>[\/\d+]+)"
         )
 }
 pub(crate) fn forbidden() -> RestErrorResponse {
@@ -389,6 +395,21 @@ fn permission<C: RestContext>(
         }
         (r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)", "DELETE") => {
             revisions::delete_permission(ctx, &posts::PAGE, matched)
+        }
+        (
+            r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#
+            | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#,
+            "GET",
+        ) => global_styles::theme_permission(ctx),
+        (r"/wp/v2/global-styles/(?P<id>[\/\d+]+)", "GET") => {
+            global_styles::item_permission(ctx, matched, q)
+        }
+        (r"/wp/v2/global-styles/(?P<id>[\/\d+]+)", "POST" | "PUT" | "PATCH") => {
+            global_styles::update_permission(ctx, matched)
+        }
+        ("/wp/v2/themes", "GET") => themes::items_permission(ctx, q),
+        (r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#, "GET") => {
+            themes::item_permission(ctx, matched)
         }
         ("/wp/v2/types", "GET") => discovery::types_permission(ctx, q),
         ("/wp/v2/taxonomies", "GET") => discovery::taxonomies_permission(ctx, q),
@@ -977,6 +998,16 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
                     "/wp/v2/users/me" => users::get_current_item(ctx, &query),
+                    "/wp/v2/themes" => themes::get_items(ctx, &query, false),
+                    r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"# => {
+                        global_styles::get_theme_items(ctx, &matched)
+                    }
+                    r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"# => {
+                        global_styles::get_theme_item(ctx, &matched, &query)
+                    }
+                    r"/wp/v2/global-styles/(?P<id>[\/\d+]+)" => {
+                        global_styles::get_item(ctx, &matched, &query)
+                    }
                     r"/wp/v2/posts/(?P<parent>[\d]+)/revisions" => {
                         revisions::get_items(ctx, &posts::POST, &matched, &query)
                     }

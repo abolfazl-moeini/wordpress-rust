@@ -878,7 +878,7 @@ fn feature_declarations(
                 let new = compute_style_properties(&sub_node, data)?;
                 add(subselector.as_str().unwrap_or_default().to_owned(), new);
                 if let Some(map) = node[feature.as_str()].as_object_mut() {
-                    map.remove(subfeature);
+                    map.shift_remove(subfeature);
                 }
             }
         }
@@ -894,7 +894,7 @@ fn feature_declarations(
             let new = compute_style_properties(&feature_node, data)?;
             add(feature_selector, new);
             if let Some(map) = node.as_object_mut() {
-                map.remove(feature);
+                map.shift_remove(feature);
             }
         }
     }

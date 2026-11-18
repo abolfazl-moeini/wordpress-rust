@@ -27,6 +27,8 @@ enum Arg {
     /// The `search` string (sanitize_text_field runs in the controller).
     Search,
     Statuses,
+    /// The themes controller's `status` (an array of active/inactive).
+    ThemeStatuses,
     /// The attachments controller's `status` (inherit, private, trash).
     MediaStatuses,
     /// A `boolean` schema argument (rest_is_boolean / rest_sanitize_boolean).
@@ -98,6 +100,23 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     if route == "/wp/v2/settings" || route == "/wp/v2/block-patterns/categories" {
         // The settings GET endpoint registers no arguments (not even context).
         return Some(Vec::new());
+    }
+    if route
+        == r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#
+        || route
+            == r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#
+    {
+        return Some(vec![("stylesheet", Unported)]);
+    }
+    if route == r"/wp/v2/global-styles/(?P<id>[\/\d+]+)" {
+        return Some(vec![("id", Unported)]);
+    }
+    if route == r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"# {
+        return Some(vec![("stylesheet", Unported)]);
+    }
+    if route == "/wp/v2/themes" {
+        // get_collection_params registers only `status` (no context).
+        return Some(vec![("status", Arg::ThemeStatuses)]);
     }
     if route == "/" {
         return Some(vec![("context", Arg::Free)]);
@@ -789,6 +808,34 @@ pub(crate) fn validate<C: crate::RestContext>(
                     crate::list(slugs.iter().map(|s| text(s)).collect()),
                 );
                 query.slugs = Some(slugs);
+            }
+            Arg::ThemeStatuses => {
+                let items = parse_list_values(value)?;
+                let mut statuses = Vec::new();
+                for (at, item) in items.iter().enumerate() {
+                    match item {
+                        Value::String(s) if s == b"active" || s == b"inactive" => {
+                            statuses.push(s.clone())
+                        }
+                        Value::String(_) | Value::Int(_) => {
+                            invalid.push(Invalid {
+                                name,
+                                code: "rest_not_in_enum",
+                                message: format!("status[{at}] is not one of active and inactive."),
+                                data: Value::Null,
+                            });
+                            break;
+                        }
+                        _ => return unsupported("non-scalar theme statuses"),
+                    }
+                }
+                if statuses.len() == items.len() {
+                    query.raw.insert(
+                        key(name),
+                        crate::list(statuses.iter().map(|s| text(s)).collect()),
+                    );
+                    query.lists.push((name, statuses));
+                }
             }
             Arg::Strings => {
                 let items = parse_list_values(value)?;

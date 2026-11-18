@@ -1,0 +1,574 @@
+//! WP_REST_Themes_Controller for the active bundled block theme: the
+//! collection with `status=active` and its permission checks.
+use crate::url::rest_url;
+use crate::{
+    Links, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link, assoc, can,
+    for_collection, list, require_unhooked, text, unsupported,
+};
+use wprs_php::Value;
+use wprs_theme::bundled::Bundled;
+use wprs_theme::theme_info::{TAG_NAMES, file_header, theme_support};
+
+/// check_read_active_theme_permission.
+fn read_active_permission<C: RestContext>(
+    ctx: &mut C,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if can(ctx, b"edit_posts", &[])? {
+        return Ok(Ok(()));
+    }
+    for name in crate::discovery::show_in_rest_types() {
+        let Some(args) = crate::type_objects::post_type_args(name) else {
+            return unsupported(format!("post type caps of {name}"));
+        };
+        let cap = crate::type_objects::edit_posts_cap(args);
+        if can(ctx, cap.as_bytes(), &[])? {
+            return Ok(Ok(()));
+        }
+    }
+    Ok(Err(RestErrorResponse {
+        code: "rest_cannot_view_active_theme",
+        message: "Sorry, you are not allowed to view the active theme.",
+        status: crate::auth_required_code(ctx),
+    }))
+}
+
+/// get_item_permissions_check.
+pub(crate) fn item_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &crate::Matched,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if can(ctx, b"switch_themes", &[])? || can(ctx, b"manage_network_themes", &[])? {
+        return Ok(Ok(()));
+    }
+    let theme = crate::global_styles::active_theme(ctx)?;
+    if matched.param("stylesheet").unwrap_or_default() == theme.stylesheet.as_bytes() {
+        return read_active_permission(ctx);
+    }
+    Ok(Err(RestErrorResponse {
+        code: "rest_cannot_view_themes",
+        message: "Sorry, you are not allowed to view themes.",
+        status: crate::auth_required_code(ctx),
+    }))
+}
+
+/// `$request['status']` after rest_sanitize_array: Some(list) when given.
+fn status(q: &crate::params::Query) -> Option<&[Vec<u8>]> {
+    q.list("status")
+}
+
+/// get_items_permissions_check.
+pub(crate) fn items_permission<C: RestContext>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    // manage_network_themes maps to do_not_allow on a single site except
+    // for super admins, who already pass switch_themes.
+    if can(ctx, b"switch_themes", &[])? || can(ctx, b"manage_network_themes", &[])? {
+        return Ok(Ok(()));
+    }
+    require_unhooked(ctx, "rest_themes_collection_params")?;
+    if status(q).is_some_and(|s| s.len() == 1 && s[0] == b"active") {
+        return read_active_permission(ctx);
+    }
+    Ok(Err(RestErrorResponse {
+        code: "rest_cannot_view_themes",
+        message: "Sorry, you are not allowed to view themes.",
+        status: crate::auth_required_code(ctx),
+    }))
+}
+
+/// wp_kses() with the header tag lists, for header text without markup or
+/// character references (which it leaves unchanged).
+fn kses_plain(value: &str) -> Result<String, RestError> {
+    if value.contains(['<', '>', '&']) {
+        return unsupported("theme headers with markup or character references");
+    }
+    Ok(value.to_string())
+}
+
+fn sanitize_url<C: RestContext>(ctx: &mut C, value: &str) -> Result<Vec<u8>, RestError> {
+    match wprs_formatting::url::sanitize_url(ctx, text(value.as_bytes()), Value::Null) {
+        Ok(Value::String(url)) => Ok(url),
+        Ok(_) => unsupported("non-string sanitized theme URL"),
+        Err(error) => unsupported(error.to_string()),
+    }
+}
+
+fn esc_url<C: RestContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, RestError> {
+    Ok(wprs_feeds::content::esc_url(ctx, value)?)
+}
+
+/// WP_Theme::get( $header ) for the string headers (sanitize_header).
+fn header<C: RestContext>(ctx: &mut C, theme: &Bundled, name: &str) -> Result<Vec<u8>, RestError> {
+    let value = file_header(theme, name);
+    Ok(match name {
+        "Name" | "Author" | "Description" => kses_plain(&value)?.into_bytes(),
+        "ThemeURI" | "AuthorURI" => sanitize_url(ctx, &value)?,
+        "Version" | "RequiresWP" | "RequiresPHP" | "TextDomain" => {
+            if value.contains('<') {
+                return unsupported("theme headers with markup");
+            }
+            value.into_bytes()
+        }
+        _ => return unsupported(format!("theme header {name}")),
+    })
+}
+
+/// WP_Theme::get( 'Tags' ): strip_tags, split on commas, trim, drop empties.
+fn tags(theme: &Bundled) -> Result<Vec<String>, RestError> {
+    let value = file_header(theme, "Tags");
+    if value.contains('<') {
+        return unsupported("theme tags with markup");
+    }
+    Ok(value
+        .split(',')
+        .map(|tag| {
+            tag.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
+                .to_string()
+        })
+        .filter(|tag| !tag.is_empty() && tag != "0")
+        .collect())
+}
+
+/// The wp-admin/includes/theme.php get_theme_feature_list() translations,
+/// applied only when wp-admin includes are loaded.
+fn translate_tags(tags: Vec<String>, admin: bool) -> Vec<String> {
+    if !admin {
+        return tags;
+    }
+    tags.into_iter()
+        .map(|tag| {
+            TAG_NAMES
+                .iter()
+                .find(|(slug, _)| *slug == tag)
+                .map_or(tag, |(_, name)| (*name).to_string())
+        })
+        .collect()
+}
+
+/// get_stylesheet_directory_uri() for a bundled theme.
+fn theme_dir_uri<C: RestContext>(ctx: &mut C, theme: &Bundled) -> Result<Vec<u8>, RestError> {
+    for hook in [
+        "content_url",
+        "theme_root_uri",
+        "stylesheet_directory_uri",
+        "template_directory_uri",
+        "site_url",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let siteurl = crate::string_of(wprs_options::get(ctx, "siteurl", None)?, "siteurl")?;
+    let mut uri = siteurl;
+    uri.extend_from_slice(b"/wp-content/themes/");
+    uri.extend_from_slice(theme.stylesheet.as_bytes());
+    Ok(uri)
+}
+
+/// get_default_block_template_types() with the post formats' archive types.
+fn default_template_types() -> Value {
+    let types: [(&str, &str, &str); 16] = [
+        (
+            "index",
+            "Index",
+            "Used as a fallback template for all pages when a more specific template is not defined.",
+        ),
+        (
+            "home",
+            "Blog Home",
+            "Displays the latest posts as either the site homepage or as the \"Posts page\" as defined under reading settings. If it exists, the Front Page template overrides this template when posts are shown on the homepage.",
+        ),
+        (
+            "front-page",
+            "Front Page",
+            "Displays your site's homepage, whether it is set to display latest posts or a static page. The Front Page template takes precedence over all templates.",
+        ),
+        (
+            "singular",
+            "Single Entries",
+            "Displays any single entry, such as a post or a page. This template will serve as a fallback when a more specific template (e.g. Single Post, Page, or Attachment) cannot be found.",
+        ),
+        (
+            "single",
+            "Single Posts",
+            "Displays a single post on your website unless a custom template has been applied to that post or a dedicated template exists.",
+        ),
+        (
+            "page",
+            "Pages",
+            "Displays a static page unless a custom template has been applied to that page or a dedicated template exists.",
+        ),
+        (
+            "archive",
+            "All Archives",
+            "Displays any archive, including posts by a single author, category, tag, taxonomy, custom post type, and date. This template will serve as a fallback when more specific templates (e.g. Category or Tag) cannot be found.",
+        ),
+        (
+            "author",
+            "Author Archives",
+            "Displays a single author's post archive. This template will serve as a fallback when a more specific template (e.g. Author: Admin) cannot be found.",
+        ),
+        (
+            "category",
+            "Category Archives",
+            "Displays a post category archive. This template will serve as a fallback when a more specific template (e.g. Category: Recipes) cannot be found.",
+        ),
+        (
+            "taxonomy",
+            "Taxonomy",
+            "Displays a custom taxonomy archive. Like categories and tags, taxonomies have terms which you use to classify things. For example: a taxonomy named \"Art\" can have multiple terms, such as \"Modern\" and \"18th Century.\" This template will serve as a fallback when a more specific template (e.g. Taxonomy: Art) cannot be found.",
+        ),
+        (
+            "date",
+            "Date Archives",
+            "Displays a post archive when a specific date is visited (e.g., example.com/2023/).",
+        ),
+        (
+            "tag",
+            "Tag Archives",
+            "Displays a post tag archive. This template will serve as a fallback when a more specific template (e.g. Tag: Pizza) cannot be found.",
+        ),
+        (
+            "attachment",
+            "Attachment Pages",
+            "Displays when a visitor views the dedicated page that exists for any media attachment.",
+        ),
+        (
+            "search",
+            "Search Results",
+            "Displays when a visitor performs a search on your website.",
+        ),
+        (
+            "privacy-policy",
+            "Privacy Policy",
+            "Displays your site's Privacy Policy page.",
+        ),
+        (
+            "404",
+            "Page: 404",
+            "Displays when a visitor views a non-existent page, such as a dead link or a mistyped URL.",
+        ),
+    ];
+    let mut out: Vec<Value> = types
+        .into_iter()
+        .map(|(slug, title, description)| {
+            assoc(vec![
+                ("title", text(title.as_bytes())),
+                ("description", text(description.as_bytes())),
+                ("slug", text(slug.as_bytes())),
+            ])
+        })
+        .collect();
+    out.extend(post_format_template_types());
+    list(out)
+}
+
+/// The `taxonomy-post_format-post-format-*` types, in get_post_format_strings() order.
+fn post_format_template_types() -> Vec<Value> {
+    [
+        ("standard", "Standard"),
+        ("aside", "Aside"),
+        ("chat", "Chat"),
+        ("gallery", "Gallery"),
+        ("link", "Link"),
+        ("image", "Image"),
+        ("quote", "Quote"),
+        ("status", "Status"),
+        ("video", "Video"),
+        ("audio", "Audio"),
+    ]
+    .iter()
+    .map(|(slug, name)| {
+        let title = format!("Post Format: {name}");
+        let description = format!("Displays the {name} post format archive.");
+        let slug = format!("taxonomy-post_format-post-format-{slug}");
+        assoc(vec![
+            ("title", text(title.as_bytes())),
+            ("description", text(description.as_bytes())),
+            ("slug", text(slug.as_bytes())),
+        ])
+    })
+    .collect()
+}
+
+/// get_allowed_block_template_part_areas() without filters.
+pub(crate) fn template_part_areas() -> Value {
+    let area = |area: &str, label: &str, description: &str, icon: &str, tag: &str| {
+        assoc(vec![
+            ("area", text(area.as_bytes())),
+            ("label", text(label.as_bytes())),
+            ("description", text(description.as_bytes())),
+            ("icon", text(icon.as_bytes())),
+            ("area_tag", text(tag.as_bytes())),
+        ])
+    };
+    list(vec![
+        area(
+            "uncategorized",
+            "General",
+            "General templates often perform a specific role like displaying post content, and are not tied to any particular area.",
+            "layout",
+            "div",
+        ),
+        area(
+            "header",
+            "Header",
+            "The Header template defines a page area that typically contains a title, logo, and main navigation.",
+            "header",
+            "header",
+        ),
+        area(
+            "footer",
+            "Footer",
+            "The Footer template defines a page area that typically contains site credits, social links, or any other combination of blocks.",
+            "footer",
+            "footer",
+        ),
+        area(
+            "navigation-overlay",
+            "Navigation Overlay",
+            "The Navigation Overlay template defines an overlay area that typically contains navigation links and can be toggled open and closed.",
+            "navigation-overlay",
+            "div",
+        ),
+    ])
+}
+
+/// The theme_supports field over get_registered_theme_features().
+fn theme_supports(theme: &Bundled) -> Value {
+    let boolean = |feature: &str| Value::Bool(theme_support(theme, feature).is_some());
+    let mut out: Vec<(&str, Value)> = Vec::new();
+    for feature in [
+        "align-wide",
+        "automatic-feed-links",
+        "block-templates",
+        "block-template-parts",
+        "custom-background",
+        "custom-header",
+        "custom-logo",
+        "customize-selective-refresh-widgets",
+        "dark-editor-style",
+        "disable-custom-colors",
+        "disable-custom-font-sizes",
+        "disable-custom-gradients",
+        "disable-layout-styles",
+        "editor-color-palette",
+        "editor-font-sizes",
+        "editor-gradient-presets",
+        "editor-spacing-sizes",
+        "editor-styles",
+        "html5",
+        "post-formats",
+        "post-thumbnails",
+        "responsive-embeds",
+        "title-tag",
+        "wp-block-styles",
+    ] {
+        let support = theme_support(theme, feature);
+        match feature {
+            "html5" => out.push((
+                "html5",
+                match support {
+                    Some(value) => Value::from_json(value[0].clone()),
+                    None => Value::Bool(false),
+                },
+            )),
+            "post-formats" => {
+                // The prepare callback adds 'standard' first; the default
+                // is ['standard'].
+                let mut formats = vec![text(b"standard")];
+                if let Some(value) = support {
+                    formats.extend(
+                        value[0]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(serde_json::Value::as_str)
+                            .map(|f| text(f.as_bytes())),
+                    );
+                }
+                out.push(("formats", list(formats)));
+            }
+            _ => out.push((feature, boolean(feature))),
+        }
+    }
+    assoc(out)
+}
+
+/// Fields of WP_REST_Themes_Controller::prepare_item_for_response.
+fn prepare<C: RestContext>(
+    ctx: &mut C,
+    theme: &'static Bundled,
+    q: &crate::params::Query,
+    admin: bool,
+) -> Result<RestResponse, RestError> {
+    require_unhooked(ctx, "rest_prepare_theme")?;
+    let requested = crate::params::requested_fields(&q.raw)?;
+    let includes = |name: &str| {
+        requested.as_ref().is_none_or(|fields| {
+            fields.iter().any(|field| {
+                let name = name.as_bytes();
+                field == name
+                    || (field.starts_with(name) && field.get(name.len()) == Some(&b'.'))
+                    || (name.starts_with(field) && name.get(field.len()) == Some(&b'.'))
+            })
+        })
+    };
+    if requested.is_some() {
+        return unsupported("_fields on the themes collection");
+    }
+    let mut data: Vec<(&str, Value)> = Vec::new();
+    data.push(("stylesheet", text(theme.stylesheet.as_bytes())));
+    data.push(("template", text(theme.stylesheet.as_bytes())));
+    for (field, name) in [
+        ("requires_php", "RequiresPHP"),
+        ("requires_wp", "RequiresWP"),
+        ("textdomain", "TextDomain"),
+        ("version", "Version"),
+    ] {
+        data.push((field, text(&header(ctx, theme, name)?)));
+    }
+    let mut screenshot = theme_dir_uri(ctx, theme)?;
+    screenshot.push(b'/');
+    screenshot.extend_from_slice(theme.screenshot.as_bytes());
+    data.push(("screenshot", text(&screenshot)));
+    // Name/Description translate as the identity for en_US (the caller
+    // refuses other locales).
+    let author = header(ctx, theme, "Author")?;
+    let author_uri = header(ctx, theme, "AuthorURI")?;
+    let author_rendered = if !author_uri.is_empty() {
+        let href = esc_url(ctx, &author_uri)?;
+        let mut out = b"<a href=\"".to_vec();
+        out.extend_from_slice(&href);
+        out.extend_from_slice(b"\">");
+        out.extend_from_slice(&author);
+        out.extend_from_slice(b"</a>");
+        out
+    } else if author.is_empty() {
+        b"Anonymous".to_vec()
+    } else {
+        author.clone()
+    };
+    data.push((
+        "author",
+        assoc(vec![
+            ("raw", text(&author)),
+            ("rendered", text(&author_rendered)),
+        ]),
+    ));
+    let rendered_uri = esc_url(ctx, &author_uri)?;
+    data.push((
+        "author_uri",
+        assoc(vec![
+            ("raw", text(&author_uri)),
+            ("rendered", text(&rendered_uri)),
+        ]),
+    ));
+    let description = header(ctx, theme, "Description")?;
+    let texturized = wprs_formatting::texturize::wptexturize(ctx, &description)
+        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    data.push((
+        "description",
+        assoc(vec![
+            ("raw", text(&description)),
+            ("rendered", text(&texturized)),
+        ]),
+    ));
+    let name = header(ctx, theme, "Name")?;
+    let name_rendered = if name.is_empty() || name == b"0" {
+        theme.stylesheet.as_bytes().to_vec()
+    } else {
+        name.clone()
+    };
+    data.push((
+        "name",
+        assoc(vec![
+            ("raw", text(&name)),
+            ("rendered", text(&name_rendered)),
+        ]),
+    ));
+    let tags = translate_tags(tags(theme)?, admin);
+    data.push((
+        "tags",
+        assoc(vec![
+            (
+                "raw",
+                list(tags.iter().map(|t| text(t.as_bytes())).collect()),
+            ),
+            ("rendered", text(tags.join(", ").as_bytes())),
+        ]),
+    ));
+    let theme_uri = header(ctx, theme, "ThemeURI")?;
+    let theme_uri_rendered = esc_url(ctx, &theme_uri)?;
+    data.push((
+        "theme_uri",
+        assoc(vec![
+            ("raw", text(&theme_uri)),
+            ("rendered", text(&theme_uri_rendered)),
+        ]),
+    ));
+    data.push(("status", text(b"active")));
+    if includes("theme_supports") {
+        data.push(("theme_supports", theme_supports(theme)));
+    }
+    data.push(("is_block_theme", Value::Bool(true)));
+    let dir = theme_dir_uri(ctx, theme)?;
+    data.push(("stylesheet_uri", text(&dir)));
+    data.push(("template_uri", text(&dir)));
+    require_unhooked(ctx, "default_template_types")?;
+    data.push(("default_template_types", default_template_types()));
+    require_unhooked(ctx, "default_wp_template_part_areas")?;
+    data.push(("default_template_part_areas", template_part_areas()));
+    let mut response = RestResponse::new(assoc(data));
+    let mut links = Links::new();
+    let self_href = rest_url(ctx, format!("wp/v2/themes/{}", theme.stylesheet).as_bytes())?;
+    add_link(&mut links, "self", self_href, Vec::new());
+    let collection = rest_url(ctx, b"wp/v2/themes")?;
+    add_link(&mut links, "collection", collection, Vec::new());
+    // WP_Theme_JSON_Resolver::get_user_global_styles_post_id() creates the
+    // post when it is missing.
+    let Some(id) = crate::global_styles::user_global_styles_post_id(ctx, theme)? else {
+        return unsupported("creating the user global styles post");
+    };
+    let href = rest_url(ctx, format!("wp/v2/global-styles/{id}").as_bytes())?;
+    add_link(
+        &mut links,
+        "https://api.w.org/user-global-styles",
+        href,
+        Vec::new(),
+    );
+    let export = rest_url(ctx, b"wp-block-editor/v1/export")?;
+    let allow = if can(ctx, b"export", &[])? {
+        list(vec![text(b"GET")])
+    } else {
+        list(Vec::new())
+    };
+    add_link(
+        &mut links,
+        "https://api.w.org/export-theme",
+        export,
+        vec![("targetHints".into(), assoc(vec![("allow", allow)]))],
+    );
+    response.links = links;
+    Ok(response)
+}
+
+/// WP_REST_Themes_Controller::get_items.
+pub(crate) fn get_items<C: RestContext + 'static>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+    admin: bool,
+) -> Outcome {
+    let Some(status) = status(q) else {
+        return unsupported("the themes collection without status=active");
+    };
+    if !(status.len() == 1 && status[0] == b"active") {
+        return unsupported("theme statuses other than active");
+    }
+    let theme = crate::global_styles::active_theme(ctx)?;
+    let response = prepare(ctx, theme, q, admin)?;
+    let item = for_collection(ctx, response)?;
+    let mut response = RestResponse::new(list(vec![item]));
+    response.header("X-WP-Total", "1".into(), true);
+    response.header("X-WP-TotalPages", "1".into(), true);
+    Ok(Ok(response))
+}

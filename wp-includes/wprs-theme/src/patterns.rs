@@ -189,3 +189,35 @@ pub(crate) fn twentytwentyfour(slug: &str) -> Option<&'static str> {
         _ => None,
     }
 }
+
+/// The bundled themes' pattern metadata as `_register_theme_block_patterns`
+/// registers it (generated from the pinned reference by
+/// `harness/php/theme-pattern-data.php`).
+fn pattern_data() -> &'static serde_json::Value {
+    static DATA: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    DATA.get_or_init(|| {
+        serde_json::from_str(include_str!("../data/theme-patterns.json"))
+            .expect("pinned theme pattern data")
+    })
+}
+
+/// The registered properties (without content) of the active theme's
+/// pattern `slug`, in registration order of the theme's patterns.
+pub fn theme_patterns(theme: &crate::bundled::Bundled) -> Vec<&'static serde_json::Value> {
+    pattern_data()["themes"][theme.stylesheet]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|entry| &entry["pattern"])
+        .collect()
+}
+
+/// One registered theme pattern's properties (without content).
+pub fn theme_pattern(
+    theme: &crate::bundled::Bundled,
+    slug: &str,
+) -> Option<&'static serde_json::Value> {
+    theme_patterns(theme)
+        .into_iter()
+        .find(|pattern| pattern["name"] == slug)
+}

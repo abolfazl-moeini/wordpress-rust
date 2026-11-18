@@ -576,3 +576,8 @@ pub(crate) fn get_status<C: RestContext>(
     }
     Ok(Ok(prepare_status(ctx, "publish", q.embed)?))
 }
+
+/// get_post_types( array( 'show_in_rest' => true ) ) names, in registration order.
+pub(crate) fn show_in_rest_types() -> impl Iterator<Item = &'static str> {
+    TYPES.iter().map(|ty| ty.name)
+}

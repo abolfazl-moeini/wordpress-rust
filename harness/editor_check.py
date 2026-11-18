@@ -48,6 +48,26 @@ def requests(data):
     get('editor:post-autosave', 'editor', f'/?rest_route=/wp/v2/posts/{published}/autosaves/1')
     get('author:post-autosave', 'author', f'/?rest_route=/wp/v2/posts/{published}/autosaves/1')
     get('subscriber:post-revision', 'subscriber', f'/?rest_route=/wp/v2/posts/{published}/revisions/{revision}')
+    # Global styles and the active theme (edit-form-blocks.php preloads).
+    styles = data['global_styles']
+    theme = '/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive'
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        get(f'{role}:global-styles-theme', role, theme + '&context=view')
+        get(f'{role}:global-styles-variations', role, theme + '/variations&context=view')
+        get(f'{role}:global-styles-user-edit', role, f'/?rest_route=/wp/v2/global-styles/{styles}&context=edit')
+        get(f'{role}:global-styles-user', role, f'/?rest_route=/wp/v2/global-styles/{styles}')
+        get(f'{role}:themes-active', role, '/?rest_route=/wp/v2/themes&context=edit&status=active')
+    get('administrator:global-styles-theme-fields', 'administrator', theme + '&_fields=settings.color,styles.blocks')
+    get('administrator:global-styles-theme-embed', 'administrator', theme + '&context=embed')
+    get('administrator:global-styles-other-theme', 'administrator', '/?rest_route=/wp/v2/global-styles/themes/twentytwentyfour')
+    get('administrator:global-styles-other-variations', 'administrator', '/?rest_route=/wp/v2/global-styles/themes/twentytwentyfour/variations')
+    get('administrator:global-styles-variation-titles', 'administrator', theme + '/variations&_fields=title,slug')
+    get('administrator:global-styles-user-fields', 'administrator', f'/?rest_route=/wp/v2/global-styles/{styles}&_fields=title.raw,settings&context=edit')
+    get('administrator:global-styles-user-embed', 'administrator', f'/?rest_route=/wp/v2/global-styles/{styles}&context=embed')
+    get('administrator:global-styles-missing', 'administrator', '/?rest_route=/wp/v2/global-styles/999999')
+    get('administrator:global-styles-not-styles', 'administrator', f'/?rest_route=/wp/v2/global-styles/{published}')
+    get('administrator:themes-bad-status', 'administrator', '/?rest_route=/wp/v2/themes&status=bogus')
+    get('author:themes-all', 'author', '/?rest_route=/wp/v2/themes')
     return out
 
 

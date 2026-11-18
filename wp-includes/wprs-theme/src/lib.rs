@@ -47,6 +47,7 @@ mod term_blocks;
 mod term_query;
 mod term_template;
 mod terms;
+pub mod theme_info;
 pub mod theme_json;
 mod typography;
 pub mod variations;
