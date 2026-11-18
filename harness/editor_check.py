@@ -189,6 +189,32 @@ def requests(data):
     for agent in USER_AGENTS:
         out.append((f'administrator:screen-post-new-{agent}', 'administrator', 'GET', '/wp-admin/post-new.php', None, agent))
         out.append((f'author:screen-edit-published-{agent}', 'author', 'GET', f'/wp-admin/post.php?post={published}&action=edit', None, agent))
+    # Client-side media processing (WP 7.1) is enabled for a localhost
+    # Host: the REST index media settings and sideload/finalize routes, the
+    # editor flag scripts, and cross-origin isolation for Chromium 137+.
+    preload = ('/?rest_route=/&_fields=description,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,'
+               'image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front')
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        out.append((f'{role}:localhost-index-preload', role, 'GET', preload, None, None, 'localhost'))
+    for role in ['administrator', 'subscriber', 'anonymous']:
+        out.append((f'{role}:localhost-index', role, 'GET', '/?rest_route=/', None, None, 'localhost'))
+    out.append(('administrator:localhost-namespace-wp-v2', 'administrator', 'GET', '/?rest_route=/wp/v2', None, None, 'localhost'))
+    out.append(('administrator:sub-localhost-index-preload', 'administrator', 'GET', preload, None, None, 'media.localhost:8080'))
+    out.append(('administrator:sideload-not-registered', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/media/{published}/sideload', {'image_size': 'thumbnail'}))
+    for role in ['administrator', 'author', 'contributor']:
+        out.append((f'{role}:localhost-screen-post-new', role, 'GET', '/wp-admin/post-new.php', None, None, 'localhost'))
+        out.append((f'{role}:localhost-screen-post-new-chrome', role, 'GET', '/wp-admin/post-new.php', None, 'chrome', 'localhost'))
+    out.append(('administrator:localhost-screen-edit-published-chrome', 'administrator', 'GET',
+                f'/wp-admin/post.php?post={published}&action=edit', None, 'chrome', 'localhost'))
+    out.append(('editor:localhost-screen-edit-page-chrome', 'editor', 'GET',
+                f'/wp-admin/post.php?post={page}&action=edit', None, 'chrome', 'localhost'))
+    out.append(('administrator:localhost-screen-post-new-chrome-136', 'administrator', 'GET', '/wp-admin/post-new.php', None,
+                'chrome136', 'localhost'))
+    out.append(('administrator:localhost-screen-post-new-firefox', 'administrator', 'GET', '/wp-admin/post-new.php', None,
+                'firefox', 'localhost'))
+    out.append(('subscriber:localhost-screen-post-new-chrome', 'subscriber', 'GET', '/wp-admin/post-new.php', None,
+                'chrome', 'localhost'))
     return out
 
 
@@ -197,13 +223,16 @@ CHROME = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (K
 FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'
 SAFARI = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) '
           'Version/18.0 Safari/605.1.15')
-USER_AGENTS = {'chrome': CHROME, 'firefox': FIREFOX, 'safari': SAFARI}
+CHROME_136 = CHROME.replace('Chrome/140.', 'Chrome/136.')
+USER_AGENTS = {'chrome': CHROME, 'firefox': FIREFOX, 'safari': SAFARI, 'chrome136': CHROME_136}
 
 
-def fetch_as(fetch, base, path, user, method, body, agent=None):
+def fetch_as(fetch, base, path, user, method, body, agent=None, host=None):
     headers = {}
     if agent:
         headers['User-Agent'] = USER_AGENTS[agent]
+    if host:
+        headers['Host'] = host
     if path.startswith('/wp-admin/'):
         # wp-admin screens authenticate with the `auth` cookie.
         if user.get('admin_cookie'):
@@ -304,6 +333,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             for request in requests(data):
                 name, role, method, path, body = request[:5]
                 agent = request[5] if len(request) > 5 else None
+                host = request[6] if len(request) > 6 else None
                 case_id = PREFIX + name
                 if selected not in (None, PREFIX, case_id):
                     continue
@@ -322,13 +352,21 @@ def cases(native, root, local, binary, config, selected, fetch):
                         diffs, responses = flow(fetch, origins, data, user, body)
                     elif screen or write:
                         with ThreadPoolExecutor(2) as pool:
-                            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body, agent)
+                            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body, agent, host)
                                        for side in origins}
                             responses = {side: future.result() for side, future in futures.items()}
                     else:
-                        responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
+                        responses = {side: fetch_as(fetch, origins[side], path, user, method, body, agent, host)
+                                     for side in origins}
                     if method != 'FLOW':
                         diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                        # The cross-origin isolation header is outside the
+                        # shared header set; the editor screens must agree on it.
+                        policy = {side: [v for k, v in responses[side]['headers'] if k.lower() == 'document-isolation-policy']
+                                  for side in responses}
+                        if policy['reference'] != policy['wprs']:
+                            diffs.append({'field': 'document-isolation-policy', 'reference': policy['reference'],
+                                          'wprs': policy['wprs']})
                     if write:
                         after = snapshot('compare')
                         if not after['passed']:

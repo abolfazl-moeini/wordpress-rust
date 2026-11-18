@@ -58,6 +58,15 @@ def multipart(fields, file=None, user='administrator', route='/wp/v2/media', fil
             'body': body, 'user': user}
 
 
+def raw_route(name, data, content_type, route, user='administrator'):
+    return {**raw(name, data, content_type, user=user), 'route': route}
+
+
+def local(step):
+    """The step with a localhost Host header (client-side media processing)."""
+    return {**step, 'headers': {**step['headers'], 'Host': 'localhost'}}
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -86,6 +95,7 @@ def programs(data):
     image = {key: base64.b64decode(value) for key, value in data['images'].items()}
     prose = b'Hello from the media harness.\nSecond line of plain prose.\n'
     png = image['png-64x48']
+    thumb, medium = image['jpeg-150x150'], image['jpeg-300x225']
     return [
         ('raw-png-800-sizes', [raw('wide.png', image['png-800x600'], 'image/png')]),
         ('raw-jpeg-1600-sizes', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg')]),
@@ -94,6 +104,79 @@ def programs(data):
         ('delete-force-sized-jpeg', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
                                      json_step('DELETE', '/wp/v2/media/{last}&force=true')]),
         ('async-png-800-sizes', [async_upload(data, 'wide.png', image['png-800x600'], 'image/png')]),
+        # Client-side media processing: the client makes the sub-sizes.
+        ('raw-jpeg-no-sub-sizes', [{**raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                    'route': '/wp/v2/media&generate_sub_sizes=false'}]),
+        ('raw-jpeg-no-sub-sizes-localhost', [{**raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                              'route': '/wp/v2/media&generate_sub_sizes=false&convert_format=false',
+                                              'headers': {'Content-Type': 'image/jpeg', 'Host': 'localhost',
+                                                          'Content-Disposition': 'attachment; filename="photo.jpg"'}}]),
+        ('raw-jpeg-3000-no-sub-sizes', [{**raw('huge.jpg', image['jpeg-3000x2000'], 'image/jpeg'),
+                                         'route': '/wp/v2/media&generate_sub_sizes=0'}]),
+        ('multipart-png-no-sub-sizes', [multipart({'generate_sub_sizes': 'false', 'convert_format': 'false'},
+                                                  ('wide.png', image['png-800x600'], 'image/png'))]),
+        ('raw-png-sub-sizes-true', [{**raw('wide.png', image['png-800x600'], 'image/png'),
+                                     'route': '/wp/v2/media&generate_sub_sizes=true'}]),
+        # Client-side media processing (localhost): sideloaded sub-sizes and finalize.
+        ('sideload-finalize', [
+            local(raw_route('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail')),
+            # The editor's sideloadToServer(): FormData with image_size[N].
+            local(multipart({'image_size[0]': 'medium', 'image_size[1]': 'medium_large'},
+                            ('photo-300x225.jpg', medium, 'image/jpeg'),
+                            route='/wp/v2/media/{last}/sideload&_locale=user')),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
+                {'image_size': 'thumbnail', 'width': 150, 'height': 150, 'file': 'photo-150x150.jpg',
+                 'mime_type': 'image/jpeg', 'filesize': len(thumb)},
+                {'image_size': ['medium', 'medium_large'], 'width': 300, 'height': 225, 'file': 'photo-300x225.jpg',
+                 'mime_type': 'image/jpeg', 'filesize': len(medium)}]})),
+            local(get('/wp/v2/media/{last}&context=edit')),
+            local(json_step('DELETE', '/wp/v2/media/{last}&force=true'))]),
+        ('editor-client-upload', [
+            # The editor's uploadToServer() with client-side processing.
+            local(multipart({'generate_sub_sizes': 'false', 'convert_format': 'false'},
+                            ('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                            route='/wp/v2/media&_embed=wp:featuredmedia&_locale=user')),
+            local(multipart({'image_size': 'thumbnail', 'convert_format': 'false'},
+                            ('photo-150x150.jpg', thumb, 'image/jpeg'),
+                            route='/wp/v2/media/{last}/sideload&_locale=user')),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize&_locale=user', {'sub_sizes': [
+                {'image_size': 'thumbnail', 'width': 150, 'height': 150, 'file': 'photo-150x150.jpg',
+                 'mime_type': 'image/jpeg', 'filesize': len(thumb)}]}))]),
+        ('sideload-scaled-finalize', [
+            local(raw_route('huge.jpg', image['jpeg-3000x2000'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('huge-scaled.jpg', image['jpeg-1600x1200'], 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=scaled')),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
+                {'image_size': 'scaled', 'width': 1600, 'height': 1200, 'file': 'huge-scaled.jpg',
+                 'filesize': len(image['jpeg-1600x1200']), 'original_image': 'huge.jpg'}]})),
+            local(json_step('DELETE', '/wp/v2/media/{last}&force=true'))]),
+        ('sideload-original-mismatch', [
+            local(raw_route('huge.jpg', image['jpeg-3000x2000'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('huge-rotated.jpg', medium, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=original'))]),
+        ('sideload-errors', [
+            local(raw_route('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=bogus')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload')),
+            local(raw_route('photo-300x225.jpg', medium, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail',
+                            user='subscriber')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail',
+                            user='author')),
+            local(raw_route('notes.txt', prose, 'text/plain', '/wp/v2/media/{last}/sideload&image_size=thumbnail')),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
+                {'image_size': 'thumbnail', 'width': 150, 'height': 150, 'file': 'other.jpg'}]})),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
+                {'image_size': ['thumbnail', 'scaled'], 'file': 'photo.jpg'}]})),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [{'image_size': 'nope'}]})),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {})),
+            local(json_step('POST', '/wp/v2/media/999999/finalize', {}))]),
+        ('sideload-text-attachment', [
+            local(raw('notes.txt', prose, 'text/plain')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail'))]),
+        ('sideload-without-finalize', [
+            local(raw_route('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail'))]),
         ('raw-text', [raw('notes.txt', prose, 'text/plain')]),
         ('raw-text-then-get-edit', [raw('notes.txt', prose, 'text/plain'), get('/wp/v2/media/{last}&context=edit')]),
         ('raw-text-duplicate-name', [raw('notes.txt', prose, 'text/plain'), raw('notes.txt', prose, 'text/plain')]),
@@ -131,6 +214,10 @@ def programs(data):
                                 json_step('POST', '/wp/v2/media/{last}', {'title': {'raw': 'Raw title'},
                                                                           'caption': {'raw': 'Raw caption'},
                                                                           'description': {'raw': 'Raw description'}})]),
+        ('update-locale-user', [raw('notes.txt', prose, 'text/plain'),
+                                json_step('POST', '/wp/v2/media/{last}&_locale=user', {'caption': 'Locale caption'})]),
+        ('multipart-embed-featuredmedia', [multipart({}, ('Small Pixel.png', png, 'image/png'),
+                                                     route='/wp/v2/media&_embed=wp:featuredmedia&_locale=user')]),
         ('update-slug', [raw('notes.txt', prose, 'text/plain'),
                          json_step('POST', '/wp/v2/media/{last}', {'slug': 'renamed-notes'}),
                          json_step('POST', '/wp/v2/media/{last}', {'slug': 'notes'})]),

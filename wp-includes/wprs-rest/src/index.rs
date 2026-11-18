@@ -31,6 +31,11 @@ struct RouteData {
     namespaces: Vec<String>,
     /// get_routes() order: (route, get_data_for_route output without `_links`).
     routes: Vec<(String, serde_json::Value)>,
+    /// The sideload and finalize routes registered only while
+    /// wp_is_client_side_media_processing_enabled(), and the route they follow
+    /// (`data/route-data-client-media.json`).
+    client_media_after: String,
+    client_media: Vec<(String, serde_json::Value)>,
 }
 
 fn route_data() -> &'static RouteData {
@@ -56,7 +61,27 @@ fn route_data() -> &'static RouteData {
                 )
             })
             .collect();
-        RouteData { namespaces, routes }
+        let client: serde_json::Value =
+            serde_json::from_str(include_str!("../data/route-data-client-media.json"))
+                .expect("pinned client-side media route data");
+        let client_media_after = client["after"].as_str().expect("after").to_string();
+        let client_media = client["routes"]
+            .as_array()
+            .expect("routes")
+            .iter()
+            .map(|entry| {
+                (
+                    entry["route"].as_str().expect("route").to_string(),
+                    entry["data"].clone(),
+                )
+            })
+            .collect();
+        RouteData {
+            namespaces,
+            routes,
+            client_media_after,
+            client_media,
+        }
     })
 }
 
@@ -91,7 +116,16 @@ fn data_for_routes<C: RestContext>(
     require_unhooked(ctx, "rest_endpoints_description")?;
     require_unhooked(ctx, "rest_route_data")?;
     let mut available = PhpArray::new();
-    for (route, data) in &route_data().routes {
+    let all = route_data();
+    let client_media = client_side_media_processing(ctx)?;
+    let mut routes: Vec<&(String, serde_json::Value)> = Vec::new();
+    for entry in &all.routes {
+        routes.push(entry);
+        if client_media && entry.0 == all.client_media_after {
+            routes.extend(all.client_media.iter());
+        }
+    }
+    for (route, data) in routes {
         if namespace.is_some_and(|ns| data["namespace"].as_str() != Some(ns)) {
             continue;
         }
@@ -239,7 +273,7 @@ fn add_site_icon<C: RestContext>(ctx: &mut C, data: &mut PhpArray) -> Result<(),
 }
 
 /// media.php::wp_is_client_side_media_processing_enabled for an HTTP request.
-fn client_side_media_processing<C: RestContext>(ctx: &mut C) -> Result<bool, RestError> {
+pub(crate) fn client_side_media_processing<C: RestContext>(ctx: &mut C) -> Result<bool, RestError> {
     require_unhooked(ctx, "wp_client_side_media_processing_enabled")?;
     let host = wprs_feeds::FeedContext::request_host(ctx);
     let host = host.split(|c| *c == b':').next().unwrap_or_default();
@@ -311,7 +345,30 @@ pub(crate) fn get_index<C: RestContext>(ctx: &mut C, q: &Query) -> Outcome {
     data.insert(key("routes"), routes);
     // Media processing settings for users who can upload files.
     if client_side_media_processing(ctx)? && crate::can(ctx, b"upload_files", &[])? {
-        return unsupported("REST index client-side media processing settings");
+        // Image sizes keyed by name for client-side media processing.
+        require_unhooked(ctx, "intermediate_image_sizes")?;
+        let mut sizes = PhpArray::new();
+        for size in crate::media_writes::registered_subsizes(ctx)? {
+            sizes.insert(
+                key(&size.name),
+                assoc(vec![
+                    ("width", Value::Int(size.width)),
+                    ("height", Value::Int(size.height)),
+                    ("crop", Value::Bool(size.crop)),
+                ]),
+            );
+        }
+        data.insert(key("image_sizes"), Value::Array(sizes));
+        for hook in [
+            "big_image_size_threshold",
+            "image_strip_meta",
+            "image_max_bit_depth",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+        data.insert(key("image_size_threshold"), Value::Int(2560));
+        data.insert(key("image_strip_meta"), Value::Bool(true));
+        data.insert(key("image_max_bit_depth"), Value::Int(16));
     }
 
     // $fields = wp_parse_list( $request['_fields'] ?? '' ).

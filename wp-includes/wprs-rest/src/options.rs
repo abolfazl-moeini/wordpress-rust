@@ -65,7 +65,7 @@ fn fill(value: &serde_json::Value, root: &str) -> serde_json::Value {
 /// help data, or an empty array when no route matches.
 pub(crate) fn handle<C: RestContext>(ctx: &mut C, path: &[u8]) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, "rest_endpoints")?;
-    let Some(matched) = crate::match_route(path, "*")? else {
+    let Some(matched) = crate::match_route(ctx, path, "*")? else {
         return Ok(RestResponse::new(Value::Array(PhpArray::new())));
     };
     let route = crate::routes::ROUTES[matched.index].0;

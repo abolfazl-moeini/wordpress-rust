@@ -258,24 +258,13 @@ fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         cron::schedule_single_event(ctx, 60, "wp_update_comment_type_batch")?;
     }
     // wp_set_client_side_media_processing_flag.
-    let host = lossy(&ctx.request_host.clone()).to_ascii_lowercase();
-    let host = host.split(':').next().unwrap_or_default().to_string();
-    if host == "localhost" || host.ends_with(".localhost") {
+    if super::cross_origin::enabled(ctx) {
         admin.scripts.add_inline_script(
             "wp-block-editor",
             "window.__clientSideMediaProcessing = true;",
             false,
         );
-        let chromium = ctx.user_agent.as_ref().and_then(|ua| {
-            let ua = lossy(ua);
-            let at = ua.find("Chrome/")?;
-            let digits: String = ua[at + 7..]
-                .chars()
-                .take_while(char::is_ascii_digit)
-                .collect();
-            digits.parse::<i64>().ok()
-        });
-        if chromium.is_some_and(|v| v >= 137) {
+        if super::cross_origin::chromium_major_version(ctx).is_some_and(|v| v >= 137) {
             admin.scripts.add_inline_script(
                 "wp-block-editor",
                 "window.__documentIsolationPolicy = true;",
@@ -429,18 +418,70 @@ fn editor_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Re
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
+    // load-post.php / load-post-new.php: wp_set_up_cross_origin_isolation.
+    let isolate = cross_origin_isolation(ctx, &mut admin, &typenow, query)?;
+    let mut response = editor_response(ctx, &mut admin, pagenow, &request)?;
+    if isolate {
+        // The output buffer callback: the header, then
+        // wp_add_crossorigin_attributes over everything printed.
+        let site_url = option_bytes(ctx, "siteurl")?;
+        response.headers.push((
+            "Document-Isolation-Policy".into(),
+            "isolate-and-credentialless".into(),
+        ));
+        response.body = super::cross_origin::add_crossorigin_attributes(&site_url, &response.body);
+    }
+    Ok(response)
+}
+
+/// wp_set_up_cross_origin_isolation() on the post editor screens: whether
+/// it starts the cross-origin isolation output buffer.
+fn cross_origin_isolation(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    typenow: &str,
+    query: &str,
+) -> Result<bool> {
+    if !super::cross_origin::enabled(ctx) {
+        return Ok(false);
+    }
+    // $screen->is_block_editor(): the ported editor screens are the block
+    // editor for every post type but attachments (use_block_editor_for_post_type).
+    if typenow == "attachment" {
+        return Ok(false);
+    }
+    // A third-party `action` other than 'edit' skips isolation.
+    let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+    if let Some(action) = get.get(&wprs_php::Key::from_bytes(b"action".to_vec()))
+        && !matches!(action, Value::String(s) if s == b"edit")
+    {
+        return Ok(false);
+    }
+    if !admin.can(ctx, "upload_files")? {
+        return Ok(false);
+    }
+    // wp_start_cross_origin_isolation_output_buffer.
+    Ok(super::cross_origin::chromium_major_version(ctx).is_some_and(|v| v >= 137))
+}
+
+fn editor_response(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    pagenow: &'static str,
+    request: &super::editor::Request,
+) -> Result<Response> {
     let prepared = if pagenow == "post-new.php" {
-        super::editor::prepare_new(ctx, &mut admin, &request)?
+        super::editor::prepare_new(ctx, admin, request)?
     } else {
-        super::editor::prepare_edit(ctx, &mut admin, &request)?
+        super::editor::prepare_edit(ctx, admin, request)?
     };
     let editor = match prepared {
         Ok(editor) => editor,
         Err(super::editor::Denied::Die(message, title, status)) => {
-            return die(ctx, &admin, &message, title.as_deref(), status);
+            return die(ctx, admin, &message, title.as_deref(), status);
         }
         Err(super::editor::Denied::Redirect(location)) => {
-            let headers = page::response_headers(ctx, &admin)?;
+            let headers = page::response_headers(ctx, admin)?;
             return login::redirect(ctx, headers, location.into_bytes(), 302);
         }
     };
@@ -448,11 +489,11 @@ fn editor_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Re
         admin.edit_title = super::editor::post_title_for_admin_title(ctx, editor.ty, &editor.post)?;
         admin.toolbar_edit_node = super::editor::toolbar_edit_node(ctx, editor.ty, &editor.post)?;
     }
-    let menu_html = menu::output(ctx, &mut admin)?;
-    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    let menu_html = menu::output(ctx, admin)?;
+    let mut body = page::header(ctx, admin, &menu_html)?;
     body.extend(editor.content.into_bytes());
-    body.extend(page::footer(ctx, &mut admin)?);
-    let headers = page::response_headers(ctx, &admin)?;
+    body.extend(page::footer(ctx, admin)?);
+    let headers = page::response_headers(ctx, admin)?;
     Ok(Response {
         status: 200,
         headers,

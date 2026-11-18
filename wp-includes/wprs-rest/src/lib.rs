@@ -25,6 +25,7 @@ pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub mod json;
 mod media;
+mod media_sideload;
 pub mod media_writes;
 mod options;
 mod params;
@@ -299,6 +300,8 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp/v2/block-patterns/patterns"
                 | "/wp/v2/media"
                 | r"/wp/v2/media/(?P<id>[\d]+)"
+                | r"/wp/v2/media/(?P<id>[\d]+)/sideload"
+                | r"/wp/v2/media/(?P<id>[\d]+)/finalize"
                 | "/wp/v2/posts"
                 | "/wp/v2/pages"
                 | "/wp/v2/blocks"
@@ -354,8 +357,17 @@ impl Matched {
 
 /// WP_REST_Server::match_request_to_handler: the first route whose pattern
 /// matches and that has a handler for the method.
-pub(crate) fn match_route(path: &[u8], method: &str) -> Result<Option<Matched>, RestError> {
+pub(crate) fn match_route<C: RestContext>(
+    ctx: &mut C,
+    path: &[u8],
+    method: &str,
+) -> Result<Option<Matched>, RestError> {
+    let client_media = index::client_side_media_processing(ctx)?;
     for (index, (pattern, methods)) in routes::ROUTES.iter().enumerate() {
+        // Registered only while client-side media processing is enabled.
+        if !client_media && routes::CLIENT_MEDIA_ROUTES.contains(pattern) {
+            continue;
+        }
         let regex = wprs_php::pcre::compile(format!("@^{pattern}$@i").as_bytes())?;
         let captures = regex
             .captures(path)
@@ -546,6 +558,9 @@ fn permission<C: RestContext>(
         ("/wp/v2/posts", "POST") => post_save::create_permission(ctx, &posts::POST, args),
         ("/wp/v2/pages", "POST") => post_save::create_permission(ctx, &posts::PAGE, args),
         ("/wp/v2/media", "POST") => media_writes::create_permission(ctx, args, upload_type),
+        (media_sideload::SIDELOAD_ROUTE | media_sideload::FINALIZE_ROUTE, "POST") => {
+            media_sideload::permission(ctx, matched)
+        }
         (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
         }
@@ -655,7 +670,7 @@ pub(crate) fn target_hints<C: RestContext>(
         return Ok(None);
     }
     require_unhooked(ctx, "rest_request_from_url")?;
-    let Some(matched) = match_route(&route, "GET")? else {
+    let Some(matched) = match_route(ctx, &route, "GET")? else {
         return Ok(None);
     };
     // from_url keeps the other query arguments; invalid ones give no hints.
@@ -811,9 +826,20 @@ pub(crate) fn embed_view(data: Value, keep: &[(&str, &[&str])]) -> Value {
     Value::Array(out)
 }
 
-/// Whether a request is an attachment upload (POST /wp/v2/media).
+/// Whether a request is an attachment upload (POST /wp/v2/media) or a
+/// sideload (POST /wp/v2/media/{id}/sideload).
 fn is_media_upload(route: &[u8], method: &str) -> bool {
-    method == "POST" && route.eq_ignore_ascii_case(b"/wp/v2/media")
+    if method != "POST" {
+        return false;
+    }
+    if route.eq_ignore_ascii_case(b"/wp/v2/media") {
+        return true;
+    }
+    let lower = route.to_ascii_lowercase();
+    lower
+        .strip_prefix(b"/wp/v2/media/")
+        .and_then(|rest| rest.strip_suffix(b"/sideload"))
+        .is_some_and(|id| !id.is_empty() && id.iter().all(u8::is_ascii_digit))
 }
 
 fn content_type_is(content_type: Option<&[u8]>, expected: &[u8]) -> bool {
@@ -840,7 +866,21 @@ fn request_arguments<C: RestContext>(
         if content_type_is(content_type, b"multipart/form-data") {
             let parsed = media_writes::parse_multipart(body, content_type.unwrap_or_default())?;
             for (name, value) in &parsed.fields {
-                arguments.insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
+                match media_writes::split_indexed_field(name) {
+                    (base, Some(index)) => {
+                        let base = Key::from_bytes(base.to_vec());
+                        if !matches!(arguments.get(&base), Some(Value::Array(_))) {
+                            arguments.insert(base.clone(), Value::Array(PhpArray::new()));
+                        }
+                        if let Some(Value::Array(items)) = arguments.get_mut(&base) {
+                            items.insert(Key::Int(index), Value::String(value.clone()));
+                        }
+                    }
+                    (_, None) => {
+                        arguments
+                            .insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
+                    }
+                }
             }
             return Ok((arguments, Some(parsed)));
         }
@@ -900,7 +940,7 @@ fn dispatch<C: RestContext + 'static>(
     if method == "OPTIONS" {
         return options::handle(ctx, route);
     }
-    let Some(matched) = match_route(route, method)? else {
+    let Some(matched) = match_route(ctx, route, method)? else {
         return Ok(RestErrorResponse {
             code: "rest_no_route",
             message: "No route was found matching the URL and request method.",
@@ -1009,6 +1049,16 @@ fn dispatch<C: RestContext + 'static>(
         response.matched_route = Some(matched.index);
         return Ok(response);
     }
+    if method == "POST"
+        && matches!(
+            route_pattern,
+            media_sideload::SIDELOAD_ROUTE | media_sideload::FINALIZE_ROUTE
+        )
+        && let Some(mut response) = media_sideload::validate_params(ctx, route_pattern, get)?
+    {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
     let upload_type = multipart
         .as_ref()
         .and_then(|m| m.file.as_ref())
@@ -1040,6 +1090,26 @@ fn dispatch<C: RestContext + 'static>(
                         };
                         let file = multipart.as_ref().and_then(|m| m.file.as_ref());
                         media_writes::create(ctx, get, raw, file)
+                    }
+                    (media_sideload::SIDELOAD_ROUTE, "POST") => {
+                        let (body, content_type) = ctx.request_body();
+                        let body = if multipart.is_some() {
+                            Vec::new()
+                        } else {
+                            body.to_vec()
+                        };
+                        let content_type = content_type.map(<[u8]>::to_vec);
+                        let raw = media_writes::RawUpload {
+                            body: &body,
+                            content_type: content_type.as_deref(),
+                            disposition: ctx.request_header("content-disposition"),
+                            md5: ctx.request_header("content-md5"),
+                        };
+                        let file = multipart.as_ref().and_then(|m| m.file.as_ref());
+                        media_sideload::sideload(ctx, &matched, get, raw, file)
+                    }
+                    (media_sideload::FINALIZE_ROUTE, "POST") => {
+                        media_sideload::finalize(ctx, &matched, get)
                     }
                     (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         media_writes::update(ctx, &matched, get)
@@ -1294,7 +1364,7 @@ fn embed_request<C: RestContext + 'static>(ctx: &mut C, href: &[u8]) -> Result<V
     }
     let per_page = Key::from_bytes(b"per_page".to_vec());
     if !get.get(&per_page).is_some_and(Value::to_bool)
-        && let Some(matched) = match_route(&route, "GET")?
+        && let Some(matched) = match_route(ctx, &route, "GET")?
         && params::has_per_page(routes::ROUTES[matched.index].0)
     {
         get.insert(per_page, Value::Int(100));
@@ -1321,7 +1391,7 @@ fn send_allow_header<C: RestContext + 'static>(
     result: &mut RestResponse,
 ) -> Result<(), RestError> {
     if let Some(index) = result.matched_route {
-        let matched = match_route(route, if method == "OPTIONS" { "*" } else { method })?
+        let matched = match_route(ctx, route, if method == "OPTIONS" { "*" } else { method })?
             .filter(|m| m.index == index)
             .ok_or_else(|| RestError::Unsupported("rematching REST route".into()))?;
         // Successful post writes and term creates/updates set the request's

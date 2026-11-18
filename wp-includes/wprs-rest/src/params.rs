@@ -114,6 +114,13 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     {
         return Some(vec![("stylesheet", Unported)]);
     }
+    if route == crate::media_sideload::SIDELOAD_ROUTE
+        || route == crate::media_sideload::FINALIZE_ROUTE
+    {
+        // id, image_size, convert_format and sub_sizes are validated by
+        // media_sideload::validate_params; no query arguments are registered.
+        return Some(vec![("id", Unported)]);
+    }
     if route == r"/wp/v2/global-styles/(?P<id>[\/\d+]+)" {
         return Some(vec![("id", Unported)]);
     }

@@ -199,6 +199,17 @@ pub fn unique_filename(
     basedir: &Path,
     allowed: &[(&str, &str)],
 ) -> Result<Vec<u8>, MediaError> {
+    Ok(unique_filename_numbered(dir, filename, basedir, allowed)?.0)
+}
+
+/// wp_unique_filename, with the `$number` it passes to the
+/// `wp_unique_filename` filter: None when no number was used.
+pub fn unique_filename_numbered(
+    dir: &Path,
+    filename: &[u8],
+    basedir: &Path,
+    allowed: &[(&str, &str)],
+) -> Result<(Vec<u8>, Option<i64>), MediaError> {
     let mut filename = sanitize_file_name(filename, allowed)?;
     let mut number = String::new();
     let raw_ext = extension(&filename).to_vec();
@@ -294,7 +305,7 @@ pub fn unique_filename(
             }
         }
     }
-    Ok(filename)
+    Ok((filename, number.parse::<i64>().ok()))
 }
 
 #[cfg(test)]

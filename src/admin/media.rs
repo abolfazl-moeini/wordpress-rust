@@ -289,12 +289,13 @@ pub(crate) fn async_upload(
             time = Some(date);
         }
     }
-    let handled = match media_writes::handle_upload(ctx, &file.name, &file.data, time.as_deref())
-        .map_err(rest_err)?
-    {
-        Ok(handled) => handled,
-        Err(_) => return super::unsupported("async-upload.php upload error notices (uniqid)"),
-    };
+    let handled =
+        match media_writes::handle_upload(ctx, &file.name, &file.data, time.as_deref(), None)
+            .map_err(rest_err)?
+        {
+            Ok(handled) => handled,
+            Err(_) => return super::unsupported("async-upload.php upload error notices (uniqid)"),
+        };
     // $title = sanitize_text_field( wp_basename( $name, ".$ext" ) ).
     let ext = wprs_media::filename::extension(&file.name).to_vec();
     let suffix = [b".".as_slice(), &ext].concat();

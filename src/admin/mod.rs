@@ -7,6 +7,7 @@ mod comment;
 mod comments_bulk;
 mod comments_list;
 mod cron;
+mod cross_origin;
 mod dashboard;
 mod edit;
 mod edit_form_blocks;

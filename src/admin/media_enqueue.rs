@@ -367,7 +367,12 @@ pub(crate) fn print_media_templates(ctx: &mut Ctx) -> Result<String> {
     } else {
         "View media file"
     };
-    Ok(MEDIA_TEMPLATES
+    let html = MEDIA_TEMPLATES
         .replace("{site}", &site)
-        .replace("{view_media_text}", view))
+        .replace("{view_media_text}", view);
+    if !super::cross_origin::enabled(ctx) {
+        return Ok(html);
+    }
+    let html = super::cross_origin::media_templates(html.as_bytes());
+    String::from_utf8(html).map_err(|e| e.to_string())
 }
