@@ -9,6 +9,7 @@ mod edit;
 mod edit_form_blocks;
 mod editor;
 mod iframe_assets;
+mod media;
 mod media_enqueue;
 mod menu;
 mod options;
@@ -51,6 +52,8 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/options.php" => "options.php",
         "/wp-admin/options-reading.php" => "options-reading.php",
         "/wp-admin/tools.php" => "tools.php",
+        "/wp-admin/media-new.php" => "media-new.php",
+        "/wp-admin/async-upload.php" => "async-upload.php",
         _ => return None,
     })
 }
@@ -59,7 +62,9 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
     let Some(pagenow) = pagenow(path) else {
         return Ok(None);
     };
-    if ctx.method != "GET" && !(ctx.method == "POST" && pagenow == "options.php") {
+    if ctx.method != "GET"
+        && !(ctx.method == "POST" && matches!(pagenow, "options.php" | "async-upload.php"))
+    {
         return Ok(None);
     }
     if let Some(constant) = ctx.unported_login_constant {

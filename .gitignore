@@ -10,3 +10,4 @@ __pycache__/
 
 # Runtime configuration contains database passwords and authentication salts.
 /wprs.toml
+/wp-content/uploads
