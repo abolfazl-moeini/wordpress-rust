@@ -19,6 +19,7 @@ mod index;
 pub mod json;
 mod media;
 pub mod media_writes;
+mod navigation_fallback;
 mod options;
 mod params;
 mod post_deletes;
@@ -304,6 +305,17 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp/v2/types"
                 | "/wp/v2/themes"
                 | "/wp/v2/templates/lookup"
+                | "/wp/v2/templates"
+                | "/wp/v2/template-parts"
+                | "/wp/v2/navigation"
+                | r"/wp/v2/navigation/(?P<id>[\d]+)"
+                | "/wp-block-editor/v1/navigation-fallback"
+                | templates::TEMPLATES_ITEM
+                | templates::PARTS_ITEM
+                | templates::TEMPLATE_REVISIONS
+                | templates::TEMPLATE_REVISION
+                | templates::PART_REVISIONS
+                | templates::PART_REVISION
                 | r"/wp/v2/types/(?P<type>[\w-]+)"
                 | "/wp/v2/taxonomies"
                 | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
@@ -318,6 +330,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#
                 | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#
                 | r"/wp/v2/global-styles/(?P<id>[\/\d+]+)"
+                | global_styles::REVISIONS
         )
 }
 pub(crate) fn forbidden() -> RestErrorResponse {
@@ -422,6 +435,7 @@ fn permission<C: RestContext>(
             | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#,
             "GET",
         ) => global_styles::theme_permission(ctx),
+        (global_styles::REVISIONS, "GET") => global_styles::revisions_permission(ctx, matched),
         (r"/wp/v2/global-styles/(?P<id>[\/\d+]+)", "GET") => {
             global_styles::item_permission(ctx, matched, q)
         }
@@ -430,9 +444,41 @@ fn permission<C: RestContext>(
         }
         ("/wp/v2/themes", "GET") => themes::items_permission(ctx, q),
         ("/wp/v2/blocks", "GET") => posts::get_items_permission(ctx, &posts::WP_BLOCK, q),
+        ("/wp-block-editor/v1/navigation-fallback", "GET") => {
+            navigation_fallback::permission(ctx, q)
+        }
+        ("/wp/v2/navigation", "GET") => posts::get_items_permission(ctx, &posts::WP_NAVIGATION, q),
+        ("/wp/v2/navigation", "POST") => {
+            post_save::create_permission(ctx, &posts::WP_NAVIGATION, args)
+        }
+        (r"/wp/v2/navigation/(?P<id>[\d]+)", "GET") => {
+            posts::get_item_permission(ctx, &posts::WP_NAVIGATION, matched, q)
+        }
+        (r"/wp/v2/navigation/(?P<id>[\d]+)", "DELETE") => {
+            posts::write_permission(ctx, &posts::WP_NAVIGATION, matched, true)
+        }
+        (r"/wp/v2/navigation/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+            post_save::update_permission(ctx, &posts::WP_NAVIGATION, matched, args)
+        }
         ("/wp/v2/blocks", "POST") => post_save::create_permission(ctx, &posts::WP_BLOCK, args),
-        ("/wp/v2/templates", "GET") => templates::read_permission(ctx),
-        ("/wp/v2/templates", "POST") => templates::manage_permission(ctx),
+        ("/wp/v2/templates" | "/wp/v2/template-parts", "GET") => templates::read_permission(ctx),
+        ("/wp/v2/templates" | "/wp/v2/template-parts", "POST") => templates::manage_permission(ctx),
+        (templates::PARTS_ITEM, "GET") => templates::read_permission(ctx),
+        (templates::TEMPLATE_REVISIONS | templates::TEMPLATE_REVISION, "GET") => {
+            templates::revisions_permission(ctx, &templates::WP_TEMPLATE, matched)
+        }
+        (templates::PART_REVISIONS | templates::PART_REVISION, "GET") => {
+            templates::revisions_permission(ctx, &templates::WP_TEMPLATE_PART, matched)
+        }
+        (templates::TEMPLATE_REVISION, "DELETE") => {
+            templates::revision_delete_permission(ctx, &templates::WP_TEMPLATE, matched)
+        }
+        (templates::PART_REVISION, "DELETE") => {
+            templates::revision_delete_permission(ctx, &templates::WP_TEMPLATE_PART, matched)
+        }
+        (templates::PARTS_ITEM, "POST" | "PUT" | "PATCH" | "DELETE") => {
+            templates::manage_permission(ctx)
+        }
         ("/wp/v2/templates/lookup", "GET")
         | (
             r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"#,
@@ -947,12 +993,13 @@ fn dispatch<C: RestContext + 'static>(
     if method == "GET"
         && matches!(
             route_pattern,
-            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/media"
+            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/media" | "/wp/v2/navigation"
         )
     {
         let ty = match route_pattern {
             "/wp/v2/posts" => &posts::POST,
             "/wp/v2/pages" => &posts::PAGE,
+            "/wp/v2/navigation" => &posts::WP_NAVIGATION,
             _ => &posts::ATTACHMENT,
         };
         if let Err(error) = posts::sanitize_statuses(ctx, ty, &query)? {
@@ -1039,6 +1086,36 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     ("/wp/v2/posts", "POST") => post_save::create(ctx, &posts::POST, get),
                     ("/wp/v2/pages", "POST") => post_save::create(ctx, &posts::PAGE, get),
+                    ("/wp/v2/templates", "POST") => {
+                        templates::create_item(ctx, &templates::WP_TEMPLATE, get)
+                    }
+                    ("/wp/v2/template-parts", "POST") => {
+                        templates::create_item(ctx, &templates::WP_TEMPLATE_PART, get)
+                    }
+                    (templates::TEMPLATES_ITEM, "POST" | "PUT" | "PATCH") => {
+                        templates::update_item(ctx, &templates::WP_TEMPLATE, &matched, get)
+                    }
+                    (templates::PARTS_ITEM, "POST" | "PUT" | "PATCH") => {
+                        templates::update_item(ctx, &templates::WP_TEMPLATE_PART, &matched, get)
+                    }
+                    (templates::TEMPLATES_ITEM, "DELETE") => {
+                        templates::delete_item(ctx, &templates::WP_TEMPLATE, &matched, get)
+                    }
+                    (templates::PARTS_ITEM, "DELETE") => {
+                        templates::delete_item(ctx, &templates::WP_TEMPLATE_PART, &matched, get)
+                    }
+                    (r"/wp/v2/global-styles/(?P<id>[\/\d+]+)", "POST" | "PUT" | "PATCH") => {
+                        global_styles::update_item(ctx, &matched, get)
+                    }
+                    ("/wp/v2/navigation", "POST") => {
+                        post_save::create(ctx, &posts::WP_NAVIGATION, get)
+                    }
+                    (r"/wp/v2/navigation/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        post_save::update(ctx, &posts::WP_NAVIGATION, &matched, get)
+                    }
+                    (r"/wp/v2/navigation/(?P<id>[\d]+)", "DELETE") => {
+                        post_deletes::delete(ctx, &posts::WP_NAVIGATION, &matched, get)
+                    }
                     (r"/wp/v2/posts/(?P<id>[\d]+)", "DELETE") => {
                         post_deletes::delete(ctx, &posts::POST, &matched, get)
                     }
@@ -1087,6 +1164,11 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
                     "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
                     "/wp/v2/blocks" => posts::get_items(ctx, &posts::WP_BLOCK, &query),
+                    "/wp/v2/navigation" => posts::get_items(ctx, &posts::WP_NAVIGATION, &query),
+                    "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
+                    r"/wp/v2/navigation/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::WP_NAVIGATION, &matched, &query)
+                    }
                     "/wp/v2/media" => posts::get_items(ctx, &posts::ATTACHMENT, &query),
                     r"/wp/v2/media/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::ATTACHMENT, &matched, &query)
@@ -1136,6 +1218,33 @@ fn dispatch<C: RestContext + 'static>(
                         themes::get_items(ctx, &query, admin)
                     }
                     "/wp/v2/templates/lookup" => templates::lookup(ctx, &query),
+                    "/wp/v2/templates" => {
+                        templates::get_items(ctx, &templates::WP_TEMPLATE, &query)
+                    }
+                    "/wp/v2/template-parts" => {
+                        templates::get_items(ctx, &templates::WP_TEMPLATE_PART, &query)
+                    }
+                    templates::TEMPLATES_ITEM => {
+                        templates::get_item(ctx, &templates::WP_TEMPLATE, &matched, &query)
+                    }
+                    templates::TEMPLATE_REVISIONS => {
+                        templates::get_revisions(ctx, &templates::WP_TEMPLATE, &matched, &query)
+                    }
+                    templates::PART_REVISIONS => templates::get_revisions(
+                        ctx,
+                        &templates::WP_TEMPLATE_PART,
+                        &matched,
+                        &query,
+                    ),
+                    templates::TEMPLATE_REVISION => {
+                        templates::get_revision(ctx, &templates::WP_TEMPLATE, &matched, &query)
+                    }
+                    templates::PART_REVISION => {
+                        templates::get_revision(ctx, &templates::WP_TEMPLATE_PART, &matched, &query)
+                    }
+                    templates::PARTS_ITEM => {
+                        templates::get_item(ctx, &templates::WP_TEMPLATE_PART, &matched, &query)
+                    }
                     r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"# => {
                         global_styles::get_theme_items(ctx, &matched)
                     }
@@ -1145,6 +1254,7 @@ fn dispatch<C: RestContext + 'static>(
                     r"/wp/v2/global-styles/(?P<id>[\/\d+]+)" => {
                         global_styles::get_item(ctx, &matched, &query)
                     }
+                    global_styles::REVISIONS => global_styles::get_revisions(ctx, &matched, &query),
                     r"/wp/v2/posts/(?P<parent>[\d]+)/revisions" => {
                         revisions::get_items(ctx, &posts::POST, &matched, &query)
                     }

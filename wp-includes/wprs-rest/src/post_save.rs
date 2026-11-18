@@ -20,9 +20,17 @@ use wprs_query::Row;
 
 const ZERO_DATE: &[u8] = b"0000-00-00 00:00:00";
 
+/// `$post_type->cap->{$name}_posts`.
 fn cap(ty: &posts::PostType, name: &str) -> Vec<u8> {
-    let plural = if ty.name == "page" { "pages" } else { "posts" };
-    format!("{name}_{plural}").into_bytes()
+    match wprs_auth::capabilities::post_type(ty.name.as_bytes())
+        .and_then(|caps| caps.get(&format!("{name}_posts")))
+    {
+        Some(cap) => cap.as_bytes().to_vec(),
+        None => {
+            let plural = if ty.name == "page" { "pages" } else { "posts" };
+            format!("{name}_{plural}").into_bytes()
+        }
+    }
 }
 
 fn error(code: &'static str, message: &'static str, status: u16) -> Outcome {
@@ -473,7 +481,7 @@ fn term_taxonomy_id<C: RestContext>(
 }
 
 /// wp_get_object_terms( $id, $taxonomy, fields => tt_ids ).
-fn object_tt_ids<C: RestContext>(
+pub(crate) fn object_tt_ids<C: RestContext>(
     ctx: &mut C,
     id: i64,
     taxonomy: &str,
@@ -501,7 +509,7 @@ fn post_categories<C: RestContext>(ctx: &mut C, id: i64) -> Result<Vec<i64>, Res
 }
 
 /// wp_update_term_count for the post taxonomies (_update_post_term_count).
-fn update_term_count<C: RestContext>(
+pub(crate) fn update_term_count<C: RestContext>(
     ctx: &mut C,
     tt_ids: &[i64],
     taxonomy: &str,
@@ -643,7 +651,7 @@ fn meta_values<C: RestContext>(ctx: &mut C, id: i64, key: &str) -> Result<Vec<Ve
 }
 
 /// add_post_meta( $id, $key, $value, $unique ) for scalar string values.
-fn add_post_meta<C: RestContext>(
+pub(crate) fn add_post_meta<C: RestContext>(
     ctx: &mut C,
     id: i64,
     key: &str,
@@ -673,7 +681,7 @@ fn add_post_meta<C: RestContext>(
 }
 
 /// update_post_meta( $id, $key, $value ) for scalar string values.
-fn update_post_meta<C: RestContext>(
+pub(crate) fn update_post_meta<C: RestContext>(
     ctx: &mut C,
     id: i64,
     key: &str,

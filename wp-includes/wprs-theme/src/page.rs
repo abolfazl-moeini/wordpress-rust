@@ -6,7 +6,7 @@ use crate::{ThemeContext, ThemeError};
 use serde_json::Value as Json;
 use wprs_feeds::content;
 use wprs_hooks::apply_filters;
-use wprs_php::{Key, Value};
+use wprs_php::{Key, PhpArray, Value};
 use wprs_query::wp_query::{QueriedObject, WpQuery, get_queried_object, post_id};
 
 fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
@@ -1479,6 +1479,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             }
         }
     }
+    styles_for_blocks_cache(ctx, &merged)?;
     let mut global = Styles::inline_only("global-styles");
     let base = crate::stylesheet::global_base(&merged)?;
     if !base.is_empty() {
@@ -1893,4 +1894,61 @@ fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError
         json_string(b".no-prefetch, .no-prefetch a")?,
     );
     Ok(format!("<script type=\"speculationrules\">\n{json}\n</script>\n").into_bytes())
+}
+
+/// The transient cache of wp_add_global_styles_for_blocks: reset when the
+/// merged data's hash changed, filled with the block nodes' CSS, and saved
+/// when either happened (wp_is_development_mode( 'theme' ) is false).
+fn styles_for_blocks_cache<C: ThemeContext>(
+    ctx: &mut C,
+    merged: &serde_json::Value,
+) -> Result<(), ThemeError> {
+    let Some(encoded) = wprs_php::functions::json_encode_decoded(merged) else {
+        return unsupported("global styles cache hashes of non-canonical numbers");
+    };
+    let hash = wprs_php::functions::md5_hex(encoded.as_bytes());
+    let Some(entries) = crate::stylesheet::block_style_cache_entries(merged)? else {
+        return unsupported("global styles cache keys of non-canonical numbers");
+    };
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    let cached = wprs_options::transients::get(ctx, "wp_styles_for_blocks")?;
+    let mut update = false;
+    let mut cached = match cached {
+        Value::Array(cached) if matches!(cached.get(&key("hash")), Some(Value::String(h)) if h == hash.as_bytes()) => {
+            cached
+        }
+        _ => {
+            let mut fresh = PhpArray::new();
+            fresh.insert(key("hash"), Value::String(hash.clone().into_bytes()));
+            fresh.insert(key("blocks"), Value::Array(PhpArray::new()));
+            update = true;
+            fresh
+        }
+    };
+    let mut blocks = match cached.get(&key("blocks")) {
+        Some(Value::Array(blocks)) => blocks.clone(),
+        Some(_) => return unsupported("a non-array wp_styles_for_blocks blocks entry"),
+        None => PhpArray::new(),
+    };
+    for (node_key, css) in entries {
+        // isset( $cached['blocks'][ $key ] ).
+        if blocks
+            .get(&key(&node_key))
+            .is_some_and(|v| !matches!(v, Value::Null))
+        {
+            continue;
+        }
+        blocks.insert(key(&node_key), Value::String(css.into_bytes()));
+        update = true;
+    }
+    if update {
+        cached.insert(key("blocks"), Value::Array(blocks));
+        wprs_options::transients::set(
+            ctx,
+            "wp_styles_for_blocks",
+            Value::Array(cached),
+            &Value::Int(0),
+        )?;
+    }
+    Ok(())
 }

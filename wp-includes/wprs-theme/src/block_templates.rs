@@ -345,23 +345,42 @@ pub fn from_post<C: QueryContext>(
     let id: i64 = field(post, "ID")
         .parse()
         .map_err(|_| ThemeError::Unsupported("non-numeric template ID".into()))?;
-    let kind = field(post, "post_type");
-    if kind != "wp_template" && kind != "wp_template_part" {
-        return unsupported("revisions or other post types as block templates");
+    // A revision takes its parent's post_name and post_type, and the
+    // parent's terms and meta.
+    let mut kind = field(post, "post_type");
+    let mut slug = field(post, "post_name");
+    let mut source = id;
+    if kind == "revision" {
+        let parent: i64 = field(post, "post_parent").parse().unwrap_or(0);
+        let p = ctx.table_prefix();
+        let Some(parent_row) = ctx
+            .query_rows(&format!(
+                "SELECT {POST_COLUMNS} FROM {p}posts WHERE ID = {parent} LIMIT 1"
+            ))?
+            .into_iter()
+            .next()
+        else {
+            return unsupported("template revisions without a parent");
+        };
+        kind = field(&parent_row, "post_type");
+        slug = field(&parent_row, "post_name");
+        source = parent;
     }
-    let Some(theme_term) = term_names(ctx, id, "wp_theme")?.into_iter().next() else {
+    if kind != "wp_template" && kind != "wp_template_part" {
+        return unsupported("other post types as block templates");
+    }
+    let Some(theme_term) = term_names(ctx, source, "wp_theme")?.into_iter().next() else {
         return Ok(None);
     };
     let area = if kind == "wp_template_part" {
-        term_names(ctx, id, "wp_template_part_area")?
+        term_names(ctx, source, "wp_template_part_area")?
             .into_iter()
             .next()
     } else {
         None
     };
-    let origin = single_meta(ctx, id, "origin")?;
-    let suggestion = single_meta(ctx, id, "is_wp_suggestion")?;
-    let slug = field(post, "post_name");
+    let origin = single_meta(ctx, source, "origin")?;
+    let suggestion = single_meta(ctx, source, "is_wp_suggestion")?;
     let has_theme_file =
         theme.stylesheet == theme_term && template_file(theme, &kind, &slug)?.is_some();
     let mut template = BlockTemplate {
@@ -412,7 +431,8 @@ pub fn from_post<C: QueryContext>(
     } else {
         template.area = area;
     }
-    if kind == "wp_template_part" && !single_meta(ctx, id, "_wp_ignored_hooked_blocks")?.is_empty()
+    if kind == "wp_template_part"
+        && !single_meta(ctx, source, "_wp_ignored_hooked_blocks")?.is_empty()
     {
         return unsupported("template parts with ignored hooked blocks metadata");
     }

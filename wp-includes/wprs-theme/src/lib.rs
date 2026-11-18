@@ -133,7 +133,9 @@ pub struct ThemeState {
     /// render_block_core_block's static $seen_refs.
     pub seen_block_refs: Vec<i64>,
 }
-pub trait ThemeContext: FeedContext + wprs_formatting::kses::KsesContext {
+pub trait ThemeContext:
+    FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext
+{
     fn theme_state(&mut self) -> &mut ThemeState;
     /// `$_COOKIE` for the current request, as (name, value) pairs.
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)>;

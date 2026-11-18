@@ -45,6 +45,148 @@ def requests(data):
     for state in ['no-template-parts', 'custom-header']:
         out.append((f'administrator:{state}:post-new', 'administrator', 'GET', '/wp-admin/post-new.php', None, state))
         out.append((f'author:{state}:post-new', 'author', 'GET', '/wp-admin/post-new.php', None, state))
+    out.extend(site_editor_requests())
+    return out
+
+
+# The requests a browser session in the reference site editor made
+# (recorded with headless Chrome): the screen for each sidebar section and
+# canvas, the REST reads each one sends after load, and the saves. `{gs}`
+# is the active theme's user global styles post.
+SCREENS = [
+    ('root', ''),
+    ('styles', '?p=%2Fstyles'),
+    ('navigation', '?p=%2Fnavigation'),
+    ('pages', '?p=%2Fpage'),
+    ('templates', '?p=%2Ftemplate'),
+    ('patterns', '?p=%2Fpattern'),
+    ('template-parts', '?p=%2Fpattern&postType=wp_template_part'),
+    ('template-home', '?p=%2Fwp_template%2Ftwentytwentyfive%2F%2Fhome&canvas=edit'),
+    ('part-header', '?p=%2Fwp_template_part%2Ftwentytwentyfive%2F%2Fheader&canvas=edit'),
+    ('page-2', '?p=%2Fpage%2F2&canvas=edit'),
+    ('legacy-styles', '?path=%2Fwp_global_styles'),
+    ('legacy-navigation', '?postType=wp_navigation'),
+    ('legacy-template', '?postType=wp_template&postId=twentytwentyfive%2F%2Fhome'),
+]
+READS = [
+    ('templates', '/wp/v2/templates&context=edit&per_page=-1'),
+    ('template-parts', '/wp/v2/template-parts&context=edit&per_page=-1'),
+    ('template-parts-100', '/wp/v2/template-parts&context=edit&per_page=100'),
+    ('template-parts-author-text', '/wp/v2/template-parts&context=edit&per_page=100&_fields=id%2Cauthor_text'),
+    ('template-parts-header-area', '/wp/v2/template-parts&area=header'),
+    ('template-home', '/wp/v2/templates/twentytwentyfive//home&context=edit'),
+    ('template-home-theme', '/wp/v2/templates/twentytwentyfive//home&context=edit&source=theme'),
+    ('template-custom', '/wp/v2/templates/twentytwentyfive//wprs-cap-template&context=edit'),
+    ('template-missing', '/wp/v2/templates/twentytwentyfive//nothing&context=edit'),
+    ('template-view', '/wp/v2/templates/twentytwentyfive//page'),
+    ('part-header', '/wp/v2/template-parts/twentytwentyfive//header&context=edit'),
+    ('part-footer', '/wp/v2/template-parts/twentytwentyfive//footer&context=edit'),
+    ('part-draft', '/wp/v2/template-parts/twentytwentyfive//wprs-cap-template-part&context=edit'),
+    ('lookup-home', '/wp/v2/templates/lookup&slug=home'),
+    ('lookup-front-page', '/wp/v2/templates/lookup&slug=front-page'),
+    ('lookup-page-sample', '/wp/v2/templates/lookup&slug=page-sample-page'),
+    ('types-wp-template', '/wp/v2/types/wp_template&context=edit'),
+    ('types-wp-template-part', '/wp/v2/types/wp_template_part&context=edit'),
+    ('types-wp-block', '/wp/v2/types/wp_block&context=edit'),
+    ('types-page', '/wp/v2/types/page&context=edit'),
+    ('global-styles', '/wp/v2/global-styles/{gs}&context=edit'),
+    ('global-styles-revisions', '/wp/v2/global-styles/{gs}/revisions&per_page=100&page=1'),
+    ('global-styles-theme', '/wp/v2/global-styles/themes/twentytwentyfive&context=view'),
+    ('global-styles-variations', '/wp/v2/global-styles/themes/twentytwentyfive/variations&context=view'),
+    ('navigation', '/wp/v2/navigation&context=edit'),
+    ('navigation-preload', '/wp/v2/navigation&context=edit&per_page=100&order=desc&orderby=date&status%5B0%5D=publish&status%5B1%5D=draft'),
+    ('navigation-4', '/wp/v2/navigation/4&context=edit'),
+    ('navigation-fallback', '/wp-block-editor/v1/navigation-fallback&_embed=true'),
+    ('blocks', '/wp/v2/blocks&context=edit&per_page=100'),
+    ('pattern-categories', '/wp/v2/wp_pattern_category&context=view&per_page=100&_fields=id%2Cname%2Cdescription%2Cslug'),
+    ('pages-menu-order', '/wp/v2/pages&context=edit&per_page=100&_fields=id%2Clink%2Cmenu_order%2Cparent%2Ctitle%2Ctype&orderby=menu_order&order=asc'),
+    ('page-notes', '/wp/v2/comments&context=edit&post=2&type=note&status=all&per_page=100'),
+    ('latest-posts', '/wp/v2/posts&context=edit&offset=0&order=desc&orderby=date&per_page=3&ignore_sticky=false'),
+    ('page-2-autosaves', '/wp/v2/pages/2/autosaves&context=edit'),
+    ('settings', '/wp/v2/settings'),
+]
+OPTIONS = [
+    ('templates', '/wp/v2/templates'),
+    ('template-parts', '/wp/v2/template-parts'),
+    ('navigation', '/wp/v2/navigation'),
+    ('navigation-4', '/wp/v2/navigation/4'),
+    ('global-styles', '/wp/v2/global-styles/{gs}'),
+    ('settings', '/wp/v2/settings'),
+    ('blocks', '/wp/v2/blocks'),
+]
+HEADER = ('<!-- wp:group {"layout":{"type":"constrained"}} -->\n<div class="wp-block-group">'
+          '<!-- wp:site-title /-->\n\n<!-- wp:paragraph -->\n<p>Edited header</p>\n<!-- /wp:paragraph --></div>\n'
+          '<!-- /wp:group -->')
+# Saves, each with the reads that show their effect (`steps`).
+SAVES = [
+    ('save-header', [
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header', {'id': 'twentytwentyfive//header', 'content': HEADER}),
+        ('GET', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header/revisions&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header',
+         {'id': 'twentytwentyfive//header', 'content': HEADER.replace('Edited header', 'Edited again'), 'title': 'My header'}),
+        ('GET', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header/revisions&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/template-parts&context=edit&per_page=-1', None),
+        ('GET', '/', None),
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header&source=theme', {}),
+        ('GET', '/?p=1', None),
+    ]),
+    ('save-home-template', [
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//home',
+         {'id': 'twentytwentyfive//home', 'content': '<!-- wp:template-part {"slug":"header"} /-->\n\n<!-- wp:paragraph -->\n<p>Edited home</p>\n<!-- /wp:paragraph -->'}),
+        ('GET', '/?rest_route=/wp/v2/templates&context=edit&per_page=-1', None),
+        ('GET', '/', None),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//home&source=theme', {}),
+        ('GET', '/', None),
+    ]),
+    ('create-template', [
+        ('POST', '/?rest_route=/wp/v2/templates',
+         {'slug': 'page-sample-page', 'title': 'Sample page template', 'content': '<!-- wp:paragraph -->\n<p>Custom</p>\n<!-- /wp:paragraph -->'}),
+        ('GET', '/?rest_route=/wp/v2/templates/lookup&slug=page-sample-page', None),
+        ('GET', '/?page_id=2', None),
+        ('DELETE', '/?rest_route=/wp/v2/templates/twentytwentyfive//page-sample-page&force=true', None),
+        ('GET', '/?page_id=2', None),
+    ]),
+    ('save-global-styles', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'background': '#ff0000'}}}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&per_page=100&page=1', None),
+        ('GET', '/', None),
+    ]),
+    ('save-style-variation', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'color': {'palette': {'theme': [{'color': '#111111', 'name': 'Base', 'slug': 'base'}]}}},
+          'styles': {'typography': {'fontSize': '20px'}}, 'title': 'Evening'}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('GET', '/?p=1', None),
+    ]),
+    ('save-site-identity', [
+        ('POST', '/?rest_route=/wp/v2/settings', {'title': 'Edited Title', 'description': 'Edited tagline'}),
+        ('GET', '/', None),
+    ]),
+    ('create-navigation', [
+        ('POST', '/?rest_route=/wp/v2/navigation',
+         {'title': 'Main menu', 'status': 'publish', 'content': '<!-- wp:navigation-link {"label":"Home","url":"/","kind":"custom"} /-->'}),
+        ('GET', '/?rest_route=/wp/v2/navigation&context=edit&per_page=100&order=desc&orderby=date&status%5B0%5D=publish&status%5B1%5D=draft', None),
+        ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': '<!-- wp:navigation-link {"label":"About","url":"/about","kind":"custom"} /-->'}),
+        ('GET', '/?rest_route=/wp/v2/navigation/4&context=edit', None),
+    ]),
+]
+
+
+def site_editor_requests():
+    out = []
+    for name, route in READS:
+        out.append((f'administrator:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'site-editor'))
+    for role in ['editor', 'author', 'contributor', 'anonymous']:
+        out.append((f'{role}:templates', role, 'GET', '/?rest_route=/wp/v2/templates&context=edit&per_page=-1', None, 'site-editor'))
+        out.append((f'{role}:navigation', role, 'GET', '/?rest_route=/wp/v2/navigation&context=edit', None, 'site-editor'))
+    out.append(('administrator:no-navigation:navigation-fallback', 'administrator', 'GET',
+                '/?rest_route=/wp-block-editor/v1/navigation-fallback&_embed=true', None, 'no-navigation'))
+    for name, route in OPTIONS:
+        out.append((f'administrator:options-{name}', 'administrator', 'OPTIONS', '/?rest_route=' + route, None, 'site-editor'))
+    for name, steps in SAVES:
+        out.append((f'administrator:{name}', 'administrator', 'STEPS', '', steps, 'site-editor'))
+    out.append(('editor:save-header', 'editor', 'STEPS', '', SAVES[0][1][:1], 'site-editor'))
     return out
 
 
@@ -101,13 +243,16 @@ def cases(native, root, local, binary, config, selected, fetch):
             origins = {'reference': instance.reference_base(), 'wprs': base}
             for name, role, method, path, body, state in requests(data):
                 case_id = PREFIX + name
-                if selected not in (None, PREFIX, case_id):
+                # A selection ending in `*` runs every case with that prefix.
+                if selected not in (None, PREFIX, case_id) and not (
+                        selected.endswith('*') and case_id.startswith(selected[:-1])):
                     continue
                 user = data['users'][role]
                 # Reads without a state compare responses only; screens,
                 # writes and states also compare the database state.
                 write = bool(state) or method != 'GET' or path.startswith('/wp-admin/')
                 diffs = []
+                responses = None
                 if not write:
                     responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
                     diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
@@ -118,14 +263,28 @@ def cases(native, root, local, binary, config, selected, fetch):
                             native.wp('eval-file', state_php, 'state', state)
                             if not snapshot('transfer')['passed']:
                                 raise RuntimeError('Site editor state transfer differs')
-                        # Screens and writes stamp the current time: start both
-                        # sides together after a second boundary.
-                        time.sleep(1.05 - time.time() % 1)
-                        with ThreadPoolExecutor(2) as pool:
-                            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body)
-                                       for side in origins}
-                            responses = {side: future.result() for side, future in futures.items()}
-                        diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                        styles = native.wp('eval', 'echo (int) WP_Theme_JSON_Resolver::get_user_global_styles_post_id();') \
+                            if state == 'site-editor' else ''
+                        steps = body if method == 'STEPS' else [(method, path, body)]
+                        for step_method, step_path, step_body in steps:
+                            step_path = step_path.replace('{gs}', styles)
+                            if step_body is not None:
+                                step_body = json.loads(json.dumps(step_body).replace('"{gs}"', styles or '0'))
+                            # The front end is read logged out.
+                            actor = user if step_path.startswith(('/?rest_route=', '/wp-admin/')) \
+                                else data['users']['anonymous']
+                            # Screens and writes stamp the current time: start both
+                            # sides together after a second boundary.
+                            time.sleep(1.05 - time.time() % 1)
+                            with ThreadPoolExecutor(2) as pool:
+                                futures = {side: pool.submit(fetch_as, fetch, origins[side], step_path, actor,
+                                                             step_method, step_body)
+                                           for side in origins}
+                                responses = {side: future.result() for side, future in futures.items()}
+                            found = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                            if method == 'STEPS':
+                                found = [dict(d, step=f'{step_method} {step_path}') for d in found]
+                            diffs += found
                         after = snapshot('compare')
                         if not after['passed']:
                             diffs.append({'field': 'database-state', 'differences': after['differences']})

@@ -40,6 +40,7 @@ pub(crate) fn json(value: &Value) -> Result<String> {
         Flags {
             hex_tag: true,
             unescaped_slashes: true,
+            ..Flags::default()
         },
     )
     .map_err(|e| format!("{e:?}"))?;

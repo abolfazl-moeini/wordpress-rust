@@ -2427,6 +2427,21 @@ fn dispatch(
         return Ok(None);
     }
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
+        // Array query arguments (`status[0]=publish`) are ported only for
+        // plain-permalink REST requests: rest_api_loaded reads rest_route.
+        let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+        if let Some(wprs_php::Value::String(route)) =
+            get.get(&wprs_php::Key::from_bytes(b"rest_route".to_vec()))
+            && !route.is_empty()
+            && route != b"0"
+            && (path == "/" || path == "/index.php")
+        {
+            wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
+            let route = wprs_php::Value::String(route.clone());
+            return wprs_rest::serve(ctx, &route, &get)
+                .map(Some)
+                .map_err(|error| error.to_string());
+        }
         return Ok(None);
     };
     wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;

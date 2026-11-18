@@ -335,7 +335,6 @@ pub(crate) fn lookup<C: RestContext + 'static>(ctx: &mut C, q: &crate::params::Q
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let theme = crate::global_styles::active_theme(ctx)?;
     let slug = match q.string("slug") {
         Some(slug) => String::from_utf8(slug.to_vec())
             .map_err(|_| RestError::Unsupported("non-UTF-8 template slug".into()))?,
@@ -344,99 +343,283 @@ pub(crate) fn lookup<C: RestContext + 'static>(ctx: &mut C, q: &crate::params::Q
     if q.bool("is_custom").is_some() || q.string("template_prefix").is_some() {
         return unsupported("template lookups with is_custom or template_prefix");
     }
-    let hierarchy = template_hierarchy(ctx, &slug, false, "")?;
-    // resolve_block_template: the database templates among the hierarchy
-    // slugs override theme files; only theme files are ported here.
-    let p = ctx.table_prefix();
-    let mut names = String::new();
-    for (at, name) in hierarchy.iter().enumerate() {
-        if name
-            .bytes()
-            .any(|b| !(b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
-        {
-            return unsupported("template slugs outside the safe subset");
+    let mut hierarchy = template_hierarchy(ctx, &slug, false, "")?;
+    // do { resolve_block_template( $slug, $hierarchy, '' ) } while the
+    // fallback is empty and the hierarchy is not.
+    loop {
+        let found = resolve_block_template(ctx, &slug, &hierarchy)?;
+        hierarchy.remove(0);
+        let empty = found
+            .as_ref()
+            .is_none_or(|t| t.content.is_empty() || t.content == "0");
+        if hierarchy.is_empty() || !empty {
+            return match found {
+                Some(template) => prepare_template(ctx, &WP_TEMPLATE, template, "view").map(Ok),
+                None => Ok(Ok(RestResponse::new(Value::Object {
+                    class: "stdClass".into(),
+                    properties: PhpArray::new(),
+                }))),
+            };
         }
-        if at > 0 {
-            names.push(',');
-        }
-        names.push_str(&format!("'{name}'"));
     }
-    let stored = ctx.query_column(&format!(
-        "SELECT COUNT(*) FROM {p}posts WHERE post_type = 'wp_template' AND post_status IN ('auto-draft','draft','publish') AND post_name IN ({names})"
-    ))?;
-    if stored.first().is_some_and(|n| n != b"0") {
-        return unsupported("database templates in template lookups");
-    }
-    // resolve_block_template: the first hierarchy slug with a theme file;
-    // theme files are never empty, so the fallback loop stops there.
-    let found = hierarchy
-        .iter()
-        .find(|name| wprs_theme::files::file(theme.stylesheet, "wp_template", name).is_some())
-        .cloned();
-    let Some(template_slug) = found else {
-        return Ok(Ok(RestResponse::new(Value::Object {
-            class: "stdClass".into(),
-            properties: PhpArray::new(),
-        })));
-    };
-    prepare(ctx, theme, &template_slug)
 }
 
-/// The default template types' (title, description) for a slug.
-fn default_type(slug: &str) -> Option<(String, String)> {
-    let Value::Array(types) = crate::themes::default_template_types() else {
-        return None;
-    };
-    types.iter().find_map(|(_, item)| {
-        let Value::Array(item) = item else {
-            return None;
-        };
-        let get = |k: &str| match item.get(&Key::from_bytes(k.as_bytes().to_vec())) {
-            Some(Value::String(s)) => String::from_utf8_lossy(s).into_owned(),
-            _ => String::new(),
-        };
-        (get("slug") == slug).then(|| (get("title"), get("description")))
-    })
-}
-
-/// _build_block_template_result_from_file + prepare_item_for_response in
-/// the view context.
-fn prepare<C: RestContext + 'static>(
+/// resolve_block_template( $template_type, $template_hierarchy, '' ).
+fn resolve_block_template<C: RestContext>(
     ctx: &mut C,
-    theme: &'static wprs_theme::bundled::Bundled,
-    slug: &str,
-) -> Outcome {
-    let Some(template) = wprs_theme::template::get_block_template(
-        ctx,
-        &format!("{}//{slug}", theme.stylesheet),
-        "wp_template",
-    )?
-    else {
-        return unsupported("a vanished template file");
+    template_type: &str,
+    hierarchy: &[String],
+) -> Result<Option<wprs_theme::block_templates::BlockTemplate>, RestError> {
+    if template_type.is_empty() {
+        return Ok(None);
+    }
+    let hierarchy: Vec<String> = if hierarchy.is_empty() {
+        vec![template_type.to_string()]
+    } else {
+        hierarchy.to_vec()
     };
-    if template.source != "theme" {
-        return unsupported("database templates in template lookups");
+    // _strip_template_file_suffix.
+    let slugs: Vec<String> = hierarchy
+        .iter()
+        .map(|s| {
+            s.strip_suffix(".php")
+                .or(s.strip_suffix(".html"))
+                .unwrap_or(s)
+                .to_string()
+        })
+        .collect();
+    let query = wprs_theme::block_templates::TemplateQuery {
+        slug_in: slugs.clone(),
+        ..Default::default()
+    };
+    let mut templates =
+        wprs_theme::block_templates::get_block_templates(ctx, &query, "wp_template")
+            .map_err(theme_error)?;
+    // array_flip( $slugs ): the last position of a repeated slug wins.
+    let priority = |slug: &str| slugs.iter().rposition(|s| s == slug).unwrap_or(0);
+    templates.sort_by_key(|t| priority(&t.slug));
+    Ok(templates.into_iter().next())
+}
+
+/// The two WP_REST_Templates_Controller instances.
+pub(crate) struct TemplateType {
+    pub name: &'static str,
+    pub rest_base: &'static str,
+}
+pub(crate) const WP_TEMPLATE: TemplateType = TemplateType {
+    name: "wp_template",
+    rest_base: "templates",
+};
+pub(crate) const WP_TEMPLATE_PART: TemplateType = TemplateType {
+    name: "wp_template_part",
+    rest_base: "template-parts",
+};
+pub(crate) const TEMPLATES_ITEM: &str =
+    r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"#;
+pub(crate) const PARTS_ITEM: &str =
+    r#"/wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"#;
+
+fn theme_error(error: wprs_theme::ThemeError) -> RestError {
+    RestError::from(error)
+}
+
+/// The response hooks of the templates controllers.
+pub(crate) fn require_unfiltered<C: RestContext>(
+    ctx: &mut C,
+    ty: &TemplateType,
+) -> Result<(), RestError> {
+    wprs_theme::block_templates::require_unfiltered(ctx).map_err(theme_error)?;
+    require_unhooked(ctx, &format!("rest_prepare_{}", ty.name))?;
+    require_unhooked(ctx, "rest_pre_echo_response")?;
+    Ok(())
+}
+
+/// WP_REST_Templates_Controller::_sanitize_template_id.
+pub(crate) fn sanitize_template_id(id: &[u8]) -> Vec<u8> {
+    let id = wprs_php::functions::urldecode(id);
+    let Some(last) = id.iter().rposition(|c| *c == b'/') else {
+        return id;
+    };
+    // substr( $id, $last_slash_pos - 1, 1 ): position -1 reads the last byte.
+    let before = if last == 0 {
+        id.last().copied()
+    } else {
+        Some(id[last - 1])
+    };
+    if before == Some(b'/') {
+        return id;
     }
-    // _add_block_template_info: customTemplates titles from theme.json.
-    let theme_json: serde_json::Value = serde_json::from_str(theme.theme_json)
-        .map_err(|_| RestError::Unsupported("theme.json".into()))?;
-    let custom = theme_json["customTemplates"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|t| t["name"] == slug);
-    let mut title = custom
-        .and_then(|t| t["title"].as_str())
-        .filter(|t| !t.is_empty())
-        .unwrap_or(slug)
-        .to_string();
-    let mut description = String::new();
-    let mut is_custom = true;
-    if let Some((default_title, default_description)) = default_type(slug) {
-        title = default_title;
-        description = default_description;
-        is_custom = false;
+    let mut out = id[..last].to_vec();
+    out.push(b'/');
+    out.extend_from_slice(&id[last..]);
+    out
+}
+
+/// The template ID a request names: the `id` argument (a JSON or form body
+/// value takes precedence over the URL), sanitized.
+pub(crate) fn request_id(matched: &crate::Matched, args: &PhpArray) -> Result<String, RestError> {
+    let raw = match args.get(&Key::from_bytes(b"id".to_vec())) {
+        Some(Value::String(id)) => id.clone(),
+        Some(_) => return unsupported("non-string template IDs"),
+        None => matched.param("id").unwrap_or_default().to_vec(),
+    };
+    String::from_utf8(sanitize_template_id(&raw))
+        .map_err(|_| RestError::Unsupported("non-UTF-8 template ID".into()))
+}
+
+fn not_found() -> RestErrorResponse {
+    RestErrorResponse {
+        code: "rest_template_not_found",
+        message: "No templates exist with that id.",
+        status: 404,
     }
+}
+
+/// WP_REST_Templates_Controller::get_items.
+pub(crate) fn get_items<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    q: &crate::params::Query,
+) -> Outcome {
+    require_unfiltered(ctx, ty)?;
+    let mut query = wprs_theme::block_templates::TemplateQuery::default();
+    if let Some(ids) = q.ints("wp_id") {
+        query.wp_id = ids.first().copied();
+    }
+    let string = |name: &str| -> Result<Option<String>, RestError> {
+        q.string(name)
+            .map(|s| {
+                String::from_utf8(s.to_vec())
+                    .map_err(|_| RestError::Unsupported(format!("non-UTF-8 {name}")))
+            })
+            .transpose()
+    };
+    query.area = string("area")?;
+    query.post_type = string("post_type")?;
+    let templates = wprs_theme::block_templates::get_block_templates(ctx, &query, ty.name)
+        .map_err(theme_error)?;
+    let context = context_name(q);
+    let mut items = Vec::new();
+    for template in templates {
+        let response = prepare_template(ctx, ty, template, context)?;
+        items.push(crate::for_collection(ctx, response)?);
+    }
+    Ok(Ok(RestResponse::new(crate::list(items))))
+}
+
+fn context_name(q: &crate::params::Query) -> &'static str {
+    if q.edit {
+        "edit"
+    } else if q.embed {
+        "embed"
+    } else {
+        "view"
+    }
+}
+
+/// WP_REST_Templates_Controller::get_item.
+pub(crate) fn get_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    require_unfiltered(ctx, ty)?;
+    let id = request_id(matched, &q.raw)?;
+    let from_file = matches!(q.raw.get(&Key::from_bytes(b"source".to_vec())), Some(Value::String(s)) if s == b"theme" || s == b"plugin");
+    let template = if from_file {
+        wprs_theme::block_templates::get_block_file_template(ctx, &id, ty.name)
+    } else {
+        wprs_theme::block_templates::get_block_template(ctx, &id, ty.name)
+    }
+    .map_err(theme_error)?;
+    let Some(template) = template else {
+        return Ok(Err(not_found()));
+    };
+    prepare_template(ctx, ty, template, context_name(q)).map(Ok)
+}
+
+/// get_wp_templates_original_source_field.
+fn original_source(template: &wprs_theme::block_templates::BlockTemplate) -> &'static str {
+    let origin = template.origin.as_deref().unwrap_or("");
+    if template.has_theme_file
+        && (origin == "theme"
+            || (origin.is_empty() && matches!(template.source.as_str(), "theme" | "custom")))
+    {
+        return "theme";
+    }
+    if origin == "plugin" {
+        return "plugin";
+    }
+    if !template.has_theme_file && template.source == "custom" && template.author.unwrap_or(0) == 0
+    {
+        return "site";
+    }
+    "user"
+}
+
+/// get_wp_templates_author_text_field.
+fn author_text<C: RestContext>(
+    ctx: &mut C,
+    template: &wprs_theme::block_templates::BlockTemplate,
+) -> Result<Vec<u8>, RestError> {
+    match original_source(template) {
+        "theme" => {
+            let theme = crate::global_styles::active_theme(ctx)?;
+            if theme.stylesheet != template.theme {
+                return unsupported("author text of another theme's templates");
+            }
+            let name = wprs_theme::theme_info::file_header(theme, "Name");
+            Ok(if name.is_empty() {
+                template.theme.clone().into_bytes()
+            } else {
+                name.into_bytes()
+            })
+        }
+        "plugin" => unsupported("plugin-registered templates"),
+        "site" => {
+            // get_bloginfo( 'name' ).
+            require_unhooked(ctx, "bloginfo")?;
+            match wprs_options::get(ctx, "blogname", None)? {
+                Value::String(s) => Ok(s),
+                _ => unsupported("non-string blogname"),
+            }
+        }
+        _ => {
+            let author = template.author.unwrap_or(0);
+            let p = ctx.table_prefix();
+            let name = if author > 0 {
+                ctx.query_column(&format!(
+                    "SELECT display_name FROM {p}users WHERE ID = {author}"
+                ))?
+                .into_iter()
+                .next()
+            } else {
+                None
+            };
+            Ok(name.unwrap_or_else(|| b"Unknown author".to_vec()))
+        }
+    }
+}
+
+/// mysql_to_rfc3339(), false (null in the response) for an empty or
+/// malformed value.
+fn date_or_null(date: Option<&str>) -> Value {
+    match date {
+        Some(date) => crate::posts::rfc3339(date.as_bytes()).unwrap_or(Value::Null),
+        None => Value::Null,
+    }
+}
+
+/// WP_REST_Templates_Controller::prepare_item_for_response and
+/// prepare_links for a template, in a context.
+pub(crate) fn prepare_template<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    mut template: wprs_theme::block_templates::BlockTemplate,
+    context: &str,
+) -> Result<RestResponse, RestError> {
+    let theme = crate::global_styles::active_theme(ctx)?;
     let blocks = wprs_blocks::Parser::new(template.content.as_bytes()).parse();
     let mut state = PatternState {
         inner_content: None,
@@ -445,47 +628,115 @@ fn prepare<C: RestContext + 'static>(
     let blocks = resolve_pattern_blocks(ctx, theme, blocks, &mut state)?;
     let content = wprs_blocks::serialize::blocks(&blocks)
         .map_err(|e| RestError::Unsupported(e.to_string()))?;
-    let name = wprs_theme::theme_info::file_header(theme, "Name");
-    let author_text = if name.is_empty() {
-        theme.stylesheet.to_string()
-    } else {
-        name
+    template.content = String::from_utf8(content.clone())
+        .map_err(|_| RestError::Unsupported("non-UTF-8 template content".into()))?;
+    let rendered_title = match template.wp_id {
+        Some(id) if id != 0 => {
+            match wprs_hooks::apply_filters(
+                ctx,
+                "the_title",
+                text(template.title.as_bytes()),
+                &[Value::Int(id)],
+            ) {
+                Value::String(s) => text(&s),
+                other => other,
+            }
+        }
+        _ => text(template.title.as_bytes()),
     };
-    let data = assoc(vec![
+    let mut content_fields = Vec::new();
+    if context != "embed" {
+        content_fields.push(("raw", text(&content)));
+    }
+    if context == "edit" {
+        let version = i64::from(wprs_blocks::render::has_blocks(&content));
+        content_fields.push(("block_version", Value::Int(version)));
+    }
+    let mut data = vec![
         ("id", text(template.id.as_bytes())),
         ("theme", text(template.theme.as_bytes())),
-        ("content", assoc(vec![("raw", text(&content))])),
+        ("content", assoc(content_fields)),
         ("slug", text(template.slug.as_bytes())),
-        ("source", text(b"theme")),
-        ("origin", Value::Null),
-        ("type", text(b"wp_template")),
-        ("description", text(description.as_bytes())),
+        ("source", text(template.source.as_bytes())),
+        (
+            "origin",
+            template
+                .origin
+                .as_ref()
+                .map_or(Value::Null, |o| text(o.as_bytes())),
+        ),
+        ("type", text(template.kind.as_bytes())),
+        ("description", text(template.description.as_bytes())),
         (
             "title",
             assoc(vec![
-                ("raw", text(title.as_bytes())),
-                ("rendered", text(title.as_bytes())),
+                ("raw", text(template.title.as_bytes())),
+                ("rendered", rendered_title),
             ]),
         ),
-        ("status", text(b"publish")),
-        ("wp_id", Value::Int(0)),
-        ("has_theme_file", Value::Bool(true)),
-        ("is_custom", Value::Bool(is_custom)),
-        ("author", Value::Int(0)),
-        ("modified", Value::Null),
-        ("date", Value::Null),
-        ("author_text", text(author_text.as_bytes())),
-        ("original_source", text(b"theme")),
-    ]);
-    let mut response = RestResponse::new(data);
+        ("status", text(template.status.as_bytes())),
+        ("wp_id", Value::Int(template.wp_id.unwrap_or(0))),
+        ("has_theme_file", Value::Bool(template.has_theme_file)),
+    ];
+    if template.kind == "wp_template" {
+        data.push(("is_custom", Value::Bool(template.is_custom)));
+    }
+    data.push(("author", Value::Int(template.author.unwrap_or(0))));
+    if template.kind == "wp_template_part" {
+        data.push((
+            "area",
+            template
+                .area
+                .as_ref()
+                .map_or(Value::Null, |a| text(a.as_bytes())),
+        ));
+    }
+    if context != "embed" {
+        data.push(("modified", date_or_null(template.modified.as_deref())));
+        data.push(("date", date_or_null(template.date.as_deref())));
+    }
+    let author_text = author_text(ctx, &template)?;
+    data.push(("author_text", text(&author_text)));
+    data.push((
+        "original_source",
+        text(original_source(&template).as_bytes()),
+    ));
+    let mut response = RestResponse::new(assoc(data));
     let mut links = Links::new();
-    let self_href = rest_url(ctx, format!("/wp/v2/templates/{}", template.id).as_bytes())?;
+    let self_href = rest_url(
+        ctx,
+        format!("/wp/v2/{}/{}", ty.rest_base, template.id).as_bytes(),
+    )?;
     add_link(&mut links, "self", self_href.clone(), Vec::new());
-    let collection = rest_url(ctx, b"/wp/v2/templates")?;
+    let collection = rest_url(ctx, format!("/wp/v2/{}", ty.rest_base).as_bytes())?;
     add_link(&mut links, "collection", collection, Vec::new());
-    let about = rest_url(ctx, b"wp/v2/types/wp_template")?;
+    let about = rest_url(ctx, format!("wp/v2/types/{}", ty.name).as_bytes())?;
     add_link(&mut links, "about", about, Vec::new());
-    // A theme file template has no wp_id, so no revision links.
+    // prepare_links reads the template again with get_block_template.
+    let again = wprs_theme::block_templates::get_block_template(ctx, &template.id, ty.name)
+        .map_err(theme_error)?;
+    if let Some(wp_id) = again.and_then(|t| t.wp_id).filter(|id| *id != 0) {
+        let (latest, count) = crate::posts::latest_revision(ctx, wp_id)?;
+        let base = format!("/wp/v2/{}/{}/revisions", ty.rest_base, template.id);
+        let href = rest_url(ctx, base.as_bytes())?;
+        add_link(
+            &mut links,
+            "version-history",
+            href,
+            vec![("count".into(), Value::Int(count))],
+        );
+        if count > 0 {
+            let href = rest_url(ctx, format!("{base}/{latest}").as_bytes())?;
+            add_link(
+                &mut links,
+                "predecessor-version",
+                href,
+                vec![("id".into(), Value::Int(latest))],
+            );
+        }
+    }
+    // get_available_actions: both post types map publish_posts to
+    // edit_theme_options.
     if can(ctx, b"edit_theme_options", &[])? {
         add_link(
             &mut links,
@@ -503,5 +754,616 @@ fn prepare<C: RestContext + 'static>(
         );
     }
     response.links = links;
+    Ok(response)
+}
+
+fn post_type(ty: &TemplateType) -> &'static crate::posts::PostType {
+    if ty.name == "wp_template" {
+        &crate::posts::WP_TEMPLATE
+    } else {
+        &crate::posts::WP_TEMPLATE_PART
+    }
+}
+
+fn arg<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
+    args.get(&Key::from_bytes(name.as_bytes().to_vec()))
+}
+
+/// A `title`/`content` argument: a string, or an object with `raw`.
+fn raw_arg(
+    args: &PhpArray,
+    name: &str,
+    raw_must_be_filled: bool,
+) -> Result<Option<Vec<u8>>, RestError> {
+    match arg(args, name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(Value::Array(object)) => match object.get(&Key::from_bytes(b"raw".to_vec())) {
+            Some(Value::String(raw)) if !raw_must_be_filled || (!raw.is_empty() && raw != b"0") => {
+                Ok(Some(raw.clone()))
+            }
+            None => Ok(None),
+            Some(Value::String(_)) => Ok(None),
+            Some(_) => unsupported(format!("non-string {name}.raw")),
+        },
+        Some(_) => unsupported(format!("template {name} outside strings and objects")),
+    }
+}
+
+/// prepare_item_for_database: the wp_insert_post/wp_update_post fields, the
+/// tax_input names and the meta_input pairs.
+struct Changes {
+    prepared: crate::post_save::Prepared,
+    terms: Vec<(&'static str, String)>,
+    meta: Vec<(&'static str, Vec<u8>)>,
+}
+
+fn prepare_for_database<C: RestContext>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    template: Option<&wprs_theme::block_templates::BlockTemplate>,
+    args: &PhpArray,
+) -> Result<Changes, RestError> {
+    for name in ["is_wp_suggestion", "author", "status", "type", "plugin"] {
+        if arg(args, name).is_some_and(Value::to_bool) {
+            return unsupported(format!("template writes with the {name} argument"));
+        }
+    }
+    let mut changes = Changes {
+        prepared: Vec::new(),
+        terms: Vec::new(),
+        meta: Vec::new(),
+    };
+    let custom = template.is_some_and(|t| t.source == "custom");
+    match template {
+        None => {
+            changes
+                .prepared
+                .push(("post_type", ty.name.as_bytes().to_vec()));
+            changes.prepared.push(("post_status", b"publish".to_vec()));
+            let theme = match arg(args, "theme") {
+                Some(Value::String(theme)) => String::from_utf8(theme.clone())
+                    .map_err(|_| RestError::Unsupported("non-UTF-8 theme".into()))?,
+                Some(_) => return unsupported("non-string template themes"),
+                None => crate::global_styles::active_theme(ctx)?
+                    .stylesheet
+                    .to_string(),
+            };
+            changes.terms.push(("wp_theme", theme));
+        }
+        Some(template) if !custom => {
+            changes
+                .prepared
+                .push(("post_name", template.slug.clone().into_bytes()));
+            changes
+                .prepared
+                .push(("post_type", ty.name.as_bytes().to_vec()));
+            changes.prepared.push(("post_status", b"publish".to_vec()));
+            changes.terms.push(("wp_theme", template.theme.clone()));
+            changes
+                .meta
+                .push(("origin", template.source.clone().into_bytes()));
+        }
+        Some(template) => {
+            changes
+                .prepared
+                .push(("post_name", template.slug.clone().into_bytes()));
+            changes.prepared.push(("post_status", b"publish".to_vec()));
+        }
+    }
+    let from_file = template.filter(|_| !custom);
+    match raw_arg(args, "content", false)? {
+        Some(content) => changes.prepared.push(("post_content", content)),
+        None if arg(args, "content").is_none() => {
+            if let Some(t) = from_file {
+                changes
+                    .prepared
+                    .push(("post_content", t.content.clone().into_bytes()));
+            }
+        }
+        None => {}
+    }
+    match raw_arg(args, "title", true)? {
+        Some(title) => changes.prepared.push(("post_title", title)),
+        None if arg(args, "title").is_none() => {
+            if let Some(t) = from_file {
+                changes
+                    .prepared
+                    .push(("post_title", t.title.clone().into_bytes()));
+            }
+        }
+        None => {}
+    }
+    match arg(args, "description") {
+        Some(Value::String(description)) => {
+            changes.prepared.push(("post_excerpt", description.clone()))
+        }
+        Some(_) => return unsupported("non-string template descriptions"),
+        None => {
+            if let Some(t) = from_file {
+                changes
+                    .prepared
+                    .push(("post_excerpt", t.description.clone().into_bytes()));
+            }
+        }
+    }
+    if ty.name == "wp_template_part" {
+        let area = match arg(args, "area") {
+            Some(Value::String(area)) => Some(wprs_theme::block_templates::filter_area(
+                &String::from_utf8_lossy(area),
+            )),
+            Some(_) => return unsupported("non-string template part areas"),
+            None => match template {
+                Some(t)
+                    if !custom && t.area.as_deref().is_some_and(|a| !a.is_empty() && a != "0") =>
+                {
+                    t.area
+                        .as_deref()
+                        .map(wprs_theme::block_templates::filter_area)
+                }
+                Some(t) if t.area.as_deref().is_some_and(|a| !a.is_empty() && a != "0") => None,
+                _ => Some("uncategorized".to_string()),
+            },
+        };
+        if let Some(area) = area {
+            changes.terms.push(("wp_template_part_area", area));
+        }
+    }
+    // rest_pre_insert_{$post_type}: inject_ignored_hooked_blocks_metadata_attributes
+    // returns the changes unchanged when no blocks are hooked.
+    require_unhooked(ctx, &format!("rest_pre_insert_{}", ty.name))?;
+    Ok(changes)
+}
+
+/// The template's post, inserted or updated, with its terms and meta.
+fn save<C: RestContext>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    before: Option<wprs_query::Row>,
+    changes: &Changes,
+) -> Result<Result<i64, RestErrorResponse>, RestError> {
+    let id = match crate::post_save::insert_post_with(
+        ctx,
+        post_type(ty),
+        before,
+        &changes.prepared,
+        false,
+        false,
+    )? {
+        Ok(id) => id,
+        Err(error) => return Ok(Err(error)),
+    };
+    for (taxonomy, name) in &changes.terms {
+        crate::site_terms::tax_input(ctx, id, taxonomy, name)?;
+    }
+    for (key, value) in &changes.meta {
+        crate::post_save::update_post_meta(ctx, id, key, value)?;
+    }
+    Ok(Ok(id))
+}
+
+fn write_hooks<C: RestContext>(ctx: &mut C, ty: &TemplateType) -> Result<(), RestError> {
+    require_unfiltered(ctx, ty)?;
+    require_unhooked(ctx, &format!("rest_after_insert_{}", ty.name))?;
+    require_unhooked(ctx, "wp_after_insert_post")?;
+    Ok(())
+}
+
+/// wp_delete_post( $id, true ) for a block template post: its revisions,
+/// meta and term relationships (recounting the terms), then the row.
+fn delete_template_post<C: RestContext>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    id: i64,
+) -> Result<(), RestError> {
+    for hook in [
+        "pre_delete_post",
+        "before_delete_post",
+        "delete_post",
+        "deleted_post",
+        "after_delete_post",
+        "delete_postmeta",
+        "deleted_postmeta",
+        "delete_term_relationships",
+        "deleted_term_relationships",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    require_unhooked(ctx, &format!("delete_post_{}", ty.name))?;
+    require_unhooked(ctx, &format!("deleted_post_{}", ty.name))?;
+    let p = ctx.table_prefix();
+    let mut ids: Vec<i64> = ctx
+        .query_column(&format!(
+            "SELECT ID FROM {p}posts WHERE post_parent = {id} AND post_type = 'revision'"
+        ))?
+        .into_iter()
+        .map(|v| Value::String(v).to_int())
+        .collect();
+    let children = ctx.query_column(&format!(
+        "SELECT ID FROM {p}posts WHERE post_parent = {id} AND post_type <> 'revision' LIMIT 1"
+    ))?;
+    let comments = ctx.query_column(&format!(
+        "SELECT comment_ID FROM {p}comments WHERE comment_post_ID = {id} LIMIT 1"
+    ))?;
+    if !children.is_empty() || !comments.is_empty() {
+        return unsupported("deleting template posts with children or comments");
+    }
+    let taxonomies: Vec<&str> = post_type(ty).taxonomies.iter().map(|(t, _)| *t).collect();
+    let mut recount = Vec::new();
+    for taxonomy in &taxonomies {
+        recount.push((
+            *taxonomy,
+            crate::post_save::object_tt_ids(ctx, id, taxonomy)?,
+        ));
+    }
+    ids.push(id);
+    for id in ids {
+        ctx.query_column(&format!("DELETE FROM {p}postmeta WHERE post_id = {id}"))?;
+        ctx.query_column(&format!(
+            "DELETE FROM {p}term_relationships WHERE object_id = {id}"
+        ))?;
+        ctx.query_column(&format!("DELETE FROM {p}posts WHERE ID = {id}"))?;
+    }
+    for (taxonomy, tt_ids) in recount {
+        if !tt_ids.is_empty() {
+            crate::post_save::update_term_count(ctx, &tt_ids, taxonomy)?;
+        }
+    }
+    Ok(())
+}
+
+/// WP_REST_Templates_Controller::update_item.
+pub(crate) fn update_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    args: &PhpArray,
+) -> Outcome {
+    write_hooks(ctx, ty)?;
+    let id = request_id(matched, args)?;
+    let Some(template) =
+        wprs_theme::block_templates::get_block_template(ctx, &id, ty.name).map_err(theme_error)?
+    else {
+        return Ok(Err(not_found()));
+    };
+    let before = match template.wp_id {
+        Some(wp_id) if wp_id > 0 => crate::posts::get_post(ctx, wp_id)?,
+        _ => None,
+    };
+    if matches!(arg(args, "source"), Some(Value::String(s)) if s == b"theme") {
+        if let Some(wp_id) = template.wp_id.filter(|id| *id > 0) {
+            delete_template_post(ctx, ty, wp_id)?;
+        }
+        let Some(template) = wprs_theme::block_templates::get_block_template(ctx, &id, ty.name)
+            .map_err(theme_error)?
+        else {
+            return unsupported("reverting a template without a theme file");
+        };
+        return prepare_template(ctx, ty, template, "edit").map(Ok);
+    }
+    let changes = prepare_for_database(ctx, ty, Some(&template), args)?;
+    let result = if template.source == "custom" {
+        let Some(before) = before else {
+            return unsupported("custom templates without a post");
+        };
+        save(ctx, ty, Some(before), &changes)?
+    } else {
+        save(ctx, ty, None, &changes)?
+    };
+    if let Err(mut error) = result {
+        // db_update_error is a 500; the others are 400.
+        error.status = 400;
+        return Ok(Err(error));
+    }
+    let Some(template) =
+        wprs_theme::block_templates::get_block_template(ctx, &id, ty.name).map_err(theme_error)?
+    else {
+        return unsupported("a template that vanished after saving");
+    };
+    prepare_template(ctx, ty, template, "edit").map(Ok)
+}
+
+/// WP_REST_Templates_Controller::create_item.
+pub(crate) fn create_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    args: &PhpArray,
+) -> Outcome {
+    write_hooks(ctx, ty)?;
+    if arg(args, "id").is_some() {
+        return unsupported("template creation with an id argument");
+    }
+    let slug = match arg(args, "slug") {
+        Some(Value::String(slug))
+            if !slug.is_empty()
+                && slug.iter().all(|c| {
+                    c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'_')
+                }) =>
+        {
+            slug.clone()
+        }
+        _ => return unsupported("template creation without a plain slug"),
+    };
+    let mut changes = prepare_for_database(ctx, ty, None, args)?;
+    changes.prepared.push(("post_name", slug));
+    let post_id = match save(ctx, ty, None, &changes)? {
+        Ok(id) => id,
+        Err(mut error) => {
+            error.status = 400;
+            return Ok(Err(error));
+        }
+    };
+    let query = wprs_theme::block_templates::TemplateQuery {
+        wp_id: Some(post_id),
+        ..Default::default()
+    };
+    let found = wprs_theme::block_templates::get_block_templates(ctx, &query, ty.name)
+        .map_err(theme_error)?;
+    let Some(first) = found.into_iter().next() else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_template_insert_error",
+            message: "No templates exist with that id.",
+            status: 400,
+        }));
+    };
+    let Some(template) = wprs_theme::block_templates::get_block_template(ctx, &first.id, ty.name)
+        .map_err(theme_error)?
+    else {
+        return unsupported("a template that vanished after saving");
+    };
+    // The context is the request's (view unless given).
+    let context = match arg(args, "context") {
+        Some(Value::String(c)) if c == b"edit" => "edit",
+        Some(Value::String(c)) if c == b"embed" => "embed",
+        _ => "view",
+    };
+    let template_id = template.id.clone();
+    let mut response = prepare_template(ctx, ty, template, context)?;
+    response.status = 201;
+    let location = rest_url(
+        ctx,
+        format!("wp/v2/{}/{}", ty.rest_base, template_id).as_bytes(),
+    )?;
+    response.header(
+        "Location",
+        String::from_utf8_lossy(&location).into_owned(),
+        true,
+    );
     Ok(Ok(response))
+}
+
+/// WP_REST_Templates_Controller::delete_item.
+pub(crate) fn delete_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    args: &PhpArray,
+) -> Outcome {
+    write_hooks(ctx, ty)?;
+    let id = request_id(matched, args)?;
+    let Some(template) =
+        wprs_theme::block_templates::get_block_template(ctx, &id, ty.name).map_err(theme_error)?
+    else {
+        return Ok(Err(not_found()));
+    };
+    if template.source != "custom" {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_invalid_template",
+            message: "Templates based on theme files can't be removed.",
+            status: 400,
+        }));
+    }
+    let force = match arg(args, "force") {
+        None | Some(Value::Bool(false)) => false,
+        Some(Value::Bool(true)) => true,
+        Some(Value::String(s)) if s == b"true" || s == b"1" => true,
+        Some(Value::String(s)) if s == b"false" || s == b"0" => false,
+        Some(_) => return unsupported("template force arguments outside booleans"),
+    };
+    if !force {
+        return unsupported("trashing templates");
+    }
+    let wp_id = template.wp_id.unwrap_or(0);
+    // $previous->get_data(): the data without links.
+    let previous = prepare_template(ctx, ty, template, "edit")?.data;
+    delete_template_post(ctx, ty, wp_id)?;
+    Ok(Ok(RestResponse::new(assoc(vec![
+        ("deleted", Value::Bool(true)),
+        ("previous", previous),
+    ]))))
+}
+
+pub(crate) const TEMPLATE_REVISIONS: &str =
+    r#"/wp/v2/templates/(?P<parent>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/revisions"#;
+pub(crate) const TEMPLATE_REVISION: &str = r#"/wp/v2/templates/(?P<parent>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/revisions/(?P<id>[\d]+)"#;
+pub(crate) const PART_REVISIONS: &str = r#"/wp/v2/template-parts/(?P<parent>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/revisions"#;
+pub(crate) const PART_REVISION: &str = r#"/wp/v2/template-parts/(?P<parent>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/revisions/(?P<id>[\d]+)"#;
+
+/// WP_REST_Template_Revisions_Controller::get_parent: the template's post.
+fn revision_parent<C: RestContext>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+) -> Result<
+    Result<(wprs_theme::block_templates::BlockTemplate, wprs_query::Row), RestErrorResponse>,
+    RestError,
+> {
+    let raw = matched.param("parent").unwrap_or_default();
+    let id = String::from_utf8(sanitize_template_id(raw))
+        .map_err(|_| RestError::Unsupported("non-UTF-8 template ID".into()))?;
+    let Some(template) =
+        wprs_theme::block_templates::get_block_template(ctx, &id, ty.name).map_err(theme_error)?
+    else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_parent",
+            message: "Invalid template parent ID.",
+            status: 404,
+        }));
+    };
+    let wp_id = template.wp_id.unwrap_or(0);
+    if wp_id <= 0 {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_invalid_template",
+            message: "Templates based on theme files can't have revisions.",
+            status: 400,
+        }));
+    }
+    let post = crate::posts::get_post(ctx, wp_id)?.ok_or(RestError::Database)?;
+    Ok(Ok((template, post)))
+}
+
+/// WP_REST_Revisions_Controller::get_items_permissions_check (also the
+/// item check) for templates.
+pub(crate) fn revisions_permission<C: RestContext>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let (_, post) = match revision_parent(ctx, ty, matched)? {
+        Ok(found) => found,
+        Err(error) => return Ok(Err(error)),
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    if !can(ctx, b"edit_post", &[Value::Int(id)])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_read",
+            message: "Sorry, you are not allowed to view revisions of this post.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
+/// WP_REST_Template_Revisions_Controller::prepare_item_for_response.
+fn prepare_revision<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    revision: &wprs_query::Row,
+    context: &str,
+) -> Result<RestResponse, RestError> {
+    let Some(template) =
+        wprs_theme::block_templates::from_post(ctx, revision).map_err(theme_error)?
+    else {
+        return unsupported("template revisions whose parent has no theme");
+    };
+    let id = template.id.clone();
+    let wp_id = template.wp_id.unwrap_or(0);
+    let response = prepare_template(ctx, ty, template, context)?;
+    let Value::Array(mut data) = response.data else {
+        return unsupported("non-array template data");
+    };
+    let parent = Value::String(wprs_feeds::content::field(revision, "post_parent")).to_int();
+    data.insert(Key::from_bytes(b"parent".to_vec()), Value::Int(parent));
+    let mut response = RestResponse::new(Value::Array(data));
+    let mut links = Links::new();
+    let base = format!("/wp/v2/{}/{id}", ty.rest_base);
+    let href = rest_url(ctx, format!("{base}/revisions/{wp_id}").as_bytes())?;
+    add_link(&mut links, "self", href, Vec::new());
+    let href = rest_url(ctx, base.as_bytes())?;
+    add_link(&mut links, "parent", href, Vec::new());
+    response.links = links;
+    Ok(response)
+}
+
+/// WP_REST_Revisions_Controller::get_items with the default parameters.
+pub(crate) fn get_revisions<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    require_unfiltered(ctx, ty)?;
+    let (_, post) = match revision_parent(ctx, ty, matched)? {
+        Ok(found) => found,
+        Err(error) => return Ok(Err(error)),
+    };
+    require_unhooked(ctx, "rest_revision_query")?;
+    crate::revisions::require_revision_defaults(ctx, post_type(ty))?;
+    let parent_id = wprs_query::wp_query::post_id(&post);
+    let revisions = crate::revisions::children(ctx, parent_id)?;
+    let total = revisions.len() as i64;
+    let mut items = Vec::new();
+    for revision in &revisions {
+        let response = prepare_revision(ctx, ty, revision, context_name(q))?;
+        items.push(crate::for_collection(ctx, response)?);
+    }
+    let mut response = RestResponse::new(crate::list(items));
+    response.header("X-WP-Total", total.to_string(), true);
+    response.header("X-WP-TotalPages", i64::from(total > 0).to_string(), true);
+    Ok(Ok(response))
+}
+
+/// WP_REST_Revisions_Controller::get_item.
+pub(crate) fn get_revision<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    require_unfiltered(ctx, ty)?;
+    let (_, post) = match revision_parent(ctx, ty, matched)? {
+        Ok(found) => found,
+        Err(error) => return Ok(Err(error)),
+    };
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    let revision = if id > 0 {
+        crate::posts::get_post(ctx, id)?
+    } else {
+        None
+    };
+    let Some(revision) =
+        revision.filter(|r| wprs_feeds::content::field(r, "post_type") == b"revision")
+    else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid revision ID.",
+            status: 404,
+        }));
+    };
+    let parent_id = wprs_query::wp_query::post_id(&post);
+    if Value::String(wprs_feeds::content::field(&revision, "post_parent")).to_int() != parent_id {
+        return unsupported("template revisions of another parent");
+    }
+    prepare_revision(ctx, ty, &revision, context_name(q)).map(Ok)
+}
+
+/// WP_REST_Template_Revisions_Controller::delete_item_permissions_check.
+pub(crate) fn revision_delete_permission<C: RestContext>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let (_, post) = match revision_parent(ctx, ty, matched)? {
+        Ok(found) => found,
+        Err(error) => return Ok(Err(error)),
+    };
+    let parent_id = wprs_query::wp_query::post_id(&post);
+    if !can(ctx, b"delete_post", &[Value::Int(parent_id)])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_delete",
+            message: "Sorry, you are not allowed to delete revisions of this post.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    let revision = if id > 0 {
+        crate::posts::get_post(ctx, id)?
+    } else {
+        None
+    };
+    if !revision.is_some_and(|r| wprs_feeds::content::field(&r, "post_type") == b"revision") {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid revision ID.",
+            status: 404,
+        }));
+    }
+    if !can(ctx, b"edit_theme_options", &[])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_delete",
+            message: "Sorry, you are not allowed to delete this revision.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
 }

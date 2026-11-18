@@ -59,6 +59,16 @@ pub(crate) struct PostType {
     /// wp_pattern_sync_status lifted out of meta.
     pub synced_pattern: bool,
 }
+impl PostType {
+    /// post_type_supports( 'excerpt' ) and ( 'custom-fields' ): every ported
+    /// type but wp_navigation (title, editor and revisions only).
+    pub(crate) fn excerpt(&self) -> bool {
+        self.name != "wp_navigation"
+    }
+    pub(crate) fn custom_fields(&self) -> bool {
+        self.name != "wp_navigation"
+    }
+}
 pub(crate) const POST: PostType = PostType {
     name: "post",
     rest_base: "posts",
@@ -130,6 +140,17 @@ pub(crate) const WP_GLOBAL_STYLES: PostType = site_type(
     &[("wp_theme", "")],
     false,
 );
+/// The block template post types, for wp_insert_post.
+pub(crate) const WP_TEMPLATE: PostType =
+    site_type("wp_template", "templates", &[("wp_theme", "")], true);
+pub(crate) const WP_TEMPLATE_PART: PostType = site_type(
+    "wp_template_part",
+    "template-parts",
+    &[("wp_theme", ""), ("wp_template_part_area", "")],
+    true,
+);
+/// register_post_type( 'wp_navigation' ): title, editor and revisions.
+pub(crate) const WP_NAVIGATION: PostType = site_type("wp_navigation", "navigation", &[], false);
 pub(crate) const ATTACHMENT: PostType = PostType {
     name: "attachment",
     rest_base: "media",
@@ -302,6 +323,7 @@ fn create_cap(ty: &PostType) -> &'static [u8] {
         "attachment" => b"upload_files",
         // register_post_type( 'wp_block' ): create_posts => publish_posts.
         "wp_block" => b"publish_posts",
+        "wp_navigation" => b"edit_theme_options",
         _ => b"edit_posts",
     }
 }
@@ -841,6 +863,9 @@ fn prepare_item<C: RestContext + 'static>(
     if ty.media {
         fields.retain(|(name, _)| !matches!(*name, "content" | "excerpt"));
     }
+    if !ty.excerpt() {
+        fields.retain(|(name, _)| *name != "excerpt");
+    }
     if ty.hierarchical {
         fields.push(("parent", Value::Int(int(&field(post, "post_parent")))));
         fields.push(("menu_order", Value::Int(int(&field(post, "menu_order")))));
@@ -859,7 +884,7 @@ fn prepare_item<C: RestContext + 'static>(
     if ty.media {
         // No meta is registered for attachments.
         fields.push(("meta", list(Vec::new())));
-    } else {
+    } else if ty.custom_fields() {
         fields.push(("meta", assoc(vec![("footnotes", text(&footnotes))])));
     }
     for (taxonomy, route) in ty.taxonomies {
@@ -908,7 +933,7 @@ fn prepare_item<C: RestContext + 'static>(
     Ok(response)
 }
 
-fn type_cap(ty: &PostType, name: &str) -> Result<&'static str, RestError> {
+pub(crate) fn type_cap(ty: &PostType, name: &str) -> Result<&'static str, RestError> {
     wprs_auth::capabilities::post_type(ty.name.as_bytes())
         .and_then(|caps| caps.get(name))
         .ok_or_else(|| RestError::Unsupported(format!("post type cap {name}")))
@@ -1137,6 +1162,20 @@ const EMBED: &[(&str, &[&str])] = &[
     ("featured_media", &[]),
 ];
 
+const NAVIGATION_EMBED: &[(&str, &[&str])] = &[
+    ("id", &[]),
+    ("date", &[]),
+    ("slug", &[]),
+    ("status", &[]),
+    ("type", &[]),
+    ("link", &[]),
+    ("title", &["raw", "rendered"]),
+    (
+        "content",
+        &["raw", "rendered", "protected", "block_version"],
+    ),
+];
+
 fn prepare_for<C: RestContext + 'static>(
     ctx: &mut C,
     ty: &PostType,
@@ -1144,8 +1183,18 @@ fn prepare_for<C: RestContext + 'static>(
     data: &PostData,
     q: &crate::params::Query,
 ) -> Result<RestResponse, RestError> {
-    let mut response = prepare_item(ctx, ty, post, data, q.edit)?;
-    if q.embed {
+    // WP_Navigation_Fallback::update_wp_navigation_post_schema (on
+    // rest_wp_navigation_item_schema) adds the embed context to status,
+    // content and its raw, rendered and block_version, and title.raw.
+    let navigation_embed = q.embed && ty.name == "wp_navigation";
+    let mut response = prepare_item(ctx, ty, post, data, q.edit || navigation_embed)?;
+    if navigation_embed {
+        response.data = crate::embed_view(response.data, NAVIGATION_EMBED);
+        // The action links are added only in the edit context.
+        response
+            .links
+            .retain(|rel, _| !rel.starts_with("https://api.w.org/action-"));
+    } else if q.embed {
         let keep = if ty.media { crate::media::EMBED } else { EMBED };
         response.data = crate::embed_view(response.data, keep);
         if ty.synced_pattern
@@ -1188,8 +1237,11 @@ pub(crate) fn get_item<C: RestContext + 'static>(
     let terms = object_terms(ctx, ty, &[id])?;
     let data = post_data(ctx, id, terms)?;
     let mut response = prepare_for(ctx, ty, &post, &data, q)?;
-    let link = content::get_permalink(ctx, &post)?;
-    response.link_header("alternate", &link, &[("type", "text/html")]);
+    // is_post_type_viewable(): the alternate link.
+    if ty.viewable {
+        let link = content::get_permalink(ctx, &post)?;
+        response.link_header("alternate", &link, &[("type", "text/html")]);
+    }
     Ok(Ok(response))
 }
 

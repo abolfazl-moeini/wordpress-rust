@@ -6,6 +6,10 @@
 //   state fresh-theme       ... and no wp_theme term (a fresh install)
 //   state no-template-parts no stored wp_template_part posts at all
 //   state custom-header     a published, customised header template part
+//   state no-navigation     ... and no wp_navigation posts or classic menus
+//   state site-editor       the state after an administrator first opened the
+//                           site editor: the active theme's user global
+//                           styles post exists
 global $wpdb;
 if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') { throw new RuntimeException('Site editor contract requires the disposable reference'); }
 $mode = $args[0];
@@ -37,6 +41,16 @@ switch ($state) {
             'tax_input' => ['wp_theme' => [$stylesheet], 'wp_template_part_area' => ['header']], 'meta_input' => ['origin' => 'theme']], true);
         if (is_wp_error($id)) { throw new RuntimeException('Custom header fixture failed'); }
         wp_set_current_user(0);
+        break;
+    case 'no-navigation':
+        foreach (get_posts(['post_type' => 'wp_navigation', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']) as $id) { wp_delete_post($id, true); }
+        foreach (wp_get_nav_menus() as $menu) { wp_delete_nav_menu($menu->term_id); }
+        // Fall through: the site editor state too.
+    case 'site-editor':
+        wp_set_current_user(1);
+        $id = WP_Theme_JSON_Resolver::get_user_global_styles_post_id();
+        wp_set_current_user(0);
+        if (!$id) { throw new RuntimeException('Site editor global styles post failed'); }
         break;
     default:
         throw new RuntimeException('Unknown site editor state');

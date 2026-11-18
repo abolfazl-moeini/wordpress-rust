@@ -292,7 +292,10 @@ fn prepare_revision<C: RestContext + 'static>(
 
 /// wp_revisions_enabled for a post or page: no revision constant and no
 /// wp_revisions_to_keep filters.
-fn require_revision_defaults<C: RestContext>(ctx: &mut C, ty: &PostType) -> Result<(), RestError> {
+pub(crate) fn require_revision_defaults<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+) -> Result<(), RestError> {
     if let Some(name) = ctx.unported_write_constant() {
         return unsupported(format!("revision listings with {name} configured"));
     }
@@ -301,7 +304,7 @@ fn require_revision_defaults<C: RestContext>(ctx: &mut C, ty: &PostType) -> Resu
     Ok(())
 }
 
-fn children<C: RestContext>(ctx: &mut C, parent: i64) -> Result<Vec<Row>, RestError> {
+pub(crate) fn children<C: RestContext>(ctx: &mut C, parent: i64) -> Result<Vec<Row>, RestError> {
     let prefix = ctx.table_prefix();
     Ok(ctx.query_rows(&format!(
         "SELECT {prefix}posts.* FROM {prefix}posts WHERE 1=1 AND {prefix}posts.post_parent = {parent} AND {prefix}posts.post_type = 'revision' AND (({prefix}posts.post_status = 'inherit')) ORDER BY {prefix}posts.post_date DESC, {prefix}posts.ID DESC"
