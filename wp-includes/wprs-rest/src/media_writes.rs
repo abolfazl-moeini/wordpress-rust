@@ -67,6 +67,15 @@ fn header_param(header: &[u8], name: &str) -> Option<Vec<u8>> {
 /// PHP's rfc1867 handler for the subset of multipart/form-data bodies the
 /// port accepts: plain field names, one `file` field, no nested arrays.
 pub fn parse_multipart(body: &[u8], content_type: &[u8]) -> Result<Multipart, RestError> {
+    parse_multipart_files(body, content_type, b"file")
+}
+
+/// parse_multipart with the one accepted file field named `file_field`.
+pub fn parse_multipart_files(
+    body: &[u8],
+    content_type: &[u8],
+    file_field: &[u8],
+) -> Result<Multipart, RestError> {
     let Some(boundary) = header_param(content_type, "boundary") else {
         return unsupported("multipart bodies without a boundary");
     };
@@ -123,7 +132,7 @@ pub fn parse_multipart(body: &[u8], content_type: &[u8]) -> Result<Multipart, Re
         }
         match header_param(&disposition, "filename") {
             Some(filename) => {
-                if name != b"file" || out.file.is_some() {
+                if name != file_field || out.file.is_some() {
                     return unsupported("multipart file fields other than one `file`");
                 }
                 if filename.is_empty() || filename.iter().any(|b| matches!(b, b'/' | b'\\')) {
@@ -953,7 +962,7 @@ pub(crate) fn check_supported_args(args: &PhpArray) -> Result<(), RestError> {
 }
 
 /// Text that sanitize_text_field leaves unchanged.
-fn simple_text(s: &[u8]) -> bool {
+pub fn simple_text(s: &[u8]) -> bool {
     s.iter().all(|b| b.is_ascii_graphic() || *b == b' ')
         && !s.contains(&b'<')
         && !s.contains(&b'%')

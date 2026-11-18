@@ -41,13 +41,13 @@ def raw(name, data, content_type, disposition=True, user='administrator', **extr
     return {'method': 'POST', 'route': '/wp/v2/media', 'headers': headers, 'body': data, 'user': user, **extra}
 
 
-def multipart(fields, file=None, user='administrator', route='/wp/v2/media'):
+def multipart(fields, file=None, user='administrator', route='/wp/v2/media', file_field='file'):
     parts = []
     for name, value in fields.items():
         parts.append(f'--{BOUNDARY}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n'.encode() + value.encode() + b'\r\n')
     if file:
         name, data, mime = file
-        parts.append(f'--{BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {mime}\r\n\r\n'.encode() + data + b'\r\n')
+        parts.append(f'--{BOUNDARY}\r\nContent-Disposition: form-data; name="{file_field}"; filename="{name}"\r\nContent-Type: {mime}\r\n\r\n'.encode() + data + b'\r\n')
     body = b''.join(parts) + f'--{BOUNDARY}--\r\n'.encode()
     return {'method': 'POST', 'route': route, 'headers': {'Content-Type': f'multipart/form-data; boundary={BOUNDARY}'},
             'body': body, 'user': user}
@@ -59,6 +59,16 @@ def page(path, user=None):
 
 def get(route, user='administrator'):
     return {'method': 'GET', 'route': route, 'headers': {}, 'body': None, 'user': user}
+
+
+def async_upload(data, name, body, mime, user='administrator', post_id='0'):
+    """The media-new.php uploader's POST to wp-admin/async-upload.php."""
+    fields = {'name': name, 'post_id': post_id, '_wpnonce': data['users'][user]['media_nonce'],
+              'type': '', 'tab': '', 'short': '1'}
+    step = multipart(fields, (name, body, mime), user=None, file_field='async-upload')
+    step.pop('route')
+    return {**step, 'path': '/wp-admin/async-upload.php', 'timed': True,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
 
 
 def json_step(method, route, body=None, user='administrator'):
@@ -135,6 +145,12 @@ def programs(data):
         ('front-uploaded-attachment', [raw('pixel.png', png, 'image/png'), page('/?attachment_id={last}')]),
         ('rest-sized-view', [get('/wp/v2/media/' + str(ids['sized']), user=None)]),
         ('rest-sized-edit', [get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('async-text', [async_upload(data, 'notes.txt', prose, 'text/plain')]),
+        ('async-png', [async_upload(data, 'Pixel Shot.png', png, 'image/png')]),
+        ('async-png-post', [async_upload(data, 'pixel.png', png, 'image/png', post_id=str(ids['published']))]),
+        ('async-png-page', [async_upload(data, 'pixel.png', png, 'image/png', post_id=str(ids['page']))]),
+        ('async-author', [async_upload(data, 'notes.txt', prose, 'text/plain', user='author')]),
+        ('async-then-rest', [async_upload(data, 'notes.txt', prose, 'text/plain'), get('/wp/v2/media/{last}&context=edit')]),
         ('delete-then-get', [raw('notes.txt', prose, 'text/plain'), json_step('DELETE', '/wp/v2/media/{last}&force=true'),
                              get('/wp/v2/media/{last}')]),
     ]
@@ -178,6 +194,15 @@ def cases(native, root, local, binary, config, selected, fetch):
         fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w') as output:
             json.dump({'nonce': secrets.token_hex(4)}, output)
+        # The wp-admin requests (async-upload.php) run admin.php: give the
+        # reference the state that keeps its admin_init update checks and
+        # event scheduling from contacting wordpress.org or writing.
+        admin_payload = local / 'media-admin-private.json'
+        admin_payload.unlink(missing_ok=True)
+        try:
+            native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(admin_payload))
+        finally:
+            admin_payload.unlink(missing_ok=True)
         native.wp('eval-file', str(php), 'setup', str(payload))
         data = json.loads(payload.read_text())
         uploads = {'reference': Path(data['uploads']), 'wprs': target_root / 'wp-content' / 'uploads'}
@@ -225,7 +250,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                     if stable:
                         break
                 else:
-                    errors = [{'field': 'timing', 'diff': 'requests straddled a second boundary three times'}]
+                    errors = [{'field': 'timing', 'diff': 'requests straddled a second boundary three times',
+                               'elapsed': [e for e in errors if e.get('field') == 'elapsed']}]
                 rows.append({'id': name, 'passed': not errors, 'errors': errors})
     finally:
         if server is not None:
@@ -284,13 +310,17 @@ def run_program(steps, data, fetch, base):
     for index, step in enumerate(steps):
         headers = dict(step['headers'])
         user = step.get('user')
+        if step.get('cookie'):
+            headers['Cookie'] = step['cookie']
         if user:
             headers['Cookie'] = data['users'][user]['cookie']
             if 'path' not in step:
                 headers['X-WP-Nonce'] = data['users'][user]['nonce']
-        time.sleep(1.1 - time.time() % 1)
+        time.sleep(1.01 - time.time() % 1)
         started = time.time()
         responses = {}
+
+        elapsed = {}
 
         def send(side):
             if 'path' in step:
@@ -298,6 +328,7 @@ def run_program(steps, data, fetch, base):
             else:
                 path = '/?rest_route=' + step['route'].replace('{last}', str(last.get(side, 0)))
             responses[side] = fetch(origins[side], path, headers, step['method'], step['body'])
+            elapsed[side] = round(time.time() - started, 3)
         threads = [threading.Thread(target=send, args=(side,)) for side in origins]
         for thread in threads:
             thread.start()
@@ -305,11 +336,14 @@ def run_program(steps, data, fetch, base):
             thread.join()
         # Writes and REST responses depend on time(); a front-end page
         # read (`path` steps) does not and may take longer than a second.
-        if 'path' not in step and int(time.time()) != int(started):
+        if ('path' not in step or step.get('timed')) and int(time.time()) != int(started):
+            errors.append({'step': index, 'field': 'elapsed', 'seconds': elapsed})
             return errors, False
         for side in origins:
             if side not in responses:
                 raise RuntimeError('Media request failed')
+            if responses[side]['body'].strip().isdigit():
+                last[side] = int(responses[side]['body'].strip())
             try:
                 body = json.loads(responses[side]['body'])
                 if isinstance(body, dict) and isinstance(body.get('id'), int):

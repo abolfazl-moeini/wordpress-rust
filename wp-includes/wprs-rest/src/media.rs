@@ -246,7 +246,7 @@ pub(crate) fn media_fields<C: RestContext>(
         }
     };
     let missing = if edit {
-        Some(missing_image_sizes(ctx, is_image, meta.as_ref())?)
+        Some(missing_image_sizes(ctx, id, is_image, meta.as_ref())?)
     } else {
         None
     };
@@ -313,6 +313,7 @@ pub(crate) fn media_fields<C: RestContext>(
 /// array_keys( wp_get_missing_image_subsizes( $id ) ).
 fn missing_image_sizes<C: RestContext>(
     ctx: &mut C,
+    attachment_id: i64,
     is_image: bool,
     meta: Option<&PhpArray>,
 ) -> Result<Value, RestError> {
@@ -326,11 +327,35 @@ fn missing_image_sizes<C: RestContext>(
             registered.iter().map(|s| text(s.name.as_bytes())).collect(),
         ));
     };
-    if meta.get(&key("original_image")).is_some_and(Value::to_bool) {
-        return unsupported("missing sizes of scaled or rotated images");
+    let mut width = meta.get(&key("width")).map_or(0, Value::to_int);
+    let mut height = meta.get(&key("height")).map_or(0, Value::to_int);
+    // The originally uploaded image's dimensions (wp_get_original_image_path).
+    if let Some(Value::String(original)) = meta.get(&key("original_image"))
+        && !original.is_empty()
+        && original != b"0"
+    {
+        require_unhooked(ctx, "wp_get_original_image_path")?;
+        let attached =
+            wprs_theme::attachment::attached_file(ctx, attachment_id)?.unwrap_or_default();
+        let Some(basedir) = ctx.uploads_basedir() else {
+            return unsupported("uploads without a configured content directory");
+        };
+        let dir = match attached.iter().rposition(|b| *b == b'/') {
+            Some(at) => String::from_utf8_lossy(&attached[..at]).into_owned(),
+            None => String::new(),
+        };
+        let original = String::from_utf8_lossy(original).into_owned();
+        if original.contains('/') || dir.split('/').any(|p| p == "..") {
+            return unsupported("original image paths outside the upload folder");
+        }
+        let path = basedir.join(dir).join(original);
+        if let Ok(data) = std::fs::read(&path)
+            && let Some(size) = wprs_media::image::getimagesize(&data)?
+        {
+            width = size.width;
+            height = size.height;
+        }
     }
-    let width = meta.get(&key("width")).map_or(0, Value::to_int);
-    let height = meta.get(&key("height")).map_or(0, Value::to_int);
     let existing = match meta.get(&key("sizes")) {
         Some(Value::Array(sizes)) => sizes.clone(),
         _ => PhpArray::new(),

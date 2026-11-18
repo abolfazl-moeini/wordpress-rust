@@ -15,6 +15,16 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         };
         return super::options::handle(ctx, &mut admin, &mut request);
     }
+    if pagenow == "async-upload.php" {
+        if ctx.method != "POST" {
+            return unsupported("async-upload.php without a POST upload");
+        }
+        let mut admin = match bootstrap(ctx, pagenow, "")? {
+            Ok(admin) => admin,
+            Err(denied) => return Ok(denied),
+        };
+        return super::media::async_upload(ctx, &mut admin, query);
+    }
     let mut settings_updated = false;
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
@@ -38,6 +48,7 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if !matches!(
         pagenow,
         "tools.php"
+            | "media-new.php"
             | "index.php"
             | "profile.php"
             | "edit.php"
@@ -60,6 +71,11 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     let mut list_table = None;
     match pagenow {
         "tools.php" => tools_prepare(ctx, &mut admin)?,
+        "media-new.php" => {
+            if let Err(message) = super::media::prepare(ctx, &mut admin)? {
+                return die(ctx, &admin, &message, None, 500);
+            }
+        }
         "index.php" => super::dashboard::prepare(ctx, &mut admin)?,
         "profile.php" => profile = Some(super::profile::prepare(ctx, &mut admin)?),
         "options-reading.php" => {
@@ -99,6 +115,7 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
     let content = match pagenow {
         "tools.php" => tools(ctx, &mut admin)?,
+        "media-new.php" => super::media::render(ctx, &mut admin)?,
         "edit.php" => {
             let table = list_table.ok_or("edit.php without its list table")?;
             super::edit::render(ctx, &mut admin, &table)?
@@ -172,6 +189,8 @@ fn bootstrap(
     let (id, base) = match pagenow {
         "index.php" => ("dashboard".to_string(), "dashboard".to_string()),
         "edit.php" => (format!("edit-{typenow}"), "edit".to_string()),
+        // WP_Screen::get: *-new screens drop the suffix (action 'add').
+        "media-new.php" => ("media".to_string(), "media".to_string()),
         _ => {
             let id = pagenow.trim_end_matches(".php").to_string();
             (id.clone(), id)

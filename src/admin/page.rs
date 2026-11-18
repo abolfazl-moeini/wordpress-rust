@@ -297,6 +297,8 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         ],
     )
     .map_err(err)?;
+    // pluploadL10n (wp_default_scripts).
+    super::media::localize(admin)?;
     require_unhooked(ctx, "bulk_action_observer_ids")?;
     admin
         .scripts
@@ -603,7 +605,6 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
 
 /// Handles whose extra data this port does not produce; printing one is refused.
 pub(crate) const UNPORTED_EXTRA: &[&str] = &[
-    "plupload-handlers",
     "wp-plupload",
     "comment-reply",
     "json2",

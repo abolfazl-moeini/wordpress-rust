@@ -878,132 +878,128 @@ fn dispatch<C: RestContext + 'static>(
         .as_ref()
         .and_then(|m| m.file.as_ref())
         .map(|f| f.mime.clone());
-    let outcome: Outcome =
-        match permission(ctx, &matched, method, &query, get, upload_type.as_deref())? {
-            Err(error) => Ok(Err(error)),
-            Ok(()) => {
-                let route = routes::ROUTES[matched.index].0;
-                if method != "GET" {
-                    if let Some(name) = ctx.unported_write_constant() {
-                        return unsupported(format!("REST writes with {name} configured"));
+    let allowed = permission(ctx, &matched, method, &query, get, upload_type.as_deref())?;
+    let outcome: Outcome = match allowed {
+        Err(error) => Ok(Err(error)),
+        Ok(()) => {
+            let route = routes::ROUTES[matched.index].0;
+            if method != "GET" {
+                if let Some(name) = ctx.unported_write_constant() {
+                    return unsupported(format!("REST writes with {name} configured"));
+                }
+                match (route, method) {
+                    ("/wp/v2/media", "POST") => {
+                        let (body, content_type) = ctx.request_body();
+                        // php://input is empty for multipart/form-data requests.
+                        let body = if multipart.is_some() {
+                            Vec::new()
+                        } else {
+                            body.to_vec()
+                        };
+                        let content_type = content_type.map(<[u8]>::to_vec);
+                        let raw = media_writes::RawUpload {
+                            body: &body,
+                            content_type: content_type.as_deref(),
+                            disposition: ctx.request_header("content-disposition"),
+                            md5: ctx.request_header("content-md5"),
+                        };
+                        let file = multipart.as_ref().and_then(|m| m.file.as_ref());
+                        media_writes::create(ctx, get, raw, file)
                     }
-                    match (route, method) {
-                        ("/wp/v2/media", "POST") => {
-                            let (body, content_type) = ctx.request_body();
-                            // php://input is empty for multipart/form-data requests.
-                            let body = if multipart.is_some() {
-                                Vec::new()
-                            } else {
-                                body.to_vec()
-                            };
-                            let content_type = content_type.map(<[u8]>::to_vec);
-                            let raw = media_writes::RawUpload {
-                                body: &body,
-                                content_type: content_type.as_deref(),
-                                disposition: ctx.request_header("content-disposition"),
-                                md5: ctx.request_header("content-md5"),
-                            };
-                            let file = multipart.as_ref().and_then(|m| m.file.as_ref());
-                            media_writes::create(ctx, get, raw, file)
-                        }
-                        (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                            media_writes::update(ctx, &matched, get)
-                        }
-                        (r"/wp/v2/media/(?P<id>[\d]+)", "DELETE") => {
-                            media_writes::delete(ctx, &matched, get)
-                        }
-                        ("/wp/v2/posts", "POST") => post_save::create(ctx, &posts::POST, get),
-                        ("/wp/v2/pages", "POST") => post_save::create(ctx, &posts::PAGE, get),
-                        (r"/wp/v2/posts/(?P<id>[\d]+)", "DELETE") => {
-                            post_deletes::delete(ctx, &posts::POST, &matched, get)
-                        }
-                        (r"/wp/v2/pages/(?P<id>[\d]+)", "DELETE") => {
-                            post_deletes::delete(ctx, &posts::PAGE, &matched, get)
-                        }
-                        (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                            post_save::update(ctx, &posts::POST, &matched, get)
-                        }
-                        (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                            post_save::update(ctx, &posts::PAGE, &matched, get)
-                        }
-                        ("/wp/v2/settings", "POST" | "PUT" | "PATCH") => {
-                            settings::update_item(ctx, get)
-                        }
-                        ("/wp/v2/categories", "POST") => {
-                            term_writes::create(ctx, &terms::CATEGORY, get)
-                        }
-                        ("/wp/v2/tags", "POST") => term_writes::create(ctx, &terms::POST_TAG, get),
-                        (r"/wp/v2/categories/(?P<id>[\d]+)", "DELETE") => {
-                            term_writes::delete(ctx, &terms::CATEGORY, &matched, get)
-                        }
-                        (r"/wp/v2/tags/(?P<id>[\d]+)", "DELETE") => {
-                            term_writes::delete(ctx, &terms::POST_TAG, &matched, get)
-                        }
-                        (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                            term_writes::update(ctx, &terms::CATEGORY, &matched, get)
-                        }
-                        (r"/wp/v2/tags/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                            term_writes::update(ctx, &terms::POST_TAG, &matched, get)
-                        }
-                        _ => unsupported(format!("REST handler {method} {route}")),
+                    (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        media_writes::update(ctx, &matched, get)
                     }
-                } else {
-                    match route {
-                        "/" => index::get_index(ctx, &query),
-                        _ if index::NAMESPACE_ROUTES.contains(&route) => {
-                            index::get_namespace_index(ctx, route, &query)
-                        }
-                        "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
-                        "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
-                        "/wp/v2/media" => posts::get_items(ctx, &posts::ATTACHMENT, &query),
-                        r"/wp/v2/media/(?P<id>[\d]+)" => {
-                            posts::get_item(ctx, &posts::ATTACHMENT, &matched, &query)
-                        }
-                        r"/wp/v2/posts/(?P<id>[\d]+)" => {
-                            posts::get_item(ctx, &posts::POST, &matched, &query)
-                        }
-                        r"/wp/v2/pages/(?P<id>[\d]+)" => {
-                            posts::get_item(ctx, &posts::PAGE, &matched, &query)
-                        }
-                        "/wp/v2/users" => users::get_items(ctx, &query),
-                        "/wp/v2/search" => search::get_items(ctx, &query),
-                        "/wp/v2/settings" => settings::get_item(ctx),
-                        "/wp/v2/menu-locations" => registries::menu_locations(ctx),
-                        r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
-                            registries::menu_location(ctx, &matched)
-                        }
-                        "/wp/v2/block-patterns/categories" => registries::pattern_categories(ctx),
-                        "/wp/v2/comments" => comments::get_items(ctx, &query),
-                        "/wp/v2/types" => discovery::get_types(ctx, &query),
-                        r"/wp/v2/types/(?P<type>[\w-]+)" => {
-                            discovery::get_type(ctx, &matched, &query)
-                        }
-                        "/wp/v2/taxonomies" => discovery::get_taxonomies(ctx, &query),
-                        r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)" => {
-                            discovery::get_taxonomy(ctx, &matched, &query)
-                        }
-                        "/wp/v2/statuses" => discovery::get_statuses(ctx, &query),
-                        r"/wp/v2/statuses/(?P<status>[\w-]+)" => {
-                            discovery::get_status(ctx, &matched, &query)
-                        }
-                        r"/wp/v2/comments/(?P<id>[\d]+)" => {
-                            comments::get_item(ctx, &matched, &query)
-                        }
-                        "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
-                        "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG, &query),
-                        r"/wp/v2/categories/(?P<id>[\d]+)" => {
-                            terms::get_item(ctx, &terms::CATEGORY, &matched, &query)
-                        }
-                        r"/wp/v2/tags/(?P<id>[\d]+)" => {
-                            terms::get_item(ctx, &terms::POST_TAG, &matched, &query)
-                        }
-                        r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
-                        "/wp/v2/users/me" => users::get_current_item(ctx, &query),
-                        _ => unsupported(format!("REST handler {method} {route}")),
+                    (r"/wp/v2/media/(?P<id>[\d]+)", "DELETE") => {
+                        media_writes::delete(ctx, &matched, get)
                     }
+                    ("/wp/v2/posts", "POST") => post_save::create(ctx, &posts::POST, get),
+                    ("/wp/v2/pages", "POST") => post_save::create(ctx, &posts::PAGE, get),
+                    (r"/wp/v2/posts/(?P<id>[\d]+)", "DELETE") => {
+                        post_deletes::delete(ctx, &posts::POST, &matched, get)
+                    }
+                    (r"/wp/v2/pages/(?P<id>[\d]+)", "DELETE") => {
+                        post_deletes::delete(ctx, &posts::PAGE, &matched, get)
+                    }
+                    (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        post_save::update(ctx, &posts::POST, &matched, get)
+                    }
+                    (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        post_save::update(ctx, &posts::PAGE, &matched, get)
+                    }
+                    ("/wp/v2/settings", "POST" | "PUT" | "PATCH") => {
+                        settings::update_item(ctx, get)
+                    }
+                    ("/wp/v2/categories", "POST") => {
+                        term_writes::create(ctx, &terms::CATEGORY, get)
+                    }
+                    ("/wp/v2/tags", "POST") => term_writes::create(ctx, &terms::POST_TAG, get),
+                    (r"/wp/v2/categories/(?P<id>[\d]+)", "DELETE") => {
+                        term_writes::delete(ctx, &terms::CATEGORY, &matched, get)
+                    }
+                    (r"/wp/v2/tags/(?P<id>[\d]+)", "DELETE") => {
+                        term_writes::delete(ctx, &terms::POST_TAG, &matched, get)
+                    }
+                    (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        term_writes::update(ctx, &terms::CATEGORY, &matched, get)
+                    }
+                    (r"/wp/v2/tags/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        term_writes::update(ctx, &terms::POST_TAG, &matched, get)
+                    }
+                    _ => unsupported(format!("REST handler {method} {route}")),
+                }
+            } else {
+                match route {
+                    "/" => index::get_index(ctx, &query),
+                    _ if index::NAMESPACE_ROUTES.contains(&route) => {
+                        index::get_namespace_index(ctx, route, &query)
+                    }
+                    "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
+                    "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
+                    "/wp/v2/media" => posts::get_items(ctx, &posts::ATTACHMENT, &query),
+                    r"/wp/v2/media/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::ATTACHMENT, &matched, &query)
+                    }
+                    r"/wp/v2/posts/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::POST, &matched, &query)
+                    }
+                    r"/wp/v2/pages/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::PAGE, &matched, &query)
+                    }
+                    "/wp/v2/users" => users::get_items(ctx, &query),
+                    "/wp/v2/search" => search::get_items(ctx, &query),
+                    "/wp/v2/settings" => settings::get_item(ctx),
+                    "/wp/v2/menu-locations" => registries::menu_locations(ctx),
+                    r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
+                        registries::menu_location(ctx, &matched)
+                    }
+                    "/wp/v2/block-patterns/categories" => registries::pattern_categories(ctx),
+                    "/wp/v2/comments" => comments::get_items(ctx, &query),
+                    "/wp/v2/types" => discovery::get_types(ctx, &query),
+                    r"/wp/v2/types/(?P<type>[\w-]+)" => discovery::get_type(ctx, &matched, &query),
+                    "/wp/v2/taxonomies" => discovery::get_taxonomies(ctx, &query),
+                    r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)" => {
+                        discovery::get_taxonomy(ctx, &matched, &query)
+                    }
+                    "/wp/v2/statuses" => discovery::get_statuses(ctx, &query),
+                    r"/wp/v2/statuses/(?P<status>[\w-]+)" => {
+                        discovery::get_status(ctx, &matched, &query)
+                    }
+                    r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
+                    "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
+                    "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG, &query),
+                    r"/wp/v2/categories/(?P<id>[\d]+)" => {
+                        terms::get_item(ctx, &terms::CATEGORY, &matched, &query)
+                    }
+                    r"/wp/v2/tags/(?P<id>[\d]+)" => {
+                        terms::get_item(ctx, &terms::POST_TAG, &matched, &query)
+                    }
+                    r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
+                    "/wp/v2/users/me" => users::get_current_item(ctx, &query),
+                    _ => unsupported(format!("REST handler {method} {route}")),
                 }
             }
-        };
+        }
+    };
     let mut response = match outcome? {
         Ok(response) => response,
         Err(error) => error.into_response(),

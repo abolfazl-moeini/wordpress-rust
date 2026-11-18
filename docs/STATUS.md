@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-18 (media uploads, attachment updates/deletes, content srcset).
+Updated: 2026-11-18 (media uploads, attachment updates/deletes, srcset, media-new.php).
 
 ## Scope and priority
 
@@ -55,8 +55,9 @@ capabilities) and M5 (REST reads).
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
 - Media: REST upload (raw/multipart; GIF/JPEG/PNG/WebP without EXIF, plain
   text), update and force delete; uploads dir, unique names, attachment meta;
-  front-end srcset/sizes from metadata (`media:upload`, 49 programs). Sub-size
-  bytes differ from Imagick (owner decision pending). Admin media screens: no.
+  front-end srcset/sizes; media-new.php and its async-upload.php POST
+  (`media:upload`, 55 programs). Sub-size bytes differ from Imagick (owner
+  decision pending). upload.php (library) and attachment post.php: not yet.
 - Feeds: posts RSS2 with archive/search titles, post/page comment feeds, emoji
   staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth

@@ -863,12 +863,86 @@ pub fn rawurlencode(value: &str) -> String {
         .into_owned()
 }
 
-/// html_entity_decode( $value, ENT_QUOTES, 'UTF-8' ) for entity-free text.
+/// html_entity_decode( $value, ENT_QUOTES, 'UTF-8' ) (HTML 4.01 table):
+/// numeric references and the named entities core strings use; other
+/// named references refuse.
 fn html_entity_decode(value: &str) -> Result<String, ScriptError> {
-    if value.contains('&') {
-        return unsupported("entity decoding of localized script data");
+    if !value.contains('&') {
+        return Ok(value.into());
     }
-    Ok(value.into())
+    const NAMED: &[(&str, char)] = &[
+        ("amp", '&'),
+        ("lt", '<'),
+        ("gt", '>'),
+        ("quot", '"'),
+        ("nbsp", '\u{a0}'),
+        ("hellip", '\u{2026}'),
+        ("ndash", '\u{2013}'),
+        ("mdash", '\u{2014}'),
+        ("lsquo", '\u{2018}'),
+        ("rsquo", '\u{2019}'),
+        ("ldquo", '\u{201c}'),
+        ("rdquo", '\u{201d}'),
+        ("laquo", '\u{ab}'),
+        ("raquo", '\u{bb}'),
+        ("larr", '\u{2190}'),
+        ("rarr", '\u{2192}'),
+        ("copy", '\u{a9}'),
+        ("reg", '\u{ae}'),
+        ("trade", '\u{2122}'),
+    ];
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let Some(end) = rest[1..].find(';').map(|i| i + 1) else {
+            out.push_str(rest);
+            return Ok(out);
+        };
+        let name = &rest[1..end];
+        let decoded = if let Some(number) = name.strip_prefix('#') {
+            let code = match number.strip_prefix(['x', 'X']) {
+                Some(hex) if !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()) => {
+                    u32::from_str_radix(hex, 16).ok()
+                }
+                None if !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) => {
+                    number.parse::<u32>().ok()
+                }
+                _ => None,
+            };
+            match code {
+                // ENT_HTML401 decodes ' only through the numeric form.
+                Some(code) if code != 0 && !(0x80..=0x9f).contains(&code) => {
+                    match char::from_u32(code) {
+                        Some(c) => Some(c),
+                        None => return unsupported("numeric references outside Unicode scalars"),
+                    }
+                }
+                Some(_) => return unsupported("numeric references to control code points"),
+                None => None,
+            }
+        } else if name.chars().all(|c| c.is_ascii_alphanumeric()) && !name.is_empty() {
+            match NAMED.iter().find(|(n, _)| *n == name) {
+                Some((_, c)) => Some(*c),
+                None => return unsupported("named entity decoding beyond the core table"),
+            }
+        } else {
+            None
+        };
+        match decoded {
+            Some(c) => {
+                out.push(c);
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    Ok(out)
 }
 
 /// json_encode string with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES.
