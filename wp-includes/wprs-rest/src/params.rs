@@ -856,6 +856,14 @@ pub(crate) fn validate<C: crate::RestContext>(
                         .map(|p| Value::String(p.to_vec()))
                         .collect(),
                     Value::Int(_) => vec![value.clone()],
+                    // wp_parse_list( $array ): its values.
+                    Value::Array(items)
+                        if items
+                            .iter()
+                            .all(|(_, v)| matches!(v, Value::String(_) | Value::Int(_))) =>
+                    {
+                        items.iter().map(|(_, v)| v.clone()).collect()
+                    }
                     _ => return unsupported("non-scalar post filters"),
                 };
                 if items.iter().any(|item| integer(item).is_none()) {

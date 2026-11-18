@@ -108,6 +108,8 @@ READS = [
     ('view-config-missing', '/wp/v2/view-config&kind=postType'),
     ('post-taxonomies', '/wp/v2/taxonomies&context=edit&type=post&per_page=100'),
     ('page-taxonomies', '/wp/v2/taxonomies&type=page'),
+    ('theme-editors', '/wp/v2/users&context=view&per_page=100&_fields=id%2Cname%2Cavatar_urls&capabilities%5B0%5D=edit_theme_options'),
+    ('pages-notes', '/wp/v2/comments&context=edit&post%5B0%5D=28&post%5B1%5D=2&type=note&status=all&per_page=100&_fields=id%2Cpost'),
     ('blocks', '/wp/v2/blocks&context=edit&per_page=100'),
     ('pattern-categories', '/wp/v2/wp_pattern_category&context=view&per_page=100&_fields=id%2Cname%2Cdescription%2Cslug'),
     ('pages-menu-order', '/wp/v2/pages&context=edit&per_page=100&_fields=id%2Clink%2Cmenu_order%2Cparent%2Ctitle%2Ctype&orderby=menu_order&order=asc'),
@@ -183,6 +185,13 @@ SAVES = [
         ('POST', '/?rest_route=/wp/v2/settings', {'title': 'Edited Title', 'description': 'Edited tagline'}),
         ('GET', '/', None),
     ]),
+    ('save-site-logo', [
+        ('POST', '/?rest_route=/wp/v2/settings', {'site_logo': 32, 'site_icon': 32}),
+        ('GET', '/?rest_route=/&_fields=description,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front', None),
+        ('GET', '/', None),
+        ('POST', '/?rest_route=/wp/v2/settings', {'site_logo': 0}),
+        ('GET', '/?p=1', None),
+    ]),
     ('create-navigation', [
         ('POST', '/?rest_route=/wp/v2/navigation',
          {'title': 'Main menu', 'status': 'publish', 'content': '<!-- wp:navigation-link {"label":"Home","url":"/","kind":"custom"} /-->'}),
@@ -210,6 +219,9 @@ def site_editor_requests():
         out.append((f'{role}:screen-root', role, 'GET', '/wp-admin/site-editor.php', None, 'site-editor'))
     for name, route in READS:
         out.append((f'administrator:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'site-editor'))
+    for role in ['editor', 'author', 'subscriber']:
+        out.append((f'{role}:theme-editors', role, 'GET', '/?rest_route=/wp/v2/users&context=view&per_page=100&_fields=id%2Cname%2Cavatar_urls&capabilities%5B0%5D=edit_theme_options', None, 'site-editor'))
+        out.append((f'{role}:users', role, 'GET', '/?rest_route=/wp/v2/users&per_page=100', None, 'site-editor'))
     for role in ['author', 'subscriber', 'anonymous']:
         out.append((f'{role}:view-config-page', role, 'GET', '/?rest_route=/wp/v2/view-config&kind=postType&name=page', None, 'site-editor'))
         out.append((f'{role}:view-config-root', role, 'GET', '/?rest_route=/wp/v2/view-config&kind=root&name=site', None, 'site-editor'))

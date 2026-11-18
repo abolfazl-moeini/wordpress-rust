@@ -314,6 +314,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
                 | "/wp-block-editor/v1/navigation-fallback"
                 | "/wp/v2/view-config"
+                | "/wp/v2/users"
                 | templates::TEMPLATES_ITEM
                 | templates::PARTS_ITEM
                 | templates::TEMPLATE_REVISIONS

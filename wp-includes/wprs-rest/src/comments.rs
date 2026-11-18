@@ -600,7 +600,9 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
 /// and paging. Only an empty result is ported; preparing notes is not.
 fn post_notes<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     let posts: Vec<i64> = q.post.iter().flatten().copied().collect();
-    let plain = posts.len() == 1 && posts[0] > 0 && q.string("type") == Some(b"note".as_slice());
+    let plain = !posts.is_empty()
+        && posts.iter().all(|id| *id > 0)
+        && q.string("type") == Some(b"note".as_slice());
     // WP_Comment_Query's status: 'all' is approved or pending.
     let approved = match q.string("status").unwrap_or(b"approve") {
         b"approve" => "comment_approved = '1'",
@@ -631,11 +633,15 @@ fn post_notes<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome 
         return unsupported("logged-in comment listings other than a post's notes");
     }
     // WP_Comment_Query: comment_type 'note', status 'all' (approved or
-    // pending), one post.
+    // pending), the posts (post__in).
     let prefix = ctx.table_prefix();
+    let ids = posts
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
     let count = ctx.query_column(&format!(
-        "SELECT COUNT(*) FROM {prefix}comments WHERE {approved} AND comment_post_ID IN ({}) AND comment_type IN ('note')",
-        posts[0]
+        "SELECT COUNT(*) FROM {prefix}comments WHERE {approved} AND comment_post_ID IN ({ids}) AND comment_type IN ('note')"
     ))?;
     if count.first().is_none_or(|n| int(n) != 0) {
         return unsupported("listing existing notes in the edit context");

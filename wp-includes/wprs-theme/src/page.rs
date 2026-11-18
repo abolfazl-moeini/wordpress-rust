@@ -1672,9 +1672,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     head.extend(module_head);
     // Priority 50: fonts.
     head.extend(font_faces(ctx, &merged)?);
-    if !option(ctx, "site_icon")?.is_empty() && option(ctx, "site_icon")? != b"0" {
-        return unsupported("site icons");
-    }
+    // Priority 99: wp_site_icon.
+    head.extend(site_icon_tags(ctx)?);
 
     // wp_footer: late styles and footer scripts.
     let mut foot = Vec::new();
@@ -1951,4 +1950,53 @@ fn styles_for_blocks_cache<C: ThemeContext>(
         )?;
     }
     Ok(())
+}
+
+/// get_site_icon_url( $size ) for the current site.
+pub fn site_icon_url<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>, ThemeError> {
+    require_unhooked(ctx, "get_site_icon_url")?;
+    let id = wprs_options::get(ctx, "site_icon", None)?.to_int();
+    if id == 0 {
+        return Ok(Vec::new());
+    }
+    if size >= 512 {
+        return Ok(
+            crate::attachment::wp_get_attachment_image_src(ctx, id, b"full")?
+                .map(|(url, ..)| url)
+                .unwrap_or_default(),
+        );
+    }
+    Ok(crate::attachment::image_url_for_box(ctx, id, size, size)?.unwrap_or_default())
+}
+
+/// wp_site_icon(): the icon link and meta tags.
+fn site_icon_tags<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    // has_site_icon(): (bool) get_site_icon_url( 512 ).
+    let id = wprs_options::get(ctx, "site_icon", None)?.to_int();
+    if id == 0 {
+        return Ok(Vec::new());
+    }
+    require_unhooked(ctx, "site_icon_meta_tags")?;
+    if site_icon_url(ctx, 512)?.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for (size, template) in [
+        (32, "<link rel=\"icon\" href=\"{}\" sizes=\"32x32\" />"),
+        (192, "<link rel=\"icon\" href=\"{}\" sizes=\"192x192\" />"),
+        (180, "<link rel=\"apple-touch-icon\" href=\"{}\" />"),
+        (
+            270,
+            "<meta name=\"msapplication-TileImage\" content=\"{}\" />",
+        ),
+    ] {
+        let url = site_icon_url(ctx, size)?;
+        if url.is_empty() {
+            continue;
+        }
+        let url = String::from_utf8_lossy(&esc_url(ctx, &url)?).into_owned();
+        out.extend(template.replace("{}", &url).into_bytes());
+        out.push(b'\n');
+    }
+    Ok(out)
 }
