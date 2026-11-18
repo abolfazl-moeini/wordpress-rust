@@ -1,8 +1,7 @@
 //! wp-login.php?action=rp / resetpass: the reset-key cookie and its
 //! redirect, check_password_reset_key, the reset form and reset_password
-//! (wp_set_password, the default_password_nag meta and the notification
-//! check). The administrator notification email (wp_mail) is not ported: a
-//! reset that would send it is refused before any write.
+//! (wp_set_password, the default_password_nag meta and the administrator
+//! notification email, wp_password_change_notification).
 use super::{
     Ctx, Login, Result, WpError, admin_notice, esc_attr, esc_url, filter, lossy, option,
     option_bytes, require_unhooked, site_url, unsupported, wp_login_url,
@@ -279,10 +278,7 @@ pub(super) fn prepare(
 
 /// user.php::reset_password.
 fn reset_password(ctx: &mut Ctx, user: &wprs_query::Row, password: &[u8]) -> Result<()> {
-    let admin_email = option_bytes(ctx, "admin_email")?;
-    if !field(user, "user_email").eq_ignore_ascii_case(&admin_email) {
-        return unsupported("the password change notification email (wp_mail)");
-    }
+    require_unhooked(ctx, "wp_password_change_notification_email")?;
     let id = Value::String(field(user, "ID")).to_int();
     let hash = wprs_auth::pluggable::hash_password(password).map_err(|e| e.to_string())?;
     ctx.query_rows("START TRANSACTION")
@@ -337,13 +333,61 @@ fn reset_password(ctx: &mut Ctx, user: &wprs_query::Row, password: &[u8]) -> Res
             ctx.query_rows("COMMIT").map_err(|e| e.to_string())?;
             // clean_user_cache and the meta cache: the request object cache.
             ctx.cache.flush();
-            Ok(())
+            // do_action( 'after_password_reset' ): its default callback.
+            wp_password_change_notification(ctx, user)
         }
         Err(error) => {
             let _ = ctx.query_rows("ROLLBACK");
             Err(error)
         }
     }
+}
+
+/// pluggable.php::wp_password_change_notification( $user ): tells the site
+/// administrator, unless the user is the administrator.
+fn wp_password_change_notification(ctx: &mut Ctx, user: &wprs_query::Row) -> Result<()> {
+    let admin_email = option_bytes(ctx, "admin_email")?;
+    if field(user, "user_email").eq_ignore_ascii_case(&admin_email) {
+        return Ok(());
+    }
+    // switch_to_user_locale( $admin_user->ID ) / switch_to_locale( get_locale() ):
+    // only the site locale (en_US) is ported.
+    let escaped = String::from_utf8(wprs_db::esc_sql(&admin_email))
+        .map_err(|_| "non-UTF-8 admin_email".to_string())?;
+    let prefix = ctx.table_prefix();
+    let admin_locale = ctx
+        .query_rows(&format!(
+            "SELECT m.meta_value FROM {prefix}users u JOIN {prefix}usermeta m ON m.user_id = u.ID AND m.meta_key = 'locale' WHERE u.user_email = '{escaped}' ORDER BY u.ID, m.umeta_id LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .first()
+        .map(|row| field(row, "meta_value"))
+        .unwrap_or_default();
+    if !admin_locale.is_empty() && admin_locale != b"en_US" {
+        return unsupported("notification emails in an administrator locale");
+    }
+    let message = [
+        b"Password changed for user: ".as_slice(),
+        &field(user, "user_login"),
+        b"\r\n",
+    ]
+    .concat();
+    let blogname = option_bytes(ctx, "blogname")?;
+    let blogname =
+        wprs_mail::notify::wp_specialchars_decode(&blogname, wprs_mail::notify::Quotes::Both);
+    let subject = [b"[".as_slice(), &blogname, b"] Password Changed"].concat();
+    let subject =
+        wprs_mail::notify::wp_specialchars_decode(&subject, wprs_mail::notify::Quotes::None);
+    wprs_mail::wp_mail(
+        ctx,
+        Value::String(admin_email),
+        Value::String(subject),
+        Value::String(message),
+        Value::String(Vec::new()),
+        Value::Array(PhpArray::new()),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 impl Login {

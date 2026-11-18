@@ -145,7 +145,11 @@ def target_config():
     # cookies and other salted output are comparable byte for byte.
     lines = ['[database]', 'host = "127.0.0.1"', f'port = {instance.MYSQL_PORT}', f'name = "{TARGET_DB}"',
              'user = "wprs_test"', 'password = ' + json.dumps(credentials['wprs_password']),
-             'charset = "utf8mb4"', 'prefix = "wp_"', 'pool_max = 1', '[wordpress]']
+             'charset = "utf8mb4"', 'prefix = "wp_"', 'pool_max = 1']
+    # wp_mail never sends from the harness: messages are appended to this
+    # instance's mail log. [wordpress] stays last: checks append constants.
+    lines += ['[mail]', 'transport = "log"', 'log_path = ' + json.dumps(str(LOCAL / 'mail-target.jsonl')),
+              '[wordpress]']
     for name in ['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
                  'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT']:
         lines.append(name + ' = ' + json.dumps(credentials['salts'][name]))

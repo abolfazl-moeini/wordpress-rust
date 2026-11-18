@@ -887,15 +887,12 @@ impl Login {
     }
 
     /// The 'lostpassword' / 'retrievepassword' action on GET.
-    fn lost_password(&mut self, ctx: &mut Ctx) -> Result<()> {
-        let mut errors = WpError::default();
+    fn lost_password(&mut self, ctx: &mut Ctx, mut errors: WpError) -> Result<()> {
         let mut user_login = Vec::new();
-        if ctx.method == "POST" {
-            errors = self.retrieve_password(ctx)?;
-            if let Some(Value::String(v)) = self.post.get(&Key::from_bytes(b"user_login".to_vec()))
-            {
-                user_login = v.clone();
-            }
+        if ctx.method == "POST"
+            && let Some(Value::String(v)) = self.post.get(&Key::from_bytes(b"user_login".to_vec()))
+        {
+            user_login = v.clone();
         }
         match self.get_string("error").as_deref() {
             Some(b"invalidkey") => errors.add(
@@ -951,13 +948,15 @@ impl Login {
         self.footer(ctx, "user_login")
     }
 
-    /// retrieve_password() for a lost-password POST up to the account lookup.
-    /// Sending the reset email (get_password_reset_key, wp_mail) is refused.
-    fn retrieve_password(&mut self, ctx: &mut Ctx) -> Result<WpError> {
+    /// user.php::retrieve_password() for a lost-password POST. Ok(None) is
+    /// success (wp-login.php then redirects); otherwise the errors to show.
+    fn retrieve_password(&mut self, ctx: &mut Ctx) -> Result<Option<WpError>> {
         for hook in [
             "lostpassword_user_data",
             "lostpassword_post",
             "lostpassword_errors",
+            "retreive_password",
+            "random_password",
         ] {
             require_unhooked(ctx, hook)?;
         }
@@ -965,10 +964,10 @@ impl Login {
         let raw = match self.post.get(&Key::from_bytes(b"user_login".to_vec())) {
             Some(Value::String(v)) if !v.is_empty() && v != b"0" => v.clone(),
             Some(Value::String(_)) | None => Vec::new(),
-            Some(_) => return unsupported("non-string user_login"),
+            Some(_) => Vec::new(),
         };
         let user_login = wprs_auth::pluggable::php_trim(&raw).to_vec();
-        let mut found = false;
+        let mut user_id = None;
         if user_login.is_empty() || user_login == b"0" {
             errors.add(
                 "empty_username",
@@ -989,15 +988,18 @@ impl Login {
                     "SELECT ID FROM {prefix}users WHERE user_email = '{escaped}' LIMIT 1"
                 ))
                 .map_err(|e| e.to_string())?;
-            found = !rows.is_empty();
-            if !found {
+            user_id = rows
+                .first()
+                .and_then(|row| wprs_query::wp_query::post_field(row, "ID"))
+                .map(|id| Value::String(id.to_vec()).to_int() as u64);
+            if user_id.is_none() {
                 use wprs_auth::cookie::SessionStore;
-                found = ctx
+                user_id = ctx
                     .user_by_login(&user_login)
                     .map_err(|e| e.to_string())?
-                    .is_some();
+                    .map(|u| u.id);
             }
-            if !found {
+            if user_id.is_none() {
                 errors.add(
                     "invalid_email",
                     b"<strong>Error:</strong> There is no account with that username or email address.".to_vec(),
@@ -1006,24 +1008,217 @@ impl Login {
             }
         } else {
             use wprs_auth::cookie::SessionStore;
-            found = ctx
+            user_id = ctx
                 .user_by_login(&user_login)
                 .map_err(|e| e.to_string())?
-                .is_some();
+                .map(|u| u.id);
         }
         if errors.has_errors() {
-            return Ok(errors);
+            return Ok(Some(errors));
         }
-        if !found {
+        let Some(user_id) = user_id else {
             errors.add(
                 "invalidcombo",
                 b"<strong>Error:</strong> There is no account with that username or email address."
                     .to_vec(),
                 false,
             );
-            return Ok(errors);
+            return Ok(Some(errors));
+        };
+        let user_object = || {
+            let mut properties = PhpArray::new();
+            properties.insert(Key::from_bytes(b"ID".to_vec()), Value::Int(user_id as i64));
+            Value::Object {
+                class: "WP_User".into(),
+                properties,
+            }
+        };
+        if !apply_filters(
+            ctx,
+            "send_retrieve_password_email",
+            Value::Bool(true),
+            &[Value::String(user_login.clone()), user_object()],
+        )
+        .to_bool()
+        {
+            return Ok(None);
         }
-        unsupported("sending password reset email (get_password_reset_key, wp_mail)")
+        let row = {
+            use wprs_query::QueryContext;
+            let prefix = ctx.table_prefix();
+            ctx.query_rows(&format!(
+                "SELECT user_login, user_email FROM {prefix}users WHERE ID = {user_id} LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .ok_or("lost-password user row")?
+        };
+        let column = |name| {
+            wprs_query::wp_query::post_field(&row, name)
+                .unwrap_or_default()
+                .to_vec()
+        };
+        let user_login = column("user_login");
+        let user_email = column("user_email");
+
+        // get_password_reset_key().
+        do_action(
+            ctx,
+            "retrieve_password",
+            &[Value::String(user_login.clone())],
+        );
+        // wp_is_password_reset_allowed_for_user(): single site, so only the filter.
+        if !apply_filters(
+            ctx,
+            "allow_password_reset",
+            Value::Bool(true),
+            &[Value::Int(user_id as i64)],
+        )
+        .to_bool()
+        {
+            errors.add(
+                "no_password_reset",
+                b"Password reset is not allowed for this user".to_vec(),
+                false,
+            );
+            return Ok(Some(errors));
+        }
+        let key = wprs_auth::pluggable::generate_password(20).map_err(|e| e.to_string())?;
+        let key = key.into_bytes();
+        do_action(
+            ctx,
+            "retrieve_password_key",
+            &[
+                Value::String(user_login.clone()),
+                Value::String(key.clone()),
+            ],
+        );
+        let now = wprs_auth::cookie::AuthContext::now(ctx);
+        let hashed = [
+            now.to_string().into_bytes(),
+            b":".to_vec(),
+            wprs_auth::fast_hash::wp_fast_hash(&key),
+        ]
+        .concat();
+        wprs_model::user::update_activation_key(ctx, user_id, &hashed)
+            .map_err(|e| e.to_string())?;
+        ctx.cache.flush();
+
+        // get_user_locale() and switch_to_user_locale(): only the site locale
+        // (en_US) is ported.
+        let user_locale = {
+            use wprs_query::QueryContext;
+            let prefix = ctx.table_prefix();
+            ctx.query_rows(&format!(
+                "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {user_id} AND meta_key = 'locale' ORDER BY umeta_id LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?
+            .first()
+            .and_then(|r| wprs_query::wp_query::post_field(r, "meta_value").map(<[u8]>::to_vec))
+            .unwrap_or_default()
+        };
+        if !user_locale.is_empty() && user_locale != b"en_US" {
+            return unsupported("password reset emails in a user locale");
+        }
+        let locale = String::from("en_US");
+        let blogname = option_bytes(ctx, "blogname")?;
+        let site_name =
+            wprs_mail::notify::wp_specialchars_decode(&blogname, wprs_mail::notify::Quotes::Both);
+        let mut message =
+            b"Someone has requested a password reset for the following account:\r\n\r\n".to_vec();
+        message.extend_from_slice(b"Site Name: ");
+        message.extend_from_slice(&site_name);
+        message.extend_from_slice(b"\r\n\r\nUsername: ");
+        message.extend_from_slice(&user_login);
+        message.extend_from_slice(
+            b"\r\n\r\nIf this was a mistake, ignore this email and nothing will happen.\r\n\r\n",
+        );
+        message.extend_from_slice(b"To reset your password, visit the following address:\r\n\r\n");
+        let path = format!(
+            "wp-login.php?login={}&key={}&action=rp",
+            wprs_mail::notify::rawurlencode(&user_login),
+            lossy(&key)
+        );
+        let url = site_url(ctx, &path, Some("login"))?;
+        message.extend_from_slice(&url);
+        message.extend_from_slice(format!("&wp_lang={locale}\r\n\r\n").as_bytes());
+        if let Some(ip) = ctx.request_ip.clone().filter(|ip| !ip.is_empty()) {
+            message.extend_from_slice(
+                format!("This password reset request originated from the IP address {ip}.\r\n")
+                    .as_bytes(),
+            );
+        }
+        let title = [b"[".as_slice(), &site_name, b"] Password Reset"].concat();
+        let title = filter(
+            ctx,
+            "retrieve_password_title",
+            &title,
+            &[Value::String(user_login.clone()), user_object()],
+        )?;
+        let message = apply_filters(
+            ctx,
+            "retrieve_password_message",
+            Value::String(message),
+            &[
+                Value::String(key.clone()),
+                Value::String(user_login.clone()),
+                user_object(),
+            ],
+        );
+        if !message.to_bool() {
+            return Ok(None);
+        }
+        let mut defaults = PhpArray::new();
+        defaults.insert(Key::from_bytes(b"to".to_vec()), Value::String(user_email));
+        defaults.insert(Key::from_bytes(b"subject".to_vec()), Value::String(title));
+        defaults.insert(Key::from_bytes(b"message".to_vec()), message);
+        defaults.insert(
+            Key::from_bytes(b"headers".to_vec()),
+            Value::String(Vec::new()),
+        );
+        let filtered = apply_filters(
+            ctx,
+            "retrieve_password_notification_email",
+            Value::Array(defaults.clone()),
+            &[
+                Value::String(key.clone()),
+                Value::String(user_login.clone()),
+                user_object(),
+            ],
+        );
+        let mut email = defaults;
+        if let Value::Array(filtered) = filtered {
+            for (name, value) in filtered.iter() {
+                email.insert(name.clone(), value.clone());
+            }
+        }
+        let values: Vec<Value> = email.iter().map(|(_, v)| v.clone()).collect();
+        let subject = match &values[1] {
+            Value::String(v) => Value::String(wprs_mail::notify::wp_specialchars_decode(
+                v,
+                wprs_mail::notify::Quotes::None,
+            )),
+            other => other.clone(),
+        };
+        let sent = wprs_mail::wp_mail(
+            ctx,
+            values[0].clone(),
+            subject,
+            values[2].clone(),
+            values[3].clone(),
+            Value::Array(PhpArray::new()),
+        )
+        .map_err(|e| e.to_string())?;
+        if !sent.to_bool() {
+            errors.add(
+                "retrieve_password_email_failure",
+                b"<strong>Error:</strong> The email could not be sent. Your site may not be correctly configured to send emails. <a href=\"https://wordpress.org/documentation/article/reset-your-password/\">Get support for resetting your password</a>.".to_vec(),
+                false,
+            );
+            return Ok(Some(errors));
+        }
+        Ok(None)
     }
 
     /// The 'checkemail' action.
@@ -1363,7 +1558,14 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     if let Some(constant) = ctx.unported_login_constant {
         return unsupported(&format!("the {constant} constant"));
     }
-    if ctx.cookies.iter().any(|(name, _)| name == b"wp_lang") {
+    // determine_locale(): only the site locale is installed, so wp_lang is
+    // ported for en_US (sanitize_locale_name and sanitize_text_field leave it
+    // unchanged and the determined locale equals the default).
+    if ctx
+        .cookies
+        .iter()
+        .any(|(name, value)| name == b"wp_lang" && value != b"en_US")
+    {
         return unsupported("language cookies");
     }
     // Only the logout action is ported for requests with auth cookies.
@@ -1424,9 +1626,11 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         return unsupported("non-HTML html_type");
     }
     let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
-    if get.get(&key("wp_lang")).is_some() {
-        return unsupported("wp_lang language switching");
-    }
+    let wp_lang = match get.get(&key("wp_lang")) {
+        None => false,
+        Some(Value::String(lang)) if lang == b"en_US" => true,
+        Some(_) => return unsupported("wp_lang language switching"),
+    };
     let mut action = match get.get(&key("action")) {
         Some(Value::String(a)) => lossy(a),
         _ => "login".to_string(),
@@ -1514,6 +1718,12 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
                 "wordpress_test_cookie=WP%20Cookie%20check; path={}; HttpOnly",
                 lossy(path)
             ),
+        ));
+    }
+    if wp_lang {
+        headers.push((
+            "Set-Cookie".into(),
+            format!("wp_lang=en_US; path={}; HttpOnly", lossy(&cookie_path_home)),
         ));
     }
     do_action(ctx, "login_init", &[]);
@@ -1622,7 +1832,34 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         shake: false,
     };
     match action.as_str() {
-        "lostpassword" | "retrievepassword" => page.lost_password(ctx)?,
+        "lostpassword" | "retrievepassword" => {
+            let mut errors = WpError::default();
+            if ctx.method == "POST" {
+                match page.retrieve_password(ctx)? {
+                    Some(failed) => errors = failed,
+                    None => {
+                        // $_REQUEST['redirect_to']: POST wins over GET.
+                        let requested =
+                            [page.post.get(&key("redirect_to")), page.get("redirect_to")]
+                                .into_iter()
+                                .flatten()
+                                .next()
+                                .cloned();
+                        let location = match requested {
+                            Some(Value::String(v)) if !v.is_empty() && v != b"0" => v,
+                            Some(Value::String(_)) | None => {
+                                b"wp-login.php?checkemail=confirm".to_vec()
+                            }
+                            Some(_) => return unsupported("non-string redirect_to"),
+                        };
+                        let admin = admin_url(ctx, "", "admin")?;
+                        let location = crate::login_post::safe_redirect(ctx, &location, &admin)?;
+                        return redirect(ctx, headers, location, 302).map(Some);
+                    }
+                }
+            }
+            page.lost_password(ctx, errors)?
+        }
         "checkemail" => page.check_email(ctx)?,
         "resetpass" | "rp" => page.reset_password(ctx, reset_state.take().ok_or("reset state")?)?,
         _ => page.login(ctx, &mut headers)?,
