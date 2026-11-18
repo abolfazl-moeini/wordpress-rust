@@ -2,6 +2,7 @@
 //! Source-backed block serialization parser. HTML and offsets are byte-oriented;
 //! parsing does not render blocks or consult a PHP installation.
 mod core_blocks;
+pub mod editor_data;
 pub mod parser;
 pub mod registry;
 pub mod render;

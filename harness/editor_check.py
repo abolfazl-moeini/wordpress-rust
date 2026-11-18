@@ -7,6 +7,7 @@ styles post to the reference, transfers it, and restores both afterwards.
 Each write starts from the same transferred state and is also compared by
 database state, then the state is restored.
 """
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import subprocess
@@ -82,11 +83,28 @@ def requests(data):
             name = route.split('/')[0]
             out.append((f'{role}:options-{name}', role, 'OPTIONS', f'/?rest_route=/wp/v2/{route}', None))
     out.append(('administrator:options-no-route', 'administrator', 'OPTIONS', '/?rest_route=/wp/v2/nothing-here', None))
+    # The block editor screens (post-new.php, post.php?action=edit).
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber']:
+        get(f'{role}:screen-post-new', role, '/wp-admin/post-new.php')
+        get(f'{role}:screen-page-new', role, '/wp-admin/post-new.php?post_type=page')
+        get(f'{role}:screen-edit-published', role, f'/wp-admin/post.php?post={published}&action=edit')
+        get(f'{role}:screen-edit-draft', role, f'/wp-admin/post.php?post={draft}&action=edit')
+        get(f'{role}:screen-edit-page', role, f'/wp-admin/post.php?post={page}&action=edit')
+    get('administrator:screen-edit-second', 'administrator', f'/wp-admin/post.php?post={ids["second"]}&action=edit')
+    get('administrator:screen-edit-private', 'administrator', f'/wp-admin/post.php?post={ids["private"]}&action=edit')
+    get('administrator:screen-edit-missing', 'administrator', '/wp-admin/post.php?post=999999&action=edit')
+    get('administrator:screen-edit-no-id', 'administrator', '/wp-admin/post.php?action=edit')
+    get('anonymous:screen-post-new', 'anonymous', '/wp-admin/post-new.php')
     return out
 
 
 def fetch_as(fetch, base, path, user, method, body):
     headers = {}
+    if path.startswith('/wp-admin/'):
+        # wp-admin screens authenticate with the `auth` cookie.
+        if user.get('admin_cookie'):
+            headers['Cookie'] = user['admin_cookie']
+        return fetch(base, path, headers)
     if user['cookie']:
         headers['Cookie'] = user['cookie']
         headers['X-WP-Nonce'] = user['nonce']
@@ -107,6 +125,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     pristine = local / 'editor-fixture-checkpoint.json'
     prepared = local / 'editor-prepared-checkpoint.json'
     payload = local / 'editor-contract-private.json'
+    admin_payload = local / 'editor-admin-private.json'
     state = local / 'editor-state-check.json'
     base = f'http://127.0.0.1:{port}'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
@@ -115,7 +134,7 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
         return json.loads(state.read_text())
 
-    for stale in (pristine, prepared, payload):
+    for stale in (pristine, prepared, payload, admin_payload):
         stale.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     results = []
@@ -126,6 +145,13 @@ def cases(native, root, local, binary, config, selected, fetch):
             json.dump({}, output)
         native.wp('eval-file', str(root / 'harness/php/editor-check.php'), 'setup', str(payload))
         data = json.loads(payload.read_text())
+        # wp-admin sessions, and the state that keeps admin screens from
+        # writing or calling remote services (admin_screens_check).
+        native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(admin_payload))
+        admin = json.loads(admin_payload.read_text())
+        for role, user in admin['users'].items():
+            data['users'][role]['admin_cookie'] = user['cookie']
+        data['users']['anonymous']['admin_cookie'] = ''
         if not snapshot('transfer')['passed']:
             raise RuntimeError('Editor fixture transfer differs')
         with (local / 'editor-server.log').open('w') as log:
@@ -148,12 +174,22 @@ def cases(native, root, local, binary, config, selected, fetch):
                 if selected not in (None, PREFIX, case_id):
                     continue
                 user = data['users'][role]
-                write = method not in ('GET', 'OPTIONS')
+                # Editor screens write (auto-drafts, edit locks) and embed the
+                # current time, so both sides start together after a second
+                # boundary, as admin_screens_check does.
+                screen = path.startswith('/wp-admin/')
+                write = screen or method not in ('GET', 'OPTIONS')
                 if write:
                     native.wp('eval-file', checkpoint_php, 'save', str(prepared))
                     time.sleep(1.05 - time.time() % 1)
                 try:
-                    responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
+                    if screen:
+                        with ThreadPoolExecutor(2) as pool:
+                            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body)
+                                       for side in origins}
+                            responses = {side: future.result() for side, future in futures.items()}
+                    else:
+                        responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
                     diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
                     if write:
                         after = snapshot('compare')
@@ -183,6 +219,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             snapshot('transfer')
         finally:
             payload.unlink(missing_ok=True)
+            admin_payload.unlink(missing_ok=True)
             prepared.unlink(missing_ok=True)
     return results
 

@@ -219,7 +219,8 @@ fn prepare_revision<C: RestContext + 'static>(
         }
         let raw = field(revision, column);
         let mut data = Vec::new();
-        if edit && includes(&format!("{name}.raw")) {
+        // The guid's rendered value comes first; the others start with raw.
+        if name != "guid" && edit && includes(&format!("{name}.raw")) {
             data.push(("raw", text(&raw)));
         }
         if includes(&format!("{name}.rendered")) {
@@ -230,6 +231,9 @@ fn prepare_revision<C: RestContext + 'static>(
                 _ => text(&content::the_excerpt(ctx, &raw)?),
             };
             data.push(("rendered", rendered));
+        }
+        if name == "guid" && edit && includes("guid.raw") {
+            data.push(("raw", text(&raw)));
         }
         fields.push((name, assoc(data)));
     }

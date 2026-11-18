@@ -3,6 +3,11 @@ use crate::{ThemeError, theme_json, typography};
 use serde_json::Value;
 use wprs_blocks::registry;
 
+/// _wp_to_kebab_case().
+pub fn kebab_case(text: &str) -> Result<String, ThemeError> {
+    kebab(text)
+}
+
 pub(crate) fn kebab(text: &str) -> Result<String, ThemeError> {
     if !text.is_ascii() {
         return Err(ThemeError::Unsupported(

@@ -2,9 +2,14 @@
 //! authenticated screens that are ported (wp-admin/admin.php,
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
 mod anonymous;
+mod block_editor_settings;
 mod cron;
 mod dashboard;
 mod edit;
+mod edit_form_blocks;
+mod editor;
+mod iframe_assets;
+mod media_enqueue;
 mod menu;
 mod options;
 mod page;
@@ -40,6 +45,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/" | "/wp-admin/index.php" => "index.php",
         "/wp-admin/edit.php" => "edit.php",
         "/wp-admin/post.php" => "post.php",
+        "/wp-admin/post-new.php" => "post-new.php",
         "/wp-admin/profile.php" => "profile.php",
         "/wp-admin/options-general.php" => "options-general.php",
         "/wp-admin/options.php" => "options.php",

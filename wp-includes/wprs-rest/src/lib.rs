@@ -1018,7 +1018,10 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
                     "/wp/v2/users/me" => users::get_current_item(ctx, &query),
-                    "/wp/v2/themes" => themes::get_items(ctx, &query, false),
+                    "/wp/v2/themes" => {
+                        let admin = ctx.is_admin();
+                        themes::get_items(ctx, &query, admin)
+                    }
                     "/wp/v2/templates/lookup" => templates::lookup(ctx, &query),
                     r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"# => {
                         global_styles::get_theme_items(ctx, &matched)
@@ -1182,6 +1185,93 @@ fn embed_request<C: RestContext + 'static>(ctx: &mut C, href: &[u8]) -> Result<V
         if let Value::Array(a) = &mut data {
             a.insert(Key::from_bytes(b"_links".to_vec()), links);
         }
+    }
+    Ok(data)
+}
+
+/// rest_send_allow_header for a dispatched request.
+fn send_allow_header<C: RestContext + 'static>(
+    ctx: &mut C,
+    route: &[u8],
+    method: &str,
+    get: &PhpArray,
+    result: &mut RestResponse,
+) -> Result<(), RestError> {
+    if let Some(index) = result.matched_route {
+        let matched = match_route(route, if method == "OPTIONS" { "*" } else { method })?
+            .filter(|m| m.index == index)
+            .ok_or_else(|| RestError::Unsupported("rematching REST route".into()))?;
+        // Successful post writes and term creates/updates set the request's
+        // context to 'edit' before rest_send_allow_header runs.
+        let mut allow_get = get.clone();
+        let route_pattern = routes::ROUTES[matched.index].0;
+        let term_route = route_pattern.starts_with("/wp/v2/categories")
+            || route_pattern.starts_with("/wp/v2/tags");
+        if !matches!(method, "GET" | "OPTIONS")
+            && result.status < 300
+            && !(term_route && method == "DELETE")
+        {
+            allow_get.insert(Key::from_bytes(b"context".to_vec()), text(b"edit"));
+        }
+        let q = match params::validate(ctx, route_pattern, &allow_get)? {
+            Ok(q) => q,
+            // Invalid parameters: permission callbacks still see the request.
+            Err(_) => params::Query::defaults(&allow_get),
+        };
+        // The permission callbacks see the request's own arguments; GET
+        // requests keep the URL-parameter-only checks of the ported reads.
+        let empty = PhpArray::new();
+        let arguments = if matches!(method, "GET" | "OPTIONS") {
+            empty
+        } else {
+            request_arguments(ctx, method, get)?
+        };
+        let allowed = allowed_methods(ctx, &matched, &q, &arguments)?;
+        if !allowed.is_empty() {
+            result.header("Allow", allowed.join(", "), true);
+        }
+    }
+    Ok(())
+}
+
+/// rest_filter_response_fields, then WP_REST_Server::response_to_data with
+/// `_embed` (links and embedded resources).
+fn response_to_data<C: RestContext + 'static>(
+    ctx: &mut C,
+    get: &PhpArray,
+    result: RestResponse,
+) -> Result<Value, RestError> {
+    let is_error = result.status >= 400;
+    let mut data = if is_error {
+        result.data
+    } else {
+        params::filter_fields(get, result.data)?
+    };
+    if !result.links.is_empty()
+        && (is_error || result.links_checked || params::includes_links(get)?)
+    {
+        let links = compact_links(ctx, &result.links)?;
+        match &mut data {
+            Value::Array(a) => a.insert(Key::from_bytes(b"_links".to_vec()), links),
+            _ => return unsupported("links on a non-array response"),
+        }
+    }
+    if let Some(embed) = get.get(&Key::from_bytes(b"_embed".to_vec())) {
+        let rels = parse_embed(embed)?;
+        let mut cache: Vec<(Vec<u8>, Value)> = Vec::new();
+        data = match data {
+            Value::Array(items) if params_is_list(&items) => {
+                let mut out = PhpArray::new();
+                for (i, (_, item)) in items.iter().enumerate() {
+                    out.insert(
+                        Key::Int(i as i64),
+                        embed_links(ctx, item.clone(), rels.as_deref(), &mut cache)?,
+                    );
+                }
+                Value::Array(out)
+            }
+            other => embed_links(ctx, other, rels.as_deref(), &mut cache)?,
+        };
     }
     Ok(data)
 }
@@ -1363,40 +1453,7 @@ pub fn serve<C: RestContext + 'static>(
     // rest_post_dispatch: rest_send_allow_header, then rest_filter_response_fields
     // (a no-op without `_fields`).
     require_unhooked(ctx, "rest_post_dispatch")?;
-    if let Some(index) = result.matched_route {
-        let matched = match_route(&route, if method == "OPTIONS" { "*" } else { &method })?
-            .filter(|m| m.index == index)
-            .ok_or_else(|| RestError::Unsupported("rematching REST route".into()))?;
-        // Successful post writes and term creates/updates set the request's
-        // context to 'edit' before rest_send_allow_header runs.
-        let mut allow_get = get.clone();
-        let route_pattern = routes::ROUTES[matched.index].0;
-        let term_route = route_pattern.starts_with("/wp/v2/categories")
-            || route_pattern.starts_with("/wp/v2/tags");
-        if !matches!(method.as_str(), "GET" | "OPTIONS")
-            && result.status < 300
-            && !(term_route && method == "DELETE")
-        {
-            allow_get.insert(Key::from_bytes(b"context".to_vec()), text(b"edit"));
-        }
-        let q = match params::validate(ctx, route_pattern, &allow_get)? {
-            Ok(q) => q,
-            // Invalid parameters: permission callbacks still see the request.
-            Err(_) => params::Query::defaults(&allow_get),
-        };
-        // The permission callbacks see the request's own arguments; GET
-        // requests keep the URL-parameter-only checks of the ported reads.
-        let empty = PhpArray::new();
-        let arguments = if matches!(method.as_str(), "GET" | "OPTIONS") {
-            empty
-        } else {
-            request_arguments(ctx, &method, get)?
-        };
-        let allowed = allowed_methods(ctx, &matched, &q, &arguments)?;
-        if !allowed.is_empty() {
-            result.header("Allow", allowed.join(", "), true);
-        }
-    }
+    send_allow_header(ctx, &route, &method, get, &mut result)?;
     for (name, value) in &result.headers {
         send_header(&mut headers, name, value.clone());
     }
@@ -1430,42 +1487,12 @@ pub fn serve<C: RestContext + 'static>(
     if !logged_in {
         headers.push(("Vary".into(), "Origin".into()));
     }
-    let is_error = result.status >= 400;
-    let mut data = if is_error {
-        result.data
-    } else {
-        params::filter_fields(get, result.data)?
-    };
-    if !result.links.is_empty()
-        && (is_error || result.links_checked || params::includes_links(get)?)
-    {
-        let links = compact_links(ctx, &result.links)?;
-        match &mut data {
-            Value::Array(a) => a.insert(Key::from_bytes(b"_links".to_vec()), links),
-            _ => return unsupported("links on a non-array response"),
-        }
-    }
-    if let Some(embed) = get.get(&Key::from_bytes(b"_embed".to_vec())) {
-        let rels = parse_embed(embed)?;
-        let mut cache: Vec<(Vec<u8>, Value)> = Vec::new();
-        data = match data {
-            Value::Array(items) if params_is_list(&items) => {
-                let mut out = PhpArray::new();
-                for (i, (_, item)) in items.iter().enumerate() {
-                    out.insert(
-                        Key::Int(i as i64),
-                        embed_links(ctx, item.clone(), rels.as_deref(), &mut cache)?,
-                    );
-                }
-                Value::Array(out)
-            }
-            other => embed_links(ctx, other, rels.as_deref(), &mut cache)?,
-        };
-    }
+    let status = result.status;
+    let data = response_to_data(ctx, get, result)?;
     require_unhooked(ctx, "rest_pre_echo_response")?;
     let body = json::encode(&data)?;
     Ok(Response {
-        status: result.status,
+        status,
         headers,
         body,
     })
@@ -1478,4 +1505,94 @@ impl From<wprs_theme::ThemeError> for RestError {
             other => Self::Unsupported(other.to_string()),
         }
     }
+}
+
+/// rest_preload_api_request over block_editor_rest_api_preload's paths for
+/// the current (already authenticated) user: each `(path, method)` is
+/// dispatched internally (rest_do_request), passed through the
+/// rest_post_dispatch defaults and WP_REST_Server::response_to_data, and
+/// kept when its status is 200, keyed by path (OPTIONS ones under
+/// `OPTIONS`). Returns the memo array.
+pub fn preload<C: RestContext + 'static>(
+    ctx: &mut C,
+    paths: &[(String, &str)],
+) -> Result<Value, RestError> {
+    require_unhooked(ctx, "rest_post_dispatch")?;
+    let mut memo = PhpArray::new();
+    for (path, method) in paths {
+        if path.is_empty() {
+            continue;
+        }
+        let method = if matches!(*method, "GET" | "OPTIONS") {
+            *method
+        } else {
+            "GET"
+        };
+        // untrailingslashit( $path ), then parse_url().
+        let mut path = path.trim_end_matches(['/', '\\']).to_string();
+        if path.is_empty() {
+            path = "/".into();
+        }
+        if path.contains('#') || path.starts_with("//") || path.contains("://") {
+            return unsupported("preload paths with fragments or authorities");
+        }
+        let (route, query) = match path.split_once('?') {
+            Some((route, query)) => (route.to_string(), Some(query.to_string())),
+            None => (path.clone(), None),
+        };
+        let route = if route != "/" {
+            let trimmed = route.trim_end_matches(['/', '\\']).to_string();
+            path = match &query {
+                Some(query) => format!("{trimmed}?{query}"),
+                None => trimmed.clone(),
+            };
+            trimmed
+        } else {
+            route
+        };
+        let get = match &query {
+            Some(query) if !query.is_empty() => {
+                wprs_php::functions::parse_str(query.as_bytes()).unwrap_or_default()
+            }
+            _ => PhpArray::new(),
+        };
+        let mut result = dispatch(ctx, route.as_bytes(), method, &get)?;
+        if result.status != 200 {
+            continue;
+        }
+        send_allow_header(ctx, route.as_bytes(), method, &get, &mut result)?;
+        let mut headers = PhpArray::new();
+        for (name, value) in &result.headers {
+            // The collections pass (int) totals to WP_REST_Response::header.
+            let value = if matches!(name.as_str(), "X-WP-Total" | "X-WP-TotalPages") {
+                match value.parse::<i64>() {
+                    Ok(n) => Value::Int(n),
+                    Err(_) => text(value.as_bytes()),
+                }
+            } else {
+                text(value.as_bytes())
+            };
+            headers.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        }
+        let data = match response_to_data(ctx, &get, result)? {
+            // (array) $data.
+            Value::Object { properties, .. } => Value::Array(properties),
+            Value::Array(array) => Value::Array(array),
+            _ => return unsupported("non-array preloaded REST data"),
+        };
+        let entry = assoc(vec![("body", data), ("headers", Value::Array(headers))]);
+        let key = Key::from_bytes(path.into_bytes());
+        if method == "OPTIONS" {
+            let options = Key::from_bytes(b"OPTIONS".to_vec());
+            let mut group = match memo.get(&options) {
+                Some(Value::Array(group)) => group.clone(),
+                _ => PhpArray::new(),
+            };
+            group.insert(key, entry);
+            memo.insert(options, Value::Array(group));
+        } else {
+            memo.insert(key, entry);
+        }
+    }
+    Ok(Value::Array(memo))
 }

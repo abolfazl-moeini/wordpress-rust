@@ -1060,6 +1060,15 @@ fn user_avatar_data<C: ThemeContext>(
     avatar_url(ctx, &email, size)
 }
 
+/// get_avatar_url( $user_id, array( 'size' => $size ) ).
+pub fn user_avatar_url<C: ThemeContext>(
+    ctx: &mut C,
+    user: i64,
+    size: i64,
+) -> Result<Vec<u8>, ThemeError> {
+    Ok(user_avatar_data(ctx, user, size)?.0)
+}
+
 /// The Gravatar URL part of get_avatar_data once the email is known.
 fn avatar_url<C: ThemeContext>(
     ctx: &mut C,

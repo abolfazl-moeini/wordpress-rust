@@ -440,8 +440,7 @@ fn sanitize_html_class<C: RestContext>(
     )
 }
 
-/// post-template.php::get_post_class(array(), $post_id) outside the admin,
-/// with is_home() false (the main query has not run on REST requests).
+/// post-template.php::get_post_class(array(), $post_id), with is_home() false (the main query has not run on REST requests).
 fn post_class<C: RestContext>(
     ctx: &mut C,
     ty: &PostType,
@@ -450,12 +449,13 @@ fn post_class<C: RestContext>(
 ) -> Result<Value, RestError> {
     let id = post_id(post);
     let post_type = field(post, "post_type");
-    let mut classes: Vec<Vec<u8>> = vec![
-        format!("post-{id}").into_bytes(),
-        post_type.clone(),
-        [b"type-".as_slice(), &post_type].concat(),
-        [b"status-".as_slice(), &field(post, "post_status")].concat(),
-    ];
+    let mut classes: Vec<Vec<u8>> = vec![format!("post-{id}").into_bytes()];
+    // The post type class is added outside the admin only.
+    if !ctx.is_admin() {
+        classes.push(post_type.clone());
+    }
+    classes.push([b"type-".as_slice(), &post_type].concat());
+    classes.push([b"status-".as_slice(), &field(post, "post_status")].concat());
     if ty.formats {
         match post_format(data) {
             Some(format) if !format.is_empty() && format != b"0" => {
@@ -474,8 +474,11 @@ fn post_class<C: RestContext>(
     if thumbnail_id(ctx, post, data)? != 0 {
         return unsupported("post classes for posts with thumbnails");
     }
-    // is_sticky only adds a class on the home page or in the admin.
-    let _ = is_sticky(ctx, id)?;
+    // is_sticky adds a class on the home page (never a REST request) or,
+    // as status-sticky, in the admin.
+    if is_sticky(ctx, id)? && ctx.is_admin() {
+        classes.push(b"status-sticky".to_vec());
+    }
     classes.push(b"hentry".to_vec());
     require_unhooked(ctx, "post_class_taxonomies")?;
     // get_taxonomies(['public' => true]) filtered by is_object_in_taxonomy.

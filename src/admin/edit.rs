@@ -1412,7 +1412,7 @@ fn date_parts(post: &Row) -> Result<chrono::NaiveDateTime> {
 }
 
 /// wp_check_post_lock(): the user holding a current edit lock, if another.
-fn check_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<Option<i64>> {
+pub(crate) fn check_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<Option<i64>> {
     let p = ctx.table_prefix();
     let meta = |ctx: &mut Ctx, key: &str| -> Result<Option<Vec<u8>>> {
         Ok(ctx

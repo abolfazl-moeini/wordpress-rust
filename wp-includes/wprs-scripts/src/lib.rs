@@ -11,6 +11,7 @@
 //! strategies, conditional or alternate items, inline styles, script
 //! translations and non-concatenated style tags are refused explicitly.
 pub mod defaults;
+pub mod modules;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -77,6 +78,8 @@ pub struct Dependency {
     pub bool_src: Option<String>,
     /// A style's `$args` (media); None is 'all'.
     pub media: Option<String>,
+    /// `extra['module_dependencies']`: the script module IDs it imports.
+    pub module_dependencies: Vec<String>,
 }
 impl Dependency {
     pub fn new(handle: &str, src: Option<&str>, deps: &[&str], ver: Ver, footer: bool) -> Self {
@@ -92,6 +95,7 @@ impl Dependency {
             textdomain: None,
             bool_src: None,
             media: None,
+            module_dependencies: Vec::new(),
         }
     }
 }
@@ -215,6 +219,16 @@ impl Dependencies {
         true
     }
 
+    /// add_data( $handle, 'data', "$data\n$script" ) after a localization.
+    pub fn append_data(&mut self, handle: &str, script: &str) {
+        if let Some(d) = self.get_mut(handle) {
+            d.data = Some(match d.data.take().filter(|d| !d.is_empty()) {
+                Some(data) => format!("{data}\n{script}"),
+                None => script.into(),
+            });
+        }
+    }
+
     /// WP_Styles::add_inline_style.
     pub fn add_inline_style(&mut self, handle: &str, code: &str) -> bool {
         if code.is_empty() {
@@ -229,10 +243,25 @@ impl Dependencies {
         }
     }
 
+    /// `array_merge( $queue, $to_do, $done )` as get_import_map walks it.
+    pub fn import_map_handles(&self) -> Vec<String> {
+        let mut handles = self.queue.clone();
+        handles.extend(self.to_do.iter().cloned());
+        handles.extend(self.done.iter().cloned());
+        handles
+    }
+
     /// Appends a dependency to a registered item (`->deps[] = $dep`).
     pub fn add_dependency(&mut self, handle: &str, dep: &str) {
         if let Some(d) = self.get_mut(handle) {
             d.deps.push(dep.into());
+        }
+    }
+
+    /// Removes a dependency from a registered item.
+    pub fn remove_dependency(&mut self, handle: &str, dep: &str) {
+        if let Some(d) = self.get_mut(handle) {
+            d.deps.retain(|existing| existing != dep);
         }
     }
 
@@ -260,6 +289,11 @@ impl Dependencies {
             seen.push(handle);
         }
         seen
+    }
+
+    /// The registered items, in registration order.
+    pub fn registered(&self) -> &[Dependency] {
+        &self.registered
     }
 
     /// WP_Scripts::set_translations with the default domain.
@@ -990,7 +1024,9 @@ fn script_tag<C: ScriptsContext>(
             continue;
         }
         let comparable = name.to_ascii_lowercase();
-        if comparable == b"type" || comparable == b"language" {
+        // wp_get_script_tag sets any attribute; the inline tag's type
+        // handling (non-JavaScript content) is not ported.
+        if (comparable == b"type" || comparable == b"language") && hook != "wp_script_attributes" {
             return unsupported("script type attributes");
         }
         let value = match value {

@@ -1,0 +1,993 @@
+//! wp-admin/edit-form-blocks.php: the block editor screen for a post or
+//! page, from its enqueues, REST preload data and inline editor settings up
+//! to the page markup between admin-header.php and admin-footer.php.
+use super::editor::EditorType;
+use super::page::{Admin, esc_attr, esc_html, esc_url, lossy, nonce, option, option_bytes};
+use super::{Result, require_unhooked, text, unsupported};
+use crate::{Ctx, login};
+use wprs_php::{Key, PhpArray, Value};
+use wprs_query::{QueryContext as _, Row};
+use wprs_rest::json::{Flags, encode_with};
+
+fn field(row: &Row, name: &str) -> Vec<u8> {
+    wprs_feeds::content::field(row, name)
+}
+fn int(bytes: &[u8]) -> i64 {
+    text(bytes).to_int()
+}
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+fn assoc(pairs: Vec<(&str, Value)>) -> Value {
+    let mut array = PhpArray::new();
+    for (name, value) in pairs {
+        array.insert(key(name), value);
+    }
+    Value::Array(array)
+}
+fn list(items: Vec<Value>) -> Value {
+    let mut array = PhpArray::new();
+    for (i, item) in items.into_iter().enumerate() {
+        array.insert(Key::Int(i as i64), item);
+    }
+    Value::Array(array)
+}
+
+/// wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ).
+pub(crate) fn json(value: &Value) -> Result<String> {
+    let bytes = encode_with(
+        value,
+        Flags {
+            hex_tag: true,
+            unescaped_slashes: true,
+        },
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    Ok(lossy(&bytes))
+}
+
+/// The screen title admin-header.php builds for an existing post:
+/// `Edit Post “Title”` when the post has a title.
+pub(crate) fn post_title_for_admin_title(
+    ctx: &mut Ctx,
+    ty: &EditorType,
+    post: &Row,
+) -> Result<Option<String>> {
+    let title = wprs_feeds::content::get_the_title(ctx, post).map_err(|e| e.to_string())?;
+    if title.is_empty() || title == b"0" {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "{} &#8220;{}&#8221;",
+        ty.edit_item,
+        lossy(&title)
+    )))
+}
+
+/// edit-form-blocks.php before admin-header.php; returns the page markup.
+pub(crate) fn build(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    ty: &'static EditorType,
+    post: &Row,
+) -> Result<String> {
+    let id = wprs_query::wp_query::post_id(post);
+    admin.enqueue_script("heartbeat")?;
+    admin.enqueue_script("wp-edit-post")?;
+    // rest_get_route_for_post( $post ).
+    let rest_base = if ty.name == "page" { "pages" } else { "posts" };
+    let rest_path = format!("/wp/v2/{rest_base}/{id}");
+    let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
+    let global_styles_context = if admin.can(ctx, "edit_theme_options")? {
+        "edit"
+    } else {
+        "view"
+    };
+    let mut template_lookup_slug = if ty.name == "page" {
+        "page".to_string()
+    } else {
+        format!("single-{}", ty.name)
+    };
+    let post_name = field(post, "post_name");
+    if !post_name.is_empty() && post_name != b"0" {
+        template_lookup_slug.push('-');
+        template_lookup_slug.push_str(&lossy(&post_name));
+    }
+    let styles_id = user_global_styles_post_id(ctx, theme)?;
+    let mut paths: Vec<(String, &str)> = vec![
+        ("/wp/v2/types?context=view".into(), "GET"),
+        ("/wp/v2/taxonomies?context=view".into(), "GET"),
+        (format!("{rest_path}?context=edit"), "GET"),
+        (format!("/wp/v2/types/{}?context=edit", ty.name), "GET"),
+        ("/wp/v2/users/me".into(), "GET"),
+        ("/wp/v2/media".into(), "OPTIONS"),
+        ("/wp/v2/pages".into(), "OPTIONS"),
+        ("/wp/v2/blocks".into(), "OPTIONS"),
+        ("/wp/v2/templates".into(), "OPTIONS"),
+        (format!("{rest_path}/autosaves?context=edit"), "GET"),
+        ("/wp/v2/settings".into(), "GET"),
+        ("/wp/v2/settings".into(), "OPTIONS"),
+        (
+            format!(
+                "/wp/v2/global-styles/themes/{}?context=view",
+                theme.stylesheet
+            ),
+            "GET",
+        ),
+        (
+            format!(
+                "/wp/v2/global-styles/themes/{}/variations?context=view",
+                theme.stylesheet
+            ),
+            "GET",
+        ),
+        ("/wp/v2/themes?context=edit&status=active".into(), "GET"),
+        (format!("/wp/v2/global-styles/{styles_id}"), "OPTIONS"),
+        (
+            format!("/wp/v2/global-styles/{styles_id}?context={global_styles_context}"),
+            "GET",
+        ),
+        ("/wp/v2/block-patterns/categories".into(), "GET"),
+        ("/?_fields=description,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front".into(), "GET"),
+        (
+            add_query_arg(ctx, "slug", &template_lookup_slug, "/wp/v2/templates/lookup")?,
+            "GET",
+        ),
+        ("/wp/v2/templates/lookup?slug=front-page".into(), "GET"),
+        ("/wp/v2/taxonomies?context=edit".into(), "GET"),
+        (format!("/wp/v2/{rest_base}"), "OPTIONS"),
+    ];
+    // post_type_supports( $post_type, 'author' ).
+    let author = int(&field(post, "post_author"));
+    if author > 0 {
+        paths.push((
+            format!("/wp/v2/users/{author}?context=view&_fields=id,name"),
+            "GET",
+        ));
+    }
+    block_editor_rest_api_preload(ctx, admin, &paths)?;
+    let data = wprs_blocks::editor_data::get();
+    if data["stylesheet"].as_str() != Some(theme.stylesheet) {
+        return unsupported("block editor definitions for another theme");
+    }
+    for hook in [
+        "block_categories_all",
+        "block_categories",
+        "register_block_type_args",
+        "block_type_metadata",
+        "block_type_metadata_settings",
+        "get_block_type_variations",
+        "block_bindings_supported_attributes",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    template_part_instances_unchanged(ctx)?;
+    admin.scripts.add_inline_script(
+        "wp-blocks",
+        &format!("wp.blocks.setCategories( {} );", json(&block_categories())?),
+        true,
+    );
+    // Initial edits of a new post, by post_type_supports().
+    let mut initial_edits = Vec::new();
+    let is_new_post = field(post, "post_status") == b"auto-draft";
+    if is_new_post {
+        initial_edits.push(("title", text(&field(post, "post_title"))));
+        initial_edits.push(("content", text(&field(post, "post_content"))));
+        if ty.name == "post" {
+            initial_edits.push(("excerpt", text(&field(post, "post_excerpt"))));
+        }
+    }
+    let definitions = Value::from_json(data["definitions"].clone());
+    admin.scripts.add_inline_script(
+        "wp-blocks",
+        &format!(
+            "wp.blocks.unstable__bootstrapServerSideBlockDefinitions({});",
+            json(&definitions)?
+        ),
+        true,
+    );
+    let sources = Value::from_json(data["bindings_sources"].clone());
+    if !matches!(&sources, Value::Array(a) if a.is_empty()) {
+        admin.scripts.add_inline_script(
+            "wp-blocks",
+            &format!(
+                "for ( const source of {} ) {{ wp.blocks.registerBlockBindingsSource( source ); }}",
+                json(&sources)?
+            ),
+            true,
+        );
+    }
+    // The meta box loader URL.
+    let loader_nonce = nonce(ctx, "meta-box-loader")?;
+    let meta_box_url = login::admin_url(ctx, "post.php", "admin")?;
+    let meta_box_url = login::add_query_arg(
+        ctx,
+        &[
+            ("post", Value::Int(id)),
+            ("action", text(b"edit")),
+            ("meta-box-loader", Value::Bool(true)),
+            ("meta-box-loader-nonce", text(loader_nonce.as_bytes())),
+        ],
+        &meta_box_url,
+    )?;
+    admin.scripts.add_inline_script(
+        "wp-editor",
+        &format!(
+            "var _wpMetaBoxUrl = {};",
+            json(&Value::String(meta_box_url))?
+        ),
+        false,
+    );
+    admin.scripts.add_inline_script(
+        "heartbeat",
+        "jQuery( function() {\n\t\twp.heartbeat.interval( 10 );\n\t} );",
+        true,
+    );
+    // wp_get_theme()->get_page_templates( $post ).
+    require_unhooked(ctx, "theme_templates")?;
+    require_unhooked(ctx, "default_page_template_title")?;
+    let available_templates = if ty.name == "page" {
+        page_templates(theme)?
+    } else {
+        Vec::new()
+    };
+    let available_templates = if available_templates.is_empty() {
+        Value::Array(PhpArray::new())
+    } else {
+        let mut templates = vec![("", text(b"Default template"))];
+        templates.extend(
+            available_templates
+                .iter()
+                .map(|(slug, title)| (slug.as_str(), text(title.as_bytes()))),
+        );
+        assoc(templates)
+    };
+    // Lock settings.
+    let lock_details = match super::edit::check_post_lock(ctx, id, admin.user_id)? {
+        Some(user_id) => {
+            require_unhooked(ctx, "show_post_locked_dialog")?;
+            let p = ctx.table_prefix();
+            let name = ctx
+                .query_column(&format!(
+                    "SELECT display_name FROM {p}users WHERE ID = {user_id}"
+                ))
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .next()
+                .unwrap_or_default();
+            let mut user = vec![("name", text(&name))];
+            if option(ctx, "show_avatars")?.to_bool() {
+                let avatar = wprs_theme::comments::user_avatar_url(ctx, user_id, 128)
+                    .map_err(|e| e.to_string())?;
+                user.push(("avatar", Value::String(avatar)));
+            }
+            assoc(vec![("isLocked", Value::Bool(true)), ("user", assoc(user))])
+        }
+        None => {
+            let lock = set_post_lock(ctx, id, admin.user_id)?;
+            assoc(vec![
+                ("isLocked", Value::Bool(false)),
+                ("activePostLock", text(lock.as_bytes())),
+            ])
+        }
+    };
+    for hook in ["write_your_story", "enter_title_here"] {
+        require_unhooked(ctx, hook)?;
+    }
+    let lock_nonce = nonce(ctx, &format!("lock-post_{id}"))?;
+    let unlock_nonce = nonce(ctx, &format!("update-post_{id}"))?;
+    let ajax_url = login::admin_url(ctx, "admin-ajax.php", "admin")?;
+    let rich_editing = user_can_richedit(ctx, admin)?;
+    let custom_fields = super::page::user_meta(ctx, admin.user_id, "enable_custom_fields")?
+        .is_some_and(|v| v.to_bool());
+    let mut settings: Vec<(String, Value)> = vec![
+        ("availableTemplates".into(), available_templates),
+        (
+            "disablePostFormats".into(),
+            Value::Bool(theme.post_formats.is_none()),
+        ),
+        ("titlePlaceholder".into(), text(b"Add title")),
+        ("bodyPlaceholder".into(), text(b"Type / to choose a block")),
+        ("autosaveInterval".into(), Value::Int(60)),
+        ("richEditingEnabled".into(), Value::Bool(rich_editing)),
+        ("postLock".into(), lock_details),
+        (
+            "postLockUtils".into(),
+            assoc(vec![
+                ("nonce", text(lock_nonce.as_bytes())),
+                ("unlockNonce", text(unlock_nonce.as_bytes())),
+                ("ajaxUrl", Value::String(ajax_url)),
+            ]),
+        ),
+        // wp_theme_has_theme_json() and current_theme_supports( 'block-templates' ).
+        ("supportsLayout".into(), Value::Bool(true)),
+        ("supportsTemplateMode".into(), Value::Bool(true)),
+        ("enableCustomFields".into(), Value::Bool(custom_fields)),
+        // The registries' patterns and categories registered outside init.
+        (
+            "__experimentalAdditionalBlockPatterns".into(),
+            Value::Array(PhpArray::new()),
+        ),
+        (
+            "__experimentalAdditionalBlockPatternCategories".into(),
+            Value::Array(PhpArray::new()),
+        ),
+    ];
+    // An autosave newer than the post links to it; an older one is deleted.
+    if let Some(autosave) = post_autosave(ctx, id)? {
+        let stamp = |row: &Row| -> Result<i64> {
+            let date = lossy(&field(row, "post_modified_gmt"));
+            if date == "0000-00-00 00:00:00" {
+                return unsupported("autosaves without a modified GMT date");
+            }
+            chrono::NaiveDateTime::parse_from_str(&date, "%Y-%m-%d %H:%M:%S")
+                .map(|d| d.and_utc().timestamp())
+                .map_err(|_| format!("unparseable date {date}"))
+        };
+        if stamp(&autosave)? > stamp(post)? {
+            // get_edit_post_link( $autosave->ID ) for a revision.
+            require_unhooked(ctx, "get_edit_post_link")?;
+            let autosave_id = wprs_query::wp_query::post_id(&autosave);
+            if !wprs_auth::capabilities::current_user_can(
+                ctx,
+                b"edit_post",
+                &[Value::Int(autosave_id)],
+            )
+            .map_err(|e| e.to_string())?
+            {
+                return unsupported("autosave edit links the user cannot follow");
+            }
+            let link = login::admin_url(
+                ctx,
+                &format!("revision.php?revision={autosave_id}"),
+                "admin",
+            )?;
+            settings.push((
+                "autosave".into(),
+                assoc(vec![("editLink", Value::String(link))]),
+            ));
+        } else {
+            delete_post_revision(ctx, wprs_query::wp_query::post_id(&autosave))?;
+        }
+    }
+    // New posts take their post format's block template.
+    if is_new_post && ty.name == "post" {
+        let default_format = option_bytes(ctx, "default_post_format")?;
+        if !default_format.is_empty() && default_format != b"0" {
+            return unsupported("a default post format");
+        }
+    }
+    // wp_is_block_theme() && supportsTemplateMode.
+    require_unhooked(ctx, "default_wp_template_part_areas")?;
+    settings.push(("defaultTemplatePartAreas".into(), template_part_areas()));
+    super::media_enqueue::wp_enqueue_media(ctx, admin, id)?;
+    tinymce_inline_scripts(ctx, admin)?;
+    wp_enqueue_editor(ctx, admin)?;
+    admin.enqueue_style("wp-edit-post")?;
+    enqueue_block_editor_assets(ctx, admin)?;
+    for hook in [
+        "add_meta_boxes",
+        &format!("add_meta_boxes_{}", ty.name),
+        "do_meta_boxes",
+        "filter_block_editor_meta_boxes",
+        "edit_form_after_title",
+        "edit_form_advanced",
+        "block_editor_meta_box_hidden_fields",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let settings =
+        super::block_editor_settings::get_block_editor_settings(ctx, admin, ty, post, settings)?;
+    let init = format!(
+        "( function() {{\n\twindow._wpLoadBlockEditor = new Promise( function( resolve ) {{\n\t\twp.domReady( function() {{\n\t\t\tresolve( wp.editPost.initializeEditor( 'editor', \"{}\", {id}, {}, {} ) );\n\t\t}} );\n\t}} );\n}} )();",
+        ty.name,
+        json(&settings)?,
+        json(&if initial_edits.is_empty() {
+            Value::Array(PhpArray::new())
+        } else {
+            assoc(initial_edits)
+        })?
+    );
+    admin.scripts.add_inline_script("wp-edit-post", &init, true);
+    if option_bytes(ctx, "page_for_posts")? == id.to_string().as_bytes() {
+        return unsupported("the posts page notice");
+    }
+    body(ctx, admin, ty, post)
+}
+
+/// The default block categories (get_default_block_categories()).
+pub(crate) fn block_categories() -> Value {
+    list(
+        [
+            ("text", "Text"),
+            ("media", "Media"),
+            ("design", "Design"),
+            ("widgets", "Widgets"),
+            ("theme", "Theme"),
+            ("embed", "Embeds"),
+            ("reusable", "Patterns"),
+        ]
+        .iter()
+        .map(|(slug, title)| {
+            assoc(vec![
+                ("slug", text(slug.as_bytes())),
+                ("title", text(title.as_bytes())),
+                ("icon", Value::Null),
+            ])
+        })
+        .collect(),
+    )
+}
+
+/// The generated block definitions include the template-part variations of
+/// the theme's parts and the stored template parts they were generated
+/// with; any other stored template part state refuses.
+fn template_part_instances_unchanged(ctx: &mut Ctx) -> Result<()> {
+    let p = ctx.table_prefix();
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT ID, post_name, post_status, post_modified_gmt FROM {p}posts WHERE post_type = 'wp_template_part' ORDER BY ID"
+        ))
+        .map_err(|e| e.to_string())?;
+    let expected = &wprs_blocks::editor_data::get()["stored_template_parts"];
+    let actual: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|row| {
+            serde_json::json!({
+                "ID": lossy(&field(row, "ID")),
+                "post_name": lossy(&field(row, "post_name")),
+                "post_status": lossy(&field(row, "post_status")),
+                "post_modified_gmt": lossy(&field(row, "post_modified_gmt")),
+            })
+        })
+        .collect();
+    if expected.as_array() != Some(&actual) {
+        return unsupported("block definitions for these stored template parts");
+    }
+    Ok(())
+}
+
+/// WP_Theme::get_page_templates( $post ): the theme.json customTemplates
+/// for the post type (block themes have no PHP page templates).
+fn page_templates(theme: &wprs_theme::bundled::Bundled) -> Result<Vec<(String, String)>> {
+    let data: serde_json::Value =
+        serde_json::from_str(theme.theme_json).map_err(|_| "theme.json".to_string())?;
+    Ok(data["customTemplates"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|t| {
+            t["postTypes"]
+                .as_array()
+                .is_none_or(|types| types.iter().any(|v| v == "page"))
+        })
+        .filter_map(|t| {
+            Some((
+                t["name"].as_str()?.to_string(),
+                t["title"].as_str()?.to_string(),
+            ))
+        })
+        .collect())
+}
+
+/// wp_set_post_lock(): update_post_meta( '_edit_lock', "time:user" ).
+fn set_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<String> {
+    for hook in [
+        "update_post_metadata",
+        "add_post_metadata",
+        "update_post_meta",
+        "updated_post_meta",
+        "add_post_meta",
+        "added_post_meta",
+        "sanitize_post_meta__edit_lock",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let lock = format!("{now}:{uid}");
+    let p = ctx.table_prefix();
+    let existing = ctx
+        .query_column(&format!(
+            "SELECT meta_id FROM {p}postmeta WHERE meta_key = '_edit_lock' AND post_id = {id}"
+        ))
+        .map_err(|e| e.to_string())?;
+    if existing.is_empty() {
+        ctx.query_rows(&format!(
+            "INSERT INTO {p}postmeta (post_id, meta_key, meta_value) VALUES ({id}, '_edit_lock', '{lock}')"
+        ))
+        .map_err(|e| e.to_string())?;
+    } else {
+        ctx.query_rows(&format!(
+            "UPDATE {p}postmeta SET meta_value = '{lock}' WHERE post_id = {id} AND meta_key = '_edit_lock'"
+        ))
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(lock)
+}
+
+/// user_can_richedit() with vars.php's browser detection.
+pub(crate) fn user_can_richedit(ctx: &mut Ctx, admin: &Admin) -> Result<bool> {
+    require_unhooked(ctx, "user_can_richedit")?;
+    require_unhooked(ctx, "use_google_chrome_frame")?;
+    let option = super::page::user_option(ctx, admin.user_id, "rich_editing")?;
+    // 'true' === get_user_option( 'rich_editing' ) || ! is_user_logged_in().
+    if !matches!(&option, Value::String(s) if s == b"true") {
+        return Ok(false);
+    }
+    let Some(ua) = ctx.user_agent.clone() else {
+        return Ok(false);
+    };
+    let ua = lossy(&ua);
+    let lower = ua.to_ascii_lowercase();
+    let mobile = wprs_theme::ThemeContext::theme_state(ctx).mobile;
+    let rich = if ua.contains("Lynx") {
+        false
+    } else if ua.contains("Edg") {
+        true
+    } else if ua.contains("Opera") || ua.contains("OPR/") {
+        !mobile
+    } else if lower.contains("chromeframe") {
+        // Sends X-UA-Compatible from vars.php.
+        return unsupported("Google Chrome Frame user agents");
+    } else if lower.contains("chrome") {
+        true
+    } else if lower.contains("safari") {
+        // ! wp_is_mobile() || AppleWebKit/534+.
+        !mobile || {
+            ua.find("AppleWebKit/").is_some_and(|at| {
+                let digits: String = ua[at + 12..]
+                    .chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect();
+                digits.parse::<i64>().is_ok_and(|v| v >= 534)
+            })
+        }
+    } else if ((ua.contains("MSIE") || ua.contains("Trident")) && ua.contains("Win"))
+        || (ua.contains("MSIE") && ua.contains("Mac"))
+    {
+        // $is_IE: only Trident 7 (IE 11) edits richly.
+        ua.contains("Trident/7.0;")
+    } else {
+        ua.contains("Gecko")
+    };
+    Ok(rich)
+}
+
+/// wp_get_post_autosave( $post_id ): the user's or any autosave revision.
+fn post_autosave(ctx: &mut Ctx, id: i64) -> Result<Option<Row>> {
+    let p = ctx.table_prefix();
+    Ok(ctx
+        .query_rows(&format!(
+            "SELECT * FROM {p}posts WHERE post_parent = {id} AND post_type = 'revision' AND post_status = 'inherit' AND post_name = '{id}-autosave-v1' ORDER BY post_date DESC LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next())
+}
+
+/// get_allowed_block_template_part_areas().
+fn template_part_areas() -> Value {
+    let area = |area: &str, label: &str, description: &str, icon: &str, tag: &str| {
+        assoc(vec![
+            ("area", text(area.as_bytes())),
+            ("label", text(label.as_bytes())),
+            ("description", text(description.as_bytes())),
+            ("icon", text(icon.as_bytes())),
+            ("area_tag", text(tag.as_bytes())),
+        ])
+    };
+    list(vec![
+        area(
+            "uncategorized",
+            "General",
+            "General templates often perform a specific role like displaying post content, and are not tied to any particular area.",
+            "layout",
+            "div",
+        ),
+        area(
+            "header",
+            "Header",
+            "The Header template defines a page area that typically contains a title, logo, and main navigation.",
+            "header",
+            "header",
+        ),
+        area(
+            "footer",
+            "Footer",
+            "The Footer template defines a page area that typically contains site credits, social links, or any other combination of blocks.",
+            "footer",
+            "footer",
+        ),
+        area(
+            "navigation-overlay",
+            "Navigation Overlay",
+            "The Navigation Overlay template defines an overlay area that typically contains navigation links and can be toggled open and closed.",
+            "navigation-overlay",
+            "div",
+        ),
+    ])
+}
+
+/// wp_tinymce_inline_scripts(): the classic block's TinyMCE settings.
+fn tinymce_inline_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    for hook in [
+        "wp_editor_settings",
+        "tiny_mce_plugins",
+        "disable_captions",
+        "mce_buttons",
+        "mce_buttons_2",
+        "mce_buttons_3",
+        "mce_buttons_4",
+        "mce_external_plugins",
+        "tiny_mce_before_init",
+        "includes_url",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let base = json(&text(format!("{site}/wp-includes/js/tinymce").as_bytes()))?;
+    let script = format!(
+        "window.wpEditorL10n = {{\n\t\ttinymce: {{\n\t\t\tbaseURL: {base},\n\t\t\tsuffix: \".min\",\n\t\t\tsettings: {{plugins:\"charmap,colorpicker,hr,lists,media,paste,tabfocus,textcolor,fullscreen,wordpress,wpautoresize,wpeditimage,wpemoji,wpgallery,wplink,wpdialogs,wptextpattern,wpview\",toolbar1:\"formatselect,bold,italic,bullist,numlist,blockquote,alignleft,aligncenter,alignright,link,unlink,wp_more,spellchecker,wp_add_media,wp_adv\",toolbar2:\"strikethrough,hr,forecolor,pastetext,removeformat,charmap,outdent,indent,undo,redo,wp_help\",toolbar3:\"\",toolbar4:\"\",external_plugins:[],classic_block_editor:true}},\n\t\t}}\n\t}}"
+    );
+    admin
+        .scripts
+        .add_inline_script("wp-block-library", &script, false);
+    Ok(())
+}
+
+/// wp_enqueue_editor(): _WP_Editors::enqueue_default_editor(), whose
+/// default editor scripts print on admin_print_footer_scripts (45).
+fn wp_enqueue_editor(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    require_unhooked(ctx, "wp_enqueue_editor")?;
+    // enqueue_scripts( true ).
+    admin.enqueue_script("editor")?;
+    admin.enqueue_script("quicktags")?;
+    admin.enqueue_style("buttons")?;
+    admin.enqueue_script("wplink")?;
+    admin.enqueue_script("jquery-ui-autocomplete")?;
+    admin.enqueue_script("media-upload")?;
+    admin.enqueue_style("editor-buttons")?;
+    admin.default_editor = true;
+    Ok(())
+}
+
+/// The enqueue_block_editor_assets core callbacks, in registration order.
+fn enqueue_block_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    require_unhooked(ctx, "enqueue_block_editor_assets")?;
+    // wp_enqueue_registered_block_scripts_and_styles: the core block types'
+    // style and editor style handles are not registered in the admin, and
+    // they have no script handles.
+    // enqueue_editor_block_styles_assets: register_block_style() calls.
+    let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
+    let mut lines = vec!["( function() {".to_string()];
+    for (block, name, label) in registered_block_styles(theme)? {
+        lines.push(format!(
+            "\twp.blocks.registerBlockStyle( '{block}', {} );",
+            json(&assoc(vec![
+                ("name", text(name.as_bytes())),
+                ("label", text(label.as_bytes())),
+            ]))?
+        ));
+    }
+    lines.push("} )();".into());
+    admin.scripts.add(wprs_scripts::Dependency::new(
+        "wp-block-styles",
+        None,
+        &["wp-blocks"],
+        wprs_scripts::Ver::Null,
+        true,
+    ));
+    admin
+        .scripts
+        .add_inline_script("wp-block-styles", &lines.join("\n"), true);
+    admin.enqueue_script("wp-block-styles")?;
+    // wp_enqueue_editor_block_directory_assets, wp_enqueue_editor_format_library_assets.
+    admin.enqueue_script("wp-block-directory")?;
+    admin.enqueue_style("wp-block-directory")?;
+    admin.enqueue_script("wp-format-library")?;
+    admin.enqueue_style("wp-format-library")?;
+    // wp_enqueue_block_editor_script_modules.
+    admin
+        .modules
+        .enqueue("@wordpress/latex-to-mathml/loader")
+        .map_err(|e| e.to_string())?;
+    // wp_enqueue_global_styles_css_custom_properties.
+    admin.styles.add(wprs_scripts::Dependency::new(
+        "global-styles-css-custom-properties",
+        None,
+        &[],
+        wprs_scripts::Ver::Default,
+        false,
+    ));
+    let merged = wprs_theme::global_styles::merged(ctx).map_err(|e| e.to_string())?;
+    let variables = wprs_theme::stylesheet::variables(&merged).map_err(|e| e.to_string())?;
+    admin
+        .styles
+        .add_inline_style("global-styles-css-custom-properties", &variables);
+    admin.enqueue_style("global-styles-css-custom-properties")?;
+    // _wp_enqueue_auto_register_blocks: no core block declares autoRegister.
+    Ok(())
+}
+
+/// WP_Block_Styles_Registry::get_all_registered(): the theme's
+/// register_block_style() calls (init), then the block style variations
+/// registered from its styles/ partials, grouped by block.
+fn registered_block_styles(
+    theme: &wprs_theme::bundled::Bundled,
+) -> Result<Vec<(String, String, String)>> {
+    let mut groups: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    let mut add =
+        |block: &str, name: &str, label: &str| match groups.iter_mut().find(|(b, _)| b == block) {
+            Some((_, styles)) => {
+                if !styles.iter().any(|(n, _)| n == name) {
+                    styles.push((name.into(), label.into()));
+                }
+            }
+            None => groups.push((block.into(), vec![(name.into(), label.into())])),
+        };
+    match theme.stylesheet {
+        "twentytwentyfive" => add("core/list", "checkmark-list", "Checkmark"),
+        _ => return unsupported("this theme's registered block styles"),
+    }
+    for source in theme.partials {
+        let partial: serde_json::Value =
+            serde_json::from_str(source).map_err(|_| "invalid style partial".to_string())?;
+        let slug = partial["slug"].as_str().unwrap_or_default().to_string();
+        let title = partial["title"].as_str().unwrap_or_default().to_string();
+        for block in partial["blockTypes"].as_array().into_iter().flatten() {
+            if let Some(block) = block.as_str() {
+                add(block, &slug, &title);
+            }
+        }
+    }
+    Ok(groups
+        .into_iter()
+        .flat_map(|(block, styles)| {
+            styles
+                .into_iter()
+                .map(move |(name, label)| (block.clone(), name, label))
+        })
+        .collect())
+}
+
+/// The page markup after admin-header.php.
+fn body(ctx: &mut Ctx, admin: &mut Admin, ty: &EditorType, post: &Row) -> Result<String> {
+    let id = wprs_query::wp_query::post_id(post);
+    let title = esc_html(ctx, ty_title(admin).as_bytes())?;
+    let mut out = format!(
+        "\n<div class=\"block-editor\">\n\t<h1 class=\"screen-reader-text hide-if-no-js\">{title}</h1>\n\t<div id=\"editor\" class=\"block-editor__container hide-if-no-js\"></div>\n\t<div id=\"metaboxes\" class=\"hidden\">\n\t\t"
+    );
+    out.push_str(&meta_boxes(ctx, admin, ty, post)?);
+    out.push_str("\t</div>\n\n\t\t<div class=\"wrap hide-if-js block-editor-no-js\">\n\t\t<h1 class=\"wp-heading-inline\">");
+    out.push_str(&title);
+    out.push_str("</h1>\n\t\t");
+    // The Classic Editor plugin is never installed (PHP plugins do not
+    // load): the install link.
+    require_unhooked(ctx, "block_editor_no_javascript_message")?;
+    // wp_nonce_url(): esc_html( add_query_arg( '_wpnonce', ... ) ).
+    let install = login::admin_url(
+        ctx,
+        "update.php?action=install-plugin&plugin=classic-editor",
+        "admin",
+    )?;
+    let install_nonce = nonce(ctx, "install-plugin_classic-editor")?;
+    let install = login::add_query_arg(
+        ctx,
+        &[("_wpnonce", text(install_nonce.as_bytes()))],
+        &install,
+    )?;
+    let install = esc_html(ctx, &install)?;
+    let install = esc_url(ctx, install.as_bytes())?;
+    out.push_str(&format!("<div class=\"notice notice-error\"><p>The block editor requires JavaScript. Please enable JavaScript in your browser settings, or install the <a href=\"{install}\">Classic Editor plugin</a>.</p></div>\t</div>\n</div>\n"));
+    let _ = (id, esc_attr);
+    Ok(out)
+}
+
+fn ty_title(admin: &Admin) -> String {
+    admin.title.clone()
+}
+
+/// the_block_editor_meta_boxes() for the core meta boxes, which are all
+/// back-compat boxes the block editor does not show.
+fn meta_boxes(ctx: &mut Ctx, admin: &mut Admin, ty: &EditorType, post: &Row) -> Result<String> {
+    let id = wprs_query::wp_query::post_id(post);
+    let mut out = String::from("\t<form class=\"metabox-base-form\">\n\t");
+    // the_block_editor_meta_box_post_form_hidden_fields().
+    out.push_str(&super::profile::nonce_field(
+        ctx,
+        &format!("update-post_{id}"),
+        "_wpnonce",
+    )?);
+    let status = lossy(&field(post, "post_status"));
+    let referer = wp_get_referer(ctx)?;
+    let referer_url = match &referer {
+        Some(r) => esc_url(ctx, r.as_bytes())?,
+        None => String::new(),
+    };
+    let referer_attr = match &referer {
+        Some(r) => esc_attr(ctx, r.as_bytes())?,
+        None => String::new(),
+    };
+    out.push_str(&format!("\t<input type=\"hidden\" id=\"user-id\" name=\"user_ID\" value=\"{}\" />\n\t<input type=\"hidden\" id=\"hiddenaction\" name=\"action\" value=\"editpost\" />\n\t<input type=\"hidden\" id=\"originalaction\" name=\"originalaction\" value=\"editpost\" />\n\t<input type=\"hidden\" id=\"post_type\" name=\"post_type\" value=\"{}\" />\n\t<input type=\"hidden\" id=\"original_post_status\" name=\"original_post_status\" value=\"{}\" />\n\t<input type=\"hidden\" id=\"referredby\" name=\"referredby\" value=\"{referer_url}\" />\n\n\t", admin.user_id, ty.name, esc_attr(ctx, status.as_bytes())?));
+    if status != "draft" {
+        // wp_original_referer_field( true, 'previous' ): no original referer
+        // in a GET request, so wp_get_referer().
+        out.push_str(&format!(
+            "<input type=\"hidden\" name=\"_wp_original_http_referer\" value=\"{referer_attr}\" />"
+        ));
+    }
+    if status == "auto-draft" {
+        out.push_str("<input type='hidden' id='auto_draft' name='auto_draft' value='1' />");
+    }
+    out.push_str(&format!(
+        "<input type='hidden' id='post_ID' name='post_ID' value='{id}' />"
+    ));
+    for (action, name) in [
+        ("meta-box-order", "meta-box-order-nonce"),
+        ("closedpostboxes", "closedpostboxesnonce"),
+        ("samplepermalink", "samplepermalinknonce"),
+    ] {
+        let value = nonce(ctx, action)?;
+        out.push_str(&format!(
+            "<input type=\"hidden\" id=\"{name}\" name=\"{name}\" value=\"{value}\" />"
+        ));
+    }
+    out.push_str("\t</form>\n\t<form id=\"toggle-custom-fields-form\" method=\"post\" action=\"");
+    let post_url = login::admin_url(ctx, "post.php", "admin")?;
+    out.push_str(&esc_url(ctx, &post_url)?);
+    out.push_str("\">\n\t\t");
+    out.push_str(&super::profile::nonce_field(
+        ctx,
+        "toggle-custom-fields",
+        "toggle-custom-fields-nonce",
+    )?);
+    out.push_str("\t\t<input type=\"hidden\" name=\"action\" value=\"toggle-custom-fields\" />\n\t</form>\n\t");
+    for location in ["side", "normal", "advanced"] {
+        out.push_str(&format!("\t\t<form class=\"metabox-location-{location}\" onsubmit=\"return false;\">\n\t\t\t<div id=\"poststuff\" class=\"sidebar-open\">\n\t\t\t\t<div id=\"postbox-container-2\" class=\"postbox-container\">\n\t\t\t\t\t<div id=\"{location}-sortables\" class=\"meta-box-sortables\"></div>\t\t\t\t</div>\n\t\t\t</div>\n\t\t</form>\n\t"));
+    }
+    out.push('\t');
+    admin.scripts.add_inline_script(
+        "wp-edit-post",
+        "window._wpLoadBlockEditor.then( function() {\n\t\twp.data.dispatch( 'core/edit-post' ).setAvailableMetaBoxesPerLocation( {\"side\":[],\"normal\":[],\"advanced\":[]} );\n\t} );",
+        true,
+    );
+    let custom_fields = super::page::user_meta(ctx, admin.user_id, "enable_custom_fields")?
+        .is_some_and(|v| v.to_bool());
+    if custom_fields {
+        return unsupported("the custom fields meta box");
+    }
+    admin
+        .scripts
+        .add_inline_script("heartbeat", REFRESH_NONCES, true);
+    Ok(out)
+}
+
+const REFRESH_NONCES: &str = "( function( $ ) {\n\t\tvar check, timeout;\n\n\t\tfunction schedule() {\n\t\t\tcheck = false;\n\t\t\twindow.clearTimeout( timeout );\n\t\t\ttimeout = window.setTimeout( function() { check = true; }, 300000 );\n\t\t}\n\n\t\t$( document ).on( 'heartbeat-send.wp-refresh-nonces', function( e, data ) {\n\t\t\tvar post_id, $authCheck = $( '#wp-auth-check-wrap' );\n\n\t\t\tif ( check || ( $authCheck.length && ! $authCheck.hasClass( 'hidden' ) ) ) {\n\t\t\t\tif ( ( post_id = $( '#post_ID' ).val() ) && $( '#_wpnonce' ).val() ) {\n\t\t\t\t\tdata['wp-refresh-metabox-loader-nonces'] = {\n\t\t\t\t\t\tpost_id: post_id\n\t\t\t\t\t};\n\t\t\t\t}\n\t\t\t}\n\t\t}).on( 'heartbeat-tick.wp-refresh-nonces', function( e, data ) {\n\t\t\tvar nonces = data['wp-refresh-metabox-loader-nonces'];\n\n\t\t\tif ( nonces ) {\n\t\t\t\tif ( nonces.replace ) {\n\t\t\t\t\tif ( nonces.replace.metabox_loader_nonce && window._wpMetaBoxUrl && wp.url ) {\n\t\t\t\t\t\twindow._wpMetaBoxUrl= wp.url.addQueryArgs( window._wpMetaBoxUrl, { 'meta-box-loader-nonce': nonces.replace.metabox_loader_nonce } );\n\t\t\t\t\t}\n\n\t\t\t\t\tif ( nonces.replace._wpnonce ) {\n\t\t\t\t\t\t$( '#_wpnonce' ).val( nonces.replace._wpnonce );\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}).ready( function() {\n\t\t\tschedule();\n\t\t});\n\t} )( jQuery );";
+
+/// add_query_arg( $key, $value, $url ) for a plain path.
+fn add_query_arg(ctx: &mut Ctx, name: &str, value: &str, url: &str) -> Result<String> {
+    let out = login::add_query_arg(ctx, &[(name, text(value.as_bytes()))], url.as_bytes())?;
+    Ok(lossy(&out))
+}
+
+/// WP_Theme_JSON_Resolver::get_user_global_styles_post_id(): the active
+/// theme's user global styles post (creating it is not ported).
+fn user_global_styles_post_id(ctx: &mut Ctx, theme: &wprs_theme::bundled::Bundled) -> Result<i64> {
+    let p = ctx.table_prefix();
+    let stylesheet = theme.stylesheet;
+    let rows = ctx
+        .query_column(&format!(
+            "SELECT {p}posts.ID FROM {p}posts LEFT JOIN {p}term_relationships ON ({p}posts.ID = {p}term_relationships.object_id) WHERE 1=1 AND ( {p}term_relationships.term_taxonomy_id IN (SELECT tt.term_taxonomy_id FROM {p}term_taxonomy tt INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = '{stylesheet}') ) AND {p}posts.post_type = 'wp_global_styles' AND (({p}posts.post_status = 'publish')) GROUP BY {p}posts.ID ORDER BY {p}posts.post_date DESC LIMIT 0, 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    match rows.first() {
+        Some(id) => Ok(int(id)),
+        None => unsupported("creating the user global styles post"),
+    }
+}
+
+/// block_editor_rest_api_preload( $preload_paths, $context ).
+fn block_editor_rest_api_preload(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    paths: &[(String, &str)],
+) -> Result<()> {
+    for hook in [
+        "block_editor_rest_api_preload_paths",
+        "block_editor_preload_paths",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let data = wprs_rest::preload(ctx, paths).map_err(|e| format!("{e:?}"))?;
+    admin.scripts.add_inline_script(
+        "wp-api-fetch",
+        &format!(
+            "wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {} ) );",
+            json(&data)?
+        ),
+        true,
+    );
+    Ok(())
+}
+
+/// wp_get_referer(): the Referer header unless it is the current URL, as
+/// wp_validate_redirect() accepts it (an absolute URL on the home host).
+fn wp_get_referer(ctx: &mut Ctx) -> Result<Option<String>> {
+    let Some(referer) = ctx.http_referer.clone() else {
+        return Ok(None);
+    };
+    require_unhooked(ctx, "allowed_redirect_hosts")?;
+    require_unhooked(ctx, "wp_validate_redirect")?;
+    let referer = lossy(&referer);
+    let uri = lossy(&ctx.request_uri.clone());
+    let home = lossy(&option_bytes(ctx, "home")?);
+    if referer.is_empty() || referer == uri || referer == format!("{home}{uri}") {
+        return Ok(None);
+    }
+    let host_of = |url: &str| -> Option<String> {
+        let rest = url
+            .strip_prefix("http://")
+            .or_else(|| url.strip_prefix("https://"))?;
+        let authority = rest.split(['/', '?', '#']).next()?;
+        if authority.contains('@') || authority.is_empty() {
+            return None;
+        }
+        Some(authority.split(':').next()?.to_ascii_lowercase())
+    };
+    if referer.bytes().any(|b| b <= b' ' || b == b'\\') {
+        return unsupported("referers wp_sanitize_redirect would change");
+    }
+    match (host_of(&referer), host_of(&home)) {
+        (Some(r), Some(h)) if r == h => Ok(Some(referer)),
+        (Some(_), Some(_)) => Ok(None),
+        _ => unsupported("relative or unusual referers"),
+    }
+}
+
+/// wp_delete_post_revision() of an autosave: wp_delete_post() for a
+/// revision without comments, child revisions or attachments.
+fn delete_post_revision(ctx: &mut Ctx, id: i64) -> Result<()> {
+    for hook in [
+        "pre_delete_post",
+        "before_delete_post",
+        "delete_post",
+        "deleted_post",
+        "delete_post_revision",
+        "deleted_post_revision",
+        "wp_delete_post_revision",
+        "delete_post_metadata",
+        "delete_post_meta",
+        "deleted_post_meta",
+        "delete_postmeta",
+        "deleted_postmeta",
+        "clean_post_cache",
+        "after_delete_post",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let p = ctx.table_prefix();
+    for (what, sql) in [
+        (
+            "comments",
+            format!("SELECT COUNT(*) FROM {p}comments WHERE comment_post_ID = {id}"),
+        ),
+        (
+            "child posts",
+            format!("SELECT COUNT(*) FROM {p}posts WHERE post_parent = {id}"),
+        ),
+        (
+            "terms",
+            format!("SELECT COUNT(*) FROM {p}term_relationships WHERE object_id = {id}"),
+        ),
+    ] {
+        let count = ctx.query_column(&sql).map_err(|e| e.to_string())?;
+        if count.first().is_some_and(|n| n != b"0") {
+            return unsupported(&format!("deleting an autosave with {what}"));
+        }
+    }
+    ctx.query_rows(&format!("DELETE FROM {p}postmeta WHERE post_id = {id}"))
+        .map_err(|e| e.to_string())?;
+    ctx.query_rows(&format!("DELETE FROM {p}posts WHERE ID = {id}"))
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}

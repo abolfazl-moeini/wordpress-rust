@@ -246,7 +246,11 @@ pub static TWENTY_TWENTY_FIVE: Bundled = Bundled {
         ver: "1.4",
         css: include_str!("../../../wp-content/themes/twentytwentyfive/style.min.css"),
     }),
-    block_styles: &[],
+    // twentytwentyfive_block_styles(): the checkmark list style.
+    block_styles: &[(
+        "core/list",
+        "\n\t\t\t\tul.is-style-checkmark-list {\n\t\t\t\t\tlist-style-type: \"\\2713\";\n\t\t\t\t}\n\n\t\t\t\tul.is-style-checkmark-list li {\n\t\t\t\t\tpadding-inline-start: 1ch;\n\t\t\t\t}",
+    )],
     block_stylesheets: &[],
     style_css: include_str!("../../../wp-content/themes/twentytwentyfive/style.css"),
     screenshot: "screenshot.png",

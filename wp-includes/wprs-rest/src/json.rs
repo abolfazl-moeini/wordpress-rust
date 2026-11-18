@@ -6,8 +6,23 @@ use crate::{RestError, unsupported};
 use wprs_php::{Key, PhpArray, Value};
 
 pub fn encode(value: &Value) -> Result<Vec<u8>, RestError> {
+    encode_with(value, Flags::default())
+}
+
+/// json_encode option flags beyond the REST server's defaults.
+#[derive(Clone, Copy, Default)]
+pub struct Flags {
+    /// JSON_HEX_TAG: `<` and `>` as \u003C and \u003E.
+    pub hex_tag: bool,
+    /// JSON_UNESCAPED_SLASHES.
+    pub unescaped_slashes: bool,
+}
+
+/// wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ), as the
+/// block editor's inline scripts encode their data.
+pub fn encode_with(value: &Value, flags: Flags) -> Result<Vec<u8>, RestError> {
     let mut out = Vec::new();
-    write(value, &mut out, 0)?;
+    write(value, &mut out, 0, flags)?;
     Ok(out)
 }
 
@@ -18,7 +33,7 @@ fn is_list(array: &PhpArray) -> bool {
         .all(|(i, (key, _))| *key == Key::Int(i as i64))
 }
 
-fn write(value: &Value, out: &mut Vec<u8>, depth: usize) -> Result<(), RestError> {
+fn write(value: &Value, out: &mut Vec<u8>, depth: usize, flags: Flags) -> Result<(), RestError> {
     // PHP's default depth limit is 512 nested arrays/objects.
     if depth > 512 {
         return unsupported("JSON depth error");
@@ -29,14 +44,14 @@ fn write(value: &Value, out: &mut Vec<u8>, depth: usize) -> Result<(), RestError
         Value::Bool(false) => out.extend_from_slice(b"false"),
         Value::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
         Value::Float(f) => float(*f, out)?,
-        Value::String(s) => string(s, out)?,
+        Value::String(s) => string(s, out, flags)?,
         Value::Array(array) if is_list(array) => {
             out.push(b'[');
             for (i, (_, item)) in array.iter().enumerate() {
                 if i > 0 {
                     out.push(b',');
                 }
-                write(item, out, depth + 1)?;
+                write(item, out, depth + 1, flags)?;
             }
             out.push(b']');
         }
@@ -50,11 +65,11 @@ fn write(value: &Value, out: &mut Vec<u8>, depth: usize) -> Result<(), RestError
                     out.push(b',');
                 }
                 match key {
-                    Key::Int(n) => string(n.to_string().as_bytes(), out)?,
-                    Key::String(s) => string(s, out)?,
+                    Key::Int(n) => string(n.to_string().as_bytes(), out, flags)?,
+                    Key::String(s) => string(s, out, flags)?,
                 }
                 out.push(b':');
-                write(item, out, depth + 1)?;
+                write(item, out, depth + 1, flags)?;
             }
             out.push(b'}');
         }
@@ -81,7 +96,7 @@ fn float(f: f64, out: &mut Vec<u8>) -> Result<(), RestError> {
     Ok(())
 }
 
-fn string(bytes: &[u8], out: &mut Vec<u8>) -> Result<(), RestError> {
+fn string(bytes: &[u8], out: &mut Vec<u8>, flags: Flags) -> Result<(), RestError> {
     let Ok(text) = std::str::from_utf8(bytes) else {
         // wp_json_encode's _wp_json_sanity_check conversion path.
         return unsupported("JSON encoding of invalid UTF-8");
@@ -91,7 +106,9 @@ fn string(bytes: &[u8], out: &mut Vec<u8>) -> Result<(), RestError> {
         match c {
             '"' => out.extend_from_slice(b"\\\""),
             '\\' => out.extend_from_slice(b"\\\\"),
-            '/' => out.extend_from_slice(b"\\/"),
+            '/' if !flags.unescaped_slashes => out.extend_from_slice(b"\\/"),
+            '<' if flags.hex_tag => out.extend_from_slice(b"\\u003C"),
+            '>' if flags.hex_tag => out.extend_from_slice(b"\\u003E"),
             '\u{8}' => out.extend_from_slice(b"\\b"),
             '\u{c}' => out.extend_from_slice(b"\\f"),
             '\n' => out.extend_from_slice(b"\\n"),
