@@ -4,8 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-17 (latest-posts block, grid layout support, category__*/tag__*
-query variables).
+Updated: 2026-11-18 (media uploads, attachment updates/deletes, content srcset).
 
 ## Scope and priority
 
@@ -54,6 +53,10 @@ capabilities) and M5 (REST reads).
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
+- Media: REST upload (raw/multipart; GIF/JPEG/PNG/WebP without EXIF, plain
+  text), update and force delete; uploads dir, unique names, attachment meta;
+  front-end srcset/sizes from metadata (`media:upload`, 49 programs). Sub-size
+  bytes differ from Imagick (owner decision pending). Admin media screens: no.
 - Feeds: posts RSS2 with archive/search titles, post/page comment feeds, emoji
   staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
@@ -64,10 +67,10 @@ capabilities) and M5 (REST reads).
 `./harness/run quick` exits 0 when the failing set equals
 `harness/known-failures/smoke.json`.
 
-- Latest smoke run exits 0: 111,046 cases, three known failures, zero new
+- Latest smoke run exits 0: 107,377 cases, three known failures, zero new
   failures. `Gate: PASS` and `Oracle guard: PASS`; formatting, Clippy, workspace
   tests, build and harness comparator tests pass. No baseline additions.
-- HTTP: 241 of 241 pass, including the four-role front-end matrix. The baseline
+- HTTP: 495 of 495 pass, including the four-role front-end matrix. The baseline
   lists only two native-storage option cases and their suite (SPEC §5.3).
 - Tied-timestamp comment-feed ordering: the owner-approved target-side
   `ANALYZE TABLE` after each fixture table load refreshes optimizer
@@ -124,12 +127,9 @@ Theme.json uses Arc-shared trees and one content-keyed process cache revision.
 
 ## Local performance check
 
-Apple M1 Pro, release builds, smoke fixture, ApacheBench, three runs of 100
-requests after warm-up, 10 workers and 16 database connections. At concurrency
-10, median requests/sec: home 56.18 -> 84.15, single 47.08 -> 65.21; REST posts
-245.78 -> 244.64. Sampled response body hashes match before/after. This is a
-local comparison, not the scale/PHP acceptance benchmark. Reproduce with
-`harness/bench/compare.py`; raw output is in `harness/.local/theme-cache-bench.json`.
+Release builds, smoke fixture, ApacheBench (`harness/bench/compare.py`): median
+requests/sec at concurrency 10, home 84.15, single 65.21, REST posts 244.64.
+Local comparison only, not the SPEC §12 acceptance benchmark.
 
 ## Not yet covered by any test
 

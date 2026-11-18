@@ -151,6 +151,7 @@ pub(crate) fn media_fields<C: RestContext>(
     description: Vec<u8>,
     caption: Vec<u8>,
     alt: Vec<u8>,
+    edit: bool,
 ) -> Result<Vec<(&'static str, Value)>, RestError> {
     require_unhooked(ctx, "wp_get_attachment_metadata")?;
     let id = post_id(post);
@@ -234,9 +235,24 @@ pub(crate) fn media_fields<C: RestContext>(
         _ if original.is_none() && file.is_empty() => Value::Null,
         _ => return unsupported("attachment file sizes read from disk"),
     };
-    Ok(vec![
-        ("description", assoc(vec![("rendered", text(&description))])),
-        ("caption", assoc(vec![("rendered", text(&caption))])),
+    let rich = |raw: &str, rendered: &[u8]| {
+        if edit {
+            assoc(vec![
+                ("raw", text(&content::field(post, raw))),
+                ("rendered", text(rendered)),
+            ])
+        } else {
+            assoc(vec![("rendered", text(rendered))])
+        }
+    };
+    let missing = if edit {
+        Some(missing_image_sizes(ctx, is_image, meta.as_ref())?)
+    } else {
+        None
+    };
+    let mut fields = vec![
+        ("description", rich("post_content", &description)),
+        ("caption", rich("post_excerpt", &caption)),
         ("alt_text", text(&alt)),
         (
             "media_type",
@@ -253,9 +269,82 @@ pub(crate) fn media_fields<C: RestContext>(
             },
         ),
         ("source_url", source_url),
-        ("filename", filename),
-        ("filesize", filesize),
-    ])
+    ];
+    if let Some(missing) = missing {
+        fields.push(("missing_image_sizes", missing));
+    }
+    fields.push(("filename", filename));
+    fields.push(("filesize", filesize));
+    if edit && is_image {
+        for hook in [
+            "image_editor_output_format",
+            "image_save_progressive",
+            "wp_editor_set_quality",
+            "jpeg_quality",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+        let orientation = meta
+            .as_ref()
+            .and_then(|m| match m.get(&key("image_meta")) {
+                Some(Value::Array(image_meta)) => image_meta.get(&key("orientation")).cloned(),
+                _ => None,
+            })
+            .map_or(0, |o| o.to_int());
+        fields.push((
+            "exif_orientation",
+            Value::Int(if orientation > 0 { orientation } else { 1 }),
+        ));
+        fields.push(("image_output_format", Value::Null));
+        fields.push(("image_save_progressive", Value::Bool(false)));
+        // wp_get_image_encode_quality: 86 for WebP, else 82, for every size.
+        let quality = if mime == b"image/webp" { 86 } else { 82 };
+        fields.push((
+            "image_quality",
+            assoc(vec![
+                ("default", Value::Int(quality)),
+                ("sizes", crate::list(Vec::new())),
+            ]),
+        ));
+    }
+    Ok(fields)
+}
+
+/// array_keys( wp_get_missing_image_subsizes( $id ) ).
+fn missing_image_sizes<C: RestContext>(
+    ctx: &mut C,
+    is_image: bool,
+    meta: Option<&PhpArray>,
+) -> Result<Value, RestError> {
+    require_unhooked(ctx, "wp_get_missing_image_subsizes")?;
+    if !is_image {
+        return Ok(crate::list(Vec::new()));
+    }
+    let registered = crate::media_writes::registered_subsizes(ctx)?;
+    let Some(meta) = meta else {
+        return Ok(crate::list(
+            registered.iter().map(|s| text(s.name.as_bytes())).collect(),
+        ));
+    };
+    if meta.get(&key("original_image")).is_some_and(Value::to_bool) {
+        return unsupported("missing sizes of scaled or rotated images");
+    }
+    let width = meta.get(&key("width")).map_or(0, Value::to_int);
+    let height = meta.get(&key("height")).map_or(0, Value::to_int);
+    let existing = match meta.get(&key("sizes")) {
+        Some(Value::Array(sizes)) => sizes.clone(),
+        _ => PhpArray::new(),
+    };
+    let mut missing = Vec::new();
+    for size in registered {
+        if wprs_media::editor::resize_dimensions(width, height, size.width, size.height, size.crop)
+            .is_some()
+            && existing.get(&key(&size.name)).is_none()
+        {
+            missing.push(text(size.name.as_bytes()));
+        }
+    }
+    Ok(crate::list(missing))
 }
 
 /// Fields the attachments controller keeps in the embed context.

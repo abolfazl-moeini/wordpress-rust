@@ -74,6 +74,8 @@ Security and data integrity still apply to every implemented path.
 - [x] Installer default options and roles, with default-role lookup and empty timezone settings.
 - [x] Administrator creation, first-run content and the ownership marker, verified against PHP wp_install().
 - [x] Main-query port: WP::parse_request (plain permalinks), WP_Query and WP_Tax_Query for anonymous requests; 86 URLs match PHP (vars, flags, SQL, IDs, counts).
+- [x] Media REST uploads (raw and multipart), attachment updates and force deletes, content srcset (`media:upload`).
+- [ ] Media admin screens (upload.php list mode, media-new.php, async-upload.php) and the image sub-size comparison rule (owner decision).
 - [ ] Remaining query branches (category__*/tag__* done): date queries, page paths, attachments, meta queries, rewrite rules, logged-in visibility.
 - [x] WP_HTML_Tag_Processor port (tokenizer, attributes, classes, lexical updates, bookmarks, text): 2,048 golden programs match PHP.
 - [x] Core block registry (115 block.json + legacy post-comments) and static-block do_blocks/render_block with default render hooks: 1,024 golden programs match PHP.

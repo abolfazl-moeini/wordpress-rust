@@ -6,7 +6,7 @@ license.workspace = true
 description = "WordPress Rust"
 
 [workspace]
-members = [".", "wp-includes/wprs-theme", "wp-includes/wprs-feeds", "wp-includes/wprs-rest", "wp-includes/wprs-query", "wp-includes/wprs-model", "wp-includes/wprs-php", "wp-includes/wprs-db", "wp-includes/wprs-hooks", "wp-includes/wprs-cache", "wp-includes/wprs-options", "wp-includes/wprs-formatting", "wp-includes/wprs-html", "wp-includes/wprs-blocks", "wp-includes/wprs-auth", "wp-includes/wprs-scripts", "wp-admin/wprs-admin"]
+members = [".", "wp-includes/wprs-theme", "wp-includes/wprs-feeds", "wp-includes/wprs-rest", "wp-includes/wprs-query", "wp-includes/wprs-model", "wp-includes/wprs-php", "wp-includes/wprs-db", "wp-includes/wprs-hooks", "wp-includes/wprs-cache", "wp-includes/wprs-options", "wp-includes/wprs-formatting", "wp-includes/wprs-html", "wp-includes/wprs-blocks", "wp-includes/wprs-auth", "wp-includes/wprs-scripts", "wp-admin/wprs-admin", "wp-includes/wprs-media"]
 resolver = "3"
 
 [workspace.package]

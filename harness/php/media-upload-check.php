@@ -1,0 +1,79 @@
+<?php
+// Private, disposable-fixture-only media upload contract. Payloads hold
+// session cookies; never echo them or pass them on the command line.
+global $wpdb;
+if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') { throw new RuntimeException('Media contract requires the disposable reference'); }
+$mode = $args[0];
+$file = $args[1];
+$data = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+$write = static function () use (&$data, $file) { file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR)); chmod($file, 0600); };
+if ($mode === 'setup') {
+    $ids = get_option('wprs_fixture_ids');
+    $data['ids'] = ['published' => (int)$ids['published'], 'page' => (int)$ids['page']];
+    $attachment = get_posts(['post_type' => 'attachment', 'post_status' => 'any', 'numberposts' => 1, 'orderby' => 'ID', 'order' => 'ASC', 'fields' => 'ids']);
+    $data['ids']['attachment'] = $attachment ? (int)$attachment[0] : 0;
+    $data['uploads'] = wp_get_upload_dir()['basedir'];
+    $data['users'] = [];
+    foreach (['administrator', 'author', 'subscriber'] as $role) {
+        $user = get_user_by('login', 'wprs_' . $role);
+        if (!$user) { throw new RuntimeException('Missing role fixture'); }
+        $token = bin2hex(random_bytes(20));
+        $sessions = get_user_meta($user->ID, 'session_tokens', true);
+        $sessions = is_array($sessions) ? $sessions : [];
+        $sessions[hash('sha256', $token)] = ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000];
+        update_user_meta($user->ID, 'session_tokens', $sessions);
+        $cookie = wp_generate_auth_cookie($user->ID, 2000000000, 'logged_in', $token);
+        wp_set_current_user($user->ID);
+        $_COOKIE[LOGGED_IN_COOKIE] = $cookie;
+        $data['users'][$role] = ['id' => $user->ID, 'cookie' => LOGGED_IN_COOKIE . '=' . rawurlencode($cookie), 'nonce' => wp_create_nonce('wp_rest')];
+    }
+    wp_set_current_user(0);
+    unset($_COOKIE[LOGGED_IN_COOKIE]);
+    // No scheduled event may come due while the programs run: a due event
+    // makes the reference spawn a background wp-cron.php request whose
+    // writes land at an arbitrary moment. The pristine checkpoint restores
+    // the original schedule afterwards.
+    $crons = _get_cron_array();
+    $shifted = [];
+    $slot = 1800000000;
+    foreach ($crons as $hooks) {
+        $shifted[$slot++] = $hooks;
+    }
+    _set_cron_array($shifted);
+    // A sized image attachment with fixed metadata (no files are read for
+    // srcset) and a post showing it in an image block and as its featured
+    // image, for the front-end image markup.
+    $sized = wp_insert_attachment(['post_title' => 'Sized fixture', 'post_mime_type' => 'image/jpeg', 'post_status' => 'inherit',
+                                   'post_date' => '2020-01-15 10:00:00', 'guid' => content_url('uploads/2020/01/sized.jpg')], '2020/01/sized.jpg');
+    $sizes = [];
+    foreach (['medium' => [300, 225], 'large' => [1024, 768], 'thumbnail' => [150, 150], 'medium_large' => [768, 576], '1536x1536' => [1536, 1152]] as $name => [$w, $h]) {
+        $sizes[$name] = ['file' => "sized-{$w}x{$h}.jpg", 'width' => $w, 'height' => $h, 'mime-type' => 'image/jpeg', 'filesize' => 1000 + $w];
+    }
+    update_post_meta($sized, '_wp_attachment_metadata', ['width' => 1600, 'height' => 1200, 'file' => '2020/01/sized.jpg', 'filesize' => 54321, 'sizes' => $sizes,
+        'image_meta' => ['aperture' => '0', 'credit' => '', 'camera' => '', 'caption' => '', 'created_timestamp' => '0', 'copyright' => '', 'focal_length' => '0', 'iso' => '0', 'shutter_speed' => '0', 'title' => '', 'orientation' => '0', 'keywords' => [], 'alt' => '']]);
+    update_post_meta($sized, '_wp_attachment_image_alt', 'A sized fixture');
+    $url = content_url('uploads/2020/01/');
+    $blocks = "<!-- wp:image {\"id\":$sized,\"sizeSlug\":\"large\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-large\"><img src=\"{$url}sized-1024x768.jpg\" alt=\"\" class=\"wp-image-$sized\"/></figure>\n<!-- /wp:image -->\n\n"
+        . "<!-- wp:image {\"id\":$sized,\"sizeSlug\":\"medium\",\"linkDestination\":\"media\",\"align\":\"right\"} -->\n<figure class=\"wp-block-image alignright size-medium\"><a href=\"{$url}sized.jpg\"><img src=\"{$url}sized-300x225.jpg\" alt=\"\" class=\"wp-image-$sized\"/></a></figure>\n<!-- /wp:image -->\n\n"
+        . "<!-- wp:image {\"id\":$sized,\"sizeSlug\":\"full\"} -->\n<figure class=\"wp-block-image size-full\"><img src=\"{$url}sized.jpg\" alt=\"Full\" class=\"wp-image-$sized\"/><figcaption class=\"wp-element-caption\">A caption</figcaption></figure>\n<!-- /wp:image -->";
+    $shown = wp_insert_post(['post_title' => 'Sized image post', 'post_status' => 'publish', 'post_content' => $blocks, 'post_date' => '2020-01-16 10:00:00']);
+    set_post_thumbnail($shown, $sized);
+    $data['ids']['sized'] = $sized;
+    $data['ids']['sized_post'] = $shown;
+    // Test images drawn with GD: no EXIF, IPTC or XMP segments.
+    $images = [];
+    foreach ([['jpeg', 120, 90], ['png', 64, 48], ['gif', 40, 30], ['webp', 100, 100], ['png', 150, 150], ['png', 800, 600], ['jpeg', 1600, 1200], ['jpeg', 3000, 2000]] as [$type, $w, $h]) {
+        $image = imagecreatetruecolor($w, $h);
+        for ($x = 0; $x < $w; $x += 10) {
+            imagefilledrectangle($image, $x, 0, min($x + 9, $w - 1), $h - 1, imagecolorallocate($image, ($x * 7) % 256, ($x * 3) % 256, 200));
+        }
+        ob_start();
+        ['jpeg' => 'imagejpeg', 'png' => 'imagepng', 'gif' => 'imagegif', 'webp' => 'imagewebp'][$type]($image);
+        $images["{$type}-{$w}x{$h}"] = base64_encode(ob_get_clean());
+    }
+    $data['images'] = $images;
+    $write();
+    echo "media fixtures prepared\n";
+    return;
+}
+throw new RuntimeException('Unknown media contract mode');

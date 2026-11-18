@@ -192,6 +192,8 @@ struct Ctx {
     /// Whether an Authorization header (application passwords) was sent.
     authorization: bool,
     rest_body: (Vec<u8>, Option<Vec<u8>>),
+    /// Upload request headers (lower-case name, value).
+    request_headers: Vec<(String, Vec<u8>)>,
     secrets: Arc<wprs_auth::cookie::Secrets>,
     /// The determined current user (0 when logged out).
     current_user: u64,
@@ -483,6 +485,15 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
+    let request_headers: Vec<(String, Vec<u8>)> = ["content-disposition", "content-md5"]
+        .iter()
+        .filter_map(|name| {
+            request
+                .headers()
+                .get(*name)
+                .map(|value| (name.to_string(), value.as_bytes().to_vec()))
+        })
+        .collect();
     let content_type = request
         .headers()
         .get("content-type")
@@ -553,6 +564,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             wp_nonce,
             authorization,
             rest_body: (body, content_type),
+            request_headers,
             secrets: Arc::clone(&state.secrets),
             current_user: 0,
             caps: Default::default(),
@@ -772,6 +784,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         wp_nonce: None,
                         authorization: false,
                         rest_body: Default::default(),
+                        request_headers: Default::default(),
                         secrets: Default::default(),
                         current_user: 0,
                         caps: Default::default(),
@@ -914,6 +927,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     wp_nonce: None,
                     authorization: false,
                     rest_body: Default::default(),
+                    request_headers: Default::default(),
                     secrets: Default::default(),
                     current_user: 0,
                     caps: Default::default(),
@@ -996,6 +1010,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 wp_nonce: None,
                 authorization: false,
                 rest_body: Default::default(),
+                request_headers: Default::default(),
                 secrets: Default::default(),
                 current_user: 0,
                 caps: Default::default(),
@@ -1071,6 +1086,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 wp_nonce: None,
                 authorization: false,
                 rest_body: Default::default(),
+                request_headers: Default::default(),
                 secrets: Default::default(),
                 current_user: 0,
                 caps: Default::default(),
@@ -1418,6 +1434,7 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         unported_write_constant: None,
         show_post_preview: false,
         rest_body: Default::default(),
+        request_headers: Default::default(),
         method_override: false,
     })
 }
@@ -1931,6 +1948,17 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn request_body(&self) -> (&[u8], Option<&[u8]>) {
         (&self.rest_body.0, self.rest_body.1.as_deref())
+    }
+    fn request_header(&self, name: &str) -> Option<Vec<u8>> {
+        self.request_headers
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.clone())
+    }
+    fn uploads_basedir(&self) -> Option<std::path::PathBuf> {
+        login::INSTALL_ROOT
+            .get()
+            .map(|root| root.join("wp-content").join("uploads"))
     }
     fn unported_write_constant(&self) -> Option<&'static str> {
         self.unported_write_constant

@@ -25,6 +25,14 @@ update_option('posts_per_page', 2);
 update_option('comments_per_page', 2);
 update_option('page_comments', 1);
 // No future transition or background cron may change the snapshot during a run.
+// Nor may a cache expire: the theme's pattern-file cache is a 30-minute site
+// transient that only the PHP reference reads and rewrites, so once it expired
+// the next PHP write request regenerated it and the compared database states
+// differed. Prime it and pin its expiry past any run.
+wp_get_theme()->get_block_patterns();
+foreach ($GLOBALS['wpdb']->get_col("SELECT option_name FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '\\_site\\_transient\\_timeout\\_wp\\_theme\\_files\\_patterns-%'") as $pattern_cache_timeout) {
+    update_option($pattern_cache_timeout, 2000000000);
+}
 $ids = [];
 foreach (['published', 'second', 'third', 'private', 'draft', 'future', 'password'] as $kind) {
     $data = ['comment_status' => 'open', 'ping_status' => 'open'];
