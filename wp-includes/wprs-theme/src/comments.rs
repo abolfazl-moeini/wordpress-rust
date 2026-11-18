@@ -305,7 +305,7 @@ pub fn unapproved_comment_author_email<C: ThemeContext>(
     Ok(email)
 }
 
-pub(crate) fn comment_value(row: &Row) -> Value {
+pub fn comment_value(row: &Row) -> Value {
     let mut properties = PhpArray::new();
     for (name, value) in row {
         properties.insert(
@@ -455,7 +455,7 @@ pub fn comment_author_url<C: ThemeContext>(
 }
 
 /// get_comment_date (mysql2date with translation).
-fn comment_date<C: ThemeContext>(
+pub fn comment_date<C: ThemeContext>(
     ctx: &mut C,
     format: &str,
     comment: &Row,
@@ -576,6 +576,17 @@ pub fn comment_link<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u
 
 /// get_comment_class + comment_class( '', $id, $post_id, false ).
 fn comment_class<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+    let classes = comment_classes(ctx, comment, None)?;
+    Ok([b"class=\"".as_slice(), &classes.join(&b' '), b"\""].concat())
+}
+
+/// get_comment_class( $css_class, $comment ): the escaped classes, with
+/// `extra` (a single class) last.
+pub fn comment_classes<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    extra: Option<&[u8]>,
+) -> Result<Vec<Vec<u8>>, ThemeError> {
     let mut classes = vec![{
         let kind = field(comment, "comment_type");
         if kind.is_empty() {
@@ -628,12 +639,15 @@ fn comment_class<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>,
         state.thread_alt += 1;
     }
     classes.push(format!("depth-{}", state.depth).into_bytes());
+    if let Some(extra) = extra.filter(|e| !e.is_empty()) {
+        classes.push(extra.to_vec());
+    }
     require_unhooked(ctx, &["comment_class"])?;
     let mut escaped_classes = Vec::new();
     for class in classes {
         escaped_classes.push(escaped(ctx, &class)?);
     }
-    Ok([b"class=\"".as_slice(), &escaped_classes.join(&b' '), b"\""].concat())
+    Ok(escaped_classes)
 }
 
 /// A comment with its threaded children (WP_Comment::get_children).

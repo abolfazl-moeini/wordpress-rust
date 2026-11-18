@@ -22,7 +22,7 @@ pub enum Constant {
     String(String),
 }
 impl Constant {
-    fn to_bool(&self) -> bool {
+    pub(crate) fn to_bool(&self) -> bool {
         match self {
             Self::Bool(value) => *value,
             Self::Integer(value) => *value != 0,

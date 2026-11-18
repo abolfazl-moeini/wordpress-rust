@@ -4,6 +4,8 @@
 mod ajax;
 mod anonymous;
 mod block_editor_settings;
+mod comment;
+mod comments_list;
 mod cron;
 mod dashboard;
 mod edit;
@@ -57,6 +59,8 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/media-new.php" => "media-new.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
         "/wp-admin/site-editor.php" => "site-editor.php",
+        "/wp-admin/comment.php" => "comment.php",
+        "/wp-admin/edit-comments.php" => "edit-comments.php",
         _ => return None,
     })
 }

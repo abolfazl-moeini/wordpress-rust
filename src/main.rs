@@ -678,6 +678,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .thread_name(|i| format!("wprs-request-{i}"))
                     .build()?,
             });
+            // DISABLE_WP_CRON turns off the in-process scheduler, as it turns
+            // off spawn_cron(); wp-cron.php still answers.
+            if !config
+                .constant("DISABLE_WP_CRON")
+                .is_some_and(config::Constant::to_bool)
+            {
+                cron::spawn_scheduler(Arc::clone(&boot));
+            }
             let app = Router::new()
                 .route(
                     "/__wprs/health",

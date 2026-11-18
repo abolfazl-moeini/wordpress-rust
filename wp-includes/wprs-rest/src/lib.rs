@@ -10,6 +10,11 @@
 //! Routes that are registered by core but not ported also raise Unsupported,
 //! so an unported endpoint is never reported as `rest_no_route`.
 mod block_patterns;
+mod comment_deletes;
+pub use comment_deletes::{
+    delete_or_trash_comment, set_comment_status, spam_comment, trash_comment, unspam_comment,
+    untrash_comment,
+};
 mod comments;
 mod cron;
 pub use cron::wp_cron;

@@ -61,10 +61,19 @@ capabilities) and M5 (REST reads).
   decision pending). upload.php (library) and attachment post.php: not yet.
 - Feeds: posts RSS2 with archive/search titles, post/page comment feeds, emoji
   staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
-- Cron: wp-cron.php (lock, reschedule, publish_future_post, expired transients,
-  trash and auto-draft cleanup; `cron:wp-cron`, 24 state programs). Expired
-  trashed comments and other core-hooked events refuse before
-  writing; no in-process scheduler or spawn_cron yet.
+- Cron: wp-cron.php and an in-process scheduler (once a minute, off with
+  DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
+  comment, auto-draft and recovery-key cleanup; update-check events run with
+  no callbacks (SPEC 6.21). `cron:wp-cron`, 29 state programs. Site Health
+  and export-file cleanup refuse before writing.
+- Comment moderation: wp-admin/comment.php action links (trash, untrash, spam,
+  unspam, approve, unapprove, delete) with wp_set_comment_status and the
+  trash/spam meta (`admin:comment-moderation`, 20 state programs). Edit form,
+  confirmation screens and approval notification mail: not yet. edit-comments.php:
+  every status view, user_id and p (one post) filters, IP links, spam/trash rows,
+  moderation result and error notices (`admin:edit-comments`, 23 screens,
+  administrator); search, type filter, sorting, paging, bulk actions, the
+  `same` notice and other roles refuse.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 

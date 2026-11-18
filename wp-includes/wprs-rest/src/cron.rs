@@ -338,6 +338,18 @@ const PORTED_HOOKS: &[&str] = &[
     "delete_expired_transients",
     "wp_scheduled_delete",
     "wp_scheduled_auto_draft_delete",
+    "recovery_mode_clean_expired_keys",
+    "wp_privacy_delete_old_export_files",
+];
+
+/// Update checks and automatic updates are removed (SPEC §6.21): their
+/// events, scheduled by an imported or pre-existing site, run with no
+/// callbacks and are rescheduled or unscheduled as usual.
+const REMOVED_HOOKS: &[&str] = &[
+    "wp_version_check",
+    "wp_update_plugins",
+    "wp_update_themes",
+    "wp_maybe_auto_update",
 ];
 
 /// WP_CRON_LOCK_TIMEOUT.
@@ -374,6 +386,7 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
             let name = String::from_utf8_lossy(name).into_owned();
             crate::require_unhooked(ctx, &name)?;
             if !PORTED_HOOKS.contains(&name.as_str())
+                && !REMOVED_HOOKS.contains(&name.as_str())
                 && crate::cron_core_hooks::CORE_HOOKED.contains(&name.as_str())
             {
                 return unsupported(format!("the {name} cron event"));
@@ -403,6 +416,8 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
                     }
                     "wp_scheduled_delete" => scheduled_delete(ctx, false)?,
                     "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, false)?,
+                    "recovery_mode_clean_expired_keys" => clean_recovery_keys(ctx, false)?,
+                    "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx)?,
                     _ => {}
                 }
             }
@@ -485,15 +500,28 @@ fn scheduled_delete<C: RestContext>(ctx: &mut C, run: bool) -> Result<(), RestEr
         if id == 0 {
             continue;
         }
-        let approved = ctx.query_column(&format!(
-            "SELECT comment_approved FROM {prefix}comments WHERE comment_ID = {id}"
-        ))?;
-        if approved.first().is_some_and(|status| status == b"trash") {
-            return unsupported("wp_delete_comment for expired trashed comments");
-        }
-        if run {
-            delete_meta(ctx, "comment", id, "_wp_trash_meta_time")?;
-            delete_meta(ctx, "comment", id, "_wp_trash_meta_status")?;
+        let comment = ctx
+            .query_rows(&format!(
+                "SELECT * FROM {prefix}comments WHERE comment_ID = {id}"
+            ))?
+            .into_iter()
+            .next();
+        match comment {
+            Some(comment)
+                if crate::post_writes::field(&comment, "comment_approved") == b"trash" =>
+            {
+                // wp_delete_comment( $comment ): already in the trash, so deleted.
+                crate::comment_deletes::delete_checks(ctx, &comment)?;
+                if run {
+                    crate::comment_deletes::delete_comment(ctx, id, true)?;
+                }
+            }
+            _ => {
+                if run {
+                    delete_meta(ctx, "comment", id, "_wp_trash_meta_time")?;
+                    delete_meta(ctx, "comment", id, "_wp_trash_meta_status")?;
+                }
+            }
         }
     }
     Ok(())
@@ -516,6 +544,64 @@ fn delete_auto_drafts<C: RestContext>(ctx: &mut C, run: bool) -> Result<(), Rest
         if run {
             crate::post_deletes::delete_rows(ctx, id)?;
         }
+    }
+    Ok(())
+}
+
+/// WP_Recovery_Mode::clean_expired_keys(): drops `recovery_keys` records
+/// older than the link TTL (one day without filters) and saves the rest with
+/// autoload off, which adds the option when it was missing.
+fn clean_recovery_keys<C: RestContext>(ctx: &mut C, run: bool) -> Result<(), RestError> {
+    require_unfiltered(
+        ctx,
+        &[
+            "recovery_mode_email_rate_limit",
+            "recovery_mode_email_link_ttl",
+        ],
+    )?;
+    let ttl = 86400;
+    // (array) get_option( 'recovery_keys', array() ).
+    let records =
+        match wprs_options::get(ctx, "recovery_keys", Some(Value::Array(PhpArray::new())))? {
+            Value::Array(records) => records,
+            Value::Null => PhpArray::new(),
+            _ => return unsupported("a scalar recovery_keys option"),
+        };
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let mut kept = PhpArray::new();
+    for (name, record) in records.iter() {
+        let Value::Array(record) = record else {
+            return unsupported("recovery_keys records that are not arrays");
+        };
+        let created = match record.get(&key("created_at")) {
+            None | Some(Value::Null) => None,
+            Some(Value::Int(n)) => Some(*n),
+            Some(_) => return unsupported("non-integer recovery key timestamps"),
+        };
+        if created.is_some_and(|created| now <= created + ttl) {
+            kept.insert(name.clone(), Value::Array(record.clone()));
+        }
+    }
+    if run {
+        wprs_options::update(
+            ctx,
+            "recovery_keys",
+            Value::Array(kept),
+            &Value::Bool(false),
+        )?;
+    }
+    Ok(())
+}
+
+/// wp_privacy_delete_old_export_files(): nothing to do without an exports
+/// directory; removing expired export files is not ported.
+fn delete_old_export_files<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    require_unfiltered(ctx, &["wp_privacy_exports_dir", "upload_dir"])?;
+    let Some(basedir) = ctx.uploads_basedir() else {
+        return unsupported("wp_privacy_delete_old_export_files without an uploads directory");
+    };
+    if basedir.join("wp-personal-data-exports").is_dir() {
+        return unsupported("deleting expired personal data export files");
     }
     Ok(())
 }
@@ -652,6 +738,8 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
         }
         "wp_scheduled_delete" => scheduled_delete(ctx, true)?,
         "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, true)?,
+        "recovery_mode_clean_expired_keys" => clean_recovery_keys(ctx, true)?,
+        "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx)?,
         _ => {}
     }
     Ok(())

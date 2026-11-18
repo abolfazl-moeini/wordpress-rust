@@ -15,6 +15,14 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         };
         return super::options::handle(ctx, &mut admin, &mut request);
     }
+    if pagenow == "comment.php" {
+        let request = super::options::Request::parse(ctx, query)?;
+        let mut admin = match bootstrap(ctx, pagenow, "")? {
+            Ok(admin) => admin,
+            Err(denied) => return Ok(denied),
+        };
+        return super::comment::handle(ctx, &mut admin, &request);
+    }
     if matches!(pagenow, "post-new.php" | "post.php") {
         return editor_screen(ctx, pagenow, query);
     }
@@ -32,6 +40,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         return super::media::async_upload(ctx, &mut admin, query);
     }
     let mut settings_updated = false;
+    if pagenow == "edit-comments.php" {
+        return edit_comments(ctx, query);
+    }
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {
@@ -195,6 +206,7 @@ pub(super) fn bootstrap(
     let (id, base) = match pagenow {
         "index.php" => ("dashboard".to_string(), "dashboard".to_string()),
         "edit.php" => (format!("edit-{typenow}"), "edit".to_string()),
+        "edit-comments.php" => ("edit-comments".to_string(), "edit-comments".to_string()),
         // WP_Screen::get(): post.php and post-new.php are the post type's
         // `post` screen; post-new.php adds the 'add' action.
         "post.php" | "post-new.php" => {
@@ -454,6 +466,30 @@ fn editor_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Re
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
     body.extend(editor.content.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
+
+/// edit-comments.php without a bulk action.
+fn edit_comments(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let mut admin = match bootstrap(ctx, "edit-comments.php", "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    let table = match super::comments_list::prepare(ctx, &mut admin, query)? {
+        Ok(table) => table,
+        Err(message) => return die(ctx, &admin, &message, None, 403),
+    };
+    admin.screen.options = Some(super::comments_list::screen_options(&table));
+    let menu_html = menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    let content = super::comments_list::render(ctx, &mut admin, &table)?;
+    body.extend(content.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
     Ok(Response {

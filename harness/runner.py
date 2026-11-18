@@ -121,6 +121,9 @@ def target_config():
     for name in ['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
                  'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT']:
         lines.append(name + ' = ' + json.dumps(credentials['salts'][name]))
+    # The reference wp-config defines DISABLE_WP_CRON; without it the target's
+    # in-process scheduler would run due fixture events between comparisons.
+    lines.append('DISABLE_WP_CRON = true')
     content = '\n'.join(lines) + '\n'
     if not path.exists() or path.read_text() != content:
         native.private_file(path, content)
@@ -1087,6 +1090,8 @@ def run(command, selected=None):
         report['cases'].extend(media_upload_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         from cron_check import cases as cron_cases
         report['cases'].extend(cron_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
+        from admin_comment_check import cases as admin_comment_cases
+        report['cases'].extend(admin_comment_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.
