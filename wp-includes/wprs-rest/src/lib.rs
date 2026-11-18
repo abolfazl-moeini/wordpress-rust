@@ -16,6 +16,7 @@ mod global_styles;
 mod index;
 pub mod json;
 mod media;
+mod options;
 mod params;
 mod post_deletes;
 mod post_save;
@@ -27,6 +28,7 @@ mod revisions;
 pub mod routes;
 mod search;
 mod settings;
+mod templates;
 mod term_writes;
 mod terms;
 mod themes;
@@ -285,6 +287,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/tags/(?P<id>[\d]+)"
                 | "/wp/v2/types"
                 | "/wp/v2/themes"
+                | "/wp/v2/templates/lookup"
                 | r"/wp/v2/types/(?P<type>[\w-]+)"
                 | "/wp/v2/taxonomies"
                 | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
@@ -332,7 +335,8 @@ pub(crate) fn match_route(path: &[u8], method: &str) -> Result<Option<Matched>, 
             .captures(path)
             .map_err(|e| RestError::Unsupported(e.to_string()))?;
         let Some(captures) = captures else { continue };
-        if !methods.contains(&method) {
+        // `*` matches any route regardless of its methods (OPTIONS).
+        if method != "*" && !methods.contains(&method) {
             continue;
         }
         let mut params = Vec::new();
@@ -408,6 +412,19 @@ fn permission<C: RestContext>(
             global_styles::update_permission(ctx, matched)
         }
         ("/wp/v2/themes", "GET") => themes::items_permission(ctx, q),
+        ("/wp/v2/blocks", "GET") => posts::get_items_permission(ctx, &posts::WP_BLOCK, q),
+        ("/wp/v2/blocks", "POST") => post_save::create_permission(ctx, &posts::WP_BLOCK, args),
+        ("/wp/v2/templates", "GET") => templates::read_permission(ctx),
+        ("/wp/v2/templates", "POST") => templates::manage_permission(ctx),
+        ("/wp/v2/templates/lookup", "GET")
+        | (
+            r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"#,
+            "GET",
+        ) => templates::read_permission(ctx),
+        (
+            r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"#,
+            "POST" | "PUT" | "PATCH" | "DELETE",
+        ) => templates::manage_permission(ctx),
         (r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#, "GET") => {
             themes::item_permission(ctx, matched)
         }
@@ -797,6 +814,9 @@ fn dispatch<C: RestContext + 'static>(
     ] {
         require_unhooked(ctx, name)?;
     }
+    if method == "OPTIONS" {
+        return options::handle(ctx, route);
+    }
     let Some(matched) = match_route(route, method)? else {
         return Ok(RestErrorResponse {
             code: "rest_no_route",
@@ -999,6 +1019,7 @@ fn dispatch<C: RestContext + 'static>(
                     r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
                     "/wp/v2/users/me" => users::get_current_item(ctx, &query),
                     "/wp/v2/themes" => themes::get_items(ctx, &query, false),
+                    "/wp/v2/templates/lookup" => templates::lookup(ctx, &query),
                     r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"# => {
                         global_styles::get_theme_items(ctx, &matched)
                     }
@@ -1240,7 +1261,10 @@ pub fn serve<C: RestContext + 'static>(
         return unsupported("X-HTTP-Method-Override");
     }
     let method = ctx.request_method().to_string();
-    if !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
+    if !matches!(
+        method.as_str(),
+        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
+    ) {
         return unsupported(format!("REST {method} requests"));
     }
     let mut headers: Vec<(String, String)> = Vec::new();
@@ -1340,7 +1364,7 @@ pub fn serve<C: RestContext + 'static>(
     // (a no-op without `_fields`).
     require_unhooked(ctx, "rest_post_dispatch")?;
     if let Some(index) = result.matched_route {
-        let matched = match_route(&route, &method)?
+        let matched = match_route(&route, if method == "OPTIONS" { "*" } else { &method })?
             .filter(|m| m.index == index)
             .ok_or_else(|| RestError::Unsupported("rematching REST route".into()))?;
         // Successful post writes and term creates/updates set the request's
@@ -1349,7 +1373,10 @@ pub fn serve<C: RestContext + 'static>(
         let route_pattern = routes::ROUTES[matched.index].0;
         let term_route = route_pattern.starts_with("/wp/v2/categories")
             || route_pattern.starts_with("/wp/v2/tags");
-        if method != "GET" && result.status < 300 && !(term_route && method == "DELETE") {
+        if !matches!(method.as_str(), "GET" | "OPTIONS")
+            && result.status < 300
+            && !(term_route && method == "DELETE")
+        {
             allow_get.insert(Key::from_bytes(b"context".to_vec()), text(b"edit"));
         }
         let q = match params::validate(ctx, route_pattern, &allow_get)? {
@@ -1360,7 +1387,7 @@ pub fn serve<C: RestContext + 'static>(
         // The permission callbacks see the request's own arguments; GET
         // requests keep the URL-parameter-only checks of the ported reads.
         let empty = PhpArray::new();
-        let arguments = if method == "GET" {
+        let arguments = if matches!(method.as_str(), "GET" | "OPTIONS") {
             empty
         } else {
             request_arguments(ctx, &method, get)?

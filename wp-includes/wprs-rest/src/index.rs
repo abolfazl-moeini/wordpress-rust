@@ -400,3 +400,17 @@ pub(crate) fn get_namespace_index<C: RestContext>(ctx: &mut C, route: &str, q: &
     response.links_checked = true;
     Ok(Ok(response))
 }
+
+/// The generated view-context data of one route (get_data_for_route
+/// without `_links`), for the OPTIONS handler.
+pub(crate) fn route_entry(route: &str) -> Option<&'static serde_json::Value> {
+    route_data()
+        .routes
+        .iter()
+        .find(|(r, _)| r == route)
+        .map(|(_, data)| data)
+}
+
+pub(crate) fn require_english_descriptions<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    require_english(ctx)
+}

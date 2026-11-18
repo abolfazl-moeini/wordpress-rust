@@ -165,7 +165,7 @@ fn theme_dir_uri<C: RestContext>(ctx: &mut C, theme: &Bundled) -> Result<Vec<u8>
 }
 
 /// get_default_block_template_types() with the post formats' archive types.
-fn default_template_types() -> Value {
+pub(crate) fn default_template_types() -> Value {
     let types: [(&str, &str, &str); 16] = [
         (
             "index",

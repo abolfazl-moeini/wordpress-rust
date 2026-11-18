@@ -723,21 +723,9 @@ pub fn render<C: ThemeContext>(
             {
                 return Ok(Some(Vec::new()));
             }
-            match wprs_options::get(ctx, "WPLANG", None)? {
-                Value::Bool(false) => (),
-                Value::String(s) if s.is_empty() || s == b"en_US" => (),
-                _ => return unsupported("translated theme patterns"),
-            }
             let theme = crate::bundled::active(ctx)?;
-            let Some(content) = crate::patterns::registered(theme, &slug)? else {
+            let Some(content) = crate::patterns::registered_content(ctx, theme, &slug)? else {
                 return Ok(Some(Vec::new()));
-            };
-            // Patterns call get_template_directory_uri() for theme assets.
-            let content = if content.contains("{{template_directory_uri}}") {
-                let uri = crate::patterns::template_directory_uri(ctx)?;
-                content.replace("{{template_directory_uri}}", &uri)
-            } else {
-                content.to_string()
             };
             ctx.theme_state().rendering_patterns.push(slug);
             let result = wprs_blocks::render::do_blocks(ctx, content.as_bytes());

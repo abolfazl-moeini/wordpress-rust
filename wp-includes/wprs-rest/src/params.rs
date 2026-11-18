@@ -27,6 +27,8 @@ enum Arg {
     /// The `search` string (sanitize_text_field runs in the controller).
     Search,
     Statuses,
+    /// A plain `string` argument without a sanitize callback.
+    Str,
     /// The themes controller's `status` (an array of active/inactive).
     ThemeStatuses,
     /// The attachments controller's `status` (inherit, private, trash).
@@ -113,6 +115,21 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     }
     if route == r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"# {
         return Some(vec![("stylesheet", Unported)]);
+    }
+    if route == "/wp/v2/blocks" || route == "/wp/v2/templates" {
+        // Only the empty query OPTIONS requests send is ported; the GET
+        // handlers refuse.
+        return Some(vec![("context", Context)]);
+    }
+    if route == "/wp/v2/templates/lookup" {
+        return Some(vec![
+            ("slug", Arg::Str),
+            ("is_custom", Arg::Bool),
+            ("template_prefix", Arg::Str),
+        ]);
+    }
+    if route == r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"# {
+        return Some(vec![("id", Unported), ("context", Context)]);
     }
     if route == "/wp/v2/themes" {
         // get_collection_params registers only `status` (no context).
@@ -809,6 +826,10 @@ pub(crate) fn validate<C: crate::RestContext>(
                 );
                 query.slugs = Some(slugs);
             }
+            Arg::Str => match value {
+                Value::String(s) => query.strings.push((name, s.clone())),
+                _ => return unsupported(format!("non-string {name} arguments")),
+            },
             Arg::ThemeStatuses => {
                 let items = parse_list_values(value)?;
                 let mut statuses = Vec::new();

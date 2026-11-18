@@ -68,6 +68,15 @@ pub(crate) const PAGE: PostType = PostType {
     taxonomies: &[],
     media: false,
 };
+/// The wp_block (synced pattern) post type, for its collection's checks.
+pub(crate) const WP_BLOCK: PostType = PostType {
+    name: "wp_block",
+    rest_base: "blocks",
+    hierarchical: false,
+    formats: false,
+    taxonomies: &[("wp_pattern_category", "/wp/v2/wp_pattern_category")],
+    media: false,
+};
 pub(crate) const ATTACHMENT: PostType = PostType {
     name: "attachment",
     rest_base: "media",
@@ -228,6 +237,8 @@ fn create_cap(ty: &PostType) -> &'static [u8] {
         "page" => b"edit_pages",
         // The attachment type's create_posts capability.
         "attachment" => b"upload_files",
+        // register_post_type( 'wp_block' ): create_posts => publish_posts.
+        "wp_block" => b"publish_posts",
         _ => b"edit_posts",
     }
 }

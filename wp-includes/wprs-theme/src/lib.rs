@@ -19,7 +19,7 @@ pub mod comments;
 pub mod date;
 pub mod elements;
 mod excerpt;
-mod files;
+pub mod files;
 mod footnotes;
 mod gallery;
 pub mod global_styles;

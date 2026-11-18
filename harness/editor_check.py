@@ -68,6 +68,20 @@ def requests(data):
     get('administrator:global-styles-not-styles', 'administrator', f'/?rest_route=/wp/v2/global-styles/{published}')
     get('administrator:themes-bad-status', 'administrator', '/?rest_route=/wp/v2/themes&status=bogus')
     get('author:themes-all', 'author', '/?rest_route=/wp/v2/themes')
+    # Template lookups (the post's single template and the front page).
+    lookup = '/?rest_route=/wp/v2/templates/lookup&slug='
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        get(f'{role}:template-lookup-single', role, lookup + 'single-post')
+        get(f'{role}:template-lookup-front-page', role, lookup + 'front-page')
+    for slug in ['page', 'single-post-hello-world', 'page-no-title', 'page-sample-page', 'single-page', 'index',
+                 'archive', 'category-news', 'taxonomy-post_format', 'author-admin', 'date', 'search', '404', 'bogus']:
+        get(f'administrator:template-lookup-{slug}', 'administrator', lookup + slug)
+    # OPTIONS route descriptions with schemas (the preloaded ones).
+    for role in ['administrator', 'author', 'contributor', 'subscriber', 'anonymous']:
+        for route in ['posts', 'pages', 'media', 'blocks', 'templates', 'settings', f'global-styles/{styles}']:
+            name = route.split('/')[0]
+            out.append((f'{role}:options-{name}', role, 'OPTIONS', f'/?rest_route=/wp/v2/{route}', None))
+    out.append(('administrator:options-no-route', 'administrator', 'OPTIONS', '/?rest_route=/wp/v2/nothing-here', None))
     return out
 
 
@@ -134,7 +148,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 if selected not in (None, PREFIX, case_id):
                     continue
                 user = data['users'][role]
-                write = method != 'GET'
+                write = method not in ('GET', 'OPTIONS')
                 if write:
                     native.wp('eval-file', checkpoint_php, 'save', str(prepared))
                     time.sleep(1.05 - time.time() % 1)
@@ -153,7 +167,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 results.append({'id': case_id, 'kind': 'editor', 'path': path, 'passed': not diffs,
                                 'differences': diffs, 'reference_status': responses['reference']['status'],
                                 'wprs_status': responses['wprs']['status'],
-                                **({'method': method} if write else {})})
+                                **({'method': method} if method != 'GET' else {})})
         if not snapshot('compare')['passed']:
             raise RuntimeError('Editor reads changed the database state')
     finally:
