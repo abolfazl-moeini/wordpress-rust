@@ -15,6 +15,7 @@ mod calendar;
 mod canonical;
 pub mod canvas;
 mod categories;
+pub mod classic;
 pub mod comment_feed;
 pub mod comments;
 pub mod date;
@@ -132,6 +133,8 @@ pub struct ThemeState {
     pub enqueued_scripts: Vec<String>,
     /// render_block_core_block's static $seen_refs.
     pub seen_block_refs: Vec<i64>,
+    /// Classic-style theme state (output buffers, included templates, supports).
+    pub classic: classic::ClassicState,
 }
 pub trait ThemeContext: FeedContext + wprs_formatting::kses::KsesContext {
     fn theme_state(&mut self) -> &mut ThemeState;
@@ -151,6 +154,18 @@ pub trait ThemeContext: FeedContext + wprs_formatting::kses::KsesContext {
         Err(ThemeError::Unsupported(
             "authenticated nonce context".into(),
         ))
+    }
+    /// The compiled classic-style themes (SPEC §8.3, ADR 0014).
+    fn classic_themes(&self) -> &'static [&'static dyn classic::Theme<Self>]
+    where
+        Self: Sized + 'static,
+    {
+        &[]
+    }
+    /// ABSPATH, with a trailing slash: the root of the notional paths that
+    /// template hooks see. Template files are compiled in, never read.
+    fn abspath(&self) -> Vec<u8> {
+        b"/".to_vec()
     }
     /// pluggable.php::wp_hash( $data ) with the default auth scheme.
     fn theme_hash(&mut self, _data: &[u8]) -> Result<Vec<u8>, ThemeError> {
@@ -187,7 +202,13 @@ pub fn template_redirect<C: ThemeContext>(
 }
 
 /// template-loader.php for the theme document, after template_redirect.
-pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+pub fn serve<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    main: &WpQuery,
+) -> Result<Response, ThemeError> {
+    if let Some(active) = classic::load_theme(ctx)? {
+        return classic::serve(ctx, main, active);
+    }
     ctx.theme_state().main = Some(main.clone());
     ctx.feed_state().post = main.posts.first().cloned();
     ctx.feed_state().wp_query = Some(std::sync::Arc::new(main.clone()));
@@ -294,7 +315,7 @@ pub fn trackback<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Respons
 
 /// WP::send_headers and the priority-11 template_redirect Link headers for a
 /// theme document.
-fn document_headers<C: ThemeContext>(
+pub(crate) fn document_headers<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
 ) -> Result<Vec<(String, String)>, ThemeError> {

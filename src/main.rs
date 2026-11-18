@@ -2444,6 +2444,9 @@ fn dispatch(
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
         return Ok(None);
     };
+    // wp-settings.php: the active classic theme's functions.php and
+    // after_setup_theme run before init.
+    wprs_theme::classic::load_theme(ctx).map_err(|error| error.to_string())?;
     wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
     let post = wprs_php::PhpArray::new();
     let s_nonempty = get
