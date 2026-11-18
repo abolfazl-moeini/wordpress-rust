@@ -121,6 +121,9 @@ def target_config():
     for name in ['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
                  'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT']:
         lines.append(name + ' = ' + json.dumps(credentials['salts'][name]))
+    # The reference wp-config defines DISABLE_WP_CRON; without it the target's
+    # in-process scheduler would run due fixture events between comparisons.
+    lines.append('DISABLE_WP_CRON = true')
     content = '\n'.join(lines) + '\n'
     if not path.exists() or path.read_text() != content:
         native.private_file(path, content)

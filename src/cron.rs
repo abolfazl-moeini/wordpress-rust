@@ -1,5 +1,6 @@
 //! wp-cron.php: the no-cache headers, the early exit for form posts, then
-//! the due events under the `doing_cron` lock (wprs_rest::wp_cron).
+//! the due events under the `doing_cron` lock (wprs_rest::wp_cron). Also the
+//! in-process scheduler that replaces spawn_cron's loopback request.
 use crate::Ctx;
 use wprs_feeds::Response;
 use wprs_php::{Key, Value};
@@ -7,7 +8,7 @@ use wprs_php::{Key, Value};
 type Result<T> = std::result::Result<T, String>;
 
 /// microtime( true ) for this request.
-fn microtime() -> f64 {
+pub(crate) fn microtime() -> f64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -70,4 +71,87 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     }
     wprs_rest::wp_cron(ctx, doing.as_ref(), microtime()).map_err(|e| e.to_string())?;
     Ok(Some(response()))
+}
+
+/// A request-less context for work the server does on its own: a GET with
+/// no cookies, body or client headers, logged out.
+fn background_ctx(state: &crate::Boot) -> Result<Ctx> {
+    let connection = state.database.connection().map_err(|e| e.to_string())?;
+    Ok(Ctx {
+        method: "GET".into(),
+        utf8_charset: None,
+        installing: false,
+        roles: Default::default(),
+        protocols: Default::default(),
+        kses: Default::default(),
+        entities: std::sync::Arc::clone(&state.entities),
+        connection,
+        database: std::sync::Arc::clone(&state.database),
+        hooks: wprs_hooks::Hooks::new(std::sync::Arc::clone(&state.hooks)),
+        cache: wprs_cache::ObjectCache::new(false, 1),
+        deferred: None,
+        texturize: Default::default(),
+        smilies: Default::default(),
+        render: Default::default(),
+        feed: Default::default(),
+        theme: Default::default(),
+        request_uri: b"/wp-cron.php".to_vec(),
+        request_host: Vec::new(),
+        request_ip: None,
+        user_agent: None,
+        http_referer: None,
+        http_origin: None,
+        method_override: None,
+        cookies: Vec::new(),
+        wp_nonce: None,
+        authorization: false,
+        rest_body: (Vec::new(), None),
+        request_headers: Vec::new(),
+        secrets: std::sync::Arc::clone(&state.secrets),
+        current_user: 0,
+        caps: Default::default(),
+        accept: None,
+        unported_login_constant: state.unported_login_constant,
+        unported_write_constant: state.unported_write_constant,
+        show_post_preview: false,
+    })
+}
+
+/// How often the scheduler looks for due events: WP_CRON_LOCK_TIMEOUT, the
+/// most often spawn_cron() fires on a busy site.
+const SCHEDULER_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The in-process scheduler (SPEC section 6.16): instead of spawn_cron()'s
+/// loopback request on page loads, run wp-cron.php's work once a minute on a
+/// request worker, so events run on time without traffic. Runs never
+/// overlap; the `doing_cron` lock still guards against external wp-cron.php
+/// requests. A refusal is logged once until the outcome changes.
+pub fn spawn_scheduler(boot: std::sync::Arc<crate::Boot>) {
+    tokio::spawn(async move {
+        let mut ticks = tokio::time::interval(SCHEDULER_INTERVAL);
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut last: Option<String> = None;
+        loop {
+            ticks.tick().await;
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            let state = std::sync::Arc::clone(&boot);
+            boot.workers.spawn(move || {
+                let outcome = background_ctx(&state).and_then(|mut ctx| {
+                    wprs_rest::wp_cron(&mut ctx, None, microtime()).map_err(|e| e.to_string())
+                });
+                let _ = sender.send(outcome.err());
+            });
+            let Ok(outcome) = receiver.await else {
+                continue;
+            };
+            if outcome != last {
+                match &outcome {
+                    Some(error) => tracing::warn!(%error, "Scheduled events were not run"),
+                    None if last.is_some() => tracing::info!("Scheduled events run again"),
+                    None => {}
+                }
+                last = outcome;
+            }
+        }
+    });
 }

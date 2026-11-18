@@ -159,6 +159,29 @@ switch ($program) {
         update_post_meta($old, '_wp_trash_meta_time', $now - 35 * DAY_IN_SECONDS);
         $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_delete');
         break;
+    case 'recovery-keys':
+        update_option('recovery_keys', [
+            'expired' => ['hashed_key' => 'old-hash', 'created_at' => $now - DAY_IN_SECONDS - 100],
+            'fresh' => ['hashed_key' => 'new-hash', 'created_at' => $now - 100],
+            'undated' => ['hashed_key' => 'no-date'],
+        ], false);
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'recovery_mode_clean_expired_keys');
+        break;
+    case 'recovery-keys-missing':
+        delete_option('recovery_keys');
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'recovery_mode_clean_expired_keys');
+        break;
+    case 'privacy-exports-absent':
+        $dir = wp_privacy_exports_dir();
+        if (is_dir($dir)) { throw new RuntimeException('Reference has a personal data exports directory'); }
+        $recurring($now - 60, 'hourly', HOUR_IN_SECONDS, 'wp_privacy_delete_old_export_files');
+        break;
+    case 'scheduler-single':
+        $expired_transient('wprs_cron_sched', 900);
+        $single($now - 90, 'delete_expired_transients');
+        $single($now - 30, 'wprs_cron_probe', ['scheduled']);
+        $single($now + 3600, 'wprs_cron_later');
+        break;
     case 'auto-draft-expired':
         foreach ([['Old auto-draft', 'post', 10], ['Old page auto-draft', 'page', 8], ['New auto-draft', 'post', 6]] as [$title, $type, $days]) {
             $id = wp_insert_post(['post_title' => $title, 'post_status' => 'auto-draft', 'post_type' => $type], true);

@@ -49,6 +49,12 @@ PROGRAMS = [
     ('scheduled-delete-expired', 'GET', '', None),
     ('auto-draft-expired', 'GET', '', None),
     ('scheduled-delete-comments', 'GET', '', None),
+    ('recovery-keys', 'GET', '', None),
+    ('recovery-keys-missing', 'GET', '', None),
+    ('privacy-exports-absent', 'GET', '', None),
+    # The reference answers wp-cron.php; the target runs the same events
+    # from its in-process scheduler with no request at all.
+    ('scheduler-single', 'SCHEDULER', '', None),
 ]
 
 
@@ -108,7 +114,10 @@ def cases(native, root, local, binary, config, selected, fetch):
                         payload.write_text(json.dumps(data))
                         oracle('before')
                         snapshot('transfer')
-                        errors, stable = run_request(method, query, form, fetch, base)
+                        if method == 'SCHEDULER':
+                            errors, stable = run_scheduler(local, binary, config, root, fetch)
+                        else:
+                            errors, stable = run_request(method, query, form, fetch, base)
                         if stable:
                             after = snapshot('compare')
                             if not after['passed']:
@@ -137,6 +146,34 @@ def cases(native, root, local, binary, config, selected, fetch):
             program_checkpoint.unlink(missing_ok=True)
     return [{'id': SUITE, 'kind': 'cron', 'passed': all(row['passed'] for row in rows),
              'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}]
+
+
+def run_scheduler(local, binary, config, root, fetch):
+    """wp-cron.php on the reference; on the target, a second server with the
+    scheduler enabled (no DISABLE_WP_CRON) whose first tick runs at startup."""
+    scheduled = local / 'wprs-scheduler.toml'
+    text = config.read_text().replace('DISABLE_WP_CRON = true\n', '')
+    fd = os.open(scheduled, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as output:
+        output.write(text)
+    response = fetch(instance.reference_base(), '/wp-cron.php', {}, 'GET', None)
+    if response['status'] != 200 or response['body'] != '':
+        return [{'field': 'reference', 'diff': f"wp-cron.php answered {response['status']}"}], True
+    log_path = local / 'cron-scheduler.log'
+    with log_path.open('w') as log:
+        server = subprocess.Popen([str(binary), 'serve', '--config', str(scheduled), '--root', str(root),
+                                   '--listen', '127.0.0.1:0'], cwd=root, stdout=log, stderr=log)
+        try:
+            # Two scheduler ticks never happen within a minute; the first one
+            # runs right after startup.
+            time.sleep(4)
+        finally:
+            server.terminate()
+            server.wait(timeout=10)
+    errors = []
+    if 'Scheduled events were not run' in log_path.read_text():
+        errors.append({'field': 'scheduler', 'diff': log_path.read_text()[-2000:]})
+    return errors, True
 
 
 def run_request(method, query, form, fetch, base):
