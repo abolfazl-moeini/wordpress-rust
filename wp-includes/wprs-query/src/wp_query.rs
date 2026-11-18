@@ -730,7 +730,6 @@ impl WpQuery {
             "meta_key",
             "meta_value",
             "meta_query",
-            "post_mime_type",
             "comment_count",
             "post_password",
             "has_password",
@@ -1276,6 +1275,13 @@ impl WpQuery {
         }
         where_ += &search;
         where_ += &whichauthor;
+        // MIME-Type stuff for attachment browsing.
+        match get(&self.vars, "post_mime_type") {
+            None => {}
+            Some(Value::String(m)) if m.is_empty() => {}
+            Some(Value::String(m)) => where_ += &post_mime_type_where(&m.clone(), &posts),
+            Some(_) => return Err(QueryError::Unsupported("non-string post_mime_type")),
+        }
 
         // Order.
         let q = &mut self.vars;
@@ -2997,4 +3003,71 @@ fn set_preview<C: QueryContext>(ctx: &mut C, post: &mut Row) -> Result<(), Query
         }
     }
     Ok(())
+}
+
+/// wp_post_mime_type_where( $post_mime_types, $table_alias ) for a
+/// comma-separated string.
+pub fn post_mime_type_where(types: &[u8], table: &str) -> String {
+    let keep = |s: &[u8], extra: &[u8]| -> String {
+        s.iter()
+            .filter(|c| c.is_ascii_alphanumeric() || b"-*.".contains(c) || extra.contains(c))
+            .map(|c| *c as char)
+            .collect()
+    };
+    let mut clauses = Vec::new();
+    for part in types.split(|c| *c == b',') {
+        // array_map( 'trim' ), then preg_replace( '/\s/', '' ).
+        let mime: Vec<u8> = part
+            .iter()
+            .copied()
+            .filter(|c| !matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c | 0))
+            .collect();
+        let pattern = match mime.iter().position(|c| *c == b'/') {
+            Some(at) => {
+                let group = keep(&mime[..at], b"");
+                let mut sub = keep(&mime[at + 1..], b"+");
+                if sub.is_empty() {
+                    sub = "*".into();
+                }
+                format!("{group}/{sub}")
+            }
+            None => {
+                let mut p = keep(&mime, b"");
+                if !p.contains('*') {
+                    p.push_str("/*");
+                }
+                p
+            }
+        };
+        // preg_replace( '/\*+/', '%' ).
+        let collapsed = {
+            let mut out = String::new();
+            let mut prev_star = false;
+            for c in pattern.chars() {
+                if c == '*' {
+                    if !prev_star {
+                        out.push('%');
+                    }
+                    prev_star = true;
+                } else {
+                    out.push(c);
+                    prev_star = false;
+                }
+            }
+            out
+        };
+        if mime.is_empty() || mime == b"%" || mime == b"%/%" {
+            return String::new();
+        }
+        if collapsed.contains('%') {
+            clauses.push(format!("{table}.post_mime_type LIKE '{collapsed}'"));
+        } else {
+            clauses.push(format!("{table}.post_mime_type = '{collapsed}'"));
+        }
+    }
+    if clauses.is_empty() {
+        String::new()
+    } else {
+        format!(" AND ({}) ", clauses.join(" OR "))
+    }
 }

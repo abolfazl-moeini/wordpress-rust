@@ -241,7 +241,7 @@ pub(crate) fn bootstrap(
 }
 
 /// The core admin_init callbacks, in their priority/registration order.
-fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+pub(crate) fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     // register_admin_color_schemes (1); WP_Privacy_Policy_Content::add_suggested_content (1)
     // only collects text for the privacy settings screen.
     // wp_schedule_update_user_counts (is_main_site()).

@@ -34,6 +34,8 @@ import instance
 from compare import differences, normalized
 
 SUITE = 'media:upload'
+GRID = {'action': 'query-attachments', 'post_id': '0', 'query[orderby]': 'date', 'query[order]': 'DESC',
+        'query[posts_per_page]': '80', 'query[paged]': '1'}
 BOUNDARY = 'wprsMediaBoundary7f3a'
 
 
@@ -82,6 +84,15 @@ def async_upload(data, name, body, mime, user='administrator', post_id='0'):
     step = multipart(fields, (name, body, mime), user=None, file_field='async-upload')
     step.pop('route')
     return {**step, 'path': '/wp-admin/async-upload.php', 'timed': True,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
+
+
+def ajax(data, fields, user='administrator', query=''):
+    """A logged-in admin-ajax.php POST, as the media modal sends it."""
+    from urllib.parse import urlencode
+    return {'method': 'POST', 'path': '/wp-admin/admin-ajax.php' + query, 'timed': True,
+            'headers': {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'},
+            'body': urlencode(fields).encode(), 'user': None,
             'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
 
 
@@ -177,6 +188,15 @@ def programs(data):
             local(raw_route('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
             local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail')),
             local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail'))]),
+        # The Media Library grid and media modal (admin-ajax.php query-attachments).
+        ('ajax-query-attachments', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                    raw('notes.txt', prose, 'text/plain'),
+                                    ajax(data, GRID)]),
+        ('ajax-query-attachments-roles', [ajax(data, GRID, user='author'), ajax(data, GRID, user='subscriber')]),
+        ('ajax-query-attachments-images', [raw('wide.png', image['png-800x600'], 'image/png'),
+                                           ajax(data, {**GRID, 'query[post_mime_type]': 'image'})]),
+        ('ajax-query-attachments-paged', [ajax(data, {**GRID, 'query[posts_per_page]': '1', 'query[paged]': '2'}),
+                                          ajax(data, {**GRID, 'query[paged]': '9'})]),
         ('raw-text', [raw('notes.txt', prose, 'text/plain')]),
         ('raw-text-then-get-edit', [raw('notes.txt', prose, 'text/plain'), get('/wp/v2/media/{last}&context=edit')]),
         ('raw-text-duplicate-name', [raw('notes.txt', prose, 'text/plain'), raw('notes.txt', prose, 'text/plain')]),

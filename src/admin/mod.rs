@@ -1,6 +1,7 @@
 //! wp-admin entry: admin.php's bootstrap checks, auth_redirect() and the
 //! authenticated screens that are ported (wp-admin/admin.php,
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
+mod ajax;
 mod anonymous;
 mod block_editor_settings;
 mod comment;
@@ -67,6 +68,11 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/term.php" => "term.php",
         _ => return None,
     })
+}
+
+/// admin-ajax.php for a request with authentication cookies.
+pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
+    ajax::serve(ctx, query)
 }
 
 pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>> {
