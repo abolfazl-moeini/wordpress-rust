@@ -41,7 +41,7 @@ PATHS = ['/wp-admin/tools.php', '/wp-admin/', '/wp-admin/index.php', '/wp-admin/
          '/wp-admin/edit.php?post_type=page&post_status=draft', '/wp-admin/edit.php?post_type=page&post_status=trash',
          '/wp-admin/edit.php?post_type=page&orderby=title&order=desc', '/wp-admin/edit.php?post_type=page&s=Harness',
          '/wp-admin/edit.php?post_type=page&paged=2',
-         '/wp-admin/options-reading.php']
+         '/wp-admin/options-reading.php', '/wp-admin/media-new.php']
 
 # Screens compared for some roles only: the menu-level denial of General
 # Settings (its form for administrators is not ported yet).

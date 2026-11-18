@@ -1,0 +1,374 @@
+//! wp-admin/media-new.php (GET): the uploader screen with
+//! wp-admin/includes/media.php::media_upload_form and its core
+//! `post-plupload-upload-ui` / `post-html-upload-ui` callbacks.
+use super::page::{self, Admin, lossy, php_json};
+use super::{Result, require_unhooked};
+use crate::{Ctx, login};
+use wprs_theme::ThemeContext as _;
+
+/// wp_max_upload_size(): min( upload_max_filesize, post_max_size ) of the
+/// reference's PHP defaults (2M and 8M); wprs has no php.ini.
+pub(crate) const MAX_UPLOAD_SIZE: i64 = 2 * 1024 * 1024;
+
+/// size_format( $bytes ) for whole binary units.
+fn size_format(bytes: i64) -> String {
+    for (unit, size) in [
+        ("TB", 1i64 << 40),
+        ("GB", 1 << 30),
+        ("MB", 1 << 20),
+        ("KB", 1 << 10),
+    ] {
+        if bytes >= size {
+            let value = bytes as f64 / size as f64;
+            return if value.fract() == 0.0 {
+                format!("{value:.0} {unit}")
+            } else {
+                format!("{value} {unit}")
+            };
+        }
+    }
+    format!("{bytes} B")
+}
+
+/// media-new.php up to admin-header.php. Err(message) is the wp_die().
+pub(crate) fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<std::result::Result<(), String>> {
+    if !admin.can(ctx, "upload_files")? {
+        return Ok(Err("Sorry, you are not allowed to upload files.".into()));
+    }
+    admin.enqueue_script("plupload-handlers")?;
+    admin.title = "Upload Media".into();
+    admin.parent_file = "upload.php".into();
+    admin.screen.help_tabs.push((
+        "overview".into(),
+        "Overview".into(),
+        "<p>You can upload media files here without creating a post first. This allows you to upload files to use with posts and pages later and/or to get a web link for a particular file that you can share. There are three options for uploading files:</p><ul><li><strong>Drag and drop</strong> your files into the area below. Multiple files are allowed.</li><li>Clicking <strong>Select Files</strong> opens a navigation window showing you files in your operating system. Selecting <strong>Open</strong> after clicking on the file you want activates a progress bar on the uploader screen.</li><li>Revert to the <strong>Browser Uploader</strong> by clicking the link below the drag and drop box.</li></ul>".into(),
+    ));
+    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/media-add-new-screen/\">Documentation on Uploading Media Files</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    Ok(Ok(()))
+}
+
+/// script-loader.php's $uploader_l10n, localized as pluploadL10n.
+pub(crate) fn localize(admin: &mut Admin) -> Result<()> {
+    let strings: &[(&str, &str)] = &[
+        (
+            "queue_limit_exceeded",
+            "You have attempted to queue too many files.",
+        ),
+        (
+            "file_exceeds_size_limit",
+            "%s exceeds the maximum upload size for this site.",
+        ),
+        ("zero_byte_file", "This file is empty. Please try another."),
+        (
+            "invalid_filetype",
+            "This file cannot be processed by the web server.",
+        ),
+        (
+            "not_an_image",
+            "This file is not an image. Please try another.",
+        ),
+        (
+            "image_memory_exceeded",
+            "Memory exceeded. Please try another smaller file.",
+        ),
+        (
+            "image_dimensions_exceeded",
+            "This is larger than the maximum size. Please try another.",
+        ),
+        (
+            "default_error",
+            "An error occurred in the upload. Please try again later.",
+        ),
+        (
+            "missing_upload_url",
+            "There was a configuration error. Please contact the server administrator.",
+        ),
+        ("upload_limit_exceeded", "You may only upload 1 file."),
+        (
+            "http_error",
+            "Unexpected response from the server. The file may have been uploaded successfully. Check in the Media Library or reload the page.",
+        ),
+        (
+            "http_error_image",
+            "The server cannot process the image. This can happen if the server is busy or does not have enough resources to complete the task. Uploading a smaller image may help. Suggested maximum size is 2560 pixels.",
+        ),
+        ("upload_failed", "Upload failed."),
+        (
+            "big_upload_failed",
+            "Please try uploading this file with the %1$sbrowser uploader%2$s.",
+        ),
+        (
+            "big_upload_queued",
+            "%s exceeds the maximum upload size for the multi-file uploader when used in your browser.",
+        ),
+        ("io_error", "IO error."),
+        ("security_error", "Security error."),
+        ("file_cancelled", "File canceled."),
+        ("upload_stopped", "Upload stopped."),
+        ("dismiss", "Dismiss"),
+        ("crunching", "Crunching&hellip;"),
+        ("deleted", "moved to the Trash."),
+        ("error_uploading", "&#8220;%s&#8221; has failed to upload."),
+        (
+            "unsupported_image",
+            "The server cannot process HEIC images. Convert it to JPEG before uploading.",
+        ),
+        (
+            "noneditable_image",
+            "The web server cannot generate responsive image sizes for this image. Convert it to JPEG or PNG before uploading.",
+        ),
+        (
+            "file_url_copied",
+            "The file URL has been copied to your clipboard",
+        ),
+    ];
+    let values = strings
+        .iter()
+        .map(|(key, value)| (key.to_string(), wprs_scripts::L10n::Text(value.to_string())))
+        .collect();
+    admin
+        .scripts
+        .localize("plupload-handlers", "pluploadL10n", values)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// media-new.php after admin-header.php.
+pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    for hook in [
+        "pre-upload-ui",
+        "pre-plupload-upload-ui",
+        "pre-html-upload-ui",
+        "post-upload-ui",
+        "upload_post_params",
+        "plupload_init",
+        "upload_size_limit",
+        "wp_prevent_unsupported_mime_type_uploads",
+        "wp_image_editors",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let upload_url = lossy(&login::admin_url(ctx, "async-upload.php", "admin")?);
+    let form_url = lossy(&login::admin_url(ctx, "media-new.php", "admin")?);
+    let user_settings = admin.user_settings.clone();
+    let html_uploader = user_settings
+        .split('&')
+        .any(|pair| pair.starts_with("uploader=") && pair != "uploader=" && pair != "uploader=0");
+    let mut form_class = String::from("wp-upload-form media-upload-form type-form validate");
+    if html_uploader {
+        form_class.push_str(" html-uploader");
+    }
+    let nonce = page::nonce(ctx, "media-form")?;
+    let large_h = match page::option(ctx, "large_size_h")?.to_int().abs() {
+        0 => 1024,
+        n => n,
+    };
+    let large_w = match page::option(ctx, "large_size_w")?.to_int().abs() {
+        0 => 1024,
+        n => n,
+    };
+    let init = serde_json::json!({
+        "browse_button": "plupload-browse-button",
+        "container": "plupload-upload-ui",
+        "drop_element": "drag-drop-area",
+        "file_data_name": "async-upload",
+        "url": upload_url,
+        "filters": {"max_file_size": format!("{MAX_UPLOAD_SIZE}b")},
+        "multipart_params": {"post_id": 0, "_wpnonce": nonce, "type": "", "tab": "", "short": "1"},
+    });
+    let field = super::profile::nonce_field(ctx, "media-form", "_wpnonce")?;
+    let size = size_format(MAX_UPLOAD_SIZE);
+    Ok(format!(
+        "<div class=\"wrap\">\n\t<h1>Upload Media</h1>\n\n\t<form enctype=\"multipart/form-data\" method=\"post\" action=\"{form_url}\" class=\"{form_class}\" id=\"file-form\">\n\n\t\t<div id=\"media-upload-notice\">\n\t</div>\n\t<div id=\"media-upload-error\">\n\t</div>\n\t\t<script>\n\t\tvar resize_height = {large_h}, resize_width = {large_w},\n\twpUploaderInit = {init};\n\t</script>\n\n\t<div id=\"plupload-upload-ui\" class=\"hide-if-no-js\">\n\t\t<div id=\"drag-drop-area\">\n\t\t<div class=\"drag-drop-inside\">\n\t\t<p class=\"drag-drop-info\">Drop files to upload</p>\n\t\t<p>or</p>\n\t\t<p class=\"drag-drop-buttons\"><input id=\"plupload-browse-button\" type=\"button\" value=\"Select Files\" class=\"button\" /></p>\n\t\t</div>\n\t</div>\n\t\t<p class=\"upload-flash-bypass\">\n\tYou are using the multi-file uploader. Problems? Try the <button type=\"button\" class=\"button-link\">browser uploader</button> instead.\t</p>\n\t\t</div>\n\n\t<div id=\"html-upload-ui\" class=\"hide-if-js\">\n\t\t<p id=\"async-upload-wrap\">\n\t\t<label class=\"screen-reader-text\" for=\"async-upload\">\n\t\t\tUpload\t\t</label>\n\t\t<input type=\"file\" name=\"async-upload\" id=\"async-upload\" />\n\t\t<input type=\"submit\" name=\"html-upload\" id=\"html-upload\" class=\"button button-primary\" value=\"Upload\"  />\t\t<a href=\"#\" onclick=\"try{{top.tb_remove();}}catch(e){{}}; return false;\">Cancel</a>\n\t</p>\n\t<div class=\"clear\"></div>\n\t\t<p class=\"upload-html-bypass hide-if-no-js\">\n\tYou are using the browser&#8217;s built-in file uploader. The WordPress uploader includes multiple file selection and drag and drop capability. <button type=\"button\" class=\"button-link\">Switch to the multi-file uploader</button>.\t</p>\n\t\t</div>\n\n<p class=\"max-upload-size\">\n\tMaximum upload file size: {size}.</p>\n\t\n\t<script>\n\tvar post_id = 0, shortform = 3;\n\t</script>\n\t<input type=\"hidden\" name=\"post_id\" id=\"post_id\" value=\"0\" />\n\t{field}\t<div id=\"media-items\" class=\"hide-if-no-js\"></div>\n\t</form>\n</div>\n\n",
+        init = php_json(&init),
+    ))
+}
+
+/// wp-admin/async-upload.php after admin.php for the media-new.php uploader
+/// (no `action`, no `fetch`): check_admin_referer( 'media-form' ),
+/// media_handle_upload( 'async-upload', $post_id ) and the short-form
+/// response (the attachment ID). Upload errors (whose markup carries
+/// uniqid() values) and the fetch/long forms refuse.
+pub(crate) fn async_upload(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    query: &str,
+) -> Result<wprs_feeds::Response> {
+    use wprs_rest::media_writes;
+    let rest_err = |e: wprs_rest::RestError| e.to_string();
+    let (body, content_type) = (ctx.rest_body.0.clone(), ctx.rest_body.1.clone());
+    let content_type = content_type.unwrap_or_default();
+    if !content_type
+        .split(|b| *b == b';')
+        .next()
+        .is_some_and(|t| t.trim_ascii().eq_ignore_ascii_case(b"multipart/form-data"))
+    {
+        return super::unsupported("async-upload.php requests without a multipart body");
+    }
+    let parsed = media_writes::parse_multipart_files(&body, &content_type, b"async-upload")
+        .map_err(rest_err)?;
+    // $_REQUEST: the query string, then the POST fields.
+    let mut request: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    if let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) {
+        for (key, value) in get.iter() {
+            if let (wprs_php::Key::String(key), wprs_php::Value::String(value)) = (key, value) {
+                request.push((key.clone(), value.clone()));
+            }
+        }
+    }
+    for (name, value) in &parsed.fields {
+        request.retain(|(n, _)| n != name);
+        request.push((name.clone(), value.clone()));
+    }
+    let field = |name: &str| {
+        request
+            .iter()
+            .find(|(n, _)| n == name.as_bytes())
+            .map(|(_, v)| v.clone())
+    };
+    if field("action").is_some() {
+        return super::unsupported("async-upload.php actions (wp_ajax_upload_attachment)");
+    }
+    if !admin.can(ctx, "upload_files")? {
+        return super::unsupported("the async-upload.php upload_files wp_die()");
+    }
+    if field("attachment_id").is_some() || field("fetch").is_some() {
+        return super::unsupported("async-upload.php fetch responses");
+    }
+    // check_admin_referer( 'media-form' ).
+    let nonce = field("_wpnonce").unwrap_or_default();
+    let valid = ctx.theme_nonce(b"media-form").map_err(|e| e.to_string())?;
+    if nonce != valid {
+        return super::unsupported("async-upload.php nonce failures (wp_nonce_ays)");
+    }
+    for hook in [
+        "check_admin_referer",
+        "async_upload_image",
+        "async_upload_file",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut post_id = 0;
+    if let Some(value) = field("post_id") {
+        post_id = wprs_php::Value::String(value).to_int().abs();
+        let exists = post_row(ctx, post_id)?;
+        let editable = match &exists {
+            Some(_) => wprs_auth::capabilities::current_user_can(
+                ctx,
+                b"edit_post",
+                &[wprs_php::Value::Int(post_id)],
+            )
+            .map_err(|e| e.to_string())?,
+            None => false,
+        };
+        if !editable {
+            post_id = 0;
+        }
+    }
+    let Some(file) = parsed.file else {
+        return super::unsupported("async-upload.php without a file");
+    };
+    if !file.name.is_ascii() || file.name.contains(&b'/') {
+        return super::unsupported("upload names outside ASCII");
+    }
+    // media_handle_upload: backdate to a non-page parent.
+    let mut time = None;
+    if post_id != 0
+        && let Some(post) = post_row(ctx, post_id)?
+    {
+        let field = |name: &str| {
+            post.iter()
+                .find(|(n, _)| n == name)
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
+        let date = field("post_date");
+        if field("post_type") != b"page"
+            && wprs_php::Value::String(date.get(..4).unwrap_or_default().to_vec()).to_int() > 0
+        {
+            time = Some(date);
+        }
+    }
+    let handled = match media_writes::handle_upload(ctx, &file.name, &file.data, time.as_deref())
+        .map_err(rest_err)?
+    {
+        Ok(handled) => handled,
+        Err(_) => return super::unsupported("async-upload.php upload error notices (uniqid)"),
+    };
+    // $title = sanitize_text_field( wp_basename( $name, ".$ext" ) ).
+    let ext = wprs_media::filename::extension(&file.name).to_vec();
+    let suffix = [b".".as_slice(), &ext].concat();
+    let base = wprs_media::filename::basename(&file.name);
+    let title = match base.strip_suffix(suffix.as_slice()) {
+        Some(stem) if !stem.is_empty() => stem.to_vec(),
+        _ => base.to_vec(),
+    };
+    if !media_writes::simple_text(&title) {
+        return super::unsupported("upload titles that sanitize_text_field changes");
+    }
+    let fields = media_writes::AttachmentFields {
+        title: Some(title),
+        excerpt: Some(Vec::new()),
+        content: Some(Vec::new()),
+        parent: Some(post_id),
+    };
+    let id = media_writes::insert_attachment_post(
+        ctx,
+        &fields,
+        handled.mime,
+        &handled.url,
+        &handled.file,
+        &handled.dir.basedir,
+    )
+    .map_err(rest_err)?;
+    let meta = media_writes::generate_attachment_metadata(
+        ctx,
+        id,
+        &handled.file,
+        handled.mime,
+        &handled.dir.basedir,
+    )
+    .map_err(rest_err)?;
+    media_writes::update_attachment_metadata(ctx, id, meta).map_err(rest_err)?;
+    if field("short").is_none_or(|s| s.is_empty() || s == b"0") {
+        return super::unsupported("the long async-upload.php response (get_media_item)");
+    }
+    let mut headers = page::response_headers(ctx, admin)?;
+    let charset = lossy(&page::option_bytes(ctx, "blog_charset")?);
+    headers.retain(|(name, _)| name != "Content-Type");
+    headers.push(("X-WP-Upload-Attachment-ID".into(), id.to_string()));
+    headers.push((
+        "Content-Type".into(),
+        format!("text/plain; charset={charset}"),
+    ));
+    Ok(wprs_feeds::Response {
+        status: 200,
+        headers,
+        body: id.to_string().into_bytes(),
+    })
+}
+
+/// get_post( $id ) as a raw row.
+fn post_row(ctx: &mut Ctx, id: i64) -> Result<Option<wprs_query::Row>> {
+    use wprs_query::QueryContext as _;
+    if id <= 0 {
+        return Ok(None);
+    }
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}posts WHERE ID = {id} LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sizes() {
+        assert_eq!(super::size_format(2 * 1024 * 1024), "2 MB");
+        assert_eq!(super::size_format(1536), "1.5 KB");
+    }
+}

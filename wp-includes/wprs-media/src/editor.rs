@@ -1,0 +1,289 @@
+//! The image editor operations wp_create_image_subsizes uses: the
+//! dimension arithmetic (image_resize_dimensions, wp_constrain_dimensions)
+//! is exact; pixels are resampled with the `image` crate, so the bytes of
+//! generated files differ from Imagick's (SPEC §2.3).
+use crate::MediaError;
+use crate::filename::{extension, filename_stem};
+use std::path::{Path, PathBuf};
+
+/// One registered intermediate size (wp_get_registered_image_subsizes).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubSize {
+    pub name: String,
+    pub width: i64,
+    pub height: i64,
+    pub crop: bool,
+}
+
+/// wp_constrain_dimensions without its filter.
+pub fn constrain_dimensions(
+    width: i64,
+    height: i64,
+    max_width: i64,
+    max_height: i64,
+) -> (i64, i64) {
+    if max_width == 0 && max_height == 0 {
+        return (width, height);
+    }
+    let (mut width_ratio, mut height_ratio) = (1.0_f64, 1.0_f64);
+    let (mut did_width, mut did_height) = (false, false);
+    if max_width > 0 && width > 0 && width > max_width {
+        width_ratio = max_width as f64 / width as f64;
+        did_width = true;
+    }
+    if max_height > 0 && height > 0 && height > max_height {
+        height_ratio = max_height as f64 / height as f64;
+        did_height = true;
+    }
+    let smaller = width_ratio.min(height_ratio);
+    let larger = width_ratio.max(height_ratio);
+    let ratio = if (width as f64 * larger).round() as i64 > max_width
+        || (height as f64 * larger).round() as i64 > max_height
+    {
+        smaller
+    } else {
+        larger
+    };
+    let mut w = ((width as f64 * ratio).round() as i64).max(1);
+    let mut h = ((height as f64 * ratio).round() as i64).max(1);
+    if did_width && w == max_width - 1 {
+        w = max_width;
+    }
+    if did_height && h == max_height - 1 {
+        h = max_height;
+    }
+    (w, h)
+}
+
+/// The result of image_resize_dimensions: source origin and crop size, and
+/// the destination size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Dimensions {
+    pub src_x: i64,
+    pub src_y: i64,
+    pub dst_w: i64,
+    pub dst_h: i64,
+    pub src_w: i64,
+    pub src_h: i64,
+}
+
+/// image_resize_dimensions with a boolean (centre) crop and no filters.
+pub fn resize_dimensions(
+    orig_w: i64,
+    orig_h: i64,
+    dest_w: i64,
+    dest_h: i64,
+    crop: bool,
+) -> Option<Dimensions> {
+    if orig_w <= 0 || orig_h <= 0 || (dest_w <= 0 && dest_h <= 0) {
+        return None;
+    }
+    if dest_h == 0 {
+        if orig_w < dest_w {
+            return None;
+        }
+    } else if dest_w == 0 {
+        if orig_h < dest_h {
+            return None;
+        }
+    } else if orig_w < dest_w && orig_h < dest_h {
+        return None;
+    }
+    let (new_w, new_h, crop_w, crop_h, s_x, s_y);
+    if crop {
+        let aspect = orig_w as f64 / orig_h as f64;
+        let mut w = dest_w.min(orig_w);
+        let mut h = dest_h.min(orig_h);
+        if w == 0 {
+            w = (h as f64 * aspect).round() as i64;
+        }
+        if h == 0 {
+            h = (w as f64 / aspect).round() as i64;
+        }
+        let size_ratio = (w as f64 / orig_w as f64).max(h as f64 / orig_h as f64);
+        let cw = (w as f64 / size_ratio).round();
+        let ch = (h as f64 / size_ratio).round();
+        new_w = w;
+        new_h = h;
+        crop_w = cw as i64;
+        crop_h = ch as i64;
+        s_x = ((orig_w as f64 - cw) / 2.0).floor() as i64;
+        s_y = ((orig_h as f64 - ch) / 2.0).floor() as i64;
+    } else {
+        crop_w = orig_w;
+        crop_h = orig_h;
+        s_x = 0;
+        s_y = 0;
+        (new_w, new_h) = constrain_dimensions(orig_w, orig_h, dest_w, dest_h);
+    }
+    // wp_fuzzy_number_match with a precision of 1.
+    if (new_w - orig_w).abs() <= 1 && (new_h - orig_h).abs() <= 1 {
+        return None;
+    }
+    Some(Dimensions {
+        src_x: s_x,
+        src_y: s_y,
+        dst_w: new_w,
+        dst_h: new_h,
+        src_w: crop_w,
+        src_h: crop_h,
+    })
+}
+
+/// A loaded image (WP_Image_Editor for one attached file).
+pub struct Editor {
+    file: PathBuf,
+    mime: &'static str,
+    image: ::image::DynamicImage,
+}
+
+/// The metadata make_subsize returns ( file, width, height, mime-type,
+/// filesize ).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Saved {
+    pub path: PathBuf,
+    pub file: Vec<u8>,
+    pub width: i64,
+    pub height: i64,
+    pub mime: &'static str,
+    pub filesize: i64,
+}
+
+impl Editor {
+    pub fn load(file: &Path, data: &[u8], mime: &'static str) -> Result<Self, MediaError> {
+        let image = ::image::load_from_memory(data).map_err(|e| MediaError::Io(e.to_string()))?;
+        Ok(Self {
+            file: file.to_path_buf(),
+            mime,
+            image,
+        })
+    }
+
+    pub fn width(&self) -> i64 {
+        i64::from(self.image.width())
+    }
+
+    pub fn height(&self) -> i64 {
+        i64::from(self.image.height())
+    }
+
+    /// WP_Image_Editor::generate_filename( $suffix ) in the file's directory.
+    pub fn generate_filename(&self, suffix: &str) -> PathBuf {
+        let raw = self.file.to_string_lossy().into_owned().into_bytes();
+        let ext = extension(&raw).to_ascii_lowercase();
+        let name = filename_stem(&raw);
+        let dir = self.file.parent().unwrap_or(Path::new("."));
+        let mut out = name.to_vec();
+        out.push(b'-');
+        out.extend_from_slice(suffix.as_bytes());
+        out.push(b'.');
+        out.extend_from_slice(&ext);
+        dir.join(String::from_utf8_lossy(&out).into_owned())
+    }
+
+    fn resized(&self, dims: Dimensions) -> ::image::DynamicImage {
+        let cropped = self.image.crop_imm(
+            dims.src_x as u32,
+            dims.src_y as u32,
+            dims.src_w as u32,
+            dims.src_h as u32,
+        );
+        cropped.resize_exact(
+            dims.dst_w as u32,
+            dims.dst_h as u32,
+            ::image::imageops::FilterType::Triangle,
+        )
+    }
+
+    fn save(&self, image: &::image::DynamicImage, path: &Path) -> Result<Saved, MediaError> {
+        let io = |e: &dyn std::fmt::Display| MediaError::Io(e.to_string());
+        let mut bytes = Vec::new();
+        let cursor = &mut std::io::Cursor::new(&mut bytes);
+        match self.mime {
+            "image/jpeg" => {
+                let encoder = ::image::codecs::jpeg::JpegEncoder::new_with_quality(cursor, 82);
+                image
+                    .to_rgb8()
+                    .write_with_encoder(encoder)
+                    .map_err(|e| io(&e))?;
+            }
+            "image/png" => image
+                .write_to(cursor, ::image::ImageFormat::Png)
+                .map_err(|e| io(&e))?,
+            "image/gif" => image
+                .write_to(cursor, ::image::ImageFormat::Gif)
+                .map_err(|e| io(&e))?,
+            "image/webp" => image
+                .to_rgba8()
+                .write_to(cursor, ::image::ImageFormat::WebP)
+                .map_err(|e| io(&e))?,
+            other => return Err(MediaError::Unsupported(format!("saving {other} images"))),
+        }
+        std::fs::write(path, &bytes).map_err(|e| io(&e))?;
+        let file = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned().into_bytes())
+            .unwrap_or_default();
+        Ok(Saved {
+            path: path.to_path_buf(),
+            file,
+            width: i64::from(image.width()),
+            height: i64::from(image.height()),
+            mime: self.mime,
+            filesize: bytes.len() as i64,
+        })
+    }
+
+    /// WP_Image_Editor_Imagick::make_subsize: None is the WP_Error of a size
+    /// that needs no resizing.
+    pub fn make_subsize(&self, size: &SubSize) -> Result<Option<Saved>, MediaError> {
+        if self.width() == size.width && self.height() == size.height {
+            return Ok(None);
+        }
+        let Some(dims) = resize_dimensions(
+            self.width(),
+            self.height(),
+            size.width,
+            size.height,
+            size.crop,
+        ) else {
+            return Ok(None);
+        };
+        let image = self.resized(dims);
+        let path = self.generate_filename(&format!("{}x{}", dims.dst_w, dims.dst_h));
+        self.save(&image, &path).map(Some)
+    }
+
+    /// The big-image threshold step: resize( $threshold, $threshold ) and
+    /// save as `-scaled`. None when no resize is needed.
+    pub fn scale_down(&self, threshold: i64) -> Result<Option<Saved>, MediaError> {
+        let Some(dims) =
+            resize_dimensions(self.width(), self.height(), threshold, threshold, false)
+        else {
+            return Ok(None);
+        };
+        let image = self.resized(dims);
+        let path = self.generate_filename("scaled");
+        self.save(&image, &path).map(Some)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dimensions() {
+        assert_eq!(resize_dimensions(100, 100, 150, 150, true), None);
+        let d = resize_dimensions(800, 600, 150, 150, true).unwrap();
+        assert_eq!(
+            (d.dst_w, d.dst_h, d.src_x, d.src_y, d.src_w, d.src_h),
+            (150, 150, 100, 0, 600, 600)
+        );
+        let d = resize_dimensions(800, 600, 300, 300, false).unwrap();
+        assert_eq!((d.dst_w, d.dst_h), (300, 225));
+        assert_eq!(resize_dimensions(800, 600, 1024, 1024, false), None);
+        let d = resize_dimensions(800, 600, 768, 0, false).unwrap();
+        assert_eq!((d.dst_w, d.dst_h), (768, 576));
+    }
+}

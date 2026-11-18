@@ -16,6 +16,7 @@ mod global_styles;
 mod index;
 pub mod json;
 mod media;
+pub mod media_writes;
 mod options;
 mod params;
 mod post_deletes;
@@ -113,6 +114,14 @@ pub trait RestContext:
     fn has_authorization(&self) -> bool;
     fn request_body(&self) -> (&[u8], Option<&[u8]>) {
         (&[], None)
+    }
+    /// A request header by lower-case name (`$_SERVER['HTTP_*']`).
+    fn request_header(&self, _name: &str) -> Option<Vec<u8>> {
+        None
+    }
+    /// WP_CONTENT_DIR . '/uploads', where uploads are written.
+    fn uploads_basedir(&self) -> Option<std::path::PathBuf> {
+        None
     }
     /// A configured EMPTY_TRASH_DAYS/WP_POST_REVISIONS-style constant whose
     /// write behaviour is not ported; writes refuse while one is set.
@@ -361,6 +370,7 @@ fn permission<C: RestContext>(
     method: &str,
     q: &params::Query,
     args: &PhpArray,
+    upload_type: Option<&[u8]>,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let route = routes::ROUTES[matched.index].0;
     if method == "GET" && (route == "/" || index::NAMESPACE_ROUTES.contains(&route)) {
@@ -520,13 +530,7 @@ fn permission<C: RestContext>(
         // is refused unless rest_allow_anonymous_comments is filtered to true.
         ("/wp/v2/posts", "POST") => post_save::create_permission(ctx, &posts::POST, args),
         ("/wp/v2/pages", "POST") => post_save::create_permission(ctx, &posts::PAGE, args),
-        ("/wp/v2/media", "POST") => {
-            // The posts controller's create check (create_posts is
-            // upload_files, so the attachments controller's own upload_files
-            // check passes); a request without files needs no MIME checks.
-            require_unhooked(ctx, "wp_prevent_unsupported_mime_type_uploads")?;
-            posts::create_permission(ctx, &posts::ATTACHMENT)
-        }
+        ("/wp/v2/media", "POST") => media_writes::create_permission(ctx, args, upload_type),
         (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
         }
@@ -575,7 +579,7 @@ pub(crate) fn allowed_methods<C: RestContext>(
 ) -> Result<Vec<&'static str>, RestError> {
     let mut allowed = Vec::new();
     for method in routes::ROUTES[matched.index].1 {
-        if permission(ctx, matched, method, q, args)?.is_ok() {
+        if permission(ctx, matched, method, q, args, None)?.is_ok() {
             allowed.push(*method);
         }
     }
@@ -792,14 +796,44 @@ pub(crate) fn embed_view(data: Value, keep: &[(&str, &[&str])]) -> Value {
     Value::Array(out)
 }
 
+/// Whether a request is an attachment upload (POST /wp/v2/media).
+fn is_media_upload(route: &[u8], method: &str) -> bool {
+    method == "POST" && route.eq_ignore_ascii_case(b"/wp/v2/media")
+}
+
+fn content_type_is(content_type: Option<&[u8]>, expected: &[u8]) -> bool {
+    content_type.is_some_and(|value| {
+        value
+            .split(|byte| *byte == b';')
+            .next()
+            .is_some_and(|value| value.trim_ascii().eq_ignore_ascii_case(expected))
+    })
+}
+
 /// WP_REST_Request::get_params: URL parameters overridden by a JSON body.
+/// An upload's multipart fields are body parameters; a raw upload body is
+/// not parsed.
 fn request_arguments<C: RestContext>(
     ctx: &C,
+    route: &[u8],
     method: &str,
     get: &PhpArray,
-) -> Result<PhpArray, RestError> {
+) -> Result<(PhpArray, Option<media_writes::Multipart>), RestError> {
     let mut arguments = get.clone();
     let (body, content_type) = ctx.request_body();
+    if is_media_upload(route, method) && !content_type_is(content_type, b"application/json") {
+        if content_type_is(content_type, b"multipart/form-data") {
+            let parsed = media_writes::parse_multipart(body, content_type.unwrap_or_default())?;
+            for (name, value) in &parsed.fields {
+                arguments.insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
+            }
+            return Ok((arguments, Some(parsed)));
+        }
+        if content_type_is(content_type, b"application/x-www-form-urlencoded") {
+            return unsupported("form-encoded REST upload bodies");
+        }
+        return Ok((arguments, None));
+    }
     if !body.is_empty() {
         if method == "GET"
             || !content_type.is_some_and(|value| {
@@ -828,7 +862,7 @@ fn request_arguments<C: RestContext>(
             arguments.insert(key.clone(), value.clone());
         }
     }
-    Ok(arguments)
+    Ok((arguments, None))
 }
 
 /// WP_REST_Server::dispatch and respond_to_request for ported handlers.
@@ -838,7 +872,7 @@ fn dispatch<C: RestContext + 'static>(
     method: &str,
     get: &PhpArray,
 ) -> Result<RestResponse, RestError> {
-    let arguments = request_arguments(ctx, method, get)?;
+    let (arguments, multipart) = request_arguments(ctx, route, method, get)?;
     let get = &arguments;
     for name in [
         "rest_pre_dispatch",
@@ -960,7 +994,12 @@ fn dispatch<C: RestContext + 'static>(
         response.matched_route = Some(matched.index);
         return Ok(response);
     }
-    let outcome: Outcome = match permission(ctx, &matched, method, &query, get)? {
+    let upload_type = multipart
+        .as_ref()
+        .and_then(|m| m.file.as_ref())
+        .map(|f| f.mime.clone());
+    let allowed = permission(ctx, &matched, method, &query, get, upload_type.as_deref())?;
+    let outcome: Outcome = match allowed {
         Err(error) => Ok(Err(error)),
         Ok(()) => {
             let route = routes::ROUTES[matched.index].0;
@@ -969,6 +1008,30 @@ fn dispatch<C: RestContext + 'static>(
                     return unsupported(format!("REST writes with {name} configured"));
                 }
                 match (route, method) {
+                    ("/wp/v2/media", "POST") => {
+                        let (body, content_type) = ctx.request_body();
+                        // php://input is empty for multipart/form-data requests.
+                        let body = if multipart.is_some() {
+                            Vec::new()
+                        } else {
+                            body.to_vec()
+                        };
+                        let content_type = content_type.map(<[u8]>::to_vec);
+                        let raw = media_writes::RawUpload {
+                            body: &body,
+                            content_type: content_type.as_deref(),
+                            disposition: ctx.request_header("content-disposition"),
+                            md5: ctx.request_header("content-md5"),
+                        };
+                        let file = multipart.as_ref().and_then(|m| m.file.as_ref());
+                        media_writes::create(ctx, get, raw, file)
+                    }
+                    (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        media_writes::update(ctx, &matched, get)
+                    }
+                    (r"/wp/v2/media/(?P<id>[\d]+)", "DELETE") => {
+                        media_writes::delete(ctx, &matched, get)
+                    }
                     ("/wp/v2/posts", "POST") => post_save::create(ctx, &posts::POST, get),
                     ("/wp/v2/pages", "POST") => post_save::create(ctx, &posts::PAGE, get),
                     (r"/wp/v2/posts/(?P<id>[\d]+)", "DELETE") => {
@@ -1268,7 +1331,7 @@ fn send_allow_header<C: RestContext + 'static>(
         let arguments = if matches!(method, "GET" | "OPTIONS") {
             empty
         } else {
-            request_arguments(ctx, method, get)?
+            request_arguments(ctx, route, method, get)?.0
         };
         let allowed = allowed_methods(ctx, &matched, &q, &arguments)?;
         if !allowed.is_empty() {

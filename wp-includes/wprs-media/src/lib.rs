@@ -1,0 +1,32 @@
+//! WordPress media handling shared by the REST API and wp-admin:
+//! MIME tables, upload file names, image sniffing and the image editor
+//! operations used for intermediate sizes (wp-includes/functions.php,
+//! formatting.php, media.php, class-wp-image-editor*.php and
+//! wp-admin/includes/image.php).
+//!
+//! Image bytes written by the editor differ from PHP's GD/Imagick output
+//! (SPEC §2.3); dimensions, file names and stored metadata are ported.
+pub mod editor;
+pub mod filename;
+pub mod image;
+pub mod mime;
+pub mod srcset;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MediaError {
+    /// A WordPress branch this port does not implement yet.
+    Unsupported(String),
+    /// A filesystem or codec failure.
+    Io(String),
+}
+
+impl std::fmt::Display for MediaError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unsupported(what) => write!(f, "not implemented: {what}"),
+            Self::Io(what) => write!(f, "media I/O error: {what}"),
+        }
+    }
+}
+
+impl std::error::Error for MediaError {}

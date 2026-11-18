@@ -867,6 +867,7 @@ fn prepare_item<C: RestContext + 'static>(
             rendered_content.clone(),
             excerpt.clone(),
             alt,
+            edit,
         )?);
     }
     let mut response = RestResponse::new(assoc(fields));
@@ -889,7 +890,7 @@ fn type_cap(ty: &PostType, name: &str) -> Result<&'static str, RestError> {
 /// WP_REST_Posts_Controller::get_available_actions in the edit context.
 fn available_actions<C: RestContext>(ctx: &mut C, ty: &PostType) -> Result<Vec<String>, RestError> {
     let mut rels = Vec::new();
-    if crate::can(ctx, type_cap(ty, "publish_posts")?.as_bytes(), &[])? {
+    if !ty.media && crate::can(ctx, type_cap(ty, "publish_posts")?.as_bytes(), &[])? {
         rels.push("https://api.w.org/action-publish".to_string());
     }
     if crate::can(ctx, b"unfiltered_html", &[])? {
