@@ -61,7 +61,7 @@ fn most_recent<C: RestContext>(ctx: &mut C) -> Result<Option<i64>, RestError> {
 }
 
 /// WP_Navigation_Fallback::get_fallback.
-fn get_fallback<C: RestContext>(ctx: &mut C) -> Result<Option<i64>, RestError> {
+pub fn get_fallback<C: RestContext>(ctx: &mut C) -> Result<Option<i64>, RestError> {
     require_unhooked(ctx, "wp_navigation_should_create_fallback")?;
     if let Some(id) = most_recent(ctx)? {
         return Ok(Some(id));

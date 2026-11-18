@@ -141,6 +141,11 @@ pub trait ThemeContext:
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)>;
     /// time() for the current request (current_time() reads it).
     fn request_time(&self) -> Result<i64, ThemeError>;
+    /// WP_Navigation_Fallback::get_fallback(): the fallback wp_navigation
+    /// post's ID, creating it when no menu is published.
+    fn navigation_fallback(&mut self) -> Result<Option<i64>, ThemeError> {
+        Err(ThemeError::Unsupported("navigation fallback posts".into()))
+    }
     fn theme_can(&mut self, cap: &str, args: &[Value]) -> Result<bool, ThemeError> {
         if self.current_user_id() == 0 {
             return Ok(false);

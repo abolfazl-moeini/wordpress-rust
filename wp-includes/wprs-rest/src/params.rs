@@ -100,6 +100,10 @@ const PER_PAGE: (&str, Arg) = (
 fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let unported =
         |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
+    if route == "/wp/v2/view-config" {
+        // The context argument is not registered.
+        return Some(vec![("kind", Arg::Str), ("name", Arg::Str)]);
+    }
     if route == "/wp/v2/settings"
         || route == "/wp-block-editor/v1/navigation-fallback"
         || route == "/wp/v2/block-patterns/categories"
@@ -409,7 +413,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
             args.insert(0, ("location", Unported));
         }
-        "/wp/v2/taxonomies" => args.extend(unported(&["type"])),
+        "/wp/v2/taxonomies" => args.push(("type", Arg::Str)),
         r"/wp/v2/types/(?P<type>[\w-]+)" => args.insert(0, ("type", Unported)),
         r"/wp/v2/statuses/(?P<status>[\w-]+)" => args.insert(0, ("status", Unported)),
         r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)" => args.insert(0, ("taxonomy", Unported)),

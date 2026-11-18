@@ -21,7 +21,7 @@ mod index;
 pub mod json;
 mod media;
 pub mod media_writes;
-mod navigation_fallback;
+pub mod navigation_fallback;
 mod options;
 mod params;
 mod post_deletes;
@@ -42,6 +42,7 @@ mod themes;
 mod type_objects;
 pub mod url;
 mod users;
+mod view_config;
 
 use indexmap::IndexMap;
 use std::fmt;
@@ -312,6 +313,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp/v2/navigation"
                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
                 | "/wp-block-editor/v1/navigation-fallback"
+                | "/wp/v2/view-config"
                 | templates::TEMPLATES_ITEM
                 | templates::PARTS_ITEM
                 | templates::TEMPLATE_REVISIONS
@@ -446,6 +448,7 @@ fn permission<C: RestContext>(
         }
         ("/wp/v2/themes", "GET") => themes::items_permission(ctx, q),
         ("/wp/v2/blocks", "GET") => posts::get_items_permission(ctx, &posts::WP_BLOCK, q),
+        ("/wp/v2/view-config", "GET") => view_config::permission(ctx, q),
         ("/wp-block-editor/v1/navigation-fallback", "GET") => {
             navigation_fallback::permission(ctx, q)
         }
@@ -1028,6 +1031,38 @@ fn dispatch<C: RestContext + 'static>(
             return Ok(response);
         }
     }
+    if method == "GET" && route_pattern == "/wp/v2/view-config" {
+        // WP_REST_Request::has_valid_params: required arguments come first.
+        let missing: Vec<&str> = ["kind", "name"]
+            .into_iter()
+            .filter(|name| {
+                get.get(&Key::from_bytes(name.as_bytes().to_vec()))
+                    .is_none()
+            })
+            .collect();
+        if !missing.is_empty() {
+            let mut response = RestResponse::new(assoc(vec![
+                ("code", text(b"rest_missing_callback_param")),
+                (
+                    "message",
+                    text(format!("Missing parameter(s): {}", missing.join(", ")).as_bytes()),
+                ),
+                (
+                    "data",
+                    assoc(vec![
+                        ("status", Value::Int(400)),
+                        (
+                            "params",
+                            list(missing.iter().map(|m| text(m.as_bytes())).collect()),
+                        ),
+                    ]),
+                ),
+            ]));
+            response.status = 400;
+            response.matched_route = Some(matched.index);
+            return Ok(response);
+        }
+    }
     if method == "POST"
         && matches!(route_pattern, "/wp/v2/categories" | "/wp/v2/tags")
         && get.get(&Key::from_bytes(b"name".to_vec())).is_none()
@@ -1168,6 +1203,7 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp/v2/blocks" => posts::get_items(ctx, &posts::WP_BLOCK, &query),
                     "/wp/v2/navigation" => posts::get_items(ctx, &posts::WP_NAVIGATION, &query),
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
+                    "/wp/v2/view-config" => view_config::get_items(ctx, &query),
                     r"/wp/v2/navigation/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::WP_NAVIGATION, &matched, &query)
                     }

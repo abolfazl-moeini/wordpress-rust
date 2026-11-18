@@ -1776,6 +1776,14 @@ impl wprs_theme::ThemeContext for Ctx {
     fn theme_state(&mut self) -> &mut wprs_theme::ThemeState {
         &mut self.theme
     }
+    fn navigation_fallback(&mut self) -> Result<Option<i64>, wprs_theme::ThemeError> {
+        wprs_rest::navigation_fallback::get_fallback(self).map_err(|error| match error {
+            wprs_rest::RestError::Unsupported(part) => wprs_theme::ThemeError::Unsupported(part),
+            wprs_rest::RestError::Database => wprs_theme::ThemeError::Unsupported(
+                "database error creating the navigation fallback".into(),
+            ),
+        })
+    }
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
         self.cookies.clone()
     }

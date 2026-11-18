@@ -97,6 +97,17 @@ READS = [
     ('navigation-preload', '/wp/v2/navigation&context=edit&per_page=100&order=desc&orderby=date&status%5B0%5D=publish&status%5B1%5D=draft'),
     ('navigation-4', '/wp/v2/navigation/4&context=edit'),
     ('navigation-fallback', '/wp-block-editor/v1/navigation-fallback&_embed=true'),
+    ('view-config-page', '/wp/v2/view-config&kind=postType&name=page'),
+    ('view-config-template', '/wp/v2/view-config&kind=postType&name=wp_template&_fields=default_layouts%2Cdefault_view%2Cview_list'),
+    ('view-config-part', '/wp/v2/view-config&kind=postType&name=wp_template_part&_fields=view_list'),
+    ('view-config-block', '/wp/v2/view-config&kind=postType&name=wp_block&_fields=default_layouts%2Cdefault_view'),
+    ('view-config-post', '/wp/v2/view-config&kind=postType&name=post'),
+    ('view-config-category', '/wp/v2/view-config&kind=taxonomy&name=category'),
+    ('view-config-root', '/wp/v2/view-config&kind=root&name=site'),
+    ('view-config-unknown-type', '/wp/v2/view-config&kind=postType&name=nothing'),
+    ('view-config-missing', '/wp/v2/view-config&kind=postType'),
+    ('post-taxonomies', '/wp/v2/taxonomies&context=edit&type=post&per_page=100'),
+    ('page-taxonomies', '/wp/v2/taxonomies&type=page'),
     ('blocks', '/wp/v2/blocks&context=edit&per_page=100'),
     ('pattern-categories', '/wp/v2/wp_pattern_category&context=view&per_page=100&_fields=id%2Cname%2Cdescription%2Cslug'),
     ('pages-menu-order', '/wp/v2/pages&context=edit&per_page=100&_fields=id%2Clink%2Cmenu_order%2Cparent%2Ctitle%2Ctype&orderby=menu_order&order=asc'),
@@ -117,6 +128,15 @@ OPTIONS = [
 HEADER = ('<!-- wp:group {"layout":{"type":"constrained"}} -->\n<div class="wp-block-group">'
           '<!-- wp:site-title /-->\n\n<!-- wp:paragraph -->\n<p>Edited header</p>\n<!-- /wp:paragraph --></div>\n'
           '<!-- /wp:group -->')
+NAV_ITEMS = ('<!-- wp:navigation-link {"label":"Home","url":"http://127.0.0.1:8081/","kind":"custom","isTopLevelLink":true} /-->\n\n'
+             '<!-- wp:navigation-link {"label":"Sample Page","type":"page","id":2,"url":"http://127.0.0.1:8081/?page_id=2","kind":"post-type","isTopLevelLink":true} /-->\n\n'
+             '<!-- wp:navigation-submenu {"label":"More","url":"http://127.0.0.1:8081/?cat=1","kind":"custom"} -->'
+             '<!-- wp:navigation-link {"label":"Elsewhere","url":"https://example.org/","kind":"custom","opensInNewTab":true} /-->'
+             '<!-- /wp:navigation-submenu -->')
+HEADER_WITH_NAV = ('<!-- wp:group {"align":"full","layout":{"type":"default"}} -->\n<div class="wp-block-group alignfull">'
+                   '<!-- wp:site-title {"level":0} /-->\n'
+                   '<!-- wp:navigation {"ref":4,"overlayBackgroundColor":"base","overlayTextColor":"contrast","layout":{"type":"flex","justifyContent":"right","flexWrap":"wrap"}} /-->'
+                   '</div>\n<!-- /wp:group -->')
 # Saves, each with the reads that show their effect (`steps`).
 SAVES = [
     ('save-header', [
@@ -169,6 +189,14 @@ SAVES = [
         ('GET', '/?rest_route=/wp/v2/navigation&context=edit&per_page=100&order=desc&orderby=date&status%5B0%5D=publish&status%5B1%5D=draft', None),
         ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': '<!-- wp:navigation-link {"label":"About","url":"/about","kind":"custom"} /-->'}),
         ('GET', '/?rest_route=/wp/v2/navigation/4&context=edit', None),
+        ('GET', '/', None),
+    ]),
+    ('navigation-ref', [
+        ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': NAV_ITEMS}),
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header',
+         {'id': 'twentytwentyfive//header', 'content': HEADER_WITH_NAV}),
+        ('GET', '/', None),
+        ('GET', '/?page_id=2', None),
     ]),
 ]
 
@@ -182,11 +210,16 @@ def site_editor_requests():
         out.append((f'{role}:screen-root', role, 'GET', '/wp-admin/site-editor.php', None, 'site-editor'))
     for name, route in READS:
         out.append((f'administrator:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'site-editor'))
+    for role in ['author', 'subscriber', 'anonymous']:
+        out.append((f'{role}:view-config-page', role, 'GET', '/?rest_route=/wp/v2/view-config&kind=postType&name=page', None, 'site-editor'))
+        out.append((f'{role}:view-config-root', role, 'GET', '/?rest_route=/wp/v2/view-config&kind=root&name=site', None, 'site-editor'))
     for role in ['editor', 'author', 'contributor', 'anonymous']:
         out.append((f'{role}:templates', role, 'GET', '/?rest_route=/wp/v2/templates&context=edit&per_page=-1', None, 'site-editor'))
         out.append((f'{role}:navigation', role, 'GET', '/?rest_route=/wp/v2/navigation&context=edit', None, 'site-editor'))
     out.append(('administrator:no-navigation:navigation-fallback', 'administrator', 'GET',
                 '/?rest_route=/wp-block-editor/v1/navigation-fallback&_embed=true', None, 'no-navigation'))
+    # The front end creates the fallback menu when none is published.
+    out.append(('anonymous:no-navigation:front-page', 'anonymous', 'GET', '/', None, 'no-navigation'))
     for name, route in OPTIONS:
         out.append((f'administrator:options-{name}', 'administrator', 'OPTIONS', '/?rest_route=' + route, None, 'site-editor'))
     for name, steps in SAVES:

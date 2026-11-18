@@ -112,7 +112,7 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
 
 pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     for property in [
-        "ref",
+        "navigationMenuId",
         "textColor",
         "customTextColor",
         "rgbTextColor",
@@ -131,67 +131,13 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
             return unsupported("custom responsive navigation attributes");
         }
     }
-    if !block.inner_blocks.is_empty() {
-        return unsupported("responsive navigation custom children");
-    }
     if !boolean(block, "showSubmenuIcon", true)
         || string(block, "submenuVisibility").is_some_and(|value| value != b"hover")
         || attribute(block, &["openSubmenusOnClick"]).is_some()
     {
         return unsupported("responsive navigation submenu visibility");
     }
-    let mut args = PhpArray::new();
-    for (name, value) in [
-        ("post_type", Value::String(b"wp_navigation".to_vec())),
-        ("post_status", Value::String(b"publish".to_vec())),
-        ("posts_per_page", Value::Int(1)),
-        ("orderby", Value::String(b"date".to_vec())),
-        ("order", Value::String(b"DESC".to_vec())),
-        ("no_found_rows", Value::Bool(true)),
-        ("update_post_meta_cache", Value::Bool(false)),
-        ("update_post_term_cache", Value::Bool(false)),
-    ] {
-        args.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
-    }
-    apply_filters(
-        ctx,
-        "wp_navigation_should_create_fallback",
-        Value::Bool(true),
-        &[],
-    );
-    let mut query = WpQuery::default();
-    query.query(ctx, args)?;
-    let mut fallback = b"<!-- wp:page-list /-->".to_vec();
-    if let Some(post) = query.posts.first() {
-        let parsed = wprs_blocks::Parser::new(&content::field(post, "post_content")).parse();
-        let parsed: Vec<_> = parsed
-            .iter()
-            .filter(|block| block.name.is_some())
-            .cloned()
-            .collect();
-        if !parsed.is_empty() {
-            if parsed
-                .iter()
-                .any(|block| block.name.as_deref() != Some(b"core/page-list"))
-            {
-                return unsupported("non-page-list stored navigation fallback");
-            }
-            let p = ctx.table_prefix();
-            let ignored = ctx.query_column(&format!("SELECT meta_value FROM {p}postmeta WHERE post_id = {} AND meta_key = '_wp_ignored_hooked_blocks' LIMIT 1", post_id(post)))?;
-            if ignored.first().is_some_and(|value| !value.is_empty()) {
-                return unsupported("navigation ignored hooked blocks metadata");
-            }
-            fallback = wprs_blocks::serialize::blocks(&parsed)
-                .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
-        }
-    }
-    if ctx
-        .hooks()
-        .has("block_core_navigation_render_fallback", None, None)
-        .to_bool()
-    {
-        return unsupported("filtered navigation fallback blocks");
-    }
+    let children = inner_blocks(ctx, block)?;
     // block_core_page_list_build_css_colors: named overlay colors from the
     // navigation context (custom overlay colors are refused above).
     let mut overlay = Vec::new();
@@ -213,10 +159,10 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
         overlay.join(&b' '),
     );
     ctx.theme_state().inside_navigation += 1;
-    let result = wprs_blocks::render::do_blocks(ctx, &fallback);
+    let result = render_children(ctx, block, &children);
     ctx.theme_state().inside_navigation -= 1;
     ctx.theme_state().navigation_overlay_classes = previous;
-    let (pages, _) = result.map_err(|error| ThemeError::Unsupported(error.to_string()))?;
+    let rendered = result?;
     // block_core_navigation_build_css_font_sizes classes come first.
     let mut classes = match attribute(block, &["fontSize"]) {
         Some(Value::String(size)) => [b"has-".as_slice(), size, b"-font-size "].concat(),
@@ -245,13 +191,35 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
         block,
         &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
     )?;
-    let mut pages = wrap("ul", &container, &pages);
-    // get_inner_blocks_html: the responsive menu is interactive, so submenus
-    // get their directives. The fallback's only child is core/page-list.
-    if has_page_submenus(ctx)? {
+    // get_inner_blocks_html: list items are grouped into the container list.
+    let mut pages = Vec::new();
+    let mut list_open = false;
+    for markup in rendered {
+        let mut tags = TagProcessor::new(markup.clone());
+        let is_list_item = tags.next_tag(Some(&wprs_html::tag_processor::Query {
+            tag_name: Some(b"LI".to_vec()),
+            class_name: None,
+            match_offset: 1,
+            visit_closers: false,
+        }));
+        if is_list_item && !list_open {
+            list_open = true;
+            pages.extend([b"<ul ".as_slice(), &container, b">"].concat());
+        }
+        if !is_list_item && list_open {
+            list_open = false;
+            pages.extend(b"</ul>");
+        }
+        pages.extend(markup);
+    }
+    if list_open {
+        pages.extend(b"</ul>");
+    }
+    // The responsive menu is interactive, so submenus get their directives.
+    if has_submenus(ctx, &children)? {
         pages = add_directives_to_submenu(pages);
     }
-    let name = string(block, "ariaLabel").unwrap_or_default();
+    let name = navigation_name(ctx, block)?;
     let names = &mut ctx.theme_state().navigation_names;
     let count = if let Some((_, count)) = names.iter_mut().find(|(existing, _)| existing == &name) {
         *count += 1;
@@ -632,4 +600,185 @@ pub(crate) fn add_directives_to_submenu(html: Vec<u8>) -> Vec<u8> {
         }
     }
     tags.get_updated_html()
+}
+
+/// WP_Navigation_Block_Renderer::get_inner_blocks: the `ref` navigation
+/// post's blocks (published only), else the block's own inner blocks, else
+/// block_core_navigation_get_fallback_blocks().
+fn inner_blocks<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<Block>, ThemeError> {
+    if ctx
+        .hooks()
+        .has("block_core_navigation_render_inner_blocks", None, None)
+        .to_bool()
+    {
+        return unsupported("filtered navigation inner blocks");
+    }
+    let mut blocks = block.inner_blocks.clone();
+    if let Some(reference) = attribute(block, &["ref"]) {
+        blocks = Vec::new();
+        let id = reference.to_int();
+        let p = ctx.table_prefix();
+        let rows = if id > 0 {
+            ctx.query_rows(&format!(
+                "SELECT ID, post_status, post_content FROM {p}posts WHERE ID = {id} LIMIT 1"
+            ))?
+        } else {
+            Vec::new()
+        };
+        if let Some(post) = rows.first()
+            && content::field(post, "post_status") == b"publish"
+        {
+            blocks = stored_navigation_blocks(ctx, post)?;
+        }
+    }
+    if blocks.is_empty() {
+        blocks = fallback_blocks(ctx)?;
+    }
+    Ok(blocks)
+}
+
+/// parse_blocks() of a wp_navigation post without null blocks, after the
+/// Block Hooks pass (no hooked blocks: unchanged).
+fn stored_navigation_blocks<C: ThemeContext>(
+    ctx: &mut C,
+    post: &wprs_query::Row,
+) -> Result<Vec<Block>, ThemeError> {
+    let parsed = wprs_blocks::Parser::new(&content::field(post, "post_content")).parse();
+    let parsed: Vec<Block> = parsed.into_iter().filter(|b| b.name.is_some()).collect();
+    if ctx.hooks().has("hooked_block_types", None, None).to_bool() {
+        return unsupported("hooked blocks in navigation menus");
+    }
+    let p = ctx.table_prefix();
+    let ignored = ctx.query_column(&format!(
+        "SELECT meta_value FROM {p}postmeta WHERE post_id = {} AND meta_key = '_wp_ignored_hooked_blocks' LIMIT 1",
+        post_id(post)
+    ))?;
+    if ignored.first().is_some_and(|value| !value.is_empty()) {
+        return unsupported("navigation ignored hooked blocks metadata");
+    }
+    Ok(parsed)
+}
+
+/// block_core_navigation_get_fallback_blocks(): the most recently published
+/// non-empty wp_navigation menu, else a page list.
+fn fallback_blocks<C: ThemeContext>(ctx: &mut C) -> Result<Vec<Block>, ThemeError> {
+    let mut blocks = wprs_blocks::Parser::new(b"<!-- wp:page-list /-->").parse();
+    // WP_Navigation_Fallback::get_fallback() may create the menu.
+    if let Some(id) = ctx.navigation_fallback()? {
+        let p = ctx.table_prefix();
+        let rows = ctx.query_rows(&format!(
+            "SELECT ID, post_status, post_content FROM {p}posts WHERE ID = {id} LIMIT 1"
+        ))?;
+        if let Some(post) = rows.first() {
+            let stored = stored_navigation_blocks(ctx, post)?;
+            if !stored.is_empty() {
+                blocks = stored;
+            }
+        }
+    }
+    if ctx
+        .hooks()
+        .has("block_core_navigation_render_fallback", None, None)
+        .to_bool()
+    {
+        return unsupported("filtered navigation fallback blocks");
+    }
+    Ok(blocks)
+}
+
+/// WP_Navigation_Block_Renderer::get_navigation_name: the aria label, else
+/// the published `ref` menu's title.
+fn navigation_name<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let label = string(block, "ariaLabel").unwrap_or_default();
+    if !label.is_empty() && label != b"0" {
+        return Ok(label);
+    }
+    if let Some(reference) = attribute(block, &["ref"]) {
+        let id = reference.to_int();
+        let p = ctx.table_prefix();
+        let rows = if id > 0 {
+            ctx.query_rows(&format!(
+                "SELECT post_status, post_title FROM {p}posts WHERE ID = {id} LIMIT 1"
+            ))?
+        } else {
+            Vec::new()
+        };
+        if let Some(post) = rows.first()
+            && content::field(post, "post_status") == b"publish"
+        {
+            return Ok(content::field(post, "post_title"));
+        }
+    }
+    Ok(label)
+}
+
+/// The blocks get_markup_for_inner_block renders, with the navigation's
+/// attributes as their available context.
+fn render_children<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    children: &[Block],
+) -> Result<Vec<Vec<u8>>, ThemeError> {
+    for child in children {
+        if matches!(
+            child.name.as_deref(),
+            Some(b"core/site-title" | b"core/site-logo" | b"core/social-links")
+        ) {
+            return unsupported("navigation children that need a list item wrapper");
+        }
+    }
+    if ctx
+        .hooks()
+        .has("block_core_navigation_listable_blocks", None, None)
+        .to_bool()
+    {
+        return unsupported("filtered navigation listable blocks");
+    }
+    let saved_context = ctx.render_state().context.clone();
+    let nav_type = wprs_blocks::registry::get_registered(b"core/navigation")
+        .ok_or_else(|| ThemeError::Unsupported("unregistered core/navigation".into()))?;
+    for (name, attr) in &nav_type.provides_context {
+        if let Some(value) = attribute(block, &[attr]).cloned().or_else(|| {
+            nav_type
+                .attribute_defaults
+                .get(&Key::from_bytes(attr.as_bytes().to_vec()))
+                .cloned()
+        }) {
+            ctx.render_state()
+                .context
+                .insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        }
+    }
+    let mut out = Vec::new();
+    let mut failure = None;
+    for child in children {
+        match wprs_blocks::render::render(ctx, child) {
+            Ok(html) => out.push(html),
+            Err(error) => {
+                failure = Some(ThemeError::Unsupported(error.to_string()));
+                break;
+            }
+        }
+    }
+    ctx.render_state().context = saved_context;
+    match failure {
+        Some(error) => Err(error),
+        None => Ok(out),
+    }
+}
+
+/// WP_Navigation_Block_Renderer::has_submenus.
+fn has_submenus<C: ThemeContext>(ctx: &mut C, children: &[Block]) -> Result<bool, ThemeError> {
+    for child in children {
+        match child.name.as_deref() {
+            Some(b"core/page-list") => {
+                if has_page_submenus(ctx)? {
+                    return Ok(true);
+                }
+            }
+            Some(b"core/navigation-submenu") => return Ok(true),
+            _ => {}
+        }
+    }
+    Ok(false)
 }
