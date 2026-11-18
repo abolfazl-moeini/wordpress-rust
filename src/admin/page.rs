@@ -1446,13 +1446,47 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
         if admin.editor_used {
             return unsupported("wp_editor() with the default editor scripts");
         }
-        if super::edit_form_blocks::user_can_richedit(ctx, admin)? {
-            return unsupported("the TinyMCE default editor settings");
-        }
         require_unhooked(ctx, "print_default_editor_scripts")?;
-        out.push_str("\t\t<script>\n\t\twindow.wp = window.wp || {};\n\t\twindow.wp.editor = window.wp.editor || {};\n\t\twindow.wp.editor.getDefaultSettings = function() {\n\t\t\treturn {\n\t\t\t\ttinymce: {},\n\t\t\t\tquicktags: {\n\t\t\t\t\tbuttons: 'strong,em,link,ul,ol,li,code'\n\t\t\t\t}\n\t\t\t};\n\t\t};\n\n\t\t\t\t</script>\n");
-        let linking = nonce(ctx, "internal-linking")?;
-        out.push_str(&super::dashboard::LINK_DIALOG.replace("{nonce:internal-linking}", &linking));
+        if super::edit_form_blocks::user_can_richedit(ctx, admin)? {
+            // _WP_Editors::default_settings() and _parse_init(), the
+            // tinyMCEPreInit settings, then print_tinymce_scripts() with
+            // wp_mce_translation() (en_US, no TinyMCE filters).
+            for hook in [
+                "tiny_mce_before_init",
+                "teeny_mce_before_init",
+                "tiny_mce_plugins",
+                "wp_mce_translation",
+                "mce_external_languages",
+                "mce_external_plugins",
+                "mce_css",
+                "includes_url",
+                "script_loader_src",
+            ] {
+                require_unhooked(ctx, hook)?;
+            }
+            match option(ctx, "WPLANG")? {
+                Value::Bool(false) => (),
+                Value::String(s) if s.is_empty() || s == b"en_US" => (),
+                _ => return unsupported("TinyMCE translations for a non-English locale"),
+            }
+            if admin.scripts.done.iter().any(|h| h == "wp-tinymce") {
+                return unsupported("TinyMCE scripts printed earlier");
+            }
+            let site = lossy(&option_bytes(ctx, "siteurl")?);
+            out.push_str(&DEFAULT_EDITOR_RICHEDIT.replace("{site}", &site));
+            let linking = nonce(ctx, "internal-linking")?;
+            out.push_str(
+                &super::dashboard::LINK_DIALOG
+                    .trim_start_matches('\t')
+                    .replace("{nonce:internal-linking}", &linking),
+            );
+        } else {
+            out.push_str("\t\t<script>\n\t\twindow.wp = window.wp || {};\n\t\twindow.wp.editor = window.wp.editor || {};\n\t\twindow.wp.editor.getDefaultSettings = function() {\n\t\t\treturn {\n\t\t\t\ttinymce: {},\n\t\t\t\tquicktags: {\n\t\t\t\t\tbuttons: 'strong,em,link,ul,ol,li,code'\n\t\t\t\t}\n\t\t\t};\n\t\t};\n\n\t\t\t\t</script>\n");
+            let linking = nonce(ctx, "internal-linking")?;
+            out.push_str(
+                &super::dashboard::LINK_DIALOG.replace("{nonce:internal-linking}", &linking),
+            );
+        }
     }
     // _WP_Editors::editor_js and wp_link_dialog (priority 50).
     if admin.editor_used {
@@ -1472,6 +1506,9 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     do_action(ctx, "shutdown", &[]);
     Ok(out.into_bytes())
 }
+
+/// print_default_editor_scripts() for a rich-editing browser (en_US).
+const DEFAULT_EDITOR_RICHEDIT: &str = include_str!("templates/default_editor_richedit.html");
 
 /// The response headers admin.php and its admin_init callbacks send.
 /// wp_removable_query_args().

@@ -95,11 +95,34 @@ def requests(data):
     get('administrator:screen-edit-missing', 'administrator', '/wp-admin/post.php?post=999999&action=edit')
     get('administrator:screen-edit-no-id', 'administrator', '/wp-admin/post.php?action=edit')
     get('anonymous:screen-post-new', 'anonymous', '/wp-admin/post-new.php')
+    # Write, save a draft, publish, then read it on the front end.
+    content = '<!-- wp:paragraph -->\n<p>Written in the block editor &amp; saved.</p>\n<!-- /wp:paragraph -->'
+    for role in ['administrator', 'editor']:
+        out.append((f'{role}:flow-draft-publish', role, 'FLOW', '/wp-admin/post-new.php', [
+            ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Editor flow', 'content': content, 'status': 'draft'}),
+            ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Editor flow', 'content': content, 'status': 'publish'}),
+            ('GET', '/?p={id}', None),
+            ('GET', '/', None),
+        ]))
+    # Rich-editing browsers get the TinyMCE default editor settings.
+    for agent in USER_AGENTS:
+        out.append((f'administrator:screen-post-new-{agent}', 'administrator', 'GET', '/wp-admin/post-new.php', None, agent))
+        out.append((f'author:screen-edit-published-{agent}', 'author', 'GET', f'/wp-admin/post.php?post={published}&action=edit', None, agent))
     return out
 
 
-def fetch_as(fetch, base, path, user, method, body):
+CHROME = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) '
+          'Chrome/140.0.0.0 Safari/537.36')
+FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'
+SAFARI = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) '
+          'Version/18.0 Safari/605.1.15')
+USER_AGENTS = {'chrome': CHROME, 'firefox': FIREFOX, 'safari': SAFARI}
+
+
+def fetch_as(fetch, base, path, user, method, body, agent=None):
     headers = {}
+    if agent:
+        headers['User-Agent'] = USER_AGENTS[agent]
     if path.startswith('/wp-admin/'):
         # wp-admin screens authenticate with the `auth` cookie.
         if user.get('admin_cookie'):
@@ -115,6 +138,34 @@ def fetch_as(fetch, base, path, user, method, body):
     if method == 'GET' and data is None:
         return fetch(base, path, headers)
     return fetch(base, path, headers, method, data)
+
+
+def flow(fetch, origins, data, user, steps):
+    """An editing session: open post-new.php on both sides at once, then
+    send each REST save for the new auto-draft and fetch the front end.
+    Returns the differences of every step and the last responses."""
+    import re
+    with ThreadPoolExecutor(2) as pool:
+        futures = {side: pool.submit(fetch_as, fetch, origins[side], '/wp-admin/post-new.php', user, 'GET', None)
+                   for side in origins}
+        responses = {side: future.result() for side, future in futures.items()}
+    diffs = [dict(d, step='post-new.php') for d in differences(normalized(responses['reference']), normalized(responses['wprs']))]
+    found = re.search(r"id='post_ID' name='post_ID' value='(\d+)'", responses['reference']['body'])
+    if not found:
+        return diffs + [{'field': 'flow', 'diff': 'no auto-draft ID in the reference editor screen'}], responses
+    post_id = found.group(1)
+    for method, path, body in steps:
+        path = path.replace('{id}', post_id)
+        body = json.loads(json.dumps(body).replace('"{id}"', post_id).replace('{id}', post_id)) if body is not None else None
+        actor = data['users']['anonymous'] if not path.startswith('/?rest_route=') else user
+        # Writes stamp the current time: start both together after a
+        # second boundary.
+        time.sleep(1.05 - time.time() % 1)
+        with ThreadPoolExecutor(2) as pool:
+            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, actor, method, body) for side in origins}
+            responses = {side: future.result() for side, future in futures.items()}
+        diffs += [dict(d, step=f'{method} {path}') for d in differences(normalized(responses['reference']), normalized(responses['wprs']))]
+    return diffs, responses
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -169,7 +220,9 @@ def cases(native, root, local, binary, config, selected, fetch):
             else:
                 raise RuntimeError('Editor target did not become ready')
             origins = {'reference': instance.reference_base(), 'wprs': base}
-            for name, role, method, path, body in requests(data):
+            for request in requests(data):
+                name, role, method, path, body = request[:5]
+                agent = request[5] if len(request) > 5 else None
                 case_id = PREFIX + name
                 if selected not in (None, PREFIX, case_id):
                     continue
@@ -179,18 +232,22 @@ def cases(native, root, local, binary, config, selected, fetch):
                 # boundary, as admin_screens_check does.
                 screen = path.startswith('/wp-admin/')
                 write = screen or method not in ('GET', 'OPTIONS')
+                diffs = []
                 if write:
                     native.wp('eval-file', checkpoint_php, 'save', str(prepared))
                     time.sleep(1.05 - time.time() % 1)
                 try:
-                    if screen:
+                    if method == 'FLOW':
+                        diffs, responses = flow(fetch, origins, data, user, body)
+                    elif screen:
                         with ThreadPoolExecutor(2) as pool:
-                            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body)
+                            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body, agent)
                                        for side in origins}
                             responses = {side: future.result() for side, future in futures.items()}
                     else:
                         responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
-                    diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                    if method != 'FLOW':
+                        diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
                     if write:
                         after = snapshot('compare')
                         if not after['passed']:
