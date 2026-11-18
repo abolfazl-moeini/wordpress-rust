@@ -69,7 +69,9 @@ capabilities) and M5 (REST reads).
 - Comment moderation: wp-admin/comment.php action links (trash, untrash, spam,
   unspam, approve, unapprove, delete) with wp_set_comment_status and the
   trash/spam meta (`admin:comment-moderation`, 20 state programs). Edit form,
-  confirmation screens, edit-comments.php and approval notification mail: not yet.
+  confirmation screens and approval notification mail: not yet. edit-comments.php:
+  the default all-comments view (`admin:edit-comments`); filters, other statuses,
+  paging, IP links and spam/trash rows refuse.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 

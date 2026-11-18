@@ -1,0 +1,784 @@
+//! wp-admin/edit-comments.php without a bulk action: WP_Comments_List_Table
+//! (views, search box, tablenav, rows with their row actions), the inline
+//! reply form (wp_comment_reply) and the trash/spam undo notices.
+use super::page::{Admin, esc_html, esc_url, lossy, nonce, option_bytes};
+use super::profile::nonce_field;
+use super::{Result, require_unhooked, unsupported};
+use crate::Ctx;
+use wprs_php::Value;
+use wprs_query::{QueryContext as _, Row};
+
+const COMMENT_REPLY: &str = include_str!("templates/comment_reply_table.html");
+
+fn field(row: &Row, name: &str) -> Vec<u8> {
+    row.iter()
+        .find(|(column, _)| column == name)
+        .and_then(|(_, value)| value.clone())
+        .unwrap_or_default()
+}
+fn int(bytes: &[u8]) -> i64 {
+    Value::String(bytes.to_vec()).to_int()
+}
+fn theme(error: wprs_theme::ThemeError) -> String {
+    error.to_string()
+}
+fn can(ctx: &mut Ctx, cap: &str, args: &[Value]) -> Result<bool> {
+    wprs_auth::capabilities::current_user_can(ctx, cap.as_bytes(), args).map_err(|e| e.to_string())
+}
+
+/// number_format_i18n() for the default locale.
+fn number(n: i64) -> String {
+    let digits = n.abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+pub(crate) struct CommentsTable {
+    comments: Vec<Row>,
+    extra: Vec<Row>,
+    pending: Vec<(i64, i64)>,
+    total_items: i64,
+    total_pages: i64,
+    per_page: i64,
+    pagenum: i64,
+    counts: (i64, i64, i64, i64, i64),
+    mine: i64,
+    types: Vec<(&'static str, &'static str)>,
+}
+
+/// The query arguments the screen accepts so far: none.
+fn check_query(query: &str) -> Result<()> {
+    if !query.is_empty() {
+        return unsupported("edit-comments.php with query arguments");
+    }
+    Ok(())
+}
+
+fn status_where() -> &'static str {
+    "( comment_approved = '0' OR comment_approved = '1' ) AND comment_type NOT IN ('note')"
+}
+
+/// edit-comments.php up to admin-header.php. Err(message) is the
+/// wp_die() for users without edit_posts.
+pub(crate) fn prepare(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    query: &str,
+) -> Result<std::result::Result<CommentsTable, String>> {
+    check_query(query)?;
+    if !admin.can(ctx, "edit_posts")? {
+        return Ok(Err("<h1>You need a higher level of permission.</h1><p>Sorry, you are not allowed to edit comments.</p>".into()));
+    }
+    for hook in [
+        "comments_list_table_query_args",
+        "comments_per_page",
+        "edit_comments_per_page",
+        "comment_status_links",
+        "admin_comment_types_dropdown",
+        "restrict_manage_comments",
+        "manage_comments_nav",
+        "comment_row_actions",
+        "manage_edit-comments_columns",
+        "manage_comments_custom_column",
+        "comment_author",
+        "comment_email",
+        "comment_edit_pre",
+        "comments_clauses",
+        "pre_get_comments",
+        "the_comments",
+        "comments_pre_query",
+        "get_comment_date",
+        "get_comment_time",
+        "get_comment_author_IP",
+        "get_edit_post_link",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if ctx.unported_write_constant.is_some() {
+        return unsupported("edit-comments.php with a configured trash constant");
+    }
+    if wprs_options::get(ctx, "show_avatars", None)
+        .map_err(|e| e.to_string())?
+        .to_bool()
+        .eq(&false)
+    {
+        return unsupported("edit-comments.php without avatars");
+    }
+    // get_items_per_page( 'edit_comments_per_page' ).
+    let stored = super::page::user_option(ctx, ctx.current_user, "edit_comments_per_page")?;
+    let per_page = match stored {
+        Value::Bool(false) | Value::Null => 20,
+        Value::String(s) if s.is_empty() => 20,
+        other => {
+            let n = other.to_int();
+            if n < 1 { 20 } else { n }
+        }
+    };
+    let pagenum = 1;
+    let prefix = ctx.table_prefix();
+    let number_wanted = per_page + per_page.min(8);
+    // WP_Comment_Query with an empty orderby: comment_date_gmt only, IDs
+    // first, then each comment.
+    let ids = ctx
+        .query_column(&format!(
+            "SELECT {prefix}comments.comment_ID FROM {prefix}comments WHERE {} ORDER BY {prefix}comments.comment_date_gmt DESC LIMIT 0,{number_wanted}",
+            status_where()
+        ))
+        .map_err(|e| e.to_string())?;
+    let mut rows = Vec::new();
+    for id in ids {
+        if let Some(row) = comment_row(ctx, int(&id))? {
+            rows.push(row);
+        }
+    }
+    let split = rows
+        .len()
+        .min(usize::try_from(per_page).unwrap_or(usize::MAX));
+    let (comments, extra) = (rows[..split].to_vec(), rows[split..].to_vec());
+    let mut post_ids: Vec<i64> = Vec::new();
+    for row in &rows {
+        let id = int(&field(row, "comment_post_ID"));
+        if !post_ids.contains(&id) {
+            post_ids.push(id);
+        }
+    }
+    let pending = pending_counts(ctx, &post_ids)?;
+    let total_items = ctx
+        .query_column(&format!(
+            "SELECT COUNT(*) FROM {prefix}comments WHERE {}",
+            status_where()
+        ))
+        .map_err(|e| e.to_string())?
+        .first()
+        .map_or(0, |n| int(n));
+    let total_pages = if per_page > 0 {
+        (total_items + per_page - 1) / per_page
+    } else {
+        0
+    };
+    let counts = super::dashboard::comment_counts(ctx)?;
+    let mine = ctx
+        .query_column(&format!(
+            "SELECT COUNT(*) FROM {prefix}comments WHERE {} AND user_id = {}",
+            status_where(),
+            ctx.current_user
+        ))
+        .map_err(|e| e.to_string())?
+        .first()
+        .map_or(0, |n| int(n));
+    let mut types = Vec::new();
+    for (kind, label, sql) in [
+        ("comment", "Comments", "('', 'comment')"),
+        ("pings", "Pings", "('pingback', 'trackback')"),
+    ] {
+        let found = ctx
+            .query_column(&format!(
+                "SELECT COUNT(*) FROM {prefix}comments WHERE ( comment_approved = '0' OR comment_approved = '1' ) AND comment_type IN {sql} AND comment_type NOT IN ('note')"
+            ))
+            .map_err(|e| e.to_string())?
+            .first()
+            .map_or(0, |n| int(n));
+        if found > 0 {
+            types.push((kind, label));
+        }
+    }
+    // Title, help tabs, screen reader headings, the per_page screen option.
+    let moderated = counts.1;
+    admin.title = if moderated > 0 {
+        format!("Comments ({})", number(moderated))
+    } else {
+        "Comments".into()
+    };
+    admin.parent_file = "edit-comments.php".into();
+    admin.submenu_file = Some("edit-comments.php".into());
+    for (id, title, content) in HELP {
+        admin
+            .screen
+            .help_tabs
+            .push((id.into(), title.into(), content.into()));
+    }
+    admin.screen.help_sidebar = HELP_SIDEBAR.into();
+    admin.enqueue_script("admin-comments")?;
+    // enqueue_comment_hotkeys_js(): only the string 'true' turns them on.
+    if matches!(
+        super::page::user_option(ctx, ctx.current_user, "comment_shortcuts")?,
+        Value::String(ref s) if s == b"true"
+    ) {
+        return unsupported("comment keyboard shortcuts");
+    }
+    admin.list_tables += 1;
+    Ok(Ok(CommentsTable {
+        comments,
+        extra,
+        pending,
+        total_items,
+        total_pages,
+        per_page,
+        pagenum,
+        counts,
+        mine,
+        types,
+    }))
+}
+
+const HELP: [(&str, &str, &str); 2] = [
+    (
+        "overview",
+        "Overview",
+        "<p>You can manage comments made on your site similar to the way you manage posts and other content. This screen is customizable in the same ways as other management screens, and you can act on comments using the on-hover action links or the bulk actions.</p>",
+    ),
+    (
+        "moderating-comments",
+        "Moderating Comments",
+        "<p>A red bar on the left means the comment is waiting for you to moderate it.</p><p>In the <strong>Author</strong> column, in addition to the author&#8217;s name, email address, and site URL, the commenter&#8217;s IP address is shown. Clicking on this link will show you all the comments made from this IP address.</p><p>In the <strong>Comment</strong> column, hovering over any comment gives you options to approve, reply (and approve), quick edit, edit, spam mark, or trash that comment.</p><p>In the <strong>In response to</strong> column, there are three elements. The text is the name of the post that inspired the comment, and links to the post editor for that entry. The View Post link leads to that post on your live site. The small bubble with the number in it shows the number of approved comments that post has received. If there are pending comments, a red notification circle with the number of pending comments is displayed. Clicking the notification circle will filter the comments screen to show only pending comments on that post.</p><p>In the <strong>Submitted on</strong> column, the date and time the comment was left on your site appears. Clicking on the date/time link will take you to that comment on your live site.</p><p>Many people take advantage of keyboard shortcuts to moderate their comments more quickly. Use the link to the side to learn more.</p>",
+    ),
+];
+
+const HELP_SIDEBAR: &str = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/comments-screen/\">Documentation on Comments</a></p><p><a href=\"https://wordpress.org/documentation/article/understand-comment-spam/\">Documentation on Comment Spam</a></p><p><a href=\"https://wordpress.org/documentation/article/keyboard-shortcuts-classic-editor/#keyboard-shortcuts-for-comments\">Documentation on Keyboard Shortcuts</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>";
+
+/// get_pending_comments_num( $post_ids ).
+fn pending_counts(ctx: &mut Ctx, ids: &[i64]) -> Result<Vec<(i64, i64)>> {
+    let mut out: Vec<(i64, i64)> = ids.iter().map(|id| (*id, 0)).collect();
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    let prefix = ctx.table_prefix();
+    let list: Vec<String> = ids.iter().map(i64::to_string).collect();
+    let rows = ctx
+        .query_rows(&format!("SELECT comment_post_ID, COUNT(comment_ID) as num_comments FROM {prefix}comments WHERE comment_post_ID IN ( '{}' ) AND comment_approved = '0' AND comment_type != 'note' GROUP BY comment_post_ID", list.join("', '")))
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        let id = int(&field(&row, "comment_post_ID"));
+        let n = int(&field(&row, "num_comments"));
+        if let Some(slot) = out.iter_mut().find(|(p, _)| *p == id) {
+            slot.1 = n;
+        }
+    }
+    Ok(out)
+}
+
+/// The screen options: the hidable columns, per page and the view mode.
+pub(crate) fn screen_options(table: &CommentsTable) -> String {
+    format!(
+        "\t\t<fieldset class=\"metabox-prefs\">\n\t\t<legend>Columns</legend>\n\t\t<label><input class=\"hide-column-tog\" name=\"author-hide\" type=\"checkbox\" id=\"author-hide\" value=\"author\" checked='checked' />Author</label>\n<label><input class=\"hide-column-tog\" name=\"response-hide\" type=\"checkbox\" id=\"response-hide\" value=\"response\" checked='checked' />In response to</label>\n<label><input class=\"hide-column-tog\" name=\"date-hide\" type=\"checkbox\" id=\"date-hide\" value=\"date\" checked='checked' />Submitted on</label>\n\t\t</fieldset>\n\t\t\t\t<fieldset class=\"screen-options\">\n\t\t<legend>Pagination</legend>\n\t\t\t\t\t\t\t<label for=\"edit_comments_per_page\">Number of items per page:</label>\n\t\t\t\t<input type=\"number\" step=\"1\" min=\"1\" max=\"999\" class=\"screen-per-page small-text\" name=\"wp_screen_options[value]\"\n\t\t\t\t\tid=\"edit_comments_per_page\"\n\t\t\t\t\tvalue=\"{}\" />\n\t\t\t\t\t\t\t<input type=\"hidden\" name=\"wp_screen_options[option]\" value=\"edit_comments_per_page\" />\n\t\t</fieldset>\n\t\t\t\t<fieldset class=\"metabox-prefs view-mode\">\n\t\t\t<legend>View mode</legend>\n\t\t\t<label for=\"list-view-mode\">\n\t\t\t\t<input id=\"list-view-mode\" type=\"radio\" name=\"mode\" value=\"list\"  checked='checked' />\n\t\t\t\tCompact view\t\t\t</label>\n\t\t\t<label for=\"excerpt-view-mode\">\n\t\t\t\t<input id=\"excerpt-view-mode\" type=\"radio\" name=\"mode\" value=\"excerpt\"  />\n\t\t\t\tExtended view\t\t\t</label>\n\t\t</fieldset>\n\t\t<p class=\"submit\"><input type=\"submit\" name=\"screen-options-apply\" id=\"screen-options-apply\" class=\"button button-primary\" value=\"Apply\"  /></p>",
+        table.per_page
+    )
+}
+
+fn views(ctx: &mut Ctx, table: &CommentsTable) -> Result<String> {
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let (approved, moderated, spam, trash, all) = table.counts;
+    let user = ctx.current_user;
+    let rows = [
+        ("all", "All", all, "all", String::new()),
+        (
+            "mine",
+            "Mine",
+            table.mine,
+            "mine",
+            format!("&#038;user_id={user}"),
+        ),
+        ("moderated", "Pending", moderated, "pending", String::new()),
+        ("approved", "Approved", approved, "approved", String::new()),
+        ("spam", "Spam", spam, "spam", String::new()),
+        ("trash", "Trash", trash, "trash", String::new()),
+    ];
+    let mut items = Vec::new();
+    for (status, label, n, class, extra) in rows {
+        let current = if status == "all" {
+            " class=\"current\" aria-current=\"page\""
+        } else {
+            ""
+        };
+        items.push(format!("\t<li class='{status}'><a href=\"{site}/wp-admin/edit-comments.php?comment_status={status}{extra}\"{current}>{label} <span class=\"count\">(<span class=\"{class}-count\">{}</span>)</span></a>", number(n)));
+    }
+    Ok(format!(
+        "<h2 class='screen-reader-text'>Filter comments list</h2><ul class='subsubsub'>\n{}</li>\n</ul>\n",
+        items.join(" |</li>\n")
+    ))
+}
+
+const BULK: [(&str, &str); 4] = [
+    ("unapprove", "Unapprove"),
+    ("approve", "Approve"),
+    ("spam", "Mark as spam"),
+    ("trash", "Move to Trash"),
+];
+
+fn tablenav(ctx: &mut Ctx, table: &CommentsTable, which: &str) -> Result<String> {
+    let mut out = String::new();
+    if which == "top" {
+        out.push_str(&nonce_field(ctx, "bulk-comments", "_wpnonce")?);
+    }
+    out.push_str(&format!("\t<div class=\"tablenav {which}\">\n\n"));
+    let visibility = if table.comments.is_empty() {
+        " hidden"
+    } else {
+        ""
+    };
+    out.push_str(&format!(
+        "\t\t\t\t<div class=\"alignleft actions bulkactions{visibility}\">\n\t\t\t"
+    ));
+    if can(ctx, "moderate_comments", &[])? {
+        let (suffix, name, id) = if which == "top" {
+            ("top", "action", "doaction")
+        } else {
+            ("bottom", "action2", "doaction2")
+        };
+        out.push_str(&format!("<label for=\"bulk-action-selector-{suffix}\" class=\"screen-reader-text\">Select bulk action</label><select name=\"{name}\" id=\"bulk-action-selector-{suffix}\">\n<option value=\"-1\">Bulk actions</option>\n"));
+        for (value, label) in BULK {
+            out.push_str(&format!("\t<option value=\"{value}\">{label}</option>\n"));
+        }
+        out.push_str(&format!("</select>\n<input type=\"submit\" name=\"bulk_action\" id=\"{id}\" class=\"button action button-compact\" value=\"Apply\"  />\n"));
+    }
+    out.push_str("\t\t</div>\n\t\t");
+    out.push_str("<div class=\"alignleft actions\">");
+    if which == "top" && !table.comments.is_empty() {
+        out.push_str("<label class=\"screen-reader-text\" for=\"filter-by-comment-type\">Filter by comment type</label><select id=\"filter-by-comment-type\" name=\"comment_type\">\t<option value=''>All comment types</option>");
+        for (kind, label) in &table.types {
+            out.push_str(&format!("\t<option value='{kind}'>{label}</option>\n"));
+        }
+        out.push_str("</select><input type=\"submit\" name=\"filter_action\" id=\"post-query-submit\" class=\"button button-compact\" value=\"Filter\"  />");
+    }
+    out.push_str("</div>");
+    out.push_str(&pagination(table, which));
+    out.push_str("\n\t\t<br class=\"clear\" />\n\t</div>\n\t\t");
+    Ok(out)
+}
+
+fn pagination(table: &CommentsTable, which: &str) -> String {
+    let total = table.total_items;
+    if total == 0 {
+        return "<div class=\"tablenav-pages no-pages\"><span class=\"displaying-num\">0 items</span></div>".into();
+    }
+    if table.total_pages > 1 {
+        // Paged links need the current URL; only one page is ported so far.
+        return String::new();
+    }
+    let items = if total == 1 {
+        "1 item".to_string()
+    } else {
+        format!("{} items", number(total))
+    };
+    let current = table.pagenum;
+    let pages = table.total_pages;
+    let total_pages = format!("<span class='total-pages'>{}</span>", number(pages));
+    let mut links = vec![
+        "<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&laquo;</span>".to_string(),
+        "<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&lsaquo;</span>".to_string(),
+    ];
+    if which == "bottom" {
+        links.push(format!("<span class=\"screen-reader-text\">Current Page</span><span id=\"table-paging\" class=\"paging-input\"><span class=\"tablenav-paging-text\">{current} of {total_pages}</span></span>"));
+    } else {
+        links.push(format!("<span class=\"paging-input\"><label for=\"current-page-selector\" class=\"screen-reader-text\">Current Page</label><input class='current-page' id='current-page-selector' type='text'\n\t\t\t\t\tname='paged' value='{current}' size='{}' aria-describedby='table-paging' /><span class='tablenav-paging-text'> of {total_pages}</span></span>", pages.to_string().len()));
+    }
+    links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&rsaquo;</span>".to_string());
+    links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&raquo;</span>".to_string());
+    format!(
+        "<div class='tablenav-pages one-page'><span class=\"displaying-num\">{items}</span>\n<span class='pagination-links'>{}</span></div>",
+        links.join("\n")
+    )
+}
+
+fn column_headers(ctx: &mut Ctx, n: u32) -> Result<String> {
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let id = |key: &str| {
+        if n == 1 {
+            format!("id='{key}'")
+        } else {
+            String::new()
+        }
+    };
+    let sortable = |key: &str, orderby: &str, label: &str, abbr: Option<&str>| {
+        let abbr = abbr.map_or(String::new(), |a| format!("   abbr=\"{a}\""));
+        let space = if abbr.is_empty() { "  " } else { "" };
+        format!(
+            "<th scope=\"col\" {} class='manage-column column-{key} sortable desc' {space}{abbr}><a href=\"{site}/wp-admin/edit-comments.php?orderby={orderby}&#038;order=asc\"><span>{label}</span><span class=\"sorting-indicators\"><span class=\"sorting-indicator asc\" aria-hidden=\"true\"></span><span class=\"sorting-indicator desc\" aria-hidden=\"true\"></span></span> <span class=\"screen-reader-text\">Sort ascending.</span></a></th>",
+            id(key)
+        )
+    };
+    let mut out = format!(
+        "<td  {} class='manage-column column-cb check-column'  ><input id=\"cb-select-all-{n}\" type=\"checkbox\" />\n\t\t\t<label for=\"cb-select-all-{n}\"><span class=\"screen-reader-text\">Select All</span></label></td>",
+        id("cb")
+    );
+    out.push_str(&sortable(
+        "author",
+        "comment_author",
+        "Author",
+        Some("Author"),
+    ));
+    out.push_str(&format!(
+        "<th scope=\"col\" {} class='manage-column column-comment column-primary'  >Comment</th>",
+        id("comment")
+    ));
+    out.push_str(&sortable(
+        "response",
+        "comment_post_ID",
+        "In response to",
+        Some("In Response To"),
+    ));
+    out.push_str(&sortable("date", "comment_date", "Submitted on", None));
+    Ok(out)
+}
+
+pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &CommentsTable) -> Result<String> {
+    let mut out = String::from(
+        "<div class=\"wrap\">\n<h1 class=\"wp-heading-inline\">\nComments</h1>\n\n\n<hr class=\"wp-header-end\">\n\n\n",
+    );
+    out.push_str(&views(ctx, table)?);
+    out.push_str("<form id=\"comments-form\" method=\"get\">\n");
+    out.push_str("\n<p class=\"search-box\">\n\t<label class=\"screen-reader-text\" for=\"comment-search-input\">Search Comments:</label>\n\t<input type=\"search\" id=\"comment-search-input\" name=\"s\" value=\"\" />\n\t\t<input type=\"submit\" id=\"search-submit\" class=\"button button-compact\" value=\"Search Comments\"  /></p>\n\t\t\n");
+    let now = chrono::DateTime::from_timestamp(wprs_auth::cookie::AuthContext::now(ctx), 0)
+        .ok_or("timestamp out of range")?;
+    out.push_str(&format!("<input type=\"hidden\" name=\"comment_status\" value=\"all\" />\n<input type=\"hidden\" name=\"pagegen_timestamp\" value=\"{}\" />\n\n<input type=\"hidden\" name=\"_total\" value=\"{}\" />\n<input type=\"hidden\" name=\"_per_page\" value=\"{}\" />\n<input type=\"hidden\" name=\"_page\" value=\"{}\" />\n\n\n", now.format("%Y-%m-%d %H:%M:%S"), table.total_items, table.per_page, table.pagenum));
+    // display(): the fetch-list nonce, then the top tablenav with items.
+    out.push_str(&nonce_field(
+        ctx,
+        "fetch-list-WP_Comments_List_Table",
+        "_ajax_fetch_list_nonce",
+    )?);
+    if !table.comments.is_empty() {
+        out.push_str(&tablenav(ctx, table, "top")?);
+    }
+    out.push_str("<h2 class='screen-reader-text'>Comments list</h2><table class=\"wp-list-table widefat fixed striped table-view-list comments\">\n\t\t<caption class=\"screen-reader-text\">Ordered by Comment Date, descending.</caption>\t<thead>\n\t<tr>\n\t\t");
+    out.push_str(&column_headers(ctx, 1)?);
+    out.push_str("\t</tr>\n\t</thead>\n\n\t<tbody id=\"the-comment-list\" data-wp-lists=\"list:comment\">\n\t\t");
+    out.push_str(&rows(ctx, table, &table.comments)?);
+    out.push_str("\t</tbody>\n\n\t<tbody id=\"the-extra-comment-list\" data-wp-lists=\"list:comment\" style=\"display: none;\">\n\t\t");
+    out.push_str(&rows(ctx, table, &table.extra)?);
+    out.push_str("\t</tbody>\n\n\t<tfoot>\n\t<tr>\n\t\t");
+    out.push_str(&column_headers(ctx, 2)?);
+    out.push_str("\t</tr>\n\t</tfoot>\n\n</table>\n\t\t");
+    out.push_str(&tablenav(ctx, table, "bottom")?);
+    out.push_str("</form>\n</div>\n\n<div id=\"ajax-response\"></div>\n\n");
+    out.push_str(&comment_reply(ctx, admin)?);
+    Ok(out)
+}
+
+/// wp_comment_reply( '-1', true, 'detail' ) and wp_comment_trashnotice().
+fn comment_reply(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    admin.editor_used = true;
+    admin.enqueue_script("quicktags")?;
+    admin.enqueue_script("wplink")?;
+    admin.enqueue_script("jquery-ui-autocomplete")?;
+    let mut out = super::dashboard::fill(ctx, COMMENT_REPLY)?;
+    let unfiltered = if admin.can(ctx, "unfiltered_html")? {
+        let value = nonce(ctx, "unfiltered-html-comment")?;
+        format!(
+            "<input type=\"hidden\" id=\"_wp_unfiltered_html_comment\" name=\"_wp_unfiltered_html_comment\" value=\"{value}\" />"
+        )
+    } else {
+        String::new()
+    };
+    out = out.replace("{unfiltered}", &unfiltered);
+    Ok(out)
+}
+
+fn rows(ctx: &mut Ctx, table: &CommentsTable, comments: &[Row]) -> Result<String> {
+    if comments.is_empty() {
+        return Ok(
+            "<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"5\">No comments found.</td></tr>"
+                .into(),
+        );
+    }
+    let mut out = String::new();
+    for comment in comments {
+        out.push_str(&row(ctx, table, comment)?);
+    }
+    Ok(out)
+}
+
+/// wp_get_comment_status().
+fn status_name(approved: &[u8]) -> &'static str {
+    match approved {
+        b"1" => "approved",
+        b"0" => "unapproved",
+        b"spam" => "spam",
+        b"trash" => "trash",
+        _ => "",
+    }
+}
+
+fn row(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<String> {
+    let id = int(&field(comment, "comment_ID"));
+    let post_id = int(&field(comment, "comment_post_ID"));
+    let post = if post_id > 0 {
+        let prefix = ctx.table_prefix();
+        ctx.query_rows(&format!("SELECT * FROM {prefix}posts WHERE ID = {post_id}"))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+    } else {
+        None
+    };
+    let edit_cap = if post.is_some() {
+        "edit_post"
+    } else {
+        "edit_posts"
+    };
+    if !can(ctx, edit_cap, &[Value::Int(post_id)])? {
+        return unsupported("comment rows the user cannot edit");
+    }
+    let status = status_name(&field(comment, "comment_approved"));
+    let classes = wprs_theme::comments::comment_classes(ctx, comment, Some(status.as_bytes()))
+        .map_err(theme)?;
+    let classes = lossy(&classes.join(&b' '));
+    let user_can = can(ctx, "edit_comment", &[Value::Int(id)])?;
+    if !user_can {
+        return unsupported("comment rows without edit_comment");
+    }
+    let mut out = format!("<tr id='comment-{id}' class='{classes}'>");
+    // cb.
+    out.push_str(&format!("<td class=\"check-column\">\t\t<input id=\"cb-select-{id}\" type=\"checkbox\" name=\"delete_comments[]\" value=\"{id}\" />\n\t\t<label for=\"cb-select-{id}\">\n\t\t\t<span class=\"screen-reader-text\">\n\t\t\tSelect comment\t\t\t</span>\n\t\t</label>\n\t\t\t</td>"));
+    // author.
+    let author = author_column(ctx, comment)?;
+    out.push_str(&format!(
+        "<td class='author column-author' data-colname=\"Author\">{author}</td>"
+    ));
+    // comment (primary).
+    out.push_str("<th class='comment column-comment has-row-actions column-primary' data-colname=\"Comment\" scope=\"row\">");
+    out.push_str(&format!("<div class=\"comment-author\">{author}</div>"));
+    let parent = int(&field(comment, "comment_parent"));
+    if parent != 0
+        && let Some(parent_row) = comment_row(ctx, parent)?
+    {
+        let link = wprs_theme::comments::comment_link(ctx, &parent_row).map_err(theme)?;
+        let link = esc_url(ctx, &link)?;
+        let name = wprs_theme::comments::comment_author(ctx, &parent_row).map_err(theme)?;
+        out.push_str(&format!(
+            "In reply to <a href=\"{link}\">{}</a>.",
+            lossy(&name)
+        ));
+    }
+    let text = wprs_feeds::content::comment_text(
+        ctx,
+        &field(comment, "comment_content"),
+        wprs_theme::comments::comment_value(comment),
+    )
+    .map_err(|e| e.to_string())?;
+    out.push_str(&lossy(&text));
+    let content = lossy(&super::edit::esc_textarea(&field(
+        comment,
+        "comment_content",
+    ))?);
+    out.push_str(&format!("\t\t<div id=\"inline-{id}\" class=\"hidden\">\n\t\t\t<textarea class=\"comment\" rows=\"1\" cols=\"1\">{content}</textarea>\n\t\t\t<div class=\"author-email\">{}</div>\n\t\t\t<div class=\"author\">{}</div>\n\t\t\t<div class=\"author-url\">{}</div>\n\t\t\t<div class=\"comment_status\">{}</div>\n\t\t</div>\n\t\t\t",
+        esc_html(ctx, &field(comment, "comment_author_email"))?,
+        esc_html(ctx, &field(comment, "comment_author"))?,
+        esc_url(ctx, &field(comment, "comment_author_url"))?,
+        lossy(&field(comment, "comment_approved"))));
+    out.push_str(&row_actions(ctx, comment, id, post_id, status)?);
+    out.push_str("</th>");
+    // response.
+    out.push_str("<td class='response column-response' data-colname=\"In response to\">");
+    if let Some(post) = &post {
+        out.push_str(&response_column(ctx, table, post)?);
+    }
+    out.push_str("</td>");
+    // date.
+    let date = wprs_theme::comments::comment_date(ctx, "Y/m/d", comment).map_err(theme)?;
+    let time = wprs_theme::comments::comment_date(ctx, "g:i a", comment).map_err(theme)?;
+    let submitted = format!("{} at {}", lossy(&date), lossy(&time));
+    out.push_str(
+        "<td class='date column-date' data-colname=\"Submitted on\"><div class=\"submitted-on\">",
+    );
+    if status == "approved" && post_id != 0 {
+        let link = wprs_theme::comments::comment_link(ctx, comment).map_err(theme)?;
+        out.push_str(&format!(
+            "<a href=\"{}\">{submitted}</a>",
+            esc_url(ctx, &link)?
+        ));
+    } else {
+        out.push_str(&submitted);
+    }
+    out.push_str("</div></td></tr>\n");
+    Ok(out)
+}
+
+fn comment_row(ctx: &mut Ctx, id: i64) -> Result<Option<Row>> {
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}comments WHERE comment_ID = {id}"
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next())
+}
+
+/// column_author(): the avatar and name, URL, email and IP.
+fn author_column(ctx: &mut Ctx, comment: &Row) -> Result<String> {
+    let url = wprs_theme::comments::comment_author_url(ctx, comment).map_err(theme)?;
+    let mut display = lossy(&url);
+    for prefix in ["https://www.", "http://www.", "https://", "http://"] {
+        if display.len() >= prefix.len() && display[..prefix.len()].eq_ignore_ascii_case(prefix) {
+            display = display[prefix.len()..].to_string();
+            break;
+        }
+    }
+    let display = display.trim_end_matches(['/', '\\']).to_string();
+    if display.len() > 50 {
+        return unsupported("long comment author URLs");
+    }
+    let avatar = wprs_theme::comments::get_avatar(ctx, comment, 32, b"", b"").map_err(theme)?;
+    let name = wprs_theme::comments::comment_author(ctx, comment).map_err(theme)?;
+    // comment_author filters: wptexturize, convert_chars, esc_html.
+    let name = wprs_formatting::texturize::wptexturize(ctx, &name).map_err(|e| format!("{e:?}"))?;
+    let name = wprs_formatting::chars::convert_chars(&name).map_err(|e| format!("{e:?}"))?;
+    let name = esc_html(ctx, &name)?;
+    let mut out = format!("<strong>{} {name}</strong><br />", lossy(&avatar));
+    if !display.is_empty() {
+        out.push_str(&format!(
+            "<a href=\"{}\" rel=\"noopener noreferrer\">{}</a><br />",
+            esc_url(ctx, &url)?,
+            esc_html(ctx, display.as_bytes())?
+        ));
+    }
+    let email = field(comment, "comment_author_email");
+    if !email.is_empty() && email != b"@" {
+        // antispambot() encodes at random; the decoded text is the address.
+        let mailto = esc_url(ctx, &[b"mailto:".as_slice(), &email].concat())?;
+        out.push_str(&format!(
+            "<a href=\"{mailto}\">{}</a><br />",
+            esc_html(ctx, &email)?
+        ));
+    }
+    let ip = field(comment, "comment_author_IP");
+    if !ip.is_empty() {
+        return unsupported("comment author IP links");
+    }
+    Ok(out)
+}
+
+fn row_actions(
+    ctx: &mut Ctx,
+    comment: &Row,
+    id: i64,
+    post_id: i64,
+    status: &str,
+) -> Result<String> {
+    let approve_nonce = nonce(ctx, &format!("approve-comment_{id}"))?;
+    let del_nonce = nonce(ctx, &format!("delete-comment_{id}"))?;
+    let url = |action: &str, nonce: &str| {
+        format!("comment.php?action={action}&#038;c={id}&#038;_wpnonce={nonce}")
+    };
+    let mut actions: Vec<(&str, String)> = Vec::new();
+    actions.push(("approve", format!("<a href=\"{}\" data-wp-lists=\"dim:the-comment-list:comment-{id}:unapproved:e7e7d3:e7e7d3:new=approved\" class=\"vim-a aria-button-if-js\" aria-label=\"Approve this comment\">Approve</a>", url("approvecomment", &approve_nonce))));
+    actions.push(("unapprove", format!("<a href=\"{}\" data-wp-lists=\"dim:the-comment-list:comment-{id}:unapproved:e7e7d3:e7e7d3:new=unapproved\" class=\"vim-u aria-button-if-js\" aria-label=\"Unapprove this comment\">Unapprove</a>", url("unapprovecomment", &approve_nonce))));
+    if !matches!(status, "spam" | "trash") {
+        actions.push(("reply", format!("<button type=\"button\" data-comment-id=\"{id}\" data-post-id=\"{post_id}\" data-action=\"replyto\" class=\"vim-r comment-inline button-link\" aria-expanded=\"false\" aria-label=\"Reply to this comment\">Reply</button>")));
+        actions.push(("quickedit", format!("<button type=\"button\" data-comment-id=\"{id}\" data-post-id=\"{post_id}\" data-action=\"edit\" class=\"vim-q comment-inline button-link\" aria-expanded=\"false\" aria-label=\"Quick edit this comment inline\">Quick&nbsp;Edit</button>")));
+        actions.push(("edit", format!("<a href=\"comment.php?action=editcomment&amp;c={id}\" aria-label=\"Edit this comment\">Edit</a>")));
+    }
+    if status != "spam" {
+        actions.push(("spam", format!("<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}::spam=1\" class=\"vim-s vim-destructive aria-button-if-js\" aria-label=\"Mark this comment as spam\">Spam</a>", url("spamcomment", &del_nonce))));
+    } else {
+        return unsupported("spam comment rows");
+    }
+    if matches!(status, "spam" | "trash") {
+        return unsupported("trashed comment rows");
+    }
+    actions.push(("trash", format!("<a href=\"{}\" data-wp-lists=\"delete:the-comment-list:comment-{id}::trash=1\" class=\"delete vim-d vim-destructive aria-button-if-js\" aria-label=\"Move this comment to the Trash\">Trash</a>", url("trashcomment", &del_nonce))));
+    let _ = comment;
+    let mut out = String::from("<div class=\"row-actions\">");
+    for (i, (action, link)) in actions.iter().enumerate() {
+        let i = i + 1;
+        let separator = if (matches!(*action, "approve" | "unapprove") && i == 2) || i == 1 {
+            ""
+        } else {
+            " | "
+        };
+        let class = if matches!(*action, "reply" | "quickedit") {
+            format!("{action} hide-if-no-js")
+        } else {
+            (*action).to_string()
+        };
+        out.push_str(&format!("<span class='{class}'>{separator}{link}</span>"));
+    }
+    out.push_str("</div><button type=\"button\" class=\"toggle-row\"><span class=\"screen-reader-text\">Show more details</span></button>");
+    Ok(out)
+}
+
+fn response_column(ctx: &mut Ctx, table: &CommentsTable, post: &Row) -> Result<String> {
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let id = int(&field(post, "ID"));
+    let pending = table
+        .pending
+        .iter()
+        .find(|(p, _)| *p == id)
+        .map_or(0, |(_, n)| *n);
+    let title = wprs_feeds::content::get_the_title(ctx, post).map_err(|e| e.to_string())?;
+    let title = esc_html(ctx, &title)?;
+    let kind = lossy(&field(post, "post_type"));
+    let view = match kind.as_str() {
+        "post" => "View Post",
+        "page" => "View Page",
+        _ => return unsupported("comments on other post types"),
+    };
+    let post_link = if can(ctx, "edit_post", &[Value::Int(id)])? {
+        format!(
+            "<a href='{site}/wp-admin/post.php?post={id}&amp;action=edit' class='comments-edit-item-link'>{title}</a>"
+        )
+    } else {
+        title
+    };
+    let permalink = wprs_feeds::content::get_permalink(ctx, post).map_err(|e| e.to_string())?;
+    let mut out = format!(
+        "<div class=\"response-links\">{post_link}<a href='{}' class='comments-view-item-link'>{view}</a><span class=\"post-com-count-wrapper post-com-count-{id}\">",
+        lossy(&permalink)
+    );
+    out.push_str(&comments_bubble(
+        &site,
+        id,
+        int(&field(post, "comment_count")),
+        pending,
+    ));
+    out.push_str("</span> </div>");
+    Ok(out)
+}
+
+/// WP_List_Table::comments_bubble().
+fn comments_bubble(site: &str, id: i64, approved: i64, pending: i64) -> String {
+    let plural = |n: i64, one: &str, many: &str| {
+        if n == 1 {
+            format!("{} {one}", number(n))
+        } else {
+            format!("{} {many}", number(n))
+        }
+    };
+    let mut out = String::new();
+    if approved == 0 && pending == 0 {
+        return "<span aria-hidden=\"true\">&#8212;</span><span class=\"screen-reader-text\">No comments</span>".into();
+    }
+    if approved != 0 {
+        let phrase = if pending != 0 {
+            plural(approved, "approved comment", "approved comments")
+        } else {
+            plural(approved, "comment", "comments")
+        };
+        out.push_str(&format!("<a href=\"{site}/wp-admin/edit-comments.php?p={id}&#038;comment_status=approved\" class=\"post-com-count post-com-count-approved\"><span class=\"comment-count-approved\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{phrase}</span></a>", number(approved)));
+    } else {
+        let phrase = if pending != 0 {
+            "No approved comments"
+        } else {
+            "No comments"
+        };
+        out.push_str(&format!("<span class=\"post-com-count post-com-count-no-comments\"><span class=\"comment-count comment-count-no-comments\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{phrase}</span></span>", number(approved)));
+    }
+    if pending != 0 {
+        out.push_str(&format!("<a href=\"{site}/wp-admin/edit-comments.php?p={id}&#038;comment_status=moderated\" class=\"post-com-count post-com-count-pending\"><span class=\"comment-count-pending\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{}</span></a>", number(pending), plural(pending, "pending comment", "pending comments")));
+    } else {
+        let phrase = if approved != 0 {
+            "No pending comments"
+        } else {
+            "No comments"
+        };
+        out.push_str(&format!("<span class=\"post-com-count post-com-count-pending post-com-count-no-pending\"><span class=\"comment-count comment-count-no-pending\" aria-hidden=\"true\">{}</span><span class=\"screen-reader-text\">{phrase}</span></span>", number(pending)));
+    }
+    out
+}

@@ -18,6 +18,12 @@ import instance
 from compare import differences, normalized
 
 SUITE = 'admin:comment-moderation'
+SCREEN_SUITE = 'admin:edit-comments'
+
+# (case, role, query string) for GETs of the comments list screen.
+SCREENS = [
+    ('all-administrator', 'administrator', ''),
+]
 
 # (program, role, action, nonce kind or None for a bad nonce, extra query, Referer header)
 PROGRAMS = [
@@ -48,8 +54,9 @@ PROGRAMS = [
 
 
 def cases(native, root, local, binary, config, selected, fetch):
-    if selected is not None and selected != SUITE:
+    if selected is not None and selected not in (SUITE, SCREEN_SUITE):
         return []
+    suites = [suite for suite in (SUITE, SCREEN_SUITE) if selected is None or selected == suite]
     port = instance.ports()[1]
     native.available(port)
     pristine = local / 'moderation-fixture-checkpoint.json'
@@ -76,6 +83,7 @@ def cases(native, root, local, binary, config, selected, fetch):
         stale.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     rows = []
+    screen_rows = []
     server = None
     try:
         fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -99,7 +107,20 @@ def cases(native, root, local, binary, config, selected, fetch):
                 time.sleep(.05)
             else:
                 raise RuntimeError('Moderation target did not become ready')
-            for name, role, action, nonce, extra, referer in PROGRAMS:
+            screen_rows = []
+            if SCREEN_SUITE in suites:
+                current[0] = 'screens'
+                snapshot('transfer')
+                for name, role, query in SCREENS:
+                    path = '/wp-admin/edit-comments.php' + ('?' + query if query else '')
+                    errors, stable = [], False
+                    for _attempt in range(3):
+                        errors, stable = send(fetch, base, path, {'Cookie': users[role]['cookie']},
+                                              dump=local / f'edit-comments-{name}' if os.environ.get('WPRS_DUMP') else None)
+                        if stable:
+                            break
+                    screen_rows.append({'id': name, 'passed': stable and not errors, 'errors': errors})
+            for name, role, action, nonce, extra, referer in (PROGRAMS if SUITE in suites else []):
                 current[0] = name
                 for _attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
@@ -142,11 +163,17 @@ def cases(native, root, local, binary, config, selected, fetch):
             payload.unlink(missing_ok=True)
             admin_payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
-    return [{'id': SUITE, 'kind': 'admin', 'passed': all(row['passed'] for row in rows),
-             'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}]
+    out = []
+    if SUITE in suites:
+        out.append({'id': SUITE, 'kind': 'admin', 'passed': all(row['passed'] for row in rows),
+                    'programs': len(rows), 'differences': [row for row in rows if not row['passed']]})
+    if SCREEN_SUITE in suites:
+        out.append({'id': SCREEN_SUITE, 'kind': 'admin', 'passed': all(row['passed'] for row in screen_rows),
+                    'programs': len(screen_rows), 'differences': [row for row in screen_rows if not row['passed']]})
+    return out
 
 
-def send(fetch, base, path, headers):
+def send(fetch, base, path, headers, dump=None):
     """GET the same path from both servers at once; returns (errors, stable)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     responses = {}
@@ -165,6 +192,8 @@ def send(fetch, base, path, headers):
     for side in origins:
         if side not in responses:
             raise RuntimeError('Moderation request failed')
+        if dump is not None:
+            dump.with_suffix(f'.{side}.html').write_text(responses[side]['body'])
     return list(differences(normalized(responses['reference']), normalized(responses['wprs']))), True
 
 

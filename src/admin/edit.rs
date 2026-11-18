@@ -1391,7 +1391,7 @@ fn terms(ctx: &mut Ctx, id: i64, taxonomy: &str) -> Result<Vec<Row>> {
 }
 
 /// esc_textarea(): htmlspecialchars( ENT_QUOTES ) for UTF-8 text.
-fn esc_textarea(value: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn esc_textarea(value: &[u8]) -> Result<Vec<u8>> {
     let Ok(value) = std::str::from_utf8(value) else {
         return unsupported("esc_textarea for invalid UTF-8");
     };

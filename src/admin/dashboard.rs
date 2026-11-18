@@ -31,7 +31,7 @@ pub(crate) struct Widget {
 }
 
 /// Fills `{site}` and `{nonce:action}` placeholders of a copied template.
-fn fill(ctx: &mut Ctx, template: &str) -> Result<String> {
+pub(crate) fn fill(ctx: &mut Ctx, template: &str) -> Result<String> {
     let site = lossy(&option_bytes(ctx, "siteurl")?);
     let mut out = template.replace("{site}", &site);
     while let Some(at) = out.find("{nonce:") {
@@ -389,7 +389,7 @@ fn number(n: i64) -> Result<String> {
 }
 
 /// wp_count_comments() approved and moderated totals.
-fn comment_counts(ctx: &mut Ctx) -> Result<(i64, i64, i64, i64, i64)> {
+pub(crate) fn comment_counts(ctx: &mut Ctx) -> Result<(i64, i64, i64, i64, i64)> {
     require_unhooked(ctx, "wp_count_comments")?;
     let p = ctx.table_prefix();
     let rows = ctx
