@@ -12,6 +12,8 @@
 mod block_patterns;
 mod comments;
 mod cron;
+pub use cron::wp_cron;
+mod cron_core_hooks;
 mod discovery;
 mod global_styles;
 pub use global_styles::get_or_create_user_global_styles_post_id;

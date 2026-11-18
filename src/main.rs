@@ -8,6 +8,7 @@ mod cache_vectors;
 mod cap_check;
 mod comment_post;
 pub mod config;
+mod cron;
 mod escaping_vectors;
 mod hook_vectors;
 mod html_vectors;
@@ -2414,6 +2415,9 @@ fn dispatch(
     }
     if path == "/wp-comments-post.php" {
         return comment_post::serve(ctx);
+    }
+    if path == "/wp-cron.php" {
+        return cron::serve(ctx, query);
     }
     if let Some(response) = admin::serve(ctx, path, query)? {
         return Ok(Some(response));

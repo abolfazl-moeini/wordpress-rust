@@ -177,3 +177,404 @@ pub(crate) fn clear_scheduled_hook<C: RestContext>(
     }
     Ok(())
 }
+
+/// serialize() for the argument values cron events carry: null, booleans,
+/// integers, strings and arrays of them.
+fn serialize_into(value: &Value, out: &mut Vec<u8>) -> Result<(), RestError> {
+    match value {
+        Value::Null => out.extend_from_slice(b"N;"),
+        Value::Bool(b) => out.extend_from_slice(if *b { b"b:1;" } else { b"b:0;" }),
+        Value::Int(n) => out.extend_from_slice(format!("i:{n};").as_bytes()),
+        Value::String(s) => {
+            out.extend_from_slice(format!("s:{}:\"", s.len()).as_bytes());
+            out.extend_from_slice(s);
+            out.extend_from_slice(b"\";");
+        }
+        Value::Array(array) => {
+            out.extend_from_slice(format!("a:{}:{{", array.iter().count()).as_bytes());
+            for (k, v) in array.iter() {
+                match k {
+                    Key::Int(n) => out.extend_from_slice(format!("i:{n};").as_bytes()),
+                    Key::String(s) => serialize_into(&Value::String(s.clone()), out)?,
+                }
+                serialize_into(v, out)?;
+            }
+            out.push(b'}');
+        }
+        Value::Float(_) | Value::Object { .. } => {
+            return unsupported("cron event arguments holding floats or objects");
+        }
+    }
+    Ok(())
+}
+
+/// md5( serialize( $args ) ).
+fn value_args_key(args: &Value) -> Result<String, RestError> {
+    let mut serialized = Vec::new();
+    serialize_into(args, &mut serialized)?;
+    Ok(wprs_php::functions::md5_hex(&serialized))
+}
+
+/// wp_get_schedules() without cron_schedules callbacks.
+fn schedule_interval(recurrence: &Value) -> Option<i64> {
+    match recurrence {
+        Value::String(name) => match name.as_slice() {
+            b"hourly" => Some(3600),
+            b"twicedaily" => Some(43200),
+            b"daily" => Some(86400),
+            b"weekly" => Some(604_800),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// wp_schedule_event( $timestamp, $recurrence, $hook, $args ).
+fn schedule_event<C: RestContext>(
+    ctx: &mut C,
+    timestamp: i64,
+    recurrence: &Value,
+    hook: &str,
+    args: &Value,
+) -> Result<(), RestError> {
+    if timestamp <= 0 {
+        return Ok(());
+    }
+    let Some(interval) = schedule_interval(recurrence) else {
+        return Ok(());
+    };
+    require_unfiltered(ctx, &["pre_schedule_event", "schedule_event"])?;
+    let event_key = value_args_key(args)?;
+    let mut events = get_cron_array(ctx)?;
+    let mut entry = PhpArray::new();
+    entry.insert(key("schedule"), recurrence.clone());
+    entry.insert(key("args"), args.clone());
+    entry.insert(key("interval"), Value::Int(interval));
+    match events.iter_mut().find(|(at, _)| *at == timestamp) {
+        Some((_, hooks)) => {
+            let mut found = match hooks.get(&key(hook)) {
+                Some(Value::Array(found)) => found.clone(),
+                _ => PhpArray::new(),
+            };
+            found.insert(key(&event_key), Value::Array(entry));
+            hooks.insert(key(hook), Value::Array(found));
+        }
+        None => {
+            let mut found = PhpArray::new();
+            found.insert(key(&event_key), Value::Array(entry));
+            let mut hooks = PhpArray::new();
+            hooks.insert(key(hook), Value::Array(found));
+            events.push((timestamp, hooks));
+        }
+    }
+    // uksort( $crons, 'strnatcasecmp' ) over positive integer timestamps.
+    events.sort_by_key(|(at, _)| *at);
+    set_cron_array(ctx, events)
+}
+
+/// wp_reschedule_event( $timestamp, $recurrence, $hook, $args ). The stored
+/// interval of an unknown schedule only avoids the invalid_schedule error:
+/// wp_schedule_event then refuses the unknown recurrence, so nothing is saved.
+fn reschedule_event<C: RestContext>(
+    ctx: &mut C,
+    timestamp: i64,
+    recurrence: &Value,
+    hook: &str,
+    args: &Value,
+    now: i64,
+) -> Result<(), RestError> {
+    if timestamp <= 0 {
+        return Ok(());
+    }
+    require_unfiltered(ctx, &["cron_schedules", "pre_reschedule_event"])?;
+    let Some(interval) = schedule_interval(recurrence) else {
+        require_unfiltered(ctx, &["pre_get_scheduled_event", "get_scheduled_event"])?;
+        return Ok(());
+    };
+    let next = if timestamp >= now {
+        now + interval
+    } else {
+        now + (interval - ((now - timestamp) % interval))
+    };
+    schedule_event(ctx, next, recurrence, hook, args)
+}
+
+/// wp_unschedule_event( $timestamp, $hook, $args ).
+fn unschedule_event<C: RestContext>(
+    ctx: &mut C,
+    timestamp: i64,
+    hook: &str,
+    args: &Value,
+) -> Result<(), RestError> {
+    if timestamp <= 0 {
+        return Ok(());
+    }
+    require_unfiltered(ctx, &["pre_unschedule_event"])?;
+    let event_key = key(&value_args_key(args)?);
+    let mut events = get_cron_array(ctx)?;
+    if let Some(position) = events.iter().position(|(at, _)| *at == timestamp) {
+        let hooks = &mut events[position].1;
+        let emptied = match hooks.get_mut(&key(hook)) {
+            Some(Value::Array(found)) => {
+                found.remove(&event_key);
+                found.is_empty()
+            }
+            Some(other) => !other.to_bool(),
+            None => false,
+        };
+        if emptied {
+            hooks.remove(&key(hook));
+        }
+        if hooks.is_empty() {
+            events.remove(position);
+        }
+    }
+    set_cron_array(ctx, events)
+}
+
+/// Due-event callbacks the port runs natively.
+const PORTED_HOOKS: &[&str] = &[
+    "publish_future_post",
+    "delete_expired_transients",
+    "wp_scheduled_delete",
+    "wp_scheduled_auto_draft_delete",
+];
+
+/// WP_CRON_LOCK_TIMEOUT.
+const LOCK_TIMEOUT: f64 = 60.0;
+
+fn first_arg(args: &Value) -> Option<&Value> {
+    match args {
+        Value::Array(array) => array.iter().next().map(|(_, v)| v),
+        _ => None,
+    }
+}
+
+/// get_post( $post ) for the publish_future_post argument: the post ID, or
+/// None where get_post() finds nothing.
+fn future_post_id(args: &Value) -> Result<Option<i64>, RestError> {
+    match first_arg(args) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Int(id)) => Ok(Some(*id)),
+        Some(Value::String(text)) if !text.is_empty() && text.iter().all(u8::is_ascii_digit) => {
+            Ok(Some(Value::String(text.clone()).to_int()))
+        }
+        Some(_) => unsupported("publish_future_post with a non-integer argument"),
+    }
+}
+
+/// Refuses, before anything is written, every due event whose callbacks the
+/// port does not run.
+fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result<(), RestError> {
+    for (_, hooks) in ready {
+        for (hook, events) in hooks.iter() {
+            let Key::String(name) = hook else {
+                return unsupported("cron hooks with integer names");
+            };
+            let name = String::from_utf8_lossy(name).into_owned();
+            crate::require_unhooked(ctx, &name)?;
+            if !PORTED_HOOKS.contains(&name.as_str())
+                && crate::cron_core_hooks::CORE_HOOKED.contains(&name.as_str())
+            {
+                return unsupported(format!("the {name} cron event"));
+            }
+            let Value::Array(events) = events else {
+                return unsupported("malformed cron hook entries");
+            };
+            for (_, event) in events.iter() {
+                let Value::Array(event) = event else {
+                    return unsupported("malformed cron events");
+                };
+                let args = event.get(&key("args")).cloned().unwrap_or(Value::Null);
+                if !matches!(args, Value::Array(_)) {
+                    return unsupported("cron events without an argument array");
+                }
+                value_args_key(&args)?;
+                match name.as_str() {
+                    "publish_future_post" => {
+                        if let Some(id) = future_post_id(&args)?
+                            && let Some(post) = crate::posts::get_post(ctx, id)?
+                        {
+                            let ty = crate::post_writes::field(&post, "post_type");
+                            if !matches!(ty.as_slice(), b"post" | b"page") {
+                                return unsupported("publishing scheduled posts of other types");
+                            }
+                        }
+                    }
+                    "wp_scheduled_delete" => check_scheduled_delete(ctx)?,
+                    "wp_scheduled_auto_draft_delete" => check_auto_draft_delete(ctx)?,
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// wp_scheduled_delete(): runs only when nothing has been in the trash for
+/// EMPTY_TRASH_DAYS; deleting trashed posts and comments is not ported.
+fn check_scheduled_delete<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    if ctx.unported_write_constant().is_some() {
+        return unsupported("wp_scheduled_delete with a configured trash constant");
+    }
+    let before = wprs_auth::cookie::AuthContext::now(ctx) - 30 * 86400;
+    let prefix = ctx.table_prefix();
+    for table in ["postmeta", "commentmeta"] {
+        if !ctx
+            .query_column(&format!("SELECT meta_value FROM {prefix}{table} WHERE meta_key = '_wp_trash_meta_time' AND meta_value < {before} LIMIT 1"))?
+            .is_empty()
+        {
+            return unsupported("wp_scheduled_delete with expired trash");
+        }
+    }
+    Ok(())
+}
+
+/// wp_delete_auto_drafts(): runs only when no auto-draft is a week old.
+fn check_auto_draft_delete<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_column(&format!("SELECT ID FROM {prefix}posts WHERE post_status = 'auto-draft' AND DATE_SUB( NOW(), INTERVAL 7 DAY ) > post_date LIMIT 1"))?
+        .is_empty()
+    {
+        return unsupported("wp_delete_auto_drafts with week-old auto-drafts");
+    }
+    Ok(())
+}
+
+/// _get_cron_lock(): the raw `_transient_doing_cron` row, or 0.
+fn cron_lock<C: RestContext>(ctx: &mut C) -> Result<Option<Vec<u8>>, RestError> {
+    if ctx.option_flags().external_cache {
+        return unsupported("the cron lock with an external object cache");
+    }
+    Ok(ctx.option_value(b"_transient_doing_cron")?)
+}
+
+/// PHP's float conversion of a numeric-leading string.
+fn leading_float(text: &[u8]) -> f64 {
+    let text = text.trim_ascii_start();
+    let mut end = 0;
+    let mut seen_dot = false;
+    let mut seen_exp = false;
+    while end < text.len() {
+        let c = text[end];
+        if c.is_ascii_digit() || (end == 0 && (c == b'-' || c == b'+')) {
+        } else if c == b'.' && !seen_dot && !seen_exp {
+            seen_dot = true;
+        } else if (c == b'e' || c == b'E') && !seen_exp && end > 0 {
+            seen_exp = true;
+        } else {
+            break;
+        }
+        end += 1;
+    }
+    std::str::from_utf8(&text[..end])
+        .ok()
+        .and_then(|s| s.trim_end_matches(['e', 'E', '+', '-']).parse().ok())
+        .unwrap_or(0.0)
+}
+
+/// wp-cron.php after wp-load.php: runs the due events under the
+/// `doing_cron` lock. `doing_wp_cron` is `$_GET['doing_wp_cron']` and
+/// `microtime` the request's microtime( true ).
+pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContext>(
+    ctx: &mut C,
+    doing_wp_cron: Option<&Value>,
+    microtime: f64,
+) -> Result<(), RestError> {
+    // wp_get_ready_cron_jobs().
+    require_unfiltered(ctx, &["pre_get_ready_cron_jobs"])?;
+    let ready: Vec<(i64, PhpArray)> = get_cron_array(ctx)?
+        .into_iter()
+        .take_while(|(at, _)| (*at as f64) <= microtime)
+        .collect();
+    if ready.is_empty() {
+        return Ok(());
+    }
+    check_ready(ctx, &ready)?;
+    let gmt_time = microtime;
+    let mut transient = wprs_options::transients::get(ctx, "doing_cron")?;
+    let doing: Value = match doing_wp_cron {
+        Some(value) if value.to_bool() => value.clone(),
+        _ => {
+            if transient.to_bool() {
+                let held = match &transient {
+                    Value::String(text) => leading_float(text),
+                    Value::Int(n) => *n as f64,
+                    Value::Float(f) => *f,
+                    Value::Bool(true) => 1.0,
+                    _ => return unsupported("a non-scalar doing_cron transient"),
+                };
+                if held + LOCK_TIMEOUT > gmt_time {
+                    return Ok(());
+                }
+            }
+            let value = Value::String(format!("{microtime:.22}").into_bytes());
+            transient = value.clone();
+            wprs_options::transients::set(ctx, "doing_cron", value.clone(), &Value::Int(0))?;
+            value
+        }
+    };
+    // $doing_cron_transient !== $doing_wp_cron.
+    if transient != doing {
+        return Ok(());
+    }
+    let Value::String(doing_bytes) = &doing else {
+        return unsupported("an array doing_wp_cron argument");
+    };
+    let doing_bytes = doing_bytes.clone();
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    for (timestamp, hooks) in ready {
+        if (timestamp as f64) > gmt_time {
+            break;
+        }
+        for (hook, events) in hooks.iter() {
+            let Key::String(hook) = hook else { continue };
+            let hook = String::from_utf8_lossy(hook).into_owned();
+            let Value::Array(events) = events else {
+                continue;
+            };
+            for (_, event) in events.iter() {
+                let Value::Array(event) = event else { continue };
+                let schedule = event.get(&key("schedule")).cloned().unwrap_or(Value::Null);
+                let args = event.get(&key("args")).cloned().unwrap_or(Value::Null);
+                if schedule.to_bool() {
+                    // An error is only logged (cron_reschedule_event_error).
+                    reschedule_event(ctx, timestamp, &schedule, &hook, &args, now)?;
+                }
+                unschedule_event(ctx, timestamp, &hook, &args)?;
+                run_event(ctx, &hook, &args)?;
+                if cron_lock(ctx)?.as_deref() != Some(doing_bytes.as_slice()) {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    if cron_lock(ctx)?.as_deref() == Some(doing_bytes.as_slice()) {
+        wprs_options::transients::delete(ctx, "doing_cron")?;
+    }
+    Ok(())
+}
+
+/// do_action_ref_array( $hook, $args ) with the core callbacks ported.
+fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>(
+    ctx: &mut C,
+    hook: &str,
+    args: &Value,
+) -> Result<(), RestError> {
+    match hook {
+        "publish_future_post" => {
+            if let Some(id) = future_post_id(args)? {
+                crate::post_save::check_and_publish_future_post(ctx, id)?;
+            }
+        }
+        "delete_expired_transients" => {
+            let force_db = first_arg(args).is_some_and(Value::to_bool);
+            wprs_options::transients::delete_expired(ctx, force_db)?;
+        }
+        "wp_scheduled_delete" => check_scheduled_delete(ctx)?,
+        "wp_scheduled_auto_draft_delete" => check_auto_draft_delete(ctx)?,
+        _ => {}
+    }
+    Ok(())
+}

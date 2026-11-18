@@ -1456,3 +1456,96 @@ pub(crate) fn update<C: RestContext + 'static>(
     after_insert(ctx, ty, id, args, false)?;
     Ok(Ok(posts::written_response(ctx, ty, id)?))
 }
+
+/// check_and_publish_future_post( $post ) for posts and pages.
+pub(crate) fn check_and_publish_future_post<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<(), RestError> {
+    let Some(post) = posts::get_post(ctx, id)? else {
+        return Ok(());
+    };
+    if field(&post, "post_status") != b"future" {
+        return Ok(());
+    }
+    let time = timestamp(&field(&post, "post_date_gmt"))?;
+    if time > wprs_auth::cookie::AuthContext::now(ctx) {
+        // Someone jumped the gun: reschedule for the post's own date.
+        cron::clear_scheduled_hook(ctx, "publish_future_post", &[id])?;
+        cron::schedule_single_event(ctx, time, "publish_future_post", &[id])?;
+        return Ok(());
+    }
+    publish_post(ctx, id)
+}
+
+/// wp_publish_post( $post ) for posts and pages, with the core callbacks on
+/// the hooks it fires.
+pub(crate) fn publish_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    let Some(post) = posts::get_post(ctx, id)? else {
+        return Ok(());
+    };
+    let old_status = field(&post, "post_status");
+    if old_status == b"publish" {
+        return Ok(());
+    }
+    let ty = match field(&post, "post_type").as_slice() {
+        b"post" => &posts::POST,
+        b"page" => &posts::PAGE,
+        _ => return unsupported("wp_publish_post for other post types"),
+    };
+    if old_status == b"trash" || old_status == b"auto-draft" {
+        return unsupported("wp_publish_post from the trash or an auto-draft");
+    }
+    for hook in [
+        "transition_post_status",
+        "edit_post",
+        "save_post",
+        "wp_insert_post",
+        "wp_after_insert_post",
+        "post_updated",
+        "clean_post_cache",
+        "default_category_post_types",
+        "_wp_post_revision_fields",
+        "wp_save_post_revision_check_for_changes",
+        "wp_save_post_revision_post_has_changed",
+        "wp_revisions_to_keep",
+        "set_object_terms",
+        "added_term_relationship",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    for hook in [
+        format!("edit_post_{}", ty.name),
+        format!("save_post_{}", ty.name),
+        format!("wp_{}_revisions_to_keep", ty.name),
+    ] {
+        require_unhooked(ctx, &hook)?;
+    }
+    if ctx.unported_write_constant().is_some() {
+        return unsupported("wp_publish_post with a configured revision constant");
+    }
+    // A default term for taxonomies that have one: category on posts.
+    if ty.name == "post" && object_tt_ids(ctx, id, "category")?.is_empty() {
+        let default = wprs_options::get(ctx, "default_category", None)?.to_int();
+        if default != 0 {
+            set_object_terms(ctx, id, &[default], "category")?;
+        }
+    }
+    ctx.update_rows(
+        "posts",
+        &[("post_status", Field::Text(b"publish".to_vec()))],
+        &[("ID", Field::Int(id))],
+    )
+    .map_err(model_error)?;
+    transition_post_status(ctx, ty, id, b"publish", &old_status)?;
+    // wp_after_insert_post: wp_save_post_revision_on_insert.
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_rows(&format!("SELECT meta_key FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"))?
+        .is_empty()
+    {
+        return unsupported("publishing posts with revisioned post metadata");
+    }
+    let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    save_revision(ctx, id, &after)
+}

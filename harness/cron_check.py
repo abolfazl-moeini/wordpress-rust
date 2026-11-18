@@ -1,0 +1,169 @@
+"""wp-cron.php: PHP-vs-Rust responses and full database state after one
+request to each server.
+
+Each program rewrites the cron option in the reference (fixture events are
+kept but moved twenty years ahead, so nothing on init reschedules them), adds
+the due events and rows it needs, and transfers that snapshot to the target.
+Both sides then receive the request in the same wall-clock second, since
+rescheduled timestamps derive from time(); a program whose requests straddle
+a second boundary is rerun from its restored state. The lock transient set
+and deleted during a run never survives it, so its microtime() value is not
+compared. All mutation is restricted to the named disposable fixture databases.
+"""
+import json
+import os
+import subprocess
+import threading
+import time
+from urllib.parse import urlencode
+
+import instance
+from compare import differences, normalized
+
+SUITE = 'cron:wp-cron'
+
+# (program, method, query string, form fields or None)
+PROGRAMS = [
+    ('nothing-due', 'GET', '', None),
+    ('post-fields', 'POST', '', {'a': '1'}),
+    ('post-empty-body', 'POST', '', {}),
+    ('publish-future-due', 'GET', '', None),
+    ('publish-future-due-string-arg', 'GET', '', None),
+    ('publish-future-early', 'GET', '', None),
+    ('publish-missing-post', 'GET', '', None),
+    ('publish-already-published', 'GET', '', None),
+    ('publish-draft', 'GET', '', None),
+    ('transients-daily', 'GET', '', None),
+    ('recurring-overdue', 'GET', '', None),
+    ('recurring-due-now', 'GET', '', None),
+    ('unknown-schedule', 'GET', '', None),
+    ('custom-single', 'GET', '', None),
+    ('multiple-due', 'GET', '', None),
+    ('locked-fresh', 'GET', '', None),
+    ('locked-stale', 'GET', '', None),
+    ('doing-param-no-lock', 'GET', 'doing_wp_cron=1700000000.5000000000000000000000', None),
+    ('doing-param-matching', 'GET', 'doing_wp_cron=1700000000.5000000000000000000000', None),
+    ('doing-param-mismatch', 'GET', 'doing_wp_cron=1700000001', None),
+    ('scheduled-delete', 'GET', '', None),
+    ('auto-draft-delete', 'GET', '', None),
+]
+
+
+def cases(native, root, local, binary, config, selected, fetch):
+    if selected is not None and selected != SUITE:
+        return []
+    port = instance.ports()[1]
+    native.available(port)
+    pristine = local / 'cron-fixture-checkpoint.json'
+    program_checkpoint = local / 'cron-program-checkpoint.json'
+    payload = local / 'cron-contract.json'
+    state = local / 'cron-state-check.json'
+    php = root / 'harness/php/cron-check.php'
+    checkpoint_php = str(root / 'harness/php/rest-write-state.php')
+    base = f'http://127.0.0.1:{port}'
+    current = ['setup']
+
+    def oracle(mode):
+        native.wp('eval-file', str(php), mode, str(payload))
+
+    def snapshot(mode):
+        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+        result = json.loads(state.read_text())
+        if mode == 'transfer' and not result['passed']:
+            raise RuntimeError('Cron fixture transfer differs (' + current[0] + ')')
+        return result
+
+    native.wp('eval-file', checkpoint_php, 'save', str(pristine))
+    rows = []
+    server = None
+    try:
+        fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as output:
+            json.dump({}, output)
+        oracle('setup')
+        data = json.loads(payload.read_text())
+        with (local / 'cron-server.log').open('w') as log:
+            server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError('Cron target exited; inspect cron-server.log')
+                try:
+                    if fetch(base, '/__wprs/health')['status'] == 200:
+                        break
+                except OSError:
+                    pass
+                time.sleep(.05)
+            else:
+                raise RuntimeError('Cron target did not become ready')
+            for name, method, query, form in PROGRAMS:
+                current[0] = name
+                for _attempt in range(3):
+                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    try:
+                        data['case'] = {'program': name}
+                        payload.write_text(json.dumps(data))
+                        oracle('before')
+                        snapshot('transfer')
+                        errors, stable = run_request(method, query, form, fetch, base)
+                        if stable:
+                            after = snapshot('compare')
+                            if not after['passed']:
+                                errors.append({'field': 'database-state', 'differences': after['differences']})
+                    finally:
+                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                    if stable:
+                        break
+                else:
+                    errors = [{'field': 'timing', 'diff': 'setup and request straddled a second boundary three times'}]
+                rows.append({'id': name, 'passed': not errors, 'errors': errors})
+    finally:
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+        try:
+            native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
+            current[0] = 'restore'
+            snapshot('transfer')
+        finally:
+            payload.unlink(missing_ok=True)
+            program_checkpoint.unlink(missing_ok=True)
+    return [{'id': SUITE, 'kind': 'cron', 'passed': all(row['passed'] for row in rows),
+             'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}]
+
+
+def run_request(method, query, form, fetch, base):
+    """Send the request to both servers at once; returns (errors, stable).
+    Stable means program setup and both requests fell in one second."""
+    origins = {'reference': instance.reference_base(), 'wprs': base}
+    path = '/wp-cron.php' + ('?' + query if query else '')
+    headers = {}
+    body = None
+    if form is not None:
+        body = urlencode(form).encode()
+        headers['Content-Type'] = 'application/x-www-form-urlencoded'
+    responses = {}
+    time.sleep(1.1 - time.time() % 1)
+    started = int(time.time())
+
+    def send(side):
+        responses[side] = fetch(origins[side], path, dict(headers), method, body)
+    threads = [threading.Thread(target=send, args=(side,)) for side in origins]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    if int(time.time()) != started:
+        return [], False
+    for side in origins:
+        if side not in responses:
+            raise RuntimeError('Cron request failed')
+    return [d for d in differences(normalized(responses['reference']), normalized(responses['wprs']))], True
+
+
+if __name__ == '__main__':
+    raise SystemExit('Run through ./harness/run case ' + SUITE)

@@ -1085,6 +1085,8 @@ def run(command, selected=None):
         report['cases'].extend(site_editor_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         from media_upload_check import cases as media_upload_cases
         report['cases'].extend(media_upload_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
+        from cron_check import cases as cron_cases
+        report['cases'].extend(cron_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.
