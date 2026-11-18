@@ -32,6 +32,19 @@ SCREENS = [
     ('unknown-status', 'administrator', 'comment_status=frob'),
     ('user-filter', 'administrator', 'user_id=1'),
     ('empty-view', 'administrator', 'comment_status=spam&user_id=1'),
+    ('post', 'administrator', 'p={post}'),
+    ('post-moderated', 'administrator', 'comment_status=moderated&p={post}'),
+    ('post-mine', 'administrator', 'comment_status=mine&user_id=1&p={post}'),
+    ('post-empty', 'administrator', 'comment_status=trash&p={page}'),
+    ('notice-trashed', 'administrator', 'trashed=1&ids=5'),
+    ('notice-spammed', 'administrator', 'comment_status=moderated&spammed=2&ids=3,4'),
+    ('notice-approved', 'administrator', 'p={post}&approved=1'),
+    ('notice-unapproved', 'administrator', 'unapproved=1'),
+    ('notice-several', 'administrator', 'deleted=1&untrashed=3&unspammed=1'),
+    ('notice-zero', 'administrator', 'trashed=0&ids=7'),
+    ('notice-error-1', 'administrator', 'error=1'),
+    ('notice-error-2', 'administrator', 'error=2&approved=1'),
+    ('notice-error-other', 'administrator', 'error=9'),
 ]
 
 # (program, role, action, nonce kind or None for a bad nonce, extra query, Referer header)
@@ -123,6 +136,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 oracle('screens')
                 snapshot('transfer')
                 for name, role, query in SCREENS:
+                    query = query.replace('{post}', str(data['ids']['published'])).replace('{page}', str(data['ids']['page']))
                     path = '/wp-admin/edit-comments.php' + ('?' + query if query else '')
                     errors, stable = [], False
                     for _attempt in range(3):

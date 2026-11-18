@@ -36,7 +36,7 @@ const PAGE: EditorType = EditorType {
     create_posts: "edit_pages",
 };
 
-fn editor_type(name: &[u8]) -> Option<&'static EditorType> {
+pub(crate) fn editor_type(name: &[u8]) -> Option<&'static EditorType> {
     match name {
         b"post" => Some(&POST),
         b"page" => Some(&PAGE),

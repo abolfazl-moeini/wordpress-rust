@@ -390,11 +390,24 @@ fn number(n: i64) -> Result<String> {
 
 /// wp_count_comments() approved and moderated totals.
 pub(crate) fn comment_counts(ctx: &mut Ctx) -> Result<(i64, i64, i64, i64, i64)> {
+    post_comment_counts(ctx, 0)
+}
+
+/// wp_count_comments( $post_id ): (approved, moderated, spam, trash, all).
+pub(crate) fn post_comment_counts(
+    ctx: &mut Ctx,
+    post_id: i64,
+) -> Result<(i64, i64, i64, i64, i64)> {
     require_unhooked(ctx, "wp_count_comments")?;
     let p = ctx.table_prefix();
+    let post = if post_id > 0 {
+        format!(" AND comment_post_ID = {post_id}")
+    } else {
+        String::new()
+    };
     let rows = ctx
         .query_rows(&format!(
-            "SELECT comment_approved, COUNT(*) AS total FROM {p}comments WHERE comment_type != 'note' GROUP BY comment_approved"
+            "SELECT comment_approved, COUNT(*) AS total FROM {p}comments WHERE comment_type != 'note'{post} GROUP BY comment_approved"
         ))
         .map_err(|e| e.to_string())?;
     let (mut approved, mut moderated, mut spam, mut trash) = (0, 0, 0, 0);
