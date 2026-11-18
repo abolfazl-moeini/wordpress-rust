@@ -23,6 +23,48 @@ fn unsupported<T>(part: &str) -> Result<T> {
     Err(format!("wp-login.php behavior is not implemented: {part}"))
 }
 
+/// Conservative superset of `wp_is_json_request()` / `wp_is_xml_request()` on
+/// the Accept header (wp-includes/load.php). The XML list is matched exactly as
+/// PHP's case-sensitive `str_contains`; any "json" (any case) is refused because
+/// the PHP media-type regex is broader than a substring test. Browser Accept
+/// headers (`text/html,application/xhtml+xml,application/xml;q=0.9,...`) match
+/// neither, as in PHP.
+fn accept_may_select_json_or_xml(accept: &[u8]) -> bool {
+    const XML: [&[u8]; 6] = [
+        b"text/xml",
+        b"application/rss+xml",
+        b"application/atom+xml",
+        b"application/rdf+xml",
+        b"text/xml+oembed",
+        b"application/xml+oembed",
+    ];
+    let contains = |needle: &[u8]| accept.windows(needle.len()).any(|w| w == needle);
+    XML.iter().any(|t| contains(t)) || accept.to_ascii_lowercase().windows(4).any(|w| w == b"json")
+}
+
+#[cfg(test)]
+mod accept_tests {
+    use super::accept_may_select_json_or_xml as f;
+
+    #[test]
+    fn browser_accept_headers_are_html() {
+        assert!(!f(
+            b"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        ));
+        assert!(!f(b"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"));
+        assert!(!f(b"*/*"));
+    }
+
+    #[test]
+    fn json_and_wp_xml_types_are_refused() {
+        assert!(f(b"application/json"));
+        assert!(f(b"application/ld+json"));
+        assert!(f(b"text/xml"));
+        assert!(f(b"application/rss+xml"));
+        assert!(f(b"application/xml+oembed"));
+    }
+}
+
 fn text(value: &[u8]) -> Value {
     Value::String(value.to_vec())
 }
@@ -1329,10 +1371,11 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         .cookies
         .iter()
         .any(|(name, _)| name.starts_with(b"wordpress_") && name != b"wordpress_test_cookie");
-    if ctx.accept.as_ref().is_some_and(|accept| {
-        let accept = accept.to_ascii_lowercase();
-        accept.windows(4).any(|w| w == b"json") || accept.windows(3).any(|w| w == b"xml")
-    }) {
+    if ctx
+        .accept
+        .as_ref()
+        .is_some_and(|accept| accept_may_select_json_or_xml(accept))
+    {
         return unsupported("JSON or XML Accept headers");
     }
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
