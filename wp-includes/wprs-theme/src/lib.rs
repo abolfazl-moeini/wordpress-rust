@@ -2,6 +2,8 @@
 //! Block-theme template resolution (template.php, block-template.php and
 //! block-template-utils.php). Bundled HTML is compiled into the Rust product;
 //! no PHP files are loaded. Authenticated pages use the request cookie session.
+extern crate self as wprs_theme;
+
 pub mod admin_bar;
 mod archives;
 mod assets;
@@ -60,6 +62,7 @@ use std::fmt;
 use wprs_feeds::{FeedContext, Response};
 use wprs_php::Value;
 use wprs_query::wp_query::WpQuery;
+pub use wprs_theme_macros::html;
 
 #[derive(Debug)]
 pub enum ThemeError {

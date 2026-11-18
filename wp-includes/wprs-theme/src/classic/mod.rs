@@ -11,6 +11,9 @@
 //! `wp_before_load_template`, ...) are the paths the template files would have
 //! under ABSPATH; no file is read from them.
 pub mod hierarchy;
+pub mod html;
+pub mod supports;
+pub mod tags;
 
 use crate::{ThemeContext, ThemeError};
 use wprs_hooks::do_action;
@@ -116,6 +119,8 @@ pub struct ClassicState {
     pub loaded: bool,
     /// $_wp_theme_features, in registration order.
     pub supports: Vec<(String, Value)>,
+    /// Constants defined by theme-support registration (BACKGROUND_COLOR, ...).
+    pub constants: Vec<(String, Value)>,
     /// A typed failure raised inside a hook callback; the hook dispatch was
     /// aborted and the caller turns it back into an error.
     pub error: Option<String>,

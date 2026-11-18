@@ -22,3 +22,4 @@ chrono-tz = "0.10"
 md-5 = "0.10"
 sha2 = "0.10"
 wprs-scripts = { path = "../wprs-scripts" }
+wprs-theme-macros = { path = "../wprs-theme-macros" }
