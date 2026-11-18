@@ -44,9 +44,9 @@ These were decided by the project owner. Do not reopen them; raise a question in
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PHP plugins and classic PHP themes | Not supported. No PHP runtime.                                                                                                                                                                                                                                                                                   |
 | Plugins                            | Rust crates placed in the `wp-content/plugins/` folder and **compiled into the server binary**. Adding or updating one means a rebuild and restart. WordPress-style API: actions, filters, `register_post_type`, shortcodes, REST routes, admin pages.                                                                      |
-| Themes | Rust crates in wp-content/themes, compiled in. Current phase supports block themes (theme.json, HTML block templates/parts and patterns). Legacy/classic-style theme compatibility is deferred under section 2.4; PHP themes are never loaded. |
+| Themes | Rust crates in wp-content/themes, compiled in. Current phase supports block themes (theme.json, HTML block templates/parts and patterns). Classic-style Rust themes (section 8.3) follow, reactivated by ADR 0014; PHP themes are never loaded. |
 | Meaning of "1:1"                   | Same database, same HTTP surface, semantically equal HTML (DOM diff). Not byte-identical.                                                                                                                                                                                                                        |
-| Scope | Single-site core first: front end, REST and auth, wp-admin, media, blocks, block themes and the single-site long tail. Multisite, legacy/classic theme compatibility, XML-RPC and WXR import/export are deferred (section 2.4). |
+| Scope | Single-site core first: front end, REST and auth, wp-admin, media, blocks, block themes and the single-site long tail. Classic-style Rust themes follow the editor and media (ADR 0014). Multisite, XML-RPC and WXR import/export are deferred (section 2.4). |
 | Licence                            | GPLv2-or-later. WordPress source may be read and translated. WordPress admin assets and Gutenberg bundles are shipped unchanged.                                                                                                                                                                                 |
 | Database                           | Same structure as WordPress. wprs creates its own database and is always the only application using it. Existing WordPress databases are never opened. Structured values are stored as JSON, not PHP serialization (section 5.3).                                                                                |
 | Outbound calls                     | The server makes **zero** requests to wordpress.org or any of its services (section 6.21).                                                                                                                                                                                                                       |
@@ -89,9 +89,10 @@ Every further deviation goes into `docs/DEVIATIONS.md` with: what differs, why, 
 | Deferred feature | Scope of the deferral | Core work that remains active |
 | --- | --- | --- |
 | Multisite | Network/site provisioning and resolution, subdomain/subdirectory networks, domain mapping, cross-blog switching, network-only options/transients, super admins, signup/activation and network admin. | Ordinary single-site users, permissions, options, transients and any site-option aliases used by single-site WordPress. |
-| Legacy/classic theme compatibility | Classic-style Rust theme rendering/integration, classic-only theme compatibility paths, bundled classic theme ports and their SDK/DOM samples (section 8.3). Existing PHP themes remain permanently unsupported. | Block themes, theme.json, HTML block templates, global styles, and shared query/Loop/template-tag APIs required by active core and block rendering. This does not defer all wp-admin, navigation, widgets or the plugin SDK. |
 | XML-RPC | xmlrpc.php server/method compatibility, legacy remote publishing and XML-RPC-based pingback integration (section 6.17). | REST, feeds, sitemaps, authentication and non-XML-RPC functionality. Trackbacks are not independently removed by this decision. |
 | WXR import/export | Product import/export commands, admin flows, attachment migration and PHP-serialized WXR conversion (section 6.19). | Fresh-site installation and ordinary content/media creation. Existing PHP WordPress databases still cannot be opened or migrated directly. |
+
+**Owner decision, 2026-11-18 (ADR 0014):** legacy/classic-style theme compatibility is reactivated as compiled Rust theme crates (section 8.3). It follows the block editor and media work. Existing PHP themes remain permanently unsupported.
 
 This is the complete approved deferral list for this scope update. The block editor, remaining single-site admin, media, security and single-site CLI remain planned; no other suggested feature has been removed.
 
@@ -519,7 +520,7 @@ A pattern with no dynamic parts may instead be a plain `.html` file in `patterns
 
 ### 8.3 Classic-style themes
 
-Deferred by the owner on 2026-11-16 (section 2.4). The API sketches and compatibility requirements below are retained for the later classic-theme phase.
+Deferred by the owner on 2026-11-16 and reactivated on 2026-11-18 as compiled Rust crates (ADR 0014). Scheduled after the block editor and media work.
 
 A classic-style theme reads like a classic PHP theme. It has a `setup` function (the `functions.php` equivalent) and template functions registered under template hierarchy names (`index`, `single`, `single-{post_type}`, `page`, `archive`, `category-{slug}`, `404`, `search`, `header`, `footer`, `sidebar`, `comments`, named template parts, custom page templates). The hierarchy resolves a request to the most specific registered template exactly as `template-loader.php` does for files.
 
@@ -634,7 +635,7 @@ Semantic versioning of `wprs-sdk` is a compatibility promise to plugin authors. 
 2. A custom post type with taxonomy, meta boxes, REST fields, admin columns and a settings page.
 3. A dynamic block with `block.json`, editor script, and Rust render callback.
 4. A plugin with its own table, cron event, admin-ajax handler and CLI command.
-5. Rust ports of the bundled block themes (section 8.1) prove the current theme SDK by DOM diff. Bundled classic-theme ports and the extra Twenty Twenty-One compatibility sample are deferred with section 8.3; shared APIs needed by block themes remain required.
+5. Rust ports of the bundled block themes (section 8.1) prove the current theme SDK by DOM diff. A Rust port of Twenty Twenty-One proves the classic-style theme SDK the same way (ADR 0014).
 
 ### 9.7 Deployment
 
@@ -821,4 +822,4 @@ None blocking. Three defaults chosen by the spec author that the owner may want 
 2. **WXR import and export** (section 6.19) is kept as the one bridge to and from existing WordPress sites. It could be dropped entirely.
 3. **Trademark.** The name "WordPress Rust" was chosen by the owner; see the note at the top.
 
-Deferred by decision, not open: multisite; legacy/classic theme compatibility; XML-RPC; WXR import/export (owner decision 2026-11-16, section 2.4); Rust equivalents of popular PHP plugins; following WordPress releases after the pinned one; multi-server operation. Full WP-CLI compatibility and the editor/admin were discussed as possible further cuts, but were not approved for deferral.
+Deferred by decision, not open: multisite; XML-RPC; WXR import/export (owner decision 2026-11-16, section 2.4); Rust equivalents of popular PHP plugins; following WordPress releases after the pinned one; multi-server operation. Full WP-CLI compatibility and the editor/admin were discussed as possible further cuts, but were not approved for deferral.

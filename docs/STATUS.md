@@ -10,8 +10,9 @@ query variables).
 ## Scope and priority
 
 - Single-site core first (SPEC §2.4, ADR 0011). Deferred until the owner
-  reactivates them: multisite, legacy/classic theme compatibility, XML-RPC,
-  WXR import/export. Enabled multisite configuration is refused at startup.
+  reactivates them: multisite, XML-RPC, WXR import/export. Classic-style
+  themes reactivated 2026-11-18 as compiled Rust crates (ADR 0014), after the
+  block editor and media. Enabled multisite configuration is refused at startup.
 - Usable core before exhaustive helper parity (SPEC §2.5). Pick work by the
   user-visible behaviour it unlocks.
 - Owner requirement: launch is Rust-only, so wp-admin must reach parity too.

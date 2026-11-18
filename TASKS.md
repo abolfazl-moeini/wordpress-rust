@@ -20,10 +20,11 @@ and pinned WordPress sources. Keep this task list and STATUS current.
 ## Current owner-approved scope
 
 Recorded 2026-11-16: continue single-site core first. Defer multisite,
-legacy/classic theme compatibility, XML-RPC and WXR import/export until the owner
-asks to resume them (SPEC §2.4; ADR 0011). Block themes and their shared core APIs,
+XML-RPC and WXR import/export until the owner asks to resume them (SPEC §2.4;
+ADR 0011). Classic-style themes were reactivated on 2026-11-18 as compiled Rust
+crates (ADR 0014), after the block editor and media. Block themes and their shared core APIs,
 REST, auth/security, media, editor/admin and single-site CLI remain in scope.
-Do not expand multisite environments or classic-theme-only fixtures now.
+Do not expand multisite environments now.
 
 ## Implementation priority
 
@@ -139,10 +140,22 @@ Security and data integrity still apply to every implemented path.
       login form, with default single-site expired-cookie headers.
 - [ ] POST login, persisted sessions/auth cookies, logout, then authenticated admin.
 
+## Classic-style themes (ADR 0014; after block editor and media)
+
+- [ ] `Theme` trait with `setup`, template registration and classic hierarchy
+      resolution matching `get_query_template()`; child-theme fallback.
+- [ ] `html!` escaping macro, output buffer and remaining classic template tags
+      (`get_header`/`get_footer`/`get_sidebar`/`get_template_part`,
+      `post_class`, `comments_template`, `wp_nav_menu` walkers,
+      `dynamic_sidebar`, pagination tags).
+- [ ] Pin Twenty Twenty-One in the PHP reference (owner-approved harness
+      change) and port it as `wp-content/themes/twentytwentyone`; pass its
+      HTTP cases.
+- [ ] Classic widgets/sidebars admin, Appearance > Menus, Customizer.
+
 ## Deferred until owner reactivates
 
 - Multisite/network provisioning, routing, admin, network-only APIs and fixtures.
-- Legacy/classic-style theme integration, classic ports and compatibility samples.
 - XML-RPC and its legacy publishing/pingback integration.
 - Product WXR import/export and migration flows; direct PHP database opening stays unsupported.
 
