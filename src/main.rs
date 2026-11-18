@@ -6,6 +6,7 @@ mod autoload_vectors;
 mod block_vectors;
 mod cache_vectors;
 mod cap_check;
+mod comment_notify;
 mod comment_post;
 pub mod config;
 mod cron;

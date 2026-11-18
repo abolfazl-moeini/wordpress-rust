@@ -83,6 +83,11 @@ def text(value):
     return value.decode('utf-8', errors='backslashreplace')
 
 
+def count():
+    """Messages the reference captured since the last reset."""
+    return len(read(REFERENCE))
+
+
 def compare(substitute=None):
     """Errors between the two captures. `substitute(side, entry)` may rewrite a
     proven random value (e.g. a reset key) before comparison."""

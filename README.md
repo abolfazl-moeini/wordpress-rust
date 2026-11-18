@@ -75,8 +75,8 @@ the transport chosen under `[mail]` in `wprs.toml`:
   `/usr/sbin/sendmail`) with `-i -t`, as PHPMailer's sendmail mode does.
 
 The SMTP password is never written to logs or error messages. Notifications that
-send today: the lost-password email, and the administrator notice after a
-password reset. Attachments, embedded images and `phpmailer_init` callbacks are
+send today: the lost-password email, the administrator notice after a password
+reset, and the comment moderation and new-comment emails. Attachments, embedded images and `phpmailer_init` callbacks are
 refused explicitly.
 
 The standing implementation goal and active queue are in [TASKS.md](TASKS.md).

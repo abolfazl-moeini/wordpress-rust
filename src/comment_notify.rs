@@ -1,0 +1,482 @@
+//! The comment notification emails that `comment_post` sends by default
+//! (default-filters.php: wp_new_comment_notify_moderator, then
+//! wp_new_comment_notify_postauthor): pluggable.php::wp_notify_moderator and
+//! wp_notify_postauthor for ordinary comments posted through
+//! wp-comments-post.php. Trackbacks, pingbacks and notes never arrive here.
+use crate::{Ctx, login};
+use wprs_auth::capabilities::user_can;
+use wprs_mail::notify::{Quotes, wp_specialchars_decode};
+use wprs_php::{PhpArray, Value};
+use wprs_query::{QueryContext, Row};
+
+type Result<T> = std::result::Result<T, String>;
+
+/// The filters these emails apply. Their callbacks are not ported; requests
+/// with any are refused before the comment is written.
+pub(crate) const HOOKS: &[&str] = &[
+    "comment_moderation_recipients",
+    "comment_moderation_headers",
+    "comment_moderation_text",
+    "comment_moderation_subject",
+    "comment_notification_headers",
+    "comment_notification_text",
+    "comment_notification_subject",
+];
+
+fn unsupported<T>(what: &str) -> Result<T> {
+    Err(format!("not implemented: {what}"))
+}
+
+fn field(row: &Row, name: &str) -> Vec<u8> {
+    row.iter()
+        .find(|(column, _)| column == name)
+        .and_then(|(_, value)| value.clone())
+        .unwrap_or_default()
+}
+
+fn int(bytes: &[u8]) -> i64 {
+    Value::String(bytes.to_vec()).to_int()
+}
+
+fn option(ctx: &mut Ctx, name: &str) -> Result<Vec<u8>> {
+    match wprs_options::get(ctx, name, None).map_err(|e| e.to_string())? {
+        Value::String(v) => Ok(v),
+        Value::Int(n) => Ok(n.to_string().into_bytes()),
+        Value::Bool(true) => Ok(b"1".to_vec()),
+        Value::Bool(false) | Value::Null => Ok(Vec::new()),
+        _ => unsupported(&format!("non-scalar {name} option")),
+    }
+}
+
+fn row(ctx: &mut Ctx, sql: &str) -> Result<Option<Row>> {
+    Ok(ctx
+        .query_rows(sql)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next())
+}
+
+fn can(ctx: &mut Ctx, user: i64, cap: &[u8], args: &[Value]) -> Result<bool> {
+    user_can(ctx, user, cap, args).map_err(|e| e.to_string())
+}
+
+/// switch_to_user_locale() for a recipient (looked up by email) or
+/// switch_to_locale( get_locale() ): only the site locale (en_US) is ported.
+fn require_site_locale(ctx: &mut Ctx, email: &[u8]) -> Result<()> {
+    let prefix = ctx.table_prefix();
+    let escaped =
+        String::from_utf8(wprs_db::esc_sql(email)).map_err(|_| "non-UTF-8 email".to_string())?;
+    let locale = row(
+        ctx,
+        &format!(
+            "SELECT m.meta_value FROM {prefix}users u JOIN {prefix}usermeta m ON m.user_id = u.ID AND m.meta_key = 'locale' WHERE u.user_email = '{escaped}' ORDER BY u.ID, m.umeta_id LIMIT 1"
+        ),
+    )?
+    .map(|r| field(&r, "meta_value"))
+    .unwrap_or_default();
+    if !locale.is_empty() && locale != b"en_US" {
+        return unsupported("notification emails in a recipient's locale");
+    }
+    Ok(())
+}
+
+/// The recipients each notification would mail, decided before the comment
+/// is written so an unported branch refuses without a partial write.
+pub(crate) fn check(ctx: &mut Ctx, post_id: i64, approved: &[u8]) -> Result<()> {
+    for hook in HOOKS {
+        if wprs_hooks::HookContext::hooks(ctx)
+            .has(hook, None, None)
+            .to_bool()
+        {
+            return unsupported(&format!("callbacks on {hook}"));
+        }
+    }
+    let enabled = |value: Vec<u8>| !value.is_empty() && value != b"0";
+    let notify_moderator = approved == b"0" && enabled(option(ctx, "moderation_notify")?);
+    let notify_author = approved == b"1" && enabled(option(ctx, "comments_notify")?);
+    if !notify_moderator && !notify_author {
+        return Ok(());
+    }
+    let admin_email = option(ctx, "admin_email")?;
+    require_site_locale(ctx, &admin_email)?;
+    let prefix = ctx.table_prefix();
+    if let Some(post) = row(
+        ctx,
+        &format!("SELECT post_author FROM {prefix}posts WHERE ID = {post_id} LIMIT 1"),
+    )? {
+        let author = int(&field(&post, "post_author"));
+        if let Some(user) = row(
+            ctx,
+            &format!("SELECT user_email FROM {prefix}users WHERE ID = {author} LIMIT 1"),
+        )? {
+            let email = field(&user, "user_email");
+            if !email.is_empty() {
+                require_site_locale(ctx, &email)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// WP_Http::is_ip_address, then gethostbyaddr(): the host name, or the
+/// address itself when it has none.
+fn comment_author_domain(ip: &[u8]) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(ip) else {
+        return Vec::new();
+    };
+    let Ok(address) = text.parse::<std::net::IpAddr>() else {
+        return Vec::new();
+    };
+    match dns_lookup::lookup_addr(&address) {
+        Ok(host) => host.into_bytes(),
+        Err(_) => ip.to_vec(),
+    }
+}
+
+/// number_format_i18n() for en_US: thousands separated by commas.
+fn number_format(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+fn admin_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
+    login::admin_url(ctx, path, "admin")
+}
+
+fn line(message: &mut Vec<u8>, parts: &[&[u8]]) {
+    for part in parts {
+        message.extend_from_slice(part);
+    }
+    message.extend_from_slice(b"\r\n");
+}
+
+fn mail(
+    ctx: &mut Ctx,
+    to: &[u8],
+    subject: &[u8],
+    message: Vec<u8>,
+    headers: Vec<u8>,
+) -> Result<()> {
+    wprs_mail::wp_mail(
+        ctx,
+        Value::String(to.to_vec()),
+        Value::String(wp_specialchars_decode(subject, Quotes::None)),
+        Value::String(message),
+        Value::String(headers),
+        Value::Array(PhpArray::new()),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// comment.php::wp_new_comment_notify_moderator and
+/// wp_new_comment_notify_postauthor, in their default-filters.php order.
+pub(crate) fn comment_post(ctx: &mut Ctx, comment_id: i64) -> Result<()> {
+    let prefix = ctx.table_prefix();
+    let Some(comment) = row(
+        ctx,
+        &format!("SELECT * FROM {prefix}comments WHERE comment_ID = {comment_id} LIMIT 1"),
+    )?
+    else {
+        return Ok(());
+    };
+    let approved = field(&comment, "comment_approved");
+    if approved == b"0" {
+        let notify = option(ctx, "moderation_notify")?;
+        if !notify.is_empty() && notify != b"0" {
+            notify_moderator(ctx, &comment)?;
+        }
+    }
+    if approved == b"1" {
+        let notify = option(ctx, "comments_notify")?;
+        if !notify.is_empty() && notify != b"0" {
+            notify_postauthor(ctx, &comment)?;
+        }
+    }
+    Ok(())
+}
+
+/// pluggable.php::wp_notify_moderator for a comment.
+fn notify_moderator(ctx: &mut Ctx, comment: &Row) -> Result<()> {
+    let prefix = ctx.table_prefix();
+    let comment_id = int(&field(comment, "comment_ID"));
+    let post_id = int(&field(comment, "comment_post_ID"));
+    let Some(post) = row(
+        ctx,
+        &format!("SELECT * FROM {prefix}posts WHERE ID = {post_id} LIMIT 1"),
+    )?
+    else {
+        return unsupported("moderation emails for a missing post");
+    };
+    let author = int(&field(&post, "post_author"));
+    let admin_email = option(ctx, "admin_email")?;
+    let mut emails = vec![admin_email.clone()];
+    if let Some(user) = row(
+        ctx,
+        &format!("SELECT user_email FROM {prefix}users WHERE ID = {author} LIMIT 1"),
+    )? {
+        let email = field(&user, "user_email");
+        if can(ctx, author, b"edit_comment", &[Value::Int(comment_id)])?
+            && !email.is_empty()
+            && email != b"0"
+            && !email.eq_ignore_ascii_case(&admin_email)
+        {
+            emails.push(email);
+        }
+    }
+    let domain = comment_author_domain(&field(comment, "comment_author_IP"));
+    let waiting = ctx
+        .query_column(&format!(
+            "SELECT COUNT(*) FROM {prefix}comments WHERE comment_approved = '0'"
+        ))
+        .map_err(|e| e.to_string())?
+        .first()
+        .map_or(0, |v| int(v));
+    let blogname = wp_specialchars_decode(&option(ctx, "blogname")?, Quotes::Both);
+    let content = wp_specialchars_decode(&field(comment, "comment_content"), Quotes::None);
+    let title = field(&post, "post_title");
+    let permalink = wprs_feeds::content::get_permalink(ctx, &post).map_err(|e| e.to_string())?;
+    let parent = int(&field(comment, "comment_parent"));
+    for email in emails {
+        let mut message = Vec::new();
+        line(
+            &mut message,
+            &[
+                b"A new comment on the post \"",
+                &title,
+                b"\" is waiting for your approval",
+            ],
+        );
+        line(&mut message, &[&permalink, b"\r\n"]);
+        line(
+            &mut message,
+            &[
+                b"Author: ",
+                &field(comment, "comment_author"),
+                b" (IP address: ",
+                &field(comment, "comment_author_IP"),
+                b", ",
+                &domain,
+                b")",
+            ],
+        );
+        line(
+            &mut message,
+            &[b"Email: ", &field(comment, "comment_author_email")],
+        );
+        line(
+            &mut message,
+            &[b"URL: ", &field(comment, "comment_author_url")],
+        );
+        if parent != 0 {
+            let url = admin_url(
+                ctx,
+                &format!("comment.php?action=editcomment&c={parent}#wpbody-content"),
+            )?;
+            line(&mut message, &[b"In reply to: ", &url]);
+        }
+        line(&mut message, &[b"Comment: \r\n", &content, b"\r\n"]);
+        let approve = admin_url(
+            ctx,
+            &format!("comment.php?action=approve&c={comment_id}#wpbody-content"),
+        )?;
+        line(&mut message, &[b"Approve it: ", &approve]);
+        // EMPTY_TRASH_DAYS keeps its default (30); configuring it is refused.
+        let trash = admin_url(
+            ctx,
+            &format!("comment.php?action=trash&c={comment_id}#wpbody-content"),
+        )?;
+        line(&mut message, &[b"Trash it: ", &trash]);
+        let spam = admin_url(
+            ctx,
+            &format!("comment.php?action=spam&c={comment_id}#wpbody-content"),
+        )?;
+        line(&mut message, &[b"Spam it: ", &spam]);
+        let count = number_format(waiting);
+        let waiting_line = if waiting == 1 {
+            format!(
+                "Currently {count} comment is waiting for approval. Please visit the moderation panel:"
+            )
+        } else {
+            format!(
+                "Currently {count} comments are waiting for approval. Please visit the moderation panel:"
+            )
+        };
+        line(&mut message, &[waiting_line.as_bytes()]);
+        let panel = admin_url(
+            ctx,
+            "edit-comments.php?comment_status=moderated#wpbody-content",
+        )?;
+        line(&mut message, &[&panel]);
+        let subject = [
+            b"[".as_slice(),
+            &blogname,
+            b"] Please moderate: \"",
+            &title,
+            b"\"",
+        ]
+        .concat();
+        mail(ctx, &email, &subject, message, Vec::new())?;
+    }
+    Ok(())
+}
+
+/// pluggable.php::wp_notify_postauthor for a comment.
+fn notify_postauthor(ctx: &mut Ctx, comment: &Row) -> Result<()> {
+    let prefix = ctx.table_prefix();
+    let comment_id = int(&field(comment, "comment_ID"));
+    let post_id = int(&field(comment, "comment_post_ID"));
+    if post_id == 0 {
+        return Ok(());
+    }
+    let Some(post) = row(
+        ctx,
+        &format!("SELECT * FROM {prefix}posts WHERE ID = {post_id} LIMIT 1"),
+    )?
+    else {
+        return Ok(());
+    };
+    let author = int(&field(&post, "post_author"));
+    let Some(user) = row(
+        ctx,
+        &format!("SELECT user_email FROM {prefix}users WHERE ID = {author} LIMIT 1"),
+    )?
+    else {
+        return Ok(());
+    };
+    let email = field(&user, "user_email");
+    // array_filter, then the three author exclusions.
+    if email.is_empty() || email == b"0" {
+        return Ok(());
+    }
+    if int(&field(comment, "user_id")) == author
+        || ctx.current_user as i64 == author
+        || !can(ctx, author, b"read_post", &[Value::Int(post_id)])?
+    {
+        return Ok(());
+    }
+    let domain = comment_author_domain(&field(comment, "comment_author_IP"));
+    let blogname = wp_specialchars_decode(&option(ctx, "blogname")?, Quotes::Both);
+    let content = wp_specialchars_decode(&field(comment, "comment_content"), Quotes::None);
+    let home = login::home_url(ctx, "")?;
+    let host = match wprs_formatting::url_parse::wp_parse_url(&home, 1) {
+        Value::String(host) => host,
+        _ => Vec::new(),
+    };
+    let wp_email = [
+        b"wordpress@".as_slice(),
+        host.strip_prefix(b"www.").unwrap_or(&host),
+    ]
+    .concat();
+    let comment_author = field(comment, "comment_author");
+    let author_email = field(comment, "comment_author_email");
+    let (from, reply_to) = if comment_author.is_empty() {
+        (
+            [b"From: \"".as_slice(), &blogname, b"\" <", &wp_email, b">"].concat(),
+            (!author_email.is_empty()).then(|| [b"Reply-To: ".as_slice(), &author_email].concat()),
+        )
+    } else {
+        (
+            [
+                b"From: \"".as_slice(),
+                &comment_author,
+                b"\" <",
+                &wp_email,
+                b">",
+            ]
+            .concat(),
+            (!author_email.is_empty()).then(|| {
+                [
+                    b"Reply-To: \"".as_slice(),
+                    &author_email,
+                    b"\" <",
+                    &author_email,
+                    b">",
+                ]
+                .concat()
+            }),
+        )
+    };
+    let charset = option(ctx, "blog_charset")?;
+    let mut headers = [
+        from.as_slice(),
+        b"\nContent-Type: text/plain; charset=\"",
+        &charset,
+        b"\"\n",
+    ]
+    .concat();
+    if let Some(reply_to) = reply_to {
+        headers.extend_from_slice(&reply_to);
+        headers.push(b'\n');
+    }
+    let title = field(&post, "post_title");
+    let parent = int(&field(comment, "comment_parent"));
+    let mut message = Vec::new();
+    line(
+        &mut message,
+        &[b"New comment on your post \"", &title, b"\""],
+    );
+    line(
+        &mut message,
+        &[
+            b"Author: ",
+            &comment_author,
+            b" (IP address: ",
+            &field(comment, "comment_author_IP"),
+            b", ",
+            &domain,
+            b")",
+        ],
+    );
+    line(&mut message, &[b"Email: ", &author_email]);
+    line(
+        &mut message,
+        &[b"URL: ", &field(comment, "comment_author_url")],
+    );
+    if parent != 0 && can(ctx, author, b"edit_comment", &[Value::Int(parent)])? {
+        let url = admin_url(
+            ctx,
+            &format!("comment.php?action=editcomment&c={parent}#wpbody-content"),
+        )?;
+        line(&mut message, &[b"In reply to: ", &url]);
+    }
+    line(&mut message, &[b"Comment: \r\n", &content, b"\r\n"]);
+    line(
+        &mut message,
+        &[b"You can see all comments on this post here:"],
+    );
+    let subject = [b"[".as_slice(), &blogname, b"] Comment: \"", &title, b"\""].concat();
+    let permalink = wprs_feeds::content::get_permalink(ctx, &post).map_err(|e| e.to_string())?;
+    line(&mut message, &[&permalink, b"#comments\r\n"]);
+    let link = wprs_theme::comments::comment_link(ctx, comment).map_err(|e| e.to_string())?;
+    line(&mut message, &[b"Permalink: ", &link]);
+    if can(ctx, author, b"edit_comment", &[Value::Int(comment_id)])? {
+        let trash = admin_url(
+            ctx,
+            &format!("comment.php?action=trash&c={comment_id}#wpbody-content"),
+        )?;
+        line(&mut message, &[b"Trash it: ", &trash]);
+        let spam = admin_url(
+            ctx,
+            &format!("comment.php?action=spam&c={comment_id}#wpbody-content"),
+        )?;
+        line(&mut message, &[b"Spam it: ", &spam]);
+    }
+    mail(ctx, &email, &subject, message, headers)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn number_format_groups_thousands() {
+        assert_eq!(super::number_format(1), "1");
+        assert_eq!(super::number_format(1234567), "1,234,567");
+    }
+}
