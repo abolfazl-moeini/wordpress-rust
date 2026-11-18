@@ -22,6 +22,7 @@ mod post_updates;
 mod post_writes;
 mod posts;
 mod registries;
+mod revisions;
 pub mod routes;
 mod search;
 mod settings;
@@ -284,6 +285,14 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/types/(?P<type>[\w-]+)"
                 | "/wp/v2/taxonomies"
                 | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
+                | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
+                | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                | r"/wp/v2/posts/(?P<id>[\d]+)/autosaves"
+                | r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions"
+                | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves"
+                | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
         )
 }
 pub(crate) fn forbidden() -> RestErrorResponse {
@@ -347,6 +356,40 @@ fn permission<C: RestContext>(
     }
     match (route, method) {
         ("/wp/v2/users", "GET") => users::get_items_permission(ctx, q),
+        (
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
+            | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            "GET",
+        ) => revisions::permission(ctx, &posts::POST, matched, false),
+        (r"/wp/v2/posts/(?P<id>[\d]+)/autosaves", "GET") => {
+            revisions::permission(ctx, &posts::POST, matched, true)
+        }
+        (
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions"
+            | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            "GET",
+        ) => revisions::permission(ctx, &posts::PAGE, matched, false),
+        (r"/wp/v2/pages/(?P<id>[\d]+)/autosaves", "GET") => {
+            revisions::permission(ctx, &posts::PAGE, matched, true)
+        }
+        (r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)", "GET") => {
+            revisions::permission(ctx, &posts::POST, matched, false)
+        }
+        (r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)", "GET") => {
+            revisions::permission(ctx, &posts::PAGE, matched, false)
+        }
+        (r"/wp/v2/posts/(?P<id>[\d]+)/autosaves", "POST") => {
+            post_save::update_permission(ctx, &posts::POST, matched, args)
+        }
+        (r"/wp/v2/pages/(?P<id>[\d]+)/autosaves", "POST") => {
+            post_save::update_permission(ctx, &posts::PAGE, matched, args)
+        }
+        (r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)", "DELETE") => {
+            revisions::delete_permission(ctx, &posts::POST, matched)
+        }
+        (r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)", "DELETE") => {
+            revisions::delete_permission(ctx, &posts::PAGE, matched)
+        }
         ("/wp/v2/types", "GET") => discovery::types_permission(ctx, q),
         ("/wp/v2/taxonomies", "GET") => discovery::taxonomies_permission(ctx, q),
         (r"/wp/v2/types/(?P<type>[\w-]+)" | "/wp/v2/statuses" | "/wp/v2/search", "GET") => {
@@ -934,6 +977,30 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
                     "/wp/v2/users/me" => users::get_current_item(ctx, &query),
+                    r"/wp/v2/posts/(?P<parent>[\d]+)/revisions" => {
+                        revisions::get_items(ctx, &posts::POST, &matched, &query)
+                    }
+                    r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)" => {
+                        revisions::get_item(ctx, &posts::POST, &matched, &query)
+                    }
+                    r"/wp/v2/posts/(?P<id>[\d]+)/autosaves" => {
+                        revisions::get_autosaves(ctx, &posts::POST, &matched, &query)
+                    }
+                    r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)" => {
+                        revisions::get_autosave(ctx, &posts::POST, &matched, &query)
+                    }
+                    r"/wp/v2/pages/(?P<parent>[\d]+)/revisions" => {
+                        revisions::get_items(ctx, &posts::PAGE, &matched, &query)
+                    }
+                    r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)" => {
+                        revisions::get_item(ctx, &posts::PAGE, &matched, &query)
+                    }
+                    r"/wp/v2/pages/(?P<id>[\d]+)/autosaves" => {
+                        revisions::get_autosaves(ctx, &posts::PAGE, &matched, &query)
+                    }
+                    r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)" => {
+                        revisions::get_autosave(ctx, &posts::PAGE, &matched, &query)
+                    }
 
                     _ => unsupported(format!("REST handler {method} {route}")),
                 }

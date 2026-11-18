@@ -1079,6 +1079,8 @@ def run(command, selected=None):
         report['cases'].extend(login_reset_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         from preview_check import cases as preview_cases
         report['cases'].extend(preview_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
+        from editor_check import cases as editor_cases
+        report['cases'].extend(editor_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         if cases:
             # The process exists only for this run; never reuse another listener.

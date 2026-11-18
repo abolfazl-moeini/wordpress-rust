@@ -298,6 +298,25 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.extend([("exclude", IntArray), ("include", IntArray)]);
         }
         "/wp/v2/types" | "/wp/v2/statuses" | "/wp/v2/users/me" => {}
+        r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
+        | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions" => {
+            // Only the default collection parameters are ported.
+            args.insert(0, ("parent", Unported));
+            args.extend(unported(&[
+                "page", "per_page", "search", "exclude", "include", "offset", "order", "orderby",
+            ]));
+        }
+        r"/wp/v2/posts/(?P<id>[\d]+)/autosaves" | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves" => {
+            args.insert(0, ("parent", Unported));
+            args.insert(1, ("id", Unported));
+        }
+        r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+        | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+        | r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+        | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)" => {
+            args.insert(0, ("parent", Unported));
+            args.insert(1, ("id", Unported));
+        }
         "/wp/v2/menu-locations" => {}
         r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
             args.insert(0, ("location", Unported));
@@ -538,6 +557,14 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | r"/wp/v2/types/(?P<type>[\w-]+)"
                                 | "/wp/v2/taxonomies"
                                 | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
+                                | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
+                                | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                                | r"/wp/v2/posts/(?P<id>[\d]+)/autosaves"
+                                | r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                                | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions"
+                                | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                                | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves"
+                                | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
                         ) =>
                 {
                     query.edit = true

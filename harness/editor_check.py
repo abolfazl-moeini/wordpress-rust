@@ -1,0 +1,157 @@
+"""Block editor REST requests (the paths edit-form-blocks.php and
+site-editor.php preload, and the reads and saves the editor scripts make),
+compared PHP-vs-Rust response by response for each role.
+
+The setup adds autosaves, a revision and the active theme's user global
+styles post to the reference, transfers it, and restores both afterwards.
+Each write starts from the same transferred state and is also compared by
+database state, then the state is restored.
+"""
+import json
+import os
+import subprocess
+import time
+
+import instance
+from compare import differences, normalized
+
+PREFIX = 'editor:'
+
+
+def requests(data):
+    """(case name, role, method, path, JSON body or None)."""
+    ids = data['ids']
+    published, draft, page = ids['published'], ids['draft'], ids['page']
+    revision = data['revisions'][0] if data['revisions'] else 0
+    out = []
+
+    def get(name, role, path):
+        out.append((name, role, 'GET', path, None))
+
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        get(f'{role}:post-autosaves-edit', role, f'/?rest_route=/wp/v2/posts/{published}/autosaves&context=edit')
+        get(f'{role}:post-revisions', role, f'/?rest_route=/wp/v2/posts/{published}/revisions')
+    get('administrator:post-autosaves-view', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/autosaves')
+    get('administrator:draft-autosaves-edit', 'administrator', f'/?rest_route=/wp/v2/posts/{draft}/autosaves&context=edit')
+    get('administrator:page-autosaves-edit', 'administrator', f'/?rest_route=/wp/v2/pages/{page}/autosaves&context=edit')
+    get('administrator:page-revisions-edit', 'administrator', f'/?rest_route=/wp/v2/pages/{page}/revisions&context=edit')
+    get('administrator:post-revisions-edit', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions&context=edit')
+    get('administrator:post-revisions-embed', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions&context=embed')
+    get('administrator:post-revisions-fields', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions&_fields=id,title.raw,parent&context=edit')
+    get('administrator:post-revision', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions/{revision}&context=edit')
+    get('administrator:post-revision-mismatch', 'administrator', f'/?rest_route=/wp/v2/posts/{draft}/revisions/{revision}')
+    get('administrator:post-revision-missing', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions/999999')
+    get('administrator:page-as-post-revisions', 'administrator', f'/?rest_route=/wp/v2/posts/{page}/revisions')
+    get('administrator:missing-revisions', 'administrator', f'/?rest_route=/wp/v2/posts/999999/autosaves')
+    get('administrator:post-autosave', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/autosaves/{revision}&context=edit')
+    get('administrator:third-autosave-none', 'administrator', f'/?rest_route=/wp/v2/posts/{ids["third"]}/autosaves/1')
+    get('editor:post-autosave', 'editor', f'/?rest_route=/wp/v2/posts/{published}/autosaves/1')
+    get('author:post-autosave', 'author', f'/?rest_route=/wp/v2/posts/{published}/autosaves/1')
+    get('subscriber:post-revision', 'subscriber', f'/?rest_route=/wp/v2/posts/{published}/revisions/{revision}')
+    return out
+
+
+def fetch_as(fetch, base, path, user, method, body):
+    headers = {}
+    if user['cookie']:
+        headers['Cookie'] = user['cookie']
+        headers['X-WP-Nonce'] = user['nonce']
+    data = None
+    if body is not None:
+        data = json.dumps(body, ensure_ascii=False).encode()
+        headers['Content-Type'] = 'application/json'
+    if method == 'GET' and data is None:
+        return fetch(base, path, headers)
+    return fetch(base, path, headers, method, data)
+
+
+def cases(native, root, local, binary, config, selected, fetch):
+    if selected is not None and not selected.startswith(PREFIX):
+        return []
+    port = instance.ports()[1]
+    native.available(port)
+    pristine = local / 'editor-fixture-checkpoint.json'
+    prepared = local / 'editor-prepared-checkpoint.json'
+    payload = local / 'editor-contract-private.json'
+    state = local / 'editor-state-check.json'
+    base = f'http://127.0.0.1:{port}'
+    checkpoint_php = str(root / 'harness/php/rest-write-state.php')
+
+    def snapshot(mode):
+        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+        return json.loads(state.read_text())
+
+    for stale in (pristine, prepared, payload):
+        stale.unlink(missing_ok=True)
+    native.wp('eval-file', checkpoint_php, 'save', str(pristine))
+    results = []
+    server = None
+    try:
+        fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as output:
+            json.dump({}, output)
+        native.wp('eval-file', str(root / 'harness/php/editor-check.php'), 'setup', str(payload))
+        data = json.loads(payload.read_text())
+        if not snapshot('transfer')['passed']:
+            raise RuntimeError('Editor fixture transfer differs')
+        with (local / 'editor-server.log').open('w') as log:
+            server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError('Editor target exited; inspect editor-server.log')
+                try:
+                    if fetch(base, '/__wprs/health')['status'] == 200:
+                        break
+                except OSError:
+                    pass
+                time.sleep(.05)
+            else:
+                raise RuntimeError('Editor target did not become ready')
+            origins = {'reference': instance.reference_base(), 'wprs': base}
+            for name, role, method, path, body in requests(data):
+                case_id = PREFIX + name
+                if selected not in (None, PREFIX, case_id):
+                    continue
+                user = data['users'][role]
+                write = method != 'GET'
+                if write:
+                    native.wp('eval-file', checkpoint_php, 'save', str(prepared))
+                    time.sleep(1.05 - time.time() % 1)
+                try:
+                    responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
+                    diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                    if write:
+                        after = snapshot('compare')
+                        if not after['passed']:
+                            diffs.append({'field': 'database-state', 'differences': after['differences']})
+                finally:
+                    if write:
+                        native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
+                        if not snapshot('transfer')['passed']:
+                            raise RuntimeError('Editor state restore differs')
+                results.append({'id': case_id, 'kind': 'editor', 'path': path, 'passed': not diffs,
+                                'differences': diffs, 'reference_status': responses['reference']['status'],
+                                'wprs_status': responses['wprs']['status'],
+                                **({'method': method} if write else {})})
+        if not snapshot('compare')['passed']:
+            raise RuntimeError('Editor reads changed the database state')
+    finally:
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+        try:
+            native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
+            snapshot('transfer')
+        finally:
+            payload.unlink(missing_ok=True)
+            prepared.unlink(missing_ok=True)
+    return results
+
+
+if __name__ == '__main__':
+    raise SystemExit('Run through ./harness/run case editor:<name>')
