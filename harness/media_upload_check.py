@@ -96,6 +96,12 @@ def ajax(data, fields, user='administrator', query=''):
             'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
 
 
+def admin_page(data, path, user='administrator'):
+    """A logged-in wp-admin screen GET; it embeds time(), so it is timed."""
+    return {'method': 'GET', 'path': path, 'timed': True, 'headers': {}, 'body': None, 'user': None,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
+
+
 def json_step(method, route, body=None, user='administrator'):
     return {'method': method, 'route': route, 'headers': {'Content-Type': 'application/json'} if body is not None else {},
             'body': json.dumps(body).encode() if body is not None else None, 'user': user}
@@ -272,6 +278,19 @@ def programs(data):
         ('async-then-rest', [async_upload(data, 'notes.txt', prose, 'text/plain'), get('/wp/v2/media/{last}&context=edit')]),
         ('delete-then-get', [raw('notes.txt', prose, 'text/plain'), json_step('DELETE', '/wp/v2/media/{last}&force=true'),
                              get('/wp/v2/media/{last}')]),
+        # upload.php list mode (WP_Media_List_Table) with real files: the
+        # 60x60 thumbnail choice, srcset, "ago" dates and filename search.
+        ('upload-list', [admin_page(data, '/wp-admin/upload.php?mode=list')]),
+        ('upload-list-after-jpeg', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                    admin_page(data, '/wp-admin/upload.php?mode=list')]),
+        ('upload-list-small-png', [raw('pixel.png', png, 'image/png'),
+                                   admin_page(data, '/wp-admin/upload.php?mode=list&attachment-filter=post_mime_type:image')]),
+        ('upload-list-author', [raw('wide.png', image['png-800x600'], 'image/png', user='author'),
+                                admin_page(data, '/wp-admin/upload.php?mode=list', user='author')]),
+        ('upload-list-search-filename', [multipart({'title': 'Given title'}, ('notes.txt', prose, 'text/plain')),
+                                         admin_page(data, '/wp-admin/upload.php?mode=list&s=notes')]),
+        ('upload-list-attached', [async_upload(data, 'pixel.png', png, 'image/png', post_id=str(ids['published'])),
+                                  admin_page(data, '/wp-admin/upload.php?mode=list&orderby=parent&order=desc')]),
     ]
 
 

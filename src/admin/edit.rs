@@ -754,7 +754,7 @@ pub(crate) fn screen_options(_ctx: &mut Ctx, table: &ListTable) -> Result<String
 }
 
 /// number_format_i18n() for the default locale.
-fn number(n: i64) -> String {
+pub(crate) fn number(n: i64) -> String {
     let digits = n.abs().to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
@@ -926,11 +926,16 @@ fn views(ctx: &mut Ctx, admin: &Admin, table: &ListTable) -> Result<String> {
 }
 
 /// The month and category filters of extra_tablenav( 'top' ).
-fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
+/// WP_List_Table::months_dropdown( $post_type ) for the `post_status` and
+/// `m` request arguments.
+pub(crate) fn months_dropdown(
+    ctx: &mut Ctx,
+    post_type: &str,
+    post_status: Option<&[u8]>,
+    m: Option<&[u8]>,
+) -> Result<String> {
     let p = ctx.table_prefix();
-    let post_type = &table.post_type;
-    let args = &table.args;
-    let extra_checks = match args.get("post_status") {
+    let extra_checks = match post_status {
         Some(status) if status == b"trash" => " AND post_status = 'trash'".to_string(),
         _ => "AND post_status != 'auto-draft' AND post_status != 'trash'".to_string(),
     };
@@ -943,7 +948,7 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
         .map(|r| (int(&field(r, "year")), int(&field(r, "month"))))
         .collect();
     if !(months.is_empty() || (months.len() == 1 && months[0].1 == 0)) {
-        let selected_month = args.get("m").map_or(0, |m| text(&m).to_int());
+        let selected_month = m.map_or(0, |m| text(m).to_int());
         let sel = |v: i64| {
             if v == selected_month {
                 " selected='selected'"
@@ -980,6 +985,18 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
         }
         out.push_str("\t\t</select>\n\t\t");
     }
+    Ok(out)
+}
+
+fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
+    let p = ctx.table_prefix();
+    let args = &table.args;
+    let mut out = months_dropdown(
+        ctx,
+        &table.post_type,
+        args.get("post_status").as_deref(),
+        args.get("m").as_deref(),
+    )?;
     if table.hierarchical {
         if !out.is_empty() {
             out.push_str("<input type=\"submit\" name=\"filter_action\" id=\"post-query-submit\" class=\"button button-compact\" value=\"Filter\"  />");
@@ -1094,24 +1111,35 @@ fn tablenav(ctx: &mut Ctx, table: &ListTable, which: &str) -> Result<String> {
 
 /// WP_List_Table::pagination().
 fn pagination(ctx: &mut Ctx, table: &ListTable, which: &str) -> Result<String> {
-    let total = table.total_items;
+    let noun = if table.hierarchical { "Pages" } else { "Posts" };
+    pagination_html(
+        ctx,
+        (table.total_items, table.total_pages, table.pagenum),
+        &format!("{noun} list navigation"),
+        which,
+    )
+}
+
+/// WP_List_Table::pagination( $which ) for ( total items, total pages,
+/// current page ), with the screen's `heading_pagination` text.
+pub(crate) fn pagination_html(
+    ctx: &mut Ctx,
+    (total, pages, current): (i64, i64, i64),
+    heading: &str,
+    which: &str,
+) -> Result<String> {
     if total == 0 {
         return Ok("<div class=\"tablenav-pages no-pages\"><span class=\"displaying-num\">0 items</span></div>".into());
     }
-    let pages = table.total_pages;
     let mut out = String::new();
     if which == "top" && pages > 1 {
-        let noun = if table.hierarchical { "Pages" } else { "Posts" };
-        out.push_str(&format!(
-            "<h2 class='screen-reader-text'>{noun} list navigation</h2>"
-        ));
+        out.push_str(&format!("<h2 class='screen-reader-text'>{heading}</h2>"));
     }
     let items = if total == 1 {
         "1 item".to_string()
     } else {
         format!("{} items", number(total))
     };
-    let current = table.pagenum;
     require_unhooked(ctx, "removable_query_args")?;
     let host = lossy(&ctx.request_host.clone());
     let uri = lossy(&ctx.request_uri.clone());
@@ -1167,7 +1195,7 @@ fn pagination(ctx: &mut Ctx, table: &ListTable, which: &str) -> Result<String> {
 
 /// A list table column: key, label, sortable (orderby, desc_first, abbr,
 /// orderby text, initial order).
-type Column = (
+pub(crate) type Column = (
     &'static str,
     &'static str,
     Option<(&'static str, bool, &'static str, &'static str, &'static str)>,
@@ -1251,8 +1279,16 @@ fn current_sort(table: &ListTable) -> (String, String) {
 
 /// print_table_description().
 fn table_description(table: &ListTable) -> String {
-    let (mut current_orderby, mut current_order) = current_sort(table);
-    for (_, _, sort) in columns(table) {
+    table_description_html(&columns(table), current_sort(table))
+}
+
+/// print_table_description() for the columns and ( $_GET['orderby'],
+/// 'desc' or 'asc' ).
+pub(crate) fn table_description_html(
+    columns: &[Column],
+    (mut current_orderby, mut current_order): (String, String),
+) -> String {
+    for &(_, _, sort) in columns {
         let Some((orderby, _, _, text, initial)) = sort else {
             continue;
         };
@@ -1274,6 +1310,17 @@ fn table_description(table: &ListTable) -> String {
 
 /// print_column_headers( $with_id ).
 fn column_headers(ctx: &mut Ctx, table: &ListTable, cb_id: u32) -> Result<String> {
+    column_headers_html(ctx, &columns(table), current_sort(table), cb_id)
+}
+
+/// print_column_headers( $with_id ) for the columns (none hidden, `title`
+/// primary) and the current sort.
+pub(crate) fn column_headers_html(
+    ctx: &mut Ctx,
+    columns: &[Column],
+    (mut current_orderby, mut current_order): (String, String),
+    cb_id: u32,
+) -> Result<String> {
     let with_id = cb_id == 1;
     let host = lossy(&ctx.request_host.clone());
     let uri = lossy(&ctx.request_uri.clone());
@@ -1284,9 +1331,8 @@ fn column_headers(ctx: &mut Ctx, table: &ListTable, cb_id: u32) -> Result<String
         current_url.as_bytes(),
     )
     .map_err(|e| e.to_string())?;
-    let (mut current_orderby, mut current_order) = current_sort(table);
     let mut out = String::new();
-    for (key, label, sort) in columns(table) {
+    for &(key, label, sort) in columns {
         let mut class = vec!["manage-column".to_string(), format!("column-{key}")];
         let (mut aria, mut abbr_attr, mut order_text) =
             (String::new(), String::new(), String::new());
@@ -1363,7 +1409,7 @@ fn column_headers(ctx: &mut Ctx, table: &ListTable, cb_id: u32) -> Result<String
 
 /// get_the_title() in wp-admin (no Protected:/Private: prefixes), then the
 /// esc_html the list table adds to `the_title`.
-fn admin_title(ctx: &mut Ctx, post: &Row) -> Result<String> {
+pub(crate) fn admin_title(ctx: &mut Ctx, post: &Row) -> Result<String> {
     let title = field(post, "post_title");
     let id = wprs_query::wp_query::post_id(post);
     let filtered =
@@ -1376,7 +1422,7 @@ fn admin_title(ctx: &mut Ctx, post: &Row) -> Result<String> {
 }
 
 /// _draft_or_post_title().
-fn draft_or_post_title(ctx: &mut Ctx, post: &Row) -> Result<String> {
+pub(crate) fn draft_or_post_title(ctx: &mut Ctx, post: &Row) -> Result<String> {
     let title = admin_title(ctx, post)?;
     let title = if title.is_empty() {
         "(no title)".to_string()

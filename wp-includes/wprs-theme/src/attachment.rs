@@ -488,9 +488,192 @@ pub fn wp_get_attachment_image<C: ThemeContext>(
         // image_downsize() finds no URL or image metadata: no image.
         return Ok(Vec::new());
     };
-    let Some((src, mut width, mut height)) = image_downsize(ctx, &attachment, size)? else {
+    let Some((src, width, height)) = image_downsize(ctx, &attachment, size)? else {
         return Ok(Vec::new());
     };
+    image_tag(
+        ctx,
+        id,
+        &attachment,
+        (src, width, height),
+        size,
+        attr,
+        post_thumbnail,
+    )
+}
+
+/// image_get_intermediate_size( $id, array( $width, $height ) ): the
+/// smallest generated size at least as large with the same ratio, else the
+/// thumbnail when it is large enough, as ( file, width, height ) constrained
+/// to the request.
+fn intermediate_size_dims<C: ThemeContext>(
+    ctx: &mut C,
+    meta: &PhpArray,
+    size: (i64, i64),
+) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
+    let Some(sizes) = array(meta.get(&key("sizes"))).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let (mut full_width, mut full_height) =
+        (int(meta.get(&key("width"))), int(meta.get(&key("height"))));
+    if meta.get(&key("file")).is_none()
+        && let Some(full) = array(sizes.get(&key("full")))
+    {
+        full_width = int(full.get(&key("width")));
+        full_height = int(full.get(&key("height")));
+    }
+    // $candidates[ width * height ] = $data, in insertion order.
+    let mut candidates: Vec<(i64, &PhpArray)> = Vec::new();
+    let mut add = |area: i64, data| match candidates.iter_mut().find(|(a, _)| *a == area) {
+        Some(entry) => entry.1 = data,
+        None => candidates.push((area, data)),
+    };
+    for (_, data) in sizes.iter() {
+        let Value::Array(data) = data else {
+            return unsupported("non-array image size metadata");
+        };
+        let (width, height) = (int(data.get(&key("width"))), int(data.get(&key("height"))));
+        if width == size.0 && height == size.1 {
+            add(width * height, data);
+            break;
+        }
+        if width >= size.0 && height >= size.1 {
+            let same_ratio = if size.0 == 0 || size.1 == 0 {
+                matches_ratio(ctx, width, height, full_width, full_height)?
+            } else {
+                matches_ratio(ctx, width, height, size.0, size.1)?
+            };
+            if same_ratio {
+                add(width * height, data);
+            }
+        }
+    }
+    // ksort() then array_shift(): the smallest area.
+    let data = if let Some((_, data)) = candidates.iter().min_by_key(|(area, _)| *area) {
+        *data
+    } else if let Some(thumbnail) = array(sizes.get(&key("thumbnail"))).filter(|t| !t.is_empty())
+        && size.0 <= int(thumbnail.get(&key("width")))
+        && size.1 <= int(thumbnail.get(&key("width")))
+    {
+        thumbnail
+    } else {
+        return Ok(None);
+    };
+    let (width, height) = constrain_dimensions(
+        ctx,
+        int(data.get(&key("width"))),
+        int(data.get(&key("height"))),
+        size.0,
+        size.1,
+    )?;
+    let Some(file) = bytes(data.get(&key("file"))) else {
+        return unsupported("intermediate size without a file");
+    };
+    Ok(Some((file, width, height)))
+}
+
+/// image_downsize( $id, array( $width, $height ) ).
+fn image_downsize_dims<C: ThemeContext>(
+    ctx: &mut C,
+    attachment: &Attachment,
+    size: (i64, i64),
+) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
+    let image = is_image(attachment)?;
+    require_unhooked(
+        ctx,
+        &[
+            "image_downsize",
+            "image_get_intermediate_size",
+            "editor_max_image_size",
+        ],
+    )?;
+    let empty = PhpArray::new();
+    let meta = attachment.meta.as_ref().unwrap_or(&empty);
+    if !image {
+        let full = array(meta.get(&key("sizes")))
+            .and_then(|sizes| array(sizes.get(&key("full"))))
+            .is_some_and(|full| !full.is_empty());
+        if full {
+            return unsupported("downsizing non-image attachments with previews");
+        }
+        return Ok(None);
+    }
+    let mut url = attachment_url(ctx, attachment)?;
+    let url_basename = basename(&url).to_vec();
+    let (mut width, mut height) = (0, 0);
+    if let Some((file, w, h)) = intermediate_size_dims(ctx, meta, size)? {
+        url = replace(&url, &url_basename, &file);
+        width = w;
+        height = h;
+    }
+    if width == 0
+        && height == 0
+        && let (Some(w), Some(h)) = (meta.get(&key("width")), meta.get(&key("height")))
+    {
+        width = w.to_int();
+        height = h.to_int();
+    }
+    if url.is_empty() {
+        return Ok(None);
+    }
+    // image_constrain_size_for_editor( $width, $height, $size ) for an
+    // array size: the requested width and height are the maximum.
+    let (width, height) = constrain_dimensions(ctx, width, height, size.0, size.1)?;
+    Ok(Some((url, width, height)))
+}
+
+/// wp_get_attachment_image( $id, array( $width, $height ), $icon, $attr ).
+/// `icon` is wp_mime_type_icon( $id, '.svg' ) when `$icon` is true; an SVG
+/// icon is 48 by 64.
+pub fn wp_get_attachment_image_dims<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: (i64, i64),
+    icon: Option<Vec<u8>>,
+    attr: &[(Vec<u8>, Vec<u8>)],
+) -> Result<Vec<u8>, ThemeError> {
+    require_unhooked(
+        ctx,
+        &[
+            "wp_get_attachment_image_src",
+            "wp_get_attachment_image_context",
+            "wp_img_tag_add_auto_sizes",
+            "wp_get_attachment_image_attributes",
+            "wp_get_attachment_image",
+        ],
+    )?;
+    let Some(attachment) = attachment(ctx, id)? else {
+        return Ok(Vec::new());
+    };
+    let image = match image_downsize_dims(ctx, &attachment, size)? {
+        Some(image) => image,
+        None => {
+            require_unhooked(ctx, &["icon_dir"])?;
+            match icon {
+                Some(src) if !src.is_empty() => {
+                    if !src.to_ascii_lowercase().ends_with(b".svg") {
+                        return unsupported("raster mime type icons");
+                    }
+                    (src, 48, 64)
+                }
+                _ => return Ok(Vec::new()),
+            }
+        }
+    };
+    let class = format!("{}x{}", size.0, size.1);
+    image_tag(ctx, id, &attachment, image, class.as_bytes(), attr, false)
+}
+
+/// The rest of wp_get_attachment_image() once the source is known.
+fn image_tag<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    attachment: &Attachment,
+    (src, mut width, mut height): (Vec<u8>, i64, i64),
+    size: &[u8],
+    attr: &[(Vec<u8>, Vec<u8>)],
+    post_thumbnail: bool,
+) -> Result<Vec<u8>, ThemeError> {
     let alt = post_meta(ctx, id, "_wp_attachment_image_alt")?.unwrap_or_default();
     if alt.contains(&b'<') {
         return unsupported("attachment alt text with tags");

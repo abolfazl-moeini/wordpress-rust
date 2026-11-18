@@ -900,7 +900,7 @@ pub fn rawurlencode(value: &str) -> String {
 /// html_entity_decode( $value, ENT_QUOTES, 'UTF-8' ) (HTML 4.01 table):
 /// numeric references and the named entities core strings use; other
 /// named references refuse.
-fn html_entity_decode(value: &str) -> Result<String, ScriptError> {
+pub fn html_entity_decode(value: &str) -> Result<String, ScriptError> {
     if !value.contains('&') {
         return Ok(value.into());
     }

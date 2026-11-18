@@ -542,12 +542,17 @@ fn upload_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
-    if let Err(message) = super::upload::prepare(ctx, &mut admin, &request)? {
-        return die(ctx, &admin, &message, None, 500);
-    }
+    let mode = match super::upload::prepare(ctx, &mut admin, &request)? {
+        Ok(mode) => mode,
+        Err(message) => return die(ctx, &admin, &message, None, 500),
+    };
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
-    body.extend(super::upload::render(ctx, &mut admin, &request)?.into_bytes());
+    let content = match &mode {
+        super::upload::Mode::Grid => super::upload::render(ctx, &mut admin, &request)?,
+        super::upload::Mode::List(table) => super::media_list::render(ctx, &mut admin, table)?,
+    };
+    body.extend(content.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
     Ok(Response {

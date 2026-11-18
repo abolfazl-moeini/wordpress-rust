@@ -368,7 +368,7 @@ fn timestamp_ms(date: &[u8]) -> Result<i64> {
 }
 
 /// wp_mime_type_icon( $attachment_id, '.svg' ).
-fn mime_type_icon(ctx: &mut Ctx, file: &[u8], mime: &[u8]) -> Result<String> {
+pub(crate) fn mime_type_icon(ctx: &mut Ctx, file: &[u8], mime: &[u8]) -> Result<String> {
     require_unhooked(ctx, "wp_mime_type_icon")?;
     require_unhooked(ctx, "ext2type")?;
     const ICONS: [&str; 9] = [
@@ -755,7 +755,16 @@ fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Option<Json>> 
         return unsupported("attachment taxonomies");
     }
     out.insert("compat".into(), json!({"item": "", "meta": ""}));
-    // get_media_states().
+    let states = media_states(ctx, id)?;
+    if !states.is_empty() {
+        out.insert("mediaStates".into(), Json::String(states.join(", ")));
+    }
+    Ok(Some(Json::Object(out)))
+}
+
+/// get_media_states( $post ) for a block theme (no custom header or
+/// background support).
+pub(crate) fn media_states(ctx: &mut Ctx, id: i64) -> Result<Vec<&'static str>> {
     require_unhooked(ctx, "display_media_states")?;
     let mut states = Vec::new();
     if option(ctx, "site_icon")?.to_int() == id {
@@ -767,10 +776,7 @@ fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Option<Json>> 
     {
         states.push("Logo");
     }
-    if !states.is_empty() {
-        out.insert("mediaStates".into(), Json::String(states.join(", ")));
-    }
-    Ok(Some(Json::Object(out)))
+    Ok(states)
 }
 
 /// The `nickname` user meta.

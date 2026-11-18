@@ -39,7 +39,7 @@ const AUDIO: [&str; 5] = ["mp3", "ogg", "flac", "m4a", "wav"];
 const VIDEO: [&str; 5] = ["mp4", "m4v", "webm", "ogv", "flv"];
 
 /// get_post_mime_types() labels (wp_list_pluck( ..., 0 )).
-const POST_MIME_TYPES: &[(&str, &str)] = &[
+pub(crate) const POST_MIME_TYPES: &[(&str, &str)] = &[
     ("image", "Images"),
     ("audio", "Audio"),
     ("video", "Video"),

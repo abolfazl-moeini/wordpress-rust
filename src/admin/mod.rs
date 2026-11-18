@@ -16,6 +16,7 @@ mod editor;
 mod iframe_assets;
 mod media;
 mod media_enqueue;
+mod media_list;
 mod menu;
 mod options;
 mod page;

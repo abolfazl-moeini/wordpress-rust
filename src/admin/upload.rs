@@ -1,6 +1,6 @@
-//! wp-admin/upload.php: the Media Library. The grid mode (the default) is
-//! ported; the list mode (WP_Media_List_Table), bulk actions and the
-//! result messages refuse.
+//! wp-admin/upload.php: the Media Library. The grid mode (the default) and
+//! the list mode (media_list.rs) are ported; bulk actions and the result
+//! messages refuse.
 use super::edit_form_blocks::json;
 use super::page::{Admin, lossy};
 use super::{Result, require_unhooked, unsupported};
@@ -14,13 +14,27 @@ pub(crate) struct Request {
     pub mode: Option<&'static str>,
     /// `s`: _admin_search_query().
     pub search: Option<Vec<u8>>,
+    /// Every argument (`$_REQUEST`), for the list mode.
+    pub args: PhpArray,
 }
+
+/// The arguments the list mode reads; the grid mode reads only `mode`
+/// and `s` (the others would become the grid's query variables).
+const LIST_ARGS: [&str; 6] = [
+    "paged",
+    "orderby",
+    "order",
+    "m",
+    "attachment-filter",
+    "author",
+];
 
 impl Request {
     pub(crate) fn parse(query: &str) -> Result<Self> {
         let mut request = Request {
             mode: None,
             search: None,
+            args: PhpArray::new(),
         };
         if query.is_empty() {
             return Ok(request);
@@ -43,13 +57,21 @@ impl Request {
                     }
                 }
                 b"s" => request.search = Some(value.clone()),
+                other if LIST_ARGS.iter().any(|a| a.as_bytes() == other) => {}
                 _ => {
                     return unsupported(&format!("upload.php query argument {}", lossy(name)));
                 }
             }
         }
+        request.args = get;
         Ok(request)
     }
+}
+
+/// The mode upload.php displays.
+pub(crate) enum Mode {
+    Grid,
+    List(Box<super::media_list::Table>),
 }
 
 /// update_user_option( $user_id, $option, $value ): the blog-prefixed user
@@ -93,7 +115,7 @@ pub(crate) fn prepare(
     ctx: &mut Ctx,
     admin: &mut Admin,
     request: &Request,
-) -> Result<std::result::Result<(), String>> {
+) -> Result<std::result::Result<Mode, String>> {
     if !admin.can(ctx, "upload_files")? {
         return Ok(Err("Sorry, you are not allowed to upload files.".into()));
     }
@@ -110,7 +132,15 @@ pub(crate) fn prepare(
         },
     };
     if mode == "list" {
-        return unsupported("the upload.php list mode (WP_Media_List_Table)");
+        let table = super::media_list::prepare(ctx, admin, &request.args)?;
+        return Ok(Ok(Mode::List(Box::new(table))));
+    }
+    if request
+        .args
+        .iter()
+        .any(|(k, _)| matches!(k, Key::String(n) if LIST_ARGS.iter().any(|a| a.as_bytes() == n.as_slice())))
+    {
+        return unsupported("upload.php grid query variables");
     }
     require_unhooked(ctx, "removable_query_args")?;
     super::media_enqueue::wp_enqueue_media(ctx, admin, None)?;
@@ -152,7 +182,7 @@ pub(crate) fn prepare(
     admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/media-library-screen/\">Documentation on Media Library</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
     admin.title = "Media Library".into();
     admin.parent_file = "upload.php".into();
-    Ok(Ok(()))
+    Ok(Ok(Mode::Grid))
 }
 
 /// The grid mode after admin-header.php.
