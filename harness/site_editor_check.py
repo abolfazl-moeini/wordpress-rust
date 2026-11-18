@@ -227,9 +227,74 @@ SAVES = [
     ]),
 ]
 
+# The heartbeat (wp-admin/admin-ajax.php) a browser session sends from the
+# post editor, the site editor and the posts list (recorded with headless
+# Chrome), with `{hb}` the actor's heartbeat nonce and `{hb-old}` the one of
+# the previous nonce tick. Bodies are form-encoded strings.
+HB = '&interval=10&_nonce={hb}&action=heartbeat&has_focus=true'
+LOCKED = '&'.join(f'data%5Bwp-check-locked-posts%5D%5B%5D=post-{i}' for i in (11, 1, 10, 9, 0)) \
+    + '&data%5Bwp-check-locked-posts%5D%5B%5D=xyz'
+AJAX = [
+    ('heartbeat-post-lock', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1' + HB + '&screen_id=post'),
+    ]),
+    ('heartbeat-site-editor', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'interval=60&_nonce={hb}&action=heartbeat&screen_id=site-editor&has_focus=true'),
+    ]),
+    ('heartbeat-locked-posts', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', LOCKED + HB + '&screen_id=edit-post'),
+    ]),
+    ('post-locked:heartbeat-lock-error', 'administrator', 'post-locked', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1' + HB + '&screen_id=post'),
+        ('POST', '/wp-admin/admin-ajax.php', LOCKED + HB + '&screen_id=edit-post'),
+    ]),
+    ('post-locked:heartbeat-own-lock', 'editor', 'post-locked', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1' + HB + '&screen_id=post'),
+        ('POST', '/wp-admin/admin-ajax.php', LOCKED + HB + '&screen_id=edit-post'),
+    ]),
+    ('heartbeat-old-nonce', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-nonces%5D%5Bpost_id%5D=1'
+         '&data%5Bwp-refresh-metabox-loader-nonces%5D%5Bpost_id%5D=1'
+         '&data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1&interval=10&_nonce={hb-old}&action=heartbeat&screen_id=post'),
+    ]),
+    ('heartbeat-expired-nonce', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-nonces%5D%5Bpost_id%5D=1'
+         '&data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1&interval=10&_nonce=0123456789&action=heartbeat&screen_id=post'),
+    ]),
+    ('heartbeat-no-nonce', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'interval=60&action=heartbeat&screen_id=site-editor'),
+    ]),
+    ('heartbeat-scalar-data', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data=text' + HB + '&screen_id=Post%20Screen'),
+    ]),
+    ('heartbeat-no-action', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'interval=60&_nonce={hb}'),
+    ]),
+    ('heartbeat-post-lock', 'author', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1' + HB + '&screen_id=post'),
+    ]),
+    ('heartbeat-post-lock', 'editor', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1' + HB + '&screen_id=post'),
+    ]),
+    ('heartbeat', 'anonymous', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1&interval=60&_nonce=x&action=heartbeat&screen_id=front'),
+        ('POST', '/wp-admin/admin-ajax.php', 'interval=60'),
+    ]),
+]
+
+
+def ajax_fetch(fetch, base, path, user, body):
+    """A browser's form POST to admin-ajax.php with the wp-admin cookies."""
+    headers = {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}
+    if user.get('admin_cookie'):
+        headers['Cookie'] = user['admin_cookie']
+    return fetch(base, path, headers, 'POST', body.encode())
+
 
 def site_editor_requests():
     out = []
+    for name, role, state, steps in AJAX:
+        out.append((f'{role}:{name}', role, 'STEPS', '', steps, state))
     for name, query in SCREENS:
         out.append((f'administrator:screen-{name}', 'administrator', 'GET', '/wp-admin/site-editor.php' + query, None, 'site-editor'))
     out.append(('administrator:fresh-theme:screen-root', 'administrator', 'GET', '/wp-admin/site-editor.php', None, 'fresh-theme'))
@@ -292,6 +357,9 @@ def cases(native, root, local, binary, config, selected, fetch):
         for role, user in admin['users'].items():
             data['users'][role]['admin_cookie'] = user['cookie']
         data['users']['anonymous']['admin_cookie'] = ''
+        nonces = json.loads(native.wp('eval-file', state_php, 'nonces'))
+        for role, user in data['users'].items():
+            user['heartbeat'] = nonces.get(role, {'current': '', 'previous': ''})
         if not snapshot('transfer')['passed']:
             raise RuntimeError('Site editor fixture transfer differs')
         with (local / 'site-editor-server.log').open('w') as log:
@@ -345,9 +413,16 @@ def cases(native, root, local, binary, config, selected, fetch):
                             # sides together after a second boundary.
                             time.sleep(1.05 - time.time() % 1)
                             with ThreadPoolExecutor(2) as pool:
-                                futures = {side: pool.submit(fetch_as, fetch, origins[side], step_path, actor,
-                                                             step_method, step_body)
-                                           for side in origins}
+                                if isinstance(step_body, str):
+                                    form = step_body.replace('{hb}', actor['heartbeat']['current']) \
+                                        .replace('{hb-old}', actor['heartbeat']['previous'])
+                                    futures = {side: pool.submit(ajax_fetch, fetch, origins[side], step_path,
+                                                                 actor, form)
+                                               for side in origins}
+                                else:
+                                    futures = {side: pool.submit(fetch_as, fetch, origins[side], step_path, actor,
+                                                                 step_method, step_body)
+                                               for side in origins}
                                 responses = {side: future.result() for side, future in futures.items()}
                             found = differences(normalized(responses['reference']), normalized(responses['wprs']))
                             if method == 'STEPS':

@@ -453,7 +453,7 @@ fn page_templates(theme: &wprs_theme::bundled::Bundled) -> Result<Vec<(String, S
 }
 
 /// wp_set_post_lock(): update_post_meta( '_edit_lock', "time:user" ).
-fn set_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<String> {
+pub(crate) fn set_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<String> {
     for hook in [
         "update_post_metadata",
         "add_post_metadata",

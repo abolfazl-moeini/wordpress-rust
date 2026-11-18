@@ -226,7 +226,33 @@ pub(super) fn bootstrap(
 fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     // register_admin_color_schemes (1); WP_Privacy_Policy_Content::add_suggested_content (1)
     // only collects text for the privacy settings screen.
-    // wp_schedule_update_user_counts (is_main_site()).
+    admin_init_schedules(ctx)?;
+    // wp_set_client_side_media_processing_flag.
+    client_side_media_flag(ctx, admin);
+    // wp_admin_headers, send_frame_options_header: response_headers().
+    // _maybe_update_core/_plugins/_themes: update checks against
+    // wordpress.org are removed (SPEC §6.21).
+    // default_password_nag_handler: acts only on ?default_password_nag=0.
+    // _wp_admin_bar_init: WP_Admin_Bar::initialize().
+    admin.enqueue_script("admin-bar")?;
+    admin.enqueue_style("admin-bar")?;
+    ctx.theme.admin_bar = true;
+    ctx.theme.apple_os = ctx.user_agent.as_ref().is_some_and(|ua| {
+        let ua = lossy(ua).to_ascii_lowercase();
+        ["macintosh", "mac os x", "mac_powerpc"]
+            .iter()
+            .any(|p| ua.contains(p))
+    });
+    privacy_text_change_check(ctx)?;
+    page::localize(ctx, admin)?;
+    Ok(())
+}
+
+/// The admin_init callbacks that schedule cron events:
+/// wp_schedule_update_user_counts (is_main_site()),
+/// _wp_check_for_scheduled_split_terms and
+/// _wp_check_for_scheduled_update_comment_type.
+pub(super) fn admin_init_schedules(ctx: &mut Ctx) -> Result<()> {
     if cron::next_scheduled(ctx, "wp_update_user_counts")?.is_none() {
         cron::schedule_event(ctx, "twicedaily", "wp_update_user_counts")?;
     }
@@ -242,7 +268,11 @@ fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     {
         cron::schedule_single_event(ctx, 60, "wp_update_comment_type_batch")?;
     }
-    // wp_set_client_side_media_processing_flag.
+    Ok(())
+}
+
+/// wp_set_client_side_media_processing_flag.
+fn client_side_media_flag(ctx: &mut Ctx, admin: &mut Admin) {
     let host = lossy(&ctx.request_host.clone()).to_ascii_lowercase();
     let host = host.split(':').next().unwrap_or_default().to_string();
     if host == "localhost" || host.ends_with(".localhost") {
@@ -268,21 +298,10 @@ fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
             );
         }
     }
-    // wp_admin_headers, send_frame_options_header: response_headers().
-    // _maybe_update_core/_plugins/_themes: update checks against
-    // wordpress.org are removed (SPEC §6.21).
-    // default_password_nag_handler: acts only on ?default_password_nag=0.
-    // _wp_admin_bar_init: WP_Admin_Bar::initialize().
-    admin.enqueue_script("admin-bar")?;
-    admin.enqueue_style("admin-bar")?;
-    ctx.theme.admin_bar = true;
-    ctx.theme.apple_os = ctx.user_agent.as_ref().is_some_and(|ua| {
-        let ua = lossy(ua).to_ascii_lowercase();
-        ["macintosh", "mac os x", "mac_powerpc"]
-            .iter()
-            .any(|p| ua.contains(p))
-    });
-    // WP_Privacy_Policy_Content::text_change_check (100).
+}
+
+/// WP_Privacy_Policy_Content::text_change_check (admin_init, 100).
+pub(super) fn privacy_text_change_check(ctx: &mut Ctx) -> Result<()> {
     let policy = match option(ctx, "wp_page_for_privacy_policy")? {
         Value::String(s) => Value::String(s).to_int(),
         Value::Int(n) => n,
@@ -300,7 +319,6 @@ fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
             return unsupported("privacy policy suggested-text change checks");
         }
     }
-    page::localize(ctx, admin)?;
     Ok(())
 }
 

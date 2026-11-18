@@ -430,6 +430,17 @@ pub fn wp_validate_auth_cookie<C: AuthContext + SessionStore>(
     scheme: &'static str,
     grace: bool,
 ) -> Result<Option<u64>, AuthError> {
+    Ok(validate_auth_cookie(ctx, cookie, scheme, grace)?.map(|(id, _)| id))
+}
+
+/// wp_validate_auth_cookie, also returning whether it set
+/// `$GLOBALS['login_grace_period']` (the cookie expired within the grace).
+fn validate_auth_cookie<C: AuthContext + SessionStore>(
+    ctx: &mut C,
+    cookie: &[u8],
+    scheme: &'static str,
+    grace: bool,
+) -> Result<Option<(u64, bool)>, AuthError> {
     let Some(elements) = wp_parse_auth_cookie(cookie, scheme) else {
         do_action(
             ctx,
@@ -467,6 +478,7 @@ pub fn wp_validate_auth_cookie<C: AuthContext + SessionStore>(
         return Ok(None);
     }
     // `$expiration < time()` (string-to-number comparison) sets the grace flag.
+    let in_grace = Value::String(elements.expiration.clone()).to_int() < ctx.now();
     let mut user_value = PhpArray::new();
     user_value.insert(
         Key::from_bytes(b"ID".to_vec()),
@@ -485,7 +497,7 @@ pub fn wp_validate_auth_cookie<C: AuthContext + SessionStore>(
             },
         ],
     );
-    Ok(Some(user.id))
+    Ok(Some((user.id, in_grace)))
 }
 
 /// The default `determine_current_user` callbacks over plain HTTP:
@@ -500,6 +512,17 @@ pub fn determine_current_user<C: AuthContext + SessionStore>(
     is_admin: bool,
     grace: bool,
 ) -> Result<u64, AuthError> {
+    Ok(determine_current_user_grace(ctx, auth_cookie, logged_in_cookie, is_admin, grace)?.0)
+}
+
+/// determine_current_user, also returning `$GLOBALS['login_grace_period']`.
+pub fn determine_current_user_grace<C: AuthContext + SessionStore>(
+    ctx: &mut C,
+    auth_cookie: Option<&[u8]>,
+    logged_in_cookie: Option<&[u8]>,
+    is_admin: bool,
+    grace: bool,
+) -> Result<(u64, bool), AuthError> {
     if ctx
         .hooks()
         .has("determine_current_user", None, None)
@@ -509,21 +532,21 @@ pub fn determine_current_user<C: AuthContext + SessionStore>(
     }
     let auth = auth_cookie.filter(|c| !c.is_empty() && *c != b"0");
     let user = match auth {
-        Some(cookie) => wp_validate_auth_cookie(ctx, cookie, "auth", grace)?,
+        Some(cookie) => validate_auth_cookie(ctx, cookie, "auth", grace)?,
         None => {
             do_action(ctx, "auth_cookie_malformed", &[text(b""), text(b"")]);
             None
         }
     };
-    if let Some(id) = user {
-        return Ok(id);
+    if let Some(found) = user {
+        return Ok(found);
     }
     let logged_in = logged_in_cookie.filter(|c| !c.is_empty() && *c != b"0");
     match logged_in {
         Some(cookie) if !is_admin => {
-            Ok(wp_validate_auth_cookie(ctx, cookie, "logged_in", grace)?.unwrap_or(0))
+            Ok(validate_auth_cookie(ctx, cookie, "logged_in", grace)?.unwrap_or((0, false)))
         }
-        _ => Ok(0),
+        _ => Ok((0, false)),
     }
 }
 

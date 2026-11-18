@@ -10,9 +10,28 @@
 //   state site-editor       the state after an administrator first opened the
 //                           site editor: the active theme's user global
 //                           styles post exists
+//   state post-locked       ... and the editor holds the edit lock on post 1
+//   nonces                  prints {role: {current, previous}} heartbeat
+//                           nonces for the admin-screens sessions
 global $wpdb;
 if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') { throw new RuntimeException('Site editor contract requires the disposable reference'); }
 $mode = $args[0];
+if ($mode === 'nonces') {
+    // The heartbeat nonce for the current and the previous tick (age 2),
+    // bound to admin-screens-check.php's session tokens.
+    $out = [];
+    foreach (['administrator', 'editor', 'author', 'contributor', 'subscriber'] as $role) {
+        $user = $role === 'administrator' ? get_user_by('id', 1) : get_user_by('login', 'wprs_' . $role);
+        $token = 'wprs-admin-screen-' . $role . '-token-' . str_repeat('0', 16);
+        $tick = wp_nonce_tick('heartbeat-nonce');
+        $nonce = static function ($tick) use ($user, $token) {
+            return substr(wp_hash($tick . '|heartbeat-nonce|' . $user->ID . '|' . $token, 'nonce'), -12, 10);
+        };
+        $out[$role] = ['current' => $nonce($tick), 'previous' => $nonce($tick - 1)];
+    }
+    echo json_encode($out);
+    return;
+}
 if ($mode !== 'state') { throw new RuntimeException('Unknown site editor contract mode'); }
 $state = $args[1];
 $stylesheet = get_stylesheet();
@@ -43,8 +62,18 @@ switch ($state) {
         wp_set_current_user(0);
         break;
     case 'no-navigation':
-        foreach (get_posts(['post_type' => 'wp_navigation', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']) as $id) { wp_delete_post($id, true); }
-        foreach (wp_get_nav_menus() as $menu) { wp_delete_nav_menu($menu->term_id); }
+        if ($state === 'no-navigation') {
+            foreach (get_posts(['post_type' => 'wp_navigation', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']) as $id) { wp_delete_post($id, true); }
+            foreach (wp_get_nav_menus() as $menu) { wp_delete_nav_menu($menu->term_id); }
+        }
+        // Fall through: the post-locked and site editor states too.
+    case 'post-locked':
+        if ($state === 'post-locked') {
+            $editor = get_user_by('login', 'wprs_editor');
+            if (!$editor) { throw new RuntimeException('Missing fixture editor'); }
+            // A lock far in the future stays current whatever the clock.
+            update_post_meta(1, '_edit_lock', '9999999999:' . $editor->ID);
+        }
         // Fall through: the site editor state too.
     case 'site-editor':
         wp_set_current_user(1);

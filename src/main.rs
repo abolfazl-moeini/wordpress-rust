@@ -2223,9 +2223,13 @@ fn auth_check(secrets: Arc<wprs_auth::cookie::Secrets>) -> Result<(), Box<dyn st
     Ok(())
 }
 
-/// wp-admin/admin-ajax.php for anonymous GET requests whose action has no
-/// wp_ajax_nopriv_ handler: wp_die( '0', 400 ) through _ajax_wp_die_handler.
+/// wp-admin/admin-ajax.php: POST requests (src/admin/ajax.rs), and anonymous
+/// GET requests whose action has no wp_ajax_nopriv_ handler: wp_die( '0',
+/// 400 ) through _ajax_wp_die_handler.
 fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>, String> {
+    if ctx.method == "POST" {
+        return admin::ajax(ctx, query).map(Some);
+    }
     if ctx.method != "GET" {
         return Ok(None);
     }
