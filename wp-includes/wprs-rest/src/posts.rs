@@ -740,7 +740,14 @@ fn prepare_item<C: RestContext + 'static>(
         .filter(|f| !f.is_empty() && f != b"0")
         .unwrap_or_else(|| b"standard".to_vec());
     require_unhooked(ctx, "default_post_metadata")?;
-    let footnotes = data.meta(b"footnotes").unwrap_or_default().to_vec();
+    // get_post_meta( $id, 'footnotes', true ): the decoded stored value.
+    let footnotes = match data.meta(b"footnotes") {
+        None => Vec::new(),
+        Some(raw) => match wprs_php::decode_stored(raw) {
+            Value::String(text) => text,
+            _ => return unsupported("non-string footnotes meta"),
+        },
+    };
     let term_ids = |taxonomy: &[u8]| list(data.terms(taxonomy).map(|t| Value::Int(t.id)).collect());
     let class_list = if ty.viewable {
         post_class(ctx, ty, post, data)?

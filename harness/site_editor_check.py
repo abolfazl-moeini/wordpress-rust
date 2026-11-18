@@ -139,6 +139,10 @@ HEADER_WITH_NAV = ('<!-- wp:group {"align":"full","layout":{"type":"default"}} -
                    '<!-- wp:site-title {"level":0} /-->\n'
                    '<!-- wp:navigation {"ref":4,"overlayBackgroundColor":"base","overlayTextColor":"contrast","layout":{"type":"flex","justifyContent":"right","flexWrap":"wrap"}} /-->'
                    '</div>\n<!-- /wp:group -->')
+FOOTNOTE_CONTENT = ('<!-- wp:paragraph -->\n<p>Footnoted text<sup data-fn="f1a2b3c4-0000-4000-8000-000000000001" class="fn">'
+                    '<a href="#f1a2b3c4-0000-4000-8000-000000000001" id="f1a2b3c4-0000-4000-8000-000000000001-link">1</a></sup></p>\n'
+                    '<!-- /wp:paragraph -->\n\n<!-- wp:footnotes /-->')
+FOOTNOTES = '[{"content":"A note","id":"f1a2b3c4-0000-4000-8000-000000000001"}]'
 # Saves, each with the reads that show their effect (`steps`).
 SAVES = [
     ('save-header', [
@@ -191,6 +195,20 @@ SAVES = [
         ('GET', '/', None),
         ('POST', '/?rest_route=/wp/v2/settings', {'site_logo': 0}),
         ('GET', '/?p=1', None),
+    ]),
+    ('footnotes-post', [
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': FOOTNOTE_CONTENT, 'meta': {'footnotes': FOOTNOTES}}),
+        ('GET', '/?rest_route=/wp/v2/posts/1/revisions&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'meta': {'footnotes': FOOTNOTES.replace('A note', 'An edited note')}}),
+        ('GET', '/?rest_route=/wp/v2/posts/1/revisions&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': FOOTNOTE_CONTENT, 'meta': {'footnotes': FOOTNOTES.replace('A note', 'An edited note')}}),
+        ('GET', '/?rest_route=/wp/v2/posts/1&context=edit', None),
+        ('GET', '/?p=1', None),
+    ]),
+    ('footnotes-page-create', [
+        ('POST', '/?rest_route=/wp/v2/pages',
+         {'title': 'Footnoted', 'status': 'publish', 'content': FOOTNOTE_CONTENT, 'meta': {'footnotes': FOOTNOTES}}),
+        ('GET', '/?pagename=footnoted', None),
     ]),
     ('create-navigation', [
         ('POST', '/?rest_route=/wp/v2/navigation',

@@ -248,6 +248,11 @@ fn prepare_revision<C: RestContext + 'static>(
             .into_iter()
             .next()
             .unwrap_or_default();
+        // The stored value as get_post_meta() returns it (SPEC 5.3).
+        let footnotes = match wprs_php::decode_stored(&footnotes) {
+            Value::String(text) => text,
+            _ => return unsupported("non-string footnotes meta"),
+        };
         fields.push(("meta", assoc(vec![("footnotes", text(&footnotes))])));
     }
     if autosave && edit && exact("preview_link") {

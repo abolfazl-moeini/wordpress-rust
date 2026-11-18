@@ -102,7 +102,15 @@ fn check_supported_args(ty: &posts::PostType, args: &PhpArray) -> Result<(), Res
     match param(args, "meta") {
         None => {}
         Some(Value::Array(meta)) if meta.is_empty() => {}
-        Some(_) => return unsupported("REST post meta writes"),
+        // The footnotes meta field (registered for the types that support the
+        // editor, custom fields and revisions) with a string value.
+        Some(Value::Array(meta))
+            if crate::post_updates::revisioned_meta_keys(ty.name).contains(&"footnotes")
+                && meta.iter().all(|(key, value)| {
+                    matches!(key, Key::String(k) if k == b"footnotes")
+                        && matches!(value, Value::String(_))
+                }) => {}
+        Some(_) => return unsupported("REST post meta writes other than footnotes strings"),
     }
     match param(args, "template") {
         None => {}
@@ -876,7 +884,8 @@ fn insert_post<C: RestContext>(
     prepared: &Prepared,
     edit_date: bool,
 ) -> Result<Result<i64, RestErrorResponse>, RestError> {
-    insert_post_with(ctx, ty, before, prepared, edit_date, false)
+    // The controller calls wp_after_insert_post itself, after its meta.
+    insert_post_inner(ctx, ty, before, prepared, edit_date, false, false)
 }
 
 /// wp_insert_post/wp_update_post; `doing_autosave` is DOING_AUTOSAVE, under
@@ -888,6 +897,20 @@ pub(crate) fn insert_post_with<C: RestContext>(
     prepared: &Prepared,
     edit_date: bool,
     doing_autosave: bool,
+) -> Result<Result<i64, RestErrorResponse>, RestError> {
+    insert_post_inner(ctx, ty, before, prepared, edit_date, doing_autosave, true)
+}
+
+/// `after_insert`: wp_insert_post fires wp_after_insert_post itself (its
+/// wp_save_post_revision_on_insert saves the revision of an update).
+fn insert_post_inner<C: RestContext>(
+    ctx: &mut C,
+    ty: &posts::PostType,
+    before: Option<Row>,
+    prepared: &Prepared,
+    edit_date: bool,
+    doing_autosave: bool,
+    after_insert: bool,
 ) -> Result<Result<i64, RestErrorResponse>, RestError> {
     let update = before.is_some();
     let now = wprs_auth::cookie::AuthContext::now(ctx);
@@ -1167,17 +1190,28 @@ pub(crate) fn insert_post_with<C: RestContext>(
         let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
         // post_updated: wp_save_post_revision, wp_check_for_changed_slugs and
         // wp_check_for_changed_dates.
-        if !doing_autosave {
-            let prefix = ctx.table_prefix();
-            if !ctx.query_rows(&format!("SELECT meta_key FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"))?.is_empty() {
-                return unsupported("REST updates with revisioned post metadata");
-            }
-            save_revision(ctx, id, &after)?;
-        }
+        // wp_save_post_revision is skipped here: wp_after_insert_post saves
+        // the revision (wp_save_post_revision_on_insert).
         check_for_changed_slugs(ctx, ty, id, &after, before)?;
         check_for_changed_dates(ctx, ty, id, &after, before)?;
+        if after_insert && !doing_autosave {
+            after_insert_revision(ctx, id)?;
+        }
     }
     Ok(Ok(id))
+}
+
+/// wp_after_insert_post( $post, true, ... ): wp_save_post_revision_on_insert.
+pub(crate) fn after_insert_revision<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_rows(&format!("SELECT meta_key FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_ignored_hooked_blocks' LIMIT 1"))?
+        .is_empty()
+    {
+        return unsupported("revisions of posts with ignored hooked blocks metadata");
+    }
+    let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    save_revision(ctx, id, &after)
 }
 
 /// wp_transition_post_status with the core default callbacks.
@@ -1355,7 +1389,7 @@ fn after_insert<C: RestContext + 'static>(
     id: i64,
     args: &PhpArray,
     create: bool,
-) -> Result<(), RestError> {
+) -> Result<Result<(), RestErrorResponse>, RestError> {
     require_unhooked(ctx, &format!("rest_insert_{}", ty.name))?;
     require_unhooked(ctx, &format!("rest_after_insert_{}", ty.name))?;
     if ty.name == "post" {
@@ -1374,6 +1408,67 @@ fn after_insert<C: RestContext + 'static>(
             set_object_terms(ctx, id, &ids, taxonomy)?;
         }
     }
+    // WP_REST_Meta_Fields::update_value for the footnotes field.
+    if let Some(Value::Array(meta)) = param(args, "meta")
+        && let Some(Value::String(value)) = meta.get(&Key::from_bytes(b"footnotes".to_vec()))
+    {
+        let value = value.clone();
+        // update_meta_value: no change when the one stored value is equal
+        // (sanitize_meta has no footnotes callback).
+        let stored = meta_values(ctx, id, "footnotes")?;
+        let same = stored.len() == 1
+            && matches!(wprs_php::decode_stored(&stored[0]), Value::String(s) if s == value);
+        if !same {
+            // edit_post_meta for a registered, unprotected key maps to edit_post.
+            require_unhooked(ctx, "auth_post_meta_footnotes")?;
+            require_unhooked(ctx, &format!("auth_post_{}_meta_footnotes", ty.name))?;
+            if !crate::can(
+                ctx,
+                b"edit_post_meta",
+                &[Value::Int(id), crate::text(b"footnotes")],
+            )? {
+                return Ok(Err(RestErrorResponse {
+                    code: "rest_cannot_update",
+                    message: "Sorry, you are not allowed to edit the footnotes custom field.",
+                    status: crate::auth_required_code(ctx),
+                }));
+            }
+            update_metadata(ctx, id, "footnotes", &value)?;
+        }
+    }
+    Ok(Ok(()))
+}
+
+/// update_metadata( 'post', $id, $key, $value ) for a scalar string: adds
+/// the row when the key is absent, else rewrites every row of the key.
+fn update_metadata<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    key: &str,
+    value: &[u8],
+) -> Result<(), RestError> {
+    meta_hooks(ctx, key)?;
+    // maybe_serialize per SPEC 5.3: a string that would decode is quoted.
+    let stored = wprs_php::encode_stored(&Value::String(value.to_vec()))
+        .map_err(|_| RestError::Unsupported("post meta encoding".into()))?;
+    if meta_values(ctx, id, key)?.is_empty() {
+        ctx.insert_row(
+            "postmeta",
+            &[
+                ("post_id", Field::Int(id)),
+                ("meta_key", Field::text(key)),
+                ("meta_value", Field::Text(stored)),
+            ],
+        )
+        .map_err(model_error)?;
+        return Ok(());
+    }
+    ctx.update_rows(
+        "postmeta",
+        &[("meta_value", Field::Text(stored))],
+        &[("post_id", Field::Int(id)), ("meta_key", Field::text(key))],
+    )
+    .map_err(model_error)?;
     Ok(())
 }
 
@@ -1407,7 +1502,9 @@ pub(crate) fn create<C: RestContext + 'static>(
         Ok(id) => id,
         Err(error) => return Ok(Err(error)),
     };
-    after_insert(ctx, ty, id, args, true)?;
+    if let Err(error) = after_insert(ctx, ty, id, args, true)? {
+        return Ok(Err(error));
+    }
     let mut response = posts::written_response(ctx, ty, id)?;
     response.status = 201;
     response.header(
@@ -1461,7 +1558,11 @@ pub(crate) fn update<C: RestContext + 'static>(
         Ok(_) => {}
         Err(error) => return Ok(Err(error)),
     }
-    after_insert(ctx, ty, id, args, false)?;
+    if let Err(error) = after_insert(ctx, ty, id, args, false)? {
+        return Ok(Err(error));
+    }
+    // wp_after_insert_post( $post, true, $post_before ).
+    after_insert_revision(ctx, id)?;
     Ok(Ok(posts::written_response(ctx, ty, id)?))
 }
 
@@ -1547,13 +1648,5 @@ pub(crate) fn publish_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), R
     .map_err(model_error)?;
     transition_post_status(ctx, ty, id, b"publish", &old_status)?;
     // wp_after_insert_post: wp_save_post_revision_on_insert.
-    let prefix = ctx.table_prefix();
-    if !ctx
-        .query_rows(&format!("SELECT meta_key FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"))?
-        .is_empty()
-    {
-        return unsupported("publishing posts with revisioned post metadata");
-    }
-    let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
-    save_revision(ctx, id, &after)
+    after_insert_revision(ctx, id)
 }
