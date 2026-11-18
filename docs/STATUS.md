@@ -61,8 +61,9 @@ capabilities) and M5 (REST reads).
   decision pending). upload.php (library) and attachment post.php: not yet.
 - Feeds: posts RSS2 with archive/search titles, post/page comment feeds, emoji
   staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
-- Cron: wp-cron.php (lock, reschedule, publish_future_post, expired transients;
-  `cron:wp-cron`, 22 state programs). Other core-hooked events refuse before
+- Cron: wp-cron.php (lock, reschedule, publish_future_post, expired transients,
+  trash and auto-draft cleanup; `cron:wp-cron`, 24 state programs). Expired
+  trashed comments and other core-hooked events refuse before
   writing; no in-process scheduler or spawn_cron yet.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.

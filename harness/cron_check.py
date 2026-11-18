@@ -46,6 +46,8 @@ PROGRAMS = [
     ('doing-param-mismatch', 'GET', 'doing_wp_cron=1700000001', None),
     ('scheduled-delete', 'GET', '', None),
     ('auto-draft-delete', 'GET', '', None),
+    ('scheduled-delete-expired', 'GET', '', None),
+    ('auto-draft-expired', 'GET', '', None),
 ]
 
 

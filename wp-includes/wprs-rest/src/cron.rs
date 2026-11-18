@@ -401,8 +401,8 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
                             }
                         }
                     }
-                    "wp_scheduled_delete" => check_scheduled_delete(ctx)?,
-                    "wp_scheduled_auto_draft_delete" => check_auto_draft_delete(ctx)?,
+                    "wp_scheduled_delete" => scheduled_delete(ctx, false)?,
+                    "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, false)?,
                     _ => {}
                 }
             }
@@ -411,33 +411,111 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
     Ok(())
 }
 
-/// wp_scheduled_delete(): runs only when nothing has been in the trash for
-/// EMPTY_TRASH_DAYS; deleting trashed posts and comments is not ported.
-fn check_scheduled_delete<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+fn post_type_of(post: &wprs_query::Row) -> Result<&'static crate::posts::PostType, RestError> {
+    match crate::post_writes::field(post, "post_type").as_slice() {
+        b"post" => Ok(&crate::posts::POST),
+        b"page" => Ok(&crate::posts::PAGE),
+        _ => unsupported("cron deletion of other post types"),
+    }
+}
+
+/// delete_{post,comment}_meta( $id, $key ) for every row of the key.
+fn delete_meta<C: RestContext>(
+    ctx: &mut C,
+    kind: &str,
+    id: i64,
+    meta_key: &str,
+) -> Result<(), RestError> {
+    for hook in [
+        format!("delete_{kind}_metadata"),
+        format!("delete_{kind}_meta"),
+        format!("deleted_{kind}_meta"),
+    ] {
+        crate::require_unhooked(ctx, &hook)?;
+    }
+    let prefix = ctx.table_prefix();
+    let column = if kind == "post" {
+        "post_id"
+    } else {
+        "comment_id"
+    };
+    ctx.query_column(&format!(
+        "DELETE FROM {prefix}{kind}meta WHERE {column} = {id} AND meta_key = '{meta_key}'"
+    ))?;
+    Ok(())
+}
+
+/// wp_scheduled_delete(). With `run` false it only refuses what it cannot do,
+/// so a refusal comes before any write.
+fn scheduled_delete<C: RestContext>(ctx: &mut C, run: bool) -> Result<(), RestError> {
     if ctx.unported_write_constant().is_some() {
         return unsupported("wp_scheduled_delete with a configured trash constant");
     }
     let before = wprs_auth::cookie::AuthContext::now(ctx) - 30 * 86400;
     let prefix = ctx.table_prefix();
-    for table in ["postmeta", "commentmeta"] {
-        if !ctx
-            .query_column(&format!("SELECT meta_value FROM {prefix}{table} WHERE meta_key = '_wp_trash_meta_time' AND meta_value < {before} LIMIT 1"))?
-            .is_empty()
-        {
-            return unsupported("wp_scheduled_delete with expired trash");
+    let posts = ctx.query_column(&format!(
+        "SELECT post_id FROM {prefix}postmeta WHERE meta_key = '_wp_trash_meta_time' AND meta_value < {before}"
+    ))?;
+    for id in posts {
+        let id = Value::String(id).to_int();
+        if id == 0 {
+            continue;
+        }
+        match crate::posts::get_post(ctx, id)? {
+            Some(post) if crate::post_writes::field(&post, "post_status") == b"trash" => {
+                let ty = post_type_of(&post)?;
+                crate::post_deletes::delete_checks(ctx, ty, id, b"trash")?;
+                if run {
+                    crate::post_deletes::delete_rows(ctx, id)?;
+                }
+            }
+            _ => {
+                if run {
+                    delete_meta(ctx, "post", id, "_wp_trash_meta_status")?;
+                    delete_meta(ctx, "post", id, "_wp_trash_meta_time")?;
+                }
+            }
+        }
+    }
+    let comments = ctx.query_column(&format!(
+        "SELECT comment_id FROM {prefix}commentmeta WHERE meta_key = '_wp_trash_meta_time' AND meta_value < {before}"
+    ))?;
+    for id in comments {
+        let id = Value::String(id).to_int();
+        if id == 0 {
+            continue;
+        }
+        let approved = ctx.query_column(&format!(
+            "SELECT comment_approved FROM {prefix}comments WHERE comment_ID = {id}"
+        ))?;
+        if approved.first().is_some_and(|status| status == b"trash") {
+            return unsupported("wp_delete_comment for expired trashed comments");
+        }
+        if run {
+            delete_meta(ctx, "comment", id, "_wp_trash_meta_time")?;
+            delete_meta(ctx, "comment", id, "_wp_trash_meta_status")?;
         }
     }
     Ok(())
 }
 
-/// wp_delete_auto_drafts(): runs only when no auto-draft is a week old.
-fn check_auto_draft_delete<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+/// wp_delete_auto_drafts(): force-deletes auto-drafts older than a week.
+fn delete_auto_drafts<C: RestContext>(ctx: &mut C, run: bool) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
-    if !ctx
-        .query_column(&format!("SELECT ID FROM {prefix}posts WHERE post_status = 'auto-draft' AND DATE_SUB( NOW(), INTERVAL 7 DAY ) > post_date LIMIT 1"))?
-        .is_empty()
-    {
-        return unsupported("wp_delete_auto_drafts with week-old auto-drafts");
+    let ids = ctx.query_column(&format!(
+        "SELECT ID FROM {prefix}posts WHERE post_status = 'auto-draft' AND DATE_SUB( NOW(), INTERVAL 7 DAY ) > post_date"
+    ))?;
+    for id in ids {
+        let id = Value::String(id).to_int();
+        let Some(post) = crate::posts::get_post(ctx, id)? else {
+            continue;
+        };
+        let ty = post_type_of(&post)?;
+        let status = crate::post_writes::field(&post, "post_status");
+        crate::post_deletes::delete_checks(ctx, ty, id, &status)?;
+        if run {
+            crate::post_deletes::delete_rows(ctx, id)?;
+        }
     }
     Ok(())
 }
@@ -572,8 +650,8 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
             let force_db = first_arg(args).is_some_and(Value::to_bool);
             wprs_options::transients::delete_expired(ctx, force_db)?;
         }
-        "wp_scheduled_delete" => check_scheduled_delete(ctx)?,
-        "wp_scheduled_auto_draft_delete" => check_auto_draft_delete(ctx)?,
+        "wp_scheduled_delete" => scheduled_delete(ctx, true)?,
+        "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, true)?,
         _ => {}
     }
     Ok(())

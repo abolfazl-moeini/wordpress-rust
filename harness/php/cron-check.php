@@ -110,6 +110,40 @@ switch ($program) {
     case 'scheduled-delete':
         $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_delete');
         break;
+    case 'scheduled-delete-expired':
+        $make = static function ($title, $type = 'post') {
+            $id = wp_insert_post(['post_title' => $title, 'post_content' => 'Body of ' . $title, 'post_status' => 'draft', 'post_type' => $type], true);
+            if (is_wp_error($id)) { throw new RuntimeException($id->get_error_message()); }
+            add_post_meta($id, 'wprs_cron_meta', 'kept until deleted');
+            wp_trash_post($id);
+            return $id;
+        };
+        $old = $make('Expired trash');
+        wp_set_post_tags($old, ['wprs-cron-tag'], true);
+        update_post_meta($old, '_wp_trash_meta_time', $now - 31 * DAY_IN_SECONDS);
+        $old_page = $make('Expired trash page', 'page');
+        update_post_meta($old_page, '_wp_trash_meta_time', $now - 40 * DAY_IN_SECONDS);
+        $recent = $make('Recent trash');
+        update_post_meta($recent, '_wp_trash_meta_time', $now - 29 * DAY_IN_SECONDS);
+        // Stray trash meta on a live post and comment is only removed.
+        add_post_meta($ids['published'], '_wp_trash_meta_status', 'publish');
+        add_post_meta($ids['published'], '_wp_trash_meta_time', $now - 60 * DAY_IN_SECONDS);
+        $comment = (int)$wpdb->get_var($wpdb->prepare("SELECT comment_ID FROM $wpdb->comments WHERE comment_approved = '1' AND comment_post_ID = %d ORDER BY comment_ID LIMIT 1", $ids['published']));
+        add_comment_meta($comment, '_wp_trash_meta_status', '1');
+        add_comment_meta($comment, '_wp_trash_meta_time', $now - 60 * DAY_IN_SECONDS);
+        add_post_meta(999999990, '_wp_trash_meta_time', $now - 60 * DAY_IN_SECONDS);
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_delete');
+        break;
+    case 'auto-draft-expired':
+        foreach ([['Old auto-draft', 'post', 10], ['Old page auto-draft', 'page', 8], ['New auto-draft', 'post', 6]] as [$title, $type, $days]) {
+            $id = wp_insert_post(['post_title' => $title, 'post_status' => 'auto-draft', 'post_type' => $type], true);
+            if (is_wp_error($id)) { throw new RuntimeException($id->get_error_message()); }
+            add_post_meta($id, 'wprs_cron_meta', $title);
+            $wpdb->update($wpdb->posts, ['post_date' => gmdate('Y-m-d H:i:s', $now - $days * DAY_IN_SECONDS)], ['ID' => $id]);
+            clean_post_cache($id);
+        }
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_auto_draft_delete');
+        break;
     case 'auto-draft-delete':
         $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_scheduled_auto_draft_delete');
         break;
