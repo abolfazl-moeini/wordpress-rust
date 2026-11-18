@@ -27,6 +27,7 @@ mod search;
 mod settings;
 mod term_writes;
 mod terms;
+mod type_objects;
 pub mod url;
 mod users;
 
@@ -279,6 +280,10 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp/v2/tags"
                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                 | r"/wp/v2/tags/(?P<id>[\d]+)"
+                | "/wp/v2/types"
+                | r"/wp/v2/types/(?P<type>[\w-]+)"
+                | "/wp/v2/taxonomies"
+                | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
         )
 }
 pub(crate) fn forbidden() -> RestErrorResponse {
@@ -342,14 +347,11 @@ fn permission<C: RestContext>(
     }
     match (route, method) {
         ("/wp/v2/users", "GET") => users::get_items_permission(ctx, q),
-        (
-            "/wp/v2/types"
-            | r"/wp/v2/types/(?P<type>[\w-]+)"
-            | "/wp/v2/taxonomies"
-            | "/wp/v2/statuses"
-            | "/wp/v2/search",
-            "GET",
-        ) => Ok(Ok(())),
+        ("/wp/v2/types", "GET") => discovery::types_permission(ctx, q),
+        ("/wp/v2/taxonomies", "GET") => discovery::taxonomies_permission(ctx, q),
+        (r"/wp/v2/types/(?P<type>[\w-]+)" | "/wp/v2/statuses" | "/wp/v2/search", "GET") => {
+            Ok(Ok(()))
+        }
         ("/wp/v2/settings", "GET" | "POST" | "PUT" | "PATCH") => settings::permission(ctx),
         ("/wp/v2/menu-locations" | r"/wp/v2/menu-locations/(?P<location>[\w-]+)", "GET") => {
             registries::menu_locations_permission(ctx)
@@ -364,7 +366,7 @@ fn permission<C: RestContext>(
             posts::get_item_permission(ctx, &posts::ATTACHMENT, matched, q)
         }
         (r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)", "GET") => {
-            Ok(discovery::taxonomy_permission(matched))
+            discovery::taxonomy_permission(ctx, matched, q)
         }
         (r"/wp/v2/statuses/(?P<status>[\w-]+)", "GET") => Ok(discovery::status_permission(matched)),
         ("/wp/v2/comments", "GET") => comments::get_items_permission(ctx, q),
@@ -932,6 +934,7 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
                     "/wp/v2/users/me" => users::get_current_item(ctx, &query),
+
                     _ => unsupported(format!("REST handler {method} {route}")),
                 }
             }

@@ -534,6 +534,10 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | "/wp/v2/tags"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                                 | r"/wp/v2/tags/(?P<id>[\d]+)"
+                                | "/wp/v2/types"
+                                | r"/wp/v2/types/(?P<type>[\w-]+)"
+                                | "/wp/v2/taxonomies"
+                                | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
                         ) =>
                 {
                     query.edit = true
@@ -929,6 +933,24 @@ pub(crate) fn includes_links(get: &PhpArray) -> Result<bool, RestError> {
                 || (get.get(&key("_embed")).is_some() && included(b"_embedded")))
         }
     }
+}
+
+/// get_fields_for_response's requested `_fields` (trimmed), or None when the
+/// request has none: for controllers that test `in_array( $field, $fields )`
+/// instead of rest_is_field_included.
+pub(crate) fn requested_fields(get: &PhpArray) -> Result<Option<Vec<Vec<u8>>>, RestError> {
+    let Some(value) = get.get(&key("_fields")) else {
+        return Ok(None);
+    };
+    let fields: Vec<Vec<u8>> = parse_list(value)?
+        .into_iter()
+        .map(|f| wprs_auth::pluggable::php_trim(&f).to_vec())
+        .collect();
+    Ok(if fields.is_empty() {
+        None
+    } else {
+        Some(fields)
+    })
 }
 
 /// rest_filter_response_fields on non-error response data.
