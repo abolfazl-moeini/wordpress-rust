@@ -22,6 +22,7 @@ mod profile;
 mod screens;
 mod settings;
 mod terms;
+mod upload;
 
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -58,6 +59,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/options-reading.php" => "options-reading.php",
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
+        "/wp-admin/upload.php" => "upload.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
         "/wp-admin/comment.php" => "comment.php",
         "/wp-admin/edit-comments.php" => "edit-comments.php",

@@ -79,8 +79,10 @@ fn allowed_mimes(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<(String, String
         .collect())
 }
 
-/// wp_enqueue_media( array( 'post' => $post_id ) ).
-pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post_id: i64) -> Result<()> {
+/// wp_enqueue_media( array( 'post' => $post_id ) ), or wp_enqueue_media()
+/// without a post (None).
+pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i64>) -> Result<()> {
+    let post_id = post.unwrap_or(0);
     for hook in [
         "media_upload_tabs",
         "media_library_show_audio_playlist",
@@ -195,11 +197,15 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post_id: i64) -
         ),
         (
             "post",
-            assoc(vec![
-                ("id", Value::Int(post_id)),
-                ("nonce", text(update.as_bytes())),
-                ("featuredImageId", featured),
-            ]),
+            if post.is_some() {
+                assoc(vec![
+                    ("id", Value::Int(post_id)),
+                    ("nonce", text(update.as_bytes())),
+                    ("featuredImageId", featured),
+                ])
+            } else {
+                assoc(vec![("id", Value::Int(0))])
+            },
         ),
         ("defaultProps", props),
         (

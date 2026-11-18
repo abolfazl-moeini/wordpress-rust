@@ -41,7 +41,10 @@ PATHS = ['/wp-admin/tools.php', '/wp-admin/', '/wp-admin/index.php', '/wp-admin/
          '/wp-admin/edit.php?post_type=page&post_status=draft', '/wp-admin/edit.php?post_type=page&post_status=trash',
          '/wp-admin/edit.php?post_type=page&orderby=title&order=desc', '/wp-admin/edit.php?post_type=page&s=Harness',
          '/wp-admin/edit.php?post_type=page&paged=2',
-         '/wp-admin/options-reading.php', '/wp-admin/media-new.php']
+         '/wp-admin/options-reading.php', '/wp-admin/media-new.php',
+         # The Media Library grid: the default mode, the mode switch (stored
+         # as a user option) and the search box value.
+         '/wp-admin/upload.php', '/wp-admin/upload.php?mode=grid', '/wp-admin/upload.php?s=pixel%20%22q%22']
 
 # Screens compared for some roles only: the menu-level denial of General
 # Settings (its form for administrators is not ported yet).

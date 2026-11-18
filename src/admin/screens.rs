@@ -26,6 +26,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if matches!(pagenow, "post-new.php" | "post.php") {
         return editor_screen(ctx, pagenow, query);
     }
+    if pagenow == "upload.php" {
+        return upload_screen(ctx, query);
+    }
     if pagenow == "async-upload.php" {
         if ctx.method != "POST" {
             return unsupported("async-upload.php without a POST upload");
@@ -522,6 +525,29 @@ fn edit_comments(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
     let content = super::comments_list::render(ctx, &mut admin, &table)?;
     body.extend(content.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
+
+/// wp-admin/upload.php (the Media Library).
+fn upload_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let request = super::upload::Request::parse(query)?;
+    // WP_Screen::get(): the upload screen's post type is attachment.
+    let mut admin = match bootstrap(ctx, "upload.php", "attachment")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    if let Err(message) = super::upload::prepare(ctx, &mut admin, &request)? {
+        return die(ctx, &admin, &message, None, 500);
+    }
+    let menu_html = menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    body.extend(super::upload::render(ctx, &mut admin, &request)?.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
     Ok(Response {

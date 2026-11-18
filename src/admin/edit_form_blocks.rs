@@ -364,7 +364,7 @@ pub(crate) fn build(
     // wp_is_block_theme() && supportsTemplateMode.
     require_unhooked(ctx, "default_wp_template_part_areas")?;
     settings.push(("defaultTemplatePartAreas".into(), template_part_areas()));
-    super::media_enqueue::wp_enqueue_media(ctx, admin, id)?;
+    super::media_enqueue::wp_enqueue_media(ctx, admin, Some(id))?;
     tinymce_inline_scripts(ctx, admin)?;
     wp_enqueue_editor(ctx, admin)?;
     admin.enqueue_style("wp-edit-post")?;
