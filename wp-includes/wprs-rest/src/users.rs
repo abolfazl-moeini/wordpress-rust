@@ -524,7 +524,11 @@ pub(crate) fn get_current_item<C: RestContext>(ctx: &mut C, q: &crate::params::Q
     else {
         return crate::unsupported("a current user without a users row");
     };
-    let mut response = prepare_item(ctx, &user)?;
+    let mut response = if q.edit {
+        prepare_item_edit(ctx, &user)?
+    } else {
+        prepare_item(ctx, &user)?
+    };
     if q.embed {
         response.data = crate::embed_view(response.data, EMBED);
     }
@@ -568,4 +572,111 @@ pub(crate) fn get_item<C: RestContext>(
         response.data = crate::embed_view(response.data, EMBED);
     }
     Ok(Ok(response))
+}
+
+/// A user's single meta value (get_user_meta( $id, $key, true )).
+fn user_meta<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    key: &str,
+) -> Result<Option<Vec<u8>>, RestError> {
+    require_unhooked(ctx, "get_user_metadata")?;
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id ASC LIMIT 1"
+    ))?;
+    Ok(rows.into_iter().next())
+}
+
+/// A non-empty PHP array as `(object)`; an empty one would encode as `{}`.
+fn object_of(array: PhpArray, what: &str) -> Result<Value, RestError> {
+    if array.is_empty() {
+        return crate::unsupported(format!("users with empty {what}"));
+    }
+    Ok(Value::Array(array))
+}
+
+/// WP_REST_Users_Controller::prepare_item_for_response in the edit context.
+fn prepare_item_edit<C: RestContext>(ctx: &mut C, user: &Row) -> Result<RestResponse, RestError> {
+    require_unhooked(ctx, "rest_prepare_user")?;
+    let id = id_of(user);
+    let nicename = field(user, "user_nicename");
+    let first_name = user_meta(ctx, id, "first_name")?.unwrap_or_default();
+    let last_name = user_meta(ctx, id, "last_name")?.unwrap_or_default();
+    let nickname = user_meta(ctx, id, "nickname")?.unwrap_or_default();
+    // get_user_locale(): the user's locale meta, else get_locale().
+    for hook in ["locale", "pre_determine_locale", "determine_locale"] {
+        require_unhooked(ctx, hook)?;
+    }
+    let locale = match user_meta(ctx, id, "locale")? {
+        Some(locale) if !locale.is_empty() => locale,
+        _ => match wprs_options::get(ctx, "WPLANG", None)? {
+            Value::String(site) if !site.is_empty() => site,
+            _ => b"en_US".to_vec(),
+        },
+    };
+    // gmdate( 'c', strtotime( $user->user_registered ) ) in UTC.
+    let registered = field(user, "user_registered");
+    let registered = std::str::from_utf8(&registered)
+        .ok()
+        .and_then(|r| chrono::NaiveDateTime::parse_from_str(r, "%Y-%m-%d %H:%M:%S").ok())
+        .ok_or_else(|| RestError::Unsupported("non-datetime user_registered".into()))?
+        .format("%Y-%m-%dT%H:%M:%S+00:00")
+        .to_string();
+    let caps_user = wprs_auth::capabilities::get_userdata(ctx, &Value::Int(id))
+        .map_err(|e| RestError::Unsupported(format!("{e:?}")))?
+        .ok_or_else(|| RestError::Unsupported("a current user without capabilities".into()))?;
+    let roles = list(
+        caps_user
+            .roles
+            .iter()
+            .map(|role| match role {
+                Key::String(s) => text(s),
+                Key::Int(n) => Value::Int(*n),
+            })
+            .collect(),
+    );
+    // The registered user meta: wp_persisted_preferences (an object).
+    let prefix = ctx.table_prefix();
+    let preferences = match user_meta(ctx, id, &format!("{prefix}persisted_preferences"))? {
+        None => list(Vec::new()),
+        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
+            value @ Value::Array(_) => value,
+            _ => return crate::unsupported("non-array persisted preferences"),
+        },
+    };
+    let data = assoc(vec![
+        ("id", Value::Int(id)),
+        ("username", text(&field(user, "user_login"))),
+        ("name", text(&field(user, "display_name"))),
+        ("first_name", text(&first_name)),
+        ("last_name", text(&last_name)),
+        ("email", text(&field(user, "user_email"))),
+        ("url", text(&field(user, "user_url"))),
+        ("description", text(&description(ctx, id)?)),
+        ("link", text(&author_posts_url(ctx, id, &nicename)?)),
+        ("locale", text(&locale)),
+        ("nickname", text(&nickname)),
+        ("slug", text(&nicename)),
+        ("roles", roles),
+        ("registered_date", text(registered.as_bytes())),
+        (
+            "capabilities",
+            object_of(caps_user.allcaps, "capabilities")?,
+        ),
+        (
+            "extra_capabilities",
+            object_of(caps_user.caps, "extra capabilities")?,
+        ),
+        ("avatar_urls", avatar_urls(ctx, &field(user, "user_email"))?),
+        ("meta", assoc(vec![("persisted_preferences", preferences)])),
+    ]);
+    let mut response = RestResponse::new(data);
+    let mut links = Links::new();
+    let self_url = rest_url(ctx, format!("wp/v2/users/{id}").as_bytes())?;
+    add_link(&mut links, "self", self_url, Vec::new());
+    let collection = rest_url(ctx, b"wp/v2/users")?;
+    add_link(&mut links, "collection", collection, Vec::new());
+    response.links = links;
+    Ok(response)
 }

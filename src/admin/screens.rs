@@ -15,6 +15,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         };
         return super::options::handle(ctx, &mut admin, &mut request);
     }
+    if matches!(pagenow, "post-new.php" | "post.php") {
+        return editor_screen(ctx, pagenow, query);
+    }
     let mut settings_updated = false;
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
@@ -172,6 +175,15 @@ fn bootstrap(
     let (id, base) = match pagenow {
         "index.php" => ("dashboard".to_string(), "dashboard".to_string()),
         "edit.php" => (format!("edit-{typenow}"), "edit".to_string()),
+        // WP_Screen::get(): post.php and post-new.php are the post type's
+        // `post` screen; post-new.php adds the 'add' action.
+        "post.php" | "post-new.php" => {
+            let post_type = if typenow.is_empty() { "post" } else { typenow };
+            if pagenow == "post-new.php" {
+                admin.screen_action = "add".into();
+            }
+            (post_type.to_string(), "post".to_string())
+        }
         _ => {
             let id = pagenow.trim_end_matches(".php").to_string();
             (id.clone(), id)
@@ -179,7 +191,12 @@ fn bootstrap(
     };
     admin.screen.id = id;
     admin.screen.base = base;
-    admin.screen.post_type = typenow.into();
+    admin.screen.post_type = if matches!(pagenow, "post.php" | "post-new.php") && typenow.is_empty()
+    {
+        "post".into()
+    } else {
+        typenow.into()
+    };
     Ok(Ok(admin))
 }
 
@@ -365,4 +382,43 @@ fn tools(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     }
     out.push_str("</div>\n");
     Ok(out)
+}
+
+/// post-new.php and post.php?action=edit: the block editor screen.
+fn editor_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
+    let request = super::editor::Request::parse(pagenow, query)?;
+    let typenow = super::editor::typenow(ctx, pagenow, &request)?;
+    let mut admin = match bootstrap(ctx, pagenow, &typenow)? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    let prepared = if pagenow == "post-new.php" {
+        super::editor::prepare_new(ctx, &mut admin, &request)?
+    } else {
+        super::editor::prepare_edit(ctx, &mut admin, &request)?
+    };
+    let editor = match prepared {
+        Ok(editor) => editor,
+        Err(super::editor::Denied::Die(message, title, status)) => {
+            return die(ctx, &admin, &message, title.as_deref(), status);
+        }
+        Err(super::editor::Denied::Redirect(location)) => {
+            let headers = page::response_headers(ctx, &admin)?;
+            return login::redirect(ctx, headers, location.into_bytes(), 302);
+        }
+    };
+    if pagenow == "post.php" {
+        admin.edit_title = super::editor::post_title_for_admin_title(ctx, editor.ty, &editor.post)?;
+        admin.toolbar_edit_node = super::editor::toolbar_edit_node(ctx, editor.ty, &editor.post)?;
+    }
+    let menu_html = menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    body.extend(editor.content.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
 }

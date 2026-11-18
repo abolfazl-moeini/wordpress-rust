@@ -85,6 +85,8 @@ struct Item {
     html: String,
     /// `meta['onclick']`, already passed through esc_js().
     onclick: String,
+    /// `meta['target']`.
+    target: String,
     groups: Vec<Group>,
 }
 struct Group {
@@ -156,6 +158,9 @@ fn item<C: ThemeContext>(ctx: &mut C, i: &Item) -> Result<String, ThemeError> {
         out.push_str(&format!(" href='{}'", url(ctx, &i.href)?));
         if !i.onclick.is_empty() {
             out.push_str(&format!(" onclick='{}'", i.onclick));
+        }
+        if !i.target.is_empty() {
+            out.push_str(&format!(" target='{}'", attr(ctx, &i.target)?));
         }
     }
     out.push('>');
@@ -434,6 +439,8 @@ pub struct AdminToolbar {
     pub command_palette: bool,
     /// `$update_data['counts']['total']` and its title (wp_admin_bar_updates_menu).
     pub update_count: i64,
+    /// wp_admin_bar_edit_menu on a post screen: (id, title, href, target).
+    pub edit_node: Option<(String, String, String, String)>,
 }
 
 /// wp_admin_bar_render() inside wp-admin (in_admin_header, priority 0): the
@@ -555,6 +562,12 @@ pub fn render_admin<C: ThemeContext>(
     }
     if let Some(first) = new_items.first() {
         top.push(Item::new("new-content", "<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label\">New</span>", &first.href).label("New").group("new-content-default", "ab-submenu", new_items));
+    }
+    // wp_admin_bar_edit_menu (80).
+    if let Some((id, title, href, target)) = &toolbar.edit_node {
+        let mut node = Item::new(id, title, href);
+        node.target = target.clone();
+        top.push(node);
     }
     let avatar28 = avatar(ctx, 28)?;
     let howdy = format!(

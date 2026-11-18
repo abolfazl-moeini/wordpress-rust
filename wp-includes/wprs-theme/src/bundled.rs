@@ -36,6 +36,14 @@ pub struct Bundled {
     /// wp_enqueue_block_style() calls, as (block name, stylesheet): the
     /// stylesheet is enqueued when the block renders.
     pub block_stylesheets: &'static [(&'static str, ThemeStyle)],
+    /// style.css, whose header comment holds the theme headers.
+    pub style_css: &'static str,
+    /// The theme's screenshot file name (WP_Theme::get_screenshot).
+    pub screenshot: &'static str,
+    /// add_theme_support( 'post-formats', ... ) in functions.php.
+    pub post_formats: Option<&'static [&'static str]>,
+    /// add_editor_style() stylesheets in functions.php.
+    pub editor_styles: &'static [&'static str],
     pub(crate) data: OnceLock<Value>,
 }
 
@@ -238,8 +246,18 @@ pub static TWENTY_TWENTY_FIVE: Bundled = Bundled {
         ver: "1.4",
         css: include_str!("../../../wp-content/themes/twentytwentyfive/style.min.css"),
     }),
-    block_styles: &[],
+    // twentytwentyfive_block_styles(): the checkmark list style.
+    block_styles: &[(
+        "core/list",
+        "\n\t\t\t\tul.is-style-checkmark-list {\n\t\t\t\t\tlist-style-type: \"\\2713\";\n\t\t\t\t}\n\n\t\t\t\tul.is-style-checkmark-list li {\n\t\t\t\t\tpadding-inline-start: 1ch;\n\t\t\t\t}",
+    )],
     block_stylesheets: &[],
+    style_css: include_str!("../../../wp-content/themes/twentytwentyfive/style.css"),
+    screenshot: "screenshot.png",
+    post_formats: Some(&[
+        "aside", "audio", "chat", "gallery", "image", "link", "quote", "status", "video",
+    ]),
+    editor_styles: &["assets/css/editor-style.css"],
     data: OnceLock::new(),
 };
 
@@ -296,6 +314,10 @@ pub static TWENTY_TWENTY_THREE: Bundled = Bundled {
     style: None,
     block_styles: &[],
     block_stylesheets: &[],
+    style_css: include_str!("../../../wp-content/themes/twentytwentythree/style.css"),
+    screenshot: "screenshot.png",
+    post_formats: None,
+    editor_styles: &[],
     data: OnceLock::new(),
 };
 
@@ -352,6 +374,10 @@ pub static TWENTY_TWENTY_FOUR: Bundled = Bundled {
             ),
         },
     )],
+    style_css: include_str!("../../../wp-content/themes/twentytwentyfour/style.css"),
+    screenshot: "screenshot.png",
+    post_formats: None,
+    editor_styles: &[],
     data: OnceLock::new(),
 };
 

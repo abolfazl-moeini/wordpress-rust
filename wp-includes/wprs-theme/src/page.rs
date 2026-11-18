@@ -428,13 +428,8 @@ fn feeds<C: ThemeContext>(
         let open = comments || pings;
         let count = Value::String(content::field(post, "comment_count")).to_int();
         if open || count > 0 {
-            let title = content::get_the_title(ctx, post)?;
-            if title
-                .iter()
-                .any(|c| matches!(c, b'<' | b'>' | b'&' | b'"' | b'\''))
-            {
-                return unsupported("comment feed titles needing the_title_attribute escaping");
-            }
+            // feed_links_extra: the_title_attribute( array( 'echo' => false ) ).
+            let title = content::the_title_attribute(ctx, post)?;
             let link = wprs_feeds::permalinks::get_post_comments_feed_link(ctx, post)?;
             Some((
                 [name.as_slice(), b" &raquo; ", &title, b" Comments Feed"].concat(),

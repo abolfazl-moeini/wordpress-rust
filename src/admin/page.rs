@@ -142,6 +142,7 @@ pub(crate) struct Admin {
     pub screen: Screen,
     pub scripts: Dependencies,
     pub styles: Dependencies,
+    pub modules: wprs_scripts::modules::ScriptModules,
     pub user_settings: String,
     pub headers: Vec<(String, String)>,
     /// Dashboard meta boxes: (id, title, side context).
@@ -155,13 +156,33 @@ pub(crate) struct Admin {
     pub admin_head: String,
     /// `$_GET['settings-updated']` is set and truthy (get_settings_errors()).
     pub settings_updated: bool,
+    /// WP_Screen::is_block_editor().
+    pub block_editor: bool,
+    /// _WP_Editors::enqueue_default_editor() ran (print_default_editor_scripts).
+    pub default_editor: bool,
+    /// wp_enqueue_media() ran (wp_print_media_templates on admin_footer).
+    pub media_templates: bool,
+    /// The admin_body_class filter's result (classes before the core ones).
+    pub admin_body_class: String,
+    /// print_emoji_detection_script stays on admin_print_scripts.
+    pub emoji_detection: bool,
+    /// WP_Screen::$action ('add' on post-new.php).
+    pub screen_action: String,
+    /// admin-header.php's post editor screen title for an existing post.
+    pub edit_title: Option<String>,
+    /// The toolbar's view/preview node on an existing post's screen.
+    pub toolbar_edit_node: Option<(String, String, String, String)>,
     caps: HashMap<String, bool>,
 }
 
 impl Admin {
     pub fn new(ctx: &mut Ctx, pagenow: &'static str) -> Result<Self> {
         let site = lossy(&option_bytes(ctx, "siteurl")?);
-        let (scripts, styles) = registries(&site)?;
+        let (scripts, mut styles) = registries(&site)?;
+        // wp_default_styles(): the classic layout styles are a wp-edit-blocks
+        // dependency only for themes without theme.json (every bundled
+        // theme has one).
+        styles.remove_dependency("wp-edit-blocks", "wp-editor-classic-layout-styles");
         Ok(Self {
             pagenow,
             user_id: ctx.current_user,
@@ -174,6 +195,7 @@ impl Admin {
             screen: Screen::default(),
             scripts,
             styles,
+            modules: Default::default(),
             user_settings: String::new(),
             headers: Vec::new(),
             dashboard_widgets: Vec::new(),
@@ -182,6 +204,14 @@ impl Admin {
             editor_used: false,
             admin_head: String::new(),
             settings_updated: false,
+            block_editor: false,
+            default_editor: false,
+            media_templates: false,
+            admin_body_class: String::new(),
+            emoji_detection: true,
+            screen_action: String::new(),
+            edit_title: None,
+            toolbar_edit_node: None,
             caps: HashMap::new(),
         })
     }
@@ -248,6 +278,13 @@ fn registries(site: &str) -> Result<(Dependencies, Dependencies)> {
                 _ => None,
             };
             let mut dependency = Dependency::new(handle, src, &deps, ver, footer);
+            dependency.module_dependencies = item["extra"]["module_dependencies"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m["id"].as_str().or_else(|| m.as_str()))
+                .map(str::to_string)
+                .collect();
             if item["src"] == serde_json::Value::Bool(true) {
                 // Resolved through wp_style_loader_src when enqueued.
                 dependency.bool_src = Some(String::new());
@@ -353,6 +390,24 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     ] {
         admin.scripts.set_translations(handle);
     }
+    // wp_default_packages_scripts: every package script that depends on
+    // wp-i18n gets translations.
+    let packages: Vec<String> = admin
+        .scripts
+        .registered()
+        .iter()
+        .filter(|d| {
+            d.src
+                .as_deref()
+                .is_some_and(|src| src.starts_with("/wp-includes/js/dist/"))
+                && d.deps.iter().any(|dep| dep == "wp-i18n")
+        })
+        .map(|d| d.handle.clone())
+        .collect();
+    for handle in packages {
+        admin.scripts.set_translations(&handle);
+    }
+    super::media_enqueue::localize_media_scripts(ctx, admin)?;
     // wp-i18n's text direction (wp_default_packages_scripts).
     admin.scripts.add_inline_script(
         "wp-i18n",
@@ -604,20 +659,13 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
 /// Handles whose extra data this port does not produce; printing one is refused.
 pub(crate) const UNPORTED_EXTRA: &[&str] = &[
     "plupload-handlers",
-    "wp-plupload",
     "comment-reply",
     "json2",
-    "mediaelement",
-    "mediaelement-core",
     "customize-controls",
-    "media-models",
     "wp-embed",
-    "wp-block-library",
     "wp-customize-widgets",
-    "wp-edit-post",
     "wp-edit-site",
     "wp-edit-widgets",
-    "wp-format-library",
     "customize-loader",
     "jquery-ui-datepicker",
 ];
@@ -818,10 +866,13 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     let admin_title = if blogname == title {
         format!("{title} &#8212; WordPress")
     } else {
-        if admin.screen.base == "post" {
-            return unsupported("post editor admin titles");
-        }
-        format!("{title} &lsaquo; {blogname} &#8212; WordPress")
+        let screen_title = match &admin.edit_title {
+            Some(edit) if admin.screen.base == "post" && admin.screen_action != "add" => {
+                edit.clone()
+            }
+            _ => title.clone(),
+        };
+        format!("{screen_title} &lsaquo; {blogname} &#8212; WordPress")
     };
     wp_user_settings(ctx, admin)?;
     // _wp_admin_html_begin().
@@ -860,6 +911,10 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     wprs_scripts::print_admin_styles(ctx, &mut admin.styles, &settings, &mut buffer)
         .map_err(|e| e.to_string())?;
     buffer.extend(wprs_theme::page::admin_font_faces(ctx).map_err(|e| e.to_string())?);
+    // admin_print_scripts-post.php / -post-new.php: wp_page_reload_on_back_button_js.
+    if matches!(admin.hook_suffix.as_str(), "post.php" | "post-new.php") {
+        buffer.extend_from_slice(b"\t<script>\n\t\tif ( typeof performance !== 'undefined' && performance.navigation && performance.navigation.type === 2 ) {\n\t\t\tdocument.location.reload( true );\n\t\t}\n\t</script>\n\t");
+    }
     // admin_print_scripts: print_head_scripts (20). The emoji detection
     // script moves to admin_print_footer_scripts.
     wprs_scripts::wp_print_head_scripts(ctx, &mut admin.scripts, &settings, &mut buffer)
@@ -928,6 +983,9 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
         class.push_str(" mobile");
     }
     class.push_str(" no-customize-support svg");
+    if admin.block_editor {
+        class.push_str(" block-editor-page wp-embed-responsive");
+    }
     let template = option_bytes(ctx, "template")?;
     let stylesheet = option_bytes(ctx, "stylesheet")?;
     class.push_str(&format!(
@@ -937,7 +995,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     if template != stylesheet {
         return unsupported("child theme body classes");
     }
-    let body_classes = format!(" {class}");
+    let body_classes = format!("{} {class}", admin.admin_body_class);
     let body_classes = body_classes.trim_start();
     out.push_str(&format!(
         "</head>\n<body class=\"wp-admin wp-core-ui no-js {}\">\n<script>\n\tdocument.body.className = document.body.className.replace('no-js','js');\n</script>\n\n",
@@ -952,6 +1010,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     let toolbar = wprs_theme::admin_bar::AdminToolbar {
         command_palette: admin.scripts.queue.iter().any(|h| h == "wp-core-commands"),
         update_count: update_counts(ctx, admin)?.total,
+        edit_node: admin.toolbar_edit_node.clone(),
     };
     let bar = wprs_theme::admin_bar::render_admin(ctx, &toolbar).map_err(|e| e.to_string())?;
     out.push_str("\t\t");
@@ -1030,8 +1089,13 @@ fn admin_enqueue_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         admin.enqueue_style("wp-auth-check")?;
         admin.enqueue_script("wp-auth-check")?;
     }
-    if admin.screen.base == "post" {
-        return unsupported("block editor screens");
+    // wp_common_block_scripts_and_styles: on the block editor screen,
+    // wp-block-library and the enqueue_block_assets callbacks.
+    if admin.block_editor {
+        admin.enqueue_style("wp-block-library")?;
+        super::iframe_assets::enqueue_block_styles_assets(ctx, &mut admin.styles)?;
+    } else if admin.screen.base == "post" {
+        return unsupported("classic editor screens");
     }
     // wp_enqueue_command_palette_assets.
     let commands = super::menu::command_palette_settings(ctx, admin)?;
@@ -1164,9 +1228,6 @@ fn parse_user_settings(settings: &str) -> HashMap<String, String> {
 
 /// WP_Screen::render_screen_meta() for screens without screen options.
 fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
-    if admin.screen.help_tabs.is_empty() {
-        return unsupported("screens without help tabs");
-    }
     let mut out = String::new();
     let help_class = if admin.screen.help_sidebar.is_empty() {
         "hidden no-sidebar"
@@ -1210,11 +1271,18 @@ fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         let nonce = nonce(ctx, "screen-options-nonce")?;
         out.push_str(&format!("<div id=\"screen-options-wrap\" class=\"hidden\" tabindex=\"-1\" aria-label=\"Screen Options Tab\">\n<form id='adv-settings' method='post'>\n{prefs}\n<input type=\"hidden\" id=\"screenoptionnonce\" name=\"screenoptionnonce\" value=\"{nonce}\" />\n</form>\n</div>"));
     }
-    out.push_str("\t\t</div>\n\t\t\t\t<div id=\"screen-meta-links\">\n\t\t\t\t\t");
+    out.push_str("\t\t</div>\n\t\t");
+    if tabs.is_empty() && !show_options {
+        return Ok(out);
+    }
+    out.push_str("\t\t<div id=\"screen-meta-links\">\n\t\t\t\t\t");
     if show_options {
         out.push_str("<div id=\"screen-options-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"show-settings-link\" class=\"button button-compact show-settings\" aria-controls=\"screen-options-wrap\" aria-expanded=\"false\">Screen Options</button>\n\t\t\t</div>\n\t\t\t\t\t\t");
     }
-    out.push_str("<div id=\"contextual-help-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"contextual-help-link\" class=\"button button-compact show-settings\" aria-controls=\"contextual-help-wrap\" aria-expanded=\"false\">Help</button>\n\t\t\t</div>\n\t\t\t\t</div>\n\t\t");
+    if !tabs.is_empty() {
+        out.push_str("<div id=\"contextual-help-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"contextual-help-link\" class=\"button button-compact show-settings\" aria-controls=\"contextual-help-wrap\" aria-expanded=\"false\">Help</button>\n\t\t\t</div>\n\t\t");
+    }
+    out.push_str("\t\t</div>\n\t\t");
     Ok(out)
 }
 
@@ -1315,6 +1383,10 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
             admin.screen.id
         ));
     }
+    // admin_footer: wp_print_media_templates (wp_enqueue_media()).
+    if admin.media_templates {
+        out.push_str(&super::media_enqueue::print_media_templates(ctx)?);
+    }
     // admin_print_footer_scripts: wp_auth_check_html (5).
     if admin.styles.queue.iter().any(|h| h == "wp-auth-check") {
         let login_url = login::site_url(ctx, "wp-login.php", Some("login"))?;
@@ -1341,35 +1413,15 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
         out.push_str(&format!("<div class=\"wp-auth-fallback\">\n\t\t<p><b class=\"wp-auth-fallback-expired\" tabindex=\"0\">Session expired</b></p>\n\t\t<p><a href=\"{login_href}\" target=\"_blank\">Please log in again.</a>\n\t\tThe login page will open in a new tab. After logging in you can close it and return to this page.</p>\n\t</div>\n\t</div>\n\t</div>\n\t"));
     }
     let settings = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
-    // WP_Script_Modules::print_import_map (9): classic scripts' module
-    // dependencies. Of the core scripts, only wp-upload-media's are printed
-    // on these screens.
-    let closure = admin.scripts.closure(&admin.scripts.queue.clone());
-    let with_modules = [
-        "wp-block-library",
-        "wp-customize-widgets",
-        "wp-edit-post",
-        "wp-edit-site",
-        "wp-edit-widgets",
-        "wp-editor",
-        "wp-format-library",
-    ];
-    if let Some(handle) = with_modules
-        .iter()
-        .find(|h| closure.iter().any(|c| c == *h))
-    {
-        return unsupported(&format!("script module dependencies of {handle}"));
-    }
-    require_unhooked(ctx, "script_module_loader_src")?;
-    if closure.iter().any(|c| c == "wp-upload-media") {
-        let site = lossy(&option_bytes(ctx, "siteurl")?);
-        let map = format!(
-            "{{\"imports\":{{\"@wordpress/video-conversion/worker\":\"{site}/wp-includes/js/dist/script-modules/video-conversion/worker.min.js?ver=4d3627c45251ceb4f9a2\",\"@wordpress/vips/worker\":\"{site}/wp-includes/js/dist/script-modules/vips/worker.min.js?ver=7e33cd8c4128731126e8\"}}}}"
-        );
-        out.push_str(&format!(
-            "<script id=\"wp-importmap\" type=\"importmap\">\n{map}\n</script>\n"
-        ));
-    }
+    // WP_Script_Modules::print_import_map (9), then the enqueued modules
+    // and their preloads (10).
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let map = wprs_scripts::modules::print_import_map(ctx, &admin.modules, &admin.scripts, &site)
+        .map_err(|e| e.to_string())?;
+    out.push_str(&lossy(&map));
+    let printed = wprs_scripts::modules::print_enqueued(ctx, &mut admin.modules, &site)
+        .map_err(|e| e.to_string())?;
+    out.push_str(&lossy(&printed));
     // _wp_footer_scripts (10): late styles, then the footer scripts.
     let mut buffer = Vec::new();
     refuse_unported_extra(admin)?;
@@ -1384,9 +1436,76 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
         .map_err(|e| e.to_string())?;
     out.push_str(&lossy(&buffer));
     // _print_emoji_detection_script, added during admin_print_scripts.
-    out.push_str(&lossy(
-        &wprs_theme::page::emoji_detection_script(ctx).map_err(|e| e.to_string())?,
-    ));
+    if admin.emoji_detection {
+        out.push_str(&lossy(
+            &wprs_theme::page::emoji_detection_script(ctx).map_err(|e| e.to_string())?,
+        ));
+    }
+    // _WP_Editors::print_default_editor_scripts (45), with wp_link_dialog.
+    if admin.default_editor {
+        if admin.editor_used {
+            return unsupported("wp_editor() with the default editor scripts");
+        }
+        require_unhooked(ctx, "print_default_editor_scripts")?;
+        if super::edit_form_blocks::user_can_richedit(ctx, admin)? {
+            // _WP_Editors::default_settings() and _parse_init(), the
+            // tinyMCEPreInit settings, then print_tinymce_scripts() with
+            // wp_mce_translation() (en_US, no TinyMCE filters).
+            for hook in [
+                "tiny_mce_before_init",
+                "teeny_mce_before_init",
+                "tiny_mce_plugins",
+                "wp_mce_translation",
+                "mce_external_languages",
+                "mce_external_plugins",
+                "mce_css",
+                "includes_url",
+                "script_loader_src",
+            ] {
+                require_unhooked(ctx, hook)?;
+            }
+            match option(ctx, "WPLANG")? {
+                Value::Bool(false) => (),
+                Value::String(s) if s.is_empty() || s == b"en_US" => (),
+                _ => return unsupported("TinyMCE translations for a non-English locale"),
+            }
+            if admin.scripts.done.iter().any(|h| h == "wp-tinymce") {
+                return unsupported("TinyMCE scripts printed earlier");
+            }
+            let site = lossy(&option_bytes(ctx, "siteurl")?);
+            let mut editor = DEFAULT_EDITOR_RICHEDIT.replace("{site}", &site);
+            // wp_register_tinymce_scripts: with compressed scripts
+            // (can_compress_scripts, concatenation on in the admin) the
+            // single wp-tinymce.js replaces the root and compat3x pair.
+            let concat =
+                wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
+            if concat.compress_scripts && concat.concatenate_scripts {
+                let pair = format!(
+                    "<script id=\"wp-tinymce-root-js\" src=\"{site}/wp-includes/js/tinymce/tinymce.min.js?ver=49110-20250317\"></script>\n<script id=\"wp-tinymce-js\" src=\"{site}/wp-includes/js/tinymce/plugins/compat3x/plugin.min.js?ver=49110-20250317\"></script>"
+                );
+                if !editor.contains(&pair) {
+                    return Err("TinyMCE script pair missing from the editor template".into());
+                }
+                editor = editor.replace(
+                    &pair,
+                    &format!("<script id=\"wp-tinymce-js\" src=\"{site}/wp-includes/js/tinymce/wp-tinymce.js?ver=49110-20250317\"></script>"),
+                );
+            }
+            out.push_str(&editor);
+            let linking = nonce(ctx, "internal-linking")?;
+            out.push_str(
+                &super::dashboard::LINK_DIALOG
+                    .trim_start_matches('\t')
+                    .replace("{nonce:internal-linking}", &linking),
+            );
+        } else {
+            out.push_str("\t\t<script>\n\t\twindow.wp = window.wp || {};\n\t\twindow.wp.editor = window.wp.editor || {};\n\t\twindow.wp.editor.getDefaultSettings = function() {\n\t\t\treturn {\n\t\t\t\ttinymce: {},\n\t\t\t\tquicktags: {\n\t\t\t\t\tbuttons: 'strong,em,link,ul,ol,li,code'\n\t\t\t\t}\n\t\t\t};\n\t\t};\n\n\t\t\t\t</script>\n");
+            let linking = nonce(ctx, "internal-linking")?;
+            out.push_str(
+                &super::dashboard::LINK_DIALOG.replace("{nonce:internal-linking}", &linking),
+            );
+        }
+    }
     // _WP_Editors::editor_js and wp_link_dialog (priority 50).
     if admin.editor_used {
         let site = lossy(&option_bytes(ctx, "siteurl")?);
@@ -1405,6 +1524,9 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     do_action(ctx, "shutdown", &[]);
     Ok(out.into_bytes())
 }
+
+/// print_default_editor_scripts() for a rich-editing browser (en_US).
+const DEFAULT_EDITOR_RICHEDIT: &str = include_str!("templates/default_editor_richedit.html");
 
 /// The response headers admin.php and its admin_init callbacks send.
 /// wp_removable_query_args().

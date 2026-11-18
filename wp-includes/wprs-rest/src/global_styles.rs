@@ -1,0 +1,482 @@
+//! WP_REST_Global_Styles_Controller reads: the active theme's global styles
+//! (`/wp/v2/global-styles/themes/<stylesheet>`), its style variations
+//! (`.../variations`) and a user global styles post
+//! (`/wp/v2/global-styles/<id>`), for the bundled block themes.
+use crate::posts::{get_post, latest_revision};
+use crate::url::rest_url;
+use crate::{
+    Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
+    assoc, can, for_collection, list, require_unhooked, text, unsupported,
+};
+use wprs_php::{Key, PhpArray, Value};
+use wprs_query::Row;
+use wprs_query::wp_query::{post_field, post_id};
+
+fn field(row: &Row, name: &str) -> Vec<u8> {
+    post_field(row, name).unwrap_or_default().to_vec()
+}
+
+fn empty_object() -> Value {
+    Value::Object {
+        class: "stdClass".into(),
+        properties: PhpArray::new(),
+    }
+}
+
+/// `$request['context']` as these routes see it: none of them registers a
+/// `context` argument, so the raw query value (or null) is used.
+fn context(q: &crate::params::Query) -> Result<Option<Vec<u8>>, RestError> {
+    match q.raw.get(&Key::from_bytes(b"context".to_vec())) {
+        None => Ok(None),
+        Some(Value::String(s)) if matches!(s.as_slice(), b"view" | b"edit" | b"embed") => {
+            Ok(Some(s.clone()))
+        }
+        Some(Value::String(s)) if s.is_empty() => Ok(None),
+        Some(_) => unsupported("global styles contexts other than view, edit and embed"),
+    }
+}
+
+/// The translations of theme.json strings are the identity only for en_US.
+fn require_english<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    match wprs_options::get(ctx, "WPLANG", None)? {
+        Value::String(s) if s.is_empty() || s == b"en_US" => Ok(()),
+        Value::Bool(false) | Value::Null => Ok(()),
+        _ => unsupported("translated theme.json for a non-English locale"),
+    }
+}
+
+pub(crate) fn active_theme<C: RestContext>(
+    ctx: &mut C,
+) -> Result<&'static wprs_theme::bundled::Bundled, RestError> {
+    for hook in [
+        "wp_theme_json_data_default",
+        "wp_theme_json_data_blocks",
+        "wp_theme_json_data_theme",
+        "wp_theme_json_data_user",
+        "theme_json_get_style_nodes",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    require_english(ctx)?;
+    wprs_theme::bundled::active(ctx)
+        .map_err(|_| RestError::Unsupported("global styles of an unbundled or child theme".into()))
+}
+
+/// WP_Theme_JSON_Resolver::get_resolved_theme_uris: only `file:./`
+/// background images resolve to theme file links, which the bundled
+/// themes' data does not use.
+fn require_no_theme_uris(data: &serde_json::Value) -> Result<(), RestError> {
+    let file = |styles: &serde_json::Value| {
+        styles
+            .pointer("/background/backgroundImage/url")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|url| url.starts_with("file:./"))
+    };
+    let styles = &data["styles"];
+    if file(styles)
+        || styles["blocks"]
+            .as_object()
+            .is_some_and(|blocks| blocks.values().any(file))
+    {
+        return unsupported("theme file links for file: background images");
+    }
+    Ok(())
+}
+
+/// get_theme_item_permissions_check (also the variations check).
+pub(crate) fn theme_permission<C: RestContext>(
+    ctx: &mut C,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if can(ctx, b"edit_posts", &[])? {
+        return Ok(Ok(()));
+    }
+    for name in crate::discovery::show_in_rest_types() {
+        let Some(args) = crate::type_objects::post_type_args(name) else {
+            return unsupported(format!("post type caps of {name}"));
+        };
+        let cap = crate::type_objects::edit_posts_cap(args);
+        if can(ctx, cap.as_bytes(), &[])? {
+            return Ok(Ok(()));
+        }
+    }
+    if can(ctx, b"edit_theme_options", &[])? {
+        return Ok(Ok(()));
+    }
+    Ok(Err(RestErrorResponse {
+        code: "rest_cannot_read_global_styles",
+        message: "Sorry, you are not allowed to access the global styles on this site.",
+        status: crate::auth_required_code(ctx),
+    }))
+}
+
+fn not_found() -> RestErrorResponse {
+    RestErrorResponse {
+        code: "rest_theme_not_found",
+        message: "Theme not found.",
+        status: 404,
+    }
+}
+
+/// The stylesheet route parameter after _sanitize_global_styles_callback
+/// (urldecode) for the theme item; the variations route has no sanitizer.
+fn stylesheet(matched: &Matched, decode: bool) -> Vec<u8> {
+    let raw = matched.param("stylesheet").unwrap_or_default();
+    if decode {
+        wprs_php::functions::urldecode(raw)
+    } else {
+        raw.to_vec()
+    }
+}
+
+/// get_fields_for_response over the global styles item schema: (name,
+/// contexts) of each property, then `_links`.
+const SCHEMA: &[(&str, &[&str])] = &[
+    ("id", &["embed", "view", "edit"]),
+    ("styles", &["view", "edit"]),
+    ("settings", &["view", "edit"]),
+    ("title", &["embed", "view", "edit"]),
+];
+
+struct Fields {
+    fields: Vec<Vec<u8>>,
+}
+impl Fields {
+    fn new(q: &crate::params::Query, context: Option<&[u8]>) -> Result<Self, RestError> {
+        let mut fields: Vec<Vec<u8>> = SCHEMA
+            .iter()
+            .filter(|(_, contexts)| {
+                context.is_none_or(|c| contexts.iter().any(|x| x.as_bytes() == c))
+            })
+            .map(|(name, _)| name.as_bytes().to_vec())
+            .collect();
+        fields.push(b"_links".to_vec());
+        if q.raw.get(&Key::from_bytes(b"_embed".to_vec())).is_some() {
+            fields.push(b"_embedded".to_vec());
+        }
+        if let Some(requested) = crate::params::requested_fields(&q.raw)? {
+            let mut requested = requested;
+            if fields.iter().any(|f| f == b"id") {
+                requested.push(b"id".to_vec());
+            }
+            let fields = requested
+                .into_iter()
+                .filter(|r| {
+                    let first = r.split(|c| *c == b'.').next().unwrap_or_default();
+                    fields.iter().any(|f| f == r || f == first)
+                })
+                .collect();
+            return Ok(Self { fields });
+        }
+        Ok(Self { fields })
+    }
+    /// rest_is_field_included( $field, $fields ).
+    fn includes(&self, name: &str) -> bool {
+        let name = name.as_bytes();
+        self.fields.iter().any(|field| {
+            field == name
+                || (field.starts_with(name) && field.get(name.len()) == Some(&b'.'))
+                || (name.starts_with(field) && name.get(field.len()) == Some(&b'.'))
+        })
+    }
+}
+
+/// rest_filter_response_by_context over the item schema.
+fn filter_by_context(data: Vec<(&'static str, Value)>, context: &[u8]) -> Value {
+    assoc(
+        data.into_iter()
+            .filter(|(name, _)| {
+                SCHEMA
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .is_none_or(|(_, contexts)| contexts.iter().any(|c| c.as_bytes() == context))
+            })
+            .collect(),
+    )
+}
+
+fn json_value(value: &serde_json::Value) -> Value {
+    Value::from_json(value.clone())
+}
+
+/// WP_REST_Global_Styles_Controller::get_theme_item.
+pub(crate) fn get_theme_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let theme = active_theme(ctx)?;
+    let requested = stylesheet(matched, true);
+    if requested != theme.stylesheet.as_bytes() {
+        return Ok(Err(not_found()));
+    }
+    let request_context = context(q)?;
+    let fields = Fields::new(q, request_context.as_deref())?;
+    let merged = wprs_theme::theme_json::theme_merged(theme);
+    let mut data = Vec::new();
+    if fields.includes("settings") {
+        let settings = match merged.get("settings") {
+            Some(settings) => json_value(settings),
+            None => Value::Array(PhpArray::new()),
+        };
+        data.push(("settings", settings));
+    }
+    if fields.includes("styles") {
+        let styles = match merged.get("styles") {
+            Some(styles) if !styles.is_null() => json_value(styles),
+            _ => Value::Array(PhpArray::new()),
+        };
+        data.push(("styles", styles));
+    }
+    let context = request_context.unwrap_or_else(|| b"view".to_vec());
+    let mut response = RestResponse::new(filter_by_context(data, &context));
+    if fields.includes("_links") || fields.includes("_embedded") {
+        let mut links = Links::new();
+        // rest_url( sprintf( '%s/%s/themes/%s', ... $request['stylesheet'] ) ).
+        let mut path = b"wp/v2/global-styles/themes/".to_vec();
+        path.extend_from_slice(&requested);
+        let href = rest_url(ctx, &path)?;
+        add_link(&mut links, "self", href, Vec::new());
+        require_no_theme_uris(merged)?;
+        response.links = links;
+    }
+    Ok(Ok(response))
+}
+
+/// WP_REST_Global_Styles_Controller::get_theme_items.
+pub(crate) fn get_theme_items<C: RestContext + 'static>(ctx: &mut C, matched: &Matched) -> Outcome {
+    let theme = active_theme(ctx)?;
+    if stylesheet(matched, false) != theme.stylesheet.as_bytes() {
+        return Ok(Err(not_found()));
+    }
+    // wp_register_block_style_variations_from_theme_json_partials registers
+    // the block-scoped partials; normalization reads them from the theme.
+    let mut items = Vec::new();
+    for variation in wprs_theme::theme_json::style_variations(theme, "theme")? {
+        require_no_theme_uris(&variation)?;
+        let response = RestResponse::new(json_value(&variation));
+        items.push(for_collection(ctx, response)?);
+    }
+    Ok(Ok(RestResponse::new(list(items))))
+}
+
+fn not_found_post() -> RestErrorResponse {
+    RestErrorResponse {
+        code: "rest_global_styles_not_found",
+        message: "No global styles config exists with that ID.",
+        status: 404,
+    }
+}
+
+/// WP_REST_Global_Styles_Controller::get_post: `(int) $id`, where the
+/// route's `[\/\d+]+` id may carry slashes and plus signs.
+fn global_styles_post<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+) -> Result<Result<Row, RestErrorResponse>, RestError> {
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    if id <= 0 {
+        return Ok(Err(not_found_post()));
+    }
+    Ok(match get_post(ctx, id)? {
+        Some(post) if field(&post, "post_type") == b"wp_global_styles" => Ok(post),
+        _ => Err(not_found_post()),
+    })
+}
+
+/// WP_REST_Posts_Controller::check_update_permission for the post type.
+fn check_update_permission<C: RestContext>(ctx: &mut C, post: &Row) -> Result<bool, RestError> {
+    can(ctx, b"edit_post", &[Value::Int(post_id(post))])
+}
+
+/// get_item_permissions_check.
+pub(crate) fn item_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let post = match global_styles_post(ctx, matched)? {
+        Ok(post) => post,
+        Err(error) => return Ok(Err(error)),
+    };
+    if context(q)?.as_deref() == Some(b"edit") && !check_update_permission(ctx, &post)? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_context",
+            message: "Sorry, you are not allowed to edit this global style.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    if !can(ctx, b"read_post", &[Value::Int(post_id(&post))])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_view",
+            message: "Sorry, you are not allowed to view this global style.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
+/// update_item_permissions_check.
+pub(crate) fn update_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let post = match global_styles_post(ctx, matched)? {
+        Ok(post) => post,
+        Err(error) => return Ok(Err(error)),
+    };
+    if !check_update_permission(ctx, &post)? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_edit",
+            message: "Sorry, you are not allowed to edit this global style.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
+/// WP_REST_Global_Styles_Controller::get_item / prepare_item_for_response.
+pub(crate) fn get_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let post = match global_styles_post(ctx, matched)? {
+        Ok(post) => post,
+        Err(error) => return Ok(Err(error)),
+    };
+    require_unhooked(ctx, "rest_prepare_wp_global_styles")?;
+    let theme = active_theme(ctx)?;
+    let id = post_id(&post);
+    let raw: Option<serde_json::Value> = serde_json::from_slice(&field(&post, "post_content")).ok();
+    let is_user = raw
+        .as_ref()
+        .is_some_and(|raw| raw["isGlobalStylesUserThemeJSON"] == serde_json::Value::Bool(true));
+    let config = match raw {
+        Some(raw) if is_user => Some(wprs_theme::theme_json::user_raw_data(theme, raw)?),
+        _ => None,
+    };
+    let request_context = context(q)?;
+    let fields = Fields::new(q, request_context.as_deref())?;
+    let mut data: Vec<(&'static str, Value)> = Vec::new();
+    if fields.includes("id") {
+        data.push(("id", Value::Int(id)));
+    }
+    if fields.includes("title") {
+        let mut title = Vec::new();
+        if fields.includes("title.raw") {
+            title.push(("raw", text(&field(&post, "post_title"))));
+        }
+        if fields.includes("title.rendered") {
+            // protected_title_format/private_title_format return '%s' here.
+            if !field(&post, "post_password").is_empty()
+                || field(&post, "post_status") == b"private"
+            {
+                return unsupported("titles of protected or private global styles posts");
+            }
+            let rendered = wprs_feeds::content::get_the_title(ctx, &post)?;
+            title.push(("rendered", text(&rendered)));
+        }
+        data.push(("title", assoc(title)));
+    }
+    let section = |name: &str| -> Value {
+        match &config {
+            Some(config) => match config.get(name) {
+                Some(value) if !php_empty(value) => json_value(value),
+                _ => empty_object(),
+            },
+            None => empty_object(),
+        }
+    };
+    if fields.includes("settings") {
+        data.push(("settings", section("settings")));
+    }
+    if fields.includes("styles") {
+        data.push(("styles", section("styles")));
+    }
+    let context = request_context.unwrap_or_else(|| b"view".to_vec());
+    let mut response = RestResponse::new(filter_by_context(data, &context));
+    if fields.includes("_links") || fields.includes("_embedded") {
+        let mut links = Links::new();
+        let self_href = rest_url(ctx, format!("wp/v2/global-styles/{id}").as_bytes())?;
+        add_link(&mut links, "self", self_href.clone(), Vec::new());
+        let about = rest_url(ctx, b"wp/v2/types/wp_global_styles")?;
+        add_link(&mut links, "about", about, Vec::new());
+        // post_type_supports( 'wp_global_styles', 'revisions' ).
+        let (_, count) = latest_revision(ctx, id)?;
+        let history = rest_url(
+            ctx,
+            format!("/wp/v2/global-styles/{id}/revisions").as_bytes(),
+        )?;
+        add_link(
+            &mut links,
+            "version-history",
+            history,
+            vec![("count".into(), Value::Int(count))],
+        );
+        if let Some(config) = &config {
+            require_no_theme_uris(config)?;
+        }
+        // get_available_actions: the post type's cap->publish_posts.
+        let Some(args) = crate::type_objects::post_type_args("wp_global_styles") else {
+            return unsupported("wp_global_styles capabilities");
+        };
+        let publish = crate::type_objects::post_type_caps(args)
+            .into_iter()
+            .find(|(name, _)| *name == "publish_posts")
+            .map(|(_, cap)| cap)
+            .unwrap_or_default();
+        if can(ctx, publish.as_bytes(), &[])? {
+            add_link(
+                &mut links,
+                "https://api.w.org/action-publish",
+                self_href.clone(),
+                Vec::new(),
+            );
+        }
+        if can(ctx, b"edit_css", &[])? {
+            add_link(
+                &mut links,
+                "https://api.w.org/action-edit-css",
+                self_href,
+                Vec::new(),
+            );
+        }
+        response.links = links;
+    }
+    Ok(Ok(response))
+}
+
+/// PHP empty() over a decoded JSON value.
+fn php_empty(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Null => true,
+        serde_json::Value::Bool(b) => !b,
+        serde_json::Value::String(s) => s.is_empty() || s == "0",
+        serde_json::Value::Number(n) => n.as_f64() == Some(0.0),
+        serde_json::Value::Array(a) => a.is_empty(),
+        serde_json::Value::Object(o) => o.is_empty(),
+    }
+}
+
+/// WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles( $theme )
+/// lookup: the newest published wp_global_styles post with the theme's
+/// wp_theme term. None when there is none (creating it is not ported).
+pub(crate) fn user_global_styles_post_id<C: RestContext>(
+    ctx: &mut C,
+    theme: &wprs_theme::bundled::Bundled,
+) -> Result<Option<i64>, RestError> {
+    for hook in [
+        "pre_get_posts",
+        "posts_pre_query",
+        "posts_where",
+        "posts_clauses",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let p = ctx.table_prefix();
+    let stylesheet = theme.stylesheet;
+    let rows = ctx.query_column(&format!(
+        "SELECT {p}posts.ID FROM {p}posts LEFT JOIN {p}term_relationships ON ({p}posts.ID = {p}term_relationships.object_id) WHERE 1=1 AND ( {p}term_relationships.term_taxonomy_id IN (SELECT tt.term_taxonomy_id FROM {p}term_taxonomy tt INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = '{stylesheet}') ) AND {p}posts.post_type = 'wp_global_styles' AND (({p}posts.post_status = 'publish')) GROUP BY {p}posts.ID ORDER BY {p}posts.post_date DESC LIMIT 0, 1"
+    ))?;
+    Ok(rows.first().map(|id| Value::String(id.clone()).to_int()))
+}

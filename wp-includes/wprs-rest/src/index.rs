@@ -155,7 +155,7 @@ fn add_user_locales<C: RestContext>(ctx: &mut C, data: &mut PhpArray) -> Result<
 }
 
 /// rest_is_field_included.
-fn field_included(field: &[u8], fields: &[Vec<u8>]) -> bool {
+pub(crate) fn field_included(field: &[u8], fields: &[Vec<u8>]) -> bool {
     fields.iter().any(|accepted| {
         accepted == field
             || (accepted.starts_with(field) && accepted.get(field.len()) == Some(&b'.'))
@@ -399,4 +399,18 @@ pub(crate) fn get_namespace_index<C: RestContext>(ctx: &mut C, route: &str, q: &
     // No `_fields` check: the link is always output.
     response.links_checked = true;
     Ok(Ok(response))
+}
+
+/// The generated view-context data of one route (get_data_for_route
+/// without `_links`), for the OPTIONS handler.
+pub(crate) fn route_entry(route: &str) -> Option<&'static serde_json::Value> {
+    route_data()
+        .routes
+        .iter()
+        .find(|(r, _)| r == route)
+        .map(|(_, data)| data)
+}
+
+pub(crate) fn require_english_descriptions<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    require_english(ctx)
 }

@@ -3,6 +3,11 @@ use crate::{ThemeError, theme_json, typography};
 use serde_json::Value;
 use wprs_blocks::registry;
 
+/// _wp_to_kebab_case().
+pub fn kebab_case(text: &str) -> Result<String, ThemeError> {
+    kebab(text)
+}
+
 pub(crate) fn kebab(text: &str) -> Result<String, ThemeError> {
     if !text.is_ascii() {
         return Err(ThemeError::Unsupported(
@@ -878,7 +883,7 @@ fn feature_declarations(
                 let new = compute_style_properties(&sub_node, data)?;
                 add(subselector.as_str().unwrap_or_default().to_owned(), new);
                 if let Some(map) = node[feature.as_str()].as_object_mut() {
-                    map.remove(subfeature);
+                    map.shift_remove(subfeature);
                 }
             }
         }
@@ -894,7 +899,7 @@ fn feature_declarations(
             let new = compute_style_properties(&feature_node, data)?;
             add(feature_selector, new);
             if let Some(map) = node.as_object_mut() {
-                map.remove(feature);
+                map.shift_remove(feature);
             }
         }
     }

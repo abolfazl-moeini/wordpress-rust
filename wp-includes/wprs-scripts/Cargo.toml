@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+serde_json.workspace = true
 wprs-php = { path = "../wprs-php" }
 wprs-hooks = { path = "../wprs-hooks" }
 wprs-options = { path = "../wprs-options" }

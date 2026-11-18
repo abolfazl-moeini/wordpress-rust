@@ -222,7 +222,7 @@ fn migrate(mut tree: Value, origin: &str) -> Result<Value, ThemeError> {
     if !old["settings"]["spacing"]["spacingSizes"].is_null()
         && let Some(spacing) = tree["settings"]["spacing"].as_object_mut()
     {
-        spacing.remove("spacingScale");
+        spacing.shift_remove("spacingScale");
     }
     Ok(tree)
 }
@@ -249,7 +249,7 @@ fn normalize(
         .and_then(Value::as_object)
         .cloned()
     {
-        for block in registry::all() {
+        for block in registry::registration_order() {
             for name in variation_names(block.name, partials) {
                 if let Some(styles) = shared.get(&name) {
                     let mut styles = styles.clone();
@@ -266,7 +266,10 @@ fn normalize(
                 }
             }
         }
-        tree["styles"].as_object_mut().unwrap().remove("variations");
+        tree["styles"]
+            .as_object_mut()
+            .unwrap()
+            .shift_remove("variations");
     }
     tree.as_object_mut().unwrap().retain(|key, _| {
         c["VALID_TOP_LEVEL_KEYS"]
@@ -293,7 +296,7 @@ fn normalize(
     ] {
         if let Some(subtree) = tree.get_mut(key) {
             if !subtree.is_object() && !subtree.is_array() {
-                tree.as_object_mut().unwrap().remove(key);
+                tree.as_object_mut().unwrap().shift_remove(key);
                 continue;
             }
             prune(subtree, &schema);
@@ -316,7 +319,10 @@ fn normalize(
                     set(&mut settings, &opt, json!(true));
                 }
             }
-            settings.as_object_mut().unwrap().remove("appearanceTools");
+            settings
+                .as_object_mut()
+                .unwrap()
+                .shift_remove("appearanceTools");
         }
         for preset in c["PRESETS_METADATA"].as_array().unwrap() {
             let preset_path: Vec<&str> = preset["path"]
@@ -727,6 +733,64 @@ fn spacing_sizes(scale: &Value) -> Result<Value, ThemeError> {
         ));
     }
     Ok(json!(sizes))
+}
+
+/// WP_Theme_JSON_Resolver::get_merged_data( 'theme' )->get_raw_data(): the
+/// core, block and theme origins without user data.
+pub fn theme_merged(theme: &'static Bundled) -> &'static Value {
+    &bundled_data(theme)["merged"]
+}
+
+/// `( new WP_Theme_JSON( $config, 'custom' ) )->get_raw_data()` for a
+/// decoded user global styles post.
+pub fn user_raw_data(theme: &'static Bundled, config: Value) -> Result<Value, ThemeError> {
+    normalize(config, "custom", &constants(), &partials(theme))
+}
+
+/// WP_Theme_JSON_Resolver::get_style_variations( $scope ) for the bundled
+/// theme: every styles/**/*.json file in ksort()ed path order whose scope
+/// matches (`block` when it declares blockTypes, `theme` otherwise),
+/// normalized through `new WP_Theme_JSON( $translated )` (theme origin),
+/// titled by its basename when untitled. Translation is the identity for
+/// the en_US locale; callers refuse other locales.
+pub fn style_variations(theme: &'static Bundled, scope: &str) -> Result<Vec<Value>, ThemeError> {
+    let c = constants();
+    let partials = partials(theme);
+    let mut out = Vec::new();
+    for (path, source) in theme.style_variations {
+        let decoded: Value = serde_json::from_str(source)
+            .map_err(|_| ThemeError::Unsupported("invalid style variation JSON".into()))?;
+        if !decoded.is_object() {
+            continue;
+        }
+        let has_block_types = decoded.get("blockTypes").is_some_and(|v| !v.is_null());
+        let in_scope = match scope {
+            "block" => has_block_types,
+            "theme" => !has_block_types,
+            _ => {
+                return Err(ThemeError::Unsupported(format!(
+                    "style variation scope {scope}"
+                )));
+            }
+        };
+        if !in_scope {
+            continue;
+        }
+        let mut variation = normalize(decoded, "theme", &c, &partials)?;
+        let untitled = match variation.get("title") {
+            None | Some(Value::Null) => true,
+            Some(Value::String(s)) => s.is_empty() || s == "0",
+            Some(Value::Bool(b)) => !b,
+            Some(_) => false,
+        };
+        if untitled {
+            let base = path.rsplit('/').next().unwrap_or(path);
+            let base = base.strip_suffix(".json").unwrap_or(base);
+            variation["title"] = Value::String(base.to_string());
+        }
+        out.push(variation);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

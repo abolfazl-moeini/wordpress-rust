@@ -106,4 +106,9 @@ pub trait FeedContext:
     fn is_block_theme(&self) -> bool;
     /// get_bloginfo('version').
     fn version(&self) -> &'static str;
+    /// is_admin(): the request loaded wp-admin/admin.php (internal REST
+    /// requests such as the block editor's preloads run inside it).
+    fn is_admin(&self) -> bool {
+        false
+    }
 }

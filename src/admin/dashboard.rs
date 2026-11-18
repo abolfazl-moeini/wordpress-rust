@@ -1064,7 +1064,13 @@ fn quick_press(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
 /// auto-draft titled "Auto Draft" by the current user, the guid update, the
 /// auto-draft cleanup event, then update_user_option(
 /// 'dashboard_quick_press_last_post_id' ).
-fn create_quick_draft(ctx: &mut Ctx, admin: &mut Admin) -> Result<i64> {
+/// get_default_post_to_edit( $post_type, true ): wp_insert_post() of an
+/// auto-draft titled "Auto Draft" by the user, its guid update, and the
+/// auto-draft cleanup event. Returns the new post ID.
+pub(crate) fn insert_auto_draft(ctx: &mut Ctx, uid: u64, post_type: &str) -> Result<i64> {
+    if !matches!(post_type, "post" | "page") {
+        return unsupported("auto-drafts of other post types");
+    }
     for hook in [
         "wp_insert_post_empty_content",
         "wp_insert_post_data",
@@ -1084,15 +1090,18 @@ fn create_quick_draft(ctx: &mut Ctx, admin: &mut Admin) -> Result<i64> {
         "pre_post_link",
         "save_post",
         "save_post_post",
+        "save_post_page",
         "wp_insert_post",
         "wp_after_insert_post",
         "edit_post",
         "edit_post_post",
+        "edit_post_page",
         "transition_post_status",
         "new_post",
         "auto-draft_to_auto-draft",
         "new_to_auto-draft",
         "auto-draft_post",
+        "auto-draft_page",
         "clean_post_cache",
         "update_user_metadata",
         "add_user_metadata",
@@ -1102,11 +1111,17 @@ fn create_quick_draft(ctx: &mut Ctx, admin: &mut Admin) -> Result<i64> {
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let uid = admin.user_id;
     let now = local_now(ctx)?;
     let date = now.format("%Y-%m-%d %H:%M:%S").to_string();
-    let comment_status = lossy(&option_bytes(ctx, "default_comment_status")?);
-    let ping_status = lossy(&option_bytes(ctx, "default_ping_status")?);
+    // get_default_comment_status(): pages are closed; posts support both.
+    let (comment_status, ping_status) = if post_type == "page" {
+        ("closed".to_string(), "closed".to_string())
+    } else {
+        (
+            lossy(&option_bytes(ctx, "default_comment_status")?),
+            lossy(&option_bytes(ctx, "default_ping_status")?),
+        )
+    };
     for status in [&comment_status, &ping_status] {
         if !matches!(status.as_str(), "open" | "closed") {
             return unsupported("default comment statuses other than open/closed");
@@ -1115,7 +1130,7 @@ fn create_quick_draft(ctx: &mut Ctx, admin: &mut Admin) -> Result<i64> {
     let p = ctx.table_prefix();
     let zero = "0000-00-00 00:00:00";
     ctx.query_rows(&format!(
-        "INSERT INTO {p}posts (post_author, post_date, post_date_gmt, post_content, post_content_filtered, post_title, post_excerpt, post_status, post_type, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_parent, menu_order, post_mime_type, guid) VALUES ({uid}, '{date}', '{zero}', '', '', 'Auto Draft', '', 'auto-draft', 'post', '{comment_status}', '{ping_status}', '', '', '', '', '{date}', '{zero}', 0, 0, '', '')"
+        "INSERT INTO {p}posts (post_author, post_date, post_date_gmt, post_content, post_content_filtered, post_title, post_excerpt, post_status, post_type, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_parent, menu_order, post_mime_type, guid) VALUES ({uid}, '{date}', '{zero}', '', '', 'Auto Draft', '', 'auto-draft', '{post_type}', '{comment_status}', '{ping_status}', '', '', '', '', '{date}', '{zero}', 0, 0, '', '')"
     ))
     .map_err(|e| e.to_string())?;
     let id = ctx
@@ -1126,9 +1141,14 @@ fn create_quick_draft(ctx: &mut Ctx, admin: &mut Admin) -> Result<i64> {
     if id <= 0 {
         return Err("auto-draft insert returned no ID".into());
     }
-    // The guid is the permalink, which for an auto-draft is ?p=ID.
+    // The guid is the permalink, which for an auto-draft is ?p=ID (pages:
+    // ?page_id=ID).
     let home = lossy(&option_bytes(ctx, "home")?);
-    let guid = format!("{home}/?p={id}");
+    let guid = if post_type == "page" {
+        format!("{home}/?page_id={id}")
+    } else {
+        format!("{home}/?p={id}")
+    };
     if guid.contains('\'') || guid.contains('\\') {
         return unsupported("home URLs needing SQL escaping");
     }
@@ -1139,6 +1159,13 @@ fn create_quick_draft(ctx: &mut Ctx, admin: &mut Admin) -> Result<i64> {
     if super::cron::next_scheduled(ctx, "wp_scheduled_auto_draft_delete")?.is_none() {
         super::cron::schedule_event(ctx, "daily", "wp_scheduled_auto_draft_delete")?;
     }
+    Ok(id)
+}
+
+fn create_quick_draft(ctx: &mut Ctx, admin: &mut Admin) -> Result<i64> {
+    let uid = admin.user_id;
+    let id = insert_auto_draft(ctx, uid, "post")?;
+    let p = ctx.table_prefix();
     let key = format!("{p}dashboard_quick_press_last_post_id");
     let existing = ctx
         .query_column(&format!(

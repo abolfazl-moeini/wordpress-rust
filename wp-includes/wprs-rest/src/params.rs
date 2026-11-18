@@ -4,8 +4,9 @@
 //! Only `page`, `per_page` and `context=view` are ported among registered
 //! arguments; a request carrying any other registered argument is refused
 //! explicitly. Unregistered arguments are ignored as in PHP, except the
-//! server-level `_envelope`, `_jsonp`, `_method`, `_wpnonce`,
-//! `_locale` and `_pretty`, which are not ported.
+//! server-level `_envelope`, `_jsonp`, `_method`, `_wpnonce` and `_pretty`,
+//! which are not ported. `_locale=user` (sent by apiFetch on every editor
+//! request) is ported for users whose locale is the site locale.
 use crate::{RestError, RestResponse, assoc, text, unsupported};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -27,6 +28,10 @@ enum Arg {
     /// The `search` string (sanitize_text_field runs in the controller).
     Search,
     Statuses,
+    /// A plain `string` argument without a sanitize callback.
+    Str,
+    /// The themes controller's `status` (an array of active/inactive).
+    ThemeStatuses,
     /// The attachments controller's `status` (inherit, private, trash).
     MediaStatuses,
     /// A `boolean` schema argument (rest_is_boolean / rest_sanitize_boolean).
@@ -99,6 +104,38 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         // The settings GET endpoint registers no arguments (not even context).
         return Some(Vec::new());
     }
+    if route
+        == r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#
+        || route
+            == r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#
+    {
+        return Some(vec![("stylesheet", Unported)]);
+    }
+    if route == r"/wp/v2/global-styles/(?P<id>[\/\d+]+)" {
+        return Some(vec![("id", Unported)]);
+    }
+    if route == r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"# {
+        return Some(vec![("stylesheet", Unported)]);
+    }
+    if route == "/wp/v2/templates" {
+        // Only the empty query OPTIONS requests send is ported; the GET
+        // handler refuses.
+        return Some(vec![("context", Context)]);
+    }
+    if route == "/wp/v2/templates/lookup" {
+        return Some(vec![
+            ("slug", Arg::Str),
+            ("is_custom", Arg::Bool),
+            ("template_prefix", Arg::Str),
+        ]);
+    }
+    if route == r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"# {
+        return Some(vec![("id", Unported), ("context", Context)]);
+    }
+    if route == "/wp/v2/themes" {
+        // get_collection_params registers only `status` (no context).
+        return Some(vec![("status", Arg::ThemeStatuses)]);
+    }
     if route == "/" {
         return Some(vec![("context", Arg::Free)]);
     }
@@ -132,10 +169,12 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.push(("status", Arg::MediaStatuses));
             args.extend(unported(&["media_type", "mime_type"]));
         }
-        "/wp/v2/posts" | "/wp/v2/pages" => {
+        "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/blocks" => {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.extend([("after", Arg::DateTime), ("modified_after", Arg::DateTime)]);
-            args.extend([("author", IntArray), ("author_exclude", IntArray)]);
+            if route != "/wp/v2/blocks" {
+                args.extend([("author", IntArray), ("author_exclude", IntArray)]);
+            }
             args.extend([
                 ("before", Arg::DateTime),
                 ("modified_before", Arg::DateTime),
@@ -185,6 +224,13 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 ]);
                 args.extend(unported(&["format"]));
             }
+            if route == "/wp/v2/blocks" {
+                args.push(("tax_relation", Enum(&["AND", "OR"])));
+                args.extend(unported(&[
+                    "wp_pattern_category",
+                    "wp_pattern_category_exclude",
+                ]));
+            }
         }
         "/wp/v2/users" => {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
@@ -218,14 +264,14 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.push(("who", Enum(&["authors"])));
             args.extend(unported(&["has_published_posts", "search_columns"]));
         }
-        "/wp/v2/categories" | "/wp/v2/tags" => {
+        "/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/wp_pattern_category" => {
             let any_int = Int {
                 min: None,
                 max: None,
             };
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.extend([("exclude", IntArray), ("include", IntArray)]);
-            if route == "/wp/v2/tags" {
+            if route != "/wp/v2/categories" {
                 args.push(("offset", any_int));
             }
             args.push(("order", Enum(&["asc", "desc"])));
@@ -275,7 +321,9 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.extend([("status", Arg::Key), ("type", Arg::Key)]);
             args.extend(unported(&["password"]));
         }
-        r"/wp/v2/posts/(?P<id>[\d]+)" | r"/wp/v2/pages/(?P<id>[\d]+)" => {
+        r"/wp/v2/posts/(?P<id>[\d]+)"
+        | r"/wp/v2/pages/(?P<id>[\d]+)"
+        | r"/wp/v2/blocks/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
             args.extend(unported(&["excerpt_length", "password"]));
         }
@@ -288,7 +336,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         }
         r"/wp/v2/users/(?P<id>[\d]+)"
         | r"/wp/v2/categories/(?P<id>[\d]+)"
-        | r"/wp/v2/tags/(?P<id>[\d]+)" => {
+        | r"/wp/v2/tags/(?P<id>[\d]+)"
+        | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
         }
         "/wp/v2/search" => {
@@ -298,6 +347,25 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.extend([("exclude", IntArray), ("include", IntArray)]);
         }
         "/wp/v2/types" | "/wp/v2/statuses" | "/wp/v2/users/me" => {}
+        r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
+        | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions" => {
+            // Only the default collection parameters are ported.
+            args.insert(0, ("parent", Unported));
+            args.extend(unported(&[
+                "page", "per_page", "search", "exclude", "include", "offset", "order", "orderby",
+            ]));
+        }
+        r"/wp/v2/posts/(?P<id>[\d]+)/autosaves" | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves" => {
+            args.insert(0, ("parent", Unported));
+            args.insert(1, ("id", Unported));
+        }
+        r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+        | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+        | r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+        | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)" => {
+            args.insert(0, ("parent", Unported));
+            args.insert(1, ("id", Unported));
+        }
         "/wp/v2/menu-locations" => {}
         r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
             args.insert(0, ("location", Unported));
@@ -476,6 +544,36 @@ fn validate_int(
     })
 }
 
+/// determine_locale() with `$_GET['_locale'] === 'user'` on a JSON request
+/// switches to get_user_locale(): the user's `locale` meta, or get_locale()
+/// when it is empty. That only matters when it differs from the site
+/// locale, which is not ported. Any other `_locale` value is ignored.
+fn user_locale_is_site_locale<C: crate::RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    for hook in ["pre_determine_locale", "determine_locale", "locale"] {
+        crate::require_unhooked(ctx, hook)?;
+    }
+    let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    if user == 0 {
+        return Ok(());
+    }
+    crate::require_unhooked(ctx, "get_user_metadata")?;
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {user} AND meta_key = 'locale' ORDER BY umeta_id ASC LIMIT 1"
+    ))?;
+    let Some(locale) = rows.into_iter().next().filter(|l| !l.is_empty()) else {
+        return Ok(());
+    };
+    let site = match wprs_options::get(ctx, "WPLANG", None)? {
+        Value::String(site) if !site.is_empty() => site,
+        _ => b"en_US".to_vec(),
+    };
+    if locale != site {
+        return unsupported("REST _locale=user for a user locale other than the site's");
+    }
+    Ok(())
+}
+
 /// Validate and sanitize the request's parameters for a matched route.
 /// Ok(Err(response)) is the rest_invalid_param error response.
 pub(crate) fn validate<C: crate::RestContext>(
@@ -483,17 +581,15 @@ pub(crate) fn validate<C: crate::RestContext>(
     route: &str,
     get: &PhpArray,
 ) -> Result<Result<Query, RestResponse>, RestError> {
-    for special in [
-        "_envelope",
-        "_jsonp",
-        "_method",
-        "_wpnonce",
-        "_locale",
-        "_pretty",
-    ] {
+    for special in ["_envelope", "_jsonp", "_method", "_wpnonce", "_pretty"] {
         if get.get(&key(special)).is_some() {
             return unsupported(format!("REST query parameter {special}"));
         }
+    }
+    if let Some(Value::String(locale)) = get.get(&key("_locale"))
+        && locale == b"user"
+    {
+        user_locale_is_site_locale(ctx)?;
     }
     let Some(args) = route_args(route) else {
         return unsupported(format!("REST parameters for {route}"));
@@ -528,12 +624,28 @@ pub(crate) fn validate<C: crate::RestContext>(
                             route,
                             "/wp/v2/posts"
                                 | "/wp/v2/pages"
+                                | "/wp/v2/blocks"
                                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                                 | r"/wp/v2/pages/(?P<id>[\d]+)"
                                 | "/wp/v2/categories"
                                 | "/wp/v2/tags"
+                                | "/wp/v2/wp_pattern_category"
+                                | "/wp/v2/comments"
+                                | "/wp/v2/users/me"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                                 | r"/wp/v2/tags/(?P<id>[\d]+)"
+                                | "/wp/v2/types"
+                                | r"/wp/v2/types/(?P<type>[\w-]+)"
+                                | "/wp/v2/taxonomies"
+                                | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
+                                | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
+                                | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                                | r"/wp/v2/posts/(?P<id>[\d]+)/autosaves"
+                                | r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                                | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions"
+                                | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                                | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves"
+                                | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
                         ) =>
                 {
                     query.edit = true
@@ -759,6 +871,38 @@ pub(crate) fn validate<C: crate::RestContext>(
                 );
                 query.slugs = Some(slugs);
             }
+            Arg::Str => match value {
+                Value::String(s) => query.strings.push((name, s.clone())),
+                _ => return unsupported(format!("non-string {name} arguments")),
+            },
+            Arg::ThemeStatuses => {
+                let items = parse_list_values(value)?;
+                let mut statuses = Vec::new();
+                for (at, item) in items.iter().enumerate() {
+                    match item {
+                        Value::String(s) if s == b"active" || s == b"inactive" => {
+                            statuses.push(s.clone())
+                        }
+                        Value::String(_) | Value::Int(_) => {
+                            invalid.push(Invalid {
+                                name,
+                                code: "rest_not_in_enum",
+                                message: format!("status[{at}] is not one of active and inactive."),
+                                data: Value::Null,
+                            });
+                            break;
+                        }
+                        _ => return unsupported("non-scalar theme statuses"),
+                    }
+                }
+                if statuses.len() == items.len() {
+                    query.raw.insert(
+                        key(name),
+                        crate::list(statuses.iter().map(|s| text(s)).collect()),
+                    );
+                    query.lists.push((name, statuses));
+                }
+            }
             Arg::Strings => {
                 let items = parse_list_values(value)?;
                 let mut strings = Vec::new();
@@ -929,6 +1073,24 @@ pub(crate) fn includes_links(get: &PhpArray) -> Result<bool, RestError> {
                 || (get.get(&key("_embed")).is_some() && included(b"_embedded")))
         }
     }
+}
+
+/// get_fields_for_response's requested `_fields` (trimmed), or None when the
+/// request has none: for controllers that test `in_array( $field, $fields )`
+/// instead of rest_is_field_included.
+pub(crate) fn requested_fields(get: &PhpArray) -> Result<Option<Vec<Vec<u8>>>, RestError> {
+    let Some(value) = get.get(&key("_fields")) else {
+        return Ok(None);
+    };
+    let fields: Vec<Vec<u8>> = parse_list(value)?
+        .into_iter()
+        .map(|f| wprs_auth::pluggable::php_trim(&f).to_vec())
+        .collect();
+    Ok(if fields.is_empty() {
+        None
+    } else {
+        Some(fields)
+    })
 }
 
 /// rest_filter_response_fields on non-error response data.

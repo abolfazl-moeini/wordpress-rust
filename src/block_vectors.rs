@@ -10,6 +10,8 @@ struct Context {
     calls: Vec<Json>,
     protocols: wprs_formatting::protocols::ProtocolState,
     tables: wprs_formatting::entities::EntityTables,
+    kses: wprs_formatting::kses::KsesState<std::convert::Infallible>,
+    utf8: Option<bool>,
 }
 impl HookContext for Context {
     fn hooks(&mut self) -> &mut Hooks<Self> {
@@ -23,6 +25,25 @@ impl wprs_formatting::protocols::ProtocolContext for Context {
 }
 impl wprs_formatting::url::UrlContext for Context {
     fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.tables
+    }
+}
+impl wprs_formatting::kses::KsesContext for Context {
+    fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
+        &mut self.kses
+    }
+}
+impl wprs_formatting::utf8::Utf8Context for Context {
+    type Error = std::convert::Infallible;
+    fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+        &mut self.utf8
+    }
+    fn blog_charset(&mut self) -> Result<Value, Self::Error> {
+        Ok(Value::String(b"UTF-8".to_vec()))
+    }
+}
+impl wprs_formatting::escaping::EscapeContext for Context {
+    fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
         &self.tables
     }
 }

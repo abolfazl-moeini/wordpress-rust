@@ -183,6 +183,8 @@ struct Ctx {
     request_host: Vec<u8>,
     request_ip: Option<String>,
     user_agent: Option<Vec<u8>>,
+    /// `$_SERVER['HTTP_REFERER']`.
+    http_referer: Option<Vec<u8>>,
     http_origin: Option<Vec<u8>>,
     method_override: bool,
     /// `$_COOKIE`: names with values URL-decoded as PHP does.
@@ -417,6 +419,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("user-agent")
         .map(|v| v.as_bytes().to_vec());
+    let http_referer = request
+        .headers()
+        .get("referer")
+        .map(|v| v.as_bytes().to_vec());
     let request_host = request
         .headers()
         .get("host")
@@ -547,6 +553,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             request_host,
             request_ip,
             user_agent,
+            http_referer,
             http_origin,
             method_override,
             cookies,
@@ -767,6 +774,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         request_host: Vec::new(),
                         request_ip: None,
                         user_agent: None,
+                        http_referer: None,
                         http_origin: None,
                         cookies: Vec::new(),
                         wp_nonce: None,
@@ -909,6 +917,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     request_host: Vec::new(),
                     request_ip: None,
                     user_agent: None,
+                    http_referer: None,
                     http_origin: None,
                     cookies: Vec::new(),
                     wp_nonce: None,
@@ -991,6 +1000,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 request_host: Vec::new(),
                 request_ip: None,
                 user_agent: None,
+                http_referer: None,
                 http_origin: None,
                 cookies: Vec::new(),
                 wp_nonce: None,
@@ -1066,6 +1076,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 request_host: Vec::new(),
                 request_ip: None,
                 user_agent: None,
+                http_referer: None,
                 http_origin: None,
                 cookies: Vec::new(),
                 wp_nonce: None,
@@ -1406,6 +1417,7 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         request_host: Vec::new(),
         request_ip: None,
         user_agent: None,
+        http_referer: None,
         http_origin: None,
         cookies: Vec::new(),
         wp_nonce: None,
@@ -1898,6 +1910,10 @@ impl wprs_feeds::FeedContext for Ctx {
     }
     fn version(&self) -> &'static str {
         "7.1.4"
+    }
+    /// WP_ADMIN is defined by every wp-admin entry point.
+    fn is_admin(&self) -> bool {
+        self.request_uri.starts_with(b"/wp-admin/")
     }
 }
 

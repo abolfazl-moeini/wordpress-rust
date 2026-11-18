@@ -1,5 +1,8 @@
-//! KSES data policies, block attributes and request-owned default callbacks.
-//! Post policies, CSS and restricted attribute values remain explicit gaps.
+//! KSES data and post policies, attribute value rules, style filtering,
+//! block attributes and request-owned default callbacks. The post policy is
+//! kses.php's `$allowedposttags`, generated from the pinned reference by
+//! `harness/php/kses-allowed-post-tags.php` into
+//! `data/kses-allowed-post-tags.json`.
 use crate::escaping::{EscapeContext, EscapeError};
 use crate::protocols::{self, ProtocolError};
 use std::sync::Arc;
@@ -260,11 +263,72 @@ fn data_tags() -> PhpArray {
     }
     tags
 }
+/// kses.php's `$allowedposttags` after `_wp_add_global_attributes`.
+fn post_tags() -> PhpArray {
+    static DATA: std::sync::OnceLock<PhpArray> = std::sync::OnceLock::new();
+    DATA.get_or_init(|| {
+        let document: serde_json::Value =
+            serde_json::from_str(include_str!("../data/kses-allowed-post-tags.json"))
+                .expect("pinned KSES post tags");
+        assert_eq!(document["custom_tags"], serde_json::Value::Bool(false));
+        let Value::Array(tags) = Value::from_json(document["tags"].clone()) else {
+            unreachable!("KSES post tags are an object")
+        };
+        tags
+    })
+    .clone()
+}
+fn filtered_policy<C: HookContext>(
+    ctx: &mut C,
+    tags: PhpArray,
+    name: &Value,
+) -> Result<PhpArray, ProtocolError> {
+    let Value::Array(tags) = apply_filters(
+        ctx,
+        "wp_kses_allowed_html",
+        Value::Array(tags),
+        std::slice::from_ref(name),
+    ) else {
+        return Err(ProtocolError(
+            "KSES allowed HTML filter must return an array",
+        ));
+    };
+    Ok(tags)
+}
 fn policy<C: HookContext>(ctx: &mut C, context: &Value) -> Result<PhpArray, ProtocolError> {
+    if let Value::String(name) = context
+        && name == b"post"
+    {
+        let mut tags = filtered_policy(ctx, post_tags(), context)?;
+        // 5.0.1 removed `<form>`; a filter allowing `<input>` or `<select>`
+        // brings it back.
+        if lookup(&tags, b"form").is_none_or(|v| matches!(v, Value::Null))
+            && (lookup(&tags, b"input").is_some_and(|v| !matches!(v, Value::Null))
+                || lookup(&tags, b"select").is_some_and(|v| !matches!(v, Value::Null)))
+        {
+            let mut base = post_tags();
+            let mut form = PhpArray::new();
+            for attr in [
+                "action",
+                "accept",
+                "accept-charset",
+                "enctype",
+                "method",
+                "name",
+                "target",
+            ] {
+                form.insert(Key::String(attr.as_bytes().to_vec()), Value::Bool(true));
+            }
+            base.insert(Key::String(b"form".to_vec()), Value::Array(form));
+            tags = filtered_policy(ctx, base, context)?;
+        }
+        validate_policy(&tags)?;
+        return Ok(tags);
+    }
     let mut tags = data_tags();
     if let Value::String(name) = context {
         match name.as_slice() {
-            b"post" | b"entities" => return Err(ProtocolError("post/entity KSES policy adapter")),
+            b"entities" => return Err(ProtocolError("entity KSES policy adapter")),
             b"strip" => tags = PhpArray::new(),
             b"user_description" | b"pre_term_description" | b"pre_user_description" => {
                 let Value::Array(mut anchor) = lookup(&tags, b"a").expect("default anchor").clone()
@@ -283,42 +347,169 @@ fn policy<C: HookContext>(ctx: &mut C, context: &Value) -> Result<PhpArray, Prot
         Value::Array(tags) => (tags.clone(), Value::String(b"explicit".to_vec())),
         name => (tags, name.clone()),
     };
-    let Value::Array(tags) =
-        apply_filters(ctx, "wp_kses_allowed_html", Value::Array(tags), &[name])
-    else {
-        return Err(ProtocolError(
-            "KSES allowed HTML filter must return an array",
-        ));
-    };
+    let tags = filtered_policy(ctx, tags, &name)?;
     validate_policy(&tags)?;
     Ok(tags)
 }
 fn validate_policy(tags: &PhpArray) -> Result<(), ProtocolError> {
-    // Value limits, style and directive binding depend on additional core APIs.
-    // Fail explicitly rather than treating a restricted attribute as unrestricted.
     for (_, attrs) in tags.iter() {
-        if let Value::Array(attrs) = attrs {
-            for (name, value) in attrs.iter() {
-                if matches!(value, Value::Array(_))
-                    || matches!(name, Key::String(s) if s == b"style" || s.starts_with(b"data-wp-bind--"))
-                {
-                    return Err(ProtocolError(
-                        "KSES attribute value limits/CSS/directive adapters",
-                    ));
+        match attrs {
+            Value::Array(attrs) => {
+                for (_, rule) in attrs.iter() {
+                    if !matches!(rule, Value::Bool(_) | Value::Null | Value::Array(_))
+                        && !matches!(rule, Value::String(s) if s.is_empty())
+                    {
+                        return Err(ProtocolError(
+                            "KSES scalar attribute rule diagnostic adapter",
+                        ));
+                    }
                 }
             }
-        } else if !matches!(attrs, Value::Bool(_) | Value::Null) {
-            return Err(ProtocolError(
-                "KSES non-array attribute policy diagnostic adapter",
-            ));
+            Value::Bool(_) | Value::Null => {}
+            _ => {
+                return Err(ProtocolError(
+                    "KSES non-array attribute policy diagnostic adapter",
+                ));
+            }
         }
     }
     Ok(())
 }
+fn is_set(value: Option<&Value>) -> bool {
+    value.is_some_and(|v| !matches!(v, Value::Null))
+}
+fn data_attribute_name(name: &[u8]) -> bool {
+    name.starts_with(b"data-")
+        && name.len() > 5
+        && name[5..]
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+}
+fn rule_key(key: &Key) -> Vec<u8> {
+    match key {
+        Key::String(s) => s.to_ascii_lowercase(),
+        Key::Int(n) => n.to_string().into_bytes(),
+    }
+}
+/// kses.php::_wp_kses_restricts_attribute_values.
+fn restricts_attribute_values(attrs: &PhpArray) -> bool {
+    attrs.iter().any(|(_, rules)| match rules {
+        Value::Array(rules) => rules
+            .iter()
+            .any(|(rule, _)| !matches!(rule_key(rule).as_slice(), b"required" | b"valueless")),
+        _ => false,
+    })
+}
+/// kses.php::_wp_kses_directive_binds_value_restricted_attribute.
+fn directive_binds_value_restricted_attribute(directive: &[u8], attrs: &PhpArray) -> bool {
+    let Some(bound) = directive.strip_prefix(b"data-wp-bind--".as_slice()) else {
+        return false;
+    };
+    if !restricts_attribute_values(attrs) {
+        return false;
+    }
+    let mut names = vec![bound];
+    if let Some(at) = bound.windows(3).position(|w| w == b"---") {
+        names.push(&bound[..at]);
+    }
+    for name in names {
+        let rules = if is_set(lookup(attrs, name)) {
+            lookup(attrs, name).expect("set")
+        } else if data_attribute_name(name) && is_set(lookup(attrs, b"data-*")) {
+            lookup(attrs, b"data-*").expect("set")
+        } else {
+            return true;
+        };
+        if !rules.to_bool() || matches!(rules, Value::Array(_)) {
+            return true;
+        }
+    }
+    false
+}
+/// PCRE `^\s{0,6}[0-9]{1,6}\s{0,6}$` without the `u` or `D` flags: `$`
+/// also matches before a final newline.
+fn small_number(value: &[u8]) -> bool {
+    small_number_strict(value) || value.strip_suffix(b"\n").is_some_and(small_number_strict)
+}
+fn small_number_strict(value: &[u8]) -> bool {
+    let ws = |b: &&u8| matches!(**b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r');
+    let lead = value.iter().take_while(ws).count();
+    let digits = value[lead..]
+        .iter()
+        .take_while(|b| b.is_ascii_digit())
+        .count();
+    let trail = value[lead + digits..].iter().take_while(ws).count();
+    lead <= 6 && (1..=6).contains(&digits) && trail <= 6 && lead + digits + trail == value.len()
+}
+fn rule_number(rule: &Value) -> Result<i64, ProtocolError> {
+    match rule {
+        Value::Int(n) => Ok(*n),
+        _ => Err(ProtocolError("KSES non-integer attribute limit")),
+    }
+}
+/// kses.php::_wp_kses_allow_pdf_objects up to the upload host comparison,
+/// which needs wp_upload_dir().
+fn allow_pdf_objects(url: &[u8]) -> Result<bool, ProtocolError> {
+    if url.contains(&b'?') || url.contains(&b'#') || !url.ends_with(b".pdf") {
+        return Ok(false);
+    }
+    Err(ProtocolError(
+        "_wp_kses_allow_pdf_objects upload host check (wp_upload_dir)",
+    ))
+}
+/// kses.php::wp_kses_check_attr_val.
+fn check_attr_val(
+    value: &[u8],
+    vless: &[u8],
+    name: &Key,
+    rule: &Value,
+) -> Result<bool, ProtocolError> {
+    Ok(match rule_key(name).as_slice() {
+        b"maxlen" => value.len() as i64 <= rule_number(rule)?,
+        b"minlen" => value.len() as i64 >= rule_number(rule)?,
+        b"maxval" | b"minval" => {
+            let limit = rule_number(rule)?;
+            if !small_number(value) {
+                false
+            } else {
+                let number: i64 = String::from_utf8_lossy(value)
+                    .trim()
+                    .parse()
+                    .expect("small number");
+                if rule_key(name) == b"maxval" {
+                    number <= limit
+                } else {
+                    number >= limit
+                }
+            }
+        }
+        b"valueless" => match rule {
+            Value::String(rule) => rule.to_ascii_lowercase() == vless,
+            _ => return Err(ProtocolError("KSES non-string valueless rule")),
+        },
+        b"values" => match rule {
+            Value::Array(values) => {
+                let lower = value.to_ascii_lowercase();
+                values
+                    .iter()
+                    .any(|(_, v)| matches!(v, Value::String(s) if *s == lower))
+            }
+            _ => return Err(ProtocolError("KSES non-array values rule")),
+        },
+        b"value_callback" => match rule {
+            Value::String(name) if name == b"_wp_kses_allow_pdf_objects" => {
+                allow_pdf_objects(value)?
+            }
+            _ => return Err(ProtocolError("KSES value callbacks other than PDF objects")),
+        },
+        _ => true,
+    })
+}
 fn space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
 }
-fn attributes<C: HookContext>(
+/// kses.php::wp_kses_attr.
+fn attributes<C: KsesContext>(
     ctx: &mut C,
     name: &[u8],
     raw: &[u8],
@@ -331,51 +522,142 @@ fn attributes<C: HookContext>(
         .is_some_and(|i| raw[i] == b'/');
     let mut out = Vec::from(b"<".as_slice());
     out.extend_from_slice(name);
-    if let Some(Value::Array(attrs)) = lookup(tags, &name.to_ascii_lowercase())
-        && !attrs.is_empty()
-    {
-        let parsed = hair(ctx, raw, allowed)?;
-        for (_, fields) in parsed.iter() {
-            let Value::Array(fields) = fields else {
-                unreachable!()
-            };
-            let attr_name = match lookup(fields, b"name").expect("hair name") {
-                Value::String(bytes) => bytes.clone(),
-                Value::Int(n) => n.to_string().into_bytes(),
-                _ => unreachable!(),
-            };
-            let direct = lookup(attrs, &attr_name);
-            let wildcard = attr_name.starts_with(b"data-")
-                && attr_name.len() > 5
-                && attr_name[5..].iter().all(|b| {
-                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-')
-                })
-                && lookup(attrs, b"data-*").is_some_and(Value::to_bool);
-            let permitted = direct.is_some_and(|v| {
-                !matches!(v, Value::Null) && !matches!(v,Value::String(s) if s.is_empty())
-            }) || wildcard;
-            if permitted {
-                let Value::String(whole) = lookup(fields, b"whole").expect("hair whole") else {
-                    // Numeric boolean attribute names stringify on concatenation.
-                    out.push(b' ');
-                    out.extend(
-                        attr_name
-                            .iter()
-                            .copied()
-                            .filter(|b| !matches!(b, b'<' | b'>')),
-                    );
-                    continue;
-                };
-                out.push(b' ');
-                out.extend(whole.iter().copied().filter(|b| !matches!(b, b'<' | b'>')));
+    let Some(Value::Array(attrs)) = lookup(tags, &name.to_ascii_lowercase()) else {
+        if slash {
+            out.extend_from_slice(b" /");
+        }
+        out.push(b'>');
+        return Ok(out);
+    };
+    if attrs.is_empty() {
+        if slash {
+            out.extend_from_slice(b" /");
+        }
+        out.push(b'>');
+        return Ok(out);
+    }
+    let parsed = hair(ctx, raw, allowed)?;
+    let mut required: Vec<Vec<u8>> = attrs
+        .iter()
+        .filter(|(_, rules)| match rules {
+            Value::Array(rules) => {
+                lookup(rules, b"required").is_some_and(|v| matches!(v, Value::Bool(true)))
             }
+            _ => false,
+        })
+        .map(|(key, _)| rule_key(key))
+        .collect();
+    let stripped = || {
+        if slash {
+            Vec::new()
+        } else {
+            let mut tag = b"<".to_vec();
+            tag.extend_from_slice(name);
+            tag.push(b'>');
+            tag
+        }
+    };
+    let mut kept = Vec::new();
+    for (_, fields) in parsed.iter() {
+        let Value::Array(fields) = fields else {
+            unreachable!()
+        };
+        let attr_name = match lookup(fields, b"name").expect("hair name") {
+            Value::String(bytes) => bytes.clone(),
+            Value::Int(n) => n.to_string().into_bytes(),
+            _ => unreachable!(),
+        };
+        let Value::String(value) = lookup(fields, b"value").expect("hair value") else {
+            unreachable!()
+        };
+        let whole = match lookup(fields, b"whole").expect("hair whole") {
+            Value::String(bytes) => bytes.clone(),
+            // Numeric boolean attribute names stringify on concatenation.
+            _ => attr_name.clone(),
+        };
+        let Value::String(vless) = lookup(fields, b"vless").expect("hair vless") else {
+            unreachable!()
+        };
+        let lower = attr_name.to_ascii_lowercase();
+        let is_required = required.contains(&lower);
+        if let Some(whole) = attr_check(ctx, &attr_name, value, whole, vless, attrs)? {
+            kept.push(b' ');
+            kept.extend(whole);
+            if is_required {
+                required.retain(|r| *r != lower);
+            }
+        } else if is_required {
+            return Ok(stripped());
         }
     }
+    if !required.is_empty() {
+        return Ok(stripped());
+    }
+    out.extend(kept.into_iter().filter(|b| !matches!(b, b'<' | b'>')));
     if slash {
         out.extend_from_slice(b" /");
     }
     out.push(b'>');
     Ok(out)
+}
+/// kses.php::wp_kses_attr_check: the attribute's filtered `whole`, or None
+/// when it is not allowed.
+fn attr_check<C: KsesContext>(
+    ctx: &mut C,
+    name: &[u8],
+    value: &[u8],
+    whole: Vec<u8>,
+    vless: &[u8],
+    attrs: &PhpArray,
+) -> Result<Option<Vec<u8>>, ProtocolError> {
+    let lower = name.to_ascii_lowercase();
+    let direct = lookup(attrs, &lower)
+        .filter(|v| !matches!(v, Value::Null) && !matches!(v, Value::String(s) if s.is_empty()));
+    let rules = match direct {
+        Some(rules) => rules.clone(),
+        None => {
+            if lower.starts_with(b"data-")
+                && lookup(attrs, b"data-*").is_some_and(Value::to_bool)
+                && data_attribute_name(&lower)
+            {
+                lookup(attrs, b"data-*").expect("data-*").clone()
+            } else {
+                return Ok(None);
+            }
+        }
+    };
+    if lower.starts_with(b"data-wp-bind--")
+        && directive_binds_value_restricted_attribute(&lower, attrs)
+    {
+        return Ok(None);
+    }
+    let mut value = value.to_vec();
+    let mut whole = whole;
+    if lower == b"style" {
+        let decoded = wprs_html::decoder::decode_attribute(&value);
+        let filtered = crate::css::safecss_filter_attr(ctx, &decoded)?;
+        if filtered.is_empty() || filtered == b"0" {
+            return Ok(None);
+        }
+        if filtered != decoded {
+            let encoded = match crate::escaping::esc_attr(ctx, &filtered) {
+                Ok(Value::String(encoded)) => encoded,
+                _ => return Err(ProtocolError("KSES style attribute escaping")),
+            };
+            if !value.is_empty() {
+                whole = protocols::replace_all(&whole, &value, &encoded);
+            }
+            value = encoded;
+        }
+    }
+    if let Value::Array(rules) = &rules {
+        for (key, rule) in rules.iter() {
+            if !check_attr_val(&value, vless, key, rule)? {
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some(whole))
 }
 /// wp_kses_data using request-owned current-filter context and protocol state.
 /// Post policies, CSS and restricted attribute-value policies return errors until
@@ -409,7 +691,7 @@ pub fn kses_context<C: KsesContext>(
     }
     result.map_err(|error| EscapeError::Unsupported(error.0))
 }
-fn content<C: crate::url::UrlContext>(
+fn content<C: KsesContext>(
     ctx: &mut C,
     text: &[u8],
     context: &Value,
@@ -475,7 +757,7 @@ fn content<C: crate::url::UrlContext>(
     }
     Ok(out)
 }
-fn stable<C: crate::url::UrlContext>(
+fn stable<C: KsesContext>(
     ctx: &mut C,
     input: &[u8],
     context: &Value,
@@ -492,7 +774,7 @@ fn stable<C: crate::url::UrlContext>(
     }
     Err(ProtocolError("KSES recursive filter stability limit"))
 }
-fn token<C: crate::url::UrlContext>(
+fn token<C: KsesContext>(
     ctx: &mut C,
     input: &[u8],
     context: &Value,
@@ -614,7 +896,7 @@ fn repair_block_comments(input: &[u8]) -> Vec<u8> {
 }
 /// blocks.php::filter_block_core_template_part_attributes. This rule applies to
 /// nested values too, because the pinned recursive filter passes block context.
-pub fn template_part_attribute<C: crate::url::UrlContext>(
+pub fn template_part_attribute<C: KsesContext>(
     ctx: &mut C,
     value: Value,
     name: &Value,
@@ -657,7 +939,7 @@ pub fn template_part_attribute<C: crate::url::UrlContext>(
 }
 /// blocks.php::filter_block_kses_value. PHP foreach visits the original entries;
 /// changed keys are removed and reinserted in order, with collisions preserved.
-pub fn block_value<C: crate::url::UrlContext>(
+pub fn block_value<C: KsesContext>(
     ctx: &mut C,
     value: Value,
     context: &Value,
@@ -704,7 +986,7 @@ pub fn block_value<C: crate::url::UrlContext>(
 }
 /// blocks.php::filter_block_kses. The parser's saved HTML/content stays intact;
 /// only attributes and nested blocks are filtered.
-pub fn block<C: crate::url::UrlContext>(
+pub fn block<C: KsesContext>(
     ctx: &mut C,
     mut block: wprs_blocks::Block,
     context: &Value,
@@ -723,7 +1005,7 @@ pub fn block<C: crate::url::UrlContext>(
 }
 /// blocks.php::filter_block_content; shared dependency of the default pre_kses
 /// block callback. The callback's remove/re-add behavior is registered separately.
-pub fn filter_block_content<C: crate::url::UrlContext>(
+pub fn filter_block_content<C: KsesContext>(
     ctx: &mut C,
     text: &[u8],
     context: &Value,

@@ -209,15 +209,41 @@ fn prepare_type<C: RestContext>(
     ctx: &mut C,
     ty: &RestType,
     embed: bool,
+    edit: bool,
 ) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, "rest_prepare_post_type")?;
-    let data = assoc(vec![
+    let extra = if edit {
+        let args = crate::type_objects::post_type_args(ty.name)
+            .ok_or_else(|| RestError::Unsupported(format!("edit context for {}", ty.name)))?;
+        Some(crate::type_objects::post_type_edit(ctx, args)?)
+    } else {
+        None
+    };
+    let mut fields = Vec::new();
+    if let Some(e) = &extra {
+        fields.push(("capabilities", e.capabilities.clone()));
+    }
+    fields.extend([
         ("description", text(ty.description.as_bytes())),
         ("hierarchical", Value::Bool(ty.hierarchical)),
         ("has_archive", Value::Bool(false)),
+    ]);
+    if let Some(e) = &extra {
+        fields.extend([
+            ("visibility", e.visibility.clone()),
+            ("viewable", Value::Bool(e.viewable)),
+            ("labels", e.labels.clone()),
+        ]);
+    }
+    fields.extend([
         ("name", text(ty.label.as_bytes())),
         ("slug", text(ty.name.as_bytes())),
         ("icon", ty.icon.map_or(Value::Null, |i| text(i.as_bytes()))),
+    ]);
+    if let Some(e) = &extra {
+        fields.push(("supports", e.supports.clone()));
+    }
+    fields.extend([
         (
             "taxonomies",
             list(ty.taxonomies.iter().map(|t| text(t.as_bytes())).collect()),
@@ -227,12 +253,41 @@ fn prepare_type<C: RestContext>(
         ("template", list(Vec::new())),
         ("template_lock", Value::Bool(false)),
     ]);
+    let data = assoc(fields);
     let mut links = Links::new();
     let href = rest_url(ctx, b"wp/v2/types")?;
     add_link(&mut links, "collection", href, Vec::new());
     let href = rest_url(ctx, ty.items_route.as_bytes())?;
     add_link(&mut links, "https://api.w.org/items", href, Vec::new());
     finish(ctx, data, links, embed, TYPE_EMBED)
+}
+
+/// Whether the current user can `cap->edit_posts` of a type.
+fn can_edit_type<C: RestContext>(ctx: &mut C, ty: &RestType) -> Result<bool, RestError> {
+    let args = crate::type_objects::post_type_args(ty.name)
+        .ok_or_else(|| RestError::Unsupported(format!("capabilities of {}", ty.name)))?;
+    let cap = crate::type_objects::edit_posts_cap(args);
+    crate::can(ctx, cap.as_bytes(), &[])
+}
+
+/// WP_REST_Post_Types_Controller::get_items_permissions_check.
+pub(crate) fn types_permission<C: RestContext>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if q.edit {
+        for ty in TYPES {
+            if can_edit_type(ctx, ty)? {
+                return Ok(Ok(()));
+            }
+        }
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_view",
+            message: "Sorry, you are not allowed to edit posts in this post type.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
 }
 
 fn keyed(items: Vec<(&'static str, Value)>) -> Value {
@@ -246,7 +301,10 @@ fn keyed(items: Vec<(&'static str, Value)>) -> Value {
 pub(crate) fn get_types<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     let mut items = Vec::new();
     for ty in TYPES {
-        let response = prepare_type(ctx, ty, q.embed)?;
+        if q.edit && !can_edit_type(ctx, ty)? {
+            continue;
+        }
+        let response = prepare_type(ctx, ty, q.embed, q.edit)?;
         items.push((ty.name, for_collection(ctx, response)?));
     }
     Ok(Ok(RestResponse::new(keyed(items))))
@@ -259,13 +317,20 @@ pub(crate) fn get_type<C: RestContext>(
 ) -> Outcome {
     let name = bad_param(matched, "type");
     if let Some(ty) = TYPES.iter().find(|t| t.name.as_bytes() == name.as_slice()) {
-        return Ok(Ok(prepare_type(ctx, ty, q.embed)?));
+        if q.edit && !can_edit_type(ctx, ty)? {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_forbidden_context",
+                message: "Sorry, you are not allowed to edit posts in this post type.",
+                status: crate::auth_required_code(ctx),
+            }));
+        }
+        return Ok(Ok(prepare_type(ctx, ty, q.embed, q.edit)?));
     }
     if wprs_model::registry::post_type(&name).is_some() {
         return Ok(Err(RestErrorResponse {
             code: "rest_cannot_read_type",
             message: "Cannot view post type.",
-            status: crate::UNAUTHORIZED,
+            status: crate::auth_required_code(ctx),
         }));
     }
     Ok(Err(RestErrorResponse {
@@ -285,21 +350,52 @@ const TAXONOMY_EMBED: &[(&str, &[&str])] = &[
 fn prepare_taxonomy<C: RestContext>(
     ctx: &mut C,
     tax: &RestTaxonomy,
-    embed: bool,
+    q: &crate::params::Query,
 ) -> Result<RestResponse, RestError> {
+    let (embed, edit) = (q.embed, q.edit);
+    // The taxonomies controller tests in_array( $field, $fields, true ).
+    let requested = crate::params::requested_fields(&q.raw)?;
+    let wanted = |name: &str| {
+        requested
+            .as_ref()
+            .is_none_or(|f| f.iter().any(|f| f == name.as_bytes()))
+    };
     require_unhooked(ctx, "rest_prepare_taxonomy")?;
-    let data = assoc(vec![
+    let extra = if edit {
+        let args = crate::type_objects::taxonomy_args(tax.name)
+            .ok_or_else(|| RestError::Unsupported(format!("edit context for {}", tax.name)))?;
+        Some(crate::type_objects::taxonomy_edit(ctx, args)?)
+    } else {
+        None
+    };
+    let mut fields = vec![
         ("name", text(tax.label.as_bytes())),
         ("slug", text(tax.name.as_bytes())),
-        ("description", text(b"")),
-        (
-            "types",
-            list(tax.types.iter().map(|t| text(t.as_bytes())).collect()),
-        ),
+    ];
+    if let Some(e) = &extra {
+        fields.push(("capabilities", e.capabilities.clone()));
+    }
+    fields.push(("description", text(b"")));
+    if let Some(e) = &extra {
+        fields.push(("labels", e.labels.clone()));
+    }
+    fields.push((
+        "types",
+        list(tax.types.iter().map(|t| text(t.as_bytes())).collect()),
+    ));
+    if let Some(e) = &extra {
+        fields.push(("show_cloud", Value::Bool(e.show_cloud)));
+    }
+    fields.extend([
         ("hierarchical", Value::Bool(tax.hierarchical)),
         ("rest_base", text(tax.rest_base.as_bytes())),
         ("rest_namespace", text(b"wp/v2")),
     ]);
+    if let Some(e) = &extra {
+        fields.push(("visibility", e.visibility.clone()));
+    }
+    fields.retain(|(name, _)| wanted(name));
+    let data = assoc(fields);
     let mut links = Links::new();
     let href = rest_url(ctx, b"wp/v2/taxonomies")?;
     add_link(&mut links, "collection", href, Vec::new());
@@ -308,25 +404,77 @@ fn prepare_taxonomy<C: RestContext>(
     finish(ctx, data, links, embed, TAXONOMY_EMBED)
 }
 
+/// current_user_can( $taxonomy->cap->assign_terms ).
+fn can_assign<C: RestContext>(ctx: &mut C, tax: &RestTaxonomy) -> Result<bool, RestError> {
+    let args = crate::type_objects::taxonomy_args(tax.name)
+        .ok_or_else(|| RestError::Unsupported(format!("capabilities of {}", tax.name)))?;
+    crate::can(
+        ctx,
+        crate::type_objects::assign_terms_cap(args).as_bytes(),
+        &[],
+    )
+}
+
+/// WP_REST_Taxonomies_Controller::get_items_permissions_check without `type`:
+/// any registered show_in_rest taxonomy whose terms the user can assign.
+pub(crate) fn taxonomies_permission<C: RestContext>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if q.edit {
+        for tax in TAXONOMIES {
+            if can_assign(ctx, tax)? {
+                return Ok(Ok(()));
+            }
+        }
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_view",
+            message: "Sorry, you are not allowed to manage terms in this taxonomy.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
 pub(crate) fn get_taxonomies<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     let mut items = Vec::new();
     for tax in TAXONOMIES {
-        let response = prepare_taxonomy(ctx, tax, q.embed)?;
+        if q.edit && !can_assign(ctx, tax)? {
+            continue;
+        }
+        let response = prepare_taxonomy(ctx, tax, q)?;
         items.push((tax.name, for_collection(ctx, response)?));
     }
     Ok(Ok(RestResponse::new(keyed(items))))
 }
 
-/// get_item_permissions_check: registered but not in REST is forbidden.
-pub(crate) fn taxonomy_permission(matched: &Matched) -> Result<(), RestErrorResponse> {
+/// get_item_permissions_check: registered but not in REST is forbidden; the
+/// edit context needs `cap->assign_terms`.
+pub(crate) fn taxonomy_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
     let name = bad_param(matched, "taxonomy");
-    let in_rest = TAXONOMIES
+    let tax = TAXONOMIES
         .iter()
-        .any(|t| t.name.as_bytes() == name.as_slice());
-    if !in_rest && wprs_model::registry::taxonomy(&name).is_some() {
-        return Err(crate::forbidden());
+        .find(|t| t.name.as_bytes() == name.as_slice());
+    if tax.is_none() && wprs_model::registry::taxonomy(&name).is_some() {
+        let mut error = crate::forbidden();
+        error.status = crate::auth_required_code(ctx);
+        return Ok(Err(error));
     }
-    Ok(())
+    if let Some(tax) = tax
+        && q.edit
+        && !can_assign(ctx, tax)?
+    {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_context",
+            message: "Sorry, you are not allowed to manage terms in this taxonomy.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
 }
 
 pub(crate) fn get_taxonomy<C: RestContext>(
@@ -339,7 +487,7 @@ pub(crate) fn get_taxonomy<C: RestContext>(
         .iter()
         .find(|t| t.name.as_bytes() == name.as_slice())
     {
-        Some(tax) => Ok(Ok(prepare_taxonomy(ctx, tax, q.embed)?)),
+        Some(tax) => Ok(Ok(prepare_taxonomy(ctx, tax, q)?)),
         None => Ok(Err(RestErrorResponse {
             code: "rest_taxonomy_invalid",
             message: "Invalid taxonomy.",
@@ -427,4 +575,9 @@ pub(crate) fn get_status<C: RestContext>(
         return crate::unsupported("non-public post statuses for logged-out users");
     }
     Ok(Ok(prepare_status(ctx, "publish", q.embed)?))
+}
+
+/// get_post_types( array( 'show_in_rest' => true ) ) names, in registration order.
+pub(crate) fn show_in_rest_types() -> impl Iterator<Item = &'static str> {
+    TYPES.iter().map(|ty| ty.name)
 }

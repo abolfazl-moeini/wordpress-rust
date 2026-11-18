@@ -1,0 +1,680 @@
+//! WP_REST_Revisions_Controller and WP_REST_Autosaves_Controller reads for
+//! posts and pages: the revision and autosave collections with their default
+//! collection parameters, single revisions and the latest autosave.
+use crate::posts::{PostType, get_post, rfc3339};
+use crate::url::{add_query_arg, rest_url};
+use crate::{
+    Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
+    assoc, for_collection, list, require_unhooked, text, unsupported,
+};
+use wprs_feeds::content;
+use wprs_hooks::apply_filters;
+use wprs_php::Value;
+use wprs_query::Row;
+use wprs_query::wp_query::{post_field, post_id};
+
+fn field(row: &Row, name: &str) -> Vec<u8> {
+    post_field(row, name).unwrap_or_default().to_vec()
+}
+fn int(bytes: &[u8]) -> i64 {
+    Value::String(bytes.to_vec()).to_int()
+}
+
+fn invalid_parent() -> RestErrorResponse {
+    RestErrorResponse {
+        code: "rest_post_invalid_parent",
+        message: "Invalid post parent ID.",
+        status: 404,
+    }
+}
+
+/// WP_REST_Revisions_Controller::get_parent.
+fn get_parent<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    id: &[u8],
+) -> Result<Result<Row, RestErrorResponse>, RestError> {
+    let id = int(id);
+    if id <= 0 {
+        return Ok(Err(invalid_parent()));
+    }
+    Ok(match get_post(ctx, id)? {
+        Some(post) if field(&post, "post_type") == ty.name.as_bytes() => Ok(post),
+        _ => Err(invalid_parent()),
+    })
+}
+
+/// get_items_permissions_check of the revisions (`parent` parameter) and
+/// autosaves (`id` parameter) collections; also the single-item checks.
+pub(crate) fn permission<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+    autosaves: bool,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let param = if autosaves { "id" } else { "parent" };
+    let parent = match get_parent(ctx, ty, matched.param(param).unwrap_or_default())? {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    if !crate::can(ctx, b"edit_post", &[Value::Int(post_id(&parent))])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_read",
+            message: if param == "id" {
+                "Sorry, you are not allowed to view autosaves of this post."
+            } else {
+                "Sorry, you are not allowed to view revisions of this post."
+            },
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
+/// WP_REST_Revisions_Controller::delete_item_permissions_check. The server
+/// also evaluates this callback when constructing a GET response's Allow.
+pub(crate) fn delete_permission<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let parent = match get_parent(ctx, ty, matched.param("parent").unwrap_or_default())? {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    let denied = |message| RestErrorResponse {
+        code: "rest_cannot_delete",
+        message,
+        status: crate::auth_required_code(ctx),
+    };
+    let parent_denied = denied("Sorry, you are not allowed to delete revisions of this post.");
+    let revision_denied = denied("Sorry, you are not allowed to delete this revision.");
+    if !crate::can(ctx, b"delete_post", &[Value::Int(post_id(&parent))])? {
+        return Ok(Err(parent_denied));
+    }
+    let revision = match get_revision(ctx, matched)? {
+        Ok(revision) => revision,
+        Err(error) => return Ok(Err(error)),
+    };
+    if let Err(error) = permission(ctx, ty, matched, false)? {
+        return Ok(Err(error));
+    }
+    if !crate::can(ctx, b"delete_post", &[Value::Int(post_id(&revision))])? {
+        return Ok(Err(revision_denied));
+    }
+    Ok(Ok(()))
+}
+
+/// prepare_date_response( $date_gmt, $date ).
+fn date(gmt: &[u8], local: Option<&[u8]>) -> Result<Value, RestError> {
+    if gmt == b"0000-00-00 00:00:00" {
+        return Ok(Value::Null);
+    }
+    rfc3339(local.unwrap_or(gmt))
+}
+
+/// The session token of the request's logged-in cookie (wp_get_session_token).
+fn session_token<C: RestContext>(ctx: &mut C) -> Result<Vec<u8>, RestError> {
+    let siteurl = crate::string_of(wprs_options::get(ctx, "siteurl", None)?, "siteurl")?;
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+    let cookie = ctx.cookie(names.logged_in.as_bytes()).map(<[u8]>::to_vec);
+    Ok(wprs_auth::cookie::session_token(cookie.as_deref()))
+}
+
+/// get_preview_post_link( $parent, preview_id + preview_nonce ) for a
+/// viewable post or page.
+fn preview_link<C: RestContext>(ctx: &mut C, parent: i64) -> Result<Value, RestError> {
+    require_unhooked(ctx, "preview_post_link")?;
+    let Some(post) = get_post(ctx, parent)? else {
+        return unsupported("preview link of a missing parent");
+    };
+    let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    let token = session_token(ctx)?;
+    let action = text(format!("post_preview_{parent}").as_bytes());
+    let nonce = wprs_auth::cookie::wp_create_nonce(ctx, &action, user, &token)
+        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    // set_url_scheme( get_permalink( $post ) ) keeps the site URL's scheme.
+    let link = content::get_permalink(ctx, &post)?;
+    let link = add_query_arg(
+        ctx,
+        &[
+            (b"preview_id".to_vec(), Value::Int(parent)),
+            (b"preview_nonce".to_vec(), text(&nonce)),
+            (b"preview".to_vec(), text(b"true")),
+        ],
+        &link,
+    )?;
+    Ok(text(&link))
+}
+
+/// WP_REST_Revisions_Controller::prepare_item_for_response, and the
+/// autosaves controller's preview_link in the edit context.
+fn prepare<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    revision: &Row,
+    q: &crate::params::Query,
+    autosave: bool,
+) -> Result<RestResponse, RestError> {
+    let previous = ctx.feed_state().post.replace(revision.clone());
+    let response = prepare_revision(ctx, ty, revision, q, autosave);
+    ctx.feed_state().post = previous;
+    response
+}
+
+fn prepare_revision<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    revision: &Row,
+    q: &crate::params::Query,
+    autosave: bool,
+) -> Result<RestResponse, RestError> {
+    let edit = q.edit;
+    let requested = crate::params::requested_fields(&q.raw)?;
+    let exact = |name: &str| {
+        requested
+            .as_ref()
+            .is_none_or(|fields| fields.iter().any(|field| field == name.as_bytes()))
+    };
+    let includes = |name: &str| {
+        requested.as_ref().is_none_or(|fields| {
+            fields.iter().any(|field| {
+                let name = name.as_bytes();
+                field == name
+                    || (field.starts_with(name) && field.get(name.len()) == Some(&b'.'))
+                    || (name.starts_with(field) && name.get(field.len()) == Some(&b'.'))
+            })
+        })
+    };
+    require_unhooked(ctx, "rest_prepare_revision")?;
+    if autosave {
+        require_unhooked(ctx, "rest_prepare_autosave")?;
+    }
+    let id = post_id(revision);
+    let parent = int(&field(revision, "post_parent"));
+    let gmt = field(revision, "post_date_gmt");
+    let modified_gmt = field(revision, "post_modified_gmt");
+    let mut fields = vec![
+        ("author", Value::Int(int(&field(revision, "post_author")))),
+        ("date", date(&gmt, Some(&field(revision, "post_date")))?),
+    ];
+    fields.push(("date_gmt", date(&gmt, None)?));
+    fields.push(("id", Value::Int(id)));
+    fields.push((
+        "modified",
+        date(&modified_gmt, Some(&field(revision, "post_modified")))?,
+    ));
+    fields.push(("modified_gmt", date(&modified_gmt, None)?));
+    fields.push(("parent", Value::Int(parent)));
+    fields.push(("slug", text(&field(revision, "post_name"))));
+    fields.retain(|(name, _)| exact(name));
+    for (name, column) in [
+        ("guid", "guid"),
+        ("title", "post_title"),
+        ("content", "post_content"),
+        ("excerpt", "post_excerpt"),
+    ] {
+        if !includes(name) || (q.embed && matches!(name, "guid" | "content")) {
+            continue;
+        }
+        let raw = field(revision, column);
+        let mut data = Vec::new();
+        // The guid's rendered value comes first; the others start with raw.
+        if name != "guid" && edit && includes(&format!("{name}.raw")) {
+            data.push(("raw", text(&raw)));
+        }
+        if includes(&format!("{name}.rendered")) {
+            let rendered = match name {
+                "guid" => apply_filters(ctx, "get_the_guid", text(&raw), &[Value::Int(id)]),
+                "title" => text(&content::get_the_title(ctx, revision)?),
+                "content" => text(&content::the_content(ctx, &raw)?),
+                _ => text(&content::the_excerpt(ctx, &raw)?),
+            };
+            data.push(("rendered", rendered));
+        }
+        if name == "guid" && edit && includes("guid.raw") {
+            data.push(("raw", text(&raw)));
+        }
+        fields.push((name, assoc(data)));
+    }
+    if !q.embed && includes("meta") {
+        require_unhooked(ctx, "default_post_metadata")?;
+        require_unhooked(ctx, "get_post_metadata")?;
+        let prefix = ctx.table_prefix();
+        let footnotes = ctx
+            .query_column(&format!(
+                "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'footnotes' ORDER BY meta_id ASC LIMIT 1"
+            ))?
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+        fields.push(("meta", assoc(vec![("footnotes", text(&footnotes))])));
+    }
+    if autosave && edit && exact("preview_link") {
+        // wp_is_post_autosave: the parent of an autosave revision.
+        let name = field(revision, "post_name");
+        let marker = format!("{parent}-autosave");
+        let is_autosave = name.windows(marker.len()).any(|w| w == marker.as_bytes());
+        if is_autosave {
+            fields.push(("preview_link", preview_link(ctx, parent)?));
+        } else {
+            // The draft updated in place: get_preview_post_link( $post ).
+            require_unhooked(ctx, "preview_post_link")?;
+            let link = content::get_permalink(ctx, revision)?;
+            let link = add_query_arg(ctx, &[(b"preview".to_vec(), text(b"true"))], &link)?;
+            fields.push(("preview_link", text(&link)));
+        }
+    }
+    let mut data = assoc(fields);
+    if q.embed {
+        data = crate::embed_view(
+            data,
+            &[
+                ("author", &[]),
+                ("date", &[]),
+                ("id", &[]),
+                ("parent", &[]),
+                ("slug", &[]),
+                ("title", &[]),
+                ("excerpt", &[]),
+            ],
+        );
+    }
+    let mut response = RestResponse::new(data);
+    let mut links = Links::new();
+    if parent != 0 && exact("parent") {
+        let href = rest_url(ctx, format!("/wp/v2/{}/{parent}", ty.rest_base).as_bytes())?;
+        add_link(&mut links, "parent", href, Vec::new());
+    }
+    response.links = links;
+    Ok(response)
+}
+
+/// wp_revisions_enabled for a post or page: no revision constant and no
+/// wp_revisions_to_keep filters.
+fn require_revision_defaults<C: RestContext>(ctx: &mut C, ty: &PostType) -> Result<(), RestError> {
+    if let Some(name) = ctx.unported_write_constant() {
+        return unsupported(format!("revision listings with {name} configured"));
+    }
+    require_unhooked(ctx, "wp_revisions_to_keep")?;
+    require_unhooked(ctx, &format!("wp_{}_revisions_to_keep", ty.name))?;
+    Ok(())
+}
+
+fn children<C: RestContext>(ctx: &mut C, parent: i64) -> Result<Vec<Row>, RestError> {
+    let prefix = ctx.table_prefix();
+    Ok(ctx.query_rows(&format!(
+        "SELECT {prefix}posts.* FROM {prefix}posts WHERE 1=1 AND {prefix}posts.post_parent = {parent} AND {prefix}posts.post_type = 'revision' AND (({prefix}posts.post_status = 'inherit')) ORDER BY {prefix}posts.post_date DESC, {prefix}posts.ID DESC"
+    ))?)
+}
+
+/// WP_REST_Revisions_Controller::get_items with the default parameters.
+pub(crate) fn get_items<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let parent = match get_parent(ctx, ty, matched.param("parent").unwrap_or_default())? {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    require_unhooked(ctx, "rest_revision_query")?;
+    let parent_id = post_id(&parent);
+    require_revision_defaults(ctx, ty)?;
+    let revisions = children(ctx, parent_id)?;
+    let total = revisions.len() as i64;
+    let max_pages = i64::from(total > 0);
+    let mut items = Vec::new();
+    for revision in &revisions {
+        let response = prepare(ctx, ty, revision, q, false)?;
+        items.push(for_collection(ctx, response)?);
+    }
+    let mut response = RestResponse::new(list(items));
+    response.header("X-WP-Total", total.to_string(), true);
+    response.header("X-WP-TotalPages", max_pages.to_string(), true);
+    // The default page is 1, so neither a prev nor a next link applies.
+    Ok(Ok(response))
+}
+
+/// WP_REST_Revisions_Controller::get_item.
+pub(crate) fn get_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let parent = match get_parent(ctx, ty, matched.param("parent").unwrap_or_default())? {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    let revision = match get_revision(ctx, matched)? {
+        Ok(revision) => revision,
+        Err(error) => return Ok(Err(error)),
+    };
+    let parent_id = post_id(&parent);
+    if parent_id != int(&field(&revision, "post_parent")) {
+        let message = format!(
+            "The revision does not belong to the specified parent with id of \"{parent_id}\""
+        );
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"rest_revision_parent_id_mismatch")),
+            ("message", text(message.as_bytes())),
+            ("data", assoc(vec![("status", Value::Int(404))])),
+        ]));
+        response.status = 404;
+        return Ok(Ok(response));
+    }
+    Ok(Ok(prepare(ctx, ty, &revision, q, false)?))
+}
+
+/// WP_REST_Revisions_Controller::get_revision.
+fn get_revision<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+) -> Result<Result<Row, RestErrorResponse>, RestError> {
+    let id = int(matched.param("id").unwrap_or_default());
+    let revision = if id > 0 { get_post(ctx, id)? } else { None };
+    Ok(revision
+        .filter(|row| field(row, "post_type") == b"revision")
+        .ok_or(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid revision ID.",
+            status: 404,
+        }))
+}
+
+/// WP_REST_Autosaves_Controller::get_items.
+pub(crate) fn get_autosaves<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let parent = match get_parent(ctx, ty, matched.param("id").unwrap_or_default())? {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    let parent_id = post_id(&parent);
+    let marker = format!("{parent_id}-autosave");
+    let mut items = Vec::new();
+    for revision in children(ctx, parent_id)? {
+        let name = field(&revision, "post_name");
+        if name.windows(marker.len()).any(|w| w == marker.as_bytes()) {
+            let response = prepare(ctx, ty, &revision, q, true)?;
+            items.push(for_collection(ctx, response)?);
+        }
+    }
+    Ok(Ok(RestResponse::new(list(items))))
+}
+
+/// WP_REST_Autosaves_Controller::get_item: the latest autosave of the parent
+/// by any user (the `id` parameter is not read).
+pub(crate) fn get_autosave<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let parent_id = int(matched.param("parent").unwrap_or_default());
+    if parent_id <= 0 {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid post parent ID.",
+            status: 404,
+        }));
+    }
+    let prefix = ctx.table_prefix();
+    let autosave = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}posts WHERE {prefix}posts.post_name = '{parent_id}-autosave-v1' AND {prefix}posts.post_parent = {parent_id} AND {prefix}posts.post_type = 'revision' AND (({prefix}posts.post_status = 'inherit')) ORDER BY {prefix}posts.post_date DESC LIMIT 0, 1"
+        ))?
+        .into_iter()
+        .next();
+    let Some(autosave) = autosave else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_no_autosave",
+            message: "There is no autosave revision for this post.",
+            status: 404,
+        }));
+    };
+    Ok(Ok(prepare(ctx, ty, &autosave, q, true)?))
+}
+
+/// wp_check_post_lock( $post_id ): another user's lock within the window.
+fn post_lock_is_active<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+    let prefix = ctx.table_prefix();
+    let meta = |ctx: &mut C, key: &str| -> Result<Option<Vec<u8>>, RestError> {
+        Ok(ctx
+            .query_column(&format!(
+                "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '{key}' ORDER BY meta_id ASC LIMIT 1"
+            ))?
+            .into_iter()
+            .next())
+    };
+    let Some(lock) = meta(ctx, "_edit_lock")?.filter(|l| !l.is_empty() && l != b"0") else {
+        return Ok(false);
+    };
+    let mut parts = lock.splitn(2, |&b| b == b':');
+    let time = int(parts.next().unwrap_or_default());
+    let user = match parts.next() {
+        Some(user) => int(user),
+        None => int(&meta(ctx, "_edit_last")?.unwrap_or_default()),
+    };
+    if user <= 0
+        || ctx
+            .query_column(&format!("SELECT ID FROM {prefix}users WHERE ID = {user}"))?
+            .is_empty()
+    {
+        return Ok(false);
+    }
+    require_unhooked(ctx, "wp_check_post_lock_window")?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let current = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+    Ok(time != 0 && time > now - 150 && user != current)
+}
+
+/// WP_REST_Autosaves_Controller::create_item. A draft by the current user
+/// without another user's lock is updated in place (wp_update_post under
+/// DOING_AUTOSAVE); autosave revisions of other posts are not ported.
+pub(crate) fn create_autosave<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+    args: &wprs_php::PhpArray,
+    q: &crate::params::Query,
+) -> Outcome {
+    let parent = match get_parent(ctx, ty, matched.param("id").unwrap_or_default())? {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    let id = post_id(&parent);
+    let (prepared, edit_date) = match crate::post_save::prepare(ctx, ty, Some(&parent), args)? {
+        Ok(prepared) => prepared,
+        Err(error) => return Ok(Err(error)),
+    };
+    let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+    let status = field(&parent, "post_status");
+    let is_draft = status == b"draft" || status == b"auto-draft";
+    let own_draft = is_draft && int(&field(&parent, "post_author")) == user;
+    if !own_draft || post_lock_is_active(ctx, id)? {
+        let autosave_id = create_post_autosave(ctx, &parent, &prepared, args, user)?;
+        let autosave = get_post(ctx, autosave_id)?.ok_or(RestError::Database)?;
+        let mut q = crate::params::Query::defaults(&q.raw);
+        q.edit = true;
+        return Ok(Ok(prepare(ctx, ty, &autosave, &q, true)?));
+    }
+    if let Err(error) =
+        crate::post_save::insert_post_with(ctx, ty, Some(parent), &prepared, edit_date, true)?
+    {
+        return Ok(Err(error));
+    }
+    let post = get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let mut q = crate::params::Query::defaults(&q.raw);
+    q.edit = true;
+    Ok(Ok(prepare(ctx, ty, &post, &q, true)?))
+}
+
+/// WP_REST_Autosaves_Controller::create_post_autosave: a new autosave
+/// revision when the submitted fields differ from the post, or the user's
+/// existing autosave when nothing changed. Overwriting an existing
+/// autosave and revisioned meta are not ported.
+fn create_post_autosave<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    prepared: &crate::post_save::Prepared,
+    args: &wprs_php::PhpArray,
+    user: i64,
+) -> Result<i64, RestError> {
+    use crate::post_writes::{model_error, row_fields, set, site_time};
+    match crate::post_writes::param(args, "meta") {
+        None => {}
+        Some(Value::Array(meta)) if meta.is_empty() => {}
+        Some(_) => return unsupported("autosaves with revisioned meta"),
+    }
+    for hook in [
+        "_wp_post_revision_fields",
+        "wp_creating_autosave",
+        "_wp_put_post_revision",
+        "wp_insert_post_data",
+        "wp_insert_post",
+        "save_post",
+        "save_post_revision",
+        "wp_after_insert_post",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let id = post_id(post);
+    // _wp_post_revision_data( $post_data, true ): fields missing from the
+    // request are null (empty).
+    let value = |name: &str| -> Vec<u8> {
+        prepared
+            .iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let fields = ["post_title", "post_content", "post_excerpt"];
+    // Only the fields the request sets are in $new_autosave.
+    let present = |name: &str| prepared.iter().any(|(k, _)| *k == name);
+    let different = fields.iter().filter(|name| present(name)).any(|name| {
+        crate::post_updates::normalize_whitespace(&value(name))
+            != crate::post_updates::normalize_whitespace(&field(post, name))
+    });
+    let prefix = ctx.table_prefix();
+    let old = ctx.query_column(&format!(
+        "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision' AND post_status = 'inherit' AND post_name = '{id}-autosave-v1' AND post_author = {user} ORDER BY post_date DESC LIMIT 1"
+    ))?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let local = site_time(ctx, now)?;
+    let gmt = wprs_php::date::gmdate_mysql(now).into_bytes();
+    // wp_update_post / _wp_put_post_revision both reach wp_insert_post,
+    // whose sanitize_post( 'db' ) runs the title/content/excerpt save filters.
+    let mut saved: Vec<(&str, Vec<u8>)> = Vec::new();
+    for name in fields {
+        let filtered = crate::post_writes::sanitize_saved(
+            ctx,
+            name.trim_start_matches("post_"),
+            &value(name),
+        )?;
+        saved.push((name, filtered));
+    }
+    let value = |name: &str| -> Vec<u8> {
+        saved
+            .iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    if let Some(old) = old.first() {
+        let old = int(old);
+        if !different {
+            return Ok(old);
+        }
+        // wp_update_post( $new_autosave + ID + post_author ): the empty
+        // revision dates make wp_insert_post stamp the current time.
+        // wp_update_post merges the old autosave's other fields, and
+        // sanitize_post( 'db' ) filters the merged row again.
+        let stored = ctx
+            .query_rows(&format!(
+                "SELECT post_title, post_content, post_excerpt FROM {prefix}posts WHERE ID = {old}"
+            ))?
+            .into_iter()
+            .next()
+            .ok_or_else(|| RestError::Unsupported("autosave vanished".into()))?;
+        let mut changes: Vec<(&str, wprs_db::Field)> = Vec::new();
+        for name in fields {
+            let filtered = if present(name) {
+                value(name)
+            } else {
+                crate::post_writes::sanitize_saved(
+                    ctx,
+                    name.trim_start_matches("post_"),
+                    &field(&stored, name),
+                )?
+            };
+            changes.push((name, wprs_db::Field::Text(filtered)));
+        }
+        changes.push(("post_author", wprs_db::Field::Int(user)));
+        changes.push(("post_date", wprs_db::Field::Text(local.clone())));
+        changes.push(("post_date_gmt", wprs_db::Field::Text(gmt.clone())));
+        changes.push(("post_modified", wprs_db::Field::Text(local.clone())));
+        changes.push(("post_modified_gmt", wprs_db::Field::Text(gmt.clone())));
+        for hook in [
+            "pre_post_update",
+            "post_updated",
+            "edit_post",
+            "edit_post_revision",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+        ctx.update_rows("posts", &changes, &[("ID", wprs_db::Field::Int(old))])
+            .map_err(model_error)?;
+        return Ok(old);
+    }
+    let mut revision: Row = Vec::new();
+    for name in fields {
+        set(&mut revision, name, value(name));
+    }
+    for (name, v) in [
+        ("post_parent", id.to_string()),
+        ("post_name", format!("{id}-autosave-v1")),
+        ("post_status", "inherit".into()),
+        ("post_type", "revision".into()),
+        ("comment_status", "closed".into()),
+        ("ping_status", "closed".into()),
+        ("post_author", user.to_string()),
+    ] {
+        set(&mut revision, name, v.into_bytes());
+    }
+    for name in [
+        "post_content_filtered",
+        "post_password",
+        "to_ping",
+        "pinged",
+        "post_mime_type",
+        "guid",
+    ] {
+        set(&mut revision, name, Vec::new());
+    }
+    for (name, v) in [
+        ("post_date", &local),
+        ("post_date_gmt", &gmt),
+        ("post_modified", &local),
+        ("post_modified_gmt", &gmt),
+    ] {
+        set(&mut revision, name, v.clone());
+    }
+    let revision_id = ctx
+        .insert_row("posts", &row_fields(&revision))
+        .map_err(model_error)? as i64;
+    let guid =
+        wprs_feeds::links::home_url(ctx, format!("?p={revision_id}").as_bytes(), Value::Null)?;
+    ctx.update_rows(
+        "posts",
+        &[("guid", wprs_db::Field::Text(guid))],
+        &[("ID", wprs_db::Field::Int(revision_id))],
+    )
+    .map_err(model_error)?;
+    Ok(revision_id)
+}

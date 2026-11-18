@@ -278,7 +278,7 @@ fn written<C: RestContext>(
     term_id: i64,
 ) -> Result<RestResponse, RestError> {
     let term = terms::get_term(ctx, tax, term_id)?.ok_or(RestError::Database)?;
-    terms::prepare_item(ctx, tax, &term)
+    terms::prepare_item(ctx, tax, &term, None)
 }
 
 pub(crate) fn create_permission<C: RestContext>(
@@ -647,7 +647,7 @@ pub(crate) fn delete<C: RestContext>(
             status: 501,
         }));
     }
-    let previous = terms::prepare_item(ctx, tax, &term)?;
+    let previous = terms::prepare_item(ctx, tax, &term, None)?;
     // wp_delete_term.
     let tt_id = int(&field(&term, "term_taxonomy_id"));
     let prefix = ctx.table_prefix();

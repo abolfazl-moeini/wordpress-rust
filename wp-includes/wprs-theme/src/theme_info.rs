@@ -1,0 +1,148 @@
+//! WP_Theme facts for the bundled block themes: the style.css headers read
+//! by get_file_data(), and the theme supports their setup leaves registered
+//! (functions.php plus _add_default_theme_supports and
+//! wp_enable_block_templates on after_setup_theme).
+use crate::bundled::Bundled;
+use serde_json::{Value, json};
+
+/// WP_Theme::$file_headers, in declaration order.
+const FILE_HEADERS: &[(&str, &str)] = &[
+    ("Name", "Theme Name"),
+    ("ThemeURI", "Theme URI"),
+    ("Description", "Description"),
+    ("Author", "Author"),
+    ("AuthorURI", "Author URI"),
+    ("Version", "Version"),
+    ("Template", "Template"),
+    ("Status", "Status"),
+    ("Tags", "Tags"),
+    ("TextDomain", "Text Domain"),
+    ("DomainPath", "Domain Path"),
+    ("RequiresWP", "Requires at least"),
+    ("RequiresPHP", "Requires PHP"),
+    ("UpdateURI", "Update URI"),
+];
+
+/// _cleanup_header_comment(): drop a trailing `*/` or `?>` and what
+/// follows it (with the whitespace before it), then trim.
+fn cleanup_header_comment(value: &str) -> String {
+    let mut end = value.len();
+    for marker in ["*/", "?>"] {
+        if let Some(at) = value.find(marker) {
+            end = end.min(at);
+        }
+    }
+    value[..end].trim_end().trim().to_string()
+}
+
+/// get_file_data( style.css, $file_headers ) for one header: the first line
+/// matching `^(?:[ \t]*<\?php)?[ \t\/*#@]*Name:(.*)$` (case-insensitive)
+/// within the first 8 KiB, with CR normalized to LF.
+pub fn file_header(theme: &Bundled, header: &str) -> String {
+    let Some((_, name)) = FILE_HEADERS.iter().find(|(key, _)| *key == header) else {
+        return String::new();
+    };
+    let source = &theme.style_css.as_bytes()[..theme.style_css.len().min(8192)];
+    let source = String::from_utf8_lossy(source).replace('\r', "\n");
+    let needle = format!("{}:", name.to_ascii_lowercase());
+    for line in source.split('\n') {
+        let mut rest = line;
+        let trimmed = rest.trim_start_matches([' ', '\t']);
+        if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("<?php") {
+            rest = &trimmed[5..];
+        }
+        let rest = rest.trim_start_matches([' ', '\t', '/', '*', '#', '@']);
+        if rest.len() >= needle.len() && rest[..needle.len()].eq_ignore_ascii_case(&needle) {
+            return cleanup_header_comment(&rest[needle.len()..]);
+        }
+    }
+    String::new()
+}
+
+/// get_theme_support( $feature ) for the active bundled theme: None when
+/// the theme does not support the feature (current_theme_supports() is
+/// false), otherwise the registered value as WordPress stores it (`true`,
+/// or the list of add_theme_support() argument arrays).
+pub fn theme_support(theme: &Bundled, feature: &str) -> Option<Value> {
+    match feature {
+        "post-formats" => theme.post_formats.map(|formats| json!([formats])),
+        "editor-style" if !theme.editor_styles.is_empty() => Some(json!(true)),
+        // _add_default_theme_supports() for block themes.
+        "post-thumbnails" | "responsive-embeds" | "editor-styles" | "automatic-feed-links" => {
+            Some(json!(true))
+        }
+        "html5" => Some(json!([[
+            "comment-form",
+            "comment-list",
+            "search-form",
+            "gallery",
+            "caption",
+            "style",
+            "script"
+        ]])),
+        // wp_enable_block_templates(): block themes support block templates.
+        "block-templates" => Some(json!(true)),
+        _ => None,
+    }
+}
+
+/// get_theme_feature_list( false ) merged into WP_Theme::translate_header's
+/// static tag list: tag slug => English display name.
+pub const TAG_NAMES: &[(&str, &str)] = &[
+    ("black", "Black"),
+    ("blue", "Blue"),
+    ("brown", "Brown"),
+    ("gray", "Gray"),
+    ("green", "Green"),
+    ("orange", "Orange"),
+    ("pink", "Pink"),
+    ("purple", "Purple"),
+    ("red", "Red"),
+    ("silver", "Silver"),
+    ("tan", "Tan"),
+    ("white", "White"),
+    ("yellow", "Yellow"),
+    ("dark", "Dark"),
+    ("light", "Light"),
+    ("fixed-layout", "Fixed Layout"),
+    ("fluid-layout", "Fluid Layout"),
+    ("responsive-layout", "Responsive Layout"),
+    ("blavatar", "Blavatar"),
+    ("photoblogging", "Photoblogging"),
+    ("seasonal", "Seasonal"),
+    ("blog", "Blog"),
+    ("e-commerce", "E-Commerce"),
+    ("education", "Education"),
+    ("entertainment", "Entertainment"),
+    ("food-and-drink", "Food & Drink"),
+    ("holiday", "Holiday"),
+    ("news", "News"),
+    ("photography", "Photography"),
+    ("portfolio", "Portfolio"),
+    ("accessibility-ready", "Accessibility Ready"),
+    ("block-patterns", "Block Editor Patterns"),
+    ("block-styles", "Block Editor Styles"),
+    ("custom-background", "Custom Background"),
+    ("custom-colors", "Custom Colors"),
+    ("custom-header", "Custom Header"),
+    ("custom-logo", "Custom Logo"),
+    ("editor-style", "Editor Style"),
+    ("featured-image-header", "Featured Image Header"),
+    ("featured-images", "Featured Images"),
+    ("footer-widgets", "Footer Widgets"),
+    ("full-site-editing", "Site Editor"),
+    ("full-width-template", "Full Width Template"),
+    ("post-formats", "Post Formats"),
+    ("sticky-post", "Sticky Post"),
+    ("style-variations", "Style Variations"),
+    ("template-editing", "Template Editing"),
+    ("theme-options", "Theme Options"),
+    ("grid-layout", "Grid Layout"),
+    ("one-column", "One Column"),
+    ("two-columns", "Two Columns"),
+    ("three-columns", "Three Columns"),
+    ("four-columns", "Four Columns"),
+    ("left-sidebar", "Left Sidebar"),
+    ("right-sidebar", "Right Sidebar"),
+    ("wide-blocks", "Wide Blocks"),
+];

@@ -35,6 +35,14 @@ pub(crate) const POST_TAG: Taxonomy = Taxonomy {
     query_var: "tag",
     object_types: &["/wp/v2/posts"],
 };
+/// wp_pattern_category: not public and registered with query_var false.
+pub(crate) const WP_PATTERN_CATEGORY: Taxonomy = Taxonomy {
+    name: "wp_pattern_category",
+    rest_base: "wp_pattern_category",
+    hierarchical: false,
+    query_var: "",
+    object_types: &["/wp/v2/blocks"],
+};
 
 fn field(row: &Row, name: &str) -> Vec<u8> {
     post_field(row, name).unwrap_or_default().to_vec()
@@ -127,6 +135,11 @@ fn term_link<C: RestContext>(
         return Ok(wprs_feeds::permalinks::get_term_link(ctx, term)?);
     }
     require_unhooked(ctx, "pre_term_link")?;
+    if tax.query_var.is_empty() {
+        // get_term_link reads $taxonomy->query_var of a taxonomy whose
+        // get_taxonomy() lookup fails for non-public ones: PHP warnings.
+        return crate::unsupported("term links for taxonomies without a query var");
+    }
     let id = int(&field(term, "term_id"));
     let path = if tax.name == "category" {
         format!("?cat={id}").into_bytes()
@@ -164,25 +177,42 @@ pub(crate) fn prepare_item<C: RestContext>(
     ctx: &mut C,
     tax: &Taxonomy,
     term: &Row,
+    requested: Option<&[Vec<u8>]>,
 ) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, &format!("rest_prepare_{}", tax.name))?;
     let id = int(&field(term, "term_id"));
+    // rest_is_field_included( 'link', $fields ).
+    let link = match requested {
+        Some(fields) if !crate::index::field_included(b"link", fields) => None,
+        _ => Some(term_link(ctx, tax, term)?),
+    };
     let mut fields = vec![
         ("id", Value::Int(id)),
         ("count", Value::Int(int(&field(term, "count")))),
         ("description", text(&field(term, "description"))),
-        ("link", text(&term_link(ctx, tax, term)?)),
+    ];
+    if let Some(link) = link {
+        fields.push(("link", text(&link)));
+    }
+    fields.extend([
         ("name", text(&field(term, "name"))),
         ("slug", text(&field(term, "slug"))),
         ("taxonomy", text(tax.name.as_bytes())),
-    ];
+    ]);
     if tax.hierarchical {
         fields.push(("parent", Value::Int(int(&field(term, "parent")))));
     }
     // No term meta is registered for these taxonomies.
     fields.push(("meta", list(Vec::new())));
     let mut response = RestResponse::new(assoc(fields));
-    response.links = prepare_links(ctx, tax, term)?;
+    // rest_is_field_included( '_links' ) (or '_embedded').
+    if requested.is_none_or(|f| {
+        f.is_empty()
+            || crate::index::field_included(b"_links", f)
+            || crate::index::field_included(b"_embedded", f)
+    }) {
+        response.links = prepare_links(ctx, tax, term)?;
+    }
     Ok(response)
 }
 
@@ -191,6 +221,12 @@ fn prepare_links<C: RestContext>(
     tax: &Taxonomy,
     term: &Row,
 ) -> Result<Links, RestError> {
+    if tax.query_var.is_empty() {
+        // rest_get_route_for_term() is '' for this non-public taxonomy (the
+        // self link is the API root) and its post type links follow the
+        // registered object types: not ported.
+        return crate::unsupported("links of terms in non-public taxonomies");
+    }
     let id = int(&field(term, "term_id"));
     let base = format!("/wp/v2/{}", tax.rest_base);
     let mut links = Links::new();
@@ -240,7 +276,7 @@ pub(crate) fn get_items_permission<C: RestContext>(
     tax: &Taxonomy,
     q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
-    // edit_terms: manage_categories for both core taxonomies.
+    // edit_terms: manage_categories for the core taxonomies.
     if q.edit && !crate::can(ctx, b"manage_categories", &[])? {
         return Ok(Err(RestErrorResponse {
             code: "rest_forbidden_context",
@@ -299,7 +335,8 @@ pub(crate) fn get_item<C: RestContext>(
     let Some(term) = get_term(ctx, tax, id)? else {
         return Ok(Err(invalid()));
     };
-    let mut response = prepare_item(ctx, tax, &term)?;
+    let requested = crate::params::requested_fields(&q.raw)?;
+    let mut response = prepare_item(ctx, tax, &term, requested.as_deref())?;
     if q.embed {
         response.data = crate::embed_view(response.data, EMBED);
     }
@@ -614,10 +651,26 @@ pub(crate) fn get_items<C: RestContext>(
         .first()
         .map_or(0, |n| int(n))
     };
+    let requested = crate::params::requested_fields(&q.raw)?;
     let mut items = Vec::new();
     for id in &ids {
         if let Some(term) = rows.iter().find(|r| int(&field(r, "term_id")) == *id) {
-            let mut response = prepare_item(ctx, tax, term)?;
+            if q.edit {
+                // map_meta_cap's get_term( $id ) reads the term cache that
+                // get_terms primed by term_id, where the last taxonomy row
+                // of a shared term wins: not ported.
+                let prefix = ctx.table_prefix();
+                let rows = ctx.query_column(&format!(
+                    "SELECT COUNT(*) FROM {prefix}term_taxonomy WHERE term_id = {id}"
+                ))?;
+                if rows.first().is_some_and(|n| int(n) > 1) {
+                    return crate::unsupported("edit-context term lists with shared terms");
+                }
+                if !crate::can(ctx, b"edit_term", &[Value::Int(*id)])? {
+                    continue;
+                }
+            }
+            let mut response = prepare_item(ctx, tax, term, requested.as_deref())?;
             if q.embed {
                 response.data = crate::embed_view(response.data, EMBED);
             }

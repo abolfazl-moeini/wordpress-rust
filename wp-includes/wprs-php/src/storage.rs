@@ -160,6 +160,11 @@ fn as_json_inner(value: &Value, depth: usize) -> Result<Json, StorageError> {
     }
 }
 
+/// (string) $float with PHP 8.3's default precision=14.
+pub fn php_float_string(value: f64) -> String {
+    php_float_text(value)
+}
+
 // PHP 8.3's default precision=14 scalar cast, also used by database string binds.
 // JSON encoding retains full precision independently of this scalar format.
 fn php_float_text(value: f64) -> String {

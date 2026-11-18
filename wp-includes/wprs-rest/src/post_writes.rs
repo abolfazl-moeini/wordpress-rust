@@ -73,11 +73,54 @@ pub(crate) fn title_slug<C: RestContext>(
 
 /// sanitize_post( 'db' ) on every saved post row: wp_update_post merges the
 /// stored fields, so existing title/content/excerpt are filtered again.
-pub(crate) fn sanitize_saved_row(row: &mut Row) {
+pub(crate) fn sanitize_saved_row<C: RestContext>(
+    ctx: &mut C,
+    row: &mut Row,
+) -> Result<(), RestError> {
     for name in ["title", "content", "excerpt"] {
         let column = format!("post_{name}");
-        let value = sanitize_saved_text(name, &field(row, &column));
+        let value = sanitize_saved(ctx, name, &field(row, &column))?;
         set(row, &column, value);
+    }
+    Ok(())
+}
+
+/// sanitize_post( 'db' ) on title/content/excerpt with the save filters a
+/// user without unfiltered_html gets from kses_init_filters():
+/// title_save_pre runs wp_filter_kses (after trim), content_save_pre and
+/// excerpt_save_pre run wp_filter_post_kses (after convert_invalid_entities),
+/// and content_save_pre runs wp_filter_global_styles_post at priority 9.
+/// The values here are unslashed, so the filters' stripslashes/addslashes
+/// round trip is the identity.
+pub(crate) fn sanitize_saved<C: RestContext>(
+    ctx: &mut C,
+    name: &str,
+    value: &[u8],
+) -> Result<Vec<u8>, RestError> {
+    let value = sanitize_saved_text(name, value);
+    if crate::can(ctx, b"unfiltered_html", &[])? {
+        return Ok(value);
+    }
+    let context: &[u8] = match name {
+        "title" => b"title_save_pre",
+        "content" | "excerpt" => b"post",
+        _ => return Ok(value),
+    };
+    if name == "content" && global_styles_user_json(&value) {
+        return unsupported("wp_filter_global_styles_post on saved post content");
+    }
+    wprs_formatting::kses::kses_context(ctx, &value, &Value::String(context.to_vec()))
+        .map_err(|error| RestError::Unsupported(format!("post field kses: {error:?}")))
+}
+
+/// wp_filter_global_styles_post's test: a JSON object with a truthy
+/// `isGlobalStylesUserThemeJSON`.
+fn global_styles_user_json(value: &[u8]) -> bool {
+    match serde_json::from_slice::<serde_json::Value>(value) {
+        Ok(serde_json::Value::Object(map)) => map
+            .get("isGlobalStylesUserThemeJSON")
+            .is_some_and(|flag| Value::from_json(flag.clone()).to_bool()),
+        _ => false,
     }
 }
 

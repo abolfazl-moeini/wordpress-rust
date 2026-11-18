@@ -1,0 +1,366 @@
+"""Block editor REST requests (the paths edit-form-blocks.php and
+site-editor.php preload, and the reads and saves the editor scripts make),
+compared PHP-vs-Rust response by response for each role.
+
+The setup adds autosaves, a revision and the active theme's user global
+styles post to the reference, transfers it, and restores both afterwards.
+Each write starts from the same transferred state and is also compared by
+database state, then the state is restored.
+"""
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+import subprocess
+import time
+
+import instance
+from compare import differences, normalized
+
+PREFIX = 'editor:'
+
+
+def requests(data):
+    """(case name, role, method, path, JSON body or None)."""
+    ids = data['ids']
+    published, draft, page = ids['published'], ids['draft'], ids['page']
+    revision = data['revisions'][0] if data['revisions'] else 0
+    out = []
+
+    def get(name, role, path):
+        out.append((name, role, 'GET', path, None))
+
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        get(f'{role}:post-autosaves-edit', role, f'/?rest_route=/wp/v2/posts/{published}/autosaves&context=edit')
+        get(f'{role}:post-revisions', role, f'/?rest_route=/wp/v2/posts/{published}/revisions')
+    get('administrator:post-autosaves-view', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/autosaves')
+    get('administrator:draft-autosaves-edit', 'administrator', f'/?rest_route=/wp/v2/posts/{draft}/autosaves&context=edit')
+    get('administrator:page-autosaves-edit', 'administrator', f'/?rest_route=/wp/v2/pages/{page}/autosaves&context=edit')
+    get('administrator:page-revisions-edit', 'administrator', f'/?rest_route=/wp/v2/pages/{page}/revisions&context=edit')
+    get('administrator:post-revisions-edit', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions&context=edit')
+    get('administrator:post-revisions-embed', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions&context=embed')
+    get('administrator:post-revisions-fields', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions&_fields=id,title.raw,parent&context=edit')
+    get('administrator:post-revision', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions/{revision}&context=edit')
+    get('administrator:post-revision-mismatch', 'administrator', f'/?rest_route=/wp/v2/posts/{draft}/revisions/{revision}')
+    get('administrator:post-revision-missing', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions/999999')
+    get('administrator:page-as-post-revisions', 'administrator', f'/?rest_route=/wp/v2/posts/{page}/revisions')
+    get('administrator:missing-revisions', 'administrator', f'/?rest_route=/wp/v2/posts/999999/autosaves')
+    get('administrator:post-autosave', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/autosaves/{revision}&context=edit')
+    get('administrator:third-autosave-none', 'administrator', f'/?rest_route=/wp/v2/posts/{ids["third"]}/autosaves/1')
+    get('editor:post-autosave', 'editor', f'/?rest_route=/wp/v2/posts/{published}/autosaves/1')
+    get('author:post-autosave', 'author', f'/?rest_route=/wp/v2/posts/{published}/autosaves/1')
+    get('subscriber:post-revision', 'subscriber', f'/?rest_route=/wp/v2/posts/{published}/revisions/{revision}')
+    # Global styles and the active theme (edit-form-blocks.php preloads).
+    styles = data['global_styles']
+    theme = '/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive'
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        get(f'{role}:global-styles-theme', role, theme + '&context=view')
+        get(f'{role}:global-styles-variations', role, theme + '/variations&context=view')
+        get(f'{role}:global-styles-user-edit', role, f'/?rest_route=/wp/v2/global-styles/{styles}&context=edit')
+        get(f'{role}:global-styles-user', role, f'/?rest_route=/wp/v2/global-styles/{styles}')
+        get(f'{role}:themes-active', role, '/?rest_route=/wp/v2/themes&context=edit&status=active')
+    get('administrator:global-styles-theme-fields', 'administrator', theme + '&_fields=settings.color,styles.blocks')
+    get('administrator:global-styles-theme-embed', 'administrator', theme + '&context=embed')
+    get('administrator:global-styles-other-theme', 'administrator', '/?rest_route=/wp/v2/global-styles/themes/twentytwentyfour')
+    get('administrator:global-styles-other-variations', 'administrator', '/?rest_route=/wp/v2/global-styles/themes/twentytwentyfour/variations')
+    get('administrator:global-styles-variation-titles', 'administrator', theme + '/variations&_fields=title,slug')
+    get('administrator:global-styles-user-fields', 'administrator', f'/?rest_route=/wp/v2/global-styles/{styles}&_fields=title.raw,settings&context=edit')
+    get('administrator:global-styles-user-embed', 'administrator', f'/?rest_route=/wp/v2/global-styles/{styles}&context=embed')
+    get('administrator:global-styles-missing', 'administrator', '/?rest_route=/wp/v2/global-styles/999999')
+    get('administrator:global-styles-not-styles', 'administrator', f'/?rest_route=/wp/v2/global-styles/{published}')
+    get('administrator:themes-bad-status', 'administrator', '/?rest_route=/wp/v2/themes&status=bogus')
+    get('author:themes-all', 'author', '/?rest_route=/wp/v2/themes')
+    # Template lookups (the post's single template and the front page).
+    lookup = '/?rest_route=/wp/v2/templates/lookup&slug='
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        get(f'{role}:template-lookup-single', role, lookup + 'single-post')
+        get(f'{role}:template-lookup-front-page', role, lookup + 'front-page')
+    for slug in ['page', 'single-post-hello-world', 'page-no-title', 'page-sample-page', 'single-page', 'index',
+                 'archive', 'category-news', 'taxonomy-post_format', 'author-admin', 'date', 'search', '404', 'bogus']:
+        get(f'administrator:template-lookup-{slug}', 'administrator', lookup + slug)
+    # OPTIONS route descriptions with schemas (the preloaded ones).
+    for role in ['administrator', 'author', 'contributor', 'subscriber', 'anonymous']:
+        for route in ['posts', 'pages', 'media', 'blocks', 'templates', 'settings', f'global-styles/{styles}']:
+            name = route.split('/')[0]
+            out.append((f'{role}:options-{name}', role, 'OPTIONS', f'/?rest_route=/wp/v2/{route}', None))
+    out.append(('administrator:options-no-route', 'administrator', 'OPTIONS', '/?rest_route=/wp/v2/nothing-here', None))
+    # The block editor screens (post-new.php, post.php?action=edit).
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber']:
+        get(f'{role}:screen-post-new', role, '/wp-admin/post-new.php')
+        get(f'{role}:screen-page-new', role, '/wp-admin/post-new.php?post_type=page')
+        get(f'{role}:screen-edit-published', role, f'/wp-admin/post.php?post={published}&action=edit')
+        get(f'{role}:screen-edit-draft', role, f'/wp-admin/post.php?post={draft}&action=edit')
+        get(f'{role}:screen-edit-page', role, f'/wp-admin/post.php?post={page}&action=edit')
+    get('administrator:screen-edit-second', 'administrator', f'/wp-admin/post.php?post={ids["second"]}&action=edit')
+    get('administrator:screen-edit-private', 'administrator', f'/wp-admin/post.php?post={ids["private"]}&action=edit')
+    get('administrator:screen-edit-missing', 'administrator', '/wp-admin/post.php?post=999999&action=edit')
+    get('administrator:screen-edit-no-id', 'administrator', '/wp-admin/post.php?action=edit')
+    get('anonymous:screen-post-new', 'anonymous', '/wp-admin/post-new.php')
+    # Write, save a draft, publish, then read it on the front end.
+    content = '<!-- wp:paragraph -->\n<p>Written in the block editor &amp; saved.</p>\n<!-- /wp:paragraph -->'
+    for role in ['administrator', 'editor']:
+        out.append((f'{role}:flow-draft-publish', role, 'FLOW', '/wp-admin/post-new.php', [
+            ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Editor flow', 'content': content, 'status': 'draft'}),
+            ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Editor flow', 'content': content, 'status': 'publish'}),
+            ('GET', '/?p={id}', None),
+            ('GET', '/', None),
+        ]))
+    # Autosaves: a draft updated in place, a published post's new
+    # autosave revision, an unchanged repeat, and refusals.
+    autosave = {'title': 'Autosaved title', 'content': '<!-- wp:paragraph -->\n<p>Autosaved body.</p>\n<!-- /wp:paragraph -->', 'excerpt': ''}
+    for role in ['administrator', 'editor']:
+        out.append((f'{role}:flow-autosave-draft', role, 'FLOW', '/wp-admin/post-new.php', [
+            ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', dict(autosave, id='{id}')),
+            ('GET', '/?rest_route=/wp/v2/posts/{id}/autosaves&context=edit', None),
+        ]))
+    out.append(('administrator:autosave-published', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
+    out.append(('editor:autosave-others-published', 'editor', 'POST',
+                f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
+    out.append(('contributor:autosave-denied', 'contributor', 'POST',
+                f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
+    out.append(('administrator:autosave-missing', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/posts/999999/autosaves', dict(autosave, id=999999)))
+    # Users without unfiltered_html: the kses save filters on title,
+    # content and excerpt (post policy, style filtering, value rules).
+    unsafe = ('<!-- wp:paragraph {"style":{"color":{"text":"#f00"}}} -->\n'
+              '<p class="has-text-color" style="color:#f00;">Hi <script>alert(1)</script>'
+              '<a href="javascript:alert(1)" onclick="x" target="_blank" rel="noopener">x</a>'
+              '<span style="position:fixed; color: red ;behavior:url(x)">s</span></p>\n'
+              '<!-- /wp:paragraph -->\n'
+              '<iframe src="x"></iframe><img src="a.png" alt="" loading="lazy" onerror="x">'
+              '<ol reversed start="3" type="i"><li value="2">x</li></ol><details open>d</details>'
+              '<div data-wp-bind--hidden="x" data-foo="1" aria-label="q" role="note" hidden>q</div>'
+              '<td colspan="2" style="width:50%">c</td><area shape="rect" coords="1" href="x"/>'
+              '<a href="x" style="">e</a><p style="0">z</p><input type="text"><form action="x">f</form>')
+    unsafe_title = '<b>Bold</b> <script>x</script> <span class="a">title</span>&#150;'
+    unsafe_excerpt = '<em>ex</em><div onclick="x" style="color:red">d</div>'
+    out.append(('author:flow-kses-publish', 'author', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': unsafe_title, 'content': unsafe, 'excerpt': unsafe_excerpt, 'status': 'draft'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', {'id': '{id}', 'title': ' Autosaved <i>t</i> ', 'content': unsafe}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': unsafe_title, 'content': unsafe, 'status': 'publish'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', {'id': '{id}', 'title': unsafe_title, 'content': unsafe + '<p onclick="y">more</p>'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', {'id': '{id}', 'excerpt': unsafe_excerpt}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}/autosaves&context=edit', None),
+        ('GET', '/?p={id}', None),
+    ]))
+    out.append(('contributor:flow-kses-pending', 'contributor', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', {'id': '{id}', 'title': unsafe_title, 'content': unsafe, 'excerpt': unsafe_excerpt}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': unsafe_title, 'content': unsafe, 'status': 'publish'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': unsafe_title, 'content': unsafe, 'status': 'pending'}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{id}&force=true', None),
+    ]))
+    out.append(('contributor:flow-kses-draft-trash', 'contributor', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Trashed draft', 'content': unsafe, 'status': 'draft'}),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{id}', None),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{id}&force=true', None),
+    ]))
+    objects = ('<object data="http://example.com/a.swf" type="application/pdf">a</object>'
+               '<object data="http://example.com/a.pdf?x" type="application/pdf">b</object><object type="text/html"/>')
+    out.append(('author:flow-kses-objects', 'author', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Objects', 'content': objects, 'status': 'draft'}),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{id}&force=true', None),
+    ]))
+    # The requests the editor sends after loading (recorded from the
+    # reference in a browser); apiFetch adds _locale=user to every request.
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        get(f'{role}:lazy-blocks', role, '/?rest_route=/wp/v2/blocks&context=edit&per_page=100&page=1&_locale=user')
+        get(f'{role}:lazy-pattern-categories', role,
+            '/?rest_route=/wp/v2/wp_pattern_category&context=view&per_page=100&_fields=id,name,description,slug&_locale=user')
+        get(f'{role}:lazy-notes-draft', role,
+            f'/?rest_route=/wp/v2/comments&context=edit&post={draft}&type=note&status=all&per_page=100&_locale=user')
+        get(f'{role}:lazy-notes-published', role,
+            f'/?rest_route=/wp/v2/comments&context=edit&post={published}&type=note&status=all&per_page=100&_locale=user')
+        get(f'{role}:lazy-users-me', role, '/?rest_route=/wp/v2/users/me&context=edit&_locale=user')
+    get('administrator:blocks-view', 'administrator', '/?rest_route=/wp/v2/blocks')
+    get('administrator:blocks-embed', 'administrator', '/?rest_route=/wp/v2/blocks&context=embed')
+    get('administrator:blocks-drafts', 'administrator', '/?rest_route=/wp/v2/blocks&status=draft&context=edit')
+    get('contributor:posts-edit-context', 'contributor', '/?rest_route=/wp/v2/posts&context=edit&per_page=5')
+    get('author:pattern-categories-edit', 'author', '/?rest_route=/wp/v2/wp_pattern_category&context=edit&_fields=id,name')
+    get('administrator:pattern-categories-search', 'administrator', '/?rest_route=/wp/v2/wp_pattern_category&search=patterns&_fields=id')
+    get('author:comments-protected-param', 'author', f'/?rest_route=/wp/v2/comments&post={published}&type=note')
+    out.append(('author:flow-locale-user-save', 'author', 'FLOW', '/wp-admin/post-new.php', [
+        ('GET', '/?rest_route=/wp/v2/comments&context=edit&post={id}&type=note&status=all&per_page=100&_locale=user', None),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves&_locale=user', {'id': '{id}', 'title': 'Locale', 'content': '<p>a</p>'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}&_locale=user', {'id': '{id}', 'title': 'Locale', 'content': '<p>b</p>', 'status': 'draft'}),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{id}&force=true&_locale=user', None),
+    ]))
+    # Rich-editing browsers get the TinyMCE default editor settings.
+    for agent in USER_AGENTS:
+        out.append((f'administrator:screen-post-new-{agent}', 'administrator', 'GET', '/wp-admin/post-new.php', None, agent))
+        out.append((f'author:screen-edit-published-{agent}', 'author', 'GET', f'/wp-admin/post.php?post={published}&action=edit', None, agent))
+    return out
+
+
+CHROME = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) '
+          'Chrome/140.0.0.0 Safari/537.36')
+FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'
+SAFARI = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) '
+          'Version/18.0 Safari/605.1.15')
+USER_AGENTS = {'chrome': CHROME, 'firefox': FIREFOX, 'safari': SAFARI}
+
+
+def fetch_as(fetch, base, path, user, method, body, agent=None):
+    headers = {}
+    if agent:
+        headers['User-Agent'] = USER_AGENTS[agent]
+    if path.startswith('/wp-admin/'):
+        # wp-admin screens authenticate with the `auth` cookie.
+        if user.get('admin_cookie'):
+            headers['Cookie'] = user['admin_cookie']
+        return fetch(base, path, headers)
+    if user['cookie']:
+        headers['Cookie'] = user['cookie']
+        headers['X-WP-Nonce'] = user['nonce']
+    data = None
+    if body is not None:
+        data = json.dumps(body, ensure_ascii=False).encode()
+        headers['Content-Type'] = 'application/json'
+    if method == 'GET' and data is None:
+        return fetch(base, path, headers)
+    return fetch(base, path, headers, method, data)
+
+
+def flow(fetch, origins, data, user, steps):
+    """An editing session: open post-new.php on both sides at once, then
+    send each REST save for the new auto-draft and fetch the front end.
+    Returns the differences of every step and the last responses."""
+    import re
+    with ThreadPoolExecutor(2) as pool:
+        futures = {side: pool.submit(fetch_as, fetch, origins[side], '/wp-admin/post-new.php', user, 'GET', None)
+                   for side in origins}
+        responses = {side: future.result() for side, future in futures.items()}
+    diffs = [dict(d, step='post-new.php') for d in differences(normalized(responses['reference']), normalized(responses['wprs']))]
+    found = re.search(r"id='post_ID' name='post_ID' value='(\d+)'", responses['reference']['body'])
+    if not found:
+        return diffs + [{'field': 'flow', 'diff': 'no auto-draft ID in the reference editor screen'}], responses
+    post_id = found.group(1)
+    for method, path, body in steps:
+        path = path.replace('{id}', post_id)
+        body = json.loads(json.dumps(body).replace('"{id}"', post_id).replace('{id}', post_id)) if body is not None else None
+        actor = data['users']['anonymous'] if not path.startswith('/?rest_route=') else user
+        # Writes stamp the current time: start both together after a
+        # second boundary.
+        time.sleep(1.05 - time.time() % 1)
+        with ThreadPoolExecutor(2) as pool:
+            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, actor, method, body) for side in origins}
+            responses = {side: future.result() for side, future in futures.items()}
+        diffs += [dict(d, step=f'{method} {path}') for d in differences(normalized(responses['reference']), normalized(responses['wprs']))]
+    return diffs, responses
+
+
+def cases(native, root, local, binary, config, selected, fetch):
+    if selected is not None and not selected.startswith(PREFIX):
+        return []
+    port = instance.ports()[1]
+    native.available(port)
+    pristine = local / 'editor-fixture-checkpoint.json'
+    prepared = local / 'editor-prepared-checkpoint.json'
+    payload = local / 'editor-contract-private.json'
+    admin_payload = local / 'editor-admin-private.json'
+    state = local / 'editor-state-check.json'
+    base = f'http://127.0.0.1:{port}'
+    checkpoint_php = str(root / 'harness/php/rest-write-state.php')
+
+    def snapshot(mode):
+        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+        return json.loads(state.read_text())
+
+    for stale in (pristine, prepared, payload, admin_payload):
+        stale.unlink(missing_ok=True)
+    native.wp('eval-file', checkpoint_php, 'save', str(pristine))
+    results = []
+    server = None
+    try:
+        fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as output:
+            json.dump({}, output)
+        native.wp('eval-file', str(root / 'harness/php/editor-check.php'), 'setup', str(payload))
+        data = json.loads(payload.read_text())
+        # wp-admin sessions, and the state that keeps admin screens from
+        # writing or calling remote services (admin_screens_check).
+        native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(admin_payload))
+        admin = json.loads(admin_payload.read_text())
+        for role, user in admin['users'].items():
+            data['users'][role]['admin_cookie'] = user['cookie']
+        data['users']['anonymous']['admin_cookie'] = ''
+        if not snapshot('transfer')['passed']:
+            raise RuntimeError('Editor fixture transfer differs')
+        with (local / 'editor-server.log').open('w') as log:
+            server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError('Editor target exited; inspect editor-server.log')
+                try:
+                    if fetch(base, '/__wprs/health')['status'] == 200:
+                        break
+                except OSError:
+                    pass
+                time.sleep(.05)
+            else:
+                raise RuntimeError('Editor target did not become ready')
+            origins = {'reference': instance.reference_base(), 'wprs': base}
+            for request in requests(data):
+                name, role, method, path, body = request[:5]
+                agent = request[5] if len(request) > 5 else None
+                case_id = PREFIX + name
+                if selected not in (None, PREFIX, case_id):
+                    continue
+                user = data['users'][role]
+                # Editor screens write (auto-drafts, edit locks) and embed the
+                # current time, so both sides start together after a second
+                # boundary, as admin_screens_check does.
+                screen = path.startswith('/wp-admin/')
+                write = screen or method not in ('GET', 'OPTIONS')
+                diffs = []
+                if write:
+                    native.wp('eval-file', checkpoint_php, 'save', str(prepared))
+                    time.sleep(1.05 - time.time() % 1)
+                try:
+                    if method == 'FLOW':
+                        diffs, responses = flow(fetch, origins, data, user, body)
+                    elif screen or write:
+                        with ThreadPoolExecutor(2) as pool:
+                            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body, agent)
+                                       for side in origins}
+                            responses = {side: future.result() for side, future in futures.items()}
+                    else:
+                        responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
+                    if method != 'FLOW':
+                        diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                    if write:
+                        after = snapshot('compare')
+                        if not after['passed']:
+                            diffs.append({'field': 'database-state', 'differences': after['differences']})
+                finally:
+                    if write:
+                        native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
+                        if not snapshot('transfer')['passed']:
+                            raise RuntimeError('Editor state restore differs')
+                results.append({'id': case_id, 'kind': 'editor', 'path': path, 'passed': not diffs,
+                                'differences': diffs, 'reference_status': responses['reference']['status'],
+                                'wprs_status': responses['wprs']['status'],
+                                **({'method': method} if method != 'GET' else {})})
+        if not snapshot('compare')['passed']:
+            raise RuntimeError('Editor reads changed the database state')
+    finally:
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+        try:
+            native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
+            snapshot('transfer')
+        finally:
+            payload.unlink(missing_ok=True)
+            admin_payload.unlink(missing_ok=True)
+            prepared.unlink(missing_ok=True)
+    return results
+
+
+if __name__ == '__main__':
+    raise SystemExit('Run through ./harness/run case editor:<name>')

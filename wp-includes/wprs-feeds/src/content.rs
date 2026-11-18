@@ -784,22 +784,25 @@ pub fn filter_raw_excerpt<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec
 /// post-template.php::get_the_title for a post row.
 pub fn get_the_title<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     let mut title = field(post, "post_title");
-    if !field(post, "post_password").is_empty() {
-        let format = bytes(&apply_filters(
-            ctx,
-            "protected_title_format",
-            text(b"Protected: %s"),
-            &[post_value(post)],
-        ));
-        title = sprintf_s(&format, &title)?;
-    } else if field(post, "post_status") == b"private" {
-        let format = bytes(&apply_filters(
-            ctx,
-            "private_title_format",
-            text(b"Private: %s"),
-            &[post_value(post)],
-        ));
-        title = sprintf_s(&format, &title)?;
+    // The protected/private prefixes are added outside the admin only.
+    if !ctx.is_admin() {
+        if !field(post, "post_password").is_empty() {
+            let format = bytes(&apply_filters(
+                ctx,
+                "protected_title_format",
+                text(b"Protected: %s"),
+                &[post_value(post)],
+            ));
+            title = sprintf_s(&format, &title)?;
+        } else if field(post, "post_status") == b"private" {
+            let format = bytes(&apply_filters(
+                ctx,
+                "private_title_format",
+                text(b"Private: %s"),
+                &[post_value(post)],
+            ));
+            title = sprintf_s(&format, &title)?;
+        }
     }
     let title = apply_filters(ctx, "the_title", text(&title), &[Value::Int(post_id(post))]);
     take_error(ctx)?;

@@ -7,7 +7,7 @@
 //! changed slugs and dates), for posts and pages.
 use crate::post_updates::save_revision;
 use crate::post_writes::{
-    field, local_datetime, model_error, param, sanitize_saved_text, set, site_time, title_slug,
+    field, local_datetime, model_error, param, sanitize_saved, set, site_time, title_slug,
 };
 use crate::{
     Matched, Outcome, RestContext, RestError, RestErrorResponse, cron, posts, require_unhooked,
@@ -698,7 +698,7 @@ fn delete_post_meta<C: RestContext>(
 }
 
 /// The prepared post of prepare_item_for_database: only the fields set.
-type Prepared = Vec<(&'static str, Vec<u8>)>;
+pub(crate) type Prepared = Vec<(&'static str, Vec<u8>)>;
 
 fn prepared_get<'a>(prepared: &'a Prepared, name: &str) -> Option<&'a Vec<u8>> {
     prepared
@@ -708,7 +708,7 @@ fn prepared_get<'a>(prepared: &'a Prepared, name: &str) -> Option<&'a Vec<u8>> {
 }
 
 /// prepare_item_for_database; Err is the WP_Error response.
-fn prepare<C: RestContext>(
+pub(crate) fn prepare<C: RestContext>(
     ctx: &mut C,
     ty: &posts::PostType,
     existing: Option<&Row>,
@@ -858,6 +858,19 @@ fn insert_post<C: RestContext>(
     prepared: &Prepared,
     edit_date: bool,
 ) -> Result<Result<i64, RestErrorResponse>, RestError> {
+    insert_post_with(ctx, ty, before, prepared, edit_date, false)
+}
+
+/// wp_insert_post/wp_update_post; `doing_autosave` is DOING_AUTOSAVE, under
+/// which wp_save_post_revision does nothing.
+pub(crate) fn insert_post_with<C: RestContext>(
+    ctx: &mut C,
+    ty: &posts::PostType,
+    before: Option<Row>,
+    prepared: &Prepared,
+    edit_date: bool,
+    doing_autosave: bool,
+) -> Result<Result<i64, RestErrorResponse>, RestError> {
     let update = before.is_some();
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     // wp_update_post merges the stored row; wp_insert_post starts from defaults.
@@ -893,9 +906,6 @@ fn insert_post<C: RestContext>(
         .unwrap_or_else(|| b"new".to_vec());
     if previous_status == b"trash" {
         return unsupported("REST updates of trashed posts");
-    }
-    if !crate::can(ctx, b"unfiltered_html", &[])? {
-        return unsupported("REST post writes without unfiltered_html (kses save filters)");
     }
     if wprs_options::get(ctx, "use_balanceTags", None)?.to_bool() {
         return unsupported("REST post writes with automatic tag balancing");
@@ -933,9 +943,9 @@ fn insert_post<C: RestContext>(
         require_unhooked(ctx, &hook)?;
     }
     // sanitize_post( 'db' ): the title/content/excerpt save filters.
-    let title = sanitize_saved_text("title", &field(&postarr, "post_title"));
-    let content = sanitize_saved_text("content", &field(&postarr, "post_content"));
-    let excerpt = sanitize_saved_text("excerpt", &field(&postarr, "post_excerpt"));
+    let title = sanitize_saved(ctx, "title", &field(&postarr, "post_title"))?;
+    let content = sanitize_saved(ctx, "content", &field(&postarr, "post_content"))?;
+    let excerpt = sanitize_saved(ctx, "excerpt", &field(&postarr, "post_excerpt"))?;
     let empty = |value: &[u8]| value.is_empty() || value == b"0";
     if ty.name == "post" && empty(&title) && empty(&content) && empty(&excerpt) {
         return Ok(Err(RestErrorResponse {
@@ -1137,11 +1147,13 @@ fn insert_post<C: RestContext>(
         let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
         // post_updated: wp_save_post_revision, wp_check_for_changed_slugs and
         // wp_check_for_changed_dates.
-        let prefix = ctx.table_prefix();
-        if !ctx.query_rows(&format!("SELECT meta_key FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"))?.is_empty() {
-            return unsupported("REST updates with revisioned post metadata");
+        if !doing_autosave {
+            let prefix = ctx.table_prefix();
+            if !ctx.query_rows(&format!("SELECT meta_key FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"))?.is_empty() {
+                return unsupported("REST updates with revisioned post metadata");
+            }
+            save_revision(ctx, id, &after)?;
         }
-        save_revision(ctx, id, &after)?;
         check_for_changed_slugs(ctx, ty, id, &after, before)?;
         check_for_changed_dates(ctx, ty, id, &after, before)?;
     }

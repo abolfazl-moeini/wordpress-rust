@@ -23,7 +23,7 @@ pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     // This marker is removed by theme.json normalization. Remove it before
     // keying the cache so both style readers share the same resolved tree.
     if let Some(object) = user_data.as_object_mut() {
-        object.remove("isGlobalStylesUserThemeJSON");
+        object.shift_remove("isGlobalStylesUserThemeJSON");
     }
     let data = crate::theme_json::resolve_merged(theme, user_data)?;
     ctx.theme_state().global_data = Some(data.clone());
