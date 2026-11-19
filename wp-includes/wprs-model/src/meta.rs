@@ -1,4 +1,5 @@
-//! wp-includes/meta.php::add_metadata and update_metadata, user meta only.
+//! wp-includes/meta.php::add_metadata and update_metadata, for user and
+//! post meta.
 //! The metadata object cache, `prev_value` matching and registered-meta
 //! defaults are not ported; reads go to the database on each call.
 use crate::{Field, ModelError, RowContext};
@@ -8,32 +9,40 @@ use wprs_php::{Value, decode_stored, encode_stored};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MetaType {
     User,
+    /// Post meta. Its object subtype (the post type) is taken as 'post';
+    /// callers on other post types check `sanitize_post_meta_{key}_for_{type}`.
+    Post,
 }
 impl MetaType {
     fn name(self) -> &'static str {
         match self {
             Self::User => "user",
+            Self::Post => "post",
         }
     }
     fn table(self) -> &'static str {
         match self {
             Self::User => "usermeta",
+            Self::Post => "postmeta",
         }
     }
     fn object_column(self) -> &'static str {
         match self {
             Self::User => "user_id",
+            Self::Post => "post_id",
         }
     }
     fn id_column(self) -> &'static str {
         match self {
             Self::User => "umeta_id",
+            Self::Post => "meta_id",
         }
     }
     /// meta.php::get_object_subtype: an existing user's subtype is 'user'.
     fn subtype(self) -> &'static str {
         match self {
             Self::User => "user",
+            Self::Post => "post",
         }
     }
 }
