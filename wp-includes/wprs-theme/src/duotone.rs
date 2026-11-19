@@ -88,7 +88,7 @@ fn parse_hex(input: &[u8]) -> Option<[String; 4]> {
     };
     // $color['r'] / 255: an int when evenly divisible, else a float.
     let channel = |v: u8| {
-        if v % 255 == 0 {
+        if v.is_multiple_of(255) {
             (v / 255).to_string()
         } else {
             wprs_php::storage::php_float_string(f64::from(v) / 255.0)
