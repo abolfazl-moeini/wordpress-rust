@@ -83,7 +83,7 @@ pub(crate) fn prepare(
         match action.as_str() {
             "set-privacy-page" => set_privacy_page(ctx, admin, &request)?,
             "create-privacy-page" => {
-                return unsupported("creating the privacy policy page (its default content)");
+                return create_privacy_page(ctx, admin).map(Err);
             }
             _ => {}
         }
@@ -207,4 +207,43 @@ pub(crate) fn render(ctx: &mut Ctx) -> Result<String> {
     }
     out.push_str("</table>\n</div>\n\n");
     Ok(out)
+}
+
+/// The create-privacy-page action: a draft page with the default policy
+/// content, then the editor. A failed insert is not ported.
+fn create_privacy_page(ctx: &mut Ctx, admin: &mut Admin) -> Result<Response> {
+    for hook in [
+        "wp_get_default_privacy_policy_content",
+        "bloginfo_url",
+        "home_url",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    // get_bloginfo( 'url', 'display' ): home_url() through the bloginfo
+    // display filters, which leave a plain site URL unchanged.
+    let home = super::page::option_bytes(ctx, "home")?;
+    if !home
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || b":/.-_".contains(b))
+    {
+        return unsupported("privacy policy content for site URLs the display filters change");
+    }
+    let content = wprs_admin::upgrade::default_privacy_policy_content(&home);
+    let author = i64::try_from(admin.user_id).map_err(|_| "user IDs past i64")?;
+    let Some(id) = wprs_rest::wp_insert_draft_page(ctx, author, b"Privacy Policy", &content)
+        .map_err(|e| e.to_string())?
+    else {
+        return unsupported("the privacy page creation error");
+    };
+    require_unhooked(ctx, "update_option_wp_page_for_privacy_policy")?;
+    wprs_options::update(
+        ctx,
+        "wp_page_for_privacy_policy",
+        Value::Int(id),
+        &Value::Null,
+    )
+    .map_err(|e| e.to_string())?;
+    let location = login::admin_url(ctx, &format!("post.php?post={id}&action=edit"), "admin")?;
+    let headers = super::page::response_headers(ctx, admin)?;
+    login::redirect(ctx, headers, location, 302)
 }

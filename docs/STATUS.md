@@ -92,10 +92,10 @@ capabilities) and M5 (REST reads).
   user-edit.php forms (random `data-pw`, owner rule pending) refuse.
 - Settings: options-discussion.php (with the forced-default avatar picker),
   options-media.php, options-privacy.php (set-privacy-page, missing/trashed
-  page errors) and the discussion/media/writing options.php saves
-  (`admin:settings` 11 screens, `admin:settings-writes` 13 programs). The
-  writing form (random strings), permalinks (got_url_rewrite, owner
-  decision pending), creating the privacy page and the policy guide refuse.
+  page errors, create-privacy-page) and the discussion/media/writing
+  options.php saves (`admin:settings` 11 screens, `admin:settings-writes`
+  14 programs). The writing form (random strings), permalinks
+  (got_url_rewrite, owner decision pending) and the policy guide refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 
