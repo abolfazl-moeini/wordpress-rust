@@ -213,6 +213,7 @@ fn matches<C: FeedContext>(
                 }
             },
             b"audio" => audio_shortcode(ctx, &atts, content)?,
+            b"video" => video_shortcode(ctx, &atts)?,
             _ => {
                 return unsupported(format!(
                     "[{}] shortcode callback",
@@ -494,6 +495,35 @@ fn img_caption_shortcode<C: FeedContext>(
     ]
     .concat())
 }
+/// wp_video_shortcode() without named attributes: no source, so the
+/// post's attached video; none means null output. Rendering an attached
+/// video (mediaelement) refuses.
+fn video_shortcode<C: FeedContext>(ctx: &mut C, atts: &PhpArray) -> Result<Vec<u8>, FeedError> {
+    if atts
+        .iter()
+        .any(|(k, v)| matches!(k, Key::String(_)) && v.to_bool())
+    {
+        return unsupported("video shortcode named attributes/mediaelement rendering");
+    }
+    for hook in ["wp_video_shortcode_override", "shortcode_atts_video"] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
+        }
+    }
+    let id = ctx
+        .feed_state()
+        .post
+        .as_ref()
+        .map_or(0, |p| Value::String(field(p, "ID")).to_int());
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!("SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'attachment' AND post_status = 'inherit' AND post_mime_type LIKE 'video/%' LIMIT 1"))?;
+    if rows.is_empty() {
+        Ok(Vec::new())
+    } else {
+        unsupported("video shortcode attached-media/mediaelement rendering")
+    }
+}
+
 fn audio_shortcode<C: FeedContext>(
     ctx: &mut C,
     atts: &PhpArray,

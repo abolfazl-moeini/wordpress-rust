@@ -633,6 +633,12 @@ def programs(data):
                                get('/wp/v2/media&parent=0&search=harbour', user=None),
                                get('/wp/v2/media&parent=0&search=sized', user=None),
                                get('/wp/v2/media&parent=0&search=nothing-here', user=None)]),
+        # [video] and [audio] without sources on a post with no attached
+        # media: null output.
+        ('front-media-shortcodes-empty', [json_step('POST', '/wp/v2/posts', {
+                                              'title': 'Media shortcodes', 'status': 'publish',
+                                              'content': 'Before\n\n[video]\n\n[audio]\n\nAfter'}),
+                                          page('/?p={last}')]),
     ]
 
 
