@@ -244,6 +244,91 @@ pub fn get_feed_build_date<C: FeedContext>(
     )))
 }
 
+/// WP::send_headers' Last-Modified for a feed request: the latest post
+/// (and, for comment-bearing requests, comment) modification.
+fn feed_last_modified<C: FeedContext>(ctx: &mut C, wp: &Wp) -> Result<String, FeedError> {
+    let qv = |name: &str| {
+        wp.query_vars
+            .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    let empty = |v: Option<Value>| v.is_none_or(|v| !v.to_bool() || v == text(b"0"));
+    let raw_feed = qv("feed").map(|v| bytes(&v)).unwrap_or_default();
+    let with_comments = !empty(qv("withcomments"))
+        || raw_feed.windows(9).any(|w| w == b"comments-")
+        || [
+            "p",
+            "name",
+            "page_id",
+            "pagename",
+            "attachment",
+            "attachment_id",
+        ]
+        .iter()
+        .any(|n| !empty(qv(n)))
+            && empty(qv("withoutcomments"));
+    let modified = last_post_modified(ctx)?;
+    let mut latest = date::parse_mysql_gmt(&modified);
+    if with_comments {
+        let comment = last_comment_modified(ctx)?;
+        if let Some(c) = date::parse_mysql_gmt(&comment)
+            && latest.is_none_or(|p| p <= c)
+        {
+            latest = Some(c);
+        }
+    }
+    match latest.and_then(|ts| date::gmdate("D, d M Y H:i:s", ts)) {
+        Some(s) => Ok(format!("{s} GMT")),
+        None => unsupported("feeds without a last-modified post"),
+    }
+}
+
+/// do_feed() for a feed type without a template: wp_die() through
+/// _xml_wp_die_handler with a 404 status.
+fn invalid_feed<C: FeedContext>(ctx: &mut C, wp: &Wp) -> Result<Response, FeedError> {
+    if ctx.hooks().has("default_feed", None, None).to_bool()
+        || ctx.hooks().has("wp_die_xml_handler", None, None).to_bool()
+        || ctx.hooks().has("wp_die_handler", None, None).to_bool()
+    {
+        return unsupported("wp_die handler callbacks");
+    }
+    let last_modified = feed_last_modified(ctx, wp)?;
+    let etag = format!("\"{}\"", md5_hex(last_modified.as_bytes()));
+    let mut headers: Vec<(String, String)> = vec![("ETag".into(), etag)];
+    let filtered = apply_filters(
+        ctx,
+        "wp_headers",
+        Value::Array(wprs_php::PhpArray::new()),
+        &[],
+    );
+    if !matches!(&filtered, Value::Array(a) if a.is_empty()) {
+        return unsupported("wp_headers filter adapters");
+    }
+    do_action(ctx, "send_headers", &[]);
+    do_action(ctx, "wp", &[]);
+    match ctx.feed_state().link_headers.clone() {
+        Some(links) => headers.extend(links),
+        None => return unsupported("link headers of invalid feeds"),
+    }
+    let charset = option(ctx, "blog_charset")?;
+    headers.push((
+        "Content-Type".into(),
+        format!("text/xml; charset={}", String::from_utf8_lossy(&charset)),
+    ));
+    // nocache_headers(): header_remove( 'Last-Modified' ) and the no-cache set.
+    headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+    headers.push((
+        "Cache-Control".into(),
+        "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+    ));
+    let body = b"<error>\n    <code>wp_die</code>\n    <title><![CDATA[WordPress &amp;rsaquo; Error]]></title>\n    <message><![CDATA[&lt;strong&gt;Error:&lt;/strong&gt; This is not a valid feed template.]]></message>\n    <data>\n        <status>404</status>\n    </data>\n</error>\n".to_vec();
+    Ok(Response {
+        status: 404,
+        headers,
+        body,
+    })
+}
+
 /// The feed request's response for the non-comment RSS2 feed.
 pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Response, FeedError> {
     let f = query.flags;
@@ -257,6 +342,11 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
         b"atom" => FeedKind::Atom,
         b"rdf" => FeedKind::Rdf,
         b"rss" => FeedKind::Rss,
+        // do_feed(): no do_feed_{$feed} action, so wp_die() with the XML
+        // handler after the usual feed headers.
+        _ if f.is_feed && !f.is_404 && !feed.is_empty() && !feed.starts_with(b"_") => {
+            return invalid_feed(ctx, wp);
+        }
         _ => return unsupported("other feed types"),
     };
     if feed == b"feed" && ctx.hooks().has("default_feed", None, None).to_bool() {

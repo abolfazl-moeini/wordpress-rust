@@ -1135,9 +1135,30 @@ fn body_class<C: ThemeContext>(
             .next()
             .unwrap_or_default();
         if !template.is_empty() && template != b"default" {
-            return unsupported("custom page template body classes");
+            // is_page_template(): the template slug's classes.
+            classes.push([post_type.as_slice(), b"-template"].concat());
+            for part in template.split(|c| *c == b'/') {
+                // basename( $part, '.php' ).
+                let base = match part.strip_suffix(b".php") {
+                    Some(stem) if !stem.is_empty() => stem,
+                    _ => part,
+                };
+                let base: Vec<u8> = base
+                    .iter()
+                    .map(|c| if matches!(c, b'.' | b'/') { b'-' } else { *c })
+                    .collect();
+                let class = crate::query_loop::sanitize_html_class(ctx, &base, b"")?;
+                classes.push([post_type.as_slice(), b"-template-", &class].concat());
+            }
+            let slug: Vec<u8> = template
+                .iter()
+                .map(|c| if *c == b'.' { b'-' } else { *c })
+                .collect();
+            let class = crate::query_loop::sanitize_html_class(ctx, &slug, b"")?;
+            classes.push([post_type.as_slice(), b"-template-", &class].concat());
+        } else {
+            classes.push([post_type.as_slice(), b"-template-default"].concat());
         }
-        classes.push([post_type.as_slice(), b"-template-default"].concat());
         if f.is_single {
             classes.push(b"single".to_vec());
             classes.push([b"single-".as_slice(), &sanitize_class(&post_type)].concat());
