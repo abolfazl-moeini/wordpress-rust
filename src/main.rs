@@ -14,6 +14,7 @@ mod hook_vectors;
 mod html_vectors;
 mod login;
 mod login_post;
+mod opml;
 mod option_vectors;
 mod parity;
 mod render_vectors;
@@ -2510,6 +2511,9 @@ fn dispatch(
     }
     if path == "/wp-cron.php" {
         return cron::serve(ctx, query);
+    }
+    if path == "/wp-links-opml.php" {
+        return opml::serve(ctx);
     }
     if let Some(response) = admin::serve(ctx, path, query)? {
         return Ok(Some(response));

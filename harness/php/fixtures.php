@@ -1050,5 +1050,15 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// wp-links-opml.php and its link_cat argument.
+foreach ([
+    'opml' => '/wp-links-opml.php',
+    'opml-all' => '/wp-links-opml.php?link_cat=all',
+    'opml-zero' => '/wp-links-opml.php?link_cat=0',
+    'opml-category' => '/wp-links-opml.php?link_cat=2',
+    'opml-letters' => '/wp-links-opml.php?link_cat=abc',
+] as $case => $path) {
+    $add($case, $base . $path);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

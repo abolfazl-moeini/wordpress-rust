@@ -94,3 +94,10 @@ Generated image sub-sizes (owner-approved 2026-11-18):
   still be present on both sides; every other member (file names, dimensions,
   MIME types, `original_image`, `image_meta`, the original's `filesize`) and
   key order stay exact. Evidence: `harness/media_sizes_report.py`.
+
+- `wp-links-opml.php` prints `gmdate( 'D, d M Y H:i:s' )` as its
+  `<dateCreated>`. When each canonical XML body carries exactly one, both parse
+  and they lie within five seconds, the wprs value is aligned to the reference
+  before comparison. Only that one element of that one entry point moves;
+  headers, the rest of the body and every other case stay exact
+  (owner-delegated 2026-11-19).
