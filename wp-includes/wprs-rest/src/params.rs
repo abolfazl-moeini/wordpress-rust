@@ -125,6 +125,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     if route == crate::media_sideload::SIDELOAD_ROUTE
         || route == crate::media_sideload::FINALIZE_ROUTE
         || route == crate::media_sideload::POST_PROCESS_ROUTE
+        || route == crate::media_edit::EDIT_ROUTE
     {
         // id, image_size, convert_format and sub_sizes are validated by
         // media_sideload::validate_params; no query arguments are registered.

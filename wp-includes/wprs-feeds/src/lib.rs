@@ -134,6 +134,18 @@ pub trait FeedContext:
     fn playlist_shortcode(&mut self, _attr: &PhpArray) -> Option<Result<Vec<u8>, FeedError>> {
         None
     }
+    /// WP_HTTP_BLOCK_EXTERNAL: requests to other hosts fail with
+    /// WP_Http::block_request()'s error. wprs has no HTTP client, so code
+    /// that would fetch refuses unless this is set.
+    fn block_external_http(&self) -> bool {
+        false
+    }
+    /// update_post_meta( $id, $key, $value ) for a string value.
+    fn update_post_meta(&mut self, _id: i64, _key: &str, _value: &[u8]) -> Result<(), FeedError> {
+        Err(FeedError::Unsupported(
+            "post meta writes outside the host".into(),
+        ))
+    }
     /// wp_get_attachment_url( $id ), owned by the theme layer.
     fn attachment_url(&mut self, _id: i64) -> Result<Option<Vec<u8>>, FeedError> {
         Err(FeedError::Unsupported(
