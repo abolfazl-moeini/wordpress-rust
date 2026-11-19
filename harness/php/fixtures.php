@@ -884,5 +884,15 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// search_columns on the users collection (logged out: no email column).
+foreach ([
+    'rest-users-search-name' => '/wp/v2/users&search=admin&search_columns=name',
+    'rest-users-search-slug-id' => '/wp/v2/users&search=1&search_columns=slug,id,slug',
+    'rest-users-search-email-only' => '/wp/v2/users&search=example&search_columns=email',
+    'rest-users-search-columns-invalid' => '/wp/v2/users&search=admin&search_columns=url',
+    'rest-users-search-columns-no-search' => '/wp/v2/users&search_columns=username',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

@@ -407,9 +407,40 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
         }
         let like = esc([b"%".as_slice(), &like, b"%"].concat())?;
         let exact = esc(&term)?;
-        wheres += &format!(
-            " AND (ID = '{exact}' OR user_login LIKE '{like}' OR user_nicename LIKE '{like}' OR display_name LIKE '{like}')"
-        );
+        // Without list_users the columns are limited to these; the requested
+        // search_columns (mapped, in request order, duplicates kept by
+        // array_intersect) replace them when any survive.
+        let valid = ["ID", "user_login", "user_nicename", "display_name"];
+        let requested: Vec<&str> = q
+            .list("search_columns")
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|column| match column.as_slice() {
+                b"id" => Some("ID"),
+                b"username" => Some("user_login"),
+                b"slug" => Some("user_nicename"),
+                b"email" => Some("user_email"),
+                b"name" => Some("display_name"),
+                _ => None,
+            })
+            .filter(|column| valid.contains(column))
+            .collect();
+        let columns = if requested.is_empty() {
+            valid.to_vec()
+        } else {
+            requested
+        };
+        let searches: Vec<String> = columns
+            .iter()
+            .map(|column| {
+                if *column == "ID" {
+                    format!("{column} = '{exact}'")
+                } else {
+                    format!("{column} LIKE '{like}'")
+                }
+            })
+            .collect();
+        wheres += &format!(" AND ({})", searches.join(" OR "));
     }
     if !include.is_empty() {
         let ids = include

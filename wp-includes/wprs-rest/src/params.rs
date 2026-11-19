@@ -352,7 +352,10 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             ]);
             args.push(("who", Enum(&["authors"])));
             args.push(("has_published_posts", Arg::PublishedPosts));
-            args.extend(unported(&["search_columns"]));
+            args.push((
+                "search_columns",
+                Arg::EnumList(&["email", "name", "id", "username", "slug"]),
+            ));
         }
         "/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/wp_pattern_category" | "/wp/v2/menus" => {
             let any_int = Int {
