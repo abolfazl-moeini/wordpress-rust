@@ -1384,6 +1384,9 @@ fn dispatch<C: RestContext + 'static>(
                     (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         post_save::update(ctx, &posts::PAGE, &matched, get)
                     }
+                    ("/wp/v2/users/me", "POST" | "PUT" | "PATCH") => {
+                        users::update_current_item(ctx, get)
+                    }
                     ("/wp/v2/settings", "POST" | "PUT" | "PATCH") => {
                         settings::update_item(ctx, get)
                     }
@@ -1848,10 +1851,14 @@ pub fn serve<C: RestContext + 'static>(
     };
     if !matches!(
         method.as_str(),
-        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
+        "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
     ) {
         return unsupported(format!("REST {method} requests"));
     }
+    // A HEAD request runs the route's GET handler (no core route registers
+    // HEAD) and is served without a body.
+    let head = method == "HEAD";
+    let method = if head { "GET".to_string() } else { method };
     let mut headers: Vec<(String, String)> = Vec::new();
     let charset = string_of(
         wprs_options::get(ctx, "blog_charset", None)?,
@@ -2014,6 +2021,14 @@ pub fn serve<C: RestContext + 'static>(
         None => {}
     }
     let status = result.status;
+    if head {
+        // serve_request returns before response_to_data and the echo.
+        return Ok(Response {
+            status,
+            headers,
+            body: Vec::new(),
+        });
+    }
     let data = response_to_data(ctx, get, result)?;
     require_unhooked(ctx, "rest_pre_echo_response")?;
     let body = json::encode(&data)?;
