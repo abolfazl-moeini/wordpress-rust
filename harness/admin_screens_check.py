@@ -52,7 +52,12 @@ PATHS = ['/wp-admin/tools.php', '/wp-admin/', '/wp-admin/index.php', '/wp-admin/
          '/wp-admin/upload.php?attachment-filter=post_mime_type:image', '/wp-admin/upload.php?attachment-filter=trash',
          '/wp-admin/upload.php?orderby=title&order=asc', '/wp-admin/upload.php?s=att-self',
          '/wp-admin/upload.php?s=nothing-matches', '/wp-admin/upload.php?m=200101', '/wp-admin/upload.php?paged=2',
-         '/wp-admin/upload.php?author=4']
+         '/wp-admin/upload.php?author=4',
+         # The deprecated media.php redirects, and the grid they lead to (the
+         # list mode is remembered from the paths above, so switch back).
+         '/wp-admin/media.php', '/wp-admin/media.php?action=edit&attachment_id=7',
+         '/wp-admin/media.php?action=editattachment', '/wp-admin/media.php?action=other',
+         '/wp-admin/upload.php?mode=grid&item=7&error=deprecated']
 
 # Screens compared for some roles only: the menu-level denial of General
 # Settings (its form for administrators is not ported yet).

@@ -23,6 +23,9 @@ pub(crate) struct Request {
 
 /// The arguments the result notices read (removed from REQUEST_URI).
 const RESULT_ARGS: [&str; 5] = ["posted", "attached", "detach", "deleted", "message"];
+/// media.php's redirect arguments: the grid's item to open, and the
+/// deprecation flag (a removable query argument).
+const GRID_ARGS: [&str; 2] = ["item", "error"];
 /// The list form's bulk-action and nonce arguments.
 const BULK_ARGS: [&str; 8] = [
     "action",
@@ -89,14 +92,19 @@ impl Request {
                 other if LIST_ARGS.iter().any(|a| a.as_bytes() == other) => {}
                 other
                     if RESULT_ARGS.iter().any(|a| a.as_bytes() == other)
-                        || BULK_ARGS.iter().any(|a| a.as_bytes() == other) => {}
+                        || BULK_ARGS.iter().any(|a| a.as_bytes() == other)
+                        || GRID_ARGS.iter().any(|a| a.as_bytes() == other) => {}
                 _ => {
                     return unsupported(&format!("upload.php query argument {}", lossy(name)));
                 }
             }
         }
         let mut args = get.clone();
-        for name in RESULT_ARGS.iter().chain(BULK_ARGS.iter()) {
+        for name in RESULT_ARGS
+            .iter()
+            .chain(BULK_ARGS.iter())
+            .chain(GRID_ARGS.iter())
+        {
             if *name != "mode" {
                 args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
             }
@@ -338,6 +346,9 @@ pub(crate) fn prepare(
         return unsupported("upload.php grid query variables");
     }
     super::media_enqueue::wp_enqueue_media(ctx, admin, None)?;
+    // The grid's removable_query_args filter returns array( 'error' ).
+    admin.removable_query_args = Some(&["error"]);
+    admin.media_deprecated = arg_bytes(&request.get, "error").is_some_and(|e| e == b"deprecated");
     admin.enqueue_script("media-grid")?;
     admin.enqueue_script("media")?;
     // wp_edit_attachments_query_vars() of a query without `s`: every value
@@ -358,8 +369,24 @@ pub(crate) fn prepare(
     let mut settings = PhpArray::new();
     settings.insert(Key::from_bytes(b"adminUrl".to_vec()), Value::String(path));
     let settings = json(&Value::Array(settings))?;
-    // (object) $query_vars: an empty object.
-    let settings = format!("{},\"queryVars\":{{}}}}", &settings[..settings.len() - 1]);
+    // wp_edit_attachments_query_vars( $_GET without s ), then the empty and
+    // ignored values dropped: the remaining $_GET strings (item, error).
+    let mut vars = PhpArray::new();
+    for (key, value) in request.get.iter() {
+        if let (Key::String(name), Value::String(v)) = (key, value)
+            && GRID_ARGS.iter().any(|a| a.as_bytes() == name.as_slice())
+            && !v.is_empty()
+            && v != b"0"
+        {
+            vars.insert(key.clone(), value.clone());
+        }
+    }
+    let vars = if vars.is_empty() {
+        "{}".to_string()
+    } else {
+        json(&Value::Array(vars))?
+    };
+    let settings = format!("{},\"queryVars\":{vars}}}", &settings[..settings.len() - 1]);
     admin
         .scripts
         .localize_raw("media-grid", "_wpMediaGridSettings", &settings);
