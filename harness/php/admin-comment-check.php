@@ -40,6 +40,24 @@ if ($mode === 'screens') {
     wp_trash_comment($screen('Held, then trashed', '0', '2024-03-04 09:00:00'));
     wp_trash_comment($screen('Approved, then trashed', '1', '2024-03-05 09:00:00', ['comment_author_IP' => '198.51.100.4']));
     $screen('Written by the administrator', '1', '2024-03-06 09:00:00', ['user_id' => 1, 'comment_author' => 'admin']);
+    // Rows other roles see differently: a post the author owns, a
+    // password-protected post and a private post.
+    $author = get_user_by('login', 'wprs_author');
+    $own = wp_insert_post(['post_title' => 'Written by the author', 'post_status' => 'publish', 'post_content' => 'x',
+        'post_author' => $author->ID], true);
+    if (is_wp_error($own)) { throw new RuntimeException('Could not add the author post'); }
+    $mine = static function ($postId, $text, $approved, $date) {
+        $id = wp_insert_comment(['comment_post_ID' => $postId, 'comment_content' => $text, 'comment_approved' => $approved,
+            'comment_author' => 'Listed visitor', 'comment_author_email' => 'listed@example.test',
+            'comment_date' => $date, 'comment_date_gmt' => $date, 'comment_author_IP' => '203.0.113.9']);
+        if (!$id) { throw new RuntimeException('Could not add comment'); }
+    };
+    $mine($own, 'On the author post', '1', '2024-03-07 09:00:00');
+    $mine($own, 'Held on the author post', '0', '2024-03-08 09:00:00');
+    $mine($data['ids']['password'], 'On the password post', '1', '2024-03-09 09:00:00');
+    $private = wp_insert_post(['post_title' => 'Private one', 'post_status' => 'private', 'post_content' => 'x'], true);
+    if (is_wp_error($private)) { throw new RuntimeException('Could not add the private post'); }
+    $mine($private, 'On the private post', '1', '2024-03-10 09:00:00');
     return;
 }
 if ($mode !== 'before') { throw new RuntimeException('Unknown comment moderation mode'); }

@@ -72,9 +72,9 @@ capabilities) and M5 (REST reads).
   Spam/Trash (`admin:comment-moderation`, 36 state programs). Edit form,
   confirmation screens and approval notification mail: not yet. edit-comments.php:
   every status view, user_id and p (one post) filters, IP links, spam/trash rows,
-  moderation result and error notices (`admin:edit-comments`, 23 screens,
-  administrator); search, type filter, sorting, paging, the
-  `same` notice and other roles refuse.
+  moderation result and error notices, and every role's row rules
+  (`admin:edit-comments`, 29 screens); search, type filter, sorting, paging
+  and the `same` notice refuse.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 

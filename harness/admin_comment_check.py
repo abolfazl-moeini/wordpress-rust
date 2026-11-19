@@ -45,6 +45,12 @@ SCREENS = [
     ('notice-error-1', 'administrator', 'error=1'),
     ('notice-error-2', 'administrator', 'error=2&approved=1'),
     ('notice-error-other', 'administrator', 'error=9'),
+    ('all-editor', 'editor', ''),
+    ('spam-editor', 'editor', 'comment_status=spam'),
+    ('all-author', 'author', ''),
+    ('moderated-author', 'author', 'comment_status=moderated'),
+    ('all-contributor', 'contributor', ''),
+    ('all-subscriber', 'subscriber', ''),
 ]
 
 # (program, role, action, nonce kind or None for a bad nonce, extra query, Referer header)
