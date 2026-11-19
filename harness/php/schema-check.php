@@ -60,7 +60,10 @@ if ($mode === 'site-oracle') {
     $saved = [$wpdb, $GLOBALS['wp_object_cache'], $GLOBALS['wp_roles'] ?? null,
         $GLOBALS['wp_user_roles'] ?? null, $GLOBALS['wp_rewrite'] ?? null, wp_installing()];
     $filters = [['pre_http_request', static fn() => new WP_Error('wprs_blocked', 'External HTTP blocked')],
-        ['pre_wp_mail', '__return_true'], ['pre_schedule_event', '__return_false']];
+        ['pre_schedule_event', '__return_false']];
+    // The new-site email is captured (mu-plugins/wprs-mail-capture.php) and
+    // compared by the driver; its generated password is proven here.
+    $mail_log = dirname(ABSPATH) . '/mail-reference.jsonl';
     try {
         $wpdb = new wpdb('wprs_test', $credentials['wprs_password'], $name, '127.0.0.1:3307');
         $wpdb->set_prefix('oracle_');
@@ -71,6 +74,10 @@ if ($mode === 'site-oracle') {
         foreach ($filters as [$hook, $callback]) { add_filter($hook, $callback); }
         wp_installing(true);
         $result = wp_install('Rust Site', 'admin', 'admin@example.test', (int) $public, '', $password);
+        $captured = is_file($mail_log) ? array_filter(explode("\n", (string) file_get_contents($mail_log))) : [];
+        $last = $captured ? json_decode(end($captured), true) : null;
+        $sent_password = $password === '' ? $result['password'] : 'The password you chose during installation.';
+        $mail_password = is_array($last) && (bool) preg_match('/\r?\nPassword: ' . preg_quote($sent_password, '/') . '\r?\n/', $last['message'] ?? '');
         $expected = $read('oracle_');
         $end = time();
         $clock_ok = $result['url'] === $url;
@@ -124,8 +131,9 @@ if ($mode === 'site-oracle') {
             if ($rows !== $actual[$table]) { $differences[$table] = ['expected' => $rows, 'actual' => $actual[$table]]; }
         }
         $counts = array_map('count', $actual);
-        echo json_encode(['passed' => $clock_ok && $passwords_ok && $marked && !$differences,
+        echo json_encode(['passed' => $clock_ok && $passwords_ok && $marked && $mail_password && !$differences,
             'clock_in_range' => $clock_ok, 'passwords_verified' => $passwords_ok, 'marker_last' => $marked,
+            'mail_password' => $mail_password,
             'rows' => $counts, 'differences' => $differences], JSON_THROW_ON_ERROR);
     } finally {
         foreach ($filters as [$hook, $callback]) { remove_filter($hook, $callback); }

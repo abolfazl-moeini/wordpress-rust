@@ -83,7 +83,8 @@ pub fn email_exists<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Option<
 /// The default `pre_user_email` callbacks (trim, sanitize_email,
 /// wp_filter_kses) then registered filters. wp_slash/wp_unslash around them
 /// cancel out for every value sanitize_email can return.
-fn pre_user_email<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Vec<u8>, ModelError> {
+/// The pre_user_email default chain (trim, sanitize_email, wp_filter_kses).
+pub fn pre_user_email<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Vec<u8>, ModelError> {
     let email = string(
         wprs_formatting::email::sanitize_email(ctx, trim(email)),
         "non-string sanitize_email result",
@@ -530,6 +531,21 @@ fn update_user_level_from_caps<C: UserContext>(
     Ok(())
 }
 
+/// The default `pre_user_url` callbacks (wp_strip_all_tags, sanitize_url,
+/// wp_filter_kses) then registered filters.
+fn pre_user_url<C: UserContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, ModelError> {
+    let stripped =
+        wprs_formatting::text::strip_all_tags::<std::convert::Infallible>(&text(url), false)?;
+    let sanitized = wprs_formatting::url::esc_url_raw(ctx, text(&stripped), Value::Null)
+        .map_err(|_| ModelError::Unsupported("URL sanitizer branch"))?;
+    let sanitized = string(sanitized, "non-string sanitize_url result")?;
+    let filtered = wprs_formatting::kses::data(ctx, &sanitized)?;
+    string(
+        apply_filters(ctx, "pre_user_url", text(&filtered), &[]),
+        "non-string pre_user_url",
+    )
+}
+
 /// The installer's `$user->user_url = $guessurl; wp_update_user($user)`. Other
 /// fields are re-saved unchanged by the source, so only the URL row changes;
 /// the general wp_update_user path is not ported.
@@ -538,16 +554,7 @@ pub fn update_user_url<C: UserContext>(
     user_id: u64,
     url: &[u8],
 ) -> Result<(), ModelError> {
-    let stripped =
-        wprs_formatting::text::strip_all_tags::<std::convert::Infallible>(&text(url), false)?;
-    let sanitized = wprs_formatting::url::esc_url_raw(ctx, text(&stripped), Value::Null)
-        .map_err(|_| ModelError::Unsupported("URL sanitizer branch"))?;
-    let sanitized = string(sanitized, "non-string sanitize_url result")?;
-    let filtered = wprs_formatting::kses::data(ctx, &sanitized)?;
-    let user_url = string(
-        apply_filters(ctx, "pre_user_url", text(&filtered), &[]),
-        "non-string pre_user_url",
-    )?;
+    let user_url = pre_user_url(ctx, url)?;
     if user_url.len() > 100 {
         return Err(ModelError::Invalid(
             "user_url_too_long",
@@ -560,6 +567,223 @@ pub fn update_user_url<C: UserContext>(
         &[("ID", Field::Int(user_id as i64))],
     )?;
     do_action(ctx, "profile_update", &[Value::Int(user_id as i64)]);
+    take_deferred(ctx)
+}
+
+/// One users-table column of an existing user.
+fn user_column<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+    column: &str,
+) -> Result<Vec<u8>, ModelError> {
+    ctx.select_column("users", column, &[("ID", Field::Int(user_id as i64))], "ID")?
+        .into_iter()
+        .next()
+        .ok_or(ModelError::Invalid("invalid_user_id", "Invalid user ID."))
+}
+
+/// get_user_meta( $id, $key, true ): the first value, or ''.
+fn user_meta_single<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+    key: &str,
+) -> Result<Vec<u8>, ModelError> {
+    let rows = ctx.select_column(
+        "usermeta",
+        "meta_value",
+        &[
+            ("user_id", Field::Int(user_id as i64)),
+            ("meta_key", Field::text(key.as_bytes())),
+        ],
+        "umeta_id",
+    )?;
+    match rows.into_iter().next() {
+        None => Ok(Vec::new()),
+        Some(raw) => match decode_stored(&raw) {
+            Value::String(value) => Ok(value),
+            Value::Int(n) => Ok(n.to_string().into_bytes()),
+            Value::Bool(false) | Value::Null => Ok(Vec::new()),
+            _ => Err(ModelError::Unsupported("structured user profile meta")),
+        },
+    }
+}
+
+/// PHP empty() on a string.
+fn empty(value: &[u8]) -> bool {
+    value.is_empty() || value == b"0"
+}
+
+/// user.php::wp_update_user( array( 'ID' => $id, 'user_activation_key' =>
+/// $key ) ), as get_password_reset_key() calls it: wp_insert_user() re-saves
+/// every user field and profile meta key. The re-save is ported where it
+/// leaves a field unchanged or fills a default (missing profile meta, an
+/// empty display name); a stored field that the sanitizers would rewrite is
+/// refused. The caller flushes the request object cache (clean_user_cache).
+pub fn update_activation_key<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+    activation_key: &[u8],
+) -> Result<(), ModelError> {
+    for hook in [
+        "wp_pre_insert_user_data",
+        "insert_user_meta",
+        "insert_custom_user_meta",
+        "user_contactmethods",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return Err(ModelError::Unsupported("wp_update_user filter callbacks"));
+        }
+    }
+    let login = user_column(ctx, user_id, "user_login")?;
+    let sanitized =
+        wprs_formatting::slug::sanitize_user::<_, std::convert::Infallible>(ctx, &login, true)?;
+    let filtered = string(
+        apply_filters(ctx, "pre_user_login", text(&sanitized), &[]),
+        "non-string pre_user_login",
+    )?;
+    if trim(&filtered) != login.as_slice() {
+        return Err(ModelError::Unsupported(
+            "wp_update_user rewriting a stored login",
+        ));
+    }
+    let nicename = user_column(ctx, user_id, "user_nicename")?;
+    let resanitized =
+        wprs_formatting::slug::sanitize_user::<_, std::convert::Infallible>(ctx, &nicename, true)?;
+    let resanitized = wprs_formatting::slug::sanitize_title::<_, std::convert::Infallible>(
+        ctx,
+        &resanitized,
+        b"",
+    )?;
+    let resanitized = string(
+        apply_filters(ctx, "pre_user_nicename", text(&resanitized), &[]),
+        "non-string pre_user_nicename",
+    )?;
+    if resanitized != nicename || unique_nicename(ctx, nicename.clone(), &login)? != nicename {
+        return Err(ModelError::Unsupported(
+            "wp_update_user rewriting a stored nicename",
+        ));
+    }
+    let email = user_column(ctx, user_id, "user_email")?;
+    if pre_user_email(ctx, &email)? != email {
+        return Err(ModelError::Unsupported(
+            "wp_update_user rewriting a stored email",
+        ));
+    }
+    let url = user_column(ctx, user_id, "user_url")?;
+    if pre_user_url(ctx, &url)? != url {
+        return Err(ModelError::Unsupported(
+            "wp_update_user rewriting a stored URL",
+        ));
+    }
+    // user_registered is NOT NULL, so `empty()` never replaces it here.
+
+    let meta_value = |ctx: &mut C, key: &str| user_meta_single(ctx, user_id, key);
+    let mut meta: Vec<(&str, Vec<u8>)> = Vec::new();
+    let nickname = meta_value(ctx, "nickname")?;
+    let nickname = if empty(&nickname) {
+        login.clone()
+    } else {
+        nickname
+    };
+    meta.push((
+        "nickname",
+        pre_user_name(ctx, "pre_user_nickname", &nickname)?,
+    ));
+    let first_name = meta_value(ctx, "first_name")?;
+    let first_name = pre_user_name(ctx, "pre_user_first_name", &first_name)?;
+    let last_name = meta_value(ctx, "last_name")?;
+    let last_name = pre_user_name(ctx, "pre_user_last_name", &last_name)?;
+    meta.push(("first_name", first_name));
+    meta.push(("last_name", last_name));
+    let display_name = user_column(ctx, user_id, "display_name")?;
+    let display_name = if empty(&display_name) {
+        login.clone()
+    } else {
+        display_name
+    };
+    let display_name = pre_user_name(ctx, "pre_user_display_name", &display_name)?;
+    let description = meta_value(ctx, "description")?;
+    if !description.is_empty() {
+        return Err(ModelError::Unsupported(
+            "re-saving a user description (pre_user_description)",
+        ));
+    }
+    meta.push((
+        "description",
+        string(
+            apply_filters(ctx, "pre_user_description", text(b""), &[]),
+            "non-string pre_user_description",
+        )?,
+    ));
+    let defaulted = |value: Vec<u8>, default: &[u8]| {
+        if empty(&value) {
+            default.to_vec()
+        } else {
+            value
+        }
+    };
+    let rich_editing = meta_value(ctx, "rich_editing")?;
+    meta.push(("rich_editing", defaulted(rich_editing, b"true")));
+    let syntax = meta_value(ctx, "syntax_highlighting")?;
+    meta.push(("syntax_highlighting", defaulted(syntax, b"true")));
+    let infinite = meta_value(ctx, "infinite_scrolling")?;
+    meta.push(("infinite_scrolling", defaulted(infinite, b"true")));
+    let shortcuts = meta_value(ctx, "comment_shortcuts")?;
+    meta.push((
+        "comment_shortcuts",
+        if empty(&shortcuts) || shortcuts == b"false" {
+            b"false".to_vec()
+        } else {
+            b"true".to_vec()
+        },
+    ));
+    let color = defaulted(meta_value(ctx, "admin_color")?, b"modern");
+    let color: Vec<u8> = color
+        .into_iter()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, b' ' | b'_' | b'.' | b'-' | b'@'))
+        .collect();
+    meta.push(("admin_color", color));
+    let ssl = meta_value(ctx, "use_ssl")?;
+    meta.push((
+        "use_ssl",
+        if empty(&ssl) {
+            b"0".to_vec()
+        } else {
+            b"1".to_vec()
+        },
+    ));
+    let bar = meta_value(ctx, "show_admin_bar_front")?;
+    meta.push(("show_admin_bar_front", defaulted(bar, b"true")));
+    meta.push(("locale", meta_value(ctx, "locale")?));
+
+    ctx.update_rows(
+        "users",
+        &[
+            ("user_activation_key", Field::text(activation_key)),
+            ("display_name", Field::Text(display_name)),
+        ],
+        &[("ID", Field::Int(user_id as i64))],
+    )?;
+    for (name, value) in meta {
+        meta::update(ctx, MetaType::User, user_id, name.as_bytes(), text(&value))?;
+    }
+    let mut old = PhpArray::new();
+    old.insert(key("ID"), Value::Int(user_id as i64));
+    let mut userdata = PhpArray::new();
+    userdata.insert(key("ID"), Value::Int(user_id as i64));
+    userdata.insert(key("user_activation_key"), text(activation_key));
+    do_action(
+        ctx,
+        "profile_update",
+        &[
+            Value::Int(user_id as i64),
+            Value::Object {
+                class: "WP_User".into(),
+                properties: old,
+            },
+            Value::Array(userdata),
+        ],
+    );
     take_deferred(ctx)
 }
 
