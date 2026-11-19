@@ -57,6 +57,7 @@ const KNOWN: &[&str] = &[
     "submit",
     "request_id",
     "privacy_action_email_retry",
+    "filter-status",
 ];
 
 fn field(row: &Row, name: &str) -> Vec<u8> {
@@ -612,19 +613,24 @@ fn help_erase(admin: &mut Admin, policy_guide: &str) {
 
 /// The export requests (prepare_items without search, sorting, filters or
 /// paging arguments): newest first.
-fn requests(ctx: &mut Ctx, per_page: i64, k: Kind) -> Result<(Vec<Row>, i64)> {
+fn requests(ctx: &mut Ctx, per_page: i64, k: Kind, filter: &str) -> Result<(Vec<Row>, i64)> {
     let t = k.request_type;
     let p = ctx.table_prefix();
+    let statuses = if filter.is_empty() {
+        "'request-pending', 'request-confirmed', 'request-failed', 'request-completed'".to_string()
+    } else {
+        format!("'{filter}'")
+    };
     let total = ctx
         .query_column(&format!(
-            "SELECT COUNT(*) FROM {p}posts WHERE post_type = 'user_request' AND post_name IN ('{t}') AND post_status IN ('request-pending', 'request-confirmed', 'request-failed', 'request-completed')"
+            "SELECT COUNT(*) FROM {p}posts WHERE post_type = 'user_request' AND post_name IN ('{t}') AND post_status IN ({statuses})"
         ))
         .map_err(|e| e.to_string())?
         .first()
         .map_or(0, |n| int(n));
     let rows = ctx
         .query_rows(&format!(
-            "SELECT * FROM {p}posts WHERE post_type = 'user_request' AND post_name IN ('{t}') AND post_status IN ('request-pending', 'request-confirmed', 'request-failed', 'request-completed') ORDER BY post_date DESC LIMIT 0, {per_page}"
+            "SELECT * FROM {p}posts WHERE post_type = 'user_request' AND post_name IN ('{t}') AND post_status IN ({statuses}) ORDER BY post_date DESC LIMIT 0, {per_page}"
         ))
         .map_err(|e| e.to_string())?;
     Ok((rows, total))
@@ -645,7 +651,7 @@ fn counts(ctx: &mut Ctx, k: Kind) -> Result<Vec<(Vec<u8>, i64)>> {
         .collect())
 }
 
-fn views(ctx: &mut Ctx, k: Kind) -> Result<String> {
+fn views(ctx: &mut Ctx, k: Kind, filter: &str) -> Result<String> {
     let counts = counts(ctx, k)?;
     let total: i64 = counts.iter().map(|(_, n)| *n).sum();
     let base = login::admin_url(ctx, k.page, "admin")?;
@@ -657,7 +663,7 @@ fn views(ctx: &mut Ctx, k: Kind) -> Result<String> {
             "All <span class=\"count\">({})</span>",
             list_table::number(total)
         ),
-        true,
+        filter.is_empty(),
     )];
     for (status, label) in STATUSES {
         let n = counts
@@ -680,7 +686,7 @@ fn views(ctx: &mut Ctx, k: Kind) -> Result<String> {
                 "{label} <span class=\"count\">({})</span>",
                 list_table::number(n)
             ),
-            false,
+            *status == filter,
         ));
     }
     list_table::views(
@@ -944,10 +950,20 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str, k: Kind) -> Result<Response> {
     ));
     let mut notices = notices;
     process_bulk_action(ctx, &admin, &request, &mut notices)?;
-    let (rows, total) = requests(ctx, per_page, k)?;
+    // $_REQUEST['filter-status'] (sanitize_text_field): the list's status;
+    // only the request statuses are ported.
+    let filter = match request.request_value("filter-status") {
+        None => String::new(),
+        Some(Value::String(f)) => lossy(&unslash(&f)).trim().to_string(),
+        Some(_) => return unsupported("array filter-status arguments"),
+    };
+    if !filter.is_empty() && !STATUSES.iter().any(|(s, _)| *s == filter) {
+        return unsupported("privacy request filters other than the request statuses");
+    }
+    let (rows, total) = requests(ctx, per_page, k, &filter)?;
     let menu_html = super::menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
-    let content = render(ctx, &notices, &rows, total, per_page, &hidden, k)?;
+    let content = render(ctx, &notices, &rows, total, per_page, &hidden, k, &filter)?;
     body.extend(content.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
@@ -958,6 +974,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str, k: Kind) -> Result<Response> {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render(
     ctx: &mut Ctx,
     notices: &[Notice],
@@ -966,6 +983,7 @@ fn render(
     per_page: i64,
     hidden: &[String],
     k: Kind,
+    filter: &str,
 ) -> Result<String> {
     let action = login::admin_url(ctx, k.page, "admin")?;
     let action = esc_url(ctx, &action)?;
@@ -995,12 +1013,16 @@ fn render(
     );
     out.push_str(&settings_errors(ctx, notices)?);
     out.push_str(&format!("\n\t<form action=\"{action}\" method=\"post\" class=\"wp-privacy-request-form\">\n\t\t<h2>{heading}</h2>\n\t\t<div class=\"wp-privacy-request-form-field\">\n{table_indent}<table class=\"form-table\">\n\t\t\t\t<tr>\n\t\t\t\t\t<th scope=\"row\">\n\t\t\t\t\t\t<label for=\"username_or_email_for_privacy_request\">Username or email address</label>\n\t\t\t\t\t</th>\n\t\t\t\t\t<td>\n\t\t\t\t\t\t<input type=\"text\" required class=\"regular-text ltr\" id=\"username_or_email_for_privacy_request\" name=\"username_or_email_for_privacy_request\" />\n\t\t\t\t\t</td>\n\t\t\t\t</tr>\n\t\t\t\t<tr>\n\t\t\t\t\t<th scope=\"row\">\n\t\t\t\t\t\tConfirmation email\t\t\t\t\t</th>\n\t\t\t\t\t<td>{td_tail}\n\t\t\t\t\t\t<input type=\"checkbox\" name=\"send_confirmation_email\" id=\"send_confirmation_email\" value=\"1\" checked=\"checked\" />\n\t\t\t\t\t\t<label for=\"send_confirmation_email\">\n\t\t\t\t\t\t\tSend personal data {confirm} confirmation email.\t\t\t\t\t\t</label>\n\t\t\t\t\t</td>\n\t\t\t\t</tr>\n\t\t\t</table>\n\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button\" value=\"Send Request\"  />\t\t\t</p>\n\t\t</div>\n\t\t{request_nonce}\t\t<input type=\"hidden\" name=\"action\" value=\"add_{request_type}_request\" />\n\t\t<input type=\"hidden\" name=\"type_of_action\" value=\"{request_type}\" />\n\t</form>\n\t<hr />\n\n\t"));
-    out.push_str(&views(ctx, k)?);
+    out.push_str(&views(ctx, k, filter)?);
     out.push_str("\n\t<form class=\"search-form wp-clearfix\">\n\t\t");
     if !rows.is_empty() {
         out.push_str("<p class=\"search-box\">\n\t<label class=\"screen-reader-text\" for=\"requests-search-input\">Search Requests:</label>\n\t<input type=\"search\" id=\"requests-search-input\" name=\"s\" value=\"\" />\n\t\t<input type=\"submit\" id=\"search-submit\" class=\"button button-compact\" value=\"Search Requests\"  /></p>\n\t\t");
     }
-    out.push_str("\t\t<input type=\"hidden\" name=\"filter-status\" value=\"\" />\n\t\t<input type=\"hidden\" name=\"orderby\" value=\"\" />\n\t\t<input type=\"hidden\" name=\"order\" value=\"\" />\n\t</form>\n\n\t<form method=\"post\">\n\t\t");
+    out.push_str(&format!(
+        "\t\t<input type=\"hidden\" name=\"filter-status\" value=\"{}\" />\n",
+        esc_attr(ctx, filter.as_bytes())?
+    ));
+    out.push_str("\t\t<input type=\"hidden\" name=\"orderby\" value=\"\" />\n\t\t<input type=\"hidden\" name=\"order\" value=\"\" />\n\t</form>\n\n\t<form method=\"post\">\n\t\t");
     out.push_str(&display(ctx, rows, total, per_page, hidden, k)?);
     out.push_str("\t</form>\n</div>\n\n");
     Ok(out)
