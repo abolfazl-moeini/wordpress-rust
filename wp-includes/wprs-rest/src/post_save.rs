@@ -1685,3 +1685,27 @@ pub fn wp_insert_draft_page<C: RestContext>(
     ];
     Ok(insert_post_with(ctx, &posts::PAGE, None, &prepared, false, false)?.ok())
 }
+
+/// wp_update_post( $postarr ) from wp-admin's edit_post() for a post or
+/// page: the given (unslashed) fields over the stored row, then
+/// wp_after_insert_post with its revision. Ok(Err(code)) is the WP_Error
+/// wp_insert_post returns.
+pub fn wp_update_post_fields<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    fields: Vec<(&'static str, Vec<u8>)>,
+) -> Result<Result<i64, &'static str>, RestError> {
+    let before = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let ty = match field(&before, "post_type").as_slice() {
+        b"post" => &posts::POST,
+        b"page" => &posts::PAGE,
+        _ => return unsupported("wp_update_post for other post types"),
+    };
+    let prepared: Prepared = fields;
+    Ok(
+        match insert_post_with(ctx, ty, Some(before), &prepared, false, false)? {
+            Ok(id) => Ok(id),
+            Err(error) => Err(error.code),
+        },
+    )
+}

@@ -25,6 +25,7 @@ const SIDELOAD_FILE_NAME: &str = "_wp_sideloaded_file";
 
 pub(crate) const SIDELOAD_ROUTE: &str = r"/wp/v2/media/(?P<id>[\d]+)/sideload";
 pub(crate) const FINALIZE_ROUTE: &str = r"/wp/v2/media/(?P<id>[\d]+)/finalize";
+pub(crate) const POST_PROCESS_ROUTE: &str = r"/wp/v2/media/(?P<id>[\d]+)/post-process";
 
 /// get_special_image_sizes().
 const SPECIAL_SIZES: &[&str] = &[
@@ -62,7 +63,33 @@ pub(crate) fn validate_params<C: RestContext>(
     args: &PhpArray,
 ) -> Result<Option<RestResponse>, RestError> {
     let mut invalid: Vec<(String, &'static str, String)> = Vec::new();
-    if route == SIDELOAD_ROUTE {
+    if route == POST_PROCESS_ROUTE {
+        // action: required, enum( 'create-image-subsizes' ).
+        let Some(action) = args.get(&key("action")) else {
+            let mut response = RestResponse::new(assoc(vec![
+                ("code", text(b"rest_missing_callback_param")),
+                ("message", text(b"Missing parameter(s): action")),
+                (
+                    "data",
+                    assoc(vec![
+                        ("status", Value::Int(400)),
+                        ("params", list(vec![text(b"action")])),
+                    ]),
+                ),
+            ]));
+            response.status = 400;
+            return Ok(Some(response));
+        };
+        match action {
+            Value::String(s) if s == b"create-image-subsizes" => {}
+            Value::String(_) => invalid.push((
+                "action".into(),
+                "rest_not_in_enum",
+                "action is not create-image-subsizes.".into(),
+            )),
+            _ => return unsupported("non-string post-process actions"),
+        }
+    } else if route == SIDELOAD_ROUTE {
         let Some(size) = args.get(&key("image_size")) else {
             let mut response = RestResponse::new(assoc(vec![
                 ("code", text(b"rest_missing_callback_param")),
@@ -825,4 +852,17 @@ fn sizes_of(metadata: &mut PhpArray) -> &mut PhpArray {
         Some(Value::Array(sizes)) => sizes,
         _ => unreachable!("sizes was just made an array"),
     }
+}
+
+/// WP_REST_Attachments_Controller::post_process_item(): the
+/// create-image-subsizes action, then the attachment in the edit context.
+pub(crate) fn post_process<C: RestContext + 'static>(ctx: &mut C, matched: &Matched) -> Outcome {
+    let id = id_of(matched);
+    if posts::get_post(ctx, id)?.is_none() {
+        return error("rest_post_invalid_id", "Invalid post ID.", 404);
+    }
+    crate::media_writes::update_image_subsizes(ctx, id)?;
+    let mut response = posts::written_response(ctx, &posts::ATTACHMENT, id)?;
+    response.status = 200;
+    Ok(Ok(response))
 }

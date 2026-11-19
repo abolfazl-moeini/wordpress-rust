@@ -1,0 +1,492 @@
+"""Core wp-admin screens outside users/settings/terms/media: the Dashboard's
+saved layout, its screen-preference Ajax actions and the Quick Draft post.
+PHP-vs-Rust responses, with full database state after each write.
+
+Runs on the users suite's runner (admin_users_check.run): role sessions
+from admin-screens-check.php, extra state written with WP-CLI's own
+commands, form nonces read from the reference's pages. No PHP oracle
+changes. All mutation is restricted to the named disposable fixture
+databases.
+"""
+import os
+import contextlib
+import json
+import re
+
+import admin_users_check
+from admin_users_check import instance
+
+SCREEN_SUITE = 'admin:core'
+WRITE_SUITE = 'admin:core-writes'
+ROLES = ['administrator', 'editor', 'author', 'contributor', 'subscriber']
+
+SCREENS = [
+    ('dashboard', 'administrator', '/wp-admin/'),
+    ('dashboard-author', 'author', '/wp-admin/index.php'),
+    ('themes', 'administrator', '/wp-admin/themes.php'),
+    ('themes-editor', 'editor', '/wp-admin/themes.php'),
+    ('themes-author', 'author', '/wp-admin/themes.php'),
+    ('themes-activated', 'administrator', '/wp-admin/themes.php?activated=true'),
+    ('themes-previewed', 'administrator', '/wp-admin/themes.php?activated=1&previewed=1'),
+    ('themes-deleted', 'administrator', '/wp-admin/themes.php?deleted=true'),
+    ('themes-active-child', 'administrator', '/wp-admin/themes.php?delete-active-child=true'),
+    ('themes-resumed', 'editor', '/wp-admin/themes.php?resumed=true'),
+    ('themes-resume-error', 'administrator', '/wp-admin/themes.php?error=resuming'),
+    ('themes-search', 'administrator', '/wp-admin/themes.php?search=four'),
+    ('themes-theme', 'administrator', '/wp-admin/themes.php?theme=twentytwentyfour'),
+    ('plugins', 'administrator', '/wp-admin/plugins.php'),
+    ('plugins-editor', 'editor', '/wp-admin/plugins.php'),
+    ('plugins-active', 'administrator', '/wp-admin/plugins.php?plugin_status=active'),
+    ('plugins-search', 'administrator', '/wp-admin/plugins.php?s=hello'),
+    ('plugins-activated', 'administrator', '/wp-admin/plugins.php?activate=true'),
+    ('plugins-deactivated-multi', 'administrator', '/wp-admin/plugins.php?deactivate-multi=true'),
+    ('plugins-error', 'administrator', '/wp-admin/plugins.php?error=true&charsout=0&plugin=hello.php'),
+    ('plugins-deleted', 'administrator', '/wp-admin/plugins.php?deleted=1'),
+    ('export', 'administrator', '/wp-admin/export.php'),
+    ('export-editor', 'editor', '/wp-admin/export.php'),
+    ('export-posts', 'administrator', '/wp-admin/export.php?download=true&content=posts&cat=0&post_author=0'
+     '&post_start_date=0&post_end_date=0&post_status=0'),
+    ('export-posts-filtered', 'administrator', '/wp-admin/export.php?download=true&content=posts&cat=1'
+     '&post_author=1&post_start_date=2024-01&post_end_date=2026-11&post_status=publish'),
+    ('export-pages', 'administrator', '/wp-admin/export.php?download=true&content=pages&page_author=0'
+     '&page_start_date=0&page_end_date=0&page_status=draft'),
+    ('export-attachments', 'administrator', '/wp-admin/export.php?download=true&content=attachment'
+     '&attachment_start_date=0&attachment_end_date=0'),
+    ('import', 'administrator', '/wp-admin/import.php'),
+    ('import-editor', 'editor', '/wp-admin/import.php'),
+    ('import-invalid', 'administrator', '/wp-admin/import.php?invalid=%3Cb%3Efoo%3C%2Fb%3E'),
+    ('import-invalid-redirect', 'administrator', '/wp-admin/import.php?invalid=movabletype'),
+    ('import-invalid-same', 'administrator', '/wp-admin/import.php?invalid=rss'),
+    ('about', 'administrator', '/wp-admin/about.php'),
+    ('about-subscriber', 'subscriber', '/wp-admin/about.php'),
+    ('credits', 'administrator', '/wp-admin/credits.php'),
+    ('freedoms', 'author', '/wp-admin/freedoms.php'),
+    ('freedoms-privacy-notice', 'author', '/wp-admin/freedoms.php?privacy-notice=1'),
+    ('privacy-about', 'administrator', '/wp-admin/privacy.php'),
+    ('contribute', 'editor', '/wp-admin/contribute.php'),
+    ('moderation', 'editor', '/wp-admin/moderation.php'),
+    ('press-this', 'administrator', '/wp-admin/press-this.php'),
+    ('press-this-author', 'author', '/wp-admin/press-this.php'),
+    ('moderation-subscriber', 'subscriber', '/wp-admin/moderation.php'),
+    ('admin-post-empty', 'administrator', '/wp-admin/admin-post.php'),
+    ('upgrade', 'subscriber', '/wp-admin/upgrade.php'),
+    ('upgrade-step', 'administrator', '/wp-admin/upgrade.php?step=1'),
+    ('admin-post-unknown', 'author', '/wp-admin/admin-post.php?action=frob'),
+    ('link-add-editor', 'editor', '/wp-admin/link-add.php'),
+    ('link-manager', 'administrator', '/wp-admin/link-manager.php'),
+    ('link-manager-author', 'author', '/wp-admin/link-manager.php'),
+    ('revision-not-revision', 'administrator', '/wp-admin/revision.php?revision=1'),
+    ('revision-missing', 'editor', '/wp-admin/revision.php?action=restore&revision=99999'),
+    ('revision-none', 'author', '/wp-admin/revision.php'),    ('export-blocks', 'administrator', '/wp-admin/export.php?download=true&content=wp_block'),
+]
+
+# Compared after option_setup stored each user's dashboard layout.
+OPTION_SCREENS = [
+    ('dashboard-sorted', 'administrator', '/wp-admin/'),
+    ('dashboard-closed-hidden', 'editor', '/wp-admin/'),
+    ('dashboard-author-sorted', 'author', '/wp-admin/'),
+]
+
+
+def user_id(users, role):
+    return str(users[role]['id']) if users else '1'
+
+
+def layouts(native, users=None):
+    """Saved dashboard layouts: the meta-box-order, closed and hidden boxes
+    the Ajax actions store (plain user meta keys)."""
+    admin = user_id(users, 'administrator')
+    native.wp('user', 'meta', 'update', admin, 'meta-box-order_dashboard',
+              '{"normal":"dashboard_activity,dashboard_quick_press,0,,dashboard_browser_nag",'
+              '"side":"dashboard_right_now,dashboard_site_health,dashboard_site_health",'
+              '"column3":"dashboard_primary,dashboard_missing","nowhere":"dashboard_right_now"}', '--format=json')
+    native.wp('user', 'meta', 'update', admin, 'show_welcome_panel', '0')
+
+
+def switched(native, users=None):
+    """Twenty Twenty-Four active. WP-CLI's own load (and the transfer's)
+    already ran check_theme_switched(), so this is the settled state."""
+    native.wp('theme', 'activate', 'twentytwentyfour')
+
+
+def switched_with_sidebars(native, users=None):
+    """Twenty Twenty-Four active after a switch that saved Twenty Twenty-Five's
+    sidebars, as an activation from themes.php leaves them."""
+    native.wp('theme', 'activate', 'twentytwentyfour')
+    native.wp('option', 'patch', 'insert', 'theme_mods_twentytwentyfive', 'sidebars_widgets',
+              '{"time":1700000000,"data":{"wp_inactive_widgets":[],"sidebar-1":["block-2","block-3","block-4"],'
+              '"sidebar-2":["block-5","block-6"]}}', '--format=json')
+
+
+def unshared_terms(native, users=None):
+    """Removes the second taxonomy of each shared term on the reference."""
+    db = instance.REFERENCE_DB
+    native.sql(f"USE {db}; DELETE tt, tr FROM {db}.wp_term_taxonomy tt LEFT JOIN {db}.wp_term_relationships tr "
+               f"ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.term_taxonomy_id IN "
+               f"(SELECT id FROM (SELECT MAX(term_taxonomy_id) AS id FROM {db}.wp_term_taxonomy GROUP BY term_id "
+               f"HAVING COUNT(*) > 1) shared)")
+
+
+def recently(native, users=None):
+    """A recently deactivated plugin that is no longer installed, and an
+    entry older than a week."""
+    import time
+    native.wp('option', 'update', 'recently_activated',
+              json.dumps({'nope.php': int(time.time()) - 60, 'old.php': int(time.time()) - 8 * 86400}),
+              '--format=json', '--autoload=no')
+
+
+STALE_UPDATES = ("foreach (array('update_core', 'update_plugins', 'update_themes') as $name) {"
+                 " $t = get_site_transient($name); $t->last_checked = 1700000000; set_site_transient($name, $t); }")
+
+
+def health(counts):
+    """A setup storing Site Health counts as the status screen's script does."""
+    return lambda native, users=None: native.wp('transient', 'set', 'health-check-site-status-result', counts)
+
+
+def mirror_pattern_caches(native):
+    """docs/DEVIATIONS.md, "Theme pattern file caches": the reference's
+    `wp_theme_files_patterns-<md5(theme path)>` site transients, which the
+    first load after a theme switch (and every WP-CLI load) re-creates, are
+    copied to the target where it has no row of that name. wprs compiles
+    patterns in and keeps no such cache; every other row is compared."""
+    native.wp('eval-file', str(instance.ROOT / 'harness/php/admin-core-check.php'), 'mirror-pattern-caches')
+
+
+def revisions(native, users=None):
+    """Posts with fixed-ID revisions (harness/php/admin-core-check.php)."""
+    native.wp('eval-file', str(instance.ROOT / 'harness/php/admin-core-check.php'), 'revisions')
+
+
+def locked_revisions(native, users=None):
+    """The same, with an editor's current edit lock on post 9001."""
+    native.wp('eval-file', str(instance.ROOT / 'harness/php/admin-core-check.php'), 'revisions', 'lock')
+
+
+def revision_diffs(role, post_id, compares):
+    return [('action', 'get-revision-diffs'), ('post_id', post_id), *[('compare[]', c) for c in compares]]
+
+
+REVISION = '/wp-admin/revision.php'
+REVISION_PROGRAMS = [
+    ('revision-default', 'administrator', 'GET', REVISION + '?revision=9003', None, revisions),
+    ('revision-first', 'administrator', 'GET', REVISION + '?revision=9002', None, revisions),
+    ('revision-current', 'administrator', 'GET', REVISION + '?revision=9005', None, revisions),
+    ('revision-autosave', 'administrator', 'GET', REVISION + '?revision=9004', None, revisions),
+    ('revision-compare-two', 'administrator', 'GET', REVISION + '?from=9002&to=9005', None, revisions),
+    ('revision-compare-swapped', 'administrator', 'GET', REVISION + '?from=9005&to=9003', None, revisions),
+    ('revision-page-single', 'administrator', 'GET', REVISION + '?revision=9011', None, revisions),
+    ('revision-no-current', 'administrator', 'GET', REVISION + '?revision=9022', None, revisions),
+    ('revision-editor', 'editor', 'GET', REVISION + '?revision=9003&action=view', None, revisions),
+    ('revision-author-denied', 'author', 'GET', REVISION + '?revision=9003', None, revisions),
+    ('revision-locked', 'administrator', 'GET', REVISION + '?revision=9003', None, locked_revisions),
+    ('revision-fixture', 'administrator', 'GET', REVISION + '?revision=36', None),
+    ('revision-fixture-author', 'author', 'GET', REVISION + '?revision=36', None),
+    ('revision-orphan', 'administrator', 'GET', REVISION + '?revision=38', None),
+    ('revision-post-not-revision', 'administrator', 'GET', REVISION + '?revision=13', None),
+    ('revision-bad-to', 'administrator', 'GET', REVISION + '?to=abc&from=1', None),
+    ('revision-restore', 'administrator', 'GET',
+     REVISION + '?revision=9003&action=restore&_wpnonce={nonce:restore9003}', None, revisions),
+    ('revision-restore-autosave', 'administrator', 'GET',
+     REVISION + '?revision=9004&action=restore&_wpnonce={nonce:restore9004}', None, revisions),
+    ('revision-restore-bad-nonce', 'administrator', 'GET',
+     REVISION + '?revision=9003&action=restore&_wpnonce=0123456789', None, revisions),
+    ('revision-restore-locked', 'administrator', 'GET',
+     REVISION + '?revision=9003&action=restore&_wpnonce={nonce:restore9003}', None, locked_revisions),
+    ('revision-restore-fixture', 'administrator', 'GET',
+     REVISION + '?revision=36&action=restore&_wpnonce={nonce:restore36}', None),
+    ('revision-diffs', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     revision_diffs('administrator', '9001', ['9002:9003', '0:9002', '9005:9001', '9003:9021', 'abc:9003', '9004:9005']),
+     revisions),
+    ('revision-diffs-page', 'editor', 'POST', '/wp-admin/admin-ajax.php',
+     revision_diffs('editor', '9010', ['0:9011', '9011:9010']), revisions),
+    ('revision-diffs-missing', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     revision_diffs('administrator', '999999', ['1:2'])),
+    ('revision-diffs-denied', 'author', 'POST', '/wp-admin/admin-ajax.php',
+     revision_diffs('author', '9001', ['9002:9003']), revisions),
+]
+
+
+# An activation, then the next load's check_theme_switched() on both servers.
+SWITCH = {'after': [('administrator', '/wp-admin/themes.php?activated=true')],
+          'before_compare': mirror_pattern_caches}
+
+
+def option_layouts(native):
+    layouts(native)
+    # Users other than the administrator are looked up by login.
+    for login, key, value in [
+            ('editor', 'closedpostboxes_dashboard', '["dashboard_activity","dashboard_primary"]'),
+            ('editor', 'metaboxhidden_dashboard', '{"0":"dashboard_right_now","3":"dashboard_quick_press"}'),
+            ('author', 'meta-box-order_dashboard', '{"side":"dashboard_activity,dashboard_activity","normal":""}')]:
+        user = native.wp('user', 'list', f'--role={login}', '--field=ID', check_missing=True).split()[0]
+        native.wp('user', 'meta', 'update', user, key, value, '--format=json')
+
+
+def seed_updates(native, root):
+    native.wp('eval-file', str(root / 'harness/php/admin-core-check.php'), 'seed-updates')
+
+
+# Nonces made by the reference for actions no page prints: (key, action).
+MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 'delete-theme_nothemehere'),
+               ('deleteempty', 'delete-theme_'), ('switchempty', 'switch-theme_'),
+               ('switchtwentytwentyfive', 'switch-theme_twentytwentyfive'),
+               ('activatenope', 'activate-plugin_nope.php'), ('activateindex', 'activate-plugin_index.php'),
+               ('deactivatenope', 'deactivate-plugin_nope.php'), ('bulkplugins', 'bulk-plugins'),
+               ('restore9003', 'restore-post_9003'), ('restore9004', 'restore-post_9004'),
+               ('restore36', 'restore-post_36')]
+
+
+def made_nonces(native, root, users, nonces):
+    from urllib.parse import unquote
+    cookie = dict(part.split('=', 1) for part in users['administrator']['cookie'].split('; '))
+    logged_in = unquote(next(v for k, v in cookie.items() if k.startswith('wordpress_logged_in_')))
+    out = native.wp('eval-file', str(root / 'harness/php/admin-core-check.php'), 'nonces',
+                    str(users['administrator']['id']), logged_in, *[a for _, a in MADE_NONCES], check_missing=True)
+    made = json.loads(out.splitlines()[-1])
+    for key, action in MADE_NONCES:
+        nonces[key] = made[action]
+
+
+def core_nonces(fetch, users, nonces):
+    """Each role's dashboard nonces and Quick Draft post ID."""
+    for role in ROLES:
+        page = fetch(instance.reference_base(), '/wp-admin/', {'Cookie': users[role]['cookie']})['body']
+        for name, field in [('closed', 'closedpostboxesnonce'), ('order', 'meta-box-order-nonce'),
+                            ('welcome', 'welcomepanelnonce'), ('screen', 'screenoptionnonce')]:
+            found = re.search(r'name="%s" value="([0-9a-f]+)"' % field, page)
+            nonces[name + role] = found.group(1) if found else '0123456789'
+        health = re.search(r'"site_status_result":"([0-9a-f]+)"', page)
+        nonces['health' + role] = health.group(1) if health else '0123456789'
+        events = re.search(r'communityEventsData = \{"nonce":"([0-9a-f]+)"', page)
+        nonces['events' + role] = events.group(1) if events else '0123456789'
+        found = re.search(r'name="post_ID" value="(\d+)".*?name="_wpnonce" value="([0-9a-f]+)"', page, re.S)
+        nonces['draft' + role], nonces['add' + role] = found.groups() if found else ('0', '0123456789')
+    themes = fetch(instance.reference_base(), '/wp-admin/themes.php',
+                   {'Cookie': users['administrator']['cookie']})['body']
+    for slug in ('twentytwentyfour', 'twentytwentythree'):
+        nonces['switch' + slug] = re.search(r'stylesheet=%s&#038;_wpnonce=([0-9a-f]+)' % slug, themes).group(1)
+        nonces['delete' + slug] = re.search(r'action=delete&amp;stylesheet=%s&amp;_wpnonce=([0-9a-f]+)' % slug,
+                                            themes).group(1)
+
+
+def ajax(action, role, fields, nonce_field='_ajax_nonce', nonce=None):
+    key = {'closed-postboxes': 'closed', 'meta-box-order': 'order', 'update-welcome-panel': 'welcome',
+           'hidden-columns': 'screen'}[action]
+    return [('action', action), (nonce_field, nonce or '{nonce:%s%s}' % (key, role)), *fields]
+
+
+def quick_draft(role, title, content, nonce=None):
+    return [('post_title', title), ('content', content), ('action', 'post-quickdraft-save'),
+            ('post_ID', '{nonce:draft%s}' % role), ('post_type', 'post'),
+            ('_wpnonce', nonce or '{nonce:add%s}' % role), ('_wp_http_referer', '/wp-admin/'), ('save', 'Save Draft')]
+
+
+AJAX = '/wp-admin/admin-ajax.php'
+PROGRAMS = [
+    ('closed-postboxes', 'administrator', 'POST', AJAX,
+     ajax('closed-postboxes', 'administrator', [('closed', 'dashboard_activity,,0,dashboard_right_now'),
+                                                ('hidden', 'dashboard_primary,submitdiv,manage-menu'),
+                                                ('page', 'dashboard')], 'closedpostboxesnonce')),
+    ('closed-postboxes-quotes', 'editor', 'POST', AJAX,
+     ajax('closed-postboxes', 'editor', [('closed', 'a"b,c\'d'), ('page', 'dashboard')], 'closedpostboxesnonce')),
+    ('closed-postboxes-bad-page', 'administrator', 'POST', AJAX,
+     ajax('closed-postboxes', 'administrator', [('closed', 'x'), ('page', 'Dash Board')], 'closedpostboxesnonce')),
+    ('closed-postboxes-bad-nonce', 'administrator', 'POST', AJAX,
+     ajax('closed-postboxes', 'administrator', [('closed', 'x'), ('page', 'dashboard')], 'closedpostboxesnonce',
+          '0123456789')),
+    ('hidden-columns', 'administrator', 'POST', AJAX,
+     ajax('hidden-columns', 'administrator', [('hidden', 'author,tags'), ('page', 'edit-post')], 'screenoptionnonce')),
+    ('hidden-columns-empty', 'author', 'POST', AJAX,
+     ajax('hidden-columns', 'author', [('hidden', ''), ('page', 'edit-post')], 'screenoptionnonce')),
+    ('meta-box-order', 'administrator', 'POST', AJAX,
+     ajax('meta-box-order', 'administrator', [('order[normal]', 'dashboard_activity,dashboard_right_now'),
+                                              ('order[side]', 'dashboard_quick_press'), ('order[column3]', ''),
+                                              ('page_columns', '0'), ('page', 'dashboard')])),
+    ('meta-box-order-columns', 'contributor', 'POST', AJAX,
+     ajax('meta-box-order', 'contributor', [('order[side]', 'dashboard_activity'), ('page_columns', '2'),
+                                            ('page', 'dashboard')], '_wpnonce')),
+    ('meta-box-order-auto', 'subscriber', 'POST', AJAX,
+     ajax('meta-box-order', 'subscriber', [('page', 'dashboard')])),
+    ('meta-box-order-bad-nonce', 'administrator', 'POST', AJAX,
+     ajax('meta-box-order', 'administrator', [('page', 'dashboard')], nonce='0123456789')),
+    ('welcome-hide', 'administrator', 'POST', AJAX,
+     ajax('update-welcome-panel', 'administrator', [('visible', '0')], 'welcomepanelnonce')),
+    ('welcome-show', 'administrator', 'POST', AJAX,
+     ajax('update-welcome-panel', 'administrator', [('visible', '1')], 'welcomepanelnonce')),
+    ('welcome-editor-bad-nonce', 'editor', 'POST', AJAX,
+     ajax('update-welcome-panel', 'editor', [('visible', '1')], 'welcomepanelnonce',
+          '{nonce:closededitor}')),
+    ('quick-draft', 'administrator', 'POST', '/wp-admin/post.php',
+     quick_draft('administrator', ' A "quick" draft ', 'Line one\r\nline <b>two</b>\n\nthree ')),
+    ('quick-draft-title-only', 'author', 'POST', '/wp-admin/post.php', quick_draft('author', 'Only a title', '')),
+    ('quick-draft-paragraph', 'editor', 'POST', '/wp-admin/post.php',
+     quick_draft('editor', '', '<!-- wp:paragraph --><p>Kept</p><!-- /wp:paragraph -->')),
+    ('quick-draft-contributor', 'contributor', 'POST', '/wp-admin/post.php',
+     quick_draft('contributor', 'Contributor <i>idea</i>', 'Some <script>x</script> text')),
+    ('quick-draft-empty', 'administrator', 'POST', '/wp-admin/post.php', quick_draft('administrator', ' ', '0')),
+    ('quick-draft-bad-nonce', 'author', 'POST', '/wp-admin/post.php',
+     quick_draft('author', 'Title', 'Body', '0123456789')),
+    ('quick-draft-subscriber', 'subscriber', 'POST', '/wp-admin/post.php',
+     quick_draft('subscriber', 'Title', 'Body', '0123456789')),
+    # themes.php actions.
+    ('theme-activate', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=activate&stylesheet=twentytwentyfour&_wpnonce={nonce:switchtwentytwentyfour}', None,
+     SWITCH),
+    ('theme-activate-three', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=activate&stylesheet=twentytwentythree&_wpnonce={nonce:switchtwentytwentythree}',
+     None, {**SWITCH, 'after': [('author', '/wp-admin/')]}),
+    ('theme-activate-pretty', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=activate&stylesheet=twentytwentyfour&_wpnonce={nonce:switchtwentytwentyfour}', None,
+     {**SWITCH, 'setup': lambda native, users=None: native.wp('rewrite', 'structure', '/%postname%/')}),
+    # Back to Twenty Twenty-Five: its saved sidebars are restored.
+    ('theme-activate-back', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=activate&stylesheet=twentytwentyfive&_wpnonce={nonce:switchtwentytwentyfive}', None,
+     {**SWITCH, 'setup': switched_with_sidebars}),
+    ('theme-activate-bad-nonce', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=activate&stylesheet=twentytwentyfour&_wpnonce=0123456789', None),
+    ('theme-activate-missing', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=activate&stylesheet=nothemehere&_wpnonce={nonce:switchmissing}', None),
+    ('theme-delete-missing', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=delete&stylesheet=nothemehere&_wpnonce={nonce:deletemissing}', None),
+    ('theme-delete-empty', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=delete&stylesheet=&_wpnonce={nonce:deleteempty}', None),
+    ('theme-delete-bad-nonce', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=delete&stylesheet=twentytwentythree&_wpnonce=0123456789', None),
+    ('theme-auto-update', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=enable-auto-update&stylesheet=twentytwentyfour&_wpnonce=0123456789', None),
+    ('theme-auto-update-off', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=disable-auto-update&stylesheet=twentytwentyfour', None),
+    ('theme-unknown-action', 'administrator', 'GET', '/wp-admin/themes.php?action=frob', None),
+    ('theme-editor-activate', 'editor', 'GET',
+     '/wp-admin/themes.php?action=activate&stylesheet=twentytwentyfour&_wpnonce={nonce:switchtwentytwentyfour}', None),
+    # Screens with another compiled-in theme active.
+    ('themes-twentytwentyfour-active', 'administrator', 'GET', '/wp-admin/themes.php', None, switched),
+    ('dashboard-twentytwentyfour-active', 'author', 'GET', '/wp-admin/', None, switched),
+    # plugins.php actions on a site without plugins.
+    ('plugin-activate-missing', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce={nonce:activatenope}', None),
+    ('plugin-activate-no-header', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=index.php&_wpnonce={nonce:activateindex}', None),
+    ('plugin-activate-bad-nonce', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789', None),
+    ('plugin-deactivate', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=deactivate&plugin=nope.php&plugin_status=inactive&paged=2'
+     '&_wpnonce={nonce:deactivatenope}', None),
+    ('plugin-activate-selected', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'activate-selected'), ('checked[]', 'nope.php'), ('checked[]', 'other.php'),
+      ('_wpnonce', '{nonce:bulkplugins}'), ('plugin_status', 'all'), ('paged', '1')], recently),
+    ('plugin-activate-selected-empty', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'activate-selected'), ('_wpnonce', '{nonce:bulkplugins}')]),
+    ('plugin-deactivate-selected', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'deactivate-selected'), ('checked[]', 'nope.php'), ('_wpnonce', '{nonce:bulkplugins}')]),
+    ('plugin-delete-selected-empty', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'delete-selected'), ('_wpnonce', '{nonce:bulkplugins}')]),
+    ('plugin-bulk-bad-nonce', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'activate-selected'), ('checked[]', 'nope.php'), ('_wpnonce', '0123456789')]),
+    ('plugin-clear-recent', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', '-1'), ('clear-recent-list', 'Clear List'), ('plugin_status', 'recently_activated')], recently),
+    ('plugin-auto-update', 'administrator', 'GET', '/wp-admin/plugins.php?action=enable-auto-update&plugin=nope.php',
+     None),
+    ('plugins-recently-active', 'administrator', 'GET', '/wp-admin/plugins.php?plugin_status=recently_activated',
+     None, recently),
+    # The all-content export, once the fixture's shared term IDs (one term in
+    # two taxonomies, which WordPress has not created since 4.3) are split
+    # off: wprs refuses exports that would list shared terms.
+    ('export-all', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=all', None, unshared_terms),
+    ('export-default', 'administrator', 'GET', '/wp-admin/export.php?download=1', None, unshared_terms),
+    ('export-all-pretty', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=all', None,
+     lambda native, users=None: (unshared_terms(native),
+                                 native.wp('option', 'update', 'permalink_structure', '/%year%/%monthnum%/%postname%/'))),
+    ('export-pages-pretty', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=pages&page_author=0'
+     '&page_start_date=0&page_end_date=0&page_status=0', None,
+     lambda native, users=None: native.wp('option', 'update', 'permalink_structure', '/index.php/%postname%/')),
+    # The Events and News widget's Ajax calls, offline.
+    ('dashboard-news', 'administrator', 'GET',
+     '/wp-admin/admin-ajax.php?action=dashboard-widgets&widget=dashboard_primary&pagenow=dashboard', None),
+    ('dashboard-news-editor', 'editor', 'GET',
+     '/wp-admin/admin-ajax.php?action=dashboard-widgets&widget=dashboard_primary&pagenow=dashboard', None),
+    ('dashboard-news-cached', 'administrator', 'GET', '/wp-admin/', None,
+     {'setup': lambda native, users: native.wp('eval', 'set_transient("dash_v2_" . md5("dashboard_primary_en_US"), '
+                                               '"<div class=\\"rss-widget\\">cached</div>", 3600);')}),
+    ('community-events', 'administrator', 'POST', AJAX,
+     [('action', 'get-community-events'), ('_wpnonce', '{nonce:eventsadministrator}'), ('timezone', 'UTC')]),
+    ('community-events-search', 'author', 'POST', AJAX,
+     [('action', 'get-community-events'), ('_wpnonce', '{nonce:eventsauthor}'), ('location', 'Perth'),
+      ('timezone', 'Australia/Perth')]),
+    ('community-events-bad-nonce', 'author', 'POST', AJAX,
+     [('action', 'get-community-events'), ('_wpnonce', '0123456789')]),
+    # Site Health results the status screen reports, and the widget reading them.
+    ('site-health-result', 'administrator', 'POST', AJAX,
+     [('action', 'health-check-site-status-result'), ('_wpnonce', '{nonce:healthadministrator}'),
+      ('counts[good]', '14'), ('counts[recommended]', '2'), ('counts[critical]', '0')]),
+    ('site-health-result-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'health-check-site-status-result'), ('_wpnonce', '0123456789'), ('counts[good]', '1')]),
+    ('site-health-result-editor', 'editor', 'POST', AJAX,
+     [('action', 'health-check-site-status-result'), ('_ajax_nonce', '{nonce:healtheditor}'), ('counts[good]', '1')]),
+    ('dashboard-health-good', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"20","recommended":"0","critical":"0"}')),
+    ('dashboard-health-one', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"19","recommended":"1","critical":"0"}')),
+    ('dashboard-health-some', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"17","recommended":"3","critical":"0"}')),
+    ('dashboard-health-critical', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"17","recommended":"2","critical":"1"}')),
+    ('dashboard-health-criticals', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"16","recommended":"0","critical":"4"}')),
+    # "Remind me later" on the admin email check, just now and long ago.
+    ('dashboard-remind-later', 'administrator', 'GET', '/wp-admin/?admin_email_remind_later=1', None,
+     lambda native, users=None: native.wp('option', 'update', 'admin_email_lifespan',
+                                          str(int(__import__('time').time()) + 3 * 86400))),
+    ('dashboard-remind-later-stale', 'administrator', 'GET', '/wp-admin/index.php?admin_email_remind_later=1', None),
+    # Update checks that are due on admin_init, with wordpress.org out of
+    # reach: each transient's last_checked is stamped.
+    ('dashboard-stale-updates', 'administrator', 'GET', '/wp-admin/', None,
+     lambda native, users=None: native.wp('eval', STALE_UPDATES)),
+    ('dashboard-missing-core-update', 'editor', 'GET', '/wp-admin/', None,
+     lambda native, users=None: native.wp('transient', 'delete', 'update_core', '--network')),
+    # Saved layouts read back by the dashboard.
+    ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
+    *REVISION_PROGRAMS,
+]
+
+
+@contextlib.contextmanager
+def no_php_plugins(local):
+    """The stock PHP plugins (Akismet, Hello Dolly) moved out of the
+    reference site for this suite: wprs never reads PHP plugin files, so the
+    comparable state is a site with no plugins installed. Restored after."""
+    plugins = instance.SITE / 'wp-content/plugins'
+    aside = local / 'core-plugins-aside'
+    aside.mkdir(exist_ok=True)
+    moved = []
+    try:
+        for entry in sorted(plugins.iterdir()):
+            if entry.name != 'index.php':
+                entry.rename(aside / entry.name)
+                moved.append(entry.name)
+        yield
+    finally:
+        for name in moved:
+            (aside / name).rename(plugins / name)
+        aside.rmdir()
+
+
+def cases(native, root, local, binary, config, selected, fetch):
+    # WPRS_CORE_ONLY=a,b runs only the named write programs (local debugging).
+    only = os.environ.get('WPRS_CORE_ONLY')
+    programs = [p for p in PROGRAMS if p[0] in only.split(',')] if only else PROGRAMS
+
+    def nonce_setup(fetch, users, nonces):
+        # The transfer that follows copies the seeded transients.
+        seed_updates(native, root)
+        core_nonces(fetch, users, nonces)
+        made_nonces(native, root, users, nonces)
+
+    if selected is not None and selected not in (SCREEN_SUITE, WRITE_SUITE):
+        return []
+    with no_php_plugins(local):
+        return admin_users_check.run(
+        native, root, local, binary, config, selected, fetch, name='core', screen_suite=SCREEN_SUITE,
+        write_suite=WRITE_SUITE, screen_list=SCREENS, option_screens=OPTION_SCREENS, option_setup=option_layouts,
+        programs=programs, nonce_setup=nonce_setup)
+
+
+if __name__ == '__main__':
+    raise SystemExit('Run through ./harness/run case ' + SCREEN_SUITE)

@@ -2420,6 +2420,7 @@ dependencies = [
  "wprs-formatting",
  "wprs-hooks",
  "wprs-html",
+ "wprs-media",
  "wprs-model",
  "wprs-options",
  "wprs-php",

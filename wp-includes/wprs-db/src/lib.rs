@@ -144,6 +144,16 @@ impl DatabaseConfig {
     }
 }
 
+/// Outcome of [`Database::setup_probe`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetupProbe {
+    ConnectFailed,
+    SelectFailed,
+    /// `SELECT $prefix` succeeded: the prefix is a value, not an identifier.
+    PrefixParses,
+    Ready,
+}
+
 /// Blocking pool shared by immutable boot state. Connections belong to individual
 /// requests and never hold user/request globals between checkouts.
 #[derive(Clone)]
@@ -183,6 +193,44 @@ impl Database {
         database.verify_schema(&mut connection)?;
         drop(connection);
         Ok(database)
+    }
+
+    /// setup-config.php's checks of submitted settings, as wpdb::db_connect()
+    /// and wpdb::select() report them, then `SELECT $prefix`, which must not
+    /// parse as a value. Uses one unpooled connection.
+    pub fn setup_probe(config: &DatabaseConfig) -> SetupProbe {
+        let timeout = Duration::from_secs(config.timeout_seconds);
+        let options = OptsBuilder::new()
+            .ip_or_hostname(Some(config.host.clone()))
+            .tcp_port(config.port)
+            .socket(config.socket.clone())
+            .prefer_socket(config.socket.is_some())
+            .user(Some(config.user.clone()))
+            .pass(Some(config.password.clone()))
+            .tcp_connect_timeout(Some(timeout))
+            .read_timeout(Some(timeout))
+            .write_timeout(Some(timeout));
+        let Ok(mut connection) = mysql::Conn::new(options) else {
+            return SetupProbe::ConnectFailed;
+        };
+        if config.name.is_empty()
+            || connection
+                .query_drop(format!("USE `{}`", config.name.replace('`', "``")))
+                .is_err()
+        {
+            return SetupProbe::SelectFailed;
+        }
+        if !config
+            .prefix
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        {
+            return SetupProbe::PrefixParses;
+        }
+        match connection.query_drop(format!("SELECT {}", config.prefix)) {
+            Ok(()) => SetupProbe::PrefixParses,
+            Err(_) => SetupProbe::Ready,
+        }
     }
 
     /// wp-admin/install.php setup mode: a connection to a database with no

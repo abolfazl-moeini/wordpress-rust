@@ -366,10 +366,25 @@ fn media_handle_upload(
     let (meta_title, meta_caption) =
         media_writes::upload_meta_defaults(&handled.file).map_err(rest_err)?;
     let title = meta_title.unwrap_or(title);
+    // Audio: wp_read_audio_metadata() supplies no tags for the streams the
+    // port reads, so the content is the file-name title.
+    let content = if handled.mime.starts_with("audio/") {
+        if handled.mime != "audio/mpeg" {
+            return super::unsupported("audio uploads other than MP3");
+        }
+        let data =
+            std::fs::read(&handled.file).map_err(|e| format!("reading the uploaded file: {e}"))?;
+        if let Err(e) = wprs_media::id3::read_audio_metadata(&data) {
+            return super::unsupported(&e.to_string());
+        }
+        [b"\"".as_slice(), &title, b"\"."].concat()
+    } else {
+        Vec::new()
+    };
     let fields = media_writes::AttachmentFields {
         title: Some(title),
         excerpt: Some(meta_caption.unwrap_or_default()),
-        content: Some(Vec::new()),
+        content: Some(content),
         parent: Some(post_id),
     };
     let id = media_writes::insert_attachment_post(

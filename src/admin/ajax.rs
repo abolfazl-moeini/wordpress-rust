@@ -249,7 +249,7 @@ fn default_password_nag(ctx: &mut Ctx, user: u64, get: &PhpArray) -> Result<()> 
 }
 
 /// sanitize_key().
-fn sanitize_key(ctx: &mut Ctx, value: &Value) -> Result<String> {
+pub(crate) fn sanitize_key(ctx: &mut Ctx, value: &Value) -> Result<String> {
     require_unhooked(ctx, "sanitize_key")?;
     let Value::String(s) = value else {
         return unsupported("non-string heartbeat screen IDs");

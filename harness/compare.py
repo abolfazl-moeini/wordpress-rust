@@ -93,6 +93,17 @@ def html_body(body):
     return node(document)
 
 
+# NORMALISE.md, "Install paths": each server's own installation directory
+# (the reference site's ABSPATH, wprs's --root) reads as one token.
+def install_roots():
+    try:
+        import instance
+    except ImportError:
+        return []
+    roots = {str(instance.SITE.resolve()), str(instance.ROOT.resolve())}
+    return sorted((root for root in roots if len(root) > 1), key=len, reverse=True)
+
+
 def normalized(response):
     headers = {}
     for name, value in response['headers']:
@@ -101,6 +112,9 @@ def normalized(response):
             headers.setdefault(name, []).append(value.strip())
     content_type = next(iter(headers.get('content-type', [''])), '').lower()
     body = response['body']
+    if isinstance(body, str):
+        for root in install_roots():
+            body = body.replace(root, '{ABSPATH}')
     if 'json' in content_type:
         body = json.loads(body)
     elif 'html' in content_type:

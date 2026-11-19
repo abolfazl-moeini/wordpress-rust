@@ -205,3 +205,113 @@ fn php_float_text(value: f64) -> String {
         format!("{sign}{whole}.{fraction}")
     }
 }
+
+/// PHP serialize() of a stored value, for files WordPress's tools read
+/// (WXR exports write structured meta PHP-serialized, SPEC §6.19). Decoded
+/// `{"__php_class", "__php_properties"}` maps become objects. Floats use
+/// serialize_precision -1 (the shortest round-trip form).
+pub fn php_serialize(value: &Value) -> Result<Vec<u8>, StorageError> {
+    let mut out = Vec::new();
+    write_serialized(value, &mut out, 0)?;
+    Ok(out)
+}
+
+fn serialized_float(value: f64) -> Result<String, StorageError> {
+    if !value.is_finite() {
+        return Err(StorageError::NonFiniteFloat);
+    }
+    if value == 0.0 {
+        return Ok(if value.is_sign_negative() { "-0" } else { "0" }.into());
+    }
+    // Shortest round-trip digits, then zend_gcvt()'s layout at precision 17.
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    let scientific = format!("{:e}", value.abs());
+    let (mantissa, exponent) = scientific.split_once('e').expect("scientific format");
+    let exponent: i32 = exponent.parse().expect("scientific exponent");
+    if !(-4..17).contains(&exponent) {
+        let fraction = if mantissa.contains('.') { "" } else { ".0" };
+        return Ok(format!("{sign}{mantissa}{fraction}E{exponent:+}"));
+    }
+    let digits = mantissa.replace('.', "");
+    let point = exponent + 1;
+    Ok(if point <= 0 {
+        format!("{sign}0.{}{digits}", "0".repeat((-point) as usize))
+    } else if point as usize >= digits.len() {
+        format!(
+            "{sign}{digits}{}",
+            "0".repeat(point as usize - digits.len())
+        )
+    } else {
+        let (whole, fraction) = digits.split_at(point as usize);
+        format!("{sign}{whole}.{fraction}")
+    })
+}
+
+fn write_key(key: &Key, out: &mut Vec<u8>) {
+    match key {
+        Key::Int(n) => out.extend(format!("i:{n};").into_bytes()),
+        Key::String(s) => {
+            out.extend(format!("s:{}:\"", s.len()).into_bytes());
+            out.extend(s);
+            out.extend(b"\";");
+        }
+    }
+}
+
+fn write_serialized(value: &Value, out: &mut Vec<u8>, depth: usize) -> Result<(), StorageError> {
+    if depth >= 511 {
+        return Err(StorageError::TooDeep);
+    }
+    match value {
+        Value::Null => out.extend(b"N;"),
+        Value::Bool(b) => out.extend(if *b { b"b:1;" } else { b"b:0;" }),
+        Value::Int(n) => out.extend(format!("i:{n};").into_bytes()),
+        Value::Float(f) => out.extend(format!("d:{};", serialized_float(*f)?).into_bytes()),
+        Value::String(s) => {
+            out.extend(format!("s:{}:\"", s.len()).into_bytes());
+            out.extend(s);
+            out.extend(b"\";");
+        }
+        Value::Array(array) => {
+            let class = array.get(&Key::String(b"__php_class".to_vec()));
+            let properties = array.get(&Key::String(b"__php_properties".to_vec()));
+            if let (Some(Value::String(class)), Some(Value::Array(properties))) =
+                (class, properties)
+                && array.iter().count() == 2
+            {
+                let class = String::from_utf8_lossy(class).into_owned();
+                return write_object(&class, properties, out, depth);
+            }
+            out.extend(format!("a:{}:{{", array.iter().count()).into_bytes());
+            for (key, item) in array.iter() {
+                write_key(key, out);
+                write_serialized(item, out, depth + 1)?;
+            }
+            out.push(b'}');
+        }
+        Value::Object { class, properties } => write_object(class, properties, out, depth)?,
+    }
+    Ok(())
+}
+
+fn write_object(
+    class: &str,
+    properties: &crate::PhpArray,
+    out: &mut Vec<u8>,
+    depth: usize,
+) -> Result<(), StorageError> {
+    out.extend(
+        format!(
+            "O:{}:\"{class}\":{}:{{",
+            class.len(),
+            properties.iter().count()
+        )
+        .into_bytes(),
+    );
+    for (key, item) in properties.iter() {
+        write_key(key, out);
+        write_serialized(item, out, depth + 1)?;
+    }
+    out.push(b'}');
+    Ok(())
+}

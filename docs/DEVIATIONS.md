@@ -101,6 +101,20 @@ new-site email (wp_new_blog_notification) is sent through wp_mail and
 compared as captured mail; a generated password is also printed once by the
 command.
 
+## setup-config.php writes wprs.toml, private and never replaced
+
+Reference: wp-admin/setup-config.php step 2. WordPress writes `wp-config.php`
+with fopen( 'w' ) (replacing a file that appeared meanwhile) and then
+`chmod( $path_to_wp_config, 0666 )`. wprs writes its configuration file
+instead (the `--config` path, `wprs.toml`, SPEC §4.5), creates it with
+O_EXCL so an existing file is never replaced, and gives it mode 0600, because
+it holds the database password and the eight keys and salts. The screens keep
+WordPress's wording, which names `wp-config.php`.
+
+Owner-approved 2026-11-20. `installer:setup-config:success` checks that the
+written wprs.toml is not readable or writable by group or others, alongside
+the posted settings and freshly generated keys on both sides.
+
 ## Remote block patterns are never loaded
 
 Reference: wp-includes/block-patterns.php::_load_remote_block_patterns,
@@ -143,3 +157,71 @@ decisions: `harness/php/mu-plugins/wprs-reference.php` unregisters the
 collection in the reference (`init`, priority 11), so both sides compare
 like for like. The `site-editor:*font-collections*` cases compare the
 endpoints PHP-vs-Rust.
+
+## Theme pattern file caches are not stored
+
+Reference: wp-includes/class-wp-theme.php::get_block_patterns,
+set_pattern_cache and delete_pattern_cache. WordPress caches each theme's
+pattern file headers in the site transient
+`wp_theme_files_patterns-<md5( theme root path . '/' . stylesheet )>`, re-created
+on the first load after the entry is missing. The key embeds the absolute
+path of the PHP install's theme directory; wprs compiles its themes' patterns
+in, reads no pattern files and has no such path, so it never writes this
+cache. switch_theme() still deletes both themes' cached entries (wprs finds
+them by their pattern slugs).
+
+User-visible effect: none in output; the options table lacks the re-created
+cache row after a theme switch.
+
+Approved under the integrator's delegated harness decisions (2026-11-19):
+`harness/admin_core_check.py`'s theme-switch programs copy the reference's
+re-created entry (converted to the JSON stored form, same option ID) into the
+target before the database comparison (`admin-core-check.php
+mirror-pattern-caches`). Every WP-CLI load of the reference re-creates the
+entry, so it cannot be removed from the reference side instead. No other row
+is touched.
+
+## Updates checks fail as if offline
+
+Reference: wp-includes/update.php::wp_update_themes (load-themes.php). wprs
+never contacts api.wordpress.org (SPEC §6.21). Where WordPress would send the
+update request it stores the new `last_checked` time first, as WordPress does,
+and then behaves as WordPress does when that request fails. The harness keeps
+the reference offline for this check by seeding `update_themes` and
+`update_plugins` with the installed versions (`admin-core-check.php
+seed-updates`).
+
+## Compiled-in themes cannot be deleted from themes.php
+
+themes.php?action=delete reaches delete_theme() only after its nonce,
+capability and existence checks, which are ported. Themes are compiled into
+the binary (SPEC §7.4), so removing one is a rebuild without its crate; the
+delete itself answers 501.
+
+## No PHP plugins are installed
+
+wprs never reads or runs PHP plugin files (SPEC §2.3), and no Rust plugin is
+compiled in yet, so plugins.php lists no plugins: its plugin directory holds
+only the stock `index.php`. Actions naming a plugin take WordPress's paths for
+a plugin that is not installed: activation fails validate_plugin() ("Plugin
+file does not exist." or, for the directory and index.php, "The plugin does
+not have a valid header."), deactivation finds nothing active but records the
+name in `recently_activated`, bulk actions on inactive or absent plugins
+redirect. Deleting plugins, plugin updates, the activation error scrape and
+resuming paused plugins answer 501. An `active_plugins` list naming a plugin
+answers 501: that plugin's code cannot run.
+
+Harness: `harness/admin_core_check.py` moves the reference's stock PHP
+plugins (Akismet, Hello Dolly) out of its site for that suite and restores
+them afterwards; the harness's own oracle mu-plugin hides must-use plugins
+from list screens (`show_advanced_plugins`), since it is test configuration
+and wprs has no must-use plugins.
+
+## WXR exports refuse shared term IDs
+
+export.php's all-content export lists every term through get_terms(); for a
+term ID shared by two taxonomies (rows WordPress has not created since 4.3)
+the term object it prints depends on unordered query results. wprs answers
+501 for such an export. The harness compares the all-content export after
+splitting the fixture's shared rows off (`harness/admin_core_check.py`,
+`unshared_terms`).
