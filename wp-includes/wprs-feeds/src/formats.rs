@@ -73,13 +73,19 @@ fn each_post<C: FeedContext>(
     // The feed query's update_post_caches() primed its posts' terms.
     crate::terms::prime_post_terms(ctx, &query.posts)?;
     let mut out = Vec::new();
-    for post in &query.posts {
-        ctx.feed_state().post = Some(post.clone());
-        content::setup_postdata(ctx, query, post);
-        out.extend(body(ctx, post)?);
-    }
+    // the_post() sets in_the_loop; the loop's end clears it.
+    let result = (|| -> Result<(), FeedError> {
+        for post in &query.posts {
+            ctx.feed_state().media.in_the_loop = true;
+            ctx.feed_state().post = Some(post.clone());
+            content::setup_postdata(ctx, query, post);
+            out.extend(body(ctx, post)?);
+        }
+        Ok(())
+    })();
+    ctx.feed_state().media.in_the_loop = false;
     ctx.feed_state().post = None;
-    Ok(out)
+    result.map(|()| out)
 }
 
 fn xml_declaration(charset: &[u8]) -> Vec<u8> {

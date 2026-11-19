@@ -586,13 +586,20 @@ fn render<C: FeedContext>(
     // The feed query's update_post_caches() primed its posts' terms.
     crate::terms::prime_post_terms(ctx, &query.posts)?;
     // while ( have_posts() ) : the_post();
-    for post in &query.posts {
-        ctx.feed_state().post = Some(post.clone());
-        crate::content::setup_postdata(ctx, query, post);
-        out.extend(item(ctx, post)?);
-        out.push(b'\t');
-    }
+    // the_post() sets in_the_loop; the loop's end clears it.
+    let result = (|| -> Result<(), FeedError> {
+        for post in &query.posts {
+            ctx.feed_state().media.in_the_loop = true;
+            ctx.feed_state().post = Some(post.clone());
+            crate::content::setup_postdata(ctx, query, post);
+            out.extend(item(ctx, post)?);
+            out.push(b'\t');
+        }
+        Ok(())
+    })();
+    ctx.feed_state().media.in_the_loop = false;
     ctx.feed_state().post = None;
+    result?;
     out.extend_from_slice(b"</channel>\n</rss>\n");
     Ok(out)
 }
