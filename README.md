@@ -38,7 +38,12 @@ the presence of a crate or an endpoint.
 
 Runtime settings are TOML; see [wprs.toml.example](wprs.toml.example). `serve`
 requires a configured database with matching `db_version` and `wprs_db_version`;
-it refuses unmarked PHP WordPress databases. The harness constructs explicitly
+it refuses unmarked PHP WordPress databases. Two setup modes match a fresh
+WordPress upload: without its `--config` file, `serve` answers
+`wp-admin/setup-config.php`, which tests the database settings, generates the
+keys and salts locally and writes that file (mode 0600); with an empty database
+it answers `wp-admin/install.php`, which installs the site. Both switch to the
+running site without a restart. The harness constructs explicitly
 marked disposable fixtures. The fresh installer creates a complete single site:
 the 12 tables, default settings, five roles, the administrator account, the
 "Uncategorized" category, the first post and comment, the Sample Page, a draft
