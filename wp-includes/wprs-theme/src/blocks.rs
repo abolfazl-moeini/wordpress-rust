@@ -246,6 +246,16 @@ pub fn render<C: ThemeContext>(
         Some(b"core/query-total") => crate::query_loop::query_total(ctx, block)?,
         Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
         Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
+        Some(b"core/tabs") => tabs(ctx, inner)?,
+        // block_core_tab_list_render_callback and block_core_tab_panel_render
+        // leave markup without their wrapper element untouched; the panel's
+        // static counter only feeds ids that need that element.
+        Some(b"core/tab-list") | Some(b"core/tab-panel") => {
+            if wprs_html::tag_processor::TagProcessor::new(inner.to_vec()).next_tag(None) {
+                return unsupported("tab list and panel markup");
+            }
+            inner.to_vec()
+        }
         Some(b"core/breadcrumbs") => crate::breadcrumbs::render(ctx, block)?,
         Some(b"core/block") => crate::reusable_block::render(ctx, block)?,
         Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
@@ -1625,4 +1635,36 @@ fn featured_image_overlay_markup<C: ThemeContext>(
         b"\" aria-hidden=\"true\"></span>",
     ]
     .concat())
+}
+
+/// tabs.php::block_core_tabs_render_block_callback, for tabs whose saved
+/// markup has no wp-block-tabs element (the empty block).
+fn tabs<C: ThemeContext>(ctx: &mut C, inner: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    let context = |ctx: &mut C, name: &str| {
+        ctx.render_state()
+            .context
+            .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    let tabs_id = context(ctx, "core/tabs-id").unwrap_or(Value::Null);
+    if !tabs_id.to_bool() {
+        // If malformed tabs, return early to avoid errors.
+        return Ok(Vec::new());
+    }
+    let Value::String(tabs_id) = tabs_id else {
+        return unsupported("non-string tabs id");
+    };
+    let mut tags = wprs_html::tag_processor::TagProcessor::new(inner.to_vec());
+    if tags.next_tag(None) {
+        return unsupported("tabs with wp-block-tabs markup (view module, directives)");
+    }
+    let list = match context(ctx, "core/tabs-list") {
+        Some(Value::Array(list)) => list,
+        None => wprs_php::PhpArray::new(),
+        Some(_) => return unsupported("non-array tabs list"),
+    };
+    let mut state = wprs_php::PhpArray::new();
+    state.insert(wprs_php::Key::from_bytes(tabs_id), Value::Array(list));
+    crate::interactivity_state(ctx, b"core/tabs", state);
+    Ok(inner.to_vec())
 }

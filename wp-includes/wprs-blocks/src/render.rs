@@ -49,6 +49,10 @@ pub struct RenderState {
 
 pub trait RenderContext: HookContext {
     fn render_state(&mut self) -> &mut RenderState;
+    /// functions.php::wp_unique_id( $prefix ) with the request's counter.
+    fn wp_unique_id(&mut self, _prefix: &[u8]) -> Result<Vec<u8>, RenderError> {
+        unsupported("wp_unique_id without a request counter")
+    }
     fn process_interactivity(
         &mut self,
         _block: &Block,
@@ -285,11 +289,50 @@ pub fn render_block<C: RenderContext>(ctx: &mut C, parsed: &Block) -> Result<Vec
         &[block_value(&parsed), Value::Null],
     );
     take_error(ctx)?;
-    if !matches!(&context, Value::Array(c) if c.iter().all(|(k, _)| matches!(k, Key::String(n) if n == b"postId" || n == b"postType")))
-    {
+    let Value::Array(context) = context else {
         return unsupported("block context providers");
+    };
+    let provided = provided_context(&context, &[b"postId", b"postType"])?;
+    with_provided_context(ctx, provided, |ctx| {
+        render_with_value(ctx, &parsed, filtered)
+    })
+}
+
+/// Context keys a render_block_context callback added beyond `ignored`. Only
+/// block_core_tabs_provide_context's keys are ported.
+fn provided_context(
+    context: &PhpArray,
+    ignored: &[&[u8]],
+) -> Result<Vec<(Key, Value)>, RenderError> {
+    let mut provided = Vec::new();
+    for (name, value) in context.iter() {
+        match name {
+            Key::String(n) if ignored.contains(&n.as_slice()) => {}
+            Key::String(n) if n == b"core/tabs-list" || n == b"core/tabs-id" => {
+                provided.push((name.clone(), value.clone()));
+            }
+            _ => return unsupported("block context providers"),
+        }
     }
-    render_with_value(ctx, &parsed, filtered)
+    Ok(provided)
+}
+
+/// Renders with the filtered context visible to the block itself.
+fn with_provided_context<C: RenderContext>(
+    ctx: &mut C,
+    provided: Vec<(Key, Value)>,
+    render: impl FnOnce(&mut C) -> Result<Vec<u8>, RenderError>,
+) -> Result<Vec<u8>, RenderError> {
+    if provided.is_empty() {
+        return render(ctx);
+    }
+    let saved = ctx.render_state().context.clone();
+    for (name, value) in provided {
+        ctx.render_state().context.insert(name, value);
+    }
+    let result = render(ctx);
+    ctx.render_state().context = saved;
+    result
 }
 
 fn take_error<C: RenderContext>(ctx: &mut C) -> Result<(), RenderError> {
@@ -377,10 +420,13 @@ fn render_children<C: RenderContext>(
                         &[block_value(&inner), parent],
                     );
                     take_error(ctx)?;
-                    if !matches!(&context, Value::Array(c) if c.is_empty()) {
+                    let Value::Array(context) = context else {
                         return unsupported("block context providers");
-                    }
-                    content.extend(render_with_value(ctx, &inner, filtered)?);
+                    };
+                    let provided = provided_context(&context, &[])?;
+                    content.extend(with_provided_context(ctx, provided, |ctx| {
+                        render_with_value(ctx, &inner, filtered)
+                    })?);
                 }
                 index += 1;
             }
@@ -1215,11 +1261,29 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "block_core_tabs_provide_context",
         10,
         2,
-        |_, a| {
-            if block_name(block_of(a)).as_deref() == Some(b"core/tabs") {
-                return unsupported("tabs render context");
+        |ctx, a| {
+            let block = block_of(a);
+            if block_name(block).as_deref() != Some(b"core/tabs") {
+                return Ok(a.first().cloned().unwrap_or(Value::Null));
             }
-            Ok(a.first().cloned().unwrap_or(Value::Null))
+            // block_core_tabs_generate_tabs_list() over the inner blocks:
+            // tabs with inner blocks render tab lists and panels, not ported.
+            if matches!(block, Value::Array(fields) if matches!(fields.get(&key("innerBlocks")), Some(Value::Array(inner)) if !inner.is_empty()))
+            {
+                return unsupported("tabs with inner blocks");
+            }
+            let tabs_id = match attr(block, &["anchor"]) {
+                None | Some(Value::Null) => Value::String(ctx.wp_unique_id(b"tabs_")?),
+                Some(Value::String(anchor)) => Value::String(anchor.clone()),
+                Some(_) => return unsupported("non-string tabs anchor"),
+            };
+            let mut context = match a.first() {
+                Some(Value::Array(c)) => c.clone(),
+                _ => PhpArray::new(),
+            };
+            context.insert(key("core/tabs-list"), Value::Array(PhpArray::new()));
+            context.insert(key("core/tabs-id"), tabs_id);
+            Ok(Value::Array(context))
         },
     );
 }

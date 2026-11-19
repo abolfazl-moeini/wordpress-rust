@@ -118,6 +118,8 @@ pub struct ThemeState {
     /// enclosing navigation block's context.
     pub navigation_overlay_classes: Vec<u8>,
     pub unique_id: usize,
+    /// WP_Interactivity_API::$state_data, namespace => state.
+    pub interactivity_state: wprs_php::PhpArray,
     /// render_block_core_categories' static $block_id.
     pub categories_block_id: usize,
     /// wp_unique_prefixed_id() counters, keyed by prefix.
@@ -176,6 +178,43 @@ pub struct Commenter {
     pub author: Vec<u8>,
     pub email: Vec<u8>,
     pub url: Vec<u8>,
+}
+
+/// functions.php::wp_unique_id( $prefix ).
+pub fn wp_unique_id<C: ThemeContext>(ctx: &mut C, prefix: &[u8]) -> Vec<u8> {
+    ctx.theme_state().unique_id += 1;
+    [prefix, ctx.theme_state().unique_id.to_string().as_bytes()].concat()
+}
+
+/// wp_interactivity_state( $store_namespace, $state ): array_replace_recursive
+/// into the namespace's state.
+pub fn interactivity_state<C: ThemeContext>(
+    ctx: &mut C,
+    namespace: &[u8],
+    state: wprs_php::PhpArray,
+) {
+    fn replace(base: &mut wprs_php::PhpArray, with: wprs_php::PhpArray) {
+        for (key, value) in with.iter() {
+            match (base.get(key).cloned(), value) {
+                (Some(Value::Array(mut old)), Value::Array(new)) => {
+                    replace(&mut old, new.clone());
+                    base.insert(key.clone(), Value::Array(old));
+                }
+                _ => {
+                    base.insert(key.clone(), value.clone());
+                }
+            }
+        }
+    }
+    let key = wprs_php::Key::from_bytes(namespace.to_vec());
+    let mut current = match ctx.theme_state().interactivity_state.get(&key) {
+        Some(Value::Array(a)) => a.clone(),
+        _ => wprs_php::PhpArray::new(),
+    };
+    replace(&mut current, state);
+    ctx.theme_state()
+        .interactivity_state
+        .insert(key, Value::Array(current));
 }
 
 pub fn process_interactivity<C: ThemeContext>(

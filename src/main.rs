@@ -1831,6 +1831,9 @@ impl wprs_theme::ThemeContext for Ctx {
     }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
+    fn wp_unique_id(&mut self, prefix: &[u8]) -> Result<Vec<u8>, wprs_blocks::render::RenderError> {
+        Ok(wprs_theme::wp_unique_id(self, prefix))
+    }
     fn process_interactivity(
         &mut self,
         block: &wprs_blocks::Block,

@@ -761,13 +761,116 @@ fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeErro
         .concat(),
     );
     let src = esc_url(ctx, &view)?;
-    let foot = [
+    let mut foot = [
         b"<script data-wp-router-options=\"{&quot;loadOnClientNavigation&quot;:true}\" fetchpriority=\"low\" id=\"@wordpress/block-library/navigation/view-js-module\" src=\"".as_slice(),
         &src,
         b"\" type=\"module\"></script>\n",
     ]
     .concat();
+    foot.extend(interactivity_data(ctx)?);
     Ok((head, foot))
+}
+
+/// WP_Script_Modules::print_script_module_data for @wordpress/interactivity
+/// (in the import map as the navigation view's dependency), with
+/// WP_Interactivity_API::filter_script_module_interactivity_data. Only state
+/// is ported; config_data stays empty.
+fn interactivity_data<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let mut state = wprs_php::PhpArray::new();
+    for (namespace, value) in ctx.theme_state().interactivity_state.iter() {
+        if value.to_bool() {
+            state.insert(namespace.clone(), value.clone());
+        }
+    }
+    if state.is_empty() {
+        return Ok(Vec::new());
+    }
+    require_unhooked(ctx, "script_module_data_@wordpress/interactivity")?;
+    require_unhooked(ctx, "wp_inline_script_attributes")?;
+    let charset = option(ctx, "blog_charset")?;
+    if !matches!(charset.to_ascii_lowercase().as_slice(), b"utf-8" | b"utf8") {
+        return unsupported("script module data for non-UTF-8 charsets");
+    }
+    let mut data = wprs_php::PhpArray::new();
+    data.insert(
+        wprs_php::Key::from_bytes(b"state".to_vec()),
+        Value::Array(state),
+    );
+    let mut json = Vec::new();
+    module_data_json(&Value::Array(data), &mut json)?;
+    Ok([
+        b"<script id=\"wp-script-module-data-@wordpress/interactivity\" type=\"application/json\">\n".as_slice(),
+        &json,
+        b"\n</script>\n",
+    ]
+    .concat())
+}
+
+/// wp_json_encode with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES |
+/// JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS, for strings,
+/// integers and arrays.
+fn module_data_json(value: &Value, out: &mut Vec<u8>) -> Result<(), ThemeError> {
+    fn string(s: &[u8], out: &mut Vec<u8>) -> Result<(), ThemeError> {
+        if std::str::from_utf8(s).is_err() {
+            return unsupported("invalid UTF-8 in script module data");
+        }
+        out.push(b'"');
+        for &c in s {
+            match c {
+                b'"' => out.extend(b"\\\""),
+                b'\\' => out.extend(b"\\\\"),
+                b'\n' => out.extend(b"\\n"),
+                b'\r' => out.extend(b"\\r"),
+                b'\t' => out.extend(b"\\t"),
+                0x08 => out.extend(b"\\b"),
+                0x0c => out.extend(b"\\f"),
+                b'<' => out.extend(b"\\u003C"),
+                b'>' => out.extend(b"\\u003E"),
+                c if c < 0x20 => out.extend(format!("\\u{c:04x}").as_bytes()),
+                c => out.push(c),
+            }
+        }
+        out.push(b'"');
+        Ok(())
+    }
+    match value {
+        Value::String(s) => string(s, out),
+        Value::Int(n) => {
+            out.extend(n.to_string().as_bytes());
+            Ok(())
+        }
+        Value::Bool(b) => {
+            out.extend(if *b { b"true".as_slice() } else { b"false" });
+            Ok(())
+        }
+        Value::Null => {
+            out.extend(b"null");
+            Ok(())
+        }
+        Value::Array(array) => {
+            let list = array
+                .iter()
+                .enumerate()
+                .all(|(i, (k, _))| matches!(k, wprs_php::Key::Int(n) if *n == i as i64));
+            out.push(if list { b'[' } else { b'{' });
+            for (i, (key, item)) in array.iter().enumerate() {
+                if i > 0 {
+                    out.push(b',');
+                }
+                if !list {
+                    match key {
+                        wprs_php::Key::String(k) => string(k, out)?,
+                        wprs_php::Key::Int(n) => string(n.to_string().as_bytes(), out)?,
+                    }
+                    out.push(b':');
+                }
+                module_data_json(item, out)?;
+            }
+            out.push(if list { b']' } else { b'}' });
+            Ok(())
+        }
+        _ => unsupported("non-scalar script module data"),
+    }
 }
 
 /// _print_emoji_detection_script.
