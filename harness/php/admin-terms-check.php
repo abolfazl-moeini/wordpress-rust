@@ -50,6 +50,13 @@ if ($mode === 'screens') {
     $term('Projects', 'link_category');
     $hero = $term('Hero sections', 'wp_pattern_category', ['description' => 'Large banners']);
     $term('Footers', 'wp_pattern_category');
+    // A published pattern in the hero category, and a synced draft.
+    $pattern = wp_insert_post(['post_type' => 'wp_block', 'post_status' => 'publish', 'post_title' => 'Hero pattern',
+        'post_content' => '<!-- wp:paragraph --><p>Hero</p><!-- /wp:paragraph -->', 'post_author' => 1,
+        'post_date' => '2024-04-01 10:00:00', 'post_date_gmt' => '2024-04-01 10:00:00'], true);
+    if (is_wp_error($pattern)) { throw new RuntimeException('Could not add pattern'); }
+    wp_set_object_terms($pattern, [$hero], 'wp_pattern_category');
+    update_post_meta($pattern, 'wp_pattern_sync_status', 'unsynced');
     // The editor hides two tag columns.
     update_user_option(get_user_by('login', 'wprs_editor')->ID, 'manageedit-post_tagcolumnshidden', ['description', 'posts'], true);
     $data['terms'] = ['alpha' => $alpha, 'beta' => $beta, 'zeta' => $zeta, 'salt' => $salt, 'quoted' => $quoted, 'friends' => $friends, 'hero' => $hero, 'default' => 1];

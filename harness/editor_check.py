@@ -313,31 +313,38 @@ def cases(native, root, local, binary, config, selected, fetch):
                 # boundary, as admin_screens_check does.
                 screen = path.startswith('/wp-admin/')
                 write = screen or method not in ('GET', 'OPTIONS')
-                diffs = []
-                if write:
-                    native.wp('eval-file', checkpoint_php, 'save', str(prepared))
-                    time.sleep(1.05 - time.time() % 1)
-                try:
-                    if method == 'FLOW':
-                        diffs, responses = flow(fetch, origins, data, user, body)
-                    elif screen or write:
-                        with ThreadPoolExecutor(2) as pool:
-                            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body, agent)
-                                       for side in origins}
-                            responses = {side: future.result() for side, future in futures.items()}
-                    else:
-                        responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
-                    if method != 'FLOW':
-                        diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                # Screens embed time() (edit locks): when the two requests straddle
+                # a second boundary under load, restore and send them again.
+                for attempt in range(3):
+                    diffs = []
                     if write:
-                        after = snapshot('compare')
-                        if not after['passed']:
-                            diffs.append({'field': 'database-state', 'differences': after['differences']})
-                finally:
-                    if write:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
-                        if not snapshot('transfer')['passed']:
-                            raise RuntimeError('Editor state restore differs')
+                        native.wp('eval-file', checkpoint_php, 'save', str(prepared))
+                        time.sleep(1.05 - time.time() % 1)
+                        started = int(time.time())
+                    try:
+                        if method == 'FLOW':
+                            diffs, responses = flow(fetch, origins, data, user, body)
+                        elif screen or write:
+                            with ThreadPoolExecutor(2) as pool:
+                                futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body, agent)
+                                           for side in origins}
+                                responses = {side: future.result() for side, future in futures.items()}
+                        else:
+                            responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
+                        ended = int(time.time())
+                        if method != 'FLOW':
+                            diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                        if write:
+                            after = snapshot('compare')
+                            if not after['passed']:
+                                diffs.append({'field': 'database-state', 'differences': after['differences']})
+                    finally:
+                        if write:
+                            native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
+                            if not snapshot('transfer')['passed']:
+                                raise RuntimeError('Editor state restore differs')
+                    if not write or method == 'FLOW' or ended == started or attempt == 2:
+                        break
                 results.append({'id': case_id, 'kind': 'editor', 'path': path, 'passed': not diffs,
                                 'differences': diffs, 'reference_status': responses['reference']['status'],
                                 'wprs_status': responses['wprs']['status'],

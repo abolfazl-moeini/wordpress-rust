@@ -112,28 +112,35 @@ def cases(native, root, local, binary, config, selected, fetch):
                     responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
                     diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
                 else:
-                    native.wp('eval-file', checkpoint_php, 'save', str(prepared))
-                    try:
-                        if state:
-                            native.wp('eval-file', state_php, 'state', state)
+                    # Screens embed time() (edit locks): when the two requests straddle
+                    # a second boundary under load, restore and send them again.
+                    for attempt in range(3):
+                        native.wp('eval-file', checkpoint_php, 'save', str(prepared))
+                        try:
+                            if state:
+                                native.wp('eval-file', state_php, 'state', state)
+                                if not snapshot('transfer')['passed']:
+                                    raise RuntimeError('Site editor state transfer differs')
+                            # Screens and writes stamp the current time: start both
+                            # sides together after a second boundary.
+                            time.sleep(1.05 - time.time() % 1)
+                            started = int(time.time())
+                            with ThreadPoolExecutor(2) as pool:
+                                futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body)
+                                           for side in origins}
+                                responses = {side: future.result() for side, future in futures.items()}
+                            ended = int(time.time())
+                            diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                            after = snapshot('compare')
+                            if not after['passed']:
+                                diffs.append({'field': 'database-state', 'differences': after['differences']})
+                        finally:
+                            native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
+                            prepared.unlink(missing_ok=True)
                             if not snapshot('transfer')['passed']:
-                                raise RuntimeError('Site editor state transfer differs')
-                        # Screens and writes stamp the current time: start both
-                        # sides together after a second boundary.
-                        time.sleep(1.05 - time.time() % 1)
-                        with ThreadPoolExecutor(2) as pool:
-                            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body)
-                                       for side in origins}
-                            responses = {side: future.result() for side, future in futures.items()}
-                        diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
-                        after = snapshot('compare')
-                        if not after['passed']:
-                            diffs.append({'field': 'database-state', 'differences': after['differences']})
-                    finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
-                        prepared.unlink(missing_ok=True)
-                        if not snapshot('transfer')['passed']:
-                            raise RuntimeError('Site editor state restore differs')
+                                raise RuntimeError('Site editor state restore differs')
+                        if ended == started or attempt == 2:
+                            break
                 results.append({'id': case_id, 'kind': 'site-editor', 'path': path, 'passed': not diffs,
                                 'differences': diffs, 'reference_status': responses['reference']['status'],
                                 'wprs_status': responses['wprs']['status'],

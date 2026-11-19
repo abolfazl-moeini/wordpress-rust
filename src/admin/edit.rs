@@ -25,7 +25,7 @@ pub(crate) struct Args {
 }
 
 /// The `$_GET` arguments whose edit.php behaviour is ported.
-const ARGS: [&str; 13] = [
+const ARGS: [&str; 15] = [
     "post_type",
     "post_status",
     "paged",
@@ -39,6 +39,8 @@ const ARGS: [&str; 13] = [
     "all_posts",
     "category_name",
     "tag",
+    "taxonomy",
+    "term",
 ];
 
 impl Args {
@@ -66,6 +68,13 @@ impl Args {
             _ => None,
         }
     }
+    /// WP_Screen::get(): a registered `$_REQUEST['taxonomy']`.
+    pub(crate) fn screen_taxonomy(&self) -> String {
+        match self.get("taxonomy") {
+            Some(t) if wprs_model::registry::taxonomy(&t).is_some() => lossy(&t),
+            _ => String::new(),
+        }
+    }
     fn isset(&self, name: &str) -> bool {
         self.get(name).is_some()
     }
@@ -91,6 +100,7 @@ pub(crate) fn typenow(args: &Args) -> Result<String> {
     match args.get("post_type").as_deref() {
         None | Some(b"post") => Ok("post".into()),
         Some(b"page") => Ok("page".into()),
+        Some(b"wp_block") => Ok("wp_block".into()),
         Some(_) => unsupported("edit.php for other post types"),
     }
 }
@@ -118,7 +128,12 @@ fn type_caps(post_type: &str) -> TypeCaps {
             edit_posts: "edit_posts",
             edit_others_posts: "edit_others_posts",
             delete_posts: "delete_posts",
-            create_posts: "edit_posts",
+            // wp_block: 'create_posts' => 'publish_posts'.
+            create_posts: if post_type == "wp_block" {
+                "publish_posts"
+            } else {
+                "edit_posts"
+            },
             publish_posts: "publish_posts",
         }
     }
@@ -391,7 +406,7 @@ pub(crate) fn prepare(
     // WP::parse_request(): public query variables (extra first, then $_GET),
     // then the private ones from the extra arguments.
     let mut vars = PhpArray::new();
-    const PUBLIC: [&str; 10] = [
+    const PUBLIC: [&str; 12] = [
         "m",
         "cat",
         "s",
@@ -401,6 +416,8 @@ pub(crate) fn prepare(
         "orderby",
         "category_name",
         "tag",
+        "taxonomy",
+        "term",
         "post_type",
     ];
     for name in PUBLIC {
@@ -539,7 +556,11 @@ pub(crate) fn prepare(
     // or for the hierarchical display the first displayed page.
     let first_post = posts.first().map(|(p, _)| p.clone());
     // Title, help tabs, screen reader content and the per_page option.
-    if hierarchical {
+    if post_type == "wp_block" {
+        admin.title = "Patterns".into();
+        admin.parent_file = "edit.php?post_type=wp_block".into();
+        admin.submenu_file = Some("edit.php?post_type=wp_block".into());
+    } else if hierarchical {
         admin.title = "Pages".into();
         admin.parent_file = "edit.php?post_type=page".into();
         admin.submenu_file = Some("edit.php?post_type=page".into());
@@ -564,6 +585,10 @@ pub(crate) fn prepare(
     }
     admin.enqueue_script("inline-edit-post")?;
     admin.enqueue_script("heartbeat")?;
+    if post_type == "wp_block" {
+        admin.enqueue_script("wp-list-reusable-blocks")?;
+        admin.enqueue_style("wp-list-reusable-blocks")?;
+    }
     Ok(Ok(ListTable {
         post_type,
         hierarchical,
@@ -773,10 +798,11 @@ fn count_posts(ctx: &mut Ctx, post_type: &str, uid: u64) -> Result<Vec<(String, 
     let mut sql = format!(
         "SELECT post_status, COUNT( * ) AS num_posts FROM {p}posts WHERE post_type = '{post_type}'"
     );
-    let read_private = if post_type == "page" {
-        "read_private_pages"
-    } else {
-        "read_private_posts"
+    let read_private = match post_type {
+        "page" => "read_private_pages",
+        // capability_type 'block'.
+        "wp_block" => "read_private_blocks",
+        _ => "read_private_posts",
     };
     if !can(ctx, read_private, &[])? {
         sql.push_str(&format!(
@@ -906,7 +932,11 @@ fn views(ctx: &mut Ctx, admin: &Admin, table: &ListTable) -> Result<String> {
             ),
         );
     }
-    let noun = if table.hierarchical { "pages" } else { "posts" };
+    let noun = match post_type.as_str() {
+        "page" => "pages",
+        "wp_block" => "patterns",
+        _ => "posts",
+    };
     let mut out =
         format!("<h2 class='screen-reader-text'>Filter {noun} list</h2><ul class='subsubsub'>\n");
     let items: Vec<String> = links
@@ -980,7 +1010,8 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
         }
         out.push_str("\t\t</select>\n\t\t");
     }
-    if table.hierarchical {
+    // Only posts have categories and post formats.
+    if post_type != "post" {
         if !out.is_empty() {
             out.push_str("<input type=\"submit\" name=\"filter_action\" id=\"post-query-submit\" class=\"button button-compact\" value=\"Filter\"  />");
         }
@@ -1136,7 +1167,11 @@ fn pagination(ctx: &mut Ctx, table: &ListTable, which: &str) -> Result<String> {
     let pages = table.total_pages;
     let mut out = String::new();
     if which == "top" && pages > 1 {
-        let noun = if table.hierarchical { "Pages" } else { "Posts" };
+        let noun = match table.post_type.as_str() {
+            "page" => "Pages",
+            "wp_block" => "Patterns",
+            _ => "Posts",
+        };
         out.push_str(&format!(
             "<h2 class='screen-reader-text'>{noun} list navigation</h2>"
         ));
@@ -1233,6 +1268,24 @@ fn all_columns(table: &ListTable) -> Vec<Column> {
         "Table ordered by Comments.",
         "",
     ));
+    if table.post_type == "wp_block" {
+        // No author or comments support; wp_pattern_category has
+        // show_admin_column.
+        return vec![
+            ("cb", "", None),
+            (
+                "title",
+                "Title",
+                Some(("title", false, "Title", "Table ordered by Title.", "")),
+            ),
+            ("taxonomy-wp_pattern_category", "Pattern Categories", None),
+            (
+                "date",
+                "Date",
+                Some(("date", true, "Date", "Table ordered by Date.", "desc")),
+            ),
+        ];
+    }
     if hierarchical {
         vec![
             ("cb", "", None),
@@ -1547,7 +1600,8 @@ fn row(
         format!("type-{post_type}"),
         format!("status-{status}"),
     ]);
-    if !table.hierarchical {
+    // post_type_supports( 'post-formats' ): posts only.
+    if table.post_type == "post" {
         let formats = terms(ctx, id, "post_format")?;
         if !formats.is_empty() {
             return unsupported("post formats in the list table");
@@ -1578,10 +1632,16 @@ fn row(
         classes.push("status-sticky".into());
     }
     classes.push("hentry".into());
-    let (categories, tags) = if table.hierarchical {
-        (Vec::new(), Vec::new())
-    } else {
+    let (categories, tags) = if table.post_type == "post" {
         (terms(ctx, id, "category")?, terms(ctx, id, "post_tag")?)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    // wp_block's taxonomy (not public: no post class).
+    let pattern_categories = if table.post_type == "wp_block" {
+        terms(ctx, id, "wp_pattern_category")?
+    } else {
+        Vec::new()
     };
     for (prefix, list) in [("category", &categories), ("tag", &tags)] {
         for term in list.iter() {
@@ -1773,6 +1833,11 @@ fn row(
             date.format("%S"),
             if table.hierarchical {
                 format!("<div class=\"post_parent\">{}</div><div class=\"page_template\">{page_template}</div><div class=\"menu_order\">{}</div>", int(&field(post, "post_parent")), int(&field(post, "menu_order")))
+            } else if table.post_type == "wp_block" {
+                // get_terms_to_edit(): esc_attr() of the comma-joined names.
+                let names: Vec<Vec<u8>> = pattern_categories.iter().map(|t| field(t, "name")).collect();
+                let joined = esc_attr(ctx, &names.join(b",".as_slice()))?.replace(',', ", ");
+                format!("<div class=\"page_template\">{page_template}</div><div class=\"tags_input\" id=\"wp_pattern_category_{id}\">{}</div><div class=\"sticky\">{}</div>", esc_html(ctx, joined.as_bytes())?, if is_sticky { "sticky" } else { "" })
             } else {
                 format!("<div class=\"page_template\">{page_template}</div><div class=\"post_category\" id=\"category_{id}\">{}</div><div class=\"tags_input\" id=\"post_tag_{id}\">{tag_list}</div><div class=\"sticky\">{}</div><div class=\"post_format\"></div>", cat_ids.join(","), if is_sticky { "sticky" } else { "" })
             },
@@ -1788,7 +1853,9 @@ fn row(
                 esc_attr(ctx, format!("Edit &#8220;{title}&#8221;").as_bytes())?
             ),
         ));
-        actions.push(("inline hide-if-no-js".into(), format!("<button type=\"button\" class=\"button-link editinline\" aria-label=\"{}\" aria-expanded=\"false\">Quick&nbsp;Edit</button>", esc_attr(ctx, format!("Quick edit &#8220;{title}&#8221; inline").as_bytes())?)));
+        if table.post_type != "wp_block" {
+            actions.push(("inline hide-if-no-js".into(), format!("<button type=\"button\" class=\"button-link editinline\" aria-label=\"{}\" aria-expanded=\"false\">Quick&nbsp;Edit</button>", esc_attr(ctx, format!("Quick edit &#8220;{title}&#8221; inline").as_bytes())?)));
+        }
     }
     if can(ctx, "delete_post", &[Value::Int(id)])? {
         if status == "trash" {
@@ -1801,9 +1868,15 @@ fn row(
             actions.push(("trash".into(), format!("<a href=\"{site}/wp-admin/post.php?post={id}&amp;action=trash&amp;_wpnonce={n}\" class=\"submitdelete\" aria-label=\"{}\">Trash</a>", esc_attr(ctx, format!("Move &#8220;{title}&#8221; to the Trash").as_bytes())?)));
         }
     }
-    let permalink =
-        lossy(&wprs_feeds::content::get_permalink(ctx, post).map_err(|e| e.to_string())?);
-    if matches!(status.as_str(), "pending" | "draft" | "future") {
+    // is_post_type_viewable(): wp_block is not public.
+    let viewable = table.post_type != "wp_block";
+    let permalink = if viewable {
+        lossy(&wprs_feeds::content::get_permalink(ctx, post).map_err(|e| e.to_string())?)
+    } else {
+        String::new()
+    };
+    if !viewable {
+    } else if matches!(status.as_str(), "pending" | "draft" | "future") {
         if can_edit {
             let preview = esc_url(ctx, format!("{permalink}&preview=true").as_bytes())?;
             if !permalink.contains('?') {
@@ -1823,6 +1896,15 @@ fn row(
             format!(
                 "<a href=\"{permalink}\" rel=\"bookmark\" aria-label=\"{}\">View</a>",
                 esc_attr(ctx, format!("View &#8220;{title}&#8221;").as_bytes())?
+            ),
+        ));
+    }
+    if table.post_type == "wp_block" {
+        actions.push((
+            "export".into(),
+            format!(
+                "<button type=\"button\" class=\"wp-list-reusable-blocks__export button-link\" data-id=\"{id}\" aria-label=\"{}\">Export as JSON</button>",
+                esc_attr(ctx, format!("Export &#8220;{title}&#8221; as JSON").as_bytes())?
             ),
         ));
     }
@@ -1849,18 +1931,46 @@ fn row(
     .into_iter()
     .next()
     .unwrap_or_default();
-    out.push_str("<td class='author column-author' data-colname=\"Author\">");
-    if author_name.is_empty() {
-        out.push_str("<span aria-hidden=\"true\">&#8212;</span><span class=\"screen-reader-text\">(no author)</span>");
+    if table.post_type == "wp_block" {
+        // No author column; the pattern categories column instead.
+        out.push_str("<td class='taxonomy-wp_pattern_category column-taxonomy-wp_pattern_category' data-colname=\"Pattern Categories\">");
+        if pattern_categories.is_empty() {
+            out.push_str("<span aria-hidden=\"true\">&#8212;</span><span class=\"screen-reader-text\">No pattern categories</span>");
+        } else {
+            let mut links = Vec::new();
+            for term in pattern_categories.iter() {
+                let url = wprs_formatting::query_arg::add_query_arg(
+                    ctx,
+                    &[
+                        (b"post_type".to_vec(), text(b"wp_block")),
+                        (b"taxonomy".to_vec(), text(b"wp_pattern_category")),
+                        (b"term".to_vec(), Value::String(field(term, "slug"))),
+                    ],
+                    b"edit.php",
+                )
+                .map_err(|e| e.to_string())?;
+                let url = esc_url(ctx, &url)?;
+                let name = super::terms::display_name(ctx, &field(term, "name"))?;
+                let name = esc_html(ctx, &name)?;
+                links.push(format!("<a href=\"{url}\">{name}</a>"));
+            }
+            out.push_str(&links.join(", "));
+        }
+        out.push_str("</td>");
     } else {
-        out.push_str(&format!(
-            "<a href=\"edit.php?post_type={post_type}&#038;author={author}\">{}</a>",
-            esc_html(ctx, &author_name)?
-        ));
+        out.push_str("<td class='author column-author' data-colname=\"Author\">");
+        if author_name.is_empty() {
+            out.push_str("<span aria-hidden=\"true\">&#8212;</span><span class=\"screen-reader-text\">(no author)</span>");
+        } else {
+            out.push_str(&format!(
+                "<a href=\"edit.php?post_type={post_type}&#038;author={author}\">{}</a>",
+                esc_html(ctx, &author_name)?
+            ));
+        }
+        out.push_str("</td>");
     }
-    out.push_str("</td>");
     // Taxonomy columns.
-    let taxonomy_columns = if table.hierarchical {
+    let taxonomy_columns = if table.post_type != "post" {
         Vec::new()
     } else {
         vec![
@@ -1965,10 +2075,10 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
     let site = lossy(&option_bytes(ctx, "siteurl")?);
     let caps = type_caps(&table.post_type);
     let args = &table.args;
-    let (name, singular, new_file) = if table.hierarchical {
-        ("Pages", "Page", "post-new.php?post_type=page")
-    } else {
-        ("Posts", "Post", "post-new.php")
+    let (name, singular, new_file) = match table.post_type.as_str() {
+        "page" => ("Pages", "Page", "post-new.php?post_type=page"),
+        "wp_block" => ("Patterns", "Pattern", "post-new.php?post_type=wp_block"),
+        _ => ("Posts", "Post", "post-new.php"),
     };
     let mut out =
         format!("<div class=\"wrap\">\n<h1 class=\"wp-heading-inline\">\n{name}</h1>\n\n");
@@ -2057,11 +2167,13 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
         }
     } else {
         let colspan = columns(table).len();
-        let message = match (table.is_trash, table.hierarchical) {
-            (true, true) => "No pages found in Trash.",
-            (true, false) => "No posts found in Trash.",
-            (false, true) => "No pages found.",
-            (false, false) => "No posts found.",
+        let message = match (table.is_trash, table.post_type.as_str()) {
+            (true, "page") => "No pages found in Trash.",
+            (true, "wp_block") => "No patterns found in Trash.",
+            (true, _) => "No posts found in Trash.",
+            (false, "page") => "No pages found.",
+            (false, "wp_block") => "No patterns found.",
+            (false, _) => "No posts found.",
         };
         out.push_str(&format!("<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"{colspan}\">{message}</td></tr>"));
     }
@@ -2307,6 +2419,19 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
         date.format("%S")
     );
     // The category checklist with popular categories marked.
+    if table.post_type == "wp_block" {
+        // No author, slug, comments, parent or sticky fields; the pattern
+        // categories textarea (assign_terms: edit_posts).
+        if !can(ctx, "edit_posts", &[])? {
+            return unsupported("pattern quick edit without edit_posts");
+        }
+        let inline_nonce = nonce(ctx, "inlineeditnonce")?;
+        let out = include_str!("templates/inline_edit_block.html")
+            .replace("{touch_time}", &touch)
+            .replace("{colspan}", &columns(table).len().to_string())
+            .replace("{nonce}", &inline_nonce);
+        return template_conditions(out, &[("PUBLISH", can_publish)]);
+    }
     let p = ctx.table_prefix();
     let cats = ctx
         .query_rows(&format!("SELECT t.term_id, t.name, tt.parent, tt.count FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('category') ORDER BY t.name ASC"))
@@ -2430,7 +2555,7 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
     }
     let inline_nonce = nonce(ctx, "inlineeditnonce")?;
     let template = include_str!("templates/inline_edit_post.html");
-    let mut out = template
+    let out = template
         .replace("{touch_time}", &touch)
         .replace("{quick_author}", &quick_author)
         .replace("{bulk_author}", &bulk_author)
@@ -2438,10 +2563,20 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
         .replace("{colspan}", &columns(table).len().to_string())
         .replace("{nonce}", &inline_nonce);
     // Sections that depend on the publish capability.
-    for (marker, keep) in [
-        ("PUBLISH", can_publish),
-        ("STICKY", can_publish && edit_others),
-    ] {
+    let out = template_conditions(
+        out,
+        &[
+            ("PUBLISH", can_publish),
+            ("STICKY", can_publish && edit_others),
+        ],
+    )?;
+    let _ = admin;
+    Ok(out)
+}
+
+/// Keeps or drops each `{if MARKER}…{/if MARKER}` block of a template.
+fn template_conditions(mut out: String, markers: &[(&str, bool)]) -> Result<String> {
+    for &(marker, keep) in markers {
         let open = format!("{{if {marker}}}");
         let close = format!("{{/if {marker}}}");
         while let Some(start) = out.find(&open) {
@@ -2457,6 +2592,5 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
             }
         }
     }
-    let _ = admin;
     Ok(out)
 }
