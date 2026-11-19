@@ -5,7 +5,8 @@
 //! The edit and add forms print a random initial password (`data-pw`), so
 //! their screens refuse until the comparison has a rule for it; so does an
 //! update that fails edit_user()'s checks, which re-renders the form.
-//! Changes that send mail (password, email) refuse: wp_mail is not ported.
+//! A changed email sends wp_update_user's "Email Changed" notice; password
+//! changes still refuse.
 use super::options::{Request, unslash};
 use super::page::{self, Admin, lossy};
 use super::{Result, require_unhooked, unsupported};
@@ -14,6 +15,10 @@ use wprs_feeds::Response;
 use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, Value};
 use wprs_query::{QueryContext as _, Row};
+
+fn int(value: &[u8]) -> i64 {
+    Value::String(value.to_vec()).to_int()
+}
 
 fn field(row: &Row, name: &str) -> Vec<u8> {
     wprs_feeds::content::field(row, name)
@@ -118,6 +123,8 @@ fn meta_text(ctx: &mut Ctx, id: u64, key: &str) -> Result<Vec<u8>> {
 struct Edit {
     role: Option<Vec<u8>>,
     user_email: Option<Vec<u8>>,
+    /// The new plain password (edit_user's $pass1), hashed by wp_update_user.
+    user_pass: Option<Vec<u8>>,
     user_url: Option<Vec<u8>>,
     first_name: Option<Vec<u8>>,
     last_name: Option<Vec<u8>>,
@@ -180,7 +187,31 @@ fn edit_user(
         .map(|p| trim(&p))
         .unwrap_or_default();
     if !pass1.is_empty() || !pass2.is_empty() {
-        return unsupported("changing a password from the user edit form (mail is not ported)");
+        let current = i64::try_from(admin.user_id).map_err(|_| "user IDs past i64")?;
+        if user_id == current {
+            // wp_update_user() re-issues the auth cookies, whose HMAC covers a
+            // fragment of the new (randomly salted) hash.
+            return unsupported("changing your own password from the profile form");
+        }
+        if unslash(&pass1).contains(&b'\\') {
+            return unsupported("the backslash password error of the user edit form");
+        }
+        if pass1 != pass2 {
+            return unsupported("the password mismatch error of the user edit form");
+        }
+        require_unhooked(ctx, "password_change_email")?;
+        let uid = u64::try_from(user_id).map_err(|_| "negative user ID")?;
+        let locale = meta_text(ctx, uid, "locale")?;
+        if !locale.is_empty() && locale != b"en_US" {
+            return unsupported("password change notices in a user locale");
+        }
+        // profile_update's default_password_nag_edit_user clears the nag
+        // through the user settings; only users without it are ported.
+        if Value::String(meta_text(ctx, uid, "default_password_nag")?).to_bool() {
+            return unsupported("changing the password of a user with the default password nag");
+        }
+        // $user->user_pass = $pass1 (the trimmed, slashed $_POST value).
+        edit.user_pass = Some(pass1.clone());
     }
     if let Some(role) = post(request, "role")?
         && admin.can(ctx, "promote_users")?
@@ -332,18 +363,42 @@ fn edit_user(
         _ => return unsupported("updating users whose stored email pre_user_email would change"),
     }
     // wp_update_user(): an email that differs from the slashed stored one
-    // sends the email change notice.
-    if email != addslashes(&old_email) {
-        return unsupported("changing a user's email (mail is not ported)");
+    // sends the email change notice to the old address.
+    let new_email = if email != addslashes(&old_email) {
+        require_unhooked(ctx, "email_change_email")?;
+        // switch_to_user_locale( $user_id ): only the site locale is ported.
+        let locale = meta_text(
+            ctx,
+            u64::try_from(user_id).map_err(|_| "negative user ID")?,
+            "locale",
+        )?;
+        if !locale.is_empty() && locale != b"en_US" {
+            return unsupported("email change notices in a user locale");
+        }
+        Some(unslash(&email))
+    } else {
+        None
+    };
+    update_user(ctx, user_id, old, &edit, new_email.as_deref())?;
+    if edit.user_pass.is_some() {
+        send_password_change_email(ctx, old)?;
     }
-    update_user(ctx, user_id, old, &edit)?;
+    if let Some(new_email) = new_email {
+        send_email_change_email(ctx, old, &new_email)?;
+    }
     Ok(Ok(()))
 }
 
 /// wp_update_user() then wp_insert_user()'s update branch, for the fields
 /// edit_user() sets. `$user` merges the slashed stored fields under the
 /// edited ones.
-fn update_user(ctx: &mut Ctx, user_id: i64, old: &Row, edit: &Edit) -> Result<()> {
+fn update_user(
+    ctx: &mut Ctx,
+    user_id: i64,
+    old: &Row,
+    edit: &Edit,
+    new_email: Option<&[u8]>,
+) -> Result<()> {
     let uid = u64::try_from(user_id).map_err(|_| "negative user ID")?;
     let stored = |ctx: &mut Ctx, key: &str| -> Result<Vec<u8>> {
         Ok(addslashes(&meta_text(ctx, uid, key)?))
@@ -464,12 +519,34 @@ fn update_user(ctx: &mut Ctx, user_id: i64, old: &Row, edit: &Edit) -> Result<()
         ("show_admin_bar_front", or_true(&edit.show_admin_bar_front)),
         ("locale", locale),
     ];
-    // The users row: wp_unslash() of the compacted fields; the email and
-    // password are unchanged, so the activation key stays.
+    // The users row: wp_unslash() of the compacted fields. A changed email
+    // (pre_user_email) clears the activation key; the password is unchanged.
     let display_name = unslash(&display_name);
     let url = unslash(&url);
+    let mut email_set = match new_email {
+        Some(email) => {
+            let email = wprs_model::user::pre_user_email(ctx, email).map_err(|e| e.to_string())?;
+            format!(
+                ", `user_email` = '{}', `user_activation_key` = ''",
+                lossy(&wprs_db::esc_sql(&email))
+            )
+        }
+        None => String::new(),
+    };
+    if let Some(password) = &edit.user_pass {
+        // wp_update_user(): wp_hash_password() of the new password, then the
+        // wp_set_password action (refused when hooked).
+        let hash = wprs_auth::pluggable::hash_password(password).map_err(|_| "password hash")?;
+        email_set.push_str(&format!(
+            ", `user_pass` = '{}'",
+            lossy(&wprs_db::esc_sql(&hash))
+        ));
+        if new_email.is_none() {
+            email_set.push_str(", `user_activation_key` = ''");
+        }
+    }
     ctx.query_rows(&format!(
-        "UPDATE `{p}users` SET `user_url` = '{}', `display_name` = '{}' WHERE `ID` = {user_id}",
+        "UPDATE `{p}users` SET `user_url` = '{}', `display_name` = '{}'{email_set} WHERE `ID` = {user_id}",
         lossy(&wprs_db::esc_sql(&url)),
         lossy(&wprs_db::esc_sql(&display_name))
     ))
@@ -490,6 +567,275 @@ fn update_user(ctx: &mut Ctx, user_id: i64, old: &Row, edit: &Edit) -> Result<()
     // profile_update: default_password_nag_edit_user acts only on a
     // password change.
     Ok(())
+}
+
+/// user.php::send_confirmation_on_profile_email() for a valid, unused new
+/// address (`email` is the slashed $_POST value, as the source uses it).
+fn send_confirmation_on_profile_email(ctx: &mut Ctx, old: &Row, email: &[u8]) -> Result<()> {
+    use wprs_mail::notify::{Quotes, wp_specialchars_decode};
+    if !wprs_formatting::email::is_email(ctx, email).to_bool() {
+        return unsupported("the invalid email error of a profile email change");
+    }
+    if wprs_model::user::email_exists(ctx, email)
+        .map_err(|e| e.to_string())?
+        .is_some()
+    {
+        return unsupported("the email in use error of a profile email change");
+    }
+    for hook in [
+        "new_user_email_content",
+        "update_user_metadata",
+        "add_user_metadata",
+        "sanitize_user_meta__new_email",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let user_id = u64::try_from(int(&field(old, "ID"))).map_err(|_| "negative user ID")?;
+    // md5( $_POST['email'] . time() . wp_rand() ).
+    let mut random = [0u8; 4];
+    getrandom::fill(&mut random).map_err(|_| "random source".to_string())?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let seed = [
+        email,
+        now.to_string().as_bytes(),
+        u32::from_le_bytes(random).to_string().as_bytes(),
+    ]
+    .concat();
+    let hash = wprs_php::functions::md5_hex(&seed);
+    let mut pending = wprs_php::PhpArray::new();
+    pending.insert(
+        Key::from_bytes(b"hash".to_vec()),
+        Value::String(hash.clone().into_bytes()),
+    );
+    pending.insert(
+        Key::from_bytes(b"newemail".to_vec()),
+        Value::String(email.to_vec()),
+    );
+    meta::update(
+        ctx,
+        MetaType::User,
+        user_id,
+        b"_new_email",
+        Value::Array(pending),
+    )
+    .map_err(|e| e.to_string())?;
+    let sitename =
+        wp_specialchars_decode(&super::page::option_bytes(ctx, "blogname")?, Quotes::Both);
+    let admin_url = login::admin_url(ctx, &format!("profile.php?newuseremail={hash}"), "admin")?;
+    let admin_url = page::esc_url(ctx, &admin_url)?;
+    let home = login::home_url(ctx, "")?;
+    let mut content = b"Howdy ###USERNAME###,\n\nYou recently requested to have the email address on your account changed.\n\nIf this is correct, please click on the following link to change it:\n###ADMIN_URL###\n\nYou can safely ignore and delete this email if you do not want to\ntake this action.\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec();
+    for (needle, with) in [
+        (b"###USERNAME###".as_slice(), field(old, "user_login")),
+        (b"###ADMIN_URL###", admin_url.into_bytes()),
+        (b"###EMAIL###", email.to_vec()),
+        (b"###SITENAME###", sitename.clone()),
+        (b"###SITEURL###", home),
+    ] {
+        content = str_replace(&content, needle, &with);
+    }
+    let subject = [b"[".as_slice(), &sitename, b"] Email Change Request"].concat();
+    wprs_mail::wp_mail(
+        ctx,
+        Value::String(email.to_vec()),
+        Value::String(subject),
+        Value::String(content),
+        Value::String(Vec::new()),
+        Value::Array(wprs_php::PhpArray::new()),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// delete_user_meta( $user_id, '_new_email' ).
+fn delete_new_email_meta(ctx: &mut Ctx, user_id: i64) -> Result<()> {
+    for hook in [
+        "delete_user_metadata",
+        "delete_user_meta",
+        "deleted_user_meta",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let p = ctx.table_prefix();
+    ctx.query_rows(&format!(
+        "DELETE FROM `{p}usermeta` WHERE `user_id` = {user_id} AND `meta_key` = '_new_email'"
+    ))
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// user-edit.php's newuseremail branch: wp_update_user( { ID, user_email
+/// => esc_html( trim( newemail ) ) } ), delete the _new_email meta and
+/// redirect. wp_insert_user re-saves the stored fields; that is a no-op only
+/// for rows its filters keep, so other rows refuse.
+fn confirm_new_email(
+    ctx: &mut Ctx,
+    admin: &Admin,
+    user_id: i64,
+    old: &Row,
+    newemail: &[u8],
+) -> Result<Response> {
+    for hook in [
+        "pre_user_login",
+        "pre_user_nicename",
+        "pre_user_email",
+        "pre_user_url",
+        "pre_user_display_name",
+        "pre_user_nickname",
+        "pre_user_first_name",
+        "pre_user_last_name",
+        "pre_user_description",
+        "wp_pre_insert_user_data",
+        "insert_user_meta",
+        "insert_custom_user_meta",
+        "profile_update",
+        "wp_update_user",
+        "clean_user_cache",
+        "send_email_change_email",
+        "email_change_email",
+        "update_user_metadata",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let plain = |value: &[u8]| {
+        value
+            .iter()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'@' | b'-' | b' '))
+    };
+    let p = ctx.table_prefix();
+    let meta_plain = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM `{p}usermeta` WHERE user_id = {user_id} AND meta_key IN ('nickname','first_name','last_name','description')"
+        ))
+        .map_err(|e| e.to_string())?
+        .iter()
+        .all(|v| plain(v));
+    let url = field(old, "user_url");
+    let url_plain = url.is_empty()
+        || (url.starts_with(b"http")
+            && url
+                .iter()
+                .all(|c| c.is_ascii_alphanumeric() || b":/._-".contains(c)));
+    if !plain(&field(old, "user_login"))
+        || !plain(&field(old, "display_name"))
+        || !meta_plain
+        || !url_plain
+    {
+        return unsupported(
+            "confirming an email change for a profile the user save filters would rewrite",
+        );
+    }
+    let locale = meta_text(ctx, user_id as u64, "locale")?;
+    if !locale.is_empty() && locale != b"en_US" {
+        return unsupported("email change notices in a user locale");
+    }
+    // esc_html( trim( $new_email['newemail'] ) ).
+    let new_email = page::esc_html(ctx, &trim(newemail))?.into_bytes();
+    let stored = wprs_model::user::pre_user_email(ctx, &new_email).map_err(|e| e.to_string())?;
+    if wprs_model::user::email_exists(ctx, &stored)
+        .map_err(|e| e.to_string())?
+        .is_some_and(|owner| owner as i64 != user_id)
+    {
+        return unsupported("the existing_user_email error of a confirmed email change");
+    }
+    ctx.query_rows(&format!(
+        "UPDATE `{p}users` SET `user_email` = '{}', `user_activation_key` = '' WHERE `ID` = {user_id}",
+        lossy(&wprs_db::esc_sql(&stored))
+    ))
+    .map_err(|e| e.to_string())?;
+    send_email_change_email(ctx, old, &new_email)?;
+    delete_new_email_meta(ctx, user_id)?;
+    let location = login::admin_url(ctx, "profile.php", "admin")?;
+    let location = super::terms::add_args(
+        ctx,
+        &[("updated", Value::String(b"true".to_vec()))],
+        &location,
+    )?;
+    let headers = page::response_headers(ctx, admin)?;
+    login::redirect(ctx, headers, location, 302)
+}
+
+/// wp_update_user()'s password change notice: "[site] Password Changed" to
+/// the user's (old) address.
+fn send_password_change_email(ctx: &mut Ctx, old: &Row) -> Result<()> {
+    use wprs_mail::notify::{Quotes, wp_specialchars_decode};
+    let blog_name =
+        wp_specialchars_decode(&super::page::option_bytes(ctx, "blogname")?, Quotes::Both);
+    let login = addslashes(&field(old, "user_login"));
+    let email = addslashes(&field(old, "user_email"));
+    let admin_email = super::page::option_bytes(ctx, "admin_email")?;
+    let home = crate::login::home_url(ctx, "")?;
+    let mut message = b"Hi ###USERNAME###,\n\nThis notice confirms that your password was changed on ###SITENAME###.\n\nIf you did not change your password, please contact the Site Administrator at\n###ADMIN_EMAIL###\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec();
+    for (needle, with) in [
+        (b"###USERNAME###".as_slice(), login.as_slice()),
+        (b"###ADMIN_EMAIL###", &admin_email),
+        (b"###EMAIL###", &email),
+        (b"###SITENAME###", &blog_name),
+        (b"###SITEURL###", &home),
+    ] {
+        message = str_replace(&message, needle, with);
+    }
+    let subject = [b"[".as_slice(), &blog_name, b"] Password Changed"].concat();
+    wprs_mail::wp_mail(
+        ctx,
+        Value::String(email),
+        Value::String(subject),
+        Value::String(message),
+        Value::String(Vec::new()),
+        Value::Array(wprs_php::PhpArray::new()),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// wp_update_user()'s email change notice: "[site] Email Changed" to the
+/// old address.
+fn send_email_change_email(ctx: &mut Ctx, old: &Row, new_email: &[u8]) -> Result<()> {
+    use wprs_mail::notify::{Quotes, wp_specialchars_decode};
+    let blog_name =
+        wp_specialchars_decode(&super::page::option_bytes(ctx, "blogname")?, Quotes::Both);
+    // $user is add_magic_quotes() of the stored row.
+    let login = addslashes(&field(old, "user_login"));
+    let old_email = addslashes(&field(old, "user_email"));
+    let admin_email = super::page::option_bytes(ctx, "admin_email")?;
+    let home = crate::login::home_url(ctx, "")?;
+    let mut message = b"Hi ###USERNAME###,\n\nThis notice confirms that your email address on ###SITENAME### was changed to ###NEW_EMAIL###.\n\nIf you did not change your email, please contact the Site Administrator at\n###ADMIN_EMAIL###\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec();
+    for (needle, with) in [
+        (b"###USERNAME###".as_slice(), login.as_slice()),
+        (b"###ADMIN_EMAIL###", &admin_email),
+        (b"###NEW_EMAIL###", new_email),
+        (b"###EMAIL###", &old_email),
+        (b"###SITENAME###", &blog_name),
+        (b"###SITEURL###", &home),
+    ] {
+        message = str_replace(&message, needle, with);
+    }
+    let subject = [b"[".as_slice(), &blog_name, b"] Email Changed"].concat();
+    wprs_mail::wp_mail(
+        ctx,
+        Value::String(old_email),
+        Value::String(subject),
+        Value::String(message),
+        Value::String(Vec::new()),
+        Value::Array(wprs_php::PhpArray::new()),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn str_replace(text: &[u8], needle: &[u8], with: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        if text[i..].starts_with(needle) {
+            out.extend_from_slice(with);
+            i += needle.len();
+        } else {
+            out.push(text[i]);
+            i += 1;
+        }
+    }
+    out
 }
 
 /// user-edit.php (and profile.php through it): the update action, and the
@@ -555,17 +901,51 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
             };
         super::terms::remove_args(ctx, &["update", "delete_count", "user_id"], &clean)?
     };
+    if profile && let Some(link) = request.get.get(&Key::from_bytes(b"newuseremail".to_vec())) {
+        // The emailed link: hash_equals() against the stored _new_email.
+        let Value::String(link) = link.clone() else {
+            return unsupported("array newuseremail arguments");
+        };
+        let stored = page::user_meta(ctx, current as u64, "_new_email")?;
+        let pending = match &stored {
+            Some(Value::Array(pending)) => Some((
+                pending.get(&Key::from_bytes(b"hash".to_vec())).cloned(),
+                pending.get(&Key::from_bytes(b"newemail".to_vec())).cloned(),
+            )),
+            Some(value) if !value.to_bool() => None,
+            None => None,
+            Some(_) => return unsupported("non-array _new_email meta"),
+        };
+        return match pending {
+            Some((Some(Value::String(hash)), Some(Value::String(newemail)))) if hash == link => {
+                confirm_new_email(ctx, &admin, current, &old, &newemail)
+            }
+            // wp_redirect() without exit: the page renders under a 302.
+            _ => unsupported("a newuseremail link that does not match (redirect without exit)"),
+        };
+    }
     if profile
-        && (request
-            .get
-            .get(&Key::from_bytes(b"newuseremail".to_vec()))
-            .is_some()
-            || request
-                .get
-                .get(&Key::from_bytes(b"dismiss".to_vec()))
-                .is_some())
+        && let Some(Value::String(dismiss)) = request.get.get(&Key::from_bytes(b"dismiss".to_vec()))
+        && *dismiss == format!("{current}_new_email").into_bytes()
     {
-        return unsupported("email change confirmations");
+        if let Some(response) = super::terms::check_admin_referer(
+            ctx,
+            &admin,
+            &request,
+            &format!("dismiss-{current}_new_email"),
+            "_wpnonce",
+        )? {
+            return Ok(response);
+        }
+        delete_new_email_meta(ctx, current)?;
+        let location = login::admin_url(ctx, "profile.php", "admin")?;
+        let location = super::terms::add_args(
+            ctx,
+            &[("updated", Value::String(b"true".to_vec()))],
+            &location,
+        )?;
+        let headers = page::response_headers(ctx, &admin)?;
+        return login::redirect(ctx, headers, location, 302);
     }
     if action == b"update" {
         if let Some(response) = super::terms::check_admin_referer(
@@ -586,13 +966,19 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
                 500,
             );
         }
+        let mut request = request;
         if profile {
             // send_confirmation_on_profile_email (personal_options_update):
-            // a different email mails a confirmation.
+            // a different email stores _new_email, mails a confirmation to
+            // the new address and puts the current one back in $_POST.
             if let Some(email) = post(&request, "email")?
-                && unslash(&email) != field(&old, "user_email")
+                && email != field(&old, "user_email")
             {
-                return unsupported("profile email change confirmations (mail is not ported)");
+                send_confirmation_on_profile_email(ctx, &old, &email)?;
+                request.post.insert(
+                    Key::from_bytes(b"email".to_vec()),
+                    Value::String(field(&old, "user_email")),
+                );
             }
         }
         if let Err(response) = edit_user(ctx, &mut admin, &request, user_id, &old)? {

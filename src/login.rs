@@ -356,6 +356,12 @@ pub(crate) fn get_password_reset_key(
     Ok(Some(key))
 }
 
+/// user.php::retrieve_password( $user_login ) outside wp-login.php (the
+/// users.php reset action): true when the reset email was sent.
+pub(crate) fn retrieve_password(ctx: &mut Ctx, user_login: &[u8]) -> Result<bool> {
+    Ok(Login::retrieve_password_for(ctx, user_login)?.is_none())
+}
+
 /// wp-login.php's Register link: the 'register' filter of
 /// <a class="wp-login-register" href="esc_url( wp_registration_url() )">.
 fn registration_link(ctx: &mut Ctx) -> Result<Vec<u8>> {
@@ -1027,6 +1033,16 @@ impl Login {
     /// user.php::retrieve_password() for a lost-password POST. Ok(None) is
     /// success (wp-login.php then redirects); otherwise the errors to show.
     fn retrieve_password(&mut self, ctx: &mut Ctx) -> Result<Option<WpError>> {
+        let raw = match self.post.get(&Key::from_bytes(b"user_login".to_vec())) {
+            Some(Value::String(v)) if !v.is_empty() && v != b"0" => v.clone(),
+            Some(Value::String(_)) | None => Vec::new(),
+            Some(_) => Vec::new(),
+        };
+        Self::retrieve_password_for(ctx, &raw)
+    }
+
+    /// retrieve_password( $user_login ) with the login (or $_POST's) given.
+    fn retrieve_password_for(ctx: &mut Ctx, raw: &[u8]) -> Result<Option<WpError>> {
         for hook in [
             "lostpassword_user_data",
             "lostpassword_post",
@@ -1037,12 +1053,7 @@ impl Login {
             require_unhooked(ctx, hook)?;
         }
         let mut errors = WpError::default();
-        let raw = match self.post.get(&Key::from_bytes(b"user_login".to_vec())) {
-            Some(Value::String(v)) if !v.is_empty() && v != b"0" => v.clone(),
-            Some(Value::String(_)) | None => Vec::new(),
-            Some(_) => Vec::new(),
-        };
-        let user_login = wprs_auth::pluggable::php_trim(&raw).to_vec();
+        let user_login = wprs_auth::pluggable::php_trim(raw).to_vec();
         let mut user_id = None;
         if user_login.is_empty() || user_login == b"0" {
             errors.add(
@@ -1187,7 +1198,10 @@ impl Login {
         let url = site_url(ctx, &path, Some("login"))?;
         message.extend_from_slice(&url);
         message.extend_from_slice(format!("&wp_lang={locale}\r\n\r\n").as_bytes());
-        if let Some(ip) = ctx.request_ip.clone().filter(|ip| !ip.is_empty()) {
+        // Only for a logged-out requester (! is_user_logged_in()).
+        if ctx.current_user == 0
+            && let Some(ip) = ctx.request_ip.clone().filter(|ip| !ip.is_empty())
+        {
             message.extend_from_slice(
                 format!("This password reset request originated from the IP address {ip}.\r\n")
                     .as_bytes(),

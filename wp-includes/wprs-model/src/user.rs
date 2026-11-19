@@ -83,7 +83,8 @@ pub fn email_exists<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Option<
 /// The default `pre_user_email` callbacks (trim, sanitize_email,
 /// wp_filter_kses) then registered filters. wp_slash/wp_unslash around them
 /// cancel out for every value sanitize_email can return.
-fn pre_user_email<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Vec<u8>, ModelError> {
+/// The pre_user_email default chain (trim, sanitize_email, wp_filter_kses).
+pub fn pre_user_email<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Vec<u8>, ModelError> {
     let email = string(
         wprs_formatting::email::sanitize_email(ctx, trim(email)),
         "non-string sanitize_email result",

@@ -81,8 +81,11 @@ comment is approved), the confirmation sent to a new address entered as the
 administration email on Settings > General, the notice to the old
 address once that change is confirmed, and the two emails a self-registration
 on wp-login.php sends (to the administrator, and to the new user with a link
-to set a password), and the "New WordPress Site" email `wprs install` sends to
-the administrator. Attachments, embedded images and `phpmailer_init` callbacks are
+to set a password), the "New WordPress Site" email `wprs install` sends to
+the administrator, the "Action Confirmed" email when a personal data request
+is confirmed, and from Users: the password reset email (users.php), the
+"Password Changed" and "Email Changed" notices (user-edit.php), and the
+profile email change request and its confirmation (profile.php). Attachments, embedded images and `phpmailer_init` callbacks are
 refused explicitly.
 
 The standing implementation goal and active queue are in [TASKS.md](TASKS.md).

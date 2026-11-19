@@ -51,7 +51,18 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "users.php" {
         return super::users::serve(ctx, query);
     }
-    if pagenow == "user-edit.php" || (pagenow == "profile.php" && ctx.method == "POST") {
+    // user-edit.php's newuseremail/dismiss branches run before the form.
+    let email_change_link = pagenow == "profile.php"
+        && wprs_php::functions::parse_str(query.as_bytes()).is_some_and(|get| {
+            get.get(&wprs_php::Key::from_bytes(b"newuseremail".to_vec()))
+                .is_some()
+                || get
+                    .get(&wprs_php::Key::from_bytes(b"dismiss".to_vec()))
+                    .is_some()
+        });
+    if pagenow == "user-edit.php"
+        || (pagenow == "profile.php" && (ctx.method == "POST" || email_change_link))
+    {
         return super::user_edit::serve(ctx, pagenow, query);
     }
     if pagenow == "user-new.php" {
