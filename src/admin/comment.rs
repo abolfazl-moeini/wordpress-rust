@@ -48,7 +48,7 @@ fn comment_post_status(ctx: &mut Ctx, id: i64) -> Result<Option<(i64, Vec<u8>)>>
 
 /// wp_validate_redirect() for the referers the moderation links carry: a
 /// root-relative path, or an absolute URL on the site's own host.
-fn validated(ctx: &mut Ctx, referer: Vec<u8>) -> Result<Option<Vec<u8>>> {
+pub(crate) fn validated(ctx: &mut Ctx, referer: Vec<u8>) -> Result<Option<Vec<u8>>> {
     if referer.is_empty() {
         return Ok(None);
     }
@@ -78,7 +78,7 @@ fn validated(ctx: &mut Ctx, referer: Vec<u8>) -> Result<Option<Vec<u8>>> {
 
 /// wp_get_referer(): `_wp_http_referer`, else the Referer header, unless it
 /// is the current request.
-fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<Vec<u8>>> {
+pub(crate) fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<Vec<u8>>> {
     let raw = match request
         .request("_wp_http_referer")
         .filter(|v| !v.is_empty())

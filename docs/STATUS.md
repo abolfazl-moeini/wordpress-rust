@@ -68,11 +68,12 @@ capabilities) and M5 (REST reads).
   and export-file cleanup refuse before writing.
 - Comment moderation: wp-admin/comment.php action links (trash, untrash, spam,
   unspam, approve, unapprove, delete) with wp_set_comment_status and the
-  trash/spam meta (`admin:comment-moderation`, 20 state programs). Edit form,
+  trash/spam meta, and edit-comments.php bulk actions, Undo links and Empty
+  Spam/Trash (`admin:comment-moderation`, 36 state programs). Edit form,
   confirmation screens and approval notification mail: not yet. edit-comments.php:
   every status view, user_id and p (one post) filters, IP links, spam/trash rows,
   moderation result and error notices (`admin:edit-comments`, 23 screens,
-  administrator); search, type filter, sorting, paging, bulk actions, the
+  administrator); search, type filter, sorting, paging, the
   `same` notice and other roles refuse.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.

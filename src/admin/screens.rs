@@ -454,12 +454,18 @@ fn editor_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Re
     })
 }
 
-/// edit-comments.php without a bulk action.
+/// edit-comments.php: a bulk action's redirect, else the list.
 fn edit_comments(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let mut admin = match bootstrap(ctx, "edit-comments.php", "")? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
+    // The edit_posts wp_die() comes first; prepare() prints it.
+    if admin.can(ctx, "edit_posts")?
+        && let Some(response) = super::comments_bulk::handle(ctx, &mut admin, query)?
+    {
+        return Ok(response);
+    }
     let table = match super::comments_list::prepare(ctx, &mut admin, query)? {
         Ok(table) => table,
         Err(message) => return die(ctx, &admin, &message, None, 403),

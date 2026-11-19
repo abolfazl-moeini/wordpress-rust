@@ -89,6 +89,36 @@ switch ($program) {
         $target = $add($trashed, 'On a trashed post');
         wp_trash_post($trashed);
         break;
+    case 'bulk-approve': case 'bulk-spam-held':
+        $data['targets'] = [$add($post, 'Held one', '0'), $add($post, 'Held two', '0')];
+        break;
+    case 'bulk-unapprove': case 'bulk-spam': case 'bulk-trash': case 'bulk-editor-trash':
+    case 'bulk-bad-nonce': case 'bulk-unknown-action': case 'bulk-no-ids': case 'bulk-paged':
+        $data['targets'] = [$add($post, 'Approved one'), $add($post, 'Approved two')];
+        break;
+    case 'bulk-delete':
+        $trashed = $add($post, 'Trashed to delete');
+        wp_trash_comment($trashed);
+        $data['targets'] = [$trashed, $add($post, 'Spam to delete', 'spam'), $add($post, 'Approved, trashed by delete')];
+        break;
+    case 'bulk-undo-unspam':
+        $one = $add($post, 'Spammed one'); wp_spam_comment($one);
+        $two = $add($post, 'Spammed two', '0'); wp_spam_comment($two);
+        $data['targets'] = [$one, $two];
+        break;
+    case 'bulk-undo-untrash':
+        $one = $add($post, 'Trashed one'); wp_trash_comment($one);
+        $two = $add($post, 'Trashed two', '0'); wp_trash_comment($two);
+        $data['targets'] = [$one, $two];
+        break;
+    case 'bulk-empty-trash': case 'bulk-empty-spam':
+        $one = $add($post, 'Old trash'); wp_trash_comment($one);
+        $two = $add($post, 'Old spam', 'spam');
+        $data['targets'] = [$one, $two];
+        break;
+    case 'bulk-no-action':
+        $data['targets'] = [];
+        break;
     default:
         throw new RuntimeException('Unknown moderation program ' . $program);
 }
@@ -101,7 +131,8 @@ foreach (['administrator', 'editor'] as $role) {
     $token = 'wprs-admin-screen-' . $role . '-token-' . str_repeat('0', 16);
     $_COOKIE[LOGGED_IN_COOKIE] = wp_generate_auth_cookie($user->ID, 2000000000, 'logged_in', $token);
     wp_set_current_user($user->ID);
-    $data['nonces'][$role] = ['delete' => wp_create_nonce('delete-comment_' . $target), 'approve' => wp_create_nonce('approve-comment_' . $target)];
+    $data['nonces'][$role] = ['delete' => wp_create_nonce('delete-comment_' . $target), 'approve' => wp_create_nonce('approve-comment_' . $target),
+        'bulk' => wp_create_nonce('bulk-comments')];
 }
 wp_set_current_user(0);
 unset($_COOKIE[LOGGED_IN_COOKIE]);

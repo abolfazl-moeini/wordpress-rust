@@ -4,6 +4,7 @@
 mod anonymous;
 mod block_editor_settings;
 mod comment;
+mod comments_bulk;
 mod comments_list;
 mod cron;
 mod dashboard;
