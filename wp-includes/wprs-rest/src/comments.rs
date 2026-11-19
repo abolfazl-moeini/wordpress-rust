@@ -540,6 +540,7 @@ fn forbidden_params(q: &crate::params::Query) -> Vec<&'static str> {
         let set = match param {
             "status" => q.string(param).unwrap_or(b"approve") != b"approve",
             "type" => q.string(param).unwrap_or(b"comment") != b"comment",
+            "author_email" => q.string(param).is_some_and(|e| !e.is_empty() && e != b"0"),
             _ => q.ints(param).is_some_and(|ids| !ids.is_empty()),
         };
         if set {
@@ -785,6 +786,9 @@ fn comment_orderby(prefix: &str, orderby: &[u8], order: &str, include: &[i64]) -
 pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     require_unhooked(ctx, "rest_comment_query")?;
     require_comment_filters_unhooked(ctx)?;
+    if q.string("author_email").is_some_and(|e| !e.is_empty()) {
+        return unsupported("author_email comment queries");
+    }
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 {
         return post_notes(ctx, q);
     }

@@ -851,5 +851,15 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// author_email: email validation, then a protected parameter.
+foreach ([
+    'rest-comments-author-email' => '/wp/v2/comments&author_email=reader0@example.test',
+    'rest-comments-author-email-invalid' => '/wp/v2/comments&author_email=not-an-email',
+    'rest-comments-author-email-empty' => '/wp/v2/comments&author_email=',
+    'rest-comments-author-email-with-type' => '/wp/v2/comments&author_email=reader0@example.test&type=pingback&status=hold',
+    'rest-comments-author-email-array' => '/wp/v2/comments&author_email[]=reader0@example.test',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

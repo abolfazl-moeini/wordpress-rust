@@ -48,6 +48,9 @@ enum Arg {
     /// A `string` argument with `format: date-time` (rest_parse_date), as
     /// the before/after collection filters register it.
     DateTime,
+    /// A `string` argument with `format: email`: is_email validation, then
+    /// sanitize_text_field.
+    Email,
     /// An argument registered without a type or validation callback
     /// (the index routes' `context` and `namespace`): any string.
     Free,
@@ -377,7 +380,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.push(("after", Arg::DateTime));
             args.extend([("author", IntArray), ("author_exclude", IntArray)]);
-            args.extend(unported(&["author_email"]));
+            args.push(("author_email", Arg::Email));
             args.push(("before", Arg::DateTime));
             args.extend([("exclude", IntArray), ("include", IntArray)]);
             args.push((
@@ -838,6 +841,33 @@ pub(crate) fn validate<C: crate::RestContext>(
                     }),
                     None => return unsupported(format!("{name} with a trailing newline")),
                 },
+                Value::Array(_) => invalid.push(Invalid {
+                    name,
+                    code: "rest_invalid_type",
+                    message: format!("{name} is not of type string."),
+                    data: assoc(vec![("param", text(name.as_bytes()))]),
+                }),
+                _ => return unsupported(format!("non-string {name} on {route}")),
+            },
+            Arg::Email => match value {
+                Value::String(s) => {
+                    if wprs_formatting::email::is_email(ctx, s).to_bool() {
+                        let clean = wprs_formatting::text::sanitize_text_field(ctx, text(s))
+                            .map_err(|e| RestError::Unsupported(e.to_string()))?;
+                        let Value::String(clean) = clean else {
+                            return unsupported("non-string sanitized email");
+                        };
+                        query.raw.insert(key(name), text(&clean));
+                        query.strings.push((name, clean));
+                    } else {
+                        invalid.push(Invalid {
+                            name,
+                            code: "rest_invalid_email",
+                            message: "Invalid email address.".into(),
+                            data: Value::Null,
+                        });
+                    }
+                }
                 Value::Array(_) => invalid.push(Invalid {
                     name,
                     code: "rest_invalid_type",
