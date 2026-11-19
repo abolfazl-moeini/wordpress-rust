@@ -152,6 +152,16 @@ pub fn the_excerpt<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 /// get_the_date( $format ): the date_format option when `format` is empty.
 pub fn get_the_date<C: ThemeContext>(ctx: &mut C, format: &str) -> Result<Vec<u8>, ThemeError> {
     let post = the_post_row(ctx)?;
+    get_the_date_of(ctx, format, &post)
+}
+
+/// get_the_date( $format, $post ) for another post.
+pub fn get_the_date_of<C: ThemeContext>(
+    ctx: &mut C,
+    format: &str,
+    post: &Row,
+) -> Result<Vec<u8>, ThemeError> {
+    let post = post.clone();
     let pattern = if format.is_empty() {
         crate::date::date_format(ctx)?
     } else {

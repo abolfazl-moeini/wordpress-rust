@@ -1,0 +1,374 @@
+//! The core WP_Widget subclasses (wp-includes/widgets/) that classic
+//! sidebars display through dynamic_sidebar(). Widgets not listed here
+//! refuse.
+use super::{echo, take_hook_error};
+use crate::{ThemeContext, ThemeError};
+use wprs_feeds::content;
+use wprs_hooks::{apply_filters, do_action};
+use wprs_php::{Key, PhpArray, Value};
+
+fn unsupported<T>(part: impl Into<String>) -> Result<T, ThemeError> {
+    Err(ThemeError::Unsupported(part.into()))
+}
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+fn text(value: &[u8]) -> Value {
+    Value::String(value.to_vec())
+}
+
+fn arg(args: &PhpArray, name: &str) -> Vec<u8> {
+    match args.get(&key(name)) {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Int(n)) => n.to_string().into_bytes(),
+        _ => Vec::new(),
+    }
+}
+
+/// `! empty( $instance[ $name ] )`.
+fn set(instance: &PhpArray, name: &str) -> bool {
+    instance.get(&key(name)).is_some_and(Value::to_bool)
+}
+
+/// A core widget class: its id_base and `widget_options['classname']`.
+pub(crate) fn classname(id_base: &str) -> Option<&'static str> {
+    Some(match id_base {
+        "search" => "widget_search",
+        "archives" => "widget_archive",
+        "meta" => "widget_meta",
+        "recent-posts" => "widget_recent_entries",
+        _ => return None,
+    })
+}
+
+/// `$this->widget( $args, $instance )` for a ported core widget.
+pub(crate) fn widget<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    id_base: &str,
+    number: i64,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    match id_base {
+        "search" => search(ctx, args, instance),
+        "archives" => archives(ctx, number, args, instance),
+        "meta" => meta(ctx, args, instance),
+        "recent-posts" => recent_posts(ctx, args, instance),
+        _ => unsupported(format!("the {id_base} widget")),
+    }
+}
+
+/// `apply_filters( 'widget_title', $title, $instance, $this->id_base )`.
+fn widget_title<C: ThemeContext>(
+    ctx: &mut C,
+    title: Vec<u8>,
+    instance: &PhpArray,
+    id_base: &str,
+) -> Result<Vec<u8>, ThemeError> {
+    let filtered = apply_filters(
+        ctx,
+        "widget_title",
+        text(&title),
+        &[Value::Array(instance.clone()), text(id_base.as_bytes())],
+    );
+    take_hook_error(ctx)?;
+    match filtered {
+        Value::String(title) => Ok(title),
+        Value::Null | Value::Bool(false) => Ok(Vec::new()),
+        _ => unsupported("non-string widget_title results"),
+    }
+}
+
+/// `! empty( $instance['title'] ) ? $instance['title'] : $default`.
+fn instance_title(instance: &PhpArray, default: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    match instance.get(&key("title")) {
+        Some(value) if value.to_bool() => match value {
+            Value::String(title) => Ok(title.clone()),
+            _ => unsupported("non-string widget titles"),
+        },
+        _ => Ok(default.to_vec()),
+    }
+}
+
+fn title_markup<C: ThemeContext>(ctx: &mut C, args: &PhpArray, title: &[u8]) {
+    if !title.is_empty() && title != b"0" {
+        echo(
+            ctx,
+            [
+                arg(args, "before_title").as_slice(),
+                title,
+                &arg(args, "after_title"),
+            ]
+            .concat(),
+        );
+    }
+}
+
+/// The navigation_widgets_format: html5 when the theme supports
+/// `navigation-widgets` html5 markup.
+fn navigation_format<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
+    let supported =
+        super::supports::current_theme_supports(ctx, "html5", &[text(b"navigation-widgets")])?;
+    let format: &[u8] = if supported { b"html5" } else { b"xhtml" };
+    let filtered = apply_filters(ctx, "navigation_widgets_format", text(format), &[]);
+    take_hook_error(ctx)?;
+    Ok(matches!(filtered, Value::String(f) if f == b"html5"))
+}
+
+/// The `<nav aria-label>` opening for html5 navigation widgets: the title
+/// without tags, or the default title.
+fn open_nav<C: ThemeContext>(ctx: &mut C, title: &[u8], default: &[u8]) -> Result<(), ThemeError> {
+    let stripped = wprs_php::tags::strip_tags(title);
+    let trimmed = wprs_formatting::protocols::trim(&stripped);
+    let label = if trimmed.is_empty() || trimmed == b"0" {
+        default.to_vec()
+    } else {
+        trimmed.to_vec()
+    };
+    let label = super::general::esc_attr(ctx, &label)?;
+    echo(
+        ctx,
+        [b"<nav aria-label=\"".as_slice(), &label, b"\">"].concat(),
+    );
+    Ok(())
+}
+
+/// WP_Widget_Search::widget().
+fn search<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    let title = instance_title(instance, b"")?;
+    let title = widget_title(ctx, title, instance, "search")?;
+    echo(ctx, arg(args, "before_widget"));
+    title_markup(ctx, args, &title);
+    super::general::get_search_form(ctx, PhpArray::new())?;
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}
+
+/// WP_Widget_Archives::widget() in list mode.
+fn archives<C: ThemeContext>(
+    ctx: &mut C,
+    _number: i64,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    let default_title = b"Archives";
+    let title = instance_title(instance, default_title)?;
+    let title = widget_title(ctx, title, instance, "archives")?;
+    let count = set(instance, "count");
+    if set(instance, "dropdown") {
+        return unsupported("the archives widget dropdown");
+    }
+    echo(ctx, arg(args, "before_widget"));
+    title_markup(ctx, args, &title);
+    let html5 = navigation_format(ctx)?;
+    if html5 {
+        open_nav(ctx, &title, default_title)?;
+    }
+    echo(ctx, b"\n\n\t\t\t<ul>\n\t\t\t\t");
+    if ctx
+        .hooks()
+        .has("widget_archives_args", None, None)
+        .to_bool()
+    {
+        return unsupported("widget_archives_args filters");
+    }
+    let list = crate::archives::wp_get_archives(ctx, b"monthly", "html", count)?;
+    echo(ctx, list);
+    echo(ctx, b"\t\t\t</ul>\n\n\t\t\t");
+    if html5 {
+        echo(ctx, b"</nav>");
+    }
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}
+
+/// WP_Widget_Meta::widget() for an anonymous visitor.
+fn meta<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    let default_title = b"Meta";
+    let title = instance_title(instance, default_title)?;
+    let title = widget_title(ctx, title, instance, "meta")?;
+    echo(ctx, arg(args, "before_widget"));
+    title_markup(ctx, args, &title);
+    let html5 = navigation_format(ctx)?;
+    if html5 {
+        open_nav(ctx, &title, default_title)?;
+    }
+    if ctx.current_user_id() != 0 {
+        return unsupported("the meta widget for logged-in users");
+    }
+    for hook in ["register", "loginout", "login_url", "site_url"] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
+        }
+    }
+    // wp_register(): the registration link when anyone can register.
+    if wprs_options::get(ctx, "users_can_register", None)?.to_bool() {
+        return unsupported("the meta widget's registration link");
+    }
+    echo(ctx, b"\n\t\t<ul>\n\t\t\t\t\t\t<li>");
+    // wp_loginout(): wp_login_url() is site_url( 'wp-login.php', 'login' ).
+    let Value::String(mut login) = wprs_options::get(ctx, "siteurl", None)? else {
+        return unsupported("non-string siteurl");
+    };
+    if !login.starts_with(b"http://") {
+        return unsupported("non-HTTP siteurl for the login link");
+    }
+    login.extend(b"/wp-login.php");
+    let login = super::general::esc_url(ctx, &login)?;
+    echo(
+        ctx,
+        [b"<a href=\"".as_slice(), &login, b"\">Log in</a>"].concat(),
+    );
+    echo(ctx, b"</li>\n\t\t\t<li><a href=\"");
+    let entries = wprs_feeds::permalinks::get_feed_link(ctx, "rss2")?;
+    let entries = super::general::esc_url(ctx, &entries)?;
+    echo(ctx, entries);
+    echo(ctx, b"\">Entries feed</a></li>\n\t\t\t<li><a href=\"");
+    let comments = wprs_feeds::permalinks::get_feed_link(ctx, "comments_rss2")?;
+    let comments = super::general::esc_url(ctx, &comments)?;
+    echo(ctx, comments);
+    echo(ctx, b"\">Comments feed</a></li>\n\n\t\t\t");
+    let wordpress = super::general::esc_url(ctx, b"https://wordpress.org/")?;
+    let powered = [
+        b"<li><a href=\"".as_slice(),
+        &wordpress,
+        b"\">WordPress.org</a></li>",
+    ]
+    .concat();
+    let powered = apply_filters(
+        ctx,
+        "widget_meta_poweredby",
+        text(&powered),
+        &[Value::Array(instance.clone())],
+    );
+    take_hook_error(ctx)?;
+    match powered {
+        Value::String(html) => echo(ctx, html),
+        _ => return unsupported("non-string widget_meta_poweredby results"),
+    }
+    do_action(ctx, "wp_meta", &[]);
+    take_hook_error(ctx)?;
+    echo(ctx, b"\n\t\t</ul>\n\n\t\t");
+    if html5 {
+        echo(ctx, b"</nav>");
+    }
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}
+
+/// WP_Widget_Recent_Posts::widget().
+fn recent_posts<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    let default_title = b"Recent Posts";
+    let title = instance_title(instance, default_title)?;
+    let title = widget_title(ctx, title, instance, "recent-posts")?;
+    let number = match instance.get(&key("number")) {
+        Some(value) if value.to_bool() => value.to_int().abs(),
+        _ => 5,
+    };
+    let number = if number == 0 { 5 } else { number };
+    let show_date = instance.get(&key("show_date")).is_some_and(Value::to_bool);
+    let mut query_args = PhpArray::new();
+    query_args.insert(key("posts_per_page"), Value::Int(number));
+    query_args.insert(key("no_found_rows"), Value::Bool(true));
+    query_args.insert(key("post_status"), text(b"publish"));
+    query_args.insert(key("ignore_sticky_posts"), Value::Bool(true));
+    let query_args = apply_filters(
+        ctx,
+        "widget_posts_args",
+        Value::Array(query_args),
+        &[Value::Array(instance.clone())],
+    );
+    take_hook_error(ctx)?;
+    let Value::Array(query_args) = query_args else {
+        return unsupported("non-array widget_posts_args results");
+    };
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    query.query(ctx, query_args)?;
+    if query.posts.is_empty() {
+        return Ok(());
+    }
+    echo(ctx, b"\n\n\t\t");
+    echo(ctx, arg(args, "before_widget"));
+    echo(ctx, b"\n\t\t");
+    title_markup(ctx, args, &title);
+    let html5 = navigation_format(ctx)?;
+    if html5 {
+        open_nav(ctx, &title, default_title)?;
+    }
+    echo(ctx, b"\n\t\t<ul>\n\t\t\t");
+    let main = super::conditional::main_query(ctx)?;
+    let (_, queried) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
+    for post in &query.posts {
+        let post_title = super::post::get_the_title_of(ctx, post)?;
+        let title = if post_title.is_empty() || post_title == b"0" {
+            b"(no title)".to_vec()
+        } else {
+            post_title
+        };
+        let id = wprs_query::wp_query::post_id(post);
+        let aria_current: &[u8] = if queried == id {
+            b" aria-current=\"page\""
+        } else {
+            b""
+        };
+        // the_permalink( $post ).
+        let permalink = super::post::get_permalink_of(ctx, post)?;
+        let permalink = apply_filters(
+            ctx,
+            "the_permalink",
+            text(&permalink),
+            &[content::post_value(post)],
+        );
+        take_hook_error(ctx)?;
+        let Value::String(permalink) = permalink else {
+            return unsupported("non-string the_permalink results");
+        };
+        let permalink = super::general::esc_url(ctx, &permalink)?;
+        echo(
+            ctx,
+            [
+                b"\t\t\t\t<li>\n\t\t\t\t\t<a href=\"".as_slice(),
+                &permalink,
+                b"\"",
+                aria_current,
+                b">",
+                &title,
+                b"</a>\n\t\t\t\t\t",
+            ]
+            .concat(),
+        );
+        if show_date {
+            let date = super::post::get_the_date_of(ctx, "", post)?;
+            echo(
+                ctx,
+                [
+                    b"\t\t\t\t\t\t<span class=\"post-date\">".as_slice(),
+                    &date,
+                    b"</span>\n\t\t\t\t\t\t\t\t\t",
+                ]
+                .concat(),
+            );
+        }
+        echo(ctx, b"</li>\n\t\t\t\t\t");
+    }
+    echo(ctx, b"</ul>\n\n\t\t");
+    if html5 {
+        echo(ctx, b"</nav>");
+    }
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}

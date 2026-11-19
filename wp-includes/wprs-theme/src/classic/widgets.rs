@@ -148,7 +148,7 @@ pub fn is_active_sidebar<C: ThemeContext>(ctx: &mut C, index: &str) -> Result<bo
 fn registered_widget<C: ThemeContext>(
     ctx: &mut C,
     id: &[u8],
-) -> Result<Option<PhpArray>, ThemeError> {
+) -> Result<Option<(String, i64, PhpArray)>, ThemeError> {
     let id = String::from_utf8_lossy(id).into_owned();
     let Some((base, number)) = id.rsplit_once('-') else {
         return Ok(None);
@@ -188,12 +188,12 @@ fn registered_widget<C: ThemeContext>(
     let Some(instance) = instance else {
         return Ok(None);
     };
-    if base != "block" {
+    if base != "block" && super::legacy_widgets::classname(base).is_none() {
         return unsupported(format!("the {base} widget"));
     }
     match instance {
-        Value::Array(instance) => Ok(Some(instance)),
-        _ => unsupported("non-array block widget instance"),
+        Value::Array(instance) => Ok(Some((base.to_owned(), number, instance))),
+        _ => unsupported(format!("non-array {base} widget instance")),
     }
 }
 
@@ -266,7 +266,10 @@ fn sprintf2(format: &[u8], first: &[u8], second: &[u8]) -> Result<Vec<u8>, Theme
 }
 
 /// dynamic_sidebar( $index ) for a string index.
-pub fn dynamic_sidebar<C: ThemeContext>(ctx: &mut C, index: &str) -> Result<bool, ThemeError> {
+pub fn dynamic_sidebar<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    index: &str,
+) -> Result<bool, ThemeError> {
     let mut index = sanitize_title(ctx, index.as_bytes())?;
     for (id, sidebar) in state(ctx).sidebars.clone() {
         let name = bytes(sidebar.get(&key("name")));
@@ -316,16 +319,37 @@ pub fn dynamic_sidebar<C: ThemeContext>(ctx: &mut C, index: &str) -> Result<bool
     );
     take_hook_error(ctx)?;
     echo(ctx, &before_sidebar);
-    crate::comments::require_unhooked(ctx, &["dynamic_sidebar_params", "dynamic_sidebar"])?;
+    crate::comments::require_unhooked(
+        ctx,
+        &[
+            "dynamic_sidebar_params",
+            "dynamic_sidebar",
+            "widget_display_callback",
+        ],
+    )?;
     let mut did_one = false;
     for (_, id) in ids.iter() {
         let id = match id {
             Value::String(id) => id.clone(),
             _ => continue,
         };
-        let Some(instance) = registered_widget(ctx, &id)? else {
+        let Some((base, number, instance)) = registered_widget(ctx, &id)? else {
             continue;
         };
+        if let Some(classname) = super::legacy_widgets::classname(&base) {
+            // WP_Widget::display_callback( $params[0], array( 'number' => $number ) ).
+            let mut args = sidebar.clone();
+            let before_widget = sprintf2(
+                &bytes(sidebar.get(&key("before_widget"))),
+                &wprs_feeds::content::replace(&id, b"\\", b"_"),
+                classname.as_bytes(),
+            )?;
+            args.insert(key("widget_id"), Value::String(id.clone()));
+            args.insert(key("before_widget"), Value::String(before_widget));
+            super::legacy_widgets::widget(ctx, &base, number, &args, &instance)?;
+            did_one = true;
+            continue;
+        }
         // WP_Widget_Block::widget(): wp_parse_args( $instance, array( 'content' => '' ) ).
         let content = bytes(instance.get(&key("content")));
         let classname = dynamic_classname(ctx, &content)?;

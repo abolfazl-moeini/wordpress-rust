@@ -1807,6 +1807,30 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         convert_chars_cb::<C>,
     );
     add(registry, "bloginfo", "esc_html", 10, 1, esc_html_cb::<C>);
+    add(
+        registry,
+        "widget_title",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_title",
+        "convert_chars",
+        10,
+        1,
+        convert_chars_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_title",
+        "esc_html",
+        10,
+        1,
+        esc_html_cb::<C>,
+    );
     add(registry, "bloginfo_rss", "ent2ncr", 8, 1, ent2ncr_cb::<C>);
     add(
         registry,
