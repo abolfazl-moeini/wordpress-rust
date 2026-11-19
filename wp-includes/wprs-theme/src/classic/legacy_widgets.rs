@@ -44,6 +44,7 @@ pub(crate) fn classname(id_base: &str) -> Option<&'static str> {
         "calendar" => "widget_calendar",
         "categories" => "widget_categories",
         "nav_menu" => "widget_nav_menu",
+        "pages" => "widget_pages",
         _ => return None,
     })
 }
@@ -66,6 +67,7 @@ pub(crate) fn widget<C: ThemeContext + 'static>(
         "calendar" => calendar(ctx, args, instance),
         "categories" => categories(ctx, args, instance),
         "nav_menu" => nav_menu(ctx, args, instance),
+        "pages" => pages(ctx, args, instance),
         _ => unsupported(format!("the {id_base} widget")),
     }
 }
@@ -648,6 +650,53 @@ fn nav_menu<C: ThemeContext>(
         };
     }
     super::nav_menu::wp_nav_menu(ctx, nav_args)?;
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}
+
+/// WP_Widget_Pages::widget().
+fn pages<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    if ctx.hooks().has("widget_pages_args", None, None).to_bool() {
+        return unsupported("widget_pages_args filters");
+    }
+    let default_title = b"Pages";
+    let title = instance_title(instance, default_title)?;
+    let title = widget_title(ctx, title, instance, "pages")?;
+    let string_of = |name: &str| -> Result<Vec<u8>, ThemeError> {
+        match instance.get(&key(name)) {
+            Some(value) if value.to_bool() => match value {
+                Value::String(s) => Ok(s.clone()),
+                Value::Int(n) => Ok(n.to_string().into_bytes()),
+                _ => unsupported(format!("non-string pages widget {name}")),
+            },
+            _ => Ok(Vec::new()),
+        }
+    };
+    let mut sortby = string_of("sortby")?;
+    if sortby.is_empty() || sortby == b"menu_order" {
+        sortby = b"menu_order, post_title".to_vec();
+    }
+    let exclude = string_of("exclude")?;
+    let output = super::pages::wp_list_pages(ctx, &sortby, &exclude)?;
+    if output.is_empty() {
+        return Ok(());
+    }
+    echo(ctx, arg(args, "before_widget"));
+    title_markup(ctx, args, &title);
+    let html5 = navigation_format(ctx)?;
+    if html5 {
+        open_nav(ctx, &title, default_title)?;
+    }
+    echo(ctx, b"\n\t\t\t<ul>\n\t\t\t\t");
+    echo(ctx, output);
+    echo(ctx, b"\t\t\t</ul>\n\n\t\t\t");
+    if html5 {
+        echo(ctx, b"</nav>");
+    }
     echo(ctx, arg(args, "after_widget"));
     Ok(())
 }

@@ -20,6 +20,7 @@ pub mod legacy_widgets;
 pub mod menus;
 pub mod mods;
 pub mod nav_menu;
+pub mod pages;
 pub mod post;
 pub mod supports;
 pub mod tags;
