@@ -620,6 +620,19 @@ def programs(data):
                                                'title': 'Gallery empty', 'status': 'publish',
                                                'content': '[gallery ids="999999"]\n\n[gallery ids="999998" orderby="rand"]'}),
                                            page('/?p={last}')]),
+        # GET /wp/v2/media collection filters: media_type, mime_type and the
+        # search that also matches file names (parent=0 leaves out att-self,
+        # whose parent cycle is a PHP fatal error).
+        ('rest-media-type-filters', [raw('notes.txt', prose, 'text/plain'), raw('harbour-view.png', png, 'image/png'),
+                                     get('/wp/v2/media&parent=0&media_type=image', user=None),
+                                     get('/wp/v2/media&parent=0&media_type[]=text&media_type[]=image', user=None),
+                                     get('/wp/v2/media&parent=0&mime_type=image/png', user=None),
+                                     get('/wp/v2/media&parent=0&mime_type=image/x-unknown', user=None),
+                                     get('/wp/v2/media&parent=0&media_type=bogus', user=None)]),
+        ('rest-media-search', [raw('harbour-view.png', png, 'image/png'),
+                               get('/wp/v2/media&parent=0&search=harbour', user=None),
+                               get('/wp/v2/media&parent=0&search=sized', user=None),
+                               get('/wp/v2/media&parent=0&search=nothing-here', user=None)]),
     ]
 
 
