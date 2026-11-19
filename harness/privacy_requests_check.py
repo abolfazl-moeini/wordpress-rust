@@ -27,20 +27,21 @@ from compare import differences, normalized
 
 SUITE = 'admin:privacy-requests'
 SCREEN = '/wp-admin/export-personal-data.php'
+ERASE_SCREEN = '/wp-admin/erase-personal-data.php'
 CONFIRM = re.compile(rb'request_id=(\d+)&confirm_key=([A-Za-z0-9]{20})')
 
 
-def add(who, confirm=True):
+def add(who, confirm=True, kind='export_personal_data', screen=SCREEN):
     form = [('username_or_email_for_privacy_request', who)]
     if confirm:
         form.append(('send_confirmation_email', '1'))
     return form + [('submit', 'Send Request'), ('_wpnonce', '{nonce}'),
-                   ('_wp_http_referer', SCREEN), ('action', 'add_export_personal_data_request'),
-                   ('type_of_action', 'export_personal_data')]
+                   ('_wp_http_referer', screen), ('action', 'add_%s_request' % kind),
+                   ('type_of_action', kind)]
 
 
-def bulk(action, count):
-    return [('_wpnonce', '{bulk}'), ('_wp_http_referer', SCREEN), ('action', action),
+def bulk(action, count, screen=SCREEN):
+    return [('_wpnonce', '{bulk}'), ('_wp_http_referer', screen), ('action', action),
             *[('request_id[]', '{id%d}' % i) for i in range(count)], ('action2', '-1')]
 
 
@@ -62,6 +63,21 @@ PROGRAMS = [
     ('bulk-complete', 'administrator', [('confirmed@example.test', 'confirmed')], bulk('complete', 1), 0),
     ('row-complete-link', 'administrator', [('confirmed@example.test', 'confirmed')],
      SCREEN + '?action=complete&request_id%5B0%5D={id0}&_wpnonce={bulk}', 0),
+]
+# The same programs on erase-personal-data.php (remove_personal_data).
+ERASE = 'remove_personal_data'
+ERASE_PROGRAMS = [
+    ('erase-screen-empty', 'administrator', [], None, 0),
+    ('erase-screen-editor', 'editor', [], None, 0),
+    ('erase-screen-requests', 'administrator',
+     [('pending@example.test', 'pending'), ('confirmed@example.test', 'confirmed')], None, 0),
+    ('erase-add-email', 'administrator', [], add('wprs-requester@example.test', kind=ERASE, screen=ERASE_SCREEN), 1),
+    ('erase-add-confirmed', 'administrator', [],
+     add('wprs-confirmed@example.test', confirm=False, kind=ERASE, screen=ERASE_SCREEN), 0),
+    ('erase-bulk-resend', 'administrator', [('pending@example.test', 'pending')],
+     bulk('resend', 1, ERASE_SCREEN), 1),
+    ('erase-bulk-complete', 'administrator', [('confirmed@example.test', 'confirmed')],
+     bulk('complete', 1, ERASE_SCREEN), 0),
 ]
 
 
@@ -128,13 +144,15 @@ def cases(native, root, local, binary, config, selected, fetch):
             # The add form's personal-data-request nonce, then the table's
             # bulk-privacy_requests nonce.
             nonce, bulk_nonce = (found + ['0123456789', '0123456789'])[:2]
-            for name, role, existing, form, mails in PROGRAMS:
+            programs = [(p, SCREEN, 'export_personal_data') for p in PROGRAMS]
+            programs += [(p, ERASE_SCREEN, ERASE) for p in ERASE_PROGRAMS]
+            for (name, role, existing, form, mails), screen, kind in programs:
                 current[0] = name
                 errors, stable = [], False
                 for _attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
                     try:
-                        ids = oracle('setup-requests', {'requests': existing})['ids'] if existing else []
+                        ids = oracle('setup-requests', {'requests': existing, 'type': kind})['ids'] if existing else []
 
                         def fill(value):
                             value = value.replace('{nonce}', nonce).replace('{bulk}', bulk_nonce)
@@ -145,7 +163,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         headers = {'Cookie': users[role]['cookie']}
                         body = None
                         method = 'GET'
-                        path = SCREEN
+                        path = screen
                         if isinstance(form, str):
                             path = fill(form)
                         elif form is not None:

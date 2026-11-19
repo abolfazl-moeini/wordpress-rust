@@ -79,7 +79,10 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         return super::user_edit::user_new(ctx, query);
     }
     if pagenow == "export-personal-data.php" {
-        return super::privacy_requests::serve(ctx, query);
+        return super::privacy_requests::serve(ctx, query, super::privacy_requests::EXPORT);
+    }
+    if pagenow == "erase-personal-data.php" {
+        return super::privacy_requests::serve(ctx, query, super::privacy_requests::ERASE);
     }
     if pagenow == "options-privacy.php" {
         return privacy_screen(ctx, query);

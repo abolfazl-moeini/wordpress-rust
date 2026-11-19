@@ -19,7 +19,7 @@ if ($mode === 'setup-requests') {
     // listable status).
     $data['ids'] = [];
     foreach ($data['requests'] as [$email, $status]) {
-        $id = wp_create_user_request($email, 'export_personal_data', [], $status);
+        $id = wp_create_user_request($email, $data['type'] ?? 'export_personal_data', [], $status);
         if (is_wp_error($id)) { throw new RuntimeException('Could not create the request'); }
         $data['ids'][] = $id;
         if ($status === 'confirmed') { update_post_meta($id, '_wp_user_request_confirmed_timestamp', time()); }
