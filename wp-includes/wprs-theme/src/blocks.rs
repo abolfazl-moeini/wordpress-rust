@@ -247,6 +247,30 @@ pub fn render<C: ThemeContext>(
         Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
         Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
         Some(b"core/tabs") => tabs(ctx, inner)?,
+        // render_block_core_accordion and block_core_accordion_item_render
+        // return empty content unchanged before any directive or state.
+        Some(b"core/accordion") | Some(b"core/accordion-item") => {
+            if !inner.is_empty() {
+                return unsupported("accordion directives and state");
+            }
+            Vec::new()
+        }
+        // render_block_core_playlist: wp_unique_id( 'playlist-' ) first; with
+        // no inner playlist-track blocks there are no tracks and it returns ''.
+        Some(b"core/playlist") => {
+            if !block.inner_blocks.is_empty() {
+                return unsupported("playlist tracks");
+            }
+            crate::wp_unique_id(ctx, b"playlist-");
+            Vec::new()
+        }
+        // render_block_core_playlist_track: '' when empty( $attributes['id'] ).
+        Some(b"core/playlist-track") => {
+            if attribute(block, &["id"]).is_some_and(Value::to_bool) {
+                return unsupported("playlist track markup");
+            }
+            Vec::new()
+        }
         // block_core_tab_list_render_callback and block_core_tab_panel_render
         // leave markup without their wrapper element untouched; the panel's
         // static counter only feeds ids that need that element.
