@@ -9,6 +9,7 @@ changes. All mutation is restricted to the named disposable fixture
 databases.
 """
 import os
+import contextlib
 import json
 import re
 
@@ -33,6 +34,14 @@ SCREENS = [
     ('themes-resume-error', 'administrator', '/wp-admin/themes.php?error=resuming'),
     ('themes-search', 'administrator', '/wp-admin/themes.php?search=four'),
     ('themes-theme', 'administrator', '/wp-admin/themes.php?theme=twentytwentyfour'),
+    ('plugins', 'administrator', '/wp-admin/plugins.php'),
+    ('plugins-editor', 'editor', '/wp-admin/plugins.php'),
+    ('plugins-active', 'administrator', '/wp-admin/plugins.php?plugin_status=active'),
+    ('plugins-search', 'administrator', '/wp-admin/plugins.php?s=hello'),
+    ('plugins-activated', 'administrator', '/wp-admin/plugins.php?activate=true'),
+    ('plugins-deactivated-multi', 'administrator', '/wp-admin/plugins.php?deactivate-multi=true'),
+    ('plugins-error', 'administrator', '/wp-admin/plugins.php?error=true&charsout=0&plugin=hello.php'),
+    ('plugins-deleted', 'administrator', '/wp-admin/plugins.php?deleted=1'),
 ]
 
 # Compared after option_setup stored each user's dashboard layout.
@@ -73,6 +82,15 @@ def switched_with_sidebars(native, users=None):
               '"sidebar-2":["block-5","block-6"]}}', '--format=json')
 
 
+def recently(native, users=None):
+    """A recently deactivated plugin that is no longer installed, and an
+    entry older than a week."""
+    import time
+    native.wp('option', 'update', 'recently_activated',
+              json.dumps({'nope.php': int(time.time()) - 60, 'old.php': int(time.time()) - 8 * 86400}),
+              '--format=json', '--autoload=no')
+
+
 def mirror_pattern_caches(native):
     """docs/DEVIATIONS.md, "Theme pattern file caches": the reference's
     `wp_theme_files_patterns-<md5(theme path)>` site transients, which the
@@ -105,7 +123,9 @@ def seed_updates(native, root):
 # Nonces made by the reference for actions no page prints: (key, action).
 MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 'delete-theme_nothemehere'),
                ('deleteempty', 'delete-theme_'), ('switchempty', 'switch-theme_'),
-               ('switchtwentytwentyfive', 'switch-theme_twentytwentyfive')]
+               ('switchtwentytwentyfive', 'switch-theme_twentytwentyfive'),
+               ('activatenope', 'activate-plugin_nope.php'), ('activateindex', 'activate-plugin_index.php'),
+               ('deactivatenope', 'deactivate-plugin_nope.php'), ('bulkplugins', 'bulk-plugins')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -227,9 +247,57 @@ PROGRAMS = [
     # Screens with another compiled-in theme active.
     ('themes-twentytwentyfour-active', 'administrator', 'GET', '/wp-admin/themes.php', None, switched),
     ('dashboard-twentytwentyfour-active', 'author', 'GET', '/wp-admin/', None, switched),
+    # plugins.php actions on a site without plugins.
+    ('plugin-activate-missing', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce={nonce:activatenope}', None),
+    ('plugin-activate-no-header', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=index.php&_wpnonce={nonce:activateindex}', None),
+    ('plugin-activate-bad-nonce', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789', None),
+    ('plugin-deactivate', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=deactivate&plugin=nope.php&plugin_status=inactive&paged=2'
+     '&_wpnonce={nonce:deactivatenope}', None),
+    ('plugin-activate-selected', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'activate-selected'), ('checked[]', 'nope.php'), ('checked[]', 'other.php'),
+      ('_wpnonce', '{nonce:bulkplugins}'), ('plugin_status', 'all'), ('paged', '1')], recently),
+    ('plugin-activate-selected-empty', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'activate-selected'), ('_wpnonce', '{nonce:bulkplugins}')]),
+    ('plugin-deactivate-selected', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'deactivate-selected'), ('checked[]', 'nope.php'), ('_wpnonce', '{nonce:bulkplugins}')]),
+    ('plugin-delete-selected-empty', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'delete-selected'), ('_wpnonce', '{nonce:bulkplugins}')]),
+    ('plugin-bulk-bad-nonce', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'activate-selected'), ('checked[]', 'nope.php'), ('_wpnonce', '0123456789')]),
+    ('plugin-clear-recent', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', '-1'), ('clear-recent-list', 'Clear List'), ('plugin_status', 'recently_activated')], recently),
+    ('plugin-auto-update', 'administrator', 'GET', '/wp-admin/plugins.php?action=enable-auto-update&plugin=nope.php',
+     None),
+    ('plugins-recently-active', 'administrator', 'GET', '/wp-admin/plugins.php?plugin_status=recently_activated',
+     None, recently),
     # Saved layouts read back by the dashboard.
     ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
 ]
+
+
+@contextlib.contextmanager
+def no_php_plugins(local):
+    """The stock PHP plugins (Akismet, Hello Dolly) moved out of the
+    reference site for this suite: wprs never reads PHP plugin files, so the
+    comparable state is a site with no plugins installed. Restored after."""
+    plugins = instance.SITE / 'wp-content/plugins'
+    aside = local / 'core-plugins-aside'
+    aside.mkdir(exist_ok=True)
+    moved = []
+    try:
+        for entry in sorted(plugins.iterdir()):
+            if entry.name != 'index.php':
+                entry.rename(aside / entry.name)
+                moved.append(entry.name)
+        yield
+    finally:
+        for name in moved:
+            (aside / name).rename(plugins / name)
+        aside.rmdir()
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -243,7 +311,10 @@ def cases(native, root, local, binary, config, selected, fetch):
         core_nonces(fetch, users, nonces)
         made_nonces(native, root, users, nonces)
 
-    return admin_users_check.run(
+    if selected is not None and selected not in (SCREEN_SUITE, WRITE_SUITE):
+        return []
+    with no_php_plugins(local):
+        return admin_users_check.run(
         native, root, local, binary, config, selected, fetch, name='core', screen_suite=SCREEN_SUITE,
         write_suite=WRITE_SUITE, screen_list=SCREENS, option_screens=OPTION_SCREENS, option_setup=option_layouts,
         programs=programs, nonce_setup=nonce_setup)

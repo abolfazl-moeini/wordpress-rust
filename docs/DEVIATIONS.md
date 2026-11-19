@@ -161,3 +161,22 @@ themes.php?action=delete reaches delete_theme() only after its nonce,
 capability and existence checks, which are ported. Themes are compiled into
 the binary (SPEC §7.4), so removing one is a rebuild without its crate; the
 delete itself answers 501.
+
+## No PHP plugins are installed
+
+wprs never reads or runs PHP plugin files (SPEC §2.3), and no Rust plugin is
+compiled in yet, so plugins.php lists no plugins: its plugin directory holds
+only the stock `index.php`. Actions naming a plugin take WordPress's paths for
+a plugin that is not installed: activation fails validate_plugin() ("Plugin
+file does not exist." or, for the directory and index.php, "The plugin does
+not have a valid header."), deactivation finds nothing active but records the
+name in `recently_activated`, bulk actions on inactive or absent plugins
+redirect. Deleting plugins, plugin updates, the activation error scrape and
+resuming paused plugins answer 501. An `active_plugins` list naming a plugin
+answers 501: that plugin's code cannot run.
+
+Harness: `harness/admin_core_check.py` moves the reference's stock PHP
+plugins (Akismet, Hello Dolly) out of its site for that suite and restores
+them afterwards; the harness's own oracle mu-plugin hides must-use plugins
+from list screens (`show_advanced_plugins`), since it is test configuration
+and wprs has no must-use plugins.

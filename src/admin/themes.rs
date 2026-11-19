@@ -251,28 +251,39 @@ pub(crate) fn stored_object(value: &Value) -> Option<(String, PhpArray)> {
     }
 }
 
-/// wp_update_themes() as hooked on load-themes.php (an hour's timeout),
-/// with the update request failing: a changed or stale check stores the
-/// new last_checked time and stops.
+/// wp_update_themes() as hooked on load-themes.php (an hour's timeout).
 fn update_themes(ctx: &mut Ctx, themes: &[&'static Bundled]) -> Result<()> {
+    require_unhooked(ctx, "themes_update_check_locales")?;
+    let checked: Vec<(String, String)> = themes
+        .iter()
+        .map(|t| (t.stylesheet.to_string(), file_header(t, "Version")))
+        .collect();
+    offline_update_check(ctx, "update_themes", 3600, &checked)
+}
+
+/// wp_update_themes() / wp_update_plugins() with the update request failing
+/// (SPEC §6.21): within `timeout` of the last check and with the installed
+/// versions unchanged nothing happens; otherwise the transient gets the new
+/// last_checked time and the check stops, as when wordpress.org is out of
+/// reach.
+pub(crate) fn offline_update_check(
+    ctx: &mut Ctx,
+    transient: &str,
+    timeout: i64,
+    checked: &[(String, String)],
+) -> Result<()> {
     for hook in [
-        "pre_site_transient_update_themes",
-        "site_transient_update_themes",
-        "pre_set_site_transient_update_themes",
-        "themes_update_check_locales",
-        "pre_http_request",
+        format!("pre_site_transient_{transient}"),
+        format!("site_transient_{transient}"),
+        format!("pre_set_site_transient_{transient}"),
+        "pre_http_request".into(),
     ] {
-        require_unhooked(ctx, hook)?;
+        require_unhooked(ctx, &hook)?;
     }
-    let mut checked = Vec::new();
-    for theme in themes {
-        checked.push((theme.stylesheet, file_header(theme, "Version")));
-    }
-    let last =
-        wprs_options::site_transients::get(ctx, "update_themes").map_err(|e| e.to_string())?;
+    let last = wprs_options::site_transients::get(ctx, transient).map_err(|e| e.to_string())?;
     let mut properties = match stored_object(&last) {
         Some((class, properties)) if class == "stdClass" => properties,
-        Some(_) => return unsupported("update_themes transients of other classes"),
+        Some(_) => return unsupported("update transients of other classes"),
         None => PhpArray::new(),
     };
     let prop = |name: &str| {
@@ -282,9 +293,9 @@ fn update_themes(ctx: &mut Ctx, themes: &[&'static Bundled]) -> Result<()> {
     };
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     let time_not_changed = match prop("last_checked") {
-        Some(Value::Int(t)) => 3600 > now - t,
+        Some(Value::Int(t)) => timeout > now - t,
         Some(Value::String(s)) if !s.is_empty() && s.iter().all(u8::is_ascii_digit) => {
-            3600 > now - Value::String(s).to_int()
+            timeout > now - Value::String(s).to_int()
         }
         None | Some(Value::Null) => false,
         Some(_) => return unsupported("non-integer update check times"),
@@ -294,13 +305,13 @@ fn update_themes(ctx: &mut Ctx, themes: &[&'static Bundled]) -> Result<()> {
         let stored = match prop("checked") {
             Some(Value::Array(a)) => a,
             None | Some(Value::Null) => PhpArray::new(),
-            Some(_) => return unsupported("non-array checked theme versions"),
+            Some(_) => return unsupported("non-array checked versions"),
         };
-        for (slug, version) in &checked {
+        for (slug, version) in checked {
             match stored.get(&Key::from_bytes(slug.as_bytes().to_vec())) {
                 Some(Value::String(v)) if v == version.as_bytes() => {}
                 Some(Value::Int(_) | Value::Float(_)) => {
-                    return unsupported("numeric checked theme versions");
+                    return unsupported("numeric checked versions");
                 }
                 _ => changed = true,
             }
@@ -327,7 +338,7 @@ fn update_themes(ctx: &mut Ctx, themes: &[&'static Bundled]) -> Result<()> {
         class: "stdClass".into(),
         properties,
     };
-    wprs_options::site_transients::set(ctx, "update_themes", value, &Value::Int(0))
+    wprs_options::site_transients::set(ctx, transient, value, &Value::Int(0))
         .map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -1028,20 +1039,33 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
 
 /// The `updates` script data: _wpUpdatesSettings and _wpUpdatesItemCounts.
 pub(crate) fn update_localizations(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    update_settings(ctx, admin)?;
+    item_counts(ctx, admin, None)
+}
+
+/// The `updates` script's _wpUpdatesSettings.
+pub(crate) fn update_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     let updates = nonce(ctx, "updates")?;
     admin.scripts.localize_raw(
         "updates",
         "_wpUpdatesSettings",
         &format!("{{\"ajax_nonce\":\"{updates}\"}}"),
     );
+    Ok(())
+}
+
+/// _wpUpdatesItemCounts: the plugin lists (plugins.php) and
+/// wp_get_update_data().
+pub(crate) fn item_counts(ctx: &mut Ctx, admin: &mut Admin, plugins: Option<&str>) -> Result<()> {
     let counts = page::update_counts(ctx, admin)?;
     if counts.total != 0 {
         return unsupported("pending update counts");
     }
+    let plugins = plugins.map_or(String::new(), |p| format!("\"plugins\":{p},"));
     admin.scripts.localize_raw(
         "updates",
         "_wpUpdatesItemCounts",
-        "{\"totals\":{\"counts\":{\"plugins\":0,\"themes\":0,\"wordpress\":0,\"translations\":0,\"total\":0},\"title\":\"\"}}",
+        &format!("{{{plugins}\"totals\":{{\"counts\":{{\"plugins\":0,\"themes\":0,\"wordpress\":0,\"translations\":0,\"total\":0}},\"title\":\"\"}}}}"),
     );
     Ok(())
 }

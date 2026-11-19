@@ -23,6 +23,7 @@ mod media_list;
 mod menu;
 mod options;
 mod page;
+mod plugins;
 mod privacy;
 mod profile;
 mod screen_ajax;
@@ -89,6 +90,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/widgets.php" => "widgets.php",
         "/wp-admin/users.php" => "users.php",
         "/wp-admin/themes.php" => "themes.php",
+        "/wp-admin/plugins.php" => "plugins.php",
         "/wp-admin/user-edit.php" => "user-edit.php",
         "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,
@@ -117,6 +119,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                     | "user-new.php"
                     | "profile.php"
                     | "options-privacy.php"
+                    | "plugins.php"
             ))
     {
         return Ok(None);

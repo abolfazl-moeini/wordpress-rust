@@ -58,6 +58,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if matches!(pagenow, "nav-menus.php" | "widgets.php") {
         return theme_feature_screen(ctx, pagenow, query);
     }
+    if pagenow == "plugins.php" {
+        return super::plugins::serve(ctx, query);
+    }
     if pagenow == "themes.php" {
         return super::themes::serve(ctx, query);
     }

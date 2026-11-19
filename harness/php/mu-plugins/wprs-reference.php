@@ -11,3 +11,11 @@
  * same way, so pattern responses compare like for like.
  */
 add_filter( 'should_load_remote_block_patterns', '__return_false' );
+
+/*
+ * This oracle mu-plugin is test configuration, not part of the site under
+ * test, and wprs has no must-use plugins: list screens (plugins.php, Site
+ * Health info) leave must-use plugins out, as for a site without any
+ * (docs/DEVIATIONS.md, "No PHP plugins are installed").
+ */
+add_filter( 'show_advanced_plugins', static fn( $show, $type ) => 'mustuse' === $type ? false : $show, 10, 2 );

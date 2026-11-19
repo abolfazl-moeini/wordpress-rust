@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (dashboard layout and Quick Draft, themes.php and theme switching).
+Updated: 2026-11-19 (dashboard, themes.php and theme switching, plugins.php).
 
 ## Scope and priority
 
@@ -106,7 +106,12 @@ capabilities) and M5 (REST reads).
   activation through switch_theme() and the next load's check_theme_switched()
   (menu/sidebar remapping, saved-sidebar restore, rule flush; plain
   permalinks only), delete and auto-update branches; deleting a compiled-in
-  theme refuses (`admin:core` 16 screens, `admin:core-writes` 35 programs).
+  theme refuses.
+- Plugins: plugins.php for a site with no plugins (no PHP plugins ever run;
+  none are compiled in): list, search, notices, offline wp_update_plugins,
+  dependency data, recently_activated upkeep, activate/deactivate/bulk/clear
+  branches; delete, update, error-scrape and resume refuse
+  (`admin:core` 24 screens, `admin:core-writes` 47 programs).
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 
