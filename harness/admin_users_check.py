@@ -472,10 +472,6 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                 current[0] = 'screens'
                 screens(SCREENS)
                 after = snapshot('compare')
-                if not after['passed'] and os.environ.get('WPRS_DEBUG_DUMP'):
-                    import subprocess as sp
-                    for db in ('wprs_reference_w90e65a62', 'wprs_test_w90e65a62'):
-                        sp.run(f"/Users/cullen/developer/wordpress-rust/harness/.local/tools/mysql-8.0.40-macos14-arm64/bin/mysql --defaults-file=/Users/cullen/developer/wordpress-rust/harness/.local/root.cnf {db} -e 'select option_name, option_value, autoload from wp_options order by option_name' > {local}/dbg-{db}.txt 2>&1", shell=True)
                 if not after['passed']:
                     screen_rows.append({'id': 'screens-database-state', 'passed': False,
                                         'errors': [{'field': 'database-state', 'differences': after['differences']}]})

@@ -121,11 +121,14 @@ capabilities) and M5 (REST reads).
 - Import: import.php with wp_get_popular_importers()'s offline list and the
   invalid-importer notice/redirect. About, Credits (offline), Freedoms (with
   the privacy-notice redirect), Privacy and Get Involved screens
-  (`admin:core` 55 screens, `admin:core-writes` 65 programs).
+  (`admin:core` 57 screens, `admin:core-writes` 67 programs).
 - moderation.php, admin-post.php (logged in, no handlers), press-this.php
   (no plugin), link-manager.php/link-add.php denial pages, revision.php's
-  redirect when no revision is named; link.php and the revisions screen
-  refuse.
+  redirect when no revision is named, upgrade.php's "No Update Required";
+  link.php and the revisions screen refuse.
+- admin_init's _maybe_update_core/_plugins/_themes run offline: a due check
+  stamps last_checked and stops, as WordPress does when wordpress.org is out
+  of reach (they were skipped before).
 - site-health.php refuses: its direct tests report PHP runtime facts (PHP
   version, modules, server); what wprs reports there needs an owner rule.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth

@@ -237,3 +237,56 @@ pub(crate) fn admin_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
     response.status = 400;
     Ok(response)
 }
+
+/// upgrade.php with the database at the pinned version: "No Update
+/// Required".
+pub(crate) fn upgrade(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+    if get
+        .iter()
+        .any(|(key, _)| !matches!(key, Key::String(k) if k == b"step"))
+        || matches!(get.get(&Key::from_bytes(b"step".to_vec())), Some(Value::String(s)) if s == b"upgrade_db")
+    {
+        return unsupported("upgrade.php database upgrades");
+    }
+    let db_version = page::option(ctx, "db_version")?.to_int();
+    if db_version != 61833 {
+        return unsupported("upgrade.php with an older database");
+    }
+    for hook in [
+        "nocache_headers",
+        "style_loader_src",
+        "style_loader_tag",
+        "print_styles_array",
+        "language_attributes",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    // delete_site_transient( 'update_core' ) under WP_INSTALLING clears the
+    // object cache only.
+    let home = lossy(&page::option_bytes(ctx, "home")?);
+    if home
+        .bytes()
+        .any(|b| matches!(b, b'"' | b'<' | b'>' | b'&' | b'\''))
+    {
+        return unsupported("home URLs needing escapes");
+    }
+    let charset = lossy(&page::option_bytes(ctx, "blog_charset")?);
+    let html_type = lossy(&page::option_bytes(ctx, "html_type")?);
+    let body = super::dashboard::fill(ctx, include_str!("templates/upgrade.html"))?;
+    Ok(Response {
+        status: 200,
+        headers: vec![
+            (
+                "Content-Type".into(),
+                format!("{html_type}; charset={charset}"),
+            ),
+            ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
+            (
+                "Cache-Control".into(),
+                "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+            ),
+        ],
+        body: body.into_bytes(),
+    })
+}

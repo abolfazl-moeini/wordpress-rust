@@ -69,6 +69,8 @@ SCREENS = [
     ('press-this-author', 'author', '/wp-admin/press-this.php'),
     ('moderation-subscriber', 'subscriber', '/wp-admin/moderation.php'),
     ('admin-post-empty', 'administrator', '/wp-admin/admin-post.php'),
+    ('upgrade', 'subscriber', '/wp-admin/upgrade.php'),
+    ('upgrade-step', 'administrator', '/wp-admin/upgrade.php?step=1'),
     ('admin-post-unknown', 'author', '/wp-admin/admin-post.php?action=frob'),
     ('link-add-editor', 'editor', '/wp-admin/link-add.php'),
     ('link-manager', 'administrator', '/wp-admin/link-manager.php'),
@@ -132,6 +134,10 @@ def recently(native, users=None):
     native.wp('option', 'update', 'recently_activated',
               json.dumps({'nope.php': int(time.time()) - 60, 'old.php': int(time.time()) - 8 * 86400}),
               '--format=json', '--autoload=no')
+
+
+STALE_UPDATES = ("foreach (array('update_core', 'update_plugins', 'update_themes') as $name) {"
+                 " $t = get_site_transient($name); $t->last_checked = 1700000000; set_site_transient($name, $t); }")
 
 
 def health(counts):
@@ -364,6 +370,12 @@ PROGRAMS = [
      lambda native, users=None: native.wp('option', 'update', 'admin_email_lifespan',
                                           str(int(__import__('time').time()) + 3 * 86400))),
     ('dashboard-remind-later-stale', 'administrator', 'GET', '/wp-admin/index.php?admin_email_remind_later=1', None),
+    # Update checks that are due on admin_init, with wordpress.org out of
+    # reach: each transient's last_checked is stamped.
+    ('dashboard-stale-updates', 'administrator', 'GET', '/wp-admin/', None,
+     lambda native, users=None: native.wp('eval', STALE_UPDATES)),
+    ('dashboard-missing-core-update', 'editor', 'GET', '/wp-admin/', None,
+     lambda native, users=None: native.wp('transient', 'delete', 'update_core', '--network')),
     # Saved layouts read back by the dashboard.
     ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
 ]

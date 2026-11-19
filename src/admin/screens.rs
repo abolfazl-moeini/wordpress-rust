@@ -366,7 +366,105 @@ pub(crate) fn admin_init_events(ctx: &mut Ctx) -> Result<()> {
     {
         cron::schedule_single_event(ctx, 60, "wp_update_comment_type_batch")?;
     }
+    maybe_update_checks(ctx)?;
     privacy_text_change_check(ctx)
+}
+
+/// `last_checked` of a stored update transient, None when unset.
+fn last_checked(value: &Value) -> Result<Option<i64>> {
+    let Some((_, properties)) = super::themes::stored_object(value) else {
+        return Ok(None);
+    };
+    match properties.get(&wprs_php::Key::from_bytes(b"last_checked".to_vec())) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Int(t)) => Ok(Some(*t)),
+        Some(_) => unsupported("non-integer update check times"),
+    }
+}
+
+/// _maybe_update_core(), _maybe_update_plugins() and _maybe_update_themes()
+/// on admin_init. wprs never asks wordpress.org (SPEC §6.21): a check that
+/// is due stamps its transient's last_checked and stops, as WordPress does
+/// when the request fails.
+fn maybe_update_checks(ctx: &mut Ctx) -> Result<()> {
+    for hook in [
+        "pre_site_transient_update_core",
+        "site_transient_update_core",
+        "pre_set_site_transient_update_core",
+        "core_version_check_locale",
+        "pre_http_request",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let core = wprs_options::site_transients::get(ctx, "update_core").map_err(|e| e.to_string())?;
+    let stored = super::themes::stored_object(&core);
+    let version = stored.as_ref().and_then(|(_, p)| {
+        p.get(&wprs_php::Key::from_bytes(b"version_checked".to_vec()))
+            .cloned()
+    });
+    let current_version = matches!(&version, Some(Value::String(v)) if v == b"7.1.4");
+    let fresh = last_checked(&core)?.is_some_and(|t| 12 * 3600 > now - t);
+    if !(fresh && current_version) {
+        // wp_version_check(): a missing or outdated transient starts over.
+        let mut properties = match stored {
+            Some((class, properties)) if class == "stdClass" && current_version => properties,
+            Some((class, _)) if class != "stdClass" => {
+                return unsupported("update_core transients of other classes");
+            }
+            _ => {
+                let mut p = wprs_php::PhpArray::new();
+                p.insert(
+                    wprs_php::Key::from_bytes(b"updates".to_vec()),
+                    Value::Array(wprs_php::PhpArray::new()),
+                );
+                p.insert(
+                    wprs_php::Key::from_bytes(b"version_checked".to_vec()),
+                    Value::String(b"7.1.4".to_vec()),
+                );
+                p
+            }
+        };
+        let recent = match properties.get(&wprs_php::Key::from_bytes(b"last_checked".to_vec())) {
+            Some(Value::Int(t)) => 60 > now - t,
+            _ => false,
+        };
+        if !recent {
+            properties.insert(
+                wprs_php::Key::from_bytes(b"last_checked".to_vec()),
+                Value::Int(now),
+            );
+            let value = Value::Object {
+                class: "stdClass".into(),
+                properties,
+            };
+            wprs_options::site_transients::set(ctx, "update_core", value, &Value::Int(0))
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    let plugins =
+        wprs_options::site_transients::get(ctx, "update_plugins").map_err(|e| e.to_string())?;
+    if !last_checked(&plugins)?.is_some_and(|t| 12 * 3600 > now - t) {
+        require_unhooked(ctx, "plugins_update_check_locales")?;
+        super::themes::offline_update_check(ctx, "update_plugins", 12 * 3600, &[])?;
+    }
+    let themes =
+        wprs_options::site_transients::get(ctx, "update_themes").map_err(|e| e.to_string())?;
+    if !last_checked(&themes)?.is_some_and(|t| 12 * 3600 > now - t) {
+        require_unhooked(ctx, "themes_update_check_locales")?;
+        let installed = super::themes::installed(ctx)?;
+        let checked: Vec<(String, String)> = installed
+            .iter()
+            .map(|t| {
+                (
+                    t.stylesheet.to_string(),
+                    wprs_theme::theme_info::file_header(t, "Version"),
+                )
+            })
+            .collect();
+        super::themes::offline_update_check(ctx, "update_themes", 12 * 3600, &checked)?;
+    }
+    Ok(())
 }
 
 fn admin_init_rest(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
@@ -386,8 +484,7 @@ fn admin_init_rest(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         }
     }
     // wp_admin_headers, send_frame_options_header: response_headers().
-    // _maybe_update_core/_plugins/_themes: update checks against
-    // wordpress.org are removed (SPEC §6.21).
+    // _maybe_update_core/_plugins/_themes: admin_init_events().
     // default_password_nag_handler: acts only on ?default_password_nag=0.
     // _wp_admin_bar_init: WP_Admin_Bar::initialize().
     admin.enqueue_script("admin-bar")?;

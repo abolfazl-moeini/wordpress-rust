@@ -126,6 +126,10 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
     if path == "/wp-admin/moderation.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
         return misc::moderation(ctx).map(Some);
     }
+    // upgrade.php: wp-load.php only.
+    if path == "/wp-admin/upgrade.php" && ctx.method == "GET" {
+        return misc::upgrade(ctx, query).map(Some);
+    }
     // admin-post.php: wp-load.php and admin_init, no auth_redirect().
     if path == "/wp-admin/admin-post.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
         return misc::admin_post(ctx, query).map(Some);
