@@ -207,16 +207,49 @@ def scrape(fetch, path, headers, field='_wpnonce'):
     return found.group(1)
 
 
+def user_nonces(fetch, users, nonces):
+    """The users.php, user-edit.php and profile.php form nonces."""
+    admin = {'Cookie': users['administrator']['cookie']}
+    nonces['bulk'] = scrape(fetch, '/wp-admin/users.php', admin)
+    nonces['delete'] = scrape(fetch, resolve('/wp-admin/users.php?action=delete&user=9&_wpnonce={nonce:bulk}',
+                                             nonces), admin)
+    for user in (1, 6, 8):
+        nonces['edit%d' % user] = scrape(fetch, '/wp-admin/user-edit.php?user_id=%d' % user, admin)
+    nonces['edit9999'] = '0123456789'
+    nonces['profile'] = scrape(fetch, '/wp-admin/profile.php', {'Cookie': users['author']['cookie']})
+    # No reference screen prints a remove-users nonce on a single site; a
+    # stale value exercises the nonce failure.
+    nonces['remove'] = '0123456789'
+
+
+def screen_options(native):
+    """Four users per page and two hidden columns for the administrator."""
+    native.wp('user', 'meta', 'update', '1', 'wp_users_per_page', '4')
+    native.wp('user', 'meta', 'update', '1', 'manageuserscolumnshidden', '["email","role"]', '--format=json')
+
+
 def cases(native, root, local, binary, config, selected, fetch):
+    return run(native, root, local, binary, config, selected, fetch, name='users', screen_suite=SCREEN_SUITE,
+               write_suite=WRITE_SUITE, screen_list=SCREENS, option_screens=OPTION_SCREENS,
+               option_setup=screen_options, programs=PROGRAMS, nonce_setup=user_nonces)
+
+
+def run(native, root, local, binary, config, selected, fetch, *, name, screen_suite, write_suite, screen_list,
+        option_screens, option_setup, programs, nonce_setup):
+    """Screens, then screens after `option_setup`, then write programs with
+    database-state comparison; each against a fresh fixture transfer."""
+    prefix = name
+    SCREEN_SUITE, WRITE_SUITE, SCREENS, OPTION_SCREENS, PROGRAMS = (
+        screen_suite, write_suite, screen_list, option_screens, programs)
     suites = [suite for suite in (SCREEN_SUITE, WRITE_SUITE) if selected is None or selected == suite]
     if not suites:
         return []
     port = instance.ports()[1]
     native.available(port)
-    pristine = local / 'users-fixture-checkpoint.json'
-    program_checkpoint = local / 'users-program-checkpoint.json'
-    admin_payload = local / 'users-admin-private.json'
-    state = local / 'users-state-check.json'
+    pristine = local / f'{name}-fixture-checkpoint.json'
+    program_checkpoint = local / f'{name}-program-checkpoint.json'
+    admin_payload = local / f'{name}-admin-private.json'
+    state = local / f'{name}-state-check.json'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
@@ -225,7 +258,7 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
-            raise RuntimeError('Users screen fixture transfer differs (' + current[0] + ')')
+            raise RuntimeError(f'{name} screen fixture transfer differs (' + current[0] + ')')
         return result
 
     admin_payload.unlink(missing_ok=True)
@@ -240,12 +273,12 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('option', 'update', '_site_transient_timeout_available_translations', '2000000000', '--autoload=no')
         native.wp('option', 'update', '_site_transient_available_translations', '[]', '--format=json', '--autoload=no')
         snapshot('transfer')
-        with (local / 'users-server.log').open('w') as log:
+        with (local / f'{name}-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
                                        '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
             for _ in range(100):
                 if server.poll() is not None:
-                    raise RuntimeError('Users screen target exited; inspect users-server.log')
+                    raise RuntimeError(f'{name} screen target exited; inspect {name}-server.log')
                 try:
                     if fetch(base, '/__wprs/health')['status'] == 200:
                         break
@@ -253,34 +286,25 @@ def cases(native, root, local, binary, config, selected, fetch):
                     pass
                 time.sleep(.05)
             else:
-                raise RuntimeError('Users screen target did not become ready')
-            admin = {'Cookie': users['administrator']['cookie']}
-            nonces = {'bulk': scrape(fetch, '/wp-admin/users.php', admin)}
-            nonces['delete'] = scrape(fetch, resolve('/wp-admin/users.php?action=delete&user=9&_wpnonce={nonce:bulk}',
-                                                     nonces), admin)
-            for user in (1, 6, 8):
-                nonces['edit%d' % user] = scrape(fetch, '/wp-admin/user-edit.php?user_id=%d' % user, admin)
-            nonces['edit9999'] = '0123456789'
-            nonces['profile'] = scrape(fetch, '/wp-admin/profile.php', {'Cookie': users['author']['cookie']})
-            # No reference screen prints a remove-users nonce on a single
-            # site; a stale value exercises the nonce failure.
-            nonces['remove'] = '0123456789'
+                raise RuntimeError(f'{name} screen target did not become ready')
+            nonces = {}
+            nonce_setup(fetch, users, nonces)
             # Rendering the edit forms fills the reference's block style
             # caches; start the comparisons from equal databases again.
             snapshot('transfer')
 
             def screens(items):
-                for name, role, path, *settings in items:
+                for case, role, path, *settings in items:
                     cookie = users[role]['cookie']
                     if settings:
                         cookie = re.sub(r'(wp-settings-\d+=)[^;]*', lambda m: m.group(1) + settings[0], cookie)
                     errors, stable = [], False
                     for _attempt in range(3):
                         errors, stable = send(fetch, base, resolve(path, nonces), {'Cookie': cookie},
-                                              dump=local / f'users-{name}' if os.environ.get('WPRS_DUMP') else None)
+                                              dump=local / f'{prefix}-{case}' if os.environ.get('WPRS_DUMP') else None)
                         if stable:
                             break
-                    screen_rows.append({'id': name, 'passed': stable and not errors, 'errors': errors})
+                    screen_rows.append({'id': case, 'passed': stable and not errors, 'errors': errors})
 
             if SCREEN_SUITE in suites:
                 current[0] = 'screens'
@@ -292,16 +316,14 @@ def cases(native, root, local, binary, config, selected, fetch):
                 current[0] = 'screen options'
                 native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
                 try:
-                    native.wp('user', 'meta', 'update', '1', 'wp_users_per_page', '4')
-                    native.wp('user', 'meta', 'update', '1', 'manageuserscolumnshidden', '["email","role"]',
-                              '--format=json')
+                    option_setup(native)
                     snapshot('transfer')
                     screens(OPTION_SCREENS)
                 finally:
                     native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     snapshot('transfer')
-            for name, role, method, path, form in (PROGRAMS if WRITE_SUITE in suites else []):
-                current[0] = name
+            for case, role, method, path, form in (PROGRAMS if WRITE_SUITE in suites else []):
+                current[0] = case
                 for _attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
                     try:
@@ -312,7 +334,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             body = urlencode([(key, resolve(value, nonces)) for key, value in form]).encode()
                             headers['Content-Type'] = 'application/x-www-form-urlencoded'
                         errors, stable = send(fetch, base, resolve(path, nonces), headers, method, body,
-                                              dump=local / f'user-write-{name}' if os.environ.get('WPRS_DUMP') else None)
+                                              dump=local / f'{prefix}-write-{case}' if os.environ.get('WPRS_DUMP') else None)
                         if stable:
                             after = snapshot('compare')
                             if not after['passed']:
@@ -323,7 +345,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         break
                 else:
                     errors = [{'field': 'timing', 'diff': 'requests straddled a second boundary three times'}]
-                rows.append({'id': name, 'passed': not errors, 'errors': errors})
+                rows.append({'id': case, 'passed': not errors, 'errors': errors})
     finally:
         if server is not None:
             server.terminate()

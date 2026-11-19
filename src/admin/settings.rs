@@ -1,5 +1,5 @@
 //! wp-admin/options-reading.php (Settings > Reading).
-use super::page::{Admin, esc_attr, option, option_bytes};
+use super::page::{Admin, esc_attr, lossy, option, option_bytes};
 use super::profile::nonce_field;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
@@ -134,4 +134,296 @@ pub(crate) fn reading_render(ctx: &mut Ctx) -> Result<String> {
     let public = option(ctx, "blog_public")?;
     out.push_str(&format!("<tr class=\"option-site-visibility\">\n<th scope=\"row\">Search engine visibility </th>\n<td><fieldset>\n\t<legend class=\"screen-reader-text\"><span>Search engine visibility</span></legend>\n\t<label for=\"blog_public\"><input name=\"blog_public\" type=\"checkbox\" id=\"blog_public\" value=\"0\" {} />\n\tDiscourage search engines from indexing this site</label>\n\t<p class=\"description\">It is up to search engines to honor this request.</p>\n</fieldset></td>\n</tr>\n\n</table>\n\n\n<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"Save Changes\"  /></p></form>\n</div>\n", checked("0", &public)));
     Ok(out)
+}
+
+/// The manage_options check every settings screen starts with, then its
+/// title and help sidebar. Err(message) is the wp_die().
+fn settings_screen(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    title: &str,
+    docs: &str,
+) -> Result<std::result::Result<(), String>> {
+    if !admin.can(ctx, "manage_options")? {
+        return Ok(Err(
+            "Sorry, you are not allowed to manage options for this site.".into(),
+        ));
+    }
+    admin.title = title.into();
+    admin.parent_file = "options-general.php".into();
+    admin.screen.help_sidebar = format!(
+        "<p><strong>For more information:</strong></p><p>{docs}</p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>"
+    );
+    Ok(Ok(()))
+}
+
+/// form_option( $name ): esc_attr( get_option( $name ) ).
+fn form_option(ctx: &mut Ctx, name: &str) -> Result<String> {
+    let value = option_bytes(ctx, name)?;
+    esc_attr(ctx, &value)
+}
+
+/// checked( '1', get_option( $name ) ).
+fn checked_option(ctx: &mut Ctx, helper: &str, name: &str) -> Result<&'static str> {
+    Ok(checked(helper, &option(ctx, name)?))
+}
+
+/// selected( $helper, get_option( $name ) ).
+fn selected_option(ctx: &mut Ctx, helper: &str, name: &str) -> Result<&'static str> {
+    Ok(match checked(helper, &option(ctx, name)?) {
+        "" => "",
+        _ => " selected='selected'",
+    })
+}
+
+/// options-discussion.php up to admin-header.php.
+pub(crate) fn discussion_prepare(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+) -> Result<std::result::Result<(), String>> {
+    if let Err(message) = settings_screen(
+        ctx,
+        admin,
+        "Discussion Settings",
+        "<a href=\"https://wordpress.org/documentation/article/settings-discussion-screen/\">Documentation on Discussion Settings</a>",
+    )? {
+        return Ok(Err(message));
+    }
+    for hook in [
+        "thread_comments_depth_max",
+        "avatar_defaults",
+        "default_avatar_select",
+        "pre_option_show_avatars",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    admin.screen.help_tabs.push((
+        "overview".into(),
+        "Overview".into(),
+        "<p>This screen provides many options for controlling the management and display of comments and links to your posts/pages. So many, in fact, they will not all fit here! :) Use the documentation links to get information on what each discussion setting does.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>".into(),
+    ));
+    // options_discussion_add_js on admin_print_footer_scripts.
+    admin.footer_scripts.push_str("\t<script>\n\t(function($){\n\t\tvar parent = $( '#show_avatars' ),\n\t\t\tchildren = $( '.avatar-settings' );\n\t\tparent.on( 'change', function(){\n\t\t\tchildren.toggleClass( 'hide-if-js', ! this.checked );\n\t\t});\n\t})(jQuery);\n\t</script>\n\t");
+    Ok(Ok(()))
+}
+
+/// options-discussion.php after admin-header.php.
+pub(crate) fn discussion_render(ctx: &mut Ctx) -> Result<String> {
+    require_no_settings_sections(ctx)?;
+    let mut out = String::from(
+        "<div class=\"wrap\">\n<h1>Discussion Settings</h1>\n\n<form method=\"post\" action=\"options.php\">\n",
+    );
+    out.push_str(&settings_fields(ctx, "discussion")?);
+    out.push_str("\n<table class=\"form-table indent-children\" role=\"presentation\">\n<tr>\n<th scope=\"row\">Default post settings</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>Default post settings</span></legend>\n");
+    let check = |ctx: &mut Ctx, name: &str, value: &str, label: &str| -> Result<String> {
+        Ok(format!(
+            "<label for=\"{name}\">\n<input name=\"{name}\" type=\"checkbox\" id=\"{name}\" value=\"{value}\" {} />\n{label}</label>\n",
+            checked_option(ctx, value, name)?
+        ))
+    };
+    out.push_str(&check(
+        ctx,
+        "default_pingback_flag",
+        "1",
+        "Attempt to notify any blogs linked to from the post",
+    )?);
+    out.push_str("<br />\n");
+    out.push_str(&check(
+        ctx,
+        "default_ping_status",
+        "open",
+        "Allow link notifications from other blogs (pingbacks and trackbacks) on new posts",
+    )?);
+    out.push_str("<br />\n");
+    out.push_str(&check(
+        ctx,
+        "default_comment_status",
+        "open",
+        "Allow people to submit comments on new posts",
+    )?);
+    out.push_str("<br />\n<p class=\"description\">Individual posts may override these settings. Changes here will only be applied to new posts.</p>\n</fieldset></td>\n</tr>\n<tr>\n<th scope=\"row\">Other comment settings</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>Other comment settings</span></legend>\n");
+    out.push_str(&format!("<label for=\"require_name_email\"><input type=\"checkbox\" name=\"require_name_email\" id=\"require_name_email\" value=\"1\" {} /> Comment author must fill out name and email</label>\n<br />\n", checked_option(ctx, "1", "require_name_email")?));
+    out.push_str(&check(
+        ctx,
+        "comment_registration",
+        "1",
+        "Users must be registered and logged in to comment",
+    )?);
+    out.push_str("<br />\n");
+    out.push_str(&format!("<input name=\"close_comments_for_old_posts\" type=\"checkbox\" id=\"close_comments_for_old_posts\" value=\"1\" {} /> <label for=\"close_comments_for_old_posts\">Automatically close comments on old posts</label>\n<ul>\n\t<li>\n\t\t<label for=\"close_comments_days_old\">Close comments when post is how many days old</label>\n\t\t<input name=\"close_comments_days_old\" type=\"number\" step=\"1\" min=\"0\" id=\"close_comments_days_old\" value=\"{}\" class=\"small-text\" />\n\t</li>\n</ul>\n\n", checked_option(ctx, "1", "close_comments_for_old_posts")?, form_option(ctx, "close_comments_days_old")?));
+    out.push_str(&format!("<input name=\"show_comments_cookies_opt_in\" type=\"checkbox\" id=\"show_comments_cookies_opt_in\" value=\"1\" {} />\n<label for=\"show_comments_cookies_opt_in\">Show comments cookies opt-in checkbox, allowing comment author cookies to be set</label>\n<br />\n", checked_option(ctx, "1", "show_comments_cookies_opt_in")?));
+    out.push_str(&format!("<input name=\"thread_comments\" type=\"checkbox\" id=\"thread_comments\" value=\"1\" {} />\n<label for=\"thread_comments\">Enable threaded (nested) comments</label>\n", checked_option(ctx, "1", "thread_comments")?));
+    let depth = option(ctx, "thread_comments_depth")?.to_int();
+    let mut select =
+        String::from("<select name=\"thread_comments_depth\" id=\"thread_comments_depth\">");
+    for i in 2..=10 {
+        let sel = if depth == i {
+            " selected='selected'"
+        } else {
+            ""
+        };
+        select.push_str(&format!("<option value='{i}'{sel}>{i}</option>"));
+    }
+    select.push_str("</select>");
+    out.push_str(&format!("\n<ul>\n\t<li>\n\t\t<label for=\"thread_comments_depth\">Number of levels for threaded (nested) comments</label>\n\t\t{select}\t</li>\n</ul>\n</fieldset></td>\n</tr>\n\n<tr>\n<th scope=\"row\">Comment Pagination</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>Comment Pagination</span></legend>\n"));
+    out.push_str(&format!("<input name=\"page_comments\" type=\"checkbox\" id=\"page_comments\" value=\"1\" {} />\n<label for=\"page_comments\">Break comments into pages</label>\n<ul>\n\t<li>\n\t\t<label for=\"comments_per_page\">Top level comments per page</label>\n\t\t<input name=\"comments_per_page\" type=\"number\" step=\"1\" min=\"0\" id=\"comments_per_page\" value=\"{}\" class=\"small-text\" />\n\t</li>\n", checked_option(ctx, "1", "page_comments")?, form_option(ctx, "comments_per_page")?));
+    out.push_str(&format!("\t<li>\n\t\t<label for=\"default_comments_page\">Comments page to display by default</label>\n\t\t<select name=\"default_comments_page\" id=\"default_comments_page\">\n\t\t\t<option value=\"newest\" {}>last page</option>\n\t\t\t<option value=\"oldest\" {}>first page</option>\n\t\t</select>\n\t</li>\n", selected_option(ctx, "newest", "default_comments_page")?, selected_option(ctx, "oldest", "default_comments_page")?));
+    out.push_str(&format!("\t<li>\n\t\t<label for=\"comment_order\">Comments to display at the top of each page</label>\n\t\t<select name=\"comment_order\" id=\"comment_order\">\n\t\t\t<option value=\"asc\" {}>older</option>\n\t\t\t<option value=\"desc\" {}>newer</option>\n\t\t</select>\n\t</li>\n</ul>\n</fieldset></td>\n</tr>\n", selected_option(ctx, "asc", "comment_order")?, selected_option(ctx, "desc", "comment_order")?));
+    out.push_str("<tr>\n<th scope=\"row\">Email me whenever</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>Email me whenever</span></legend>\n");
+    out.push_str(&check(
+        ctx,
+        "comments_notify",
+        "1",
+        "Anyone posts a comment ",
+    )?);
+    out.push_str("<br />\n");
+    out.push_str(&check(
+        ctx,
+        "moderation_notify",
+        "1",
+        "A comment is held for moderation ",
+    )?);
+    out.push_str("<br />\n");
+    // checked( '1', get_option( 'wp_notes_notify', 1 ) ).
+    let notes = wprs_options::get(ctx, "wp_notes_notify", Some(Value::Int(1)))
+        .map_err(|e| e.to_string())?;
+    out.push_str(&format!("<label for=\"wp_notes_notify\">\n<input name=\"wp_notes_notify\" type=\"checkbox\" id=\"wp_notes_notify\" value=\"1\" {} />\nAnyone posts a note </label>\n\n</fieldset></td>\n</tr>\n", checked("1", &notes)));
+    out.push_str("<tr>\n<th scope=\"row\">Before a comment appears</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>Before a comment appears</span></legend>\n");
+    out.push_str(&check(
+        ctx,
+        "comment_moderation",
+        "1",
+        "Comment must be manually approved ",
+    )?);
+    out.push_str(&format!("<br />\n<label for=\"comment_previously_approved\"><input type=\"checkbox\" name=\"comment_previously_approved\" id=\"comment_previously_approved\" value=\"1\" {} /> Comment author must have a previously approved comment</label>\n</fieldset></td>\n</tr>\n", checked_option(ctx, "1", "comment_previously_approved")?));
+    let moderation = super::edit::esc_textarea(&option_bytes(ctx, "moderation_keys")?)?;
+    out.push_str(&format!("<tr>\n<th scope=\"row\">Comment Moderation</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>Comment Moderation</span></legend>\n<p><label for=\"comment_max_links\">Number of links to allow in a comment before holding for moderation:</label>\n<input name=\"comment_max_links\" type=\"number\" step=\"1\" min=\"0\" id=\"comment_max_links\" value=\"{}\" class=\"small-text\" aria-describedby=\"comment_links_moderation_desc\" />\n<span id=\"comment_links_moderation_desc\">(A common characteristic of comment spam is a large number of hyperlinks.)</span>\n</p>\n\n<p><label for=\"moderation_keys\">When a comment contains any of these words in its content, author name, URL, email, IP address, or browser&#8217;s user agent string, it will be held in the <a href=\"edit-comments.php?comment_status=moderated\">moderation queue</a>. One word or IP address per line. It will match inside words, so &#8220;press&#8221; will match &#8220;WordPress&#8221;.</label></p>\n<p>\n<textarea name=\"moderation_keys\" rows=\"10\" cols=\"50\" id=\"moderation_keys\" class=\"large-text code\">{}</textarea>\n</p>\n</fieldset></td>\n</tr>\n", form_option(ctx, "comment_max_links")?, lossy(&moderation)));
+    let disallowed = super::edit::esc_textarea(&option_bytes(ctx, "disallowed_keys")?)?;
+    out.push_str(&format!("<tr>\n<th scope=\"row\">Disallowed Comment Keys</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>Disallowed Comment Keys</span></legend>\n<p><label for=\"disallowed_keys\">When a comment contains any of these words in its content, author name, URL, email, IP address, or browser&#8217;s user agent string, it will be put in the Trash. One word or IP address per line. It will match inside words, so &#8220;press&#8221; will match &#8220;WordPress&#8221;.</label></p>\n<p>\n<textarea name=\"disallowed_keys\" rows=\"10\" cols=\"50\" id=\"disallowed_keys\" class=\"large-text code\">{}</textarea>\n</p>\n</fieldset></td>\n</tr>\n</table>\n\n<h2 id=\"wp-settings-section-avatars\" class=\"title\">Avatars</h2>\n\n<p>An avatar is an image that can be associated with a user across multiple websites. In this area, you can choose to display avatars of users who interact with the site.</p>\n\n", lossy(&disallowed)));
+    let show_avatars = option(ctx, "show_avatars")?;
+    let hidden = if show_avatars.to_bool() {
+        ""
+    } else {
+        " hide-if-js"
+    };
+    // checked( $show_avatars, 1 ).
+    out.push_str(&format!("\n<table class=\"form-table\" role=\"presentation\">\n<tr>\n<th scope=\"row\">Avatar Display</th>\n<td>\n\t<label for=\"show_avatars\">\n\t\t<input type=\"checkbox\" id=\"show_avatars\" name=\"show_avatars\" value=\"1\" {} />\n\t\tShow Avatars\t</label>\n</td>\n</tr>\n<tr class=\"avatar-settings{hidden}\">\n<th scope=\"row\">Maximum Rating</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>Maximum Rating</span></legend>\n\n", checked("1", &show_avatars)));
+    let rating = option(ctx, "avatar_rating")?;
+    for (key, label) in [
+        ("G", "G &#8212; Suitable for all audiences"),
+        (
+            "PG",
+            "PG &#8212; Possibly offensive, usually for audiences 13 and above",
+        ),
+        ("R", "R &#8212; Intended for adult audiences above 17"),
+        ("X", "X &#8212; Even more mature than above"),
+    ] {
+        let sel = if rating == Value::String(key.as_bytes().to_vec()) {
+            "checked=\"checked\""
+        } else {
+            ""
+        };
+        out.push_str(&format!("\n\t<label><input type='radio' name='avatar_rating' value='{key}' {sel}/> {label}</label><br />"));
+    }
+    out.push_str(&format!("\n</fieldset></td>\n</tr>\n<tr class=\"avatar-settings{hidden}\">\n<th scope=\"row\">Default Avatar</th>\n<td class=\"defaultavatarpicker\"><fieldset><legend class=\"screen-reader-text\"><span>Default Avatar</span></legend>\n\n<p>\nFor users without a custom avatar of their own, you can either display a generic logo or a generated one based on their email address.<br />\n</p>\n\n"));
+    let default = wprs_options::get(
+        ctx,
+        "avatar_default",
+        Some(Value::String(b"mystery".to_vec())),
+    )
+    .map_err(|e| e.to_string())?;
+    let p = ctx.table_prefix();
+    let uid = ctx.current_user;
+    let email = wprs_query::QueryContext::query_column(
+        ctx,
+        &format!("SELECT user_email FROM {p}users WHERE ID = {uid}"),
+    )
+    .map_err(|e| e.to_string())?
+    .into_iter()
+    .next()
+    .unwrap_or_default();
+    for (key, name) in [
+        ("mystery", "Mystery Person"),
+        ("blank", "Blank"),
+        ("gravatar_default", "Gravatar Logo"),
+        ("identicon", "Identicon (Generated)"),
+        ("wavatar", "Wavatar (Generated)"),
+        ("monsterid", "MonsterID (Generated)"),
+        ("retro", "Retro (Generated)"),
+        ("robohash", "RoboHash (Generated)"),
+        ("initials", "Initials (Generated)"),
+        ("color", "Color (Generated)"),
+    ] {
+        let sel = if default == Value::String(key.as_bytes().to_vec()) {
+            "checked=\"checked\" "
+        } else {
+            ""
+        };
+        let avatar =
+            wprs_theme::comments::get_forced_default_avatar(ctx, &email, 32, key.as_bytes())
+                .map_err(|e| e.to_string())?;
+        out.push_str(&format!("\n\t<label><input type='radio' name='avatar_default' id='avatar_{key}' value='{key}' {sel}/> {} {name}</label><br />", lossy(&avatar)));
+    }
+    out.push_str("\n</fieldset></td>\n</tr>\n</table>\n\n\n<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"Save Changes\"  /></p></form>\n</div>\n\n\n");
+    Ok(out)
+}
+
+/// options-media.php up to admin-header.php.
+pub(crate) fn media_prepare(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+) -> Result<std::result::Result<(), String>> {
+    if let Err(message) = settings_screen(
+        ctx,
+        admin,
+        "Media Settings",
+        "<a href=\"https://wordpress.org/documentation/article/settings-media-screen/\">Documentation on Media Settings</a>",
+    )? {
+        return Ok(Err(message));
+    }
+    if super::options::custom_upload_paths(ctx)? {
+        return unsupported("the custom upload path media settings");
+    }
+    admin.screen.help_tabs.push((
+        "overview".into(),
+        "Overview".into(),
+        "<p>You can set maximum sizes for images inserted into your written content; you can also insert an image as Full Size.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>".into(),
+    ));
+    Ok(Ok(()))
+}
+
+/// options-media.php after admin-header.php.
+pub(crate) fn media_render(ctx: &mut Ctx) -> Result<String> {
+    require_no_settings_sections(ctx)?;
+    let mut out = String::from(
+        "<div class=\"wrap\">\n<h1>Media Settings</h1>\n\n<form action=\"options.php\" method=\"post\">\n",
+    );
+    out.push_str(&settings_fields(ctx, "media")?);
+    out.push_str("\n<h2 id=\"wp-settings-section-image-sizes\" class=\"title\">Image sizes</h2>\n<p>The sizes listed below determine the maximum dimensions in pixels to use when adding an image to the Media Library.</p>\n\n<table class=\"form-table\" role=\"presentation\">\n");
+    out.push_str(&format!("<tr>\n<th scope=\"row\">Thumbnail size</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>Thumbnail size</span></legend>\n<label for=\"thumbnail_size_w\">Width</label>\n<input name=\"thumbnail_size_w\" type=\"number\" step=\"1\" min=\"0\" id=\"thumbnail_size_w\" value=\"{}\" class=\"small-text\" />\n<br />\n<label for=\"thumbnail_size_h\">Height</label>\n<input name=\"thumbnail_size_h\" type=\"number\" step=\"1\" min=\"0\" id=\"thumbnail_size_h\" value=\"{}\" class=\"small-text\" />\n</fieldset>\n<input name=\"thumbnail_crop\" type=\"checkbox\" id=\"thumbnail_crop\" value=\"1\"{} />\n<label for=\"thumbnail_crop\">Crop thumbnail to exact dimensions (normally thumbnails are proportional)</label>\n</td>\n</tr>\n\n", form_option(ctx, "thumbnail_size_w")?, form_option(ctx, "thumbnail_size_h")?, checked_option(ctx, "1", "thumbnail_crop")?));
+    for (key, title) in [("medium", "Medium size"), ("large", "Large size")] {
+        out.push_str(&format!("<tr>\n<th scope=\"row\">{title}</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>{title}</span></legend>\n<label for=\"{key}_size_w\">Max Width</label>\n<input name=\"{key}_size_w\" type=\"number\" step=\"1\" min=\"0\" id=\"{key}_size_w\" value=\"{}\" class=\"small-text\" />\n<br />\n<label for=\"{key}_size_h\">Max Height</label>\n<input name=\"{key}_size_h\" type=\"number\" step=\"1\" min=\"0\" id=\"{key}_size_h\" value=\"{}\" class=\"small-text\" />\n</fieldset></td>\n</tr>\n\n", form_option(ctx, &format!("{key}_size_w"))?, form_option(ctx, &format!("{key}_size_h"))?));
+    }
+    out.push_str(&format!("</table>\n\n\n<h2 id=\"wp-settings-section-uploading-files\" class=\"title\">Uploading Files</h2>\n<table class=\"form-table\" role=\"presentation\">\n\t<tr>\n<td class=\"td-full\">\n<label for=\"uploads_use_yearmonth_folders\">\n<input name=\"uploads_use_yearmonth_folders\" type=\"checkbox\" id=\"uploads_use_yearmonth_folders\" value=\"1\"{} />\n\tOrganize my uploads into month- and year-based folders</label>\n</td>\n</tr>\n\n\t</table>\n\n\n<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"Save Changes\"  /></p>\n</form>\n\n</div>\n\n\n", checked_option(ctx, "1", "uploads_use_yearmonth_folders")?));
+    Ok(out)
+}
+
+/// options-writing.php up to admin-header.php. The screen prints three
+/// wp_generate_password( 8, false ) strings, so the form refuses until the
+/// comparison has a rule for random values; the denial is ported.
+pub(crate) fn writing_prepare(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+) -> Result<std::result::Result<(), String>> {
+    if let Err(message) = settings_screen(
+        ctx,
+        admin,
+        "Writing Settings",
+        "<a href=\"https://wordpress.org/documentation/article/settings-writing-screen/\">Documentation on Writing Settings</a>",
+    )? {
+        return Ok(Err(message));
+    }
+    unsupported(
+        "the Writing Settings form (its random post-by-email strings need a comparison rule)",
+    )
 }

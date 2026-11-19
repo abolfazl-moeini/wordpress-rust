@@ -208,6 +208,11 @@ pub(crate) struct Admin {
     pub editor_used: bool,
     /// Screen-specific admin_head callbacks added after the core ones.
     pub admin_head: String,
+    /// Screen-specific admin_print_footer_scripts callbacks (priority 10,
+    /// after _wp_footer_scripts).
+    pub footer_scripts: String,
+    /// add_settings_error() calls of this request: (code, message, type).
+    pub settings_errors: Vec<(String, String, String)>,
     /// `$_GET['settings-updated']` is set and truthy (get_settings_errors()).
     pub settings_updated: bool,
     /// WP_Screen::is_block_editor().
@@ -257,6 +262,8 @@ impl Admin {
             list_tables: 0,
             editor_used: false,
             admin_head: String::new(),
+            footer_scripts: String::new(),
+            settings_errors: Vec::new(),
             settings_updated: false,
             block_editor: false,
             default_editor: false,
@@ -1364,41 +1371,55 @@ fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     Ok(out)
 }
 
-/// options-head.php: settings_errors() with the errors a settings form
-/// redirect left in the settings_errors transient.
+/// options-head.php: settings_errors() with the errors this request added
+/// (add_settings_error()), then those a settings form redirect left in the
+/// settings_errors transient.
 fn options_head(ctx: &mut Ctx, admin: &Admin) -> Result<String> {
-    if !admin.settings_updated {
-        return Ok(String::new());
-    }
-    let errors =
-        wprs_options::transients::get(ctx, "settings_errors").map_err(|e| e.to_string())?;
-    if !errors.to_bool() {
-        return Ok(String::new());
-    }
-    wprs_options::transients::delete(ctx, "settings_errors").map_err(|e| e.to_string())?;
-    let Value::Array(errors) = errors else {
-        return unsupported("non-array settings errors");
-    };
-    let mut out = String::new();
-    for (_, details) in errors.iter() {
-        let Value::Array(details) = details else {
-            return unsupported("non-array settings error entries");
-        };
-        let get =
-            |name: &str| match details.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec())) {
-                Some(Value::String(s)) => Ok(s.clone()),
-                _ => Err(format!("settings error without a string {name}")),
+    let mut entries: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> = admin
+        .settings_errors
+        .iter()
+        .map(|(code, message, kind)| {
+            (
+                code.as_bytes().to_vec(),
+                message.as_bytes().to_vec(),
+                kind.as_bytes().to_vec(),
+            )
+        })
+        .collect();
+    if admin.settings_updated {
+        let errors =
+            wprs_options::transients::get(ctx, "settings_errors").map_err(|e| e.to_string())?;
+        if errors.to_bool() {
+            wprs_options::transients::delete(ctx, "settings_errors").map_err(|e| e.to_string())?;
+            let Value::Array(errors) = errors else {
+                return unsupported("non-array settings errors");
             };
-        let mut kind = lossy(&get("type")?);
+            for (_, details) in errors.iter() {
+                let Value::Array(details) = details else {
+                    return unsupported("non-array settings error entries");
+                };
+                let get = |name: &str| match details
+                    .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+                {
+                    Some(Value::String(s)) => Ok(s.clone()),
+                    _ => Err(format!("settings error without a string {name}")),
+                };
+                entries.push((get("code")?, get("message")?, get("type")?));
+            }
+        }
+    }
+    let mut out = String::new();
+    for (code, message, kind) in entries {
+        let mut kind = lossy(&kind);
         if kind == "updated" {
             kind = "success".into();
         }
         if matches!(kind.as_str(), "error" | "success" | "warning" | "info") {
             kind = format!("notice-{kind}");
         }
-        let code = esc_attr(ctx, &get("code")?)?;
+        let code = esc_attr(ctx, &code)?;
         let kind = esc_attr(ctx, kind.as_bytes())?;
-        let message = lossy(&get("message")?);
+        let message = lossy(&message);
         out.push_str(&format!("<div id='setting-error-{code}' class='notice {kind} settings-error is-dismissible'> \n<p><strong>{message}</strong></p></div> \n"));
     }
     Ok(out)
@@ -1513,6 +1534,7 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     wprs_scripts::print_footer_scripts(ctx, &mut admin.scripts, &settings, &mut buffer)
         .map_err(|e| e.to_string())?;
     out.push_str(&lossy(&buffer));
+    out.push_str(&admin.footer_scripts);
     // _print_emoji_detection_script, added during admin_print_scripts.
     if admin.emoji_detection {
         out.push_str(&lossy(

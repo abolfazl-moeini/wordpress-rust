@@ -2098,12 +2098,27 @@ fn parent_dropdown(ctx: &mut Ctx, id: &str, bulk: bool) -> Result<String> {
 /// get_pages() of the published pages in hierarchical order, through
 /// Walker_PageDropdown: the `<option>` lines of wp_dropdown_pages().
 pub(crate) fn page_options(ctx: &mut Ctx, order_by: &str, selected: i64) -> Result<String> {
+    page_options_with_status(ctx, order_by, selected, &["publish"])
+}
+
+/// page_options() for get_pages( array( 'post_status' => $statuses ) ).
+pub(crate) fn page_options_with_status(
+    ctx: &mut Ctx,
+    order_by: &str,
+    selected: i64,
+    statuses: &[&str],
+) -> Result<String> {
     require_unhooked(ctx, "wp_dropdown_pages")?;
     require_unhooked(ctx, "get_pages")?;
     require_unhooked(ctx, "list_pages")?;
     let p = ctx.table_prefix();
+    let status = statuses
+        .iter()
+        .map(|s| format!("post_status = '{s}'"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
     let pages = ctx
-        .query_rows(&format!("SELECT ID, post_title, post_parent FROM {p}posts WHERE (post_type = 'page' AND post_status = 'publish') ORDER BY {order_by}"))
+        .query_rows(&format!("SELECT ID, post_title, post_parent FROM {p}posts WHERE (post_type = 'page' AND ({status})) ORDER BY {order_by}"))
         .map_err(|e| e.to_string())?;
     // get_page_children( 0, $pages ) then Walker_PageDropdown: depth first
     // from the top level, children in query order; orphans are dropped.

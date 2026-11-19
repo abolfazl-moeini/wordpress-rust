@@ -18,6 +18,7 @@ mod media_enqueue;
 mod menu;
 mod options;
 mod page;
+mod privacy;
 mod profile;
 mod screens;
 mod settings;
@@ -58,6 +59,11 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/options-general.php" => "options-general.php",
         "/wp-admin/options.php" => "options.php",
         "/wp-admin/options-reading.php" => "options-reading.php",
+        "/wp-admin/options-discussion.php" => "options-discussion.php",
+        "/wp-admin/options-media.php" => "options-media.php",
+        "/wp-admin/options-writing.php" => "options-writing.php",
+        "/wp-admin/options-permalink.php" => "options-permalink.php",
+        "/wp-admin/options-privacy.php" => "options-privacy.php",
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
@@ -87,6 +93,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                     | "user-edit.php"
                     | "user-new.php"
                     | "profile.php"
+                    | "options-privacy.php"
             ))
     {
         return Ok(None);

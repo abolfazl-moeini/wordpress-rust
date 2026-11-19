@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (users.php; user-edit.php and profile.php updates).
+Updated: 2026-11-19 (users.php, user/profile updates, discussion/media/privacy settings).
 
 ## Scope and priority
 
@@ -88,6 +88,12 @@ capabilities) and M5 (REST reads).
   `admin:user-writes` 40 programs). Deleting a user's own posts or links,
   mail (reset, new user, password/email change) and the user-new.php and
   user-edit.php forms (random `data-pw`, owner rule pending) refuse.
+- Settings: options-discussion.php (with the forced-default avatar picker),
+  options-media.php, options-privacy.php (set-privacy-page, missing/trashed
+  page errors) and the discussion/media/writing options.php saves
+  (`admin:settings` 11 screens, `admin:settings-writes` 13 programs). The
+  writing form (random strings), permalinks (got_url_rewrite, owner
+  decision pending), creating the privacy page and the policy guide refuse.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 
@@ -96,7 +102,7 @@ capabilities) and M5 (REST reads).
 `./harness/run quick` exits 0 when the failing set equals
 `harness/known-failures/smoke.json`.
 
-- Latest smoke run (2026-11-19): 107,656 cases, three known failures; the only
+- Latest smoke run (2026-11-19): 108,486 cases, three known failures; the only
   new one is the owner-accepted machine-only `media:upload` raw-jpeg timing.
   Oracle guard passes; fmt, Clippy, tests and build pass. No baseline additions.
 - HTTP: 495 of 495 pass, including the four-role front-end matrix. The baseline
