@@ -1505,9 +1505,21 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             (base.to_string(), "IN"),
             (format!("{base}_exclude"), "NOT IN"),
         ] {
-            let Some(terms) = q.ints(&param) else {
-                continue;
-            };
+            let (terms, children, operator) =
+                match q.term_objects.iter().find(|(n, ..)| *n == param) {
+                    Some((_, terms, children, and)) => {
+                        let operator = if *and && operator == "IN" {
+                            "AND"
+                        } else {
+                            operator
+                        };
+                        (terms.as_slice(), *children, operator)
+                    }
+                    None => match q.ints(&param) {
+                        Some(terms) => (terms, false, operator),
+                        None => continue,
+                    },
+                };
             if terms.is_empty() {
                 continue;
             }
@@ -1526,7 +1538,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(
                         "terms",
                         list(terms.iter().map(|t| Value::Int(*t)).collect()),
                     ),
-                    ("include_children", Value::Bool(false)),
+                    ("include_children", Value::Bool(children)),
                     ("operator", text(operator.as_bytes())),
                 ]),
             ));

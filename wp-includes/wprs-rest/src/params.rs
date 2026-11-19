@@ -40,8 +40,8 @@ enum Arg {
     Slugs,
     /// An array-of-strings argument without a sanitize callback (wp_parse_list).
     Strings,
-    /// A taxonomy filter (`categories`, `tags_exclude`, ...) in its
-    /// term-ID-list form; the object form is not ported.
+    /// A taxonomy filter (`categories`, `tags_exclude`, ...): a term-ID
+    /// list or the object form (`terms`, `include_children`, `operator`).
     Terms,
     /// A string argument with the sanitize_key sanitize callback.
     Key,
@@ -534,6 +534,9 @@ pub(crate) struct Query {
     pub slugs: Option<Vec<Vec<u8>>>,
     /// Other array-of-strings arguments that were present, by name.
     pub lists: Vec<(&'static str, Vec<Vec<u8>>)>,
+    /// Taxonomy filters in the object form: (name, terms,
+    /// include_children, operator is AND).
+    pub term_objects: Vec<(&'static str, Vec<i64>, bool, bool)>,
 }
 impl Query {
     pub(crate) fn list(&self, name: &str) -> Option<&[Vec<u8>]> {
@@ -579,6 +582,7 @@ impl Query {
             bools: Vec::new(),
             slugs: None,
             lists: Vec::new(),
+            term_objects: Vec::new(),
         }
     }
 }
@@ -608,6 +612,60 @@ fn sprintf_l(items: &[&str]) -> String {
         [a, b] => format!("{a} and {b}"),
         [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
     }
+}
+
+/// A taxonomy filter object that matches only the object schema of the
+/// oneOf (validated, then sanitized): None when it would fail validation.
+fn term_object(name: &str, object: &PhpArray) -> Option<(Vec<i64>, bool, bool)> {
+    let exclude = name.ends_with("_exclude");
+    let hierarchical = name.starts_with("categories");
+    let mut terms = Vec::new();
+    let mut children = false;
+    let mut and = false;
+    for (k, v) in object.iter() {
+        let Key::String(k) = k else { return None };
+        match k.as_slice() {
+            b"terms" => {
+                // rest_is_array: wp_parse_list of a scalar, else a numeric array.
+                let items: Vec<Value> = match v {
+                    Value::String(s) => s
+                        .split(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0c | 0x0b | b','))
+                        .filter(|p| !p.is_empty())
+                        .map(|p| Value::String(p.to_vec()))
+                        .collect(),
+                    Value::Array(a) if a.iter().all(|(k, _)| matches!(k, Key::Int(_))) => {
+                        a.iter().map(|(_, v)| v.clone()).collect()
+                    }
+                    _ => return None,
+                };
+                if items.iter().any(|i| {
+                    matches!(i, Value::Array(_)) || integer(i).is_none_or(|n| n.fract() != 0.0)
+                }) {
+                    return None;
+                }
+                terms = items.iter().map(int_value).collect();
+            }
+            b"include_children" if hierarchical => {
+                children = match v {
+                    Value::String(s) => match s.to_ascii_lowercase().as_slice() {
+                        b"true" | b"1" => true,
+                        b"false" | b"0" => false,
+                        _ => return None,
+                    },
+                    _ => return None,
+                };
+            }
+            b"operator" if !exclude => {
+                and = match v {
+                    Value::String(s) if s == b"AND" => true,
+                    Value::String(s) if s == b"OR" => false,
+                    _ => return None,
+                };
+            }
+            _ => return None,
+        }
+    }
+    Some((terms, children, and))
 }
 
 /// rest_is_integer and the numeric value used for bounds checks.
@@ -770,6 +828,7 @@ pub(crate) fn validate<C: crate::RestContext>(
         bools: Vec::new(),
         slugs: None,
         lists: Vec::new(),
+        term_objects: Vec::new(),
     };
     let mut invalid = Vec::new();
     for (name, arg) in args {
@@ -1262,6 +1321,17 @@ pub(crate) fn validate<C: crate::RestContext>(
                     query.slugs = Some(strings.clone());
                 }
                 query.lists.push((name, strings));
+            }
+            Arg::Terms if matches!(value, Value::Array(a) if a.iter().any(|(k, _)| matches!(k, Key::String(_)))) =>
+            {
+                // The Term ID Taxonomy Query branch of the oneOf schema.
+                let Value::Array(object) = value else {
+                    unreachable!()
+                };
+                let Some((terms, children, and)) = term_object(name, object) else {
+                    return unsupported("taxonomy filter objects that do not validate");
+                };
+                query.term_objects.push((name, terms, children, and));
             }
             Arg::Terms => {
                 // The term-ID-list branch of the oneOf schema.

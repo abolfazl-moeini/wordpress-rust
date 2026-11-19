@@ -1038,5 +1038,17 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// Taxonomy filters in the object form.
+foreach ([
+    'rest-posts-tax-object-terms' => '/wp/v2/posts&categories[terms][]=' . (int)$category['term_id'] . '&categories[terms][]=1&_fields=id',
+    'rest-posts-tax-object-and' => '/wp/v2/posts&categories[terms]=' . (int)$category['term_id'] . ',1&categories[operator]=AND&_fields=id',
+    'rest-posts-tax-object-children' => '/wp/v2/posts&categories[terms]=1&categories[include_children]=true&_fields=id',
+    'rest-posts-tax-object-exclude' => '/wp/v2/posts&categories_exclude[terms]=' . (int)$category['term_id'] . '&categories_exclude[include_children]=1&_fields=id',
+    'rest-posts-tax-object-tags-or' => '/wp/v2/posts&tags[terms]=' . (int)$tag['term_id'] . '&tags[operator]=OR&_fields=id',
+    'rest-posts-tax-object-no-terms' => '/wp/v2/posts&categories[operator]=AND&_fields=id',
+    'rest-posts-tax-object-relation' => '/wp/v2/posts&categories[terms]=1&tags[terms][]=' . (int)$tag['term_id'] . '&tax_relation=OR&_fields=id',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
