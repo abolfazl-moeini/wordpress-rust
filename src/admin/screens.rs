@@ -524,6 +524,12 @@ fn post_php_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
     }
     let id = get_post.or(post_id_field).unwrap_or(0);
     let action = request.request("action").unwrap_or_default();
+    if action == b"post-quickdraft-save"
+        && request.request("deletepost").is_none()
+        && request.request("wp-preview").is_none()
+    {
+        return super::dashboard::quick_draft_save(ctx, &request, id);
+    }
     if action != b"editpost" {
         return unsupported("post.php POST actions other than editpost");
     }

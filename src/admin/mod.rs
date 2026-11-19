@@ -25,6 +25,7 @@ mod options;
 mod page;
 mod privacy;
 mod profile;
+mod screen_ajax;
 mod screens;
 mod settings;
 mod site_editor;
@@ -206,6 +207,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
     ctx.current_user = user_id;
     // The media actions (query-attachments, save-attachment); every other
     // action goes to the term actions.
+    if let Some(response) = screen_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
     if let Some(response) = media_ajax::serve(ctx, query)? {
         return Ok(response);
     }

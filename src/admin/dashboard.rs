@@ -271,33 +271,36 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
             .collect(),
         _ => Vec::new(),
     };
-    if super::page::user_option(ctx, admin.user_id, "meta-box-order_dashboard")?.to_bool() {
-        return unsupported("saved dashboard meta box order");
-    }
+    let boxes = sorted_boxes(ctx, admin, &widgets)?;
     for (index, context) in ["normal", "side", "column3", "column4"].iter().enumerate() {
         out.push_str(&format!(
             "\t<div id=\"postbox-container-{}\" class=\"postbox-container\">\n\t<div id=\"{context}-sortables\" class=\"meta-box-sortables\">",
             index + 1
         ));
-        for widget in widgets.iter().filter(|w| match *context {
-            "normal" => !w.side,
-            "side" => w.side,
-            _ => false,
-        }) {
-            let content = match widget.id {
-                "dashboard_site_health" => site_health(ctx)?,
-                "dashboard_right_now" => right_now(ctx, admin)?,
-                "dashboard_activity" => activity(ctx, admin)?,
-                "dashboard_quick_press" => quick_press(ctx, admin)?,
-                "dashboard_primary" => fill(ctx, EVENTS)?,
-                _ => return unsupported("dashboard widget"),
-            };
-            out.push_str(&postbox(
-                widget,
-                hidden.iter().any(|h| h == widget.id),
-                closed.iter().any(|c| c == widget.id),
-                &content,
-            ));
+        for priority in ["sorted", "core"] {
+            let ids: Vec<Option<usize>> = boxes
+                .iter()
+                .filter(|b| b.context == *context && b.priority == priority)
+                .map(|b| b.widget)
+                .collect();
+            // A box moved without a known title is skipped.
+            for widget in ids.into_iter().flatten() {
+                let widget = &widgets[widget];
+                let content = match widget.id {
+                    "dashboard_site_health" => site_health(ctx)?,
+                    "dashboard_right_now" => right_now(ctx, admin)?,
+                    "dashboard_activity" => activity(ctx, admin)?,
+                    "dashboard_quick_press" => quick_press(ctx, admin)?,
+                    "dashboard_primary" => fill(ctx, EVENTS)?,
+                    _ => return unsupported("dashboard widget"),
+                };
+                out.push_str(&postbox(
+                    widget,
+                    hidden.iter().any(|h| h == widget.id),
+                    closed.iter().any(|c| c == widget.id),
+                    &content,
+                ));
+            }
         }
         out.push_str("</div>\t</div>\n");
     }
@@ -308,6 +311,79 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     // wp_print_community_events_templates().
     out.push_str(COMMUNITY_TEMPLATES);
     Ok(out)
+}
+
+/// One `$wp_meta_boxes['dashboard'][ $context ][ $priority ][ $id ]` entry;
+/// `widget` is None where add_meta_box() stored a null title.
+struct Slot {
+    context: String,
+    priority: &'static str,
+    id: String,
+    widget: Option<usize>,
+}
+
+/// The dashboard's meta boxes after do_meta_boxes() applied the user's
+/// `meta-box-order_dashboard`: each listed ID goes through add_meta_box(
+/// $id, null, null, $screen, $context, 'sorted' ). Slots keep PHP's array
+/// order: contexts and priorities are rendered in fixed orders, and within a
+/// priority the insertion order holds (an existing key keeps its place).
+fn sorted_boxes(ctx: &mut Ctx, admin: &Admin, widgets: &[Widget]) -> Result<Vec<Slot>> {
+    let mut slots: Vec<Slot> = widgets
+        .iter()
+        .enumerate()
+        .map(|(i, w)| Slot {
+            context: if w.side { "side" } else { "normal" }.to_string(),
+            priority: "core",
+            id: w.id.to_string(),
+            widget: Some(i),
+        })
+        .collect();
+    let sorted = super::page::user_option(ctx, admin.user_id, "meta-box-order_dashboard")?;
+    if !sorted.to_bool() {
+        return Ok(slots);
+    }
+    let Value::Array(sorted) = sorted else {
+        // foreach over a scalar only warns.
+        return unsupported("a scalar saved dashboard meta box order");
+    };
+    for (context, ids) in sorted.iter() {
+        let context = match context {
+            wprs_php::Key::String(c) => lossy(c),
+            wprs_php::Key::Int(_) => return unsupported("numeric meta box contexts"),
+        };
+        let Value::String(ids) = ids else {
+            return unsupported("non-string saved meta box orders");
+        };
+        for id in ids.split(|b| *b == b',') {
+            if id.is_empty() || id == b"0" || id == b"dashboard_browser_nag" {
+                continue;
+            }
+            let id = lossy(id);
+            // add_meta_box(): search the high/core/default/low priorities of
+            // every context (not 'sorted'), take the box's title and
+            // callback, and remove it there.
+            let mut widget = None;
+            if let Some(at) = slots
+                .iter()
+                .position(|s| s.priority == "core" && s.id == id)
+            {
+                widget = slots.remove(at).widget;
+            }
+            match slots
+                .iter_mut()
+                .find(|s| s.priority == "sorted" && s.context == context && s.id == id)
+            {
+                Some(slot) => slot.widget = widget,
+                None => slots.push(Slot {
+                    context: context.clone(),
+                    priority: "sorted",
+                    id,
+                    widget,
+                }),
+            }
+        }
+    }
+    Ok(slots)
 }
 
 fn esc_url_admin(ctx: &mut Ctx, path: &str) -> Result<String> {
@@ -1020,6 +1096,15 @@ fn comment_excerpt(ctx: &mut Ctx, comment: &Row, post: Option<&Row>) -> Result<S
 
 /// wp_dashboard_quick_press() with an existing auto-draft.
 fn quick_press(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    quick_press_with(ctx, admin, None)
+}
+
+/// wp_dashboard_quick_press( $message, $notice_type ).
+fn quick_press_with(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    notice: Option<(&str, &str)>,
+) -> Result<String> {
     let last = super::page::user_option(ctx, admin.user_id, "dashboard_quick_press_last_post_id")?
         .to_int();
     let post = if last != 0 {
@@ -1035,8 +1120,18 @@ fn quick_press(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let site = lossy(&option_bytes(ctx, "siteurl")?);
     let nonce = nonce(ctx, "add-post")?;
     let referer = esc_attr(ctx, &ctx.request_uri.clone())?;
+    // wp_admin_notice( $message, type, role=alert ).
+    let notice = match notice {
+        Some((message, kind)) => {
+            require_unhooked(ctx, "wp_admin_notice")?;
+            require_unhooked(ctx, "wp_admin_notice_args")?;
+            require_unhooked(ctx, "wp_admin_notice_markup")?;
+            format!("<div class=\"notice notice-{kind}\" role=\"alert\"><p>{message}</p></div>")
+        }
+        None => String::new(),
+    };
     let mut out = format!(
-        "\n\t<form name=\"post\" action=\"{site}/wp-admin/post.php\" method=\"post\" id=\"quick-press\" class=\"hide-if-no-js\">\n\n\t\t\n\t\t<div class=\"input-text-wrap\" id=\"title-wrap\">\n\t\t\t<label for=\"title\">\n\t\t\t\tTitle\t\t\t</label>\n\t\t\t<input type=\"text\" name=\"post_title\" id=\"title\" autocomplete=\"off\" />\n\t\t</div>\n\n\t\t<div class=\"textarea-wrap\" id=\"description-wrap\">\n\t\t\t<label for=\"content\">Content</label>\n\t\t\t<textarea name=\"content\" id=\"content\" placeholder=\"What&#8217;s on your mind?\" class=\"mceEditor\" rows=\"3\" cols=\"15\" autocomplete=\"off\"></textarea>\n\t\t</div>\n\n\t\t<p class=\"submit\">\n\t\t\t<input type=\"hidden\" name=\"action\" id=\"quickpost-action\" value=\"post-quickdraft-save\" />\n\t\t\t<input type=\"hidden\" name=\"post_ID\" value=\"{post_id}\" />\n\t\t\t<input type=\"hidden\" name=\"post_type\" value=\"post\" />\n\t\t\t<input type=\"hidden\" id=\"_wpnonce\" name=\"_wpnonce\" value=\"{nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />\t\t\t<input type=\"submit\" name=\"save\" id=\"save-post\" class=\"button button-primary\" value=\"Save Draft\"  />\t\t\t<br class=\"clear\" />\n\t\t</p>\n\n\t</form>\n\t"
+        "\n\t<form name=\"post\" action=\"{site}/wp-admin/post.php\" method=\"post\" id=\"quick-press\" class=\"hide-if-no-js\">\n\n\t\t{notice}\n\t\t<div class=\"input-text-wrap\" id=\"title-wrap\">\n\t\t\t<label for=\"title\">\n\t\t\t\tTitle\t\t\t</label>\n\t\t\t<input type=\"text\" name=\"post_title\" id=\"title\" autocomplete=\"off\" />\n\t\t</div>\n\n\t\t<div class=\"textarea-wrap\" id=\"description-wrap\">\n\t\t\t<label for=\"content\">Content</label>\n\t\t\t<textarea name=\"content\" id=\"content\" placeholder=\"What&#8217;s on your mind?\" class=\"mceEditor\" rows=\"3\" cols=\"15\" autocomplete=\"off\"></textarea>\n\t\t</div>\n\n\t\t<p class=\"submit\">\n\t\t\t<input type=\"hidden\" name=\"action\" id=\"quickpost-action\" value=\"post-quickdraft-save\" />\n\t\t\t<input type=\"hidden\" name=\"post_ID\" value=\"{post_id}\" />\n\t\t\t<input type=\"hidden\" name=\"post_type\" value=\"post\" />\n\t\t\t<input type=\"hidden\" id=\"_wpnonce\" name=\"_wpnonce\" value=\"{nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />\t\t\t<input type=\"submit\" name=\"save\" id=\"save-post\" class=\"button button-primary\" value=\"Save Draft\"  />\t\t\t<br class=\"clear\" />\n\t\t</p>\n\n\t</form>\n\t"
     );
     // wp_dashboard_recent_drafts().
     let p = ctx.table_prefix();
@@ -1256,4 +1351,237 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         &super::page::php_json(&data),
     );
     Ok(())
+}
+
+/// wp-admin/post.php `post-quickdraft-save`: the Quick Draft form post,
+/// edit_post() of the auto-draft, then the widget's markup alone.
+pub(crate) fn quick_draft_save(
+    ctx: &mut Ctx,
+    request: &super::options::Request,
+    id: i64,
+) -> Result<wprs_feeds::Response> {
+    use super::options::unslash;
+    let post = if id > 0 {
+        wprs_theme::comments::get_post(ctx, id).map_err(|e| e.to_string())?
+    } else {
+        None
+    };
+    let post_type = post.as_ref().map(|p| lossy(&field(p, "post_type")));
+    let mut admin =
+        match super::screens::bootstrap(ctx, "post.php", post_type.as_deref().unwrap_or(""))? {
+            Ok(admin) => admin,
+            Err(denied) => return Ok(denied),
+        };
+    let posted = |name: &str| {
+        request
+            .post
+            .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    if let (Some(posted_type), Some(post_type)) = (posted("post_type"), &post_type)
+        && !matches!(&posted_type, Value::String(s) if *s == post_type.as_bytes())
+    {
+        return super::screens::die(
+            ctx,
+            &admin,
+            "A post type mismatch has been detected.",
+            Some("Sorry, you are not allowed to edit this item."),
+            400,
+        );
+    }
+    for (key, _) in request.post.iter().chain(request.get.iter()) {
+        let name = match key {
+            wprs_php::Key::String(s) => lossy(s),
+            wprs_php::Key::Int(n) => n.to_string(),
+        };
+        if !matches!(
+            name.as_str(),
+            "post_title"
+                | "content"
+                | "action"
+                | "post_ID"
+                | "post_type"
+                | "_wpnonce"
+                | "_wp_http_referer"
+                | "save"
+        ) {
+            return unsupported(&format!("Quick Draft posts with the {name} field"));
+        }
+    }
+    for hook in [
+        "check_admin_referer",
+        "enter_title_here",
+        "use_block_editor_for_post_type",
+        "use_block_editor_for_post",
+        "gutenberg_can_edit_post_type",
+        "edit_post",
+        "post_updated",
+        "pre_post_update",
+        "save_post",
+        "wp_insert_post",
+        "wp_insert_post_data",
+        "add_meta_boxes",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let headers = super::page::response_headers(ctx, &admin)?;
+    let respond = |body: String, headers: Vec<(String, String)>| wprs_feeds::Response {
+        status: 200,
+        headers,
+        body: body.into_bytes(),
+    };
+    let nonce = request
+        .request("_wpnonce")
+        .map(|n| unslash(&n))
+        .unwrap_or_default();
+    let valid = super::media_ajax::verify_nonce(ctx, &nonce, "add-post")?;
+    // get_post_type_object( 'post' )->cap->create_posts.
+    if !admin.can(ctx, "edit_posts")? {
+        return Ok(respond(String::new(), headers));
+    }
+    if !valid {
+        let out = quick_press_with(
+            ctx,
+            &mut admin,
+            Some((
+                "Unable to submit this form, please refresh and try again.",
+                "error",
+            )),
+        )?;
+        return Ok(respond(out, headers));
+    }
+    let Some(post) = post else {
+        return unsupported("Quick Draft posts for missing posts");
+    };
+    if post_type.as_deref() != Some("post") {
+        return unsupported("Quick Draft posts for other post types");
+    }
+    let status = field(&post, "post_status");
+    if !matches!(status.as_slice(), b"auto-draft" | b"draft") {
+        return unsupported("Quick Draft posts over published posts");
+    }
+    // trim() of the slashed fields.
+    let text = |name: &str| -> Result<Vec<u8>> {
+        match posted(name) {
+            None => unsupported(&format!("Quick Draft posts without {name}")),
+            Some(Value::String(s)) => Ok(s),
+            Some(_) => unsupported(&format!("array {name} fields")),
+        }
+    };
+    let title = text("post_title")?;
+    let content = text("content")?;
+    let trim = |v: &[u8]| -> Vec<u8> {
+        let ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+        let start = v.iter().position(|b| !ws(b)).unwrap_or(v.len());
+        let end = v.iter().rposition(|b| !ws(b)).map_or(start, |e| e + 1);
+        v[start..end].to_vec()
+    };
+    let empty = |v: &[u8]| v.is_empty() || v == b"0";
+    let trimmed_content = trim(&content);
+    if empty(&trim(&title)) && empty(&trimmed_content) {
+        let out = quick_press_with(
+            ctx,
+            &mut admin,
+            Some((
+                "Cannot create a draft post with empty title and content.",
+                "error",
+            )),
+        )?;
+        return Ok(respond(out, headers));
+    }
+    // Wrap Quick Draft content in a Paragraph block.
+    let content = if !empty(&trimmed_content)
+        && !trimmed_content
+            .windows(21)
+            .any(|w| w == b"<!-- wp:paragraph -->")
+    {
+        let mut lines = Vec::new();
+        let mut i = 0;
+        while i < trimmed_content.len() {
+            match trimmed_content[i] {
+                b'\r' if trimmed_content.get(i + 1) == Some(&b'\n') => {
+                    lines.extend_from_slice(b"<br />");
+                    i += 1;
+                }
+                b'\r' | b'\n' => lines.extend_from_slice(b"<br />"),
+                b => lines.push(b),
+            }
+            i += 1;
+        }
+        let mut wrapped = b"<!-- wp:paragraph -->".to_vec();
+        wrapped.extend(lines);
+        wrapped.extend_from_slice(b"<!-- /wp:paragraph -->");
+        wrapped
+    } else {
+        content
+    };
+    // edit_post().
+    let uid = admin.user_id;
+    if !wprs_auth::capabilities::current_user_can(ctx, b"edit_post", &[Value::Int(id)])
+        .map_err(|e| e.to_string())?
+    {
+        return super::screens::die(
+            ctx,
+            &admin,
+            "Sorry, you are not allowed to edit this post.",
+            None,
+            500,
+        );
+    }
+    // Revisions saved before revision version 1 would be upgraded.
+    let p = ctx.table_prefix();
+    if !ctx
+        .query_column(&format!(
+            "SELECT ID FROM {p}posts WHERE post_parent = {id} AND post_type = 'revision' AND post_name NOT LIKE '%-v1' LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .is_empty()
+    {
+        return unsupported("upgrading revisions of version 0");
+    }
+    // _wp_translate_postdata( true ): no posted status keeps the previous
+    // one, an auto-draft becoming a draft.
+    let comment_status = option_bytes(ctx, "default_comment_status")?;
+    let ping_status = option_bytes(ctx, "default_ping_status")?;
+    // update_post_meta( $post_id, '_edit_last', get_current_user_id() ).
+    wprs_rest::media_writes::set_meta(
+        ctx,
+        id,
+        "_edit_last",
+        &Value::String(uid.to_string().into_bytes()),
+    )
+    .map_err(|e| e.to_string())?;
+    let saved = wprs_rest::wp_update_post_fields(
+        ctx,
+        id,
+        vec![
+            ("post_title", unslash(&title)),
+            ("post_content", unslash(&content)),
+            ("post_status", b"draft".to_vec()),
+            ("post_author", uid.to_string().into_bytes()),
+            ("comment_status", comment_status),
+            ("ping_status", ping_status),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    if let Err(code) = saved {
+        return unsupported(&format!("Quick Draft saves failing with {code}"));
+    }
+    // _fix_attachment_links() returns early for drafts.
+    super::edit_form_blocks::set_post_lock(ctx, id, uid)?;
+    if admin.can(ctx, "edit_others_posts")? && admin.can(ctx, "publish_posts")? {
+        // unstick_post(): only a sticky post changes the option.
+        let sticky = wprs_options::get(ctx, "sticky_posts", None).map_err(|e| e.to_string())?;
+        if let Value::Array(ids) = sticky
+            && ids.iter().any(|(_, v)| v.to_int() == id)
+        {
+            return unsupported("Quick Draft saves of sticky posts");
+        }
+    }
+    let out = quick_press_with(
+        ctx,
+        &mut admin,
+        Some(("Draft created successfully.", "success")),
+    )?;
+    Ok(respond(out, headers))
 }

@@ -327,11 +327,15 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                 finally:
                     native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     snapshot('transfer')
-            for case, role, method, path, form in (PROGRAMS if WRITE_SUITE in suites else []):
+            # A program may carry a sixth element: a setup step run on the
+            # reference (with the users payload) before the fixture transfer.
+            for case, role, method, path, form, *setup in (PROGRAMS if WRITE_SUITE in suites else []):
                 current[0] = case
                 for _attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
                     try:
+                        if setup:
+                            setup[0](native, users)
                         snapshot('transfer')
                         headers = {'Cookie': users[role]['cookie']}
                         body = None

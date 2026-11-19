@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (users.php, user/profile updates, discussion/media/privacy settings).
+Updated: 2026-11-19 (dashboard layout, screen Ajax actions, Quick Draft).
 
 ## Scope and priority
 
@@ -96,6 +96,12 @@ capabilities) and M5 (REST reads).
   options.php saves (`admin:settings` 15 screens, `admin:settings-writes`
   14 programs). The writing form (random strings), permalinks
   (got_url_rewrite, owner decision pending) and plugin policy texts refuse.
+- Dashboard: index.php widgets for every role, saved widget order
+  (do_meta_boxes' sorted boxes), closed/hidden boxes, the welcome panel;
+  the closed-postboxes, hidden-columns, meta-box-order and
+  update-welcome-panel Ajax actions; the Quick Draft post (edit_post() of
+  the auto-draft) (`admin:core` 5 screens, `admin:core-writes` 21 programs).
+  Stored Site Health results and saved event locations refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 
