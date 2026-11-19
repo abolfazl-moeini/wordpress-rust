@@ -4,6 +4,7 @@
 //! a user meta value that the screens read back (postbox order, closed and
 //! hidden boxes, hidden list-table columns, the welcome panel).
 use super::options::{Request, unslash};
+use super::page::lossy;
 use super::terms::{ajax_die, ajax_nonce_ok, ajax_prelude, ajax_response};
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
@@ -11,7 +12,8 @@ use wprs_feeds::Response;
 use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, PhpArray, Value};
 
-const ACTIONS: [&str; 5] = [
+const ACTIONS: [&str; 6] = [
+    "health-check-site-status-result",
     "closed-postboxes",
     "hidden-columns",
     "meta-box-order",
@@ -62,6 +64,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "hidden-columns" => hidden_columns(ctx, &request)?,
         "meta-box-order" => meta_box_order(ctx, &request)?,
         "get-community-events" => community_events(ctx, &request)?,
+        "health-check-site-status-result" => site_status_result(ctx, &request)?,
         _ => update_welcome_panel(ctx, &request)?,
     };
     Ok(Some(response))
@@ -298,4 +301,58 @@ fn community_events(ctx: &mut Ctx, request: &Request) -> Result<Response> {
         ctx,
         format!("{{\"success\":false,\"data\":{{\"error\":\"{error}\"}}}}").as_bytes(),
     )
+}
+
+/// wp_ajax_health_check_site_status_result(): the counts the Site Health
+/// screen's script reports, stored as wp_json_encode( $_POST['counts'] ).
+fn site_status_result(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "health-check-site-status-result", "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !wprs_auth::capabilities::current_user_can(ctx, b"view_site_health_checks", &[])
+        .map_err(|e| e.to_string())?
+    {
+        return json(ctx, b"{\"success\":false}");
+    }
+    // wp_json_encode() of the (slashed) posted counts: plain keys and values.
+    let plain = |s: &[u8]| {
+        s.iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
+    };
+    let encoded = match posted(request, "counts") {
+        Some(Value::Array(counts)) => {
+            let mut items = Vec::new();
+            for (key, value) in counts.iter() {
+                let (Key::String(k), Value::String(v)) = (key, value) else {
+                    return unsupported("site health counts outside plain string maps");
+                };
+                if !plain(k) || !plain(v) {
+                    return unsupported("site health counts needing JSON escapes");
+                }
+                items.push(format!("\"{}\":\"{}\"", lossy(k), lossy(v)));
+            }
+            if items.is_empty() {
+                "[]".to_string()
+            } else {
+                format!("{{{}}}", items.join(","))
+            }
+        }
+        None => "null".to_string(),
+        Some(_) => return unsupported("scalar site health counts"),
+    };
+    for hook in [
+        "pre_set_transient_health-check-site-status-result",
+        "set_transient_health-check-site-status-result",
+        "expiration_of_transient_health-check-site-status-result",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    wprs_options::transients::set(
+        ctx,
+        "health-check-site-status-result",
+        Value::String(encoded.into_bytes()),
+        &Value::Int(0),
+    )
+    .map_err(|e| e.to_string())?;
+    json(ctx, b"{\"success\":true}")
 }

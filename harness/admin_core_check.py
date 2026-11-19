@@ -123,6 +123,11 @@ def recently(native, users=None):
               '--format=json', '--autoload=no')
 
 
+def health(counts):
+    """A setup storing Site Health counts as the status screen's script does."""
+    return lambda native, users=None: native.wp('transient', 'set', 'health-check-site-status-result', counts)
+
+
 def mirror_pattern_caches(native):
     """docs/DEVIATIONS.md, "Theme pattern file caches": the reference's
     `wp_theme_files_patterns-<md5(theme path)>` site transients, which the
@@ -179,6 +184,8 @@ def core_nonces(fetch, users, nonces):
                             ('welcome', 'welcomepanelnonce'), ('screen', 'screenoptionnonce')]:
             found = re.search(r'name="%s" value="([0-9a-f]+)"' % field, page)
             nonces[name + role] = found.group(1) if found else '0123456789'
+        health = re.search(r'"site_status_result":"([0-9a-f]+)"', page)
+        nonces['health' + role] = health.group(1) if health else '0123456789'
         events = re.search(r'communityEventsData = \{"nonce":"([0-9a-f]+)"', page)
         nonces['events' + role] = events.group(1) if events else '0123456789'
         found = re.search(r'name="post_ID" value="(\d+)".*?name="_wpnonce" value="([0-9a-f]+)"', page, re.S)
@@ -328,6 +335,19 @@ PROGRAMS = [
       ('timezone', 'Australia/Perth')]),
     ('community-events-bad-nonce', 'author', 'POST', AJAX,
      [('action', 'get-community-events'), ('_wpnonce', '0123456789')]),
+    # Site Health results the status screen reports, and the widget reading them.
+    ('site-health-result', 'administrator', 'POST', AJAX,
+     [('action', 'health-check-site-status-result'), ('_wpnonce', '{nonce:healthadministrator}'),
+      ('counts[good]', '14'), ('counts[recommended]', '2'), ('counts[critical]', '0')]),
+    ('site-health-result-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'health-check-site-status-result'), ('_wpnonce', '0123456789'), ('counts[good]', '1')]),
+    ('site-health-result-editor', 'editor', 'POST', AJAX,
+     [('action', 'health-check-site-status-result'), ('_ajax_nonce', '{nonce:healtheditor}'), ('counts[good]', '1')]),
+    ('dashboard-health-good', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"20","recommended":"0","critical":"0"}')),
+    ('dashboard-health-one', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"19","recommended":"1","critical":"0"}')),
+    ('dashboard-health-some', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"17","recommended":"3","critical":"0"}')),
+    ('dashboard-health-critical', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"17","recommended":"2","critical":"1"}')),
+    ('dashboard-health-criticals', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"16","recommended":"0","critical":"4"}')),
     # Saved layouts read back by the dashboard.
     ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
 ]

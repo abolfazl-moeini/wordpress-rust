@@ -448,14 +448,76 @@ pub(crate) fn postbox_markup(
     out
 }
 
-/// wp_dashboard_site_health() before any check result is stored.
-fn site_health(ctx: &mut Ctx) -> Result<String> {
+/// The stored `health-check-site-status-result` counts: None when no
+/// result is stored; the decoded JSON map otherwise (empty when it is not a
+/// non-empty array).
+pub(crate) fn site_health_counts(
+    ctx: &mut Ctx,
+) -> Result<Option<serde_json::Map<String, serde_json::Value>>> {
     let stored = wprs_options::transients::get(ctx, "health-check-site-status-result")
         .map_err(|e| e.to_string())?;
-    if stored != Value::Bool(false) {
-        return unsupported("stored site health results");
+    let text = match stored {
+        Value::Bool(false) => return Ok(None),
+        Value::String(s) => s,
+        _ => return unsupported("non-string stored site health results"),
+    };
+    Ok(Some(
+        match serde_json::from_slice::<serde_json::Value>(&text) {
+            Ok(serde_json::Value::Object(map)) => map,
+            _ => serde_json::Map::new(),
+        },
+    ))
+}
+
+/// A count as PHP's `+` and `(int)` read it from the decoded JSON.
+fn count(map: &serde_json::Map<String, serde_json::Value>, key: &str) -> Result<i64> {
+    match map.get(key) {
+        Some(serde_json::Value::Number(n)) if n.is_i64() => Ok(n.as_i64().unwrap_or(0)),
+        Some(serde_json::Value::String(s))
+            if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && s.len() < 18 =>
+        {
+            Ok(s.parse().unwrap_or(0))
+        }
+        _ => unsupported("site health counts other than integers"),
     }
-    fill(ctx, SITE_HEALTH)
+}
+
+/// wp_dashboard_site_health().
+fn site_health(ctx: &mut Ctx) -> Result<String> {
+    let Some(mut counts) = site_health_counts(ctx)? else {
+        return fill(ctx, SITE_HEALTH);
+    };
+    if counts.is_empty() {
+        for key in ["good", "recommended", "critical"] {
+            counts.insert(key.into(), serde_json::json!(0));
+        }
+    }
+    let recommended = count(&counts, "recommended")?;
+    let critical = count(&counts, "critical")?;
+    let total = recommended + critical;
+    let message = if total <= 0 {
+        "Great job! Your site currently passes all site health checks."
+    } else if critical == 1 {
+        "Your site has a critical issue that should be addressed as soon as possible to improve its performance and security."
+    } else if critical > 1 {
+        "Your site has critical issues that should be addressed as soon as possible to improve its performance and security."
+    } else if recommended == 1 {
+        "Your site&#8217;s health is looking good, but there is still one thing you can do to improve its performance and security."
+    } else {
+        "Your site&#8217;s health is looking good, but there are still some things you can do to improve its performance and security."
+    };
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let mut out = String::from(
+        "\t<div class=\"health-check-widget\">\n\t\t<div class=\"health-check-widget-title-section site-health-progress-wrapper loading hide-if-no-js\">\n\t\t\t<div class=\"site-health-progress\">\n\t\t\t\t<svg aria-hidden=\"true\" focusable=\"false\" width=\"100%\" height=\"100%\" viewBox=\"0 0 200 200\" version=\"1.1\" xmlns=\"http://www.w3.org/2000/svg\">\n\t\t\t\t\t<circle r=\"90\" cx=\"100\" cy=\"100\" fill=\"transparent\" stroke-dasharray=\"565.48\" stroke-dashoffset=\"0\"></circle>\n\t\t\t\t\t<circle id=\"bar\" r=\"90\" cx=\"100\" cy=\"100\" fill=\"transparent\" stroke-dasharray=\"565.48\" stroke-dashoffset=\"0\"></circle>\n\t\t\t\t</svg>\n\t\t\t</div>\n\t\t\t<div class=\"site-health-progress-label\">\n\t\t\t\t\t\t\t\t\tResults are still loading&hellip;\t\t\t\t\t\t\t</div>\n\t\t</div>\n\n\t\t<div class=\"site-health-details\">\n\t\t\t\t\t\t\t<p>\n\t\t\t\t\t\t\t\t\t\t",
+    );
+    out.push_str(message);
+    out.push_str("\t\t\t\t\t\t\t\t</p>\n\t\t\t\n\t\t\t");
+    if total > 0 {
+        let noun = if total == 1 { "item" } else { "items" };
+        out.push_str(&format!("\t\t\t\t<p>\n\t\t\t\t\tTake a look at the <strong>{total} {noun}</strong> on the <a href=\"{site}/wp-admin/site-health.php\">Site Health screen</a>.\t\t\t\t</p>\n\t\t\t"));
+    }
+    out.push_str("\t\t</div>\n\t</div>\n\n\t");
+    Ok(out)
 }
 
 /// wp_count_posts( $type )->publish without the readable-perm query.
@@ -1338,12 +1400,20 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         &format!("{{\"ajax_nonce\":\"{updates}\"}}"),
     );
     if admin.scripts.queue.iter().any(|h| h == "site-health") {
+        // WP_Site_Health::enqueue_scripts(): the stored counts, decoded.
+        let issues = match site_health_counts(ctx)? {
+            None => "{\"good\":0,\"recommended\":0,\"critical\":0}".to_string(),
+            Some(map) if map.is_empty() => {
+                return unsupported("stored site health results that are not counts");
+            }
+            Some(map) => super::page::php_json(&serde_json::Value::Object(map)),
+        };
         let a = nonce(ctx, "health-check-site-status")?;
         let b = nonce(ctx, "health-check-site-status-result")?;
         admin.scripts.localize_raw(
             "site-health",
             "SiteHealth",
-            &format!("{{\"screen\":\"dashboard\",\"nonce\":{{\"site_status\":\"{a}\",\"site_status_result\":\"{b}\"}},\"site_status\":{{\"direct\":[],\"async\":[],\"issues\":{{\"good\":0,\"recommended\":0,\"critical\":0}}}}}}"),
+            &format!("{{\"screen\":\"dashboard\",\"nonce\":{{\"site_status\":\"{a}\",\"site_status_result\":\"{b}\"}},\"site_status\":{{\"direct\":[],\"async\":[],\"issues\":{issues}}}}}"),
         );
     }
     // admin_print_scripts-index.php: wp_localize_community_events().

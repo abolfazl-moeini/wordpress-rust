@@ -102,8 +102,9 @@ capabilities) and M5 (REST reads).
   update-welcome-panel Ajax actions; the Quick Draft post (edit_post() of
   the auto-draft). Events and News offline: the dashboard-widgets Ajax feeds
   (RSS errors, cached twelve hours, then shown inline) and
-  get-community-events' error. Stored Site Health results and saved event
-  locations refuse.
+  get-community-events' error. The Site Health widget and menu counter from
+  stored results, and the health-check-site-status-result Ajax action that
+  stores them. Saved event locations refuse.
 - Themes: themes.php for the compiled-in themes (cards, notices, Backbone
   templates, wp_prepare_themes_for_js, offline wp_update_themes, theme_roots),
   activation through switch_theme() and the next load's check_theme_switched()
@@ -120,7 +121,7 @@ capabilities) and M5 (REST reads).
 - Import: import.php with wp_get_popular_importers()'s offline list and the
   invalid-importer notice/redirect. About, Credits (offline), Freedoms (with
   the privacy-notice redirect), Privacy and Get Involved screens
-  (`admin:core` 43 screens, `admin:core-writes` 55 programs).
+  (`admin:core` 43 screens, `admin:core-writes` 63 programs).
 - site-health.php refuses: its direct tests report PHP runtime facts (PHP
   version, modules, server); what wprs reports there needs an owner rule.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
