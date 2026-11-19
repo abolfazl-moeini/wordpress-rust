@@ -150,6 +150,9 @@ pub struct ThemeState {
     /// wp_playlist_shortcode's static $is_loaded: wp_playlist_scripts ran,
     /// so wp_footer prints wp_underscore_playlist_templates.
     pub playlist_templates: bool,
+    /// WP_REST_Sidebars_Controller's $widgets_retrieved: retrieve_widgets()
+    /// ran for this request.
+    pub widgets_retrieved: bool,
 }
 pub trait ThemeContext:
     FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext
