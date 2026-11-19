@@ -10,6 +10,7 @@ pub mod accents;
 pub mod editor;
 pub mod exif;
 pub mod filename;
+pub mod id3;
 pub mod image;
 pub mod mime;
 pub mod srcset;

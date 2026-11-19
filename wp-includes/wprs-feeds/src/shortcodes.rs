@@ -579,7 +579,10 @@ fn video_shortcode<C: FeedContext>(
         typed_source(&get, &types)
     };
     if !primary {
-        return attached_media(ctx, post_id, "video");
+        if attached_media(ctx, post_id, "video")?.is_none() {
+            return Ok(Vec::new());
+        }
+        return unsupported("video shortcode for attached video");
     }
     ctx.enqueue_mediaelement(true)?;
     let mut attrs: Vec<Vec<u8>> = Vec::new();
@@ -714,18 +717,27 @@ fn embedded_link<C: FeedContext>(
     .concat())
 }
 
-/// get_attached_media( $type, $post_id ): none is null output.
+/// get_attached_media( $type, $post_id ) and wp_get_attachment_url() of
+/// the first: None is null output. Several candidates (ordered only by
+/// menu_order) refuse.
 fn attached_media<C: FeedContext>(
     ctx: &mut C,
     post_id: i64,
     kind: &str,
-) -> Result<Vec<u8>, FeedError> {
-    let prefix = ctx.table_prefix();
-    let rows = ctx.query_rows(&format!("SELECT ID FROM {prefix}posts WHERE post_parent = {post_id} AND post_type = 'attachment' AND post_status = 'inherit' AND post_mime_type LIKE '{kind}/%' LIMIT 1"))?;
-    if rows.is_empty() {
-        return Ok(Vec::new());
+) -> Result<Option<Vec<u8>>, FeedError> {
+    if post_id == 0 {
+        return Ok(None);
     }
-    unsupported(format!("{kind} shortcode for attached {kind}"))
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!("SELECT ID FROM {prefix}posts WHERE post_parent = {post_id} AND post_type = 'attachment' AND post_status NOT IN ('trash', 'auto-draft') AND post_mime_type LIKE '{kind}/%' ORDER BY menu_order ASC"))?;
+    match rows.as_slice() {
+        [] => Ok(None),
+        [row] => {
+            let id = Value::String(field(row, "ID")).to_int();
+            Ok(ctx.attachment_url(id)?.filter(|url| !php_empty(url)))
+        }
+        _ => unsupported(format!("{kind} shortcode with several attached files")),
+    }
 }
 
 /// `name="esc_attr( value )"`.
@@ -801,9 +813,17 @@ fn fallback_link<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, Fee
     Ok([b"<a href=\"".as_slice(), &url, b"\">", &url, b"</a>"].concat())
 }
 
-/// wp_audio_shortcode( $attr, $content ). A source of an audio type renders
-/// the mediaelement markup and enqueues its assets through the host;
-/// rendering the post's attached audio refuses.
+/// wp_audio_shortcode( $attr ) outside do_shortcode (prepend_attachment).
+pub fn wp_audio_shortcode<C: FeedContext>(
+    ctx: &mut C,
+    attr: &PhpArray,
+) -> Result<Vec<u8>, FeedError> {
+    audio_shortcode(ctx, attr, None, &mut None)
+}
+
+/// wp_audio_shortcode( $attr, $content ). A source of an audio type, or the
+/// post's one attached audio file, renders the mediaelement markup and
+/// enqueues its assets through the host.
 fn audio_shortcode<C: FeedContext>(
     ctx: &mut C,
     attr: &PhpArray,
@@ -858,14 +878,21 @@ fn audio_shortcode<C: FeedContext>(
         if !media_type_matches(&src, &types) {
             return embedded_link(ctx, b"wp-embedded-audio", &src);
         }
-        sources.insert(0, "src");
         true
     } else {
         typed_source(&get, &types)
     };
-    if !primary {
-        return attached_media(ctx, post_id, "audio");
+    let mut atts = atts;
+    if src.to_bool() {
+        sources.insert(0, "src");
+    } else if !primary {
+        let Some(url) = attached_media(ctx, post_id, "audio")? else {
+            return Ok(Vec::new());
+        };
+        atts.insert(key("src"), Value::String(url));
+        sources.insert(0, "src");
     }
+    let get = |name: &str| atts.get(&key(name)).cloned().unwrap_or(Value::Null);
     // 'mediaelement' === $library && did_action( 'init' ).
     ctx.enqueue_mediaelement(false)?;
     let mut attrs: Vec<Vec<u8>> = Vec::new();

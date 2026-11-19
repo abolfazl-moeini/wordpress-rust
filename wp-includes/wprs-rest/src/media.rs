@@ -61,12 +61,29 @@ fn prepend_attachment<C: RestContext>(
     if content::field(&post, "post_type") != b"attachment" {
         return Ok(content_html.to_vec());
     }
-    if is_playable(&post)? {
-        return unsupported("video and audio attachment content");
-    }
-    let mut p = b"<p class=\"attachment\">".to_vec();
-    p.extend(attachment_link(ctx, &post)?);
-    p.extend(b"</p>");
+    let mime = content::field(&post, "post_mime_type");
+    let p = if mime.starts_with(b"audio/") {
+        // wp_attachment_is( 'audio' ): the attached file's extension too.
+        let id = post_id(&post);
+        let Some(url) = wprs_theme::attachment::wp_get_attachment_url(ctx, id)? else {
+            return unsupported("audio attachments without a file URL");
+        };
+        let file = wprs_theme::attachment::attached_file(ctx, id)?.unwrap_or_default();
+        let ext = wprs_media::filename::extension(&file).to_ascii_lowercase();
+        if !matches!(ext.as_slice(), b"mp3" | b"ogg" | b"flac" | b"m4a" | b"wav") {
+            return unsupported("audio attachments with other or missing files");
+        }
+        let mut attr = PhpArray::new();
+        attr.insert(Key::from_bytes(b"src".to_vec()), Value::String(url));
+        wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr)?
+    } else if is_playable(&post)? {
+        return unsupported("video attachment content");
+    } else {
+        let mut p = b"<p class=\"attachment\">".to_vec();
+        p.extend(attachment_link(ctx, &post)?);
+        p.extend(b"</p>");
+        p
+    };
     require_unhooked(ctx, "prepend_attachment")?;
     Ok([p.as_slice(), b"\n", content_html].concat())
 }

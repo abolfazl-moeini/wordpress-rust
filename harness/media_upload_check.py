@@ -69,6 +69,14 @@ def local(step):
     return {**step, 'headers': {**step['headers'], 'Host': 'localhost'}}
 
 
+def mp3_frames(header, count):
+    """An untagged MPEG-1 Layer III stream of identical unpadded frames."""
+    bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+    rates = [44100, 48000, 32000]
+    length = 144 * bitrates[header[0] >> 4] * 1000 // rates[(header[0] >> 2) & 3]
+    return (b'\xff\xfb' + header + bytes(length - 4)) * count
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -647,6 +655,25 @@ def programs(data):
                                    page('/?p={last}')]),
         # Boolean, preload and type attributes, a source with a query
         # string, and the logged-in page with the toolbar.
+        # Untagged constant-bitrate MP3 uploads (wp_read_audio_metadata):
+        # REST raw and multipart, the admin uploader, and other frame shapes.
+        ('raw-mp3-cbr', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'), get('/wp/v2/media/{last}'),
+                         page('/?attachment_id={last}')]),
+        ('raw-mp3-mono-48k', [raw('mono.mp3', mp3_frames(b'\x54\xc0', 75), 'audio/mpeg')]),
+        ('raw-mp3-joint-320k', [raw('joint.mp3', mp3_frames(b'\xe8\x40', 130), 'audio/mpeg')]),
+        ('raw-mp3-one-frame', [raw('blip.mp3', mp3_frames(b'\xe8\x00', 1), 'audio/mpeg')]),
+        # Under 170 bytes getID3's tag probes throw: only the file size.
+        ('raw-mp3-under-170-bytes', [raw('p144.mp3', mp3_frames(b'\x18\x00', 1), 'audio/mpeg')]),
+        ('raw-mp3-under-128-bytes', [raw('p96.mp3', mp3_frames(b'\x14\x00', 1), 'audio/mpeg')]),
+        ('raw-mp3-two-small-frames', [raw('blips.mp3', mp3_frames(b'\x10\x00', 2), 'audio/mpeg')]),
+        ('async-mp3-post', [async_upload(data, 'tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg', post_id=str(ids['published'])),
+                            admin_page(data, '/wp-admin/upload.php?mode=list')]),
+        # [audio] without a source on a post with attached audio.
+        ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
+                                            'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
+                                            'content': '[audio]\n\n[audio loop="1"]'}),
+                                        raw_route('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg', '/wp/v2/media&post={last}'),
+                                        page('/?name=attached-audio-shortcode')]),
         # [video] with sources, attributes, inner content and a source of
         # another type, next to [audio].
         ('front-media-video-src', [json_step('POST', '/wp/v2/posts', {

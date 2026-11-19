@@ -345,10 +345,14 @@ pub fn relative_upload_path(path: &Path, basedir: &Path) -> Vec<u8> {
 }
 
 /// What fileinfo (libmagic) reports for the contents the port recognises:
-/// PDF documents and plain prose text. Other contents refuse.
+/// PDF documents, MPEG-1 Layer III frames and plain prose text. Other
+/// contents refuse.
 fn finfo_mime(data: &[u8]) -> Result<&'static str, RestError> {
     if data.starts_with(b"%PDF-") {
         return Ok("application/pdf");
+    }
+    if wprs_media::id3::is_mpeg1_layer3(data) {
+        return Ok("audio/mpeg");
     }
     let prose = !data.is_empty()
         && data.iter().all(|b| {
@@ -1169,6 +1173,30 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
         {
             return create_image_subsizes(ctx, id, file, &data, &size, basedir, generate_sub_sizes);
         }
+    }
+    if mime == "audio/mpeg"
+        && file
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("mp3"))
+    {
+        // wp_attachment_is( 'audio' ): wp_read_audio_metadata(). Without an
+        // embedded picture there is no cover image to attach.
+        for hook in ["wp_read_audio_metadata", "wp_audio_extensions"] {
+            if ctx.hooks().has(hook, None, None).to_bool() {
+                return unsupported(format!("{hook} callbacks"));
+            }
+        }
+        let mut meta = PhpArray::new();
+        for (name, value) in wprs_media::id3::read_audio_metadata(&data)? {
+            let value = match value {
+                wprs_media::id3::AudioValue::Int(n) => Value::Int(n),
+                wprs_media::id3::AudioValue::Float(f) => Value::Float(f),
+                wprs_media::id3::AudioValue::Bool(b) => Value::Bool(b),
+                wprs_media::id3::AudioValue::Text(t) => Value::String(t.into_bytes()),
+            };
+            meta.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        }
+        return Ok(meta);
     }
     if mime.starts_with("video/") || mime.starts_with("audio/") {
         return unsupported("audio and video attachment metadata (getID3)");
