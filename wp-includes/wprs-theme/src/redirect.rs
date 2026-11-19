@@ -768,8 +768,22 @@ fn canonical_url<C: ThemeContext>(
             && queried_id == wprs_options::get(ctx, "page_on_front", None)?.to_int()
         {
             redirect_url = Some(wprs_feeds::links::home_url(ctx, b"/", Value::Null)?);
-        } else if f.is_home && get_has(&get, "page_id") {
-            return unsupported("canonical posts page redirects");
+        } else if f.is_home
+            && get_has(&get, "page_id")
+            && redirect_url.is_none()
+            && wprs_options::get(ctx, "show_on_front", None)? == text(b"page")
+            && var_int(main, "page_id") == wprs_options::get(ctx, "page_for_posts", None)?.to_int()
+        {
+            // get_permalink( page_for_posts ), get_post( page_for_posts ).
+            let id = wprs_options::get(ctx, "page_for_posts", None)?.to_int();
+            if let Some(post) = load_post(ctx, id)? {
+                let url = pl::get_permalink(ctx, &post)?;
+                if !url.is_empty() {
+                    redirect.query = remove_args(ctx, &["page_id"], &redirect.query)?;
+                }
+                redirect_obj = Some(post);
+                redirect_url = Some(url);
+            }
         } else if get_has(&get, "m") && (f.is_year || f.is_month || f.is_day) {
             let m = var_bytes(main, "m");
             let s = |a: usize, b: usize| String::from_utf8_lossy(&m[a..b]).into_owned();

@@ -48,6 +48,8 @@ enum Arg {
     /// A `string` argument with `format: date-time` (rest_parse_date), as
     /// the before/after collection filters register it.
     DateTime,
+    /// The search controller's `subtype` (sanitize_subtypes).
+    Subtypes,
     /// An array of strings from a fixed enum.
     EnumList(&'static [&'static str]),
     /// `has_published_posts`: type [boolean, array] with REST post type
@@ -448,7 +450,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         "/wp/v2/search" => {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.push(("type", Enum(&["post", "term", "post-format"])));
-            args.extend(unported(&["subtype"]));
+            args.push(("subtype", Arg::Subtypes));
             args.extend([("exclude", IntArray), ("include", IntArray)]);
         }
         "/wp/v2/types" | "/wp/v2/statuses" | "/wp/v2/users/me" => {}
@@ -914,6 +916,74 @@ pub(crate) fn validate<C: crate::RestContext>(
                         query.lists.push((name, names));
                     }
                 }
+            }
+            Arg::Subtypes => {
+                // wp_parse_slug_list: sanitize_title, then array_unique.
+                let items = parse_list_values(value)?;
+                let mut slugs: Vec<(usize, Vec<u8>)> = Vec::new();
+                for item in items {
+                    let Value::String(item) = item else {
+                        return unsupported("non-string subtype items");
+                    };
+                    let slug =
+                        wprs_formatting::slug::sanitize_title::<_, std::convert::Infallible>(
+                            ctx, &item, b"",
+                        )
+                        .map_err(|e| RestError::Unsupported(format!("{e:?}")))?;
+                    // rest_sanitize_array reindexes the unique values, so the
+                    // index is the position among them.
+                    if !slugs.iter().any(|(_, s)| *s == slug) {
+                        slugs.push((slugs.len(), slug));
+                    }
+                }
+                let values = crate::search::SUBTYPE_ENUM;
+                if let Some((at, _)) = slugs
+                    .iter()
+                    .find(|(_, s)| !values.iter().any(|v| v.as_bytes() == s.as_slice()))
+                {
+                    invalid.push(Invalid {
+                        name,
+                        code: "rest_not_in_enum",
+                        message: format!("{name}[{at}] is not one of {}.", sprintf_l(values)),
+                        data: Value::Null,
+                    });
+                    continue;
+                }
+                // array_intersect keeps the keys, which the pagination links
+                // (urlencode_deep of the sanitized query) repeat.
+                let kept: Vec<(usize, Vec<u8>)> = if slugs.iter().any(|(_, s)| s == b"any") {
+                    vec![(0, b"any".to_vec())]
+                } else {
+                    // get_search_handler( $request ): the type parameter.
+                    let ty = match get.get(&key("type")) {
+                        None => Some(b"post".to_vec()),
+                        Some(Value::String(t)) => Some(t.clone()),
+                        Some(_) => None,
+                    };
+                    match ty.as_deref().and_then(crate::search::handler_subtypes) {
+                        Some(handler) => slugs
+                            .into_iter()
+                            .filter(|(_, s)| handler.iter().any(|h| h.as_bytes() == s.as_slice()))
+                            .collect(),
+                        None => {
+                            invalid.push(Invalid {
+                                name,
+                                code: "rest_search_invalid_type",
+                                message: "Invalid type parameter.".into(),
+                                data: assoc(vec![("status", Value::Int(400))]),
+                            });
+                            continue;
+                        }
+                    }
+                };
+                let mut raw = PhpArray::new();
+                for (at, slug) in &kept {
+                    raw.insert(Key::Int(*at as i64), text(slug));
+                }
+                query.raw.insert(key(name), Value::Array(raw));
+                query
+                    .lists
+                    .push((name, kept.into_iter().map(|(_, s)| s).collect()));
             }
             Arg::EnumList(values) => {
                 if let Some((items, names)) = enum_list(name, value, values, &mut invalid)? {

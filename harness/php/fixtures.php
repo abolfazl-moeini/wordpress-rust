@@ -894,5 +894,33 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// REST search: term and post-format handlers, subtype.
+foreach ([
+    'rest-search-terms' => '/wp/v2/search&type=term',
+    'rest-search-terms-harness' => '/wp/v2/search&type=term&search=harness',
+    'rest-search-terms-tags' => '/wp/v2/search&type=term&subtype=post_tag',
+    'rest-search-terms-paged' => '/wp/v2/search&type=term&per_page=1&page=2',
+    'rest-search-terms-include' => '/wp/v2/search&type=term&include=1&exclude=1',
+    'rest-search-terms-exclude' => '/wp/v2/search&type=term&exclude=1&_fields=id,type',
+    'rest-search-terms-embed' => '/wp/v2/search&type=term&search=tag&_embed=1',
+    'rest-search-formats' => '/wp/v2/search&type=post-format',
+    'rest-search-formats-search' => '/wp/v2/search&type=post-format&search=ASI',
+    'rest-search-subtype-page' => '/wp/v2/search&subtype=page',
+    'rest-search-subtype-mixed' => '/wp/v2/search&subtype=category,post&per_page=1',
+    'rest-search-subtype-any' => '/wp/v2/search&subtype=page,any',
+    'rest-search-subtype-invalid' => '/wp/v2/search&subtype=post,post,bogus',
+    'rest-search-subtype-bad-type' => '/wp/v2/search&type=bogus&subtype=post',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Canonical redirect of the posts page requested by page_id.
+foreach ([
+    'canonical-posts-page' => ['/?page_id=' . $ids['page'], (string) $ids['page']],
+    'canonical-posts-page-paged' => ['/?page_id=' . $ids['page'] . '&paged=2', (string) $ids['page']],
+    'canonical-posts-page-other' => ['/?page_id=' . $ids['page'], '0'],
+] as $case => [$path, $posts_page]) {
+    $add($case, $base . $path);
+    $corpus[array_key_last($corpus)]['option_overrides'] = ['show_on_front' => 'page', 'page_for_posts' => $posts_page];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

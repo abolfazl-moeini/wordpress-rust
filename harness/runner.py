@@ -342,9 +342,13 @@ def fetch(base, path, extra_headers=None, method=None, data=None):
 
 @contextmanager
 def http_fixture_options(overrides):
-    # The only supported override is visibility on the two named disposable
-    # fixture databases. Restore exact stored bytes, preserving IDs/autoload.
-    if set(overrides) - {'blog_public'} or any(value not in ('0', '1') for value in overrides.values()):
+    # Supported overrides, on the two named disposable fixture databases:
+    # visibility and the static front page settings. Restore exact stored
+    # bytes, preserving IDs/autoload.
+    allowed = {'blog_public': lambda v: v in ('0', '1'),
+               'show_on_front': lambda v: v in ('posts', 'page'),
+               'page_on_front': str.isdigit, 'page_for_posts': str.isdigit}
+    if any(name not in allowed or not allowed[name](value) for name, value in overrides.items()):
         raise RuntimeError('Unsupported HTTP fixture option override')
     saved = []
     try:
