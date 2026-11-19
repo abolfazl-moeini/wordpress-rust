@@ -825,7 +825,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         unported_write_constant: None,
                         show_post_preview: false,
                         comment_status_notify: false,
-                        mail: Default::default(),
+                        mail: Arc::new(config.mail.clone()),
                         method_override: None,
                     };
                     let result = (|| {
