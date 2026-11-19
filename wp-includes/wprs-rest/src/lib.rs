@@ -172,6 +172,9 @@ pub struct RestCommentUpdate {
     pub id: i64,
     pub content: Option<Vec<u8>>,
     pub author: Option<Vec<u8>>,
+    pub email: Option<Vec<u8>>,
+    pub url: Option<Vec<u8>>,
+    pub user_id: Option<i64>,
     pub parent: Option<i64>,
 }
 
@@ -1125,6 +1128,24 @@ fn dispatch<C: RestContext + 'static>(
             "force",
         ] {
             validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+        }
+        // The comment write arguments are validated by their handlers, not
+        // as the collection's GET filters of the same names.
+        if routes::ROUTES[matched.index]
+            .0
+            .starts_with("/wp/v2/comments")
+        {
+            for name in [
+                "author_email",
+                "author_name",
+                "author_url",
+                "author_ip",
+                "author_user_agent",
+                "post",
+                "type",
+            ] {
+                validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+            }
         }
     }
     let query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)? {

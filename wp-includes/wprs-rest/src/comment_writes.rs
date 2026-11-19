@@ -1,8 +1,8 @@
-//! WP_REST_Comments_Controller::create_item_permissions_check and
-//! create_item for logged-in users creating ordinary comments: `post`,
-//! `parent`, `content` and `author_name`. Notes, `author`, `author_email`,
-//! `author_url`, `author_ip`, `author_user_agent`, dates, `status` and
-//! `meta` refuse, as do password-protected posts.
+//! WP_REST_Comments_Controller::create_item_permissions_check, create_item
+//! and update_item for ordinary comments: `post`, `parent`, `content`,
+//! `author`, `author_name`, `author_email`, `author_url` and `status`.
+//! Notes, `author_ip`, `author_user_agent`, dates and `meta` refuse, as do
+//! password-protected posts and arguments that would fail validation.
 use crate::{
     CommentInsert, NewRestComment, Outcome, RestContext, RestError, RestErrorResponse,
     RestResponse, require_unhooked, unsupported,
@@ -25,14 +25,10 @@ fn arg<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
 fn check_args(args: &PhpArray) -> Result<(), RestError> {
     for name in [
         "id",
-        "author",
-        "author_email",
-        "author_url",
         "author_ip",
         "author_user_agent",
         "date",
         "date_gmt",
-        "status",
         "meta",
         "password",
     ] {
@@ -45,16 +41,104 @@ fn check_args(args: &PhpArray) -> Result<(), RestError> {
         Some(Value::String(t)) if t == b"comment" => {}
         Some(_) => return unsupported("REST comment creation with a `type`"),
     }
-    for name in ["content", "author_name"] {
+    for name in [
+        "content",
+        "author_name",
+        "author_email",
+        "author_url",
+        "status",
+    ] {
         match arg(args, name) {
             None | Some(Value::String(_)) => {}
             Some(_) => return unsupported(format!("REST comment `{name}` outside strings")),
         }
     }
-    for name in ["post", "parent"] {
+    for name in ["post", "parent", "author"] {
         int_arg(args, name)?;
     }
     Ok(())
+}
+
+/// The `author` argument: the user's ID, display name, email and URL, or
+/// rest_comment_author_invalid when no such user exists.
+type AuthorFields = (i64, Vec<u8>, Vec<u8>, Vec<u8>);
+fn author_arg<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+) -> Result<Result<Option<AuthorFields>, RestErrorResponse>, RestError> {
+    if arg(args, "author").is_none() {
+        return Ok(Ok(None));
+    }
+    let id = int_arg(args, "author")?;
+    let prefix = ctx.table_prefix();
+    let row = if id > 0 {
+        ctx.query_rows(&format!(
+            "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+    } else {
+        None
+    };
+    let Some(row) = row else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_author_invalid",
+            message: "Invalid comment author ID.",
+            status: 400,
+        }));
+    };
+    Ok(Ok(Some((
+        id,
+        field(&row, "display_name"),
+        field(&row, "user_email"),
+        field(&row, "user_url"),
+    ))))
+}
+
+/// `author_name` through its sanitize_text_field callback.
+fn name_arg<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Result<Option<Vec<u8>>, RestError> {
+    let Some(Value::String(name)) = arg(args, "author_name") else {
+        return Ok(None);
+    };
+    match wprs_formatting::text::sanitize_text_field(ctx, Value::String(name.clone())) {
+        Ok(Value::String(name)) => Ok(Some(name)),
+        Ok(_) => unsupported("non-string sanitize_text_field result"),
+        Err(e) => unsupported(format!("author_name sanitization: {e:?}")),
+    }
+}
+
+/// `author_email` through check_comment_author_email: empty passes, a
+/// valid address is kept as sent; invalid ones refuse (their 400 carries
+/// rest_validate_request_arg's details).
+fn email_arg<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Result<Option<Vec<u8>>, RestError> {
+    let Some(Value::String(email)) = arg(args, "author_email") else {
+        return Ok(None);
+    };
+    if email.is_empty() || email == b"0" {
+        return Ok(Some(email.clone()));
+    }
+    if !wprs_formatting::email::is_email(ctx, email).to_bool() {
+        return unsupported("invalid REST comment author_email values");
+    }
+    Ok(Some(email.clone()))
+}
+
+/// `author_url` (format uri): esc_url_raw must be non-empty to validate,
+/// then sanitizes the value.
+fn url_arg<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Result<Option<Vec<u8>>, RestError> {
+    let Some(Value::String(url)) = arg(args, "author_url") else {
+        return Ok(None);
+    };
+    let sanitized =
+        match wprs_formatting::url::sanitize_url(ctx, Value::String(url.clone()), Value::Null) {
+            Ok(Value::String(s)) => s,
+            Ok(_) => return unsupported("non-string esc_url_raw results"),
+            Err(e) => return unsupported(format!("esc_url_raw: {e:?}")),
+        };
+    if sanitized.is_empty() {
+        return unsupported("invalid REST comment author_url values");
+    }
+    Ok(Some(sanitized))
 }
 
 /// An `integer` argument (default 0): JSON integers and integer strings.
@@ -80,6 +164,31 @@ pub(crate) fn create_permission<C: RestContext>(
     args: &PhpArray,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     check_args(args)?;
+    let moderator = crate::can(ctx, b"moderate_comments", &[])?;
+    let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+    for (name, code, message) in [
+        (
+            "author",
+            "rest_comment_invalid_author",
+            "Sorry, you are not allowed to edit 'author' for comments.",
+        ),
+        (
+            "status",
+            "rest_comment_invalid_status",
+            "Sorry, you are not allowed to edit 'status' for comments.",
+        ),
+    ] {
+        let forbidden = arg(args, name).is_some()
+            && !moderator
+            && (name != "author" || int_arg(args, "author")? != user);
+        if forbidden {
+            return Ok(Err(RestErrorResponse {
+                code,
+                message,
+                status: crate::auth_required_code(ctx),
+            }));
+        }
+    }
     let post_id = int_arg(args, "post")?;
     let invalid_post = RestErrorResponse {
         code: "rest_comment_invalid_post_id",
@@ -164,18 +273,30 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
         content,
         ..Default::default()
     };
-    let mut author_set = false;
-    if let Some(Value::String(name)) = arg(args, "author_name") {
-        // The argument's sanitize_text_field callback.
-        let Value::String(name) =
-            wprs_formatting::text::sanitize_text_field(ctx, Value::String(name.clone()))
-                .map_err(|e| RestError::Unsupported(format!("author_name sanitization: {e:?}")))?
-        else {
-            return unsupported("non-string sanitize_text_field result");
-        };
-        author_set = !name.is_empty() && name != b"0";
+    match author_arg(ctx, args)? {
+        Err(error) => return Ok(Err(error)),
+        Ok(Some((id, name, email, url))) => {
+            comment.user_id = id;
+            comment.author = name;
+            comment.email = email;
+            comment.url = url;
+        }
+        Ok(None) => {}
+    }
+    if let Some(name) = name_arg(ctx, args)? {
         comment.author = name;
     }
+    if let Some(email) = email_arg(ctx, args)? {
+        comment.email = email;
+    }
+    if let Some(url) = url_arg(ctx, args)? {
+        comment.url = url;
+    }
+    let empty = |v: &[u8]| v.is_empty() || v == b"0";
+    let missing_author = comment.user_id == 0
+        && empty(&comment.author)
+        && empty(&comment.email)
+        && empty(&comment.url);
     // The User-Agent header is filled in by insert_rest_comment.
     // check_is_comment_content_allowed (allow_empty_comment is unhooked).
     if comment.content.is_empty() {
@@ -186,7 +307,7 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
         .into_bytes();
     // A logged-in user with no author fields comments as themselves.
     let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
-    if user != 0 && !author_set {
+    if user != 0 && missing_author {
         let prefix = ctx.table_prefix();
         let Some(row) = ctx
             .query_rows(&format!(
@@ -243,6 +364,9 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
             }));
         }
     };
+    if let Some(Value::String(status)) = arg(args, "status") {
+        handle_status_param(ctx, &sanitize_key(status), id)?;
+    }
     let Some(row) = crate::comments::get_comment(ctx, id)? else {
         return Ok(Err(RestErrorResponse {
             code: "rest_comment_failed_create",
@@ -270,9 +394,6 @@ pub(crate) fn update<C: RestContext>(
     args: &PhpArray,
 ) -> Outcome {
     for name in [
-        "author",
-        "author_email",
-        "author_url",
         "author_ip",
         "author_user_agent",
         "date",
@@ -286,7 +407,14 @@ pub(crate) fn update<C: RestContext>(
             return unsupported(format!("REST comment updates with `{name}`"));
         }
     }
-    for name in ["content", "author_name", "status"] {
+    int_arg(args, "author")?;
+    for name in [
+        "content",
+        "author_name",
+        "author_email",
+        "author_url",
+        "status",
+    ] {
         match arg(args, name) {
             None | Some(Value::String(_)) => {}
             Some(_) => return unsupported(format!("REST comment `{name}` outside strings")),
@@ -315,20 +443,32 @@ pub(crate) fn update<C: RestContext>(
     if arg(args, "parent").is_some() {
         update.parent = Some(int_arg(args, "parent")?);
     }
-    if let Some(Value::String(name)) = arg(args, "author_name") {
-        let Value::String(name) =
-            wprs_formatting::text::sanitize_text_field(ctx, Value::String(name.clone()))
-                .map_err(|e| RestError::Unsupported(format!("author_name sanitization: {e:?}")))?
-        else {
-            return unsupported("non-string sanitize_text_field result");
-        };
+    match author_arg(ctx, args)? {
+        Err(error) => return Ok(Err(error)),
+        Ok(Some((user_id, name, email, url))) => {
+            update.user_id = Some(user_id);
+            update.author = Some(name);
+            update.email = Some(email);
+            update.url = Some(url);
+        }
+        Ok(None) => {}
+    }
+    if let Some(name) = name_arg(ctx, args)? {
         update.author = Some(name);
+    }
+    if let Some(email) = email_arg(ctx, args)? {
+        update.email = Some(email);
+    }
+    if let Some(url) = url_arg(ctx, args)? {
+        update.url = Some(url);
     }
     if update.content.as_ref().is_some_and(|c| c.is_empty()) {
         return bad_request("rest_comment_content_invalid", "Invalid comment content.");
     }
     for (value, max, code) in [
         (&update.author, 245, "comment_author_column_length"),
+        (&update.email, 100, "comment_author_email_column_length"),
+        (&update.url, 200, "comment_author_url_column_length"),
         (&update.content, 65525, "comment_content_column_length"),
     ] {
         if value.as_ref().is_some_and(|v| v.len() > max) {

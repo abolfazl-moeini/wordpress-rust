@@ -1139,5 +1139,22 @@ foreach ([
     $add($case, $base . '/?rest_route=/wp/v2/comments');
     $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body];
 }
+// REST comment author fields and create-time status.
+foreach ([
+    'rest-comment-create-admin-as-subscriber' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'On behalf', 'author' => $subscriber->ID], $logged_in_cookie, 1],
+    'rest-comment-create-admin-guest' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Guest data', 'author_name' => 'Guest <b>Name</b>', 'author_email' => 'guest@example.test', 'author_url' => 'example.org/guest path'], $logged_in_cookie, 1],
+    'rest-comment-create-admin-hold' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Held on create', 'status' => 'hold'], $logged_in_cookie, 1],
+    'rest-comment-create-admin-bad-author' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Bad', 'author' => 999999], $logged_in_cookie, 1],
+    'rest-comment-create-admin-empty-email' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'No email', 'author_name' => 'Named', 'author_email' => ''], $logged_in_cookie, 1],
+    'rest-comment-create-subscriber-as-admin' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Spoof', 'author' => 1], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-subscriber-as-self' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Self', 'author' => $subscriber->ID], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-subscriber-status' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Status', 'status' => 'approve'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-update-email-url' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['author_email' => 'changed@example.test', 'author_url' => 'http://example.com/changed'], $logged_in_cookie, 1],
+    'rest-comment-update-author' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['author' => $editor_id], $logged_in_cookie, 1],
+    'rest-comment-update-bad-author' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['author' => 999999], $logged_in_cookie, 1],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

@@ -1344,11 +1344,12 @@ pub(crate) fn update_rest_comment(
     let Some(old) = get_comment(ctx, update.id)? else {
         return Ok(false);
     };
-    let user_id = int(&field(&old, "user_id"));
+    let stored_user = int(&field(&old, "user_id"));
+    let user_id = update.user_id.unwrap_or(stored_user);
     // kses_init already filters for users without unfiltered_html; else
     // wp_update_comment adds wp_filter_kses when the comment's author lacks it.
     let kses = !can(ctx, b"unfiltered_html", &[])?
-        || !user_can(ctx, user_id, b"unfiltered_html", &[]).map_err(|e| e.to_string())?;
+        || !user_can(ctx, stored_user, b"unfiltered_html", &[]).map_err(|e| e.to_string())?;
     let ip = ctx
         .request_ip
         .clone()
@@ -1366,8 +1367,18 @@ pub(crate) fn update_rest_comment(
                 .clone()
                 .unwrap_or_else(|| field(&old, "comment_author")),
         ),
-        email: slashed(field(&old, "comment_author_email")),
-        url: slashed(field(&old, "comment_author_url")),
+        email: slashed(
+            update
+                .email
+                .clone()
+                .unwrap_or_else(|| field(&old, "comment_author_email")),
+        ),
+        url: slashed(
+            update
+                .url
+                .clone()
+                .unwrap_or_else(|| field(&old, "comment_author_url")),
+        ),
         content: slashed(
             update
                 .content
