@@ -82,17 +82,18 @@ capabilities) and M5 (REST reads).
 - Users: users.php list (role views, search, sorting, paging, messages,
   hidden columns, per-page), bulk role change and the delete confirmation
   and dodelete flows with reassignment; user-edit.php and profile.php
-  updates through edit_user()/wp_update_user() (`admin:users` 54 screens,
-  `admin:user-writes` 41 programs). Deleting a user with draft, pending,
+  updates through edit_user()/wp_update_user() with wp_http_referer (`admin:users` 54 screens,
+  `admin:user-writes` 43 programs). Deleting a user with draft, pending,
   auto-draft or trashed posts and pages is ported; other owned content,
   mail (reset, new user, password/email change) and the user-new.php and
   user-edit.php forms (random `data-pw`, owner rule pending) refuse.
 - Settings: options-discussion.php (with the forced-default avatar picker),
   options-media.php, options-privacy.php (set-privacy-page, missing/trashed
-  page errors, create-privacy-page) and the discussion/media/writing
-  options.php saves (`admin:settings` 11 screens, `admin:settings-writes`
+  page errors, create-privacy-page, the policy guide with its suggested
+  text cache and text_change_check) and the discussion/media/writing
+  options.php saves (`admin:settings` 15 screens, `admin:settings-writes`
   14 programs). The writing form (random strings), permalinks
-  (got_url_rewrite, owner decision pending) and the policy guide refuse.
+  (got_url_rewrite, owner decision pending) and plugin policy texts refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 

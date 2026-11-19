@@ -256,6 +256,15 @@ fn now<C: SiteInstallContext>(ctx: &mut C) -> Result<(String, String), ModelErro
 
 const PRIVACY_POLICY: &str = include_str!("privacy-policy-content.html");
 
+/// WP_Privacy_Policy_Content::get_default_content( false, false ): the
+/// core text add_suggested_content() registers as "WordPress".
+pub fn privacy_policy_text(url: &[u8]) -> Vec<u8> {
+    let (before, after) = include_str!("privacy-policy-text.html")
+        .split_once("{home_url}")
+        .expect("privacy policy text placeholder");
+    [before.as_bytes(), url, after.as_bytes()].concat()
+}
+
 /// WP_Privacy_Policy_Content::get_default_content() (blocks, no
 /// descriptions) for the site URL get_bloginfo( 'url', 'display' ) returned.
 pub fn default_privacy_policy_content(url: &[u8]) -> Vec<u8> {
