@@ -930,9 +930,10 @@ fn is_media_upload(route: &[u8], method: &str) -> bool {
 }
 
 /// Whether a request is a font library write (POST to the font families
-/// collection or a font family).
+/// collection, a font family or its font faces). PHP parses multipart
+/// bodies into $_POST/$_FILES for POST requests only.
 fn is_font_write(route: &[u8], method: &str) -> bool {
-    if !matches!(method, "POST" | "PUT" | "PATCH") {
+    if method != "POST" {
         return false;
     }
     let lower = route.to_ascii_lowercase();

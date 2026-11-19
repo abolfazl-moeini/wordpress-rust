@@ -362,8 +362,9 @@ FONT_SAVES = [
     ('font-update', [
         ('POST', '/?rest_route=/wp/v2/font-families/{font}', {'font_family_settings': family(name='Renamed Sans')}),
         ('GET', '/?rest_route=/wp/v2/font-families/{font}&context=edit', None),
-        ('PUT', '/?rest_route=/wp/v2/font-families/{font2}',
+        ('POST', '/?rest_route=/wp/v2/font-families/{font2}',
          Form(font_family_settings=family(fontFamily="'Serif Two', serif", preview='https://example.org/s.svg'))),
+        ('PUT', '/?rest_route=/wp/v2/font-families/{font2}', {'font_family_settings': family(name='Serif Two')}),
         ('POST', '/?rest_route=/wp/v2/font-families/{font}', {'font_family_settings': family(slug='other')}),
         ('POST', '/?rest_route=/wp/v2/font-families/{font}', {'font_family_settings': family(fontFamily='')}),
         ('POST', '/?rest_route=/wp/v2/font-families/999999', {'font_family_settings': family(name='Nope')}),
