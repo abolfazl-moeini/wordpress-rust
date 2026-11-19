@@ -426,7 +426,15 @@ const LOGIN_CONSTANTS: &[&str] = &[
 ];
 
 async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
-    let method = request.method().to_string();
+    // HEAD runs as GET and sends the headers only: template-loader.php exits
+    // on HEAD (exit_on_http_head) and the REST server matches HEAD to GET
+    // routes and drops the body.
+    let head = request.method() == axum::http::Method::HEAD;
+    let method = if head {
+        "GET".to_string()
+    } else {
+        request.method().to_string()
+    };
     let path = request.uri().path().to_string();
     let query = request.uri().query().unwrap_or("").to_string();
     let request_ip = request
@@ -640,6 +648,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         let _ = sender.send(response);
     });
     match receiver.await {
+        Ok(response) if head => {
+            let (parts, _) = response.into_parts();
+            axum::response::Response::from_parts(parts, axum::body::Body::empty())
+        }
         Ok(response) => response,
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
