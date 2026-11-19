@@ -98,7 +98,7 @@ fn check_read_post_permission_for<C: RestContext>(
     check_post_read(ctx, post)
 }
 
-/// WP_REST_Comments_Controller::check_read_permission for a logged-out user.
+/// WP_REST_Comments_Controller::check_read_permission.
 fn check_read_permission<C: RestContext>(
     ctx: &mut C,
     comment: &Row,
@@ -117,7 +117,19 @@ fn check_read_permission<C: RestContext>(
     {
         return Ok(true);
     }
-    Ok(false)
+    let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    if user == 0 {
+        return Ok(false);
+    }
+    if post_id == 0 && !crate::can(ctx, b"moderate_comments", &[])? {
+        return Ok(false);
+    }
+    let author = int(&field(comment, "user_id"));
+    if author != 0 && author as u64 == user {
+        return Ok(true);
+    }
+    let id = int(&field(comment, "comment_ID"));
+    crate::can(ctx, b"edit_comment", &[Value::Int(id)])
 }
 
 fn invalid_id() -> RestErrorResponse {
@@ -238,10 +250,15 @@ fn apply_page_filter<C: RestContext>(ctx: &mut C, page: i64, id: i64) -> Result<
 /// comment loop.
 fn comment_link<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, RestError> {
     let post_id = int(&field(comment, "comment_post_ID"));
-    let Some(post) = get_post(ctx, post_id)? else {
-        return unsupported("comment links without a post");
+    // get_permalink( $comment->comment_post_ID ) is false for a missing post
+    // (post 0 would fall back to the global post).
+    let (mut link, missing) = match get_post(ctx, post_id)? {
+        Some(post) => (content::get_permalink(ctx, &post)?, false),
+        None if post_id == 0 && ctx.feed_state().post.is_some() => {
+            return unsupported("comment links for post 0 with a global post");
+        }
+        None => (Vec::new(), true),
     };
-    let mut link = content::get_permalink(ctx, &post)?;
     let page_comments = wprs_options::get(ctx, "page_comments", None)?.to_bool();
     let per_page = if page_comments {
         option_int(ctx, "comments_per_page")?
@@ -261,6 +278,10 @@ fn comment_link<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, R
             }
             link.extend_from_slice(format!("/comment-page-{cpage}").as_bytes());
         } else {
+            // add_query_arg( 'cpage', $cpage, false ) works on REQUEST_URI.
+            if missing {
+                link = wprs_feeds::FeedContext::request_uri(ctx);
+            }
             link = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?;
         }
     }
@@ -586,6 +607,53 @@ pub(crate) fn get_item<C: RestContext>(
     Ok(Ok(response))
 }
 
+/// WP_REST_Comments_Controller::update_item_permissions_check and
+/// delete_item_permissions_check: get_comment, then check_edit_permission.
+pub(crate) fn write_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+    delete: bool,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let comment = match controller_comment(ctx, matched)? {
+        Ok(comment) => comment,
+        Err(error) => return Ok(Err(error)),
+    };
+    let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    let id = int(&field(&comment, "comment_ID"));
+    let allowed = if user == 0 {
+        false
+    } else if field(&comment, "comment_type").eq_ignore_ascii_case(b"note") {
+        crate::can(ctx, b"edit_comment", &[Value::Int(id)])?
+    } else {
+        crate::can(ctx, b"moderate_comments", &[])?
+            || crate::can(ctx, b"edit_comment", &[Value::Int(id)])?
+    };
+    if !allowed {
+        return Ok(Err(RestErrorResponse {
+            code: if delete {
+                "rest_cannot_delete"
+            } else {
+                "rest_cannot_edit"
+            },
+            message: if delete {
+                "Sorry, you are not allowed to delete this comment."
+            } else {
+                "Sorry, you are not allowed to edit this comment."
+            },
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    if !delete
+        && q.raw
+            .get(&wprs_php::Key::from_bytes(b"post".to_vec()))
+            .is_some()
+    {
+        return unsupported("comment update permissions with a target post");
+    }
+    Ok(Ok(()))
+}
+
 /// WP_REST_Comments_Controller::get_items with default parameters.
 /// A `&'static str` for one of the finitely many forbidden-parameter
 /// messages (subsets of five parameter names), leaked once each.
@@ -597,8 +665,11 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
     ctx: &mut C,
     q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
-    if ctx.request_method() != "GET" || q.string("type") != Some(b"note".as_slice()) {
-        return unsupported("logged-in comment create permissions other than notes");
+    if ctx.request_method() != "GET" {
+        return unsupported("logged-in comment create permissions outside GET requests");
+    }
+    if q.string("type") != Some(b"note".as_slice()) {
+        return create_permission_for_get_comment(ctx, q);
     }
     let has = |name: &str| {
         q.raw
@@ -671,6 +742,59 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
             message: "Sorry, you are not allowed to create this comment without a post.",
             status: 403,
         }));
+    }
+    Ok(Ok(()))
+}
+
+/// create_item_permissions_check for a logged-in user on a GET request that
+/// is not for notes. Only allowed or denied matters (the Allow header).
+fn create_permission_for_get_comment<C: RestContext>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let denied = || {
+        Ok(Err(RestErrorResponse {
+            code: "rest_forbidden",
+            message: "Sorry, you are not allowed to do that.",
+            status: 403,
+        }))
+    };
+    let has = |name: &str| {
+        q.raw
+            .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+            .is_some()
+    };
+    let moderator = crate::can(ctx, b"moderate_comments", &[])?;
+    // get_current_user_id() !== the `author` ID list.
+    if has("author") && !moderator {
+        return denied();
+    }
+    if has("author_ip") && !moderator {
+        return unsupported("comment author_ip permission checks");
+    }
+    // `status` defaults to 'approve', so it is always set.
+    if !moderator {
+        return denied();
+    }
+    // (int) $request['post'] of the sanitized ID list: 1 when it is set.
+    if !q.post.as_ref().is_some_and(|ids| !ids.is_empty()) {
+        return denied();
+    }
+    let Some(post) = get_post(ctx, 1)? else {
+        return denied();
+    };
+    if matches!(field(&post, "post_status").as_slice(), b"draft" | b"trash") {
+        return denied();
+    }
+    let single = q.post.as_ref().is_some_and(|ids| ids.len() == 1);
+    let access = password_access(ctx, &post, q, single)?;
+    if !check_read_post_permission_for(ctx, &post, access)? {
+        return denied();
+    }
+    let open = field(&post, "comment_status") == b"open";
+    let open = apply_filters(ctx, "comments_open", Value::Bool(open), &[Value::Int(1)]).to_bool();
+    if !open {
+        return denied();
     }
     Ok(Ok(()))
 }
@@ -794,8 +918,21 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
     if q.string("author_email").is_some_and(|e| !e.is_empty()) {
         return unsupported("author_email comment queries");
     }
+    // Logged-in listings with the default status and type run the same
+    // WP_Comment_Query; other shapes are only ported for a post's notes.
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 {
-        return post_notes(ctx, q);
+        let raw = |name: &str| {
+            q.raw
+                .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+                .is_some()
+        };
+        let default_shape = q.string("type").is_none_or(|t| t == b"comment")
+            && !q.edit
+            && !raw("author")
+            && !raw("author_exclude");
+        if !default_shape {
+            return post_notes(ctx, q);
+        }
     }
     let prefix = ctx.table_prefix();
     let per_page = q.per_page;
@@ -810,7 +947,24 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
             .join(",")
     };
     let include: Vec<i64> = q.ints("include").unwrap_or_default().to_vec();
-    let mut where_ = String::from("WHERE ( comment_approved = '1' )");
+    // WP_Comment_Query's comment_approved clause: wp_parse_list( status ),
+    // empty meaning all, `any` dropping the clause.
+    let status = q.string("status").unwrap_or(b"approve");
+    let mut where_ = if status == b"any" {
+        String::from("WHERE 1=1")
+    } else {
+        let clause = match status {
+            b"hold" => "comment_approved = '0'".to_string(),
+            b"approve" => "comment_approved = '1'".to_string(),
+            b"all" | b"" => "( comment_approved = '0' OR comment_approved = '1' )".to_string(),
+            other => format!(
+                "comment_approved = '{}'",
+                String::from_utf8(wprs_db::esc_sql(other))
+                    .map_err(|_| RestError::Unsupported("non-UTF-8 comment status".into()))?
+            ),
+        };
+        format!("WHERE ( {clause} )")
+    };
     if !include.is_empty() {
         where_ += &format!(" AND comment_ID IN ( {} )", ids_sql(&include));
     }

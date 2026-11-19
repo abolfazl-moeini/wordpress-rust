@@ -679,10 +679,10 @@ fn permission<C: RestContext>(
         {
             comments::create_permission_for_get(ctx, q)
         }
-        ("/wp/v2/comments", "POST")
-        | (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            Ok(Err(forbidden()))
+        (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            comments::write_permission(ctx, matched, q, method == "DELETE")
         }
+        ("/wp/v2/comments", "POST") => Ok(Err(forbidden())),
         _ => unsupported(format!("REST route {method} {route}")),
     }
 }

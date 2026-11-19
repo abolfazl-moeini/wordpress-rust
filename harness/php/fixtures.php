@@ -976,5 +976,26 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// Logged-in comment collections with the default status and type.
+foreach ([
+    'rest-comments-admin' => ['/wp/v2/comments', $logged_in_cookie, 1],
+    'rest-comments-subscriber' => ['/wp/v2/comments', $subscriber_cookie, $subscriber->ID],
+    'rest-comments-contributor' => ['/wp/v2/comments&per_page=2&page=2', $contributor_cookie, $contributor_id],
+    'rest-comments-admin-protected' => ['/wp/v2/comments&post=' . $ids['password'], $logged_in_cookie, 1],
+    'rest-comments-subscriber-protected' => ['/wp/v2/comments&post=' . $ids['password'], $subscriber_cookie, $subscriber->ID],
+    'rest-comments-admin-search' => ['/wp/v2/comments&search=Comment&orderby=id&order=asc', $logged_in_cookie, 1],
+    'rest-comments-admin-embed-post' => ['/wp/v2/posts/' . $ids['published'] . '&_embed=replies', $logged_in_cookie, 1],
+    'rest-comments-editor-hold' => ['/wp/v2/comments&status=hold', $editor_cookie, $editor_id],
+    'rest-comments-editor-all' => ['/wp/v2/comments&status=all&_fields=id,status', $editor_cookie, $editor_id],
+    'rest-comments-admin-any' => ['/wp/v2/comments&status=any&_fields=id,status', $logged_in_cookie, 1],
+    'rest-comments-admin-spam' => ['/wp/v2/comments&status=spam', $logged_in_cookie, 1],
+    'rest-comments-subscriber-hold' => ['/wp/v2/comments&status=hold', $subscriber_cookie, $subscriber->ID],
+    'rest-comments-author-hold' => ['/wp/v2/comments&status=hold', $author_cookie, $author_id],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
