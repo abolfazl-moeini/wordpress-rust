@@ -2676,9 +2676,6 @@ fn parse_tax_query<C: QueryContext>(
     is_singular: bool,
     query_vars_changed: bool,
 ) -> Result<TaxQuery, QueryError> {
-    if !var_empty(q, "taxonomy") && !var_empty(q, "term") {
-        return Err(QueryError::Unsupported("taxonomy/term query variables"));
-    }
     let mut clauses: Vec<Clause> = Vec::new();
     // A flat `tax_query` of first-order clauses, AND-related (WP_Tax_Query::
     // sanitize_query defaults); nested queries and OR relations are not ported.
@@ -2714,6 +2711,22 @@ fn parse_tax_query<C: QueryContext>(
             }
             clauses.push(built);
         }
+    }
+    // `taxonomy` and `term`: one slug clause after the tax_query ones.
+    if !var_empty(q, "taxonomy") && !var_empty(q, "term") {
+        let (Some(Value::String(taxonomy)), Some(Value::String(term))) =
+            (get(q, "taxonomy").cloned(), get(q, "term").cloned())
+        else {
+            return Err(QueryError::Unsupported(
+                "non-string taxonomy/term query variables",
+            ));
+        };
+        let Some(registered) = registry::taxonomy(&taxonomy) else {
+            return Err(QueryError::Unsupported(
+                "taxonomy/term for unregistered taxonomies",
+            ));
+        };
+        clauses.push(Clause::new(registered.name, vec![Value::String(term)]).field("slug"));
     }
     for t in registry::TAXONOMIES {
         if t.name == "post_tag" {
