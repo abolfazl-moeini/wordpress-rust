@@ -340,10 +340,16 @@ pub(crate) fn lookup<C: RestContext + 'static>(ctx: &mut C, q: &crate::params::Q
             .map_err(|_| RestError::Unsupported("non-UTF-8 template slug".into()))?,
         None => return unsupported("template lookups without a slug"),
     };
-    if q.bool("is_custom").is_some() || q.string("template_prefix").is_some() {
-        return unsupported("template lookups with is_custom or template_prefix");
-    }
-    let mut hierarchy = template_hierarchy(ctx, &slug, false, "")?;
+    // get_template_hierarchy( $request['slug'], $request['is_custom'], $request['template_prefix'] ).
+    let is_custom = q.bool("is_custom").unwrap_or(false);
+    let prefix = match q.string("template_prefix") {
+        Some(prefix) => String::from_utf8(prefix.to_vec())
+            .map_err(|_| RestError::Unsupported("non-UTF-8 template prefix".into()))?,
+        None => String::new(),
+    };
+    // ! empty( $template_prefix ): '0' is empty in PHP.
+    let prefix = if prefix == "0" { String::new() } else { prefix };
+    let mut hierarchy = template_hierarchy(ctx, &slug, is_custom, &prefix)?;
     // do { resolve_block_template( $slug, $hierarchy, '' ) } while the
     // fallback is empty and the hierarchy is not.
     loop {

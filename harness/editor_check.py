@@ -77,6 +77,22 @@ def requests(data):
     for slug in ['page', 'single-post-hello-world', 'page-no-title', 'page-sample-page', 'single-page', 'index',
                  'archive', 'category-news', 'taxonomy-post_format', 'author-admin', 'date', 'search', '404', 'bogus']:
         get(f'administrator:template-lookup-{slug}', 'administrator', lookup + slug)
+    # The "Add template" modal's lookups: is_custom and template_prefix.
+    for name, query in [
+        ('custom', 'wp-custom-template-landing&is_custom=true'),
+        ('custom-1', 'wp-custom-template-landing&is_custom=1'),
+        ('custom-false', 'page-sample-page&is_custom=false'),
+        ('prefix-category', 'category-news&is_custom=false&template_prefix=category'),
+        ('prefix-single-post', 'single-post-hello-world&template_prefix=single-post'),
+        ('prefix-single-page', 'single-page-sample-page&template_prefix=single-page'),
+        ('prefix-taxonomy', 'taxonomy-post_format-post-format-aside&template_prefix=taxonomy-post_format'),
+        ('prefix-author', 'author-admin&template_prefix=author'),
+        ('prefix-same-as-slug', 'category&template_prefix=category'),
+        ('prefix-zero', 'category-news&template_prefix=0'),
+        ('prefix-empty', 'category-news&template_prefix='),
+        ('custom-and-prefix', 'front-page&is_custom=true&template_prefix=page'),
+    ]:
+        get(f'administrator:template-lookup-{name}', 'administrator', lookup + query)
     # OPTIONS route descriptions with schemas (the preloaded ones).
     for role in ['administrator', 'author', 'contributor', 'subscriber', 'anonymous']:
         for route in ['posts', 'pages', 'media', 'blocks', 'templates', 'settings', f'global-styles/{styles}']:
