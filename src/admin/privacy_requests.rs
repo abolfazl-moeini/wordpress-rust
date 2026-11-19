@@ -25,6 +25,7 @@ const KNOWN: &[&str] = &[
     "send_confirmation_email",
     "type_of_action",
     "submit",
+    "request_id",
 ];
 
 fn field(row: &Row, name: &str) -> Vec<u8> {
@@ -238,7 +239,7 @@ fn handle_actions(ctx: &mut Ctx, admin: &Admin, request: &Request) -> Result<Vec
             let message = if confirmed {
                 "Request added successfully."
             } else {
-                wp_send_user_request(ctx, id)?;
+                let _ = wp_send_user_request(ctx, id)?;
                 "Confirmation request initiated successfully."
             };
             notices.push(Notice {
@@ -252,7 +253,7 @@ fn handle_actions(ctx: &mut Ctx, admin: &Admin, request: &Request) -> Result<Vec
 }
 
 /// user.php::wp_send_user_request( $request_id ).
-fn wp_send_user_request(ctx: &mut Ctx, id: i64) -> Result<()> {
+fn wp_send_user_request(ctx: &mut Ctx, id: i64) -> Result<bool> {
     use wprs_mail::notify::{Quotes, wp_specialchars_decode};
     for hook in [
         "user_request_action_email_subject",
@@ -326,7 +327,7 @@ fn wp_send_user_request(ctx: &mut Ctx, id: i64) -> Result<()> {
     ] {
         content = str_replace(&content, needle, with);
     }
-    wprs_mail::wp_mail(
+    let sent = wprs_mail::wp_mail(
         ctx,
         Value::String(request.email.clone()),
         Value::String(subject),
@@ -335,6 +336,122 @@ fn wp_send_user_request(ctx: &mut Ctx, id: i64) -> Result<()> {
         Value::Array(wprs_php::PhpArray::new()),
     )
     .map_err(|e| e.to_string())?;
+    Ok(sent.to_bool())
+}
+
+/// WP_Privacy_Requests_Table::process_bulk_action().
+fn process_bulk_action(
+    ctx: &mut Ctx,
+    admin: &Admin,
+    request: &Request,
+    notices: &mut Vec<Notice>,
+) -> Result<()> {
+    // current_action().
+    let action = match request.request_value("action") {
+        Some(Value::String(a)) if a != b"-1" => a,
+        Some(Value::String(_)) | None => Vec::new(),
+        Some(_) => return unsupported("array privacy request actions"),
+    };
+    // wp_parse_id_list( wp_unslash( $_REQUEST['request_id'] ) ).
+    let mut ids: Vec<i64> = Vec::new();
+    match request.request_value("request_id") {
+        None => {}
+        Some(Value::Array(list)) => {
+            for (_, value) in list.iter() {
+                let id = value.to_int().abs();
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+        Some(Value::String(list)) => {
+            for part in list.split(|b| matches!(b, b',' | b' ' | b'\t' | b'\n' | b'\r')) {
+                if part.is_empty() {
+                    continue;
+                }
+                let id = int(part).abs();
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+        Some(_) => return unsupported("privacy request ids"),
+    }
+    if ids.is_empty() {
+        return Ok(());
+    }
+    if let Some(_response) =
+        super::terms::check_admin_referer(ctx, admin, request, "bulk-privacy_requests", "_wpnonce")?
+    {
+        return unsupported("the privacy bulk action nonce failure page");
+    }
+    let plural = |n: i64, one: &str, many: &str| {
+        if n == 1 {
+            one.replace("%d", &n.to_string())
+        } else {
+            many.replace("%d", &n.to_string())
+        }
+    };
+    let rest = |e: wprs_rest::RestError| e.to_string();
+    match action.as_slice() {
+        b"resend" => {
+            let (mut count, mut failures) = (0, 0);
+            for id in ids {
+                // _wp_privacy_resend_request(): a user_request, then
+                // wp_send_user_request().
+                if wprs_rest::get_user_request(ctx, id)
+                    .map_err(rest)?
+                    .is_some()
+                    && wp_send_user_request(ctx, id)?
+                {
+                    count += 1;
+                } else {
+                    failures += 1;
+                }
+            }
+            if failures != 0 {
+                notices.push(Notice {
+                    code: "bulk_action",
+                    message: plural(
+                        failures,
+                        "%d confirmation request failed to resend.",
+                        "%d confirmation requests failed to resend.",
+                    ),
+                    kind: "error",
+                });
+            }
+            if count != 0 {
+                notices.push(Notice {
+                    code: "bulk_action",
+                    message: plural(
+                        count,
+                        "%d confirmation request re-sent successfully.",
+                        "%d confirmation requests re-sent successfully.",
+                    ),
+                    kind: "success",
+                });
+            }
+        }
+        b"complete" => {
+            let mut count = 0;
+            for id in ids {
+                if wprs_rest::wp_privacy_completed_request(ctx, id).map_err(rest)? {
+                    count += 1;
+                }
+            }
+            notices.push(Notice {
+                code: "bulk_action",
+                message: plural(
+                    count,
+                    "%d request marked as complete.",
+                    "%d requests marked as complete.",
+                ),
+                kind: "success",
+            });
+        }
+        b"delete" => return unsupported("deleting privacy requests (wp_delete_post)"),
+        _ => {}
+    }
     Ok(())
 }
 
@@ -534,7 +651,19 @@ fn column_next_steps(ctx: &mut Ctx, row: &Row, nonce: &str) -> Result<String> {
             "<div class=\"export-personal-data\" data-send-as-email=\"1\" data-exporters-count=\"3\" data-request-id=\"{id}\" data-nonce=\"{}\">\t\t\t\t<span class=\"export-personal-data-idle\"><button type=\"button\" class=\"button-link export-personal-data-handle\">Send export link</button></span>\n\t\t\t\t<span class=\"export-personal-data-processing hidden\">Sending email... <span class=\"export-progress\"></span></span>\n\t\t\t\t<span class=\"export-personal-data-success success-message hidden\">Email sent.</span>\n\t\t\t\t<span class=\"export-personal-data-failed hidden\">Email could not be sent. <button type=\"button\" class=\"button-link export-personal-data-handle\">Retry</button></span>\n\t\t\t\t</div>",
             esc_attr(ctx, nonce.as_bytes())?
         ),
-        _ => return unsupported("failed or completed export requests in the list"),
+        b"request-completed" => {
+            let base = login::admin_url(ctx, "export-personal-data.php", "admin")?;
+            let bulk = page::nonce(ctx, "bulk-privacy_requests")?;
+            let url = [
+                base.as_slice(),
+                format!("?action=delete&request_id%5B0%5D={id}&_wpnonce={bulk}").as_bytes(),
+            ]
+            .concat();
+            let url = esc_html(ctx, &url)?;
+            let url = esc_url(ctx, url.as_bytes())?;
+            format!("<a href=\"{url}\">Remove request</a>")
+        }
+        _ => return unsupported("failed export requests in the list"),
     })
 }
 
@@ -598,7 +727,7 @@ fn gmt_timestamp(value: &[u8]) -> Result<i64> {
 
 /// export-personal-data.php.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
-    let request = Request::parse(ctx, query)?;
+    let request = Request::parse_with_lists(ctx, query, &["request_id"])?;
     for array in [&request.get, &request.post] {
         for (key, _) in array.iter() {
             let name = match key {
@@ -669,6 +798,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         "export_personal_data_requests_per_page",
         per_page,
     ));
+    let mut notices = notices;
+    process_bulk_action(ctx, &admin, &request, &mut notices)?;
     let (rows, total) = requests(ctx, per_page)?;
     let menu_html = super::menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;

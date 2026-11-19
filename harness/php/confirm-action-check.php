@@ -17,9 +17,11 @@ if ($mode === 'setup-requests') {
     // export-personal-data.php programs: the requests that exist before the
     // request (none, a pending one for the duplicate check, or one of each
     // listable status).
+    $data['ids'] = [];
     foreach ($data['requests'] as [$email, $status]) {
         $id = wp_create_user_request($email, 'export_personal_data', [], $status);
         if (is_wp_error($id)) { throw new RuntimeException('Could not create the request'); }
+        $data['ids'][] = $id;
         if ($status === 'confirmed') { update_post_meta($id, '_wp_user_request_confirmed_timestamp', time()); }
     }
     file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR));

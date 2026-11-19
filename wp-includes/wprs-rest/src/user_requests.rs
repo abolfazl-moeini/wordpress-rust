@@ -390,3 +390,24 @@ pub fn wp_generate_user_request_key<C: RestContext + wprs_options::transients::T
     update_status(ctx, id, b"request-pending", Some(&hash))?;
     Ok(key)
 }
+
+/// privacy-tools.php::_wp_privacy_completed_request( $request_id ): false
+/// for a missing request (the WP_Error), else the completed timestamp meta
+/// and wp_update_post() to request-completed.
+pub fn wp_privacy_completed_request<C: RestContext + wprs_options::transients::TransientContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<bool, RestError> {
+    if get_user_request(ctx, id)?.is_none() {
+        return Ok(false);
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    update_post_meta(
+        ctx,
+        id,
+        "_wp_user_request_completed_timestamp",
+        now.to_string().as_bytes(),
+    )?;
+    update_status(ctx, id, b"request-completed", None)?;
+    Ok(true)
+}

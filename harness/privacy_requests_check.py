@@ -39,7 +39,13 @@ def add(who, confirm=True):
                    ('type_of_action', 'export_personal_data')]
 
 
-# (program, role, existing requests [(email, status)], POST form or None, mails)
+def bulk(action, count):
+    return [('_wpnonce', '{bulk}'), ('_wp_http_referer', SCREEN), ('action', action),
+            *[('request_id[]', '{id%d}' % i) for i in range(count)], ('action2', '-1')]
+
+
+# (program, role, existing requests [(email, status)], POST form, GET path or
+# None, mails)
 PROGRAMS = [
     ('screen-empty', 'administrator', [], None, 0),
     ('screen-editor', 'editor', [], None, 0),
@@ -51,6 +57,11 @@ PROGRAMS = [
     ('add-unknown', 'administrator', [], add('nobody-here'), 0),
     ('add-duplicate', 'administrator', [('wprs-requester@example.test', 'pending')],
      add('wprs-requester@example.test'), 0),
+    ('bulk-resend', 'administrator', [('pending@example.test', 'pending'), ('confirmed@example.test', 'confirmed')],
+     bulk('resend', 2), 2),
+    ('bulk-complete', 'administrator', [('confirmed@example.test', 'confirmed')], bulk('complete', 1), 0),
+    ('row-complete-link', 'administrator', [('confirmed@example.test', 'confirmed')],
+     SCREEN + '?action=complete&request_id%5B0%5D={id0}&_wpnonce={bulk}', 0),
 ]
 
 
@@ -112,27 +123,37 @@ def cases(native, root, local, binary, config, selected, fetch):
                 raise RuntimeError('Privacy request target did not become ready')
             admin_cookie = {'Cookie': users['administrator']['cookie']}
             page = fetch(instance.reference_base(), SCREEN, dict(admin_cookie))
-            found = re.search(r'name="_wpnonce" value="([0-9a-f]+)" /><input type="hidden" name="_wp_http_referer"',
-                              page['body'])
-            nonce = found.group(1) if found else '0123456789'
+            found = re.findall(r'name="_wpnonce" value="([0-9a-f]+)" /><input type="hidden" name="_wp_http_referer"',
+                               page['body'])
+            # The add form's personal-data-request nonce, then the table's
+            # bulk-privacy_requests nonce.
+            nonce, bulk_nonce = (found + ['0123456789', '0123456789'])[:2]
             for name, role, existing, form, mails in PROGRAMS:
                 current[0] = name
                 errors, stable = [], False
                 for _attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
                     try:
-                        if existing:
-                            oracle('setup-requests', {'requests': existing})
+                        ids = oracle('setup-requests', {'requests': existing})['ids'] if existing else []
+
+                        def fill(value):
+                            value = value.replace('{nonce}', nonce).replace('{bulk}', bulk_nonce)
+                            for i, request_id in enumerate(ids):
+                                value = value.replace('{id%d}' % i, str(request_id))
+                            return value
                         snapshot('transfer')
                         headers = {'Cookie': users[role]['cookie']}
                         body = None
                         method = 'GET'
-                        if form is not None:
+                        path = SCREEN
+                        if isinstance(form, str):
+                            path = fill(form)
+                        elif form is not None:
                             method = 'POST'
-                            body = urlencode([(k, v.replace('{nonce}', nonce)) for k, v in form]).encode()
+                            body = urlencode([(k, fill(v)) for k, v in form]).encode()
                             headers['Content-Type'] = 'application/x-www-form-urlencoded'
                         mail_capture.reset()
-                        errors, stable, responses = send(fetch, base, SCREEN, headers, method, body)
+                        errors, stable, responses = send(fetch, base, path, headers, method, body)
                         if stable:
                             errors += request_mail(oracle, mails, responses)
                             after = snapshot('compare')
@@ -169,25 +190,28 @@ def request_mail(oracle, mails, responses):
     """Prove and align the emailed confirmation key, then compare the mail
     and both responses."""
     errors = []
+    # request_id -> {side: key}
     keys = {}
-    request_id = None
     for side, path in (('reference', mail_capture.REFERENCE), ('wprs', mail_capture.TARGET)):
         for entry in mail_capture.read(path):
             found = CONFIRM.search(entry['message'])
             if found:
-                request_id = int(found.group(1))
-                keys[side] = found.group(2).decode()
-    if mails and set(keys) != {'reference', 'wprs'}:
-        errors.append({'field': 'confirm-key', 'found': sorted(keys)})
-        keys = {}
-    elif keys:
-        verified = oracle('prove-request', {'request_id': request_id, 'keys': keys})['verified']
+                keys.setdefault(int(found.group(1)), {})[side] = found.group(2).decode()
+    for request_id, pair in list(keys.items()):
+        if set(pair) != {'reference', 'wprs'}:
+            errors.append({'field': 'confirm-key', 'request': request_id, 'found': sorted(pair)})
+            del keys[request_id]
+            continue
+        verified = oracle('prove-request', {'request_id': request_id, 'keys': pair})['verified']
         if not all(verified.values()):
-            errors.append({'field': 'confirm-key', 'verified': verified})
+            errors.append({'field': 'confirm-key', 'request': request_id, 'verified': verified})
 
     def substitute(side, entry, _errors):
-        if side == 'wprs' and keys:
-            entry = {**entry, 'message': entry['message'].replace(keys['wprs'].encode(), keys['reference'].encode())}
+        if side == 'wprs':
+            message = entry['message']
+            for pair in keys.values():
+                message = message.replace(pair['wprs'].encode(), pair['reference'].encode())
+            entry = {**entry, 'message': message}
         return entry
     errors += mail_capture.compare(substitute)
     if mail_capture.count() != mails:
