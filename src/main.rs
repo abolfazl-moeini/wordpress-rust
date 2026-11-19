@@ -2601,7 +2601,14 @@ fn dispatch(
             .map(Some)
             .map_err(|error| error.to_string());
     }
-    if main.flags.is_comment_feed {
+    // do_feed_rdf() and do_feed_rss() load the posts templates for comment
+    // feeds too.
+    let posts_template = matches!(
+        main.vars
+            .get(&wprs_php::Key::from_bytes(b"feed".to_vec())),
+        Some(wprs_php::Value::String(feed)) if feed == b"rdf" || feed == b"rss"
+    );
+    if main.flags.is_comment_feed && !posts_template {
         return wprs_theme::comment_feed::serve(ctx, &wp, &main)
             .map(Some)
             .map_err(|e| e.to_string());
