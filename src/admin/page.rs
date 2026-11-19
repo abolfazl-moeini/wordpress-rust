@@ -573,10 +573,22 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         uid,
         &format!("{}persisted_preferences", ctx.table_prefix()),
     )?;
+    // get_user_meta( ..., true ) is '' when unset; the stored preferences
+    // (REST users/me) are wp_json_encode()d with JSON_HEX_TAG |
+    // JSON_UNESCAPED_SLASHES.
     let preferences = match preferences {
         None => "\"\"".to_string(),
-        Some(Value::String(s)) if s.is_empty() => "\"\"".to_string(),
-        Some(_) => return unsupported("persisted block editor preferences"),
+        Some(value) => lossy(
+            &wprs_rest::json::encode_with(
+                &value,
+                wprs_rest::json::Flags {
+                    hex_tag: true,
+                    unescaped_slashes: true,
+                    hex_amp: false,
+                },
+            )
+            .map_err(|e| format!("persisted preferences encoding: {e:?}"))?,
+        ),
     };
     admin.scripts.add_inline_script(
         "wp-preferences",
