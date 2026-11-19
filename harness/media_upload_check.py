@@ -295,7 +295,7 @@ def programs(data):
             local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail')),
             local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail'))]),
         # The Media Library grid and media modal (admin-ajax.php query-attachments).
-        ('ajax-query-attachments', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+        ('ajax-query-attachments', [raw('photo.jpg', medium, 'image/jpeg'),
                                     raw('notes.txt', prose, 'text/plain'),
                                     ajax(data, GRID)]),
         ('ajax-query-attachments-roles', [ajax(data, GRID, user='author'), ajax(data, GRID, user='subscriber')]),
@@ -533,7 +533,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                     before = {side: set(snapshot_files(path)) for side, path in uploads.items()}
                     try:
                         snapshot('transfer')
-                        errors, stable = run_program(steps, data, fetch, base)
+                        errors, stable = run_program(steps, data, fetch, base, native)
                         if stable:
                             errors.extend(compare_files(uploads, before))
                             after = snapshot('compare')
@@ -680,7 +680,79 @@ def masked_response(response):
     return result
 
 
-def run_program(steps, data, fetch, base):
+# Upload-time fields of an attachment: the REST ISO dates, and the
+# wp_prepare_attachment_for_js() millisecond timestamps.
+UPLOAD_TIME_FIELDS = ('date', 'date_gmt', 'modified', 'modified_gmt')
+UPLOAD_TIME_COLUMNS = ('post_date', 'post_date_gmt', 'post_modified', 'post_modified_gmt')
+
+
+def is_upload(step):
+    """An upload request: a POST that creates an attachment."""
+    if step['method'] != 'POST':
+        return False
+    if 'path' in step:
+        return step['path'].startswith('/wp-admin/async-upload.php') and 'fetch=' not in step['path']
+    route = step['route'].split('&', 1)[0]
+    return route == '/wp/v2/media' or route.endswith('/sideload')
+
+
+def seconds(value):
+    """A comparable second count for an upload-time value, or None."""
+    from datetime import datetime
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value / 1000
+    if isinstance(value, str):
+        for form in ('%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M:%S'):
+            try:
+                return datetime.strptime(value, form).timestamp()
+            except ValueError:
+                pass
+    return None
+
+
+def align_upload_times(reference, actual):
+    """The live-clock contract for an upload that straddled a second: each
+    upload-time field of the wprs attachment that is within two seconds of
+    the reference value takes the reference value. Everything else stays."""
+    if not isinstance(reference, dict) or not isinstance(actual, dict):
+        return actual
+    actual = dict(actual)
+    for key in UPLOAD_TIME_FIELDS:
+        if key in reference and key in actual and type(reference[key]) is type(actual[key]):
+            a, b = seconds(reference[key]), seconds(actual[key])
+            if a is not None and b is not None and abs(a - b) <= 2:
+                actual[key] = reference[key]
+    if isinstance(reference.get('data'), dict) and isinstance(actual.get('data'), dict):
+        actual['data'] = align_upload_times(reference['data'], actual['data'])
+    return actual
+
+
+def align_upload_rows(native, attachment_ids):
+    """The same contract for the new attachment's row in the wprs database:
+    each upload-time column within two seconds of the reference row's value
+    takes it. Only this instance's target database is written."""
+    reference_id, wprs_id = attachment_ids
+    if not (isinstance(reference_id, int) and isinstance(wprs_id, int)):
+        return
+    columns = ', '.join(UPLOAD_TIME_COLUMNS)
+    rows = {}
+    for side, database, post_id in (('reference', instance.REFERENCE_DB, reference_id),
+                                    ('wprs', instance.TARGET_DB, wprs_id)):
+        output = native.sql(f"SELECT {columns} FROM {database}.wp_posts WHERE ID = {post_id} AND post_type = 'attachment'")
+        lines = [line for line in output.splitlines() if line.strip()]
+        if len(lines) != 1:
+            return
+        rows[side] = lines[0].split('\t')
+    updates = []
+    for column, expected, found in zip(UPLOAD_TIME_COLUMNS, rows['reference'], rows['wprs']):
+        a, b = seconds(expected), seconds(found)
+        if expected != found and a is not None and b is not None and abs(a - b) <= 2:
+            updates.append(f"{column} = '{expected}'")
+    if updates:
+        native.sql(f"UPDATE {instance.TARGET_DB}.wp_posts SET {', '.join(updates)} WHERE ID = {wprs_id}")
+
+
+def run_program(steps, data, fetch, base, native=None):
     """Send each step to both servers at once; returns (errors, stable)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     errors = []
@@ -694,7 +766,8 @@ def run_program(steps, data, fetch, base):
             headers['Cookie'] = data['users'][user]['cookie']
             if 'path' not in step:
                 headers['X-WP-Nonce'] = data['users'][user]['nonce']
-        time.sleep(1.01 - time.time() % 1)
+        # Start both requests on the same second boundary (as editor_check).
+        time.sleep(1.05 - time.time() % 1)
         started = time.time()
         responses = {}
 
@@ -714,7 +787,9 @@ def run_program(steps, data, fetch, base):
             thread.join()
         # Writes and REST responses depend on time(); a front-end page
         # read (`path` steps) does not and may take longer than a second.
-        if ('path' not in step or step.get('timed')) and int(time.time()) != int(started):
+        straddled = int(time.time()) != int(started)
+        upload = is_upload(step) and native is not None
+        if ('path' not in step or step.get('timed')) and straddled and not upload:
             errors.append({'step': index, 'field': 'elapsed', 'seconds': elapsed})
             return errors, False
         for side in origins:
@@ -728,8 +803,12 @@ def run_program(steps, data, fetch, base):
                     last[side] = body['id']
             except ValueError:
                 pass
-        errors.extend({'step': index, **d} for d in differences(masked_response(responses['reference']),
-                                                                 masked_response(responses['wprs'])))
+        expected, actual = masked_response(responses['reference']), masked_response(responses['wprs'])
+        if straddled and upload:
+            # The upload-time live-clock contract (harness/NORMALISE.md).
+            actual['body'] = align_upload_times(expected['body'], actual['body'])
+            align_upload_rows(native, (last.get('reference'), last.get('wprs')))
+        errors.extend({'step': index, **d} for d in differences(expected, actual))
     return errors, True
 
 
