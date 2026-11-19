@@ -1798,3 +1798,54 @@ pub(crate) fn create_face<C: RestContext + 'static>(
     }
     Ok(Ok(response))
 }
+
+// ---------------------------------------------------------------------
+// WP_REST_Font_Collections_Controller. No font collection is registered:
+// WordPress's default Google Fonts collection loads its font families from
+// s.w.org (docs/DEVIATIONS.md, "The Google Fonts collection is not
+// registered").
+// ---------------------------------------------------------------------
+
+pub(crate) const COLLECTIONS: &str = "/wp/v2/font-collections";
+pub(crate) const COLLECTION: &str = r"/wp/v2/font-collections/(?P<slug>[\/\w-]+)";
+
+/// get_items_permissions_check (both routes).
+pub(crate) fn collections_permission<C: RestContext>(
+    ctx: &mut C,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if crate::can(ctx, b"edit_theme_options", &[])? {
+        return Ok(Ok(()));
+    }
+    Ok(Err(RestErrorResponse {
+        code: "rest_cannot_read",
+        message: "Sorry, you are not allowed to access font collections.",
+        status: crate::auth_required_code(ctx),
+    }))
+}
+
+/// WP_REST_Font_Collections_Controller::get_items over no collections.
+pub(crate) fn get_collections<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
+    require_unhooked(ctx, "rest_font_collections_collection_params")?;
+    let (total, max_pages) = (0, 0);
+    let mut response = RestResponse::new(list(Vec::new()));
+    response.header("X-WP-Total", total.to_string(), true);
+    response.header("X-WP-TotalPages", max_pages.to_string(), true);
+    crate::pagination_links(
+        ctx,
+        &mut response,
+        q,
+        COLLECTIONS.as_bytes(),
+        q.page,
+        max_pages,
+    )?;
+    Ok(Ok(response))
+}
+
+/// WP_REST_Font_Collections_Controller::get_item: no collection exists.
+pub(crate) fn get_collection<C: RestContext>(_ctx: &mut C) -> Outcome {
+    Ok(Err(RestErrorResponse {
+        code: "rest_font_collection_not_found",
+        message: "Font collection not found.",
+        status: 404,
+    }))
+}

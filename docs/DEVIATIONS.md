@@ -121,3 +121,24 @@ must-use plugins by `harness/native` on setup and on every start), which adds
 sides compare like for like. `harness/php/editor-check.php` refuses to run if
 the filter would still load remote patterns; the `editor:*block-patterns*`
 cases compare the pattern registry PHP-vs-Rust.
+
+## The Google Fonts collection is not registered
+
+Reference: wp-includes/fonts.php::_wp_register_default_font_collections.
+WordPress registers a `google-fonts` font collection whose font families
+load from
+`https://s.w.org/images/fonts/wp-7.1/collections/google-fonts-with-preview.json`.
+wprs never calls wordpress.org (SPEC §6.21), so it registers no font
+collection.
+
+User-visible effect: the site editor's font library (Styles > Typography >
+Manage fonts) shows the Library and Upload tabs but no Google Fonts tab;
+/wp/v2/font-collections lists no collections and
+/wp/v2/font-collections/google-fonts is `rest_font_collection_not_found`
+(404). Fonts can still be uploaded and installed.
+
+Integrator-approved 2026-11-19 under the owner's delegation of harness
+decisions: `harness/php/mu-plugins/wprs-reference.php` unregisters the
+collection in the reference (`init`, priority 11), so both sides compare
+like for like. The `site-editor:*font-collections*` cases compare the
+endpoints PHP-vs-Rust.

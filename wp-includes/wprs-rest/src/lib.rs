@@ -321,6 +321,8 @@ fn logged_in_ported(route: &str) -> bool {
                 | font_families::FAMILY
                 | font_families::FACES
                 | font_families::FACE
+                | font_families::COLLECTIONS
+                | font_families::COLLECTION
                 | r"/wp/v2/menus/(?P<id>[\d]+)"
                 | "/wp/v2/comments"
                 | r"/wp/v2/categories/(?P<id>[\d]+)"
@@ -555,6 +557,9 @@ fn permission<C: RestContext>(
         (font_families::FACES, "GET") => font_families::get_items_permission(ctx, true),
         (font_families::FAMILY, "GET") => font_families::get_item_permission(ctx, matched, false),
         (font_families::FACE, "GET") => font_families::get_item_permission(ctx, matched, true),
+        (font_families::COLLECTIONS | font_families::COLLECTION, "GET") => {
+            font_families::collections_permission(ctx)
+        }
         (font_families::FAMILIES | font_families::FACES, "POST") => {
             font_families::create_permission(ctx)
         }
@@ -1412,6 +1417,8 @@ fn dispatch<C: RestContext + 'static>(
                     font_families::FAMILY => font_families::get_family(ctx, &matched, &query),
                     font_families::FACES => font_families::get_faces(ctx, &matched, &query),
                     font_families::FACE => font_families::get_face(ctx, &matched, &query),
+                    font_families::COLLECTIONS => font_families::get_collections(ctx, &query),
+                    font_families::COLLECTION => font_families::get_collection(ctx),
                     r"/wp/v2/menus/(?P<id>[\d]+)" => {
                         terms::get_item(ctx, &terms::NAV_MENU, &matched, &query)
                     }

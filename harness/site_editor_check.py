@@ -152,6 +152,9 @@ FONT_READS = [
     ('font-faces-bad-parent', '/wp/v2/font-families/999999/font-faces'),
     ('font-face', '/wp/v2/font-families/{font}/font-faces/{face}'),
     ('font-face-mismatch', '/wp/v2/font-families/{font2}/font-faces/{face}'),
+    ('font-collections', '/wp/v2/font-collections&_fields=slug%2Cname%2Cdescription&_locale=user'),
+    ('font-collections-edit', '/wp/v2/font-collections&context=edit&page=2'),
+    ('font-collection', '/wp/v2/font-collections/google-fonts&_locale=user'),
     ('font-face-fields', '/wp/v2/font-families/{font}/font-faces/{face}&_fields=parent%2Cfont_face_settings'),
 ]
 OPTIONS = [
@@ -578,6 +581,7 @@ def site_editor_requests():
         out.append((f'{role}:fonts:font-library', role, 'GET', '/?rest_route=' + FONT_READS[0][1], None, 'fonts'))
         out.append((f'{role}:fonts:font-family', role, 'GET', '/?rest_route=/wp/v2/font-families/{font}', None, 'fonts'))
         out.append((f'{role}:fonts:font-face', role, 'GET', '/?rest_route=' + FONT_READS[14][1], None, 'fonts'))
+        out.append((f'{role}:fonts:font-collections', role, 'GET', '/?rest_route=/wp/v2/font-collections', None, 'fonts'))
     for role in ['editor', 'author', 'contributor', 'subscriber', 'anonymous']:
         out.append((f'{role}:menus', role, 'GET', '/?rest_route=' + MENU_READS[0][1], None, 'site-editor'))
         out.append((f'{role}:menu', role, 'GET', '/?rest_route=/wp/v2/menus/{menu}', None, 'site-editor'))
