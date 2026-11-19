@@ -150,6 +150,10 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
     let Some(pagenow) = pagenow(path) else {
         return Ok(None);
     };
+    // wp-settings.php: an active classic theme's functions.php,
+    // after_setup_theme, init and wp_loaded run before admin.php.
+    wprs_theme::classic::load_theme(ctx).map_err(|e| e.to_string())?;
+    wprs_theme::classic::init(ctx).map_err(|e| e.to_string())?;
     if ctx.method != "GET"
         && !(ctx.method == "POST"
             && matches!(

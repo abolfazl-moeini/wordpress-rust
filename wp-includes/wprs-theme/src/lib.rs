@@ -153,6 +153,9 @@ pub struct ThemeState {
     /// WP_REST_Sidebars_Controller's $widgets_retrieved: retrieve_widgets()
     /// ran for this request.
     pub widgets_retrieved: bool,
+    /// WP_Privacy_Policy_Content::$policy_content beyond core's own section:
+    /// (plugin_name, policy_text) added by wp_add_privacy_policy_content().
+    pub privacy_policy_content: Vec<(Vec<u8>, Vec<u8>)>,
 }
 pub trait ThemeContext:
     FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext

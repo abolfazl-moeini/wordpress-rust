@@ -203,6 +203,35 @@ pub(crate) fn screen_options(ctx: &mut Ctx, admin: &mut Admin) -> Result<String>
     Ok(out)
 }
 
+/// wp_welcome_panel()'s non-block-theme columns: the Customizer and the
+/// block themes link.
+fn classic_welcome_columns(ctx: &mut Ctx, admin: &mut Admin, panel: String) -> Result<String> {
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let block_customize = format!(
+        "\t\t\t\t\t\t\t<h3>Customize your entire site with block themes</h3>\n\t\t\t\t<p>Design everything on your site &#8212; from the header down to the footer, all using blocks and patterns.</p>\n\t\t\t\t<a href=\"{site}/wp-admin/site-editor.php\">Open site editor</a>\n\t\t\t\t\t\t"
+    );
+    let customize_link = if admin.can(ctx, "customize")? {
+        format!(
+            "\t\t\t\t\t<a class=\"load-customize hide-if-no-customize\" href=\"{site}/wp-admin/customize.php\">Open the Customizer</a>\n\t\t\t\t"
+        )
+    } else {
+        String::new()
+    };
+    let classic_customize = format!(
+        "\t\t\t\t<h3>Start Customizing</h3>\n\t\t\t\t<p>Configure your site&#8217;s logo, header, menus, and more in the Customizer.</p>\n\t\t\t\t{customize_link}\t\t\t"
+    );
+    let block_styles = format!(
+        "\t\t\t\t\t\t\t<h3>Switch up your site&#8217;s look & feel with Styles</h3>\n\t\t\t\t<p>Tweak your site, or give it a whole new look! Get creative &#8212; how about a new color palette or font?</p>\n\t\t\t\t<a href=\"{site}/wp-admin/site-editor.php?p=%2Fstyles\">Edit styles</a>\n\t\t\t\t\t\t"
+    );
+    let classic_styles = "\t\t\t\t<h3>Discover a new way to build your site.</h3>\n\t\t\t\t<p>There is a new kind of WordPress theme, called a block theme, that lets you build the site you&#8217;ve always wanted &#8212; with blocks and styles.</p>\n\t\t\t\t<a href=\"https://wordpress.org/documentation/article/block-themes/\">Learn about block themes</a>\n\t\t\t";
+    if !panel.contains(&block_customize) || !panel.contains(&block_styles) {
+        return unsupported("the welcome panel's block theme columns");
+    }
+    Ok(panel
+        .replace(&block_customize, &classic_customize)
+        .replace(&block_styles, classic_styles))
+}
+
 /// `(int) get_user_meta( $id, 'show_welcome_panel', true )` with the
 /// admin-email rule for the value 2.
 fn welcome_checked(ctx: &mut Ctx, admin: &Admin) -> Result<bool> {
@@ -258,7 +287,11 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         let nonce = nonce(ctx, "welcome-panel-nonce")?;
         let close = esc_url_admin(ctx, "?welcome=0")?;
         out.push_str(&format!("\t<div id=\"welcome-panel\" class=\"{classes}\">\n\t\t<input type=\"hidden\" id=\"welcomepanelnonce\" name=\"welcomepanelnonce\" value=\"{nonce}\" />\t\t<a class=\"welcome-panel-close\" href=\"{close}\" aria-label=\"Dismiss the welcome panel\">Dismiss</a>\n\t\t\t"));
-        out.push_str(&fill(ctx, WELCOME_PANEL)?);
+        let mut panel = fill(ctx, WELCOME_PANEL)?;
+        if wprs_theme::classic::loaded(ctx).is_some() {
+            panel = classic_welcome_columns(ctx, admin, panel)?;
+        }
+        out.push_str(&panel);
         out.push_str("\t</div>\n\t\t</div>\n");
     }
     out.push_str("\n\t<div id=\"dashboard-widgets-wrap\">\n\t<div id=\"dashboard-widgets\" class=\"metabox-holder\">\n");
@@ -635,12 +668,25 @@ fn right_now(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     // update_right_now_message().
     // wp_get_theme(): the active compiled-in theme's display( 'Name' ).
     let stylesheet = lossy(&option_bytes(ctx, "stylesheet")?);
-    let Some(active) = wprs_theme::bundled::by_stylesheet(&stylesheet)
-        .filter(|_| option_bytes(ctx, "template").ok().as_deref() == Some(stylesheet.as_bytes()))
-    else {
-        return unsupported("theme names of themes that are not compiled in");
-    };
-    let theme = super::themes::theme_data(ctx, active)?.name;
+    let theme =
+        if let Some(classic) = wprs_theme::classic::active(ctx).map_err(|e| e.to_string())? {
+            // A compiled-in classic theme: its style.css Name header.
+            let name = wprs_theme::theme_info::style_header(classic.stylesheet.style_css(), "Name");
+            if name
+                .bytes()
+                .any(|b| matches!(b, b'<' | b'>' | b'&' | b'"' | b'\''))
+            {
+                return unsupported("theme names that display() would escape");
+            }
+            name
+        } else {
+            let Some(active) = wprs_theme::bundled::by_stylesheet(&stylesheet).filter(|_| {
+                option_bytes(ctx, "template").ok().as_deref() == Some(stylesheet.as_bytes())
+            }) else {
+                return unsupported("theme names of themes that are not compiled in");
+            };
+            super::themes::theme_data(ctx, active)?.name.to_string()
+        };
     let theme = if admin.can(ctx, "switch_themes")? {
         format!("<a href=\"themes.php\">{theme}</a>")
     } else {

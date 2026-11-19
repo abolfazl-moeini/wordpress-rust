@@ -274,7 +274,6 @@ pub(crate) fn bootstrap(
     typenow: &str,
 ) -> Result<std::result::Result<Admin, Response>> {
     for hook in [
-        "admin_init",
         "current_screen",
         "set_current_screen",
         "admin_bar_init",
@@ -344,6 +343,15 @@ pub(crate) fn bootstrap(
 
 /// The core admin_init callbacks, in their priority/registration order.
 pub(crate) fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    // The theme's admin_init callbacks (registered by functions.php, before
+    // admin-filters.php added core's, so they run first at their priority);
+    // core's own callbacks follow, ported below.
+    if wprs_theme::classic::loaded(ctx).is_some() {
+        wprs_hooks::do_action(ctx, "admin_init", &[]);
+        wprs_theme::classic::take_hook_error(ctx).map_err(|e| e.to_string())?;
+    } else {
+        require_unhooked(ctx, "admin_init")?;
+    }
     admin_init_events(ctx)?;
     admin_init_rest(ctx, admin)
 }
@@ -532,17 +540,33 @@ fn privacy_text_change_check(ctx: &mut Ctx) -> Result<()> {
         return unsupported("privacy policy content for site URLs the display filters change");
     }
     let text = wprs_admin::upgrade::privacy_policy_text(&home);
-    // Removed entries do not count; core's must be the only remaining one.
-    let current: Vec<&Value> = old
-        .iter()
-        .filter(|e| match e {
-            Value::Array(e) => e
-                .get(&wprs_php::Key::from_bytes(b"removed".to_vec()))
-                .is_none_or(|r| !r.to_bool()),
-            _ => false,
-        })
-        .collect();
-    if current.len() != 1 || !super::privacy::is_core_entry(current[0], &text) {
+    // $new: core's section (added at priority 1), then the theme's.
+    let mut new: Vec<(Vec<u8>, Vec<u8>)> = vec![(b"WordPress".to_vec(), text)];
+    new.extend(ctx.theme.privacy_policy_content.clone());
+    // $old without removed entries, reduced to plugin_name and policy_text.
+    let key = |k: &str| wprs_php::Key::from_bytes(k.as_bytes().to_vec());
+    let mut current = Vec::new();
+    for entry in &old {
+        let Value::Array(entry) = entry else {
+            continue;
+        };
+        if entry.get(&key("removed")).is_some_and(Value::to_bool) {
+            continue;
+        }
+        match (
+            entry.get(&key("plugin_name")),
+            entry.get(&key("policy_text")),
+        ) {
+            (Some(Value::String(name)), Some(Value::String(text))) => {
+                current.push((name.clone(), text.clone()));
+            }
+            _ => return unsupported("non-string suggested privacy policy entries"),
+        }
+    }
+    // sort( $old ); sort( $new ); $new != $old.
+    current.sort();
+    new.sort();
+    if current != new {
         return unsupported("the changed privacy policy text notice");
     }
     let cached = option(ctx, "_wp_suggested_policy_text_has_changed")?;

@@ -924,7 +924,6 @@ pub(crate) fn update_counts(ctx: &mut Ctx, admin: &mut Admin) -> Result<UpdateCo
 pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Result<Vec<u8>> {
     for hook in [
         "admin_title",
-        "admin_body_class",
         "admin_enqueue_scripts",
         "admin_print_styles",
         "admin_print_scripts",
@@ -1114,7 +1113,22 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     if template != stylesheet {
         return unsupported("child theme body classes");
     }
-    let body_classes = format!("{} {class}", admin.admin_body_class);
+    // apply_filters( 'admin_body_class', '' ): a classic theme's callbacks
+    // (registered before the screen's own, which admin_body_class holds).
+    let mut theme_classes = String::new();
+    if ctx.hooks().has("admin_body_class", None, None).to_bool() {
+        if wprs_theme::classic::loaded(ctx).is_none() {
+            return unsupported("admin_body_class callbacks");
+        }
+        let filtered =
+            wprs_hooks::apply_filters(ctx, "admin_body_class", Value::String(Vec::new()), &[]);
+        wprs_theme::classic::take_hook_error(ctx).map_err(|e| e.to_string())?;
+        let Value::String(filtered) = filtered else {
+            return unsupported("non-string admin_body_class results");
+        };
+        theme_classes = lossy(&filtered);
+    }
+    let body_classes = format!("{theme_classes}{} {class}", admin.admin_body_class);
     let body_classes = body_classes.trim_start();
     out.push_str(&format!(
         "</head>\n<body class=\"wp-admin wp-core-ui no-js {}\">\n<script>\n\tdocument.body.className = document.body.className.replace('no-js','js');\n</script>\n\n",

@@ -649,7 +649,13 @@ pub fn admin_font_faces<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeEr
     // style variation (no blockTypes) in ksort()ed path order contributes its
     // settings.typography.fontFamilies.theme list.
     let mut families = Vec::new();
-    for (_, source) in crate::bundled::active(ctx)?.style_variations {
+    // A classic theme (no theme.json) has no style variations.
+    let variations: &[(&str, &str)] = if crate::classic::loaded(ctx).is_some() {
+        &[]
+    } else {
+        crate::bundled::active(ctx)?.style_variations
+    };
+    for (_, source) in variations.iter().copied() {
         let variation: Json = serde_json::from_str(source)
             .map_err(|_| ThemeError::Unsupported("invalid style variation JSON".into()))?;
         if variation.get("blockTypes").is_some() {

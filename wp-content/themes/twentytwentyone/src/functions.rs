@@ -632,6 +632,16 @@ fn password_form<C: ThemeContext>(ctx: &mut C, args: &[Value]) -> Result<Value, 
     Ok(Value::String(output))
 }
 
+/// Twenty_Twenty_One_Dark_Mode::add_privacy_policy_content():
+/// wp_kses_post( wpautop( $content, false ) ) of the theme's suggested text.
+fn add_privacy_policy_content<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    wprs_theme::classic::wp_add_privacy_policy_content(
+        ctx,
+        b"Twenty Twenty-One",
+        b"<p class=\"privacy-policy-tutorial\">Twenty Twenty-One uses LocalStorage when Dark Mode support is enabled.</p>\n<p><strong class=\"privacy-policy-tutorial\">Suggested text:</strong> This website uses LocalStorage to save the setting when Dark Mode support is turned on or off.<br> LocalStorage is necessary for the setting to work and is only used when a user clicks on the Dark Mode button.<br> No data is saved in the database or transferred.</p>\n",
+    )
+}
+
 /// twenty_twenty_one_body_classes().
 fn body_classes<C: ThemeContext>(ctx: &mut C, args: &[Value]) -> Result<Value, ThemeError> {
     let mut classes = push_class(&args.first().cloned().unwrap_or(Value::Null), "no-js")?;
@@ -817,7 +827,14 @@ fn dark_mode<C: ThemeContext + 'static>(ctx: &mut C) {
         "Twenty_Twenty_One_Dark_Mode::admin_body_classes",
         10,
         1,
-        |_, _| unsupported("Twenty Twenty-One dashboard body classes"),
+        |ctx, args| {
+            // Unchanged unless the dark mode switch renders; then the block
+            // editor screens get twentytwentyone-supports-dark-theme.
+            if !dark_mode_switch_renders(ctx)? {
+                return Ok(args.first().cloned().unwrap_or(Value::Null));
+            }
+            unsupported("Twenty Twenty-One dark mode admin body classes")
+        },
     );
     add_action(
         ctx,
@@ -831,7 +848,7 @@ fn dark_mode<C: ThemeContext + 'static>(ctx: &mut C) {
         "admin_init",
         "Twenty_Twenty_One_Dark_Mode::add_privacy_policy_content",
         10,
-        editor_only,
+        add_privacy_policy_content,
     );
 }
 

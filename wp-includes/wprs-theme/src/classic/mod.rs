@@ -256,6 +256,31 @@ pub fn init<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
     take_hook_error(ctx)
 }
 
+/// wp_add_privacy_policy_content( $plugin_name, $policy_text ) during
+/// admin_init: WP_Privacy_Policy_Content::add().
+pub fn wp_add_privacy_policy_content<C: ThemeContext>(
+    ctx: &mut C,
+    plugin_name: &[u8],
+    policy_text: &[u8],
+) -> Result<(), ThemeError> {
+    if !ctx.hooks().doing(Some("admin_init")) && ctx.hooks().did_action("admin_init") == 0 {
+        return unsupported("wp_add_privacy_policy_content() outside admin_init");
+    }
+    if plugin_name.is_empty()
+        || plugin_name == b"0"
+        || policy_text.is_empty()
+        || policy_text == b"0"
+    {
+        return Ok(());
+    }
+    let entry = (plugin_name.to_vec(), policy_text.to_vec());
+    let content = &mut ctx.theme_state().privacy_policy_content;
+    if !content.contains(&entry) {
+        content.push(entry);
+    }
+    Ok(())
+}
+
 /// The (stylesheet, template) of the classic theme this request loaded, or
 /// None when a block theme serves it.
 pub fn loaded<C: ThemeContext>(ctx: &mut C) -> Option<(&'static str, &'static str)> {
