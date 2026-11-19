@@ -125,6 +125,13 @@ pub fn register_defaults<C: ThemeContext + 'static>(ctx: &mut C) {
     register_default_styles(ctx);
     add(
         ctx,
+        "wp_loaded",
+        "_custom_header_background_just_in_time",
+        10,
+        custom_header_background_just_in_time,
+    );
+    add(
+        ctx,
         "wp_head",
         "rest_output_link_wp_head",
         10,
@@ -862,6 +869,80 @@ fn post_preview_js<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     if main.flags.is_preview {
         return unsupported("post previews in classic themes");
     }
+    Ok(())
+}
+
+/// _custom_header_background_just_in_time(): completes the custom header
+/// and background registrations and hooks their wp_head callbacks.
+fn custom_header_background_just_in_time<C: ThemeContext + 'static>(
+    ctx: &mut C,
+) -> Result<(), ThemeError> {
+    if super::supports::current_theme_supports(ctx, "custom-header", &[])? {
+        return unsupported("custom headers");
+    }
+    if super::supports::current_theme_supports(ctx, "custom-background", &[])? {
+        let mut jit = wprs_php::PhpArray::new();
+        jit.insert(
+            wprs_php::Key::from_bytes(b"__jit".to_vec()),
+            Value::Bool(true),
+        );
+        super::supports::add_theme_support(ctx, "custom-background", vec![Value::Array(jit)])?;
+        let callback = super::supports::get_theme_support(
+            ctx,
+            "custom-background",
+            &[Value::String(b"wp-head-callback".to_vec())],
+        );
+        match callback {
+            Value::String(name) if name == b"_custom_background_cb" => {
+                add(
+                    ctx,
+                    "wp_head",
+                    "_custom_background_cb",
+                    10,
+                    custom_background_cb,
+                );
+            }
+            _ => return unsupported("custom-background wp-head-callback other than the default"),
+        }
+    }
+    Ok(())
+}
+
+/// _custom_background_cb(): the custom background color style.
+fn custom_background_cb<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let setting = |name: &str| Value::String(name.as_bytes().to_vec());
+    let default_image =
+        super::supports::get_theme_support(ctx, "custom-background", &[setting("default-image")]);
+    let image = super::mods::get_theme_mod(ctx, "background_image", default_image)?;
+    if image.to_bool() {
+        return unsupported("custom background images");
+    }
+    let default_color =
+        super::supports::get_theme_support(ctx, "custom-background", &[setting("default-color")]);
+    let color = super::mods::get_theme_mod(ctx, "background_color", default_color.clone())?;
+    // `get_theme_support( ... ) === $color` sets $color to false.
+    if color == default_color || !color.to_bool() {
+        return Ok(());
+    }
+    let Value::String(color) = color else {
+        return unsupported("non-string background colors");
+    };
+    // maybe_hash_hex_color(): sanitize_hex_color_no_hash() then '#'.
+    let unhashed: &[u8] = color.strip_prefix(b"#").unwrap_or(&color);
+    let valid = matches!(unhashed.len(), 3 | 6) && unhashed.iter().all(u8::is_ascii_hexdigit);
+    if !valid {
+        return unsupported("background colors that are not hex colors");
+    }
+    let style = [b"background-color: #".as_slice(), unhashed, b";"].concat();
+    echo(
+        ctx,
+        [
+            b"<style id=\"custom-background-css\">\nbody.custom-background { ".as_slice(),
+            &style,
+            b" }\n</style>\n",
+        ]
+        .concat(),
+    );
     Ok(())
 }
 

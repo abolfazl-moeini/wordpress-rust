@@ -252,14 +252,31 @@ pub fn add_theme_support<C: ThemeContext>(
                     None => return unsupported("non-array custom-background arguments"),
                 },
             };
-            if background.remove(&key("__jit")).is_some() {
-                return unsupported("custom-background just-in-time registration");
-            }
+            let jit = background.remove(&key("__jit")).is_some();
             if let Some(Value::Array(previous)) = feature(ctx, name) {
                 let Some(Value::Array(previous)) = previous.get(&Key::Int(0)).cloned() else {
                     return unsupported("non-array custom-background support");
                 };
                 background = parse_args(&previous, &background);
+            }
+            if jit {
+                let mut defaults = PhpArray::new();
+                for (setting, value) in [
+                    ("default-image", ""),
+                    ("default-preset", "default"),
+                    ("default-position-x", "left"),
+                    ("default-position-y", "top"),
+                    ("default-size", "auto"),
+                    ("default-repeat", "repeat"),
+                    ("default-attachment", "scroll"),
+                    ("default-color", ""),
+                    ("wp-head-callback", "_custom_background_cb"),
+                    ("admin-head-callback", ""),
+                    ("admin-preview-callback", ""),
+                ] {
+                    defaults.insert(key(setting), Value::String(value.as_bytes().to_vec()));
+                }
+                background = parse_args(&background, &defaults);
             }
             for (setting, name) in [
                 ("default-color", "BACKGROUND_COLOR"),
@@ -268,7 +285,7 @@ pub fn add_theme_support<C: ThemeContext>(
                 if let Some(value) = constant(ctx, name) {
                     background.insert(key(setting), value);
                 } else if let Some(value) = background.get(&key(setting))
-                    && *value != Value::Null
+                    && (*value != Value::Null || jit)
                 {
                     let value = value.clone();
                     define(ctx, name, value);

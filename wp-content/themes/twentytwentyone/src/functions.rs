@@ -418,9 +418,41 @@ fn custom_color_variables<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError
         return unsupported("non-string background colors");
     };
     if !color.eq_ignore_ascii_case(b"d1e4dd") {
-        return unsupported("Twenty Twenty-One custom background color variables");
+        let css = generate_custom_color_variables(&background)?;
+        head::wp_add_inline_style(ctx, "twenty-twenty-one-style", &css);
     }
     Ok(())
+}
+
+/// Twenty_Twenty_One_Custom_Colors::custom_get_readable_color().
+fn custom_get_readable_color(background: &Value) -> Result<&'static str, ThemeError> {
+    Ok(if 127 < relative_luminance_from_hex(background)? {
+        "#000"
+    } else {
+        "#fff"
+    })
+}
+
+/// Twenty_Twenty_One_Custom_Colors::generate_custom_color_variables()
+/// for the front end, given the non-default background color.
+fn generate_custom_color_variables(background: &Value) -> Result<String, ThemeError> {
+    let Value::String(color) = background else {
+        return unsupported("non-string background colors");
+    };
+    let color = String::from_utf8_lossy(color);
+    let readable = custom_get_readable_color(background)?;
+    let mut css = String::from(":root{");
+    css.push_str(&format!("--global--color-background: #{color};"));
+    css.push_str(&format!("--global--color-primary: {readable};"));
+    css.push_str(&format!("--global--color-secondary: {readable};"));
+    css.push_str(&format!("--button--color-background: {readable};"));
+    css.push_str(&format!("--button--color-text-hover: {readable};"));
+    if readable == "#fff" {
+        css.push_str("--table--stripes-border-color: rgba(240, 240, 240, 0.15);");
+        css.push_str("--table--stripes-background-color: rgba(240, 240, 240, 0.15);");
+    }
+    css.push('}');
+    Ok(css)
 }
 
 fn push_class(classes: &Value, class: &str) -> Result<Value, ThemeError> {

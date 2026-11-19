@@ -250,6 +250,9 @@ pub fn init<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
     }
     widgets::wp_widgets_init(ctx)?;
     do_action(ctx, "init", &[]);
+    take_hook_error(ctx)?;
+    // wp-settings.php: wp_loaded once WordPress, the theme and init ran.
+    do_action(ctx, "wp_loaded", &[]);
     take_hook_error(ctx)
 }
 
