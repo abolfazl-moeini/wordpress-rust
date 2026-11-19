@@ -1113,5 +1113,23 @@ foreach ([
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// Logged-in single comment reads.
+foreach ([
+    'rest-comment-item-admin' => ['/wp/v2/comments/' . $fixture_comments[0], $logged_in_cookie, 1],
+    'rest-comment-item-admin-edit' => ['/wp/v2/comments/' . $fixture_comments[0] . '&context=edit', $logged_in_cookie, 1],
+    'rest-comment-item-admin-held' => ['/wp/v2/comments/' . $fixture_comments[4] . '&context=edit', $logged_in_cookie, 1],
+    'rest-comment-item-subscriber-held' => ['/wp/v2/comments/' . $fixture_comments[4], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-item-subscriber' => ['/wp/v2/comments/' . $fixture_comments[1], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-item-author-edit' => ['/wp/v2/comments/' . $fixture_comments[1] . '&context=edit', $author_cookie, $author_id],
+    'rest-comment-item-editor-held-embed' => ['/wp/v2/comments/' . $fixture_comments[4] . '&context=embed', $editor_cookie, $editor_id],
+    'rest-comment-item-protected-admin' => ['/wp/v2/comments/' . $protected_comment, $logged_in_cookie, 1],
+    'rest-comment-item-protected-subscriber' => ['/wp/v2/comments/' . $protected_comment, $subscriber_cookie, $subscriber->ID],
+    'rest-comment-item-missing-admin' => ['/wp/v2/comments/999999', $logged_in_cookie, 1],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

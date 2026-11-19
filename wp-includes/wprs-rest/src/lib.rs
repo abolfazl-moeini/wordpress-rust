@@ -1090,8 +1090,7 @@ fn dispatch<C: RestContext + 'static>(
     };
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
         && !logged_in_ported(routes::ROUTES[matched.index].0)
-        && !(matches!(method, "DELETE" | "POST" | "PUT" | "PATCH")
-            && routes::ROUTES[matched.index].0 == r"/wp/v2/comments/(?P<id>[\d]+)")
+        && routes::ROUTES[matched.index].0 != r"/wp/v2/comments/(?P<id>[\d]+)"
     {
         return unsupported(format!(
             "logged-in REST requests to {}",

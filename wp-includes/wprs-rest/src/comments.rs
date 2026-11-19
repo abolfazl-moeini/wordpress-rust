@@ -190,7 +190,7 @@ pub(crate) fn get_item_permission<C: RestContext>(
         return Ok(Err(RestErrorResponse {
             code: "rest_cannot_read",
             message: "Sorry, you are not allowed to read this comment.",
-            status: crate::UNAUTHORIZED,
+            status: crate::auth_required_code(ctx),
         }));
     }
     let post_id = int(&field(&comment, "comment_post_ID"));
@@ -203,7 +203,7 @@ pub(crate) fn get_item_permission<C: RestContext>(
         return Ok(Err(RestErrorResponse {
             code: "rest_cannot_read_post",
             message: "Sorry, you are not allowed to read the post for this comment.",
-            status: crate::UNAUTHORIZED,
+            status: crate::auth_required_code(ctx),
         }));
     }
     Ok(Ok(()))
