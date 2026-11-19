@@ -411,8 +411,10 @@ pub(crate) fn unique_post_slug<C: RestContext>(
     let bad = if ty.hierarchical {
         let rest = slug.strip_prefix(b"page").unwrap_or(&slug);
         !rest.is_empty() && rest.iter().all(u8::is_ascii_digit)
-    } else {
+    } else if ty.name == "post" {
         conflicts_with_date_archive(ctx, &slug, id)?
+    } else {
+        false
     };
     if !(taken || feeds.contains(&slug.as_slice()) || slug == b"embed" || bad) {
         return Ok(slug);
@@ -1204,6 +1206,16 @@ fn insert_post_inner<C: RestContext>(
 /// wp_after_insert_post( $post, true, ... ): wp_save_post_revision_on_insert.
 pub(crate) fn after_insert_revision<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
+    // wp_save_post_revision: post_type_supports( $post->post_type, 'revisions' ).
+    let post_type = ctx.query_column(&format!(
+        "SELECT post_type FROM {prefix}posts WHERE ID = {id}"
+    ))?;
+    if post_type
+        .first()
+        .is_some_and(|t| matches!(t.as_slice(), b"wp_font_family" | b"wp_font_face"))
+    {
+        return Ok(());
+    }
     if !ctx
         .query_rows(&format!("SELECT meta_key FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_ignored_hooked_blocks' LIMIT 1"))?
         .is_empty()

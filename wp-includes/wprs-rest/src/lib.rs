@@ -929,6 +929,22 @@ fn is_media_upload(route: &[u8], method: &str) -> bool {
         .is_some_and(|id| !id.is_empty() && id.iter().all(u8::is_ascii_digit))
 }
 
+/// Whether a request is a font library write (POST to the font families
+/// collection or a font family).
+fn is_font_write(route: &[u8], method: &str) -> bool {
+    if !matches!(method, "POST" | "PUT" | "PATCH") {
+        return false;
+    }
+    let lower = route.to_ascii_lowercase();
+    let Some(rest) = lower.strip_prefix(b"/wp/v2/font-families") else {
+        return false;
+    };
+    rest.is_empty()
+        || rest
+            .strip_prefix(b"/")
+            .is_some_and(|id| !id.is_empty() && id.iter().all(u8::is_ascii_digit))
+}
+
 fn content_type_is(content_type: Option<&[u8]>, expected: &[u8]) -> bool {
     content_type.is_some_and(|value| {
         value
@@ -973,6 +989,19 @@ fn request_arguments<C: RestContext>(
         }
         if content_type_is(content_type, b"application/x-www-form-urlencoded") {
             return unsupported("form-encoded REST upload bodies");
+        }
+        return Ok((arguments, None));
+    }
+    if is_font_write(route, method) && content_type_is(content_type, b"multipart/form-data") {
+        // The font library sends its settings as multipart/form-data; font
+        // face files are not ported.
+        let parsed =
+            media_writes::parse_multipart_files(body, content_type.unwrap_or_default(), b"")?;
+        for (name, value) in &parsed.fields {
+            if media_writes::split_indexed_field(name).1.is_some() {
+                return unsupported("indexed multipart fields on font routes");
+            }
+            arguments.insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
         }
         return Ok((arguments, None));
     }
@@ -1179,6 +1208,10 @@ fn dispatch<C: RestContext + 'static>(
         response.matched_route = Some(matched.index);
         return Ok(response);
     }
+    if let Some(mut response) = font_families::validate_params(route_pattern, method, get)? {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
     let upload_type = multipart
         .as_ref()
         .and_then(|m| m.file.as_ref())
@@ -1256,6 +1289,16 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     (templates::PARTS_ITEM, "DELETE") => {
                         templates::delete_item(ctx, &templates::WP_TEMPLATE_PART, &matched, get)
+                    }
+                    (font_families::FAMILIES, "POST") => font_families::create_family(ctx, get),
+                    (font_families::FAMILY, "POST" | "PUT" | "PATCH") => {
+                        font_families::update_family(ctx, &matched, get)
+                    }
+                    (font_families::FAMILY, "DELETE") => {
+                        font_families::delete_family(ctx, &matched, get)
+                    }
+                    (font_families::FACE, "DELETE") => {
+                        font_families::delete_face(ctx, &matched, get)
                     }
                     (r"/wp/v2/global-styles/(?P<id>[\/\d+]+)", "POST" | "PUT" | "PATCH") => {
                         global_styles::update_item(ctx, &matched, get)

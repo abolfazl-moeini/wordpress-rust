@@ -5,7 +5,7 @@
 use crate::url::rest_url;
 use crate::{
     Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
-    assoc, for_collection, list, require_unhooked, text,
+    assoc, for_collection, list, require_unhooked, text, unsupported,
 };
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
@@ -234,7 +234,7 @@ fn face_settings(post: &Row) -> Result<Value, RestError> {
             ]));
         }
         Some(Value::Array(settings)) => settings,
-        Some(_) => return crate::unsupported("scalar font face settings"),
+        Some(_) => return unsupported("scalar font face settings"),
     };
     let mut out = PhpArray::new();
     for (key, value) in settings.iter() {
@@ -527,4 +527,668 @@ pub(crate) fn write_permission<C: RestContext>(
         message,
         status: crate::auth_required_code(ctx),
     }))
+}
+
+// ---------------------------------------------------------------------
+// Writes: WP_REST_Font_Families_Controller create/update/delete and
+// WP_REST_Font_Faces_Controller delete.
+// ---------------------------------------------------------------------
+
+/// The font_family_settings properties of the families schema, in order,
+/// and the required ones.
+const FAMILY_SETTINGS: &[&str] = &["name", "slug", "fontFamily", "preview"];
+const FAMILY_REQUIRED: &[&str] = &["name", "slug", "fontFamily"];
+
+fn arg<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
+    args.get(&Key::from_bytes(name.as_bytes().to_vec()))
+        .filter(|value| !matches!(value, Value::Null))
+}
+
+/// PHP truthiness of a decoded JSON value.
+fn truthy(value: &Value) -> bool {
+    value.to_bool()
+}
+
+/// One entry of a rest_invalid_param response: the message and the
+/// rest_convert_error_to_response( $error )->get_data() details.
+struct Invalid {
+    message: String,
+    details: Value,
+}
+
+/// A WP_Error( $code, $message, $data ) as has_valid_params reports it.
+/// `additional` is the data add_data( array( 'status' => 400 ) ) moved
+/// aside (the schema validator's `param` data).
+fn invalid(code: &str, message: String, data: Value, additional: Option<Value>) -> Invalid {
+    let mut fields = vec![
+        ("code", text(code.as_bytes())),
+        ("message", text(message.as_bytes())),
+        ("data", data),
+    ];
+    if let Some(additional) = additional {
+        fields.push(("additional_data", list(vec![additional])));
+    }
+    Invalid {
+        message,
+        details: assoc(fields),
+    }
+}
+
+fn status_400() -> Value {
+    assoc(vec![("status", Value::Int(400))])
+}
+
+fn param_data(param: &str) -> Value {
+    assoc(vec![("param", text(param.as_bytes()))])
+}
+
+/// The WP_Error( 'rest_invalid_param' ) response of has_valid_params or
+/// sanitize_params for one argument.
+fn invalid_param_response(name: &str, error: Invalid) -> RestResponse {
+    let mut response = RestResponse::new(assoc(vec![
+        ("code", text(b"rest_invalid_param")),
+        (
+            "message",
+            text(format!("Invalid parameter(s): {name}").as_bytes()),
+        ),
+        (
+            "data",
+            assoc(vec![
+                ("status", Value::Int(400)),
+                (
+                    "params",
+                    assoc(vec![(name, text(error.message.as_bytes()))]),
+                ),
+                ("details", assoc(vec![(name, error.details)])),
+            ]),
+        ),
+    ]));
+    response.status = 400;
+    response
+}
+
+fn missing_param_response(name: &str) -> RestResponse {
+    let mut response = RestResponse::new(assoc(vec![
+        ("code", text(b"rest_missing_callback_param")),
+        (
+            "message",
+            text(format!("Missing parameter(s): {name}").as_bytes()),
+        ),
+        (
+            "data",
+            assoc(vec![
+                ("status", Value::Int(400)),
+                ("params", list(vec![text(name.as_bytes())])),
+            ]),
+        ),
+    ]));
+    response.status = 400;
+    response
+}
+
+/// json_decode( $value, true ); None for null (invalid JSON or `null`).
+fn json_decode(value: &[u8]) -> Option<Value> {
+    serde_json::from_slice::<serde_json::Value>(value)
+        .ok()
+        .map(Value::from_json)
+        .filter(|value| !matches!(value, Value::Null))
+}
+
+fn key_text(key: &Key) -> String {
+    match key {
+        Key::Int(i) => i.to_string(),
+        Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+    }
+}
+
+/// validate_font_family_settings; Ok(Err) is the validation error.
+fn validate_family_settings(value: &Value, update: bool) -> Result<Result<(), Invalid>, RestError> {
+    const PARAM: &str = "font_family_settings";
+    let Value::String(raw) = value else {
+        return Ok(Err(invalid(
+            "rest_invalid_type",
+            format!("{PARAM} is not of type string."),
+            param_data(PARAM),
+            None,
+        )));
+    };
+    let Some(settings) = json_decode(raw) else {
+        return Ok(Err(invalid(
+            "rest_invalid_param",
+            format!("{PARAM} parameter must be a valid JSON string."),
+            status_400(),
+            None,
+        )));
+    };
+    if update
+        && let Value::Array(settings) = &settings
+        && arg(settings, "slug").is_some()
+    {
+        return Ok(Err(invalid(
+            "rest_invalid_param",
+            format!("{PARAM}[slug] cannot be updated."),
+            status_400(),
+            None,
+        )));
+    }
+    // rest_validate_value_from_schema( $settings, $schema ), then
+    // add_data( array( 'status' => 400 ) ).
+    let object = match &settings {
+        Value::Array(object) => object.clone(),
+        Value::String(s) if s.is_empty() => {
+            if update {
+                // sanitize_font_family_settings would foreach over a string.
+                return unsupported("empty-string font family settings");
+            }
+            PhpArray::new()
+        }
+        _ => {
+            return Ok(Err(invalid(
+                "rest_invalid_type",
+                format!("{PARAM} is not of type object."),
+                status_400(),
+                Some(param_data(PARAM)),
+            )));
+        }
+    };
+    if !update {
+        for name in FAMILY_REQUIRED {
+            if object
+                .get(&Key::from_bytes(name.as_bytes().to_vec()))
+                .is_none()
+            {
+                return Ok(Err(invalid(
+                    "rest_property_required",
+                    format!("{name} is a required property of {PARAM}."),
+                    status_400(),
+                    None,
+                )));
+            }
+        }
+    }
+    for (key, value) in object.iter() {
+        let known = matches!(key, Key::String(k) if FAMILY_SETTINGS.iter().any(|p| p.as_bytes() == k.as_slice()));
+        if !known {
+            return Ok(Err(invalid(
+                "rest_additional_properties_forbidden",
+                format!("{} is not a valid property of Object.", key_text(key)),
+                status_400(),
+                None,
+            )));
+        }
+        if !matches!(value, Value::String(_)) {
+            let param = format!("{PARAM}[{}]", key_text(key));
+            return Ok(Err(invalid(
+                "rest_invalid_type",
+                format!("{param} is not of type string."),
+                status_400(),
+                Some(param_data(&param)),
+            )));
+        }
+    }
+    for name in FAMILY_REQUIRED {
+        if let Some(value) = arg(&object, name)
+            && !truthy(value)
+        {
+            return Ok(Err(invalid(
+                "rest_invalid_param",
+                format!("{PARAM}[ {name} ] cannot be empty."),
+                status_400(),
+                None,
+            )));
+        }
+    }
+    Ok(Ok(()))
+}
+
+/// The theme_json_version argument's rest_parse_request_arg (integer,
+/// 2 to 3): only the values that pass are ported.
+fn check_theme_json_version(args: &PhpArray) -> Result<(), RestError> {
+    match arg(args, "theme_json_version") {
+        None | Some(Value::Int(2 | 3)) => Ok(()),
+        Some(Value::String(s)) if s == b"2" || s == b"3" => Ok(()),
+        Some(_) => unsupported("font theme_json_version values outside 2 and 3"),
+    }
+}
+
+/// has_valid_params and sanitize_params for the font write routes, which
+/// run before the permission callbacks. Some(response) is the error.
+pub(crate) fn validate_params(
+    route: &str,
+    method: &str,
+    args: &PhpArray,
+) -> Result<Option<RestResponse>, RestError> {
+    let update = match (route, method) {
+        (FAMILIES, "POST") => {
+            if args.get(&Key::from_bytes(b"id".to_vec())).is_some() {
+                return unsupported("font family creation with an id argument");
+            }
+            false
+        }
+        (FAMILY, "POST" | "PUT" | "PATCH") => true,
+        (FACES, "POST") => return unsupported("REST font face uploads"),
+        _ => return Ok(None),
+    };
+    let Some(settings) = arg(args, "font_family_settings") else {
+        return Ok(Some(missing_param_response("font_family_settings")));
+    };
+    if let Err(error) = validate_family_settings(settings, update)? {
+        return Ok(Some(invalid_param_response("font_family_settings", error)));
+    }
+    check_theme_json_version(args)?;
+    Ok(None)
+}
+
+/// WP_Font_Utils::maybe_add_quotes.
+fn maybe_add_quotes(item: &[u8]) -> Vec<u8> {
+    let item = php_trim(item, b" \t\n\r\0\x0b");
+    let generic = item
+        .strip_prefix(b"generic(")
+        .and_then(|rest| rest.strip_suffix(b")"))
+        .is_some_and(|inner| {
+            !inner.is_empty() && inner.iter().all(|c| c.is_ascii_alphabetic() || *c == b'-')
+        });
+    let keyword = item.iter().all(|c| c.is_ascii_alphabetic() || *c == b'-');
+    // `.+` needs a first character other than a newline.
+    if !item.is_empty() && item[0] != b'\n' && !generic && !keyword {
+        let inner = php_trim(item, b"\"'");
+        return [b"\"".as_slice(), inner, b"\""].concat();
+    }
+    item.to_vec()
+}
+
+fn php_trim<'a>(value: &'a [u8], chars: &[u8]) -> &'a [u8] {
+    let start = value
+        .iter()
+        .position(|c| !chars.contains(c))
+        .unwrap_or(value.len());
+    let end = value
+        .iter()
+        .rposition(|c| !chars.contains(c))
+        .map_or(start, |i| i + 1);
+    &value[start..end]
+}
+
+fn sanitize_text<C: RestContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, RestError> {
+    match wprs_formatting::text::sanitize_text_field(ctx, text(value))
+        .map_err(|e| RestError::Unsupported(e.to_string()))?
+    {
+        Value::String(clean) => Ok(clean),
+        _ => unsupported("non-string sanitize_text_field results"),
+    }
+}
+
+/// WP_Font_Utils::sanitize_font_family.
+fn sanitize_font_family<C: RestContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, RestError> {
+    if !Value::String(value.to_vec()).to_bool() {
+        return Ok(Vec::new());
+    }
+    let output = sanitize_text(ctx, value)?;
+    if output.contains(&b',') {
+        let items: Vec<Vec<u8>> = output
+            .split(|c| *c == b',')
+            .map(maybe_add_quotes)
+            .filter(|item| Value::String(item.clone()).to_bool())
+            .collect();
+        return Ok(items.join(b", ".as_slice()));
+    }
+    Ok(maybe_add_quotes(&output))
+}
+
+/// sanitize_font_family_settings: the decoded settings with each value
+/// through its schema property's sanitize_callback.
+fn sanitized_family_settings<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+) -> Result<PhpArray, RestError> {
+    let Some(Value::String(raw)) = arg(args, "font_family_settings") else {
+        return unsupported("unvalidated font family settings");
+    };
+    let Some(Value::Array(settings)) = json_decode(raw) else {
+        return unsupported("unvalidated font family settings");
+    };
+    let mut out = PhpArray::new();
+    for (key, value) in settings.iter() {
+        let Value::String(value) = value else {
+            return unsupported("unvalidated font family settings");
+        };
+        let clean = match key {
+            Key::String(k) if k == b"name" => sanitize_text(ctx, value)?,
+            Key::String(k) if k == b"slug" => crate::post_writes::title_slug(ctx, value, b"")?,
+            Key::String(k) if k == b"fontFamily" => sanitize_font_family(ctx, value)?,
+            Key::String(k) if k == b"preview" => {
+                match wprs_formatting::url::sanitize_url(ctx, text(value), Value::Null) {
+                    Ok(Value::String(url)) => url,
+                    Ok(_) => return unsupported("non-string sanitized preview URLs"),
+                    Err(error) => return unsupported(error.to_string()),
+                }
+            }
+            _ => return unsupported("unvalidated font family settings"),
+        };
+        out.insert(key.clone(), Value::String(clean));
+    }
+    Ok(out)
+}
+
+fn setting(settings: &PhpArray, name: &str) -> Vec<u8> {
+    match arg(settings, name) {
+        Some(Value::String(s)) => s.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// WP_REST_Font_Families_Controller::prepare_item_for_database for the
+/// (merged) settings.
+fn prepare_family_for_database<C: RestContext>(
+    ctx: &mut C,
+    mut settings: PhpArray,
+) -> Result<crate::post_save::Prepared, RestError> {
+    let title = setting(&settings, "name");
+    let slug = crate::post_writes::title_slug(ctx, &setting(&settings, "slug"), b"")?;
+    settings.remove(&Key::from_bytes(b"name".to_vec()));
+    settings.remove(&Key::from_bytes(b"slug".to_vec()));
+    let content = crate::json::encode(&Value::Array(settings))?;
+    Ok(vec![
+        ("post_status", b"publish".to_vec()),
+        ("post_title", title),
+        ("post_name", slug),
+        ("post_content", content),
+    ])
+}
+
+fn write_hooks<C: RestContext>(ctx: &mut C, post_type: &str) -> Result<(), RestError> {
+    for hook in [
+        format!("rest_pre_insert_{post_type}"),
+        format!("rest_insert_{post_type}"),
+        format!("rest_after_insert_{post_type}"),
+        "wp_after_insert_post".to_string(),
+    ] {
+        require_unhooked(ctx, &hook)?;
+    }
+    Ok(())
+}
+
+/// The saved post's response (context edit).
+fn saved_family<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    args: &PhpArray,
+) -> Result<RestResponse, RestError> {
+    let post = crate::posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let requested = crate::params::requested_fields(args)?;
+    prepare_family(ctx, &post, requested.as_deref())
+}
+
+/// WP_REST_Font_Families_Controller::create_item, then the posts
+/// controller's.
+pub(crate) fn create_family<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray) -> Outcome {
+    write_hooks(ctx, "wp_font_family")?;
+    let settings = sanitized_family_settings(ctx, args)?;
+    let slug = setting(&settings, "slug");
+    // Check that the font family slug is unique.
+    let mut vars = PhpArray::new();
+    for (name, value) in [
+        ("post_type", text(b"wp_font_family")),
+        ("posts_per_page", Value::Int(1)),
+        ("name", text(&slug)),
+        ("update_post_meta_cache", Value::Bool(false)),
+        ("update_post_term_cache", Value::Bool(false)),
+    ] {
+        vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+    }
+    let mut query = WpQuery::default();
+    query.query(ctx, vars)?;
+    if !query.posts.is_empty() {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_duplicate_font_family",
+            message: crate::comments::interned(format!(
+                "A font family with slug \"{}\" already exists.",
+                String::from_utf8_lossy(&slug)
+            )),
+            status: 400,
+        }));
+    }
+    let prepared = prepare_family_for_database(ctx, settings)?;
+    let id = match crate::post_save::insert_post_with(
+        ctx,
+        &crate::posts::WP_FONT_FAMILY,
+        None,
+        &prepared,
+        false,
+        false,
+    )? {
+        Ok(id) => id,
+        Err(mut error) => {
+            error.status = 400;
+            return Ok(Err(error));
+        }
+    };
+    let mut response = saved_family(ctx, id, args)?;
+    response.status = 201;
+    let location = rest_url(ctx, format!("{FAMILIES}/{id}").as_bytes())?;
+    response.header(
+        "Location",
+        String::from_utf8_lossy(&location).into_owned(),
+        true,
+    );
+    Ok(Ok(response))
+}
+
+/// The posts controller's update_item with the font family
+/// prepare_item_for_database (settings merged over the stored ones).
+pub(crate) fn update_family<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &PhpArray,
+) -> Outcome {
+    write_hooks(ctx, "wp_font_family")?;
+    let id = int(matched.param("id").unwrap_or_default());
+    let before = match get_post(ctx, id, b"wp_font_family")? {
+        Ok(post) => post,
+        Err(error) => return Ok(Err(error)),
+    };
+    let settings = sanitized_family_settings(ctx, args)?;
+    // array_merge( $existing_settings, $settings ): string keys only.
+    let Value::Array(mut merged) = family_settings(&before) else {
+        unreachable!()
+    };
+    for (key, value) in settings.iter() {
+        merged.insert(key.clone(), value.clone());
+    }
+    let prepared = prepare_family_for_database(ctx, merged)?;
+    if let Err(mut error) = crate::post_save::insert_post_with(
+        ctx,
+        &crate::posts::WP_FONT_FAMILY,
+        Some(before),
+        &prepared,
+        false,
+        false,
+    )? {
+        error.status = 400;
+        return Ok(Err(error));
+    }
+    Ok(Ok(saved_family(ctx, id, args)?))
+}
+
+fn trash_not_supported() -> RestErrorResponse {
+    RestErrorResponse {
+        code: "rest_trash_not_supported",
+        message: "Font faces do not support trashing. Set \"force=true\" to delete.",
+        status: 501,
+    }
+}
+
+/// The posts controller's delete_item up to wp_delete_post, for a forced
+/// delete.
+fn delete_hooks<C: RestContext>(ctx: &mut C, post_type: &str) -> Result<(), RestError> {
+    for hook in [
+        format!("rest_{post_type}_trashable"),
+        format!("rest_delete_{post_type}"),
+    ] {
+        require_unhooked(ctx, &hook)?;
+    }
+    Ok(())
+}
+
+/// WP_REST_Font_Families_Controller::delete_item.
+pub(crate) fn delete_family<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &PhpArray,
+) -> Outcome {
+    if !crate::post_deletes::force(args)? {
+        return Ok(Err(trash_not_supported()));
+    }
+    delete_hooks(ctx, "wp_font_family")?;
+    let id = int(matched.param("id").unwrap_or_default());
+    let post = match get_post(ctx, id, b"wp_font_family")? {
+        Ok(post) => post,
+        Err(error) => return Ok(Err(error)),
+    };
+    let previous = prepare_family(ctx, &post, None)?.data;
+    delete_font_post(ctx, &post)?;
+    Ok(Ok(RestResponse::new(assoc(vec![
+        ("deleted", Value::Bool(true)),
+        ("previous", previous),
+    ]))))
+}
+
+/// WP_REST_Font_Faces_Controller::delete_item.
+pub(crate) fn delete_face<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &PhpArray,
+) -> Outcome {
+    let id = int(matched.param("id").unwrap_or_default());
+    let post = match get_post(ctx, id, b"wp_font_face")? {
+        Ok(post) => post,
+        Err(error) => return Ok(Err(error)),
+    };
+    let family = match parent_family(ctx, matched)? {
+        Ok(family) => family,
+        Err(error) => return Ok(Err(error)),
+    };
+    let family_id = id_of(&family);
+    if family_id != int(&field(&post, "post_parent")) {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_font_face_parent_id_mismatch",
+            message: crate::comments::interned(format!(
+                "The font face does not belong to the specified font family with id of \"{family_id}\"."
+            )),
+            status: 404,
+        }));
+    }
+    if !crate::post_deletes::force(args)? {
+        return Ok(Err(trash_not_supported()));
+    }
+    delete_hooks(ctx, "wp_font_face")?;
+    let previous = prepare_face(ctx, &post, None)?.data;
+    delete_font_post(ctx, &post)?;
+    Ok(Ok(RestResponse::new(assoc(vec![
+        ("deleted", Value::Bool(true)),
+        ("previous", previous),
+    ]))))
+}
+
+/// wp_get_font_dir()['basedir'] (untrailingslashed).
+fn font_basedir<C: RestContext>(ctx: &mut C) -> Result<std::path::PathBuf, RestError> {
+    require_unhooked(ctx, "font_dir")?;
+    let dir = crate::media_writes::upload_dir(ctx, None)?;
+    Ok(dir.basedir.join("fonts"))
+}
+
+/// wp_delete_post( $id, true ) for a font family or face, with the core
+/// callbacks _wp_before_delete_font_face (before_delete_post: the face's
+/// files) and _wp_after_delete_font_family (deleted_post: the family's
+/// faces).
+fn delete_font_post<C: RestContext>(ctx: &mut C, post: &Row) -> Result<(), RestError> {
+    let id = id_of(post);
+    let post_type = field(post, "post_type");
+    let type_name = String::from_utf8_lossy(&post_type).into_owned();
+    for hook in [
+        "pre_delete_post",
+        "before_delete_post",
+        "delete_post",
+        "deleted_post",
+        "after_delete_post",
+        "delete_postmeta",
+        "deleted_postmeta",
+        "delete_post_meta",
+        "deleted_post_meta",
+        "wp_delete_file",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    require_unhooked(ctx, &format!("delete_post_{type_name}"))?;
+    require_unhooked(ctx, &format!("deleted_post_{type_name}"))?;
+    // _reset_front_page_settings_for_post / _reset_privacy_policy_page_for_post.
+    for option in [
+        "page_on_front",
+        "page_for_posts",
+        "wp_page_for_privacy_policy",
+    ] {
+        if wprs_options::get(ctx, option, None)?.to_int() == id {
+            return unsupported("deleting site-setting pages");
+        }
+    }
+    let p = ctx.table_prefix();
+    // Children of the same post type are reparented; menu items are deleted.
+    if !ctx
+        .query_column(&format!(
+            "SELECT ID FROM {p}posts WHERE post_parent = {id} AND post_type = '{type_name}' LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("deleting font posts with children of their own type");
+    }
+    if !ctx
+        .query_column(&format!(
+            "SELECT meta_id FROM {p}postmeta WHERE meta_key = '_menu_item_object_id' AND meta_value = '{id}' LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("deleting posts with navigation menu items");
+    }
+    if !ctx
+        .query_column(&format!(
+            "SELECT comment_ID FROM {p}comments WHERE comment_post_ID = {id} LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("deleting font posts with comments");
+    }
+    if post_type == b"wp_font_face" {
+        // _wp_before_delete_font_face.
+        let files = ctx.query_column(&format!(
+            "SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_wp_font_face_file' ORDER BY meta_id"
+        ))?;
+        if !files.is_empty() {
+            let dir = font_basedir(ctx)?;
+            for raw in files {
+                let Value::String(file) = wprs_php::decode_stored(&raw) else {
+                    return unsupported("non-string font face file meta");
+                };
+                if file.is_empty()
+                    || file.contains(&b'/')
+                    || file.contains(&b'\\')
+                    || file.starts_with(b".")
+                {
+                    return unsupported("font face files outside the fonts directory");
+                }
+                let path = dir.join(String::from_utf8_lossy(&file).as_ref());
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    crate::post_deletes::delete_rows(ctx, id)?;
+    if post_type == b"wp_font_family" {
+        // _wp_after_delete_font_family: get_children( post_status 'any' ).
+        let faces = ctx.query_rows(&format!(
+            "SELECT * FROM {p}posts WHERE post_parent = {id} AND post_type = 'wp_font_face' AND post_status NOT IN ('trash', 'auto-draft') ORDER BY post_date DESC, ID DESC"
+        ))?;
+        for face in faces {
+            delete_font_post(ctx, &face)?;
+        }
+    }
+    Ok(())
 }

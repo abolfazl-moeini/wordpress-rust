@@ -151,6 +151,9 @@ pub(crate) const WP_TEMPLATE_PART: PostType = site_type(
 );
 /// register_post_type( 'wp_navigation' ): title, editor and revisions.
 pub(crate) const WP_NAVIGATION: PostType = site_type("wp_navigation", "navigation", &[], false);
+/// register_post_type( 'wp_font_family' ): title only (no revisions).
+pub(crate) const WP_FONT_FAMILY: PostType =
+    site_type("wp_font_family", "font-families", &[], false);
 pub(crate) const ATTACHMENT: PostType = PostType {
     name: "attachment",
     rest_base: "media",
