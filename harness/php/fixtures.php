@@ -1060,5 +1060,20 @@ foreach ([
 ] as $case => $path) {
     $add($case, $base . $path);
 }
+// REST comment deletes: trash, force, permissions.
+$fixture_comments = array_map('intval', get_comments(['post_id' => $ids['published'], 'meta_key' => 'wprs_fixture', 'number' => 0, 'status' => 'all', 'orderby' => 'comment_ID', 'order' => 'ASC', 'fields' => 'ids']));
+foreach ([
+    'rest-comment-delete-trash' => ['/wp/v2/comments/' . $fixture_comments[2], [], $logged_in_cookie, 1],
+    'rest-comment-delete-force' => ['/wp/v2/comments/' . $fixture_comments[3] . '&force=true', [], $logged_in_cookie, 1],
+    'rest-comment-delete-held-force-body' => ['/wp/v2/comments/' . $fixture_comments[4], ['force' => true], $logged_in_cookie, 1],
+    'rest-comment-delete-parent-force' => ['/wp/v2/comments/' . $fixture_comments[0] . '&force=1', [], $logged_in_cookie, 1],
+    'rest-comment-delete-editor' => ['/wp/v2/comments/' . $fixture_comments[2], [], $editor_cookie, $editor_id],
+    'rest-comment-delete-subscriber' => ['/wp/v2/comments/' . $fixture_comments[2], [], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-delete-missing' => ['/wp/v2/comments/999999', [], $logged_in_cookie, 1],
+] as $case => [$route, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+$add('rest-comment-item-edit-anonymous', $base . '/?rest_route=/wp/v2/comments/' . $fixture_comments[0] . '&context=edit');
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

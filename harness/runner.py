@@ -1122,6 +1122,12 @@ SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check', 'admin_set
 
 
 def state_suite(module, selected):
+    # Suites create their fixture checkpoints exclusively; a run that was
+    # killed leaves them behind and every later run would then fail. The
+    # suites run one at a time on an instance whose fixture was just
+    # transferred, so a leftover checkpoint holds nothing to keep.
+    for stale in LOCAL.glob('*-checkpoint.json'):
+        stale.unlink(missing_ok=True)
     cases = importlib.import_module(module).cases
     return cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch)
 

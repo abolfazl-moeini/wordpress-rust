@@ -169,6 +169,22 @@ pub(crate) fn get_item_permission<C: RestContext>(
         Ok(comment) => comment,
         Err(error) => return Ok(Err(error)),
     };
+    // Note comments re-map the edit context to edit_comment.
+    if q.edit {
+        let id = int(&field(&comment, "comment_ID"));
+        let allowed = if field(&comment, "comment_type") == b"note" {
+            crate::can(ctx, b"edit_comment", &[Value::Int(id)])?
+        } else {
+            crate::can(ctx, b"moderate_comments", &[])?
+        };
+        if !allowed {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_forbidden_context",
+                message: "Sorry, you are not allowed to edit comments.",
+                status: crate::auth_required_code(ctx),
+            }));
+        }
+    }
     // A single comment: ! empty( $request['id'] ).
     if !check_read_permission(ctx, &comment, q, true)? {
         return Ok(Err(RestErrorResponse {
@@ -348,6 +364,16 @@ fn status(approved: &[u8]) -> Vec<u8> {
 
 /// WP_REST_Comments_Controller::prepare_item_for_response in view context.
 fn prepare_item<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<RestResponse, RestError> {
+    prepare_item_in(ctx, comment, false)
+}
+
+/// prepare_item_for_response in the view or edit context (the edit context
+/// adds the author email, IP and user agent and the raw content).
+pub(crate) fn prepare_item_in<C: RestContext>(
+    ctx: &mut C,
+    comment: &Row,
+    edit: bool,
+) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, "rest_prepare_comment")?;
     let id = int(&field(comment, "comment_ID"));
     let object = row_object(comment, "WP_Comment");
@@ -369,13 +395,33 @@ fn prepare_item<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<RestRespon
             Some(_) => return unsupported("invalid _wp_note_status values"),
         }
     };
-    let data = assoc(vec![
+    let mut fields = vec![
         ("id", Value::Int(id)),
         ("post", Value::Int(int(&field(comment, "comment_post_ID")))),
         ("parent", Value::Int(int(&field(comment, "comment_parent")))),
         ("author", Value::Int(int(&field(comment, "user_id")))),
         ("author_name", text(&field(comment, "comment_author"))),
-        ("author_url", text(&field(comment, "comment_author_url"))),
+    ];
+    if edit {
+        fields.push((
+            "author_email",
+            text(&field(comment, "comment_author_email")),
+        ));
+    }
+    fields.push(("author_url", text(&field(comment, "comment_author_url"))));
+    if edit {
+        fields.push(("author_ip", text(&field(comment, "comment_author_IP"))));
+        fields.push(("author_user_agent", text(&field(comment, "comment_agent"))));
+    }
+    let content = if edit {
+        assoc(vec![
+            ("rendered", text(&rendered)),
+            ("raw", text(&field(comment, "comment_content"))),
+        ])
+    } else {
+        assoc(vec![("rendered", text(&rendered))])
+    };
+    fields.extend([
         (
             "date",
             crate::posts::rfc3339(&field(comment, "comment_date"))?,
@@ -384,13 +430,14 @@ fn prepare_item<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<RestRespon
             "date_gmt",
             crate::posts::rfc3339(&field(comment, "comment_date_gmt"))?,
         ),
-        ("content", assoc(vec![("rendered", text(&rendered))])),
+        ("content", content),
         ("link", text(&link)),
         ("status", text(&status(&field(comment, "comment_approved")))),
         ("type", text(&kind)),
         ("author_avatar_urls", avatars),
         ("meta", assoc(vec![("_wp_note_status", note_status)])),
     ]);
+    let data = assoc(fields);
     let mut response = RestResponse::new(data);
     response.links = prepare_links(ctx, comment)?;
     Ok(response)
@@ -600,7 +647,7 @@ pub(crate) fn get_item<C: RestContext>(
         Ok(comment) => comment,
         Err(error) => return Ok(Err(error)),
     };
-    let mut response = prepare_item(ctx, &comment)?;
+    let mut response = prepare_item_in(ctx, &comment, q.edit)?;
     if q.embed {
         response.data = crate::embed_view(response.data, EMBED);
     }
@@ -1084,4 +1131,64 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
     response.header("X-WP-TotalPages", max_pages.to_string(), true);
     crate::pagination_links(ctx, &mut response, q, b"wp/v2/comments", q.page, max_pages)?;
     Ok(Ok(response))
+}
+
+/// WP_REST_Comments_Controller::delete_item (permission already checked):
+/// `force` deletes with the edit-context `previous` data, otherwise
+/// wp_trash_comment and the trashed comment in the edit context.
+pub(crate) fn delete_item<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &wprs_php::PhpArray,
+) -> Outcome {
+    let comment = match controller_comment(ctx, matched)? {
+        Ok(comment) => comment,
+        Err(error) => return Ok(Err(error)),
+    };
+    let force = match args.get(&wprs_php::Key::from_bytes(b"force".to_vec())) {
+        None => false,
+        Some(Value::Bool(value)) => *value,
+        Some(Value::String(value)) if value == b"true" || value == b"1" => true,
+        Some(Value::String(value)) if value == b"false" || value == b"0" => false,
+        _ => return unsupported("REST force argument outside booleans"),
+    };
+    for hook in ["rest_comment_trashable", "rest_delete_comment"] {
+        require_unhooked(ctx, hook)?;
+    }
+    if ctx.unported_write_constant().is_some() {
+        return unsupported("comment deletes with a configured trash constant");
+    }
+    let id = int(&field(&comment, "comment_ID"));
+    if force {
+        let previous = prepare_item_in(ctx, &comment, true)?;
+        if !crate::comment_deletes::delete_comment(ctx, id, true)? {
+            return Ok(Err(cannot_delete()));
+        }
+        return Ok(Ok(RestResponse::new(crate::assoc(vec![
+            ("deleted", Value::Bool(true)),
+            ("previous", previous.data),
+        ]))));
+    }
+    if field(&comment, "comment_approved") == b"trash" {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_already_trashed",
+            message: "The comment has already been trashed.",
+            status: 410,
+        }));
+    }
+    if !crate::comment_deletes::trash_comment(ctx, id)? {
+        return Ok(Err(cannot_delete()));
+    }
+    let Some(comment) = get_comment(ctx, id)? else {
+        return unsupported("a trashed comment that disappeared");
+    };
+    Ok(Ok(prepare_item_in(ctx, &comment, true)?))
+}
+
+fn cannot_delete() -> RestErrorResponse {
+    RestErrorResponse {
+        code: "rest_cannot_delete",
+        message: "The comment cannot be deleted.",
+        status: 500,
+    }
 }

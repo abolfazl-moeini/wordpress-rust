@@ -1037,6 +1037,8 @@ fn dispatch<C: RestContext + 'static>(
     };
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
         && !logged_in_ported(routes::ROUTES[matched.index].0)
+        && !(method == "DELETE"
+            && routes::ROUTES[matched.index].0 == r"/wp/v2/comments/(?P<id>[\d]+)")
     {
         return unsupported(format!(
             "logged-in REST requests to {}",
@@ -1299,6 +1301,9 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     (r"/wp/v2/tags/(?P<id>[\d]+)", "DELETE") => {
                         term_writes::delete(ctx, &terms::POST_TAG, &matched, get)
+                    }
+                    (r"/wp/v2/comments/(?P<id>[\d]+)", "DELETE") => {
+                        comments::delete_item(ctx, &matched, get)
                     }
                     (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         term_writes::update(ctx, &terms::CATEGORY, &matched, get)

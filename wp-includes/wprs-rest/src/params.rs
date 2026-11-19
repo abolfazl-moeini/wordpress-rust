@@ -861,6 +861,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::font_families::FACES
                                 | crate::font_families::FACE
                                 | "/wp/v2/comments"
+                                | r"/wp/v2/comments/(?P<id>[\d]+)"
                                 | "/wp/v2/users/me"
                                 | "/wp/v2/users"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"
