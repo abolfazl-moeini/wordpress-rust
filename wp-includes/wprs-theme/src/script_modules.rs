@@ -72,15 +72,17 @@ fn parse() -> Vec<Module> {
         let Some(module) = modules.last_mut() else {
             continue;
         };
-        if text.starts_with("'version' =>") && depth == 2 {
-            module.version = quoted(&text["'version' =>".len()..]).unwrap_or_default();
-        } else if text.starts_with("'id' =>") {
-            pending_id = quoted(&text["'id' =>".len()..]);
-        } else if text.starts_with("'import' =>") {
-            if let Some(id) = pending_id.take() {
-                let kind = quoted(&text["'import' =>".len()..]).unwrap_or_default();
-                module.deps.push((id, kind == "static"));
-            }
+        if depth == 2
+            && let Some(rest) = text.strip_prefix("'version' =>")
+        {
+            module.version = quoted(rest).unwrap_or_default();
+        } else if let Some(rest) = text.strip_prefix("'id' =>") {
+            pending_id = quoted(rest);
+        } else if let Some(rest) = text.strip_prefix("'import' =>")
+            && let Some(id) = pending_id.take()
+        {
+            let kind = quoted(rest).unwrap_or_default();
+            module.deps.push((id, kind == "static"));
         }
     }
     modules
