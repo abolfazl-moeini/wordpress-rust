@@ -1188,6 +1188,9 @@ def run(command, selected=None):
         from schema_check import cases as schema_cases
         with stage('cases: schema_cases'):
             report['cases'].extend(schema_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        from install_check import cases as install_cases
+        with stage('cases: install_cases'):
+            report['cases'].extend(install_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
         with stage('cases: option_live_cases'):
             report['cases'].extend(option_live_cases(selected))
         with stage('cases: transient_live_cases'):
