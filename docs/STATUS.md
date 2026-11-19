@@ -86,7 +86,8 @@ capabilities) and M5 (REST reads).
   hidden columns, per-page), bulk role change and the delete confirmation
   and dodelete flows with reassignment; user-edit.php and profile.php
   updates through edit_user()/wp_update_user() (`admin:users` 54 screens,
-  `admin:user-writes` 40 programs). Deleting a user's own posts or links,
+  `admin:user-writes` 41 programs). Deleting a user with draft, pending,
+  auto-draft or trashed posts and pages is ported; other owned content,
   mail (reset, new user, password/email change) and the user-new.php and
   user-edit.php forms (random `data-pw`, owner rule pending) refuse.
 - Settings: options-discussion.php (with the forced-default avatar picker),

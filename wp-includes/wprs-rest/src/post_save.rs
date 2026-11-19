@@ -473,7 +473,7 @@ fn term_taxonomy_id<C: RestContext>(
 }
 
 /// wp_get_object_terms( $id, $taxonomy, fields => tt_ids ).
-fn object_tt_ids<C: RestContext>(
+pub(crate) fn object_tt_ids<C: RestContext>(
     ctx: &mut C,
     id: i64,
     taxonomy: &str,
