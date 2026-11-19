@@ -67,9 +67,10 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
         if title.is_empty() || title == b"0" {
             title = b"(no title)".to_vec();
         }
-        if title.iter().any(|byte| b"<&\\\0".contains(byte)) {
-            return unsupported("page-list title post KSES");
-        }
+        // 'title' => wp_kses_post( $page->post_title ).
+        let title =
+            wprs_formatting::kses::kses_context(ctx, &title, &Value::String(b"post".to_vec()))
+                .map_err(|e| ThemeError::Unsupported(format!("page-list title post KSES: {e}")))?;
         let link = content::get_permalink(ctx, post)?;
         items.push(PageItem {
             id: post_id(post),

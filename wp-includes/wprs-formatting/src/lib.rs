@@ -46,6 +46,10 @@ pub trait OptionSanitizeContext: kses::KsesContext {
     fn setting_role_exists(&mut self, _role: &Value) -> Result<bool, SanitizeError<Self::Error>> {
         Err(SanitizeError::Unsupported("role lookup adapter"))
     }
+    /// get_option( $option ): the value an invalid setting falls back to.
+    fn setting_stored_value(&mut self, _option: &str) -> Result<Value, SanitizeError<Self::Error>> {
+        Err(SanitizeError::Unsupported("stored setting lookup adapter"))
+    }
 }
 fn php_bytes<E>(value: &Value) -> Result<Vec<u8>, SanitizeError<E>> {
     match value {
@@ -289,13 +293,22 @@ pub fn sanitize_option<C: OptionSanitizeContext>(
             }
         }
         "timezone_string" if !value.to_bool() => value,
+        // in_array( $value, timezone_identifiers_list( DateTimeZone::ALL_WITH_BC ), true ):
+        // the IANA names with their backward-compatible links. An invalid
+        // zone keeps the stored value (add_settings_error() is admin-only).
+        "timezone_string" => match &value {
+            Value::String(zone)
+                if std::str::from_utf8(zone)
+                    .ok()
+                    .is_some_and(|zone| zone.parse::<chrono_tz::Tz>().is_ok()) =>
+            {
+                value
+            }
+            _ => ctx.setting_stored_value(option)?,
+        },
         // An empty language is kept without get_available_languages().
         "WPLANG" if !value.to_bool() => value,
-        "WPLANG"
-        | "illegal_names"
-        | "limited_email_domains"
-        | "banned_email_domains"
-        | "timezone_string" => {
+        "WPLANG" | "illegal_names" | "limited_email_domains" | "banned_email_domains" => {
             return Err(SanitizeError::Unsupported(
                 "dependent core setting sanitizer",
             ));

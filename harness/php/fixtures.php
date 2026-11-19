@@ -342,6 +342,9 @@ foreach ([
     // Published posts: deleted with their comments and term counts.
     'rest-force-published' => ['/wp/v2/posts/' . $ids['third'], ['force' => true], $logged_in_cookie, 1],
     'rest-trash-published' => ['/wp/v2/posts/' . $ids['third'], [], $logged_in_cookie, 1],
+    // A sticky post is unstuck; the privacy policy page resets its option.
+    'rest-force-sticky' => ['/wp/v2/posts/' . $ids['published'], ['force' => true], $logged_in_cookie, 1],
+    'rest-force-privacy-page' => ['/wp/v2/pages/' . (int) get_option('wp_page_for_privacy_policy'), ['force' => true], $logged_in_cookie, 1],
 ] as $case => [$route, $body, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
@@ -756,6 +759,9 @@ foreach ([
     'rest-settings-update-formats' => ['POST', ['date_format' => 'Y-m-d', 'time_format' => 'H:i', 'default_ping_status' => 'closed', 'default_category' => $cat_term], $logged_in_cookie, 1],
     'rest-settings-update-same' => ['POST', ['posts_per_page' => 2], $logged_in_cookie, 1],
     'rest-settings-update-empty' => ['POST', [], $logged_in_cookie, 1],
+    'rest-settings-update-timezone' => ['POST', ['timezone' => 'Pacific/Honolulu'], $logged_in_cookie, 1],
+    'rest-settings-update-timezone-link' => ['POST', ['timezone' => 'US/Eastern'], $logged_in_cookie, 1],
+    'rest-settings-update-timezone-invalid' => ['POST', ['timezone' => 'Mars/Olympus_Mons'], $logged_in_cookie, 1],
     'rest-settings-update-editor' => ['POST', ['title' => 'Editor title'], $editor_cookie, $editor_id],
     'rest-settings-update-subscriber' => ['POST', ['title' => 'Subscriber title'], $subscriber_cookie, $subscriber->ID],
 ] as $case => [$method, $body, $cookie, $user]) {

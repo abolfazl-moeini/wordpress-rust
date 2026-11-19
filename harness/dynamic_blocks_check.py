@@ -83,6 +83,9 @@ BLOCKS = {
         gallery({'align': 'wide', 'className': 'custom', 'imageCrop': False}, '', '<figcaption class="blocks-gallery-caption wp-element-caption">Gallery caption</figcaption>'),
         '<!-- wp:group --><div class="wp-block-group">' + gallery({}) + '</div><!-- /wp:group -->' + gallery({'columns': 3}),
         gallery({'randomOrder': False}),
+        # shuffle() of identical images: the order cannot show, the markup does.
+        gallery({'randomOrder': True}, IMAGE.format(id=12) + IMAGE.format(id=12)),
+        gallery({'randomOrder': True}, IMAGE.format(id=13)),
     ],
     'video': [
         '<!-- wp:video {"id":%s} --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"%s></video></figure><!-- /wp:video -->' % (id, extra)

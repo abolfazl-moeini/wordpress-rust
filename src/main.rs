@@ -1366,6 +1366,12 @@ impl wprs_formatting::OptionSanitizeContext for Ctx {
     ) -> Result<bool, wprs_formatting::SanitizeError<Self::Error>> {
         wprs_auth::roles::exists(self, role).map_err(wprs_formatting::SanitizeError::Context)
     }
+    fn setting_stored_value(
+        &mut self,
+        option: &str,
+    ) -> Result<wprs_php::Value, wprs_formatting::SanitizeError<Self::Error>> {
+        wprs_options::get(self, option, None).map_err(wprs_formatting::SanitizeError::Context)
+    }
 }
 
 impl wprs_model::RowContext for Ctx {

@@ -693,15 +693,31 @@ pub fn render<C: ThemeContext>(
                     return unsupported("empty image figcaption removal");
                 }
             }
-            // block_core_image_get_lightbox_settings: core enables no lightbox.
-            if attribute(block, &["lightbox"]).is_some() {
-                return unsupported("image lightbox attributes");
-            }
-            let data = crate::global_styles::data(ctx)?;
-            if !data["settings"]["lightbox"].is_null()
-                || !data["settings"]["blocks"]["core/image"]["lightbox"]["enabled"].is_null()
-            {
-                return unsupported("theme image lightbox settings");
+            // block_core_image_get_lightbox_settings: the block's `lightbox`
+            // attribute, else the theme's settings. The lightbox renders
+            // only when enabled === true and the image is not linked.
+            let linked = match attribute(block, &["linkDestination"]) {
+                None | Some(Value::Null) => false,
+                Some(Value::String(d)) => d != b"none",
+                Some(_) => true,
+            };
+            match attribute(block, &["lightbox"]) {
+                Some(Value::Array(settings)) => {
+                    let enabled = settings.get(&wprs_php::Key::from_bytes(b"enabled".to_vec()));
+                    if matches!(enabled, Some(Value::Bool(true))) && !linked {
+                        return unsupported("image lightbox rendering");
+                    }
+                }
+                Some(Value::Null) | None => {
+                    let data = crate::global_styles::data(ctx)?;
+                    if !data["settings"]["lightbox"].is_null()
+                        || !data["settings"]["blocks"]["core/image"]["lightbox"]["enabled"]
+                            .is_null()
+                    {
+                        return unsupported("theme image lightbox settings");
+                    }
+                }
+                Some(_) => return unsupported("non-array image lightbox attributes"),
             }
             processor.get_updated_html()
         }

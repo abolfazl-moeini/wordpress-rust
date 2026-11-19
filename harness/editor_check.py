@@ -153,6 +153,14 @@ def requests(data):
     get('administrator:screen-edit-missing', 'administrator', '/wp-admin/post.php?post=999999&action=edit')
     get('administrator:screen-edit-no-id', 'administrator', '/wp-admin/post.php?action=edit')
     get('anonymous:screen-post-new', 'anonymous', '/wp-admin/post-new.php')
+    # core/page-list escapes page titles with wp_kses_post() (markup and
+    # ampersands), rendered in a page's content.rendered.
+    out.append(('administrator:page-list-title-kses', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/pages&slug=page-list-host&_fields=content', None, None, None,
+                [['post', 'create', '--post_type=page', '--post_status=publish',
+                  '--post_title=Fish &amp; <em>chips</em> <script>x</script> & more'],
+                 ['post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Page list host',
+                  '--post_name=page-list-host', '--post_content=<!-- wp:page-list /-->']]))
     # The block editor persists its preferences in the registered user meta
     # (PUT /wp/v2/users/me, WP_REST_Meta_Fields).
     preferences = {'meta': {'persisted_preferences': {

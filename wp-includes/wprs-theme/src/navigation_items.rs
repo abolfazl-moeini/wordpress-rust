@@ -109,9 +109,6 @@ pub fn submenu<C: ThemeContext>(
     _inner: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
     default_locale(ctx)?;
-    if attribute(block, &["id"]).is_some_and(Value::to_bool) {
-        return unsupported("navigation submenu entity visibility");
-    }
     if !should_render(ctx, block)? {
         return Ok(Vec::new());
     }
@@ -153,6 +150,11 @@ pub fn submenu<C: ThemeContext>(
     if show {
         classes.extend(b" open-on-hover-click");
     }
+    // $is_active: the submenu's entity is the queried object.
+    let active = is_active(ctx, block)?;
+    if active {
+        classes.extend(b" current-menu-item");
+    }
     let attrs = wrapper(ctx, block, &classes)?;
     let mut html = [
         b"<li ".as_slice(),
@@ -162,6 +164,9 @@ pub fn submenu<C: ThemeContext>(
     .concat();
     if let Some(url) = string(block, "url").filter(|s| !s.is_empty() && s != b"0") {
         html.extend([b" href=\"".as_slice(), &content::esc_url(ctx, &url)?, b"\""].concat());
+    }
+    if active {
+        html.extend(b" aria-current=\"page\"");
     }
     if boolean(block, "opensInNewTab", false) {
         html.extend(b" target=\"_blank\"  ");

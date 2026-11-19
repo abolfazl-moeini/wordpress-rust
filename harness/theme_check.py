@@ -45,6 +45,11 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:site-logo /-->',
         '<!-- wp:navigation-link {"label":"Blog","url":"#"} /-->',
         '<!-- wp:navigation {"overlayMenu":"never","layout":{"type":"flex","orientation":"vertical"}} --><!-- wp:navigation-link {"label":"Blog","url":"#"} /--><!-- wp:navigation-link {"label":"About","url":"#"} /--><!-- /wp:navigation -->',
+        # Image lightbox settings that render no lightbox: disabled, or a linked image.
+        '<!-- wp:image {"lightbox":{"enabled":false}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/wp-content/uploads/x.png" alt=""/></figure><!-- /wp:image -->',
+        '<!-- wp:image {"lightbox":{"enabled":true},"linkDestination":"media"} --><figure class="wp-block-image"><a href="http://127.0.0.1:8081/wp-content/uploads/x.png"><img src="http://127.0.0.1:8081/wp-content/uploads/x.png" alt=""/></a></figure><!-- /wp:image -->',
+        # A submenu bound to a page: current-menu-item and aria-current on /?page_id=12.
+        '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-submenu {"label":"Sub","type":"page","id":12,"kind":"post-type","url":"http://127.0.0.1:8081/?page_id=12"} --><!-- wp:navigation-link {"label":"Child","url":"#"} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->',
         '<!-- wp:template-part {"slug":"footer"} /-->',
         '<!-- wp:template-part {"slug":"footer","tagName":"article","align":"full"} /-->',
         '<!-- wp:template-part {"slug":"footer","tagName":"HEADER"} /-->',
