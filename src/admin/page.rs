@@ -772,16 +772,27 @@ pub(crate) fn count_moderated(ctx: &mut Ctx, prefix: &str) -> Result<i64> {
     Ok(rows.first().map_or(0, |n| text(n).to_int()))
 }
 
-/// sanitize_url( get_rest_url() ) with plain permalinks.
+/// sanitize_url( get_rest_url() ): the rest_route query under plain
+/// permalinks, /wp-json/ under pretty ones (after /index.php for index
+/// permalinks, WP_Rewrite::using_index_permalinks()).
 fn rest_url(ctx: &mut Ctx) -> Result<String> {
     require_unhooked(ctx, "rest_url")?;
     require_unhooked(ctx, "rest_url_prefix")?;
-    let permalinks = option_bytes(ctx, "permalink_structure")?;
-    if !permalinks.is_empty() {
-        return unsupported("REST URLs with pretty permalinks");
-    }
+    let permalinks = lossy(&option_bytes(ctx, "permalink_structure")?);
     let home = lossy(&option_bytes(ctx, "home")?);
-    Ok(format!("{home}/index.php?rest_route=/"))
+    if permalinks.is_empty() {
+        return Ok(format!("{home}/index.php?rest_route=/"));
+    }
+    if home
+        .bytes()
+        .any(|b| !(b.is_ascii_alphanumeric() || b":/.-_".contains(&b)))
+    {
+        return unsupported("REST URLs for home URLs needing sanitizing");
+    }
+    if permalinks.trim_start_matches('/').starts_with("index.php") {
+        return Ok(format!("{home}/index.php/wp-json/"));
+    }
+    Ok(format!("{home}/wp-json/"))
 }
 
 /// wp_json_encode( $value ) with its default flags: `/` escaped and

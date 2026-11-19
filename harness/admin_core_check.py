@@ -337,6 +337,12 @@ PROGRAMS = [
     # off: wprs refuses exports that would list shared terms.
     ('export-all', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=all', None, unshared_terms),
     ('export-default', 'administrator', 'GET', '/wp-admin/export.php?download=1', None, unshared_terms),
+    ('export-all-pretty', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=all', None,
+     lambda native, users=None: (unshared_terms(native),
+                                 native.wp('option', 'update', 'permalink_structure', '/%year%/%monthnum%/%postname%/'))),
+    ('export-pages-pretty', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=pages&page_author=0'
+     '&page_start_date=0&page_end_date=0&page_status=0', None,
+     lambda native, users=None: native.wp('option', 'update', 'permalink_structure', '/index.php/%postname%/')),
     # The Events and News widget's Ajax calls, offline.
     ('dashboard-news', 'administrator', 'GET',
      '/wp-admin/admin-ajax.php?action=dashboard-widgets&widget=dashboard_primary&pagenow=dashboard', None),

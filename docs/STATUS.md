@@ -117,11 +117,13 @@ capabilities) and M5 (REST reads).
   branches; delete, update, error-scrape and resume refuse.
 - Export: export.php form and the WXR 1.2 download (all content, posts with
   category/author/date/status filters, pages, media, other exportable
-  types), structured meta PHP-serialized; shared term IDs refuse.
+  types), plain, pretty and index permalinks, structured meta
+  PHP-serialized; shared term IDs and requests missing their filter fields
+  refuse. Admin screens build get_rest_url() under pretty permalinks.
 - Import: import.php with wp_get_popular_importers()'s offline list and the
   invalid-importer notice/redirect. About, Credits (offline), Freedoms (with
   the privacy-notice redirect), Privacy and Get Involved screens
-  (`admin:core` 57 screens, `admin:core-writes` 67 programs).
+  (`admin:core` 57 screens, `admin:core-writes` 69 programs).
 - moderation.php, admin-post.php (logged in, no handlers), press-this.php
   (no plugin), link-manager.php/link-add.php denial pages, revision.php's
   redirect when no revision is named, upgrade.php's "No Update Required";

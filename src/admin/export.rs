@@ -150,6 +150,30 @@ fn args(request: &Request) -> Result<Args> {
     let set = |v: &Option<Vec<u8>>| v.as_ref().is_some_and(|v| !v.is_empty() && v != b"0");
     let mut args = Args::default();
     let content = get("content")?;
+    // export.php reads every filter field of the chosen content; a missing
+    // one is a PHP warning printed into the response.
+    let required: &[&str] = match content.as_deref() {
+        Some(b"posts") => &[
+            "cat",
+            "post_author",
+            "post_start_date",
+            "post_end_date",
+            "post_status",
+        ],
+        Some(b"pages") => &[
+            "page_author",
+            "page_start_date",
+            "page_end_date",
+            "page_status",
+        ],
+        Some(b"attachment") => &["attachment_start_date", "attachment_end_date"],
+        _ => &[],
+    };
+    for name in required {
+        if get(name)?.is_none() {
+            return unsupported("export requests missing their filter fields");
+        }
+    }
     match content.as_deref() {
         None | Some(b"all") => args.content = b"all".to_vec(),
         Some(b"posts") | Some(b"pages") => {
@@ -253,9 +277,6 @@ fn export_wp(ctx: &mut Ctx, args: &Args) -> Result<Vec<u8>> {
         "pre_post_link",
     ] {
         require_unhooked(ctx, hook)?;
-    }
-    if !option_bytes(ctx, "permalink_structure")?.is_empty() {
-        return unsupported("WXR exports with pretty permalinks");
     }
     let p = ctx.table_prefix();
     let posts = format!("{p}posts");
@@ -694,16 +715,8 @@ fn item(ctx: &mut Ctx, post: &Row, stickies: &[i64], out: &mut Vec<u8>) -> Resul
     out.extend(b"\t<item>\n\t\t<title>");
     out.extend(cdata(&field(post, "post_title")));
     out.extend(b"</title>\n\t\t<link>");
-    // the_permalink_rss() under plain permalinks.
-    let link = match post_type.as_slice() {
-        b"post" | b"page" | b"attachment" => {
-            wprs_feeds::rss2::the_permalink_rss(ctx, post).map_err(|e| e.to_string())?
-        }
-        _ => {
-            let home = lossy(&option_bytes(ctx, "home")?);
-            super::page::esc_url(ctx, format!("{home}/?p={id}").as_bytes())?.into_bytes()
-        }
-    };
+    // the_permalink_rss().
+    let link = wprs_feeds::rss2::the_permalink_rss(ctx, post).map_err(|e| e.to_string())?;
     out.extend(link);
     out.extend(b"</link>\n\t\t<pubDate>");
     out.extend(pub_date(&field(post, "post_date_gmt"))?.into_bytes());
