@@ -822,5 +822,16 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// excerpt_length (registered on single reads, raw in collections).
+foreach ([
+    'rest-excerpt-length' => '/wp/v2/posts/' . $ids['published'] . '&excerpt_length=3&_fields=excerpt',
+    'rest-excerpt-length-zero' => '/wp/v2/posts/' . $ids['published'] . '&excerpt_length=0&_fields=excerpt',
+    'rest-excerpt-length-invalid' => '/wp/v2/posts/' . $ids['published'] . '&excerpt_length=abc',
+    'rest-excerpt-length-page' => '/wp/v2/pages/' . $ids['page'] . '&excerpt_length=2',
+    'rest-excerpt-length-collection' => '/wp/v2/posts&excerpt_length=4&_fields=id,excerpt',
+    'rest-excerpt-length-collection-text' => '/wp/v2/posts&excerpt_length=two&_fields=id,excerpt',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

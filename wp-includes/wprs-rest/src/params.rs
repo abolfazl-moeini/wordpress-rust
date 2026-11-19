@@ -404,7 +404,16 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         | r"/wp/v2/blocks/(?P<id>[\d]+)"
         | r"/wp/v2/navigation/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
-            args.extend(unported(&["excerpt_length"]));
+            // Registered when the schema has an excerpt (not wp_navigation).
+            if route != r"/wp/v2/navigation/(?P<id>[\d]+)" {
+                args.push((
+                    "excerpt_length",
+                    Int {
+                        min: None,
+                        max: None,
+                    },
+                ));
+            }
             args.push(("password", Arg::Str));
         }
         r"/wp/v2/media/(?P<id>[\d]+)" => {

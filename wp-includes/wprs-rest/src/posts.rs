@@ -699,6 +699,7 @@ fn prepare_item<C: RestContext + 'static>(
     data: &PostData,
     edit: bool,
     q_password: Option<&[u8]>,
+    excerpt_length: Option<Value>,
 ) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, &format!("rest_prepare_{}", ty.name))?;
     require_unhooked(ctx, "rest_block_hooks_post_types")?;
@@ -742,8 +743,30 @@ fn prepare_item<C: RestContext + 'static>(
     } else {
         content::the_content(ctx, &field(post, "post_content"))?
     };
-    let excerpt = content::filter_raw_excerpt(ctx, post)?;
-    let excerpt = content::the_excerpt(ctx, &excerpt)?;
+    // isset( $request['excerpt_length'] ): a closure on excerpt_length at
+    // PHP_INT_MAX around the excerpt filters.
+    const OVERRIDE: &str = "WP_REST_Posts_Controller::override_excerpt_length";
+    let overridden = excerpt_length.is_some();
+    if let Some(length) = excerpt_length {
+        ctx.hooks().add(
+            "excerpt_length",
+            OVERRIDE,
+            i64::MAX,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(move |_, _| length.clone()),
+            },
+        );
+    }
+    let excerpt = content::filter_raw_excerpt(ctx, post);
+    let excerpt = match excerpt {
+        Ok(excerpt) => content::the_excerpt(ctx, &excerpt),
+        Err(error) => Err(error),
+    };
+    if overridden {
+        ctx.hooks().remove("excerpt_length", OVERRIDE, i64::MAX);
+    }
+    let excerpt = excerpt?;
     let excerpt = if content::post_password_required(ctx, post) {
         Vec::new()
     } else {
@@ -1243,6 +1266,10 @@ fn prepare_for<C: RestContext + 'static>(
         data,
         q.edit || navigation_embed,
         password.as_deref(),
+        q.raw
+            .get(&Key::from_bytes(b"excerpt_length".to_vec()))
+            .filter(|v| !matches!(v, Value::Null))
+            .cloned(),
     )?;
     if navigation_embed {
         response.data = crate::embed_view(response.data, NAVIGATION_EMBED);
