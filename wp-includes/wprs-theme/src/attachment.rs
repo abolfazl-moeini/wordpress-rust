@@ -227,7 +227,7 @@ fn constrain_for_editor<C: ThemeContext>(
     require_unhooked(ctx, &["editor_max_image_size"])?;
     // $content_width (a classic theme's) and the theme's add_image_size()
     // registrations; the context is 'display' on the front end.
-    let content_width = ctx.theme_state().classic.content_width.unwrap_or(0);
+    let content_width = ctx.feed_state().content_width.unwrap_or(0);
     let theme_size = ctx
         .theme_state()
         .classic

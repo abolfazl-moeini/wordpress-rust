@@ -132,8 +132,6 @@ pub struct ClassicState {
     pub included: Vec<Vec<u8>>,
     /// $editor_styles from add_editor_style().
     pub editor_styles: Vec<String>,
-    /// $GLOBALS['content_width'] as the theme set it.
-    pub content_width: Option<i64>,
     /// add_image_size() registrations: (name, width, height, crop).
     pub image_sizes: Vec<(String, i64, i64, bool)>,
     /// functions.php files ran and `after_setup_theme` fired.

@@ -296,7 +296,7 @@ fn content_width<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     let Value::Int(width) = width else {
         return unsupported("non-integer twenty_twenty_one_content_width results");
     };
-    ctx.theme_state().classic.content_width = Some(width);
+    ctx.feed_state().content_width = Some(width);
     Ok(())
 }
 

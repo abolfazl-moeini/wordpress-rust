@@ -90,6 +90,8 @@ pub struct FeedState {
     /// The template_redirect Link headers (rest_output_link_header with the
     /// queried resource route), computed by the theme before the feed renders.
     pub link_headers: Option<Vec<(String, String)>>,
+    /// The `$content_width` global a classic theme sets.
+    pub content_width: Option<i64>,
 }
 
 pub trait FeedContext:
