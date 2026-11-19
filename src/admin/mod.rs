@@ -130,7 +130,37 @@ pub fn ajax_logged_out_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
     ajax::serve(ctx, query)
 }
 
+/// wp-admin files that exit at once unless included (no ABSPATH).
+const GUARDED_INCLUDES: [&str; 16] = [
+    "/wp-admin/admin-footer.php",
+    "/wp-admin/admin-functions.php",
+    "/wp-admin/admin-header.php",
+    "/wp-admin/custom-background.php",
+    "/wp-admin/custom-header.php",
+    "/wp-admin/edit-form-advanced.php",
+    "/wp-admin/edit-form-blocks.php",
+    "/wp-admin/edit-form-comment.php",
+    "/wp-admin/edit-link-form.php",
+    "/wp-admin/edit-tag-form.php",
+    "/wp-admin/menu-header.php",
+    "/wp-admin/menu.php",
+    "/wp-admin/options-head.php",
+    "/wp-admin/site-health-info.php",
+    "/wp-admin/widgets-form-blocks.php",
+    "/wp-admin/widgets-form.php",
+];
+
 pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>> {
+    // Include files that start with `if ( ! defined( 'ABSPATH' ) ) exit;`:
+    // requested directly, nothing has defined ABSPATH, so PHP answers an
+    // empty page with its default content type.
+    if GUARDED_INCLUDES.contains(&path) {
+        return Ok(Some(Response {
+            status: 200,
+            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
+            body: Vec::new(),
+        }));
+    }
     // moderation.php loads wp-load.php only: no admin bootstrap.
     if path == "/wp-admin/moderation.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
         return misc::moderation(ctx).map(Some);

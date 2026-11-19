@@ -78,6 +78,13 @@ SCREENS = [
     ('revision-not-revision', 'administrator', '/wp-admin/revision.php?revision=1'),
     ('revision-missing', 'editor', '/wp-admin/revision.php?action=restore&revision=99999'),
     ('revision-none', 'author', '/wp-admin/revision.php'),    ('export-blocks', 'administrator', '/wp-admin/export.php?download=true&content=wp_block'),
+    ('include-admin-header', 'administrator', '/wp-admin/admin-header.php'),
+    ('include-menu', 'administrator', '/wp-admin/menu.php'),
+    ('include-custom-header', 'administrator', '/wp-admin/custom-header.php'),
+    ('include-site-health-info', 'administrator', '/wp-admin/site-health-info.php'),
+    ('include-edit-form-advanced', 'administrator', '/wp-admin/edit-form-advanced.php'),
+    ('include-widgets-form', 'administrator', '/wp-admin/widgets-form.php'),
+    ('include-admin-footer-anonymous', 'subscriber', '/wp-admin/admin-footer.php'),
 ]
 
 # Compared after option_setup stored each user's dashboard layout.
