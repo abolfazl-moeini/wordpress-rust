@@ -14,6 +14,7 @@ mod edit;
 mod edit_form_attachment;
 mod edit_form_blocks;
 mod editor;
+mod export;
 mod iframe_assets;
 mod list_table;
 mod media;
@@ -91,6 +92,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/users.php" => "users.php",
         "/wp-admin/themes.php" => "themes.php",
         "/wp-admin/plugins.php" => "plugins.php",
+        "/wp-admin/export.php" => "export.php",
         "/wp-admin/user-edit.php" => "user-edit.php",
         "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,

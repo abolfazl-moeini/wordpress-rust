@@ -42,6 +42,17 @@ SCREENS = [
     ('plugins-deactivated-multi', 'administrator', '/wp-admin/plugins.php?deactivate-multi=true'),
     ('plugins-error', 'administrator', '/wp-admin/plugins.php?error=true&charsout=0&plugin=hello.php'),
     ('plugins-deleted', 'administrator', '/wp-admin/plugins.php?deleted=1'),
+    ('export', 'administrator', '/wp-admin/export.php'),
+    ('export-editor', 'editor', '/wp-admin/export.php'),
+    ('export-posts', 'administrator', '/wp-admin/export.php?download=true&content=posts&cat=0&post_author=0'
+     '&post_start_date=0&post_end_date=0&post_status=0'),
+    ('export-posts-filtered', 'administrator', '/wp-admin/export.php?download=true&content=posts&cat=1'
+     '&post_author=1&post_start_date=2024-01&post_end_date=2026-11&post_status=publish'),
+    ('export-pages', 'administrator', '/wp-admin/export.php?download=true&content=pages&page_author=0'
+     '&page_start_date=0&page_end_date=0&page_status=draft'),
+    ('export-attachments', 'administrator', '/wp-admin/export.php?download=true&content=attachment'
+     '&attachment_start_date=0&attachment_end_date=0'),
+    ('export-blocks', 'administrator', '/wp-admin/export.php?download=true&content=wp_block'),
 ]
 
 # Compared after option_setup stored each user's dashboard layout.
@@ -80,6 +91,15 @@ def switched_with_sidebars(native, users=None):
     native.wp('option', 'patch', 'insert', 'theme_mods_twentytwentyfive', 'sidebars_widgets',
               '{"time":1700000000,"data":{"wp_inactive_widgets":[],"sidebar-1":["block-2","block-3","block-4"],'
               '"sidebar-2":["block-5","block-6"]}}', '--format=json')
+
+
+def unshared_terms(native, users=None):
+    """Removes the second taxonomy of each shared term on the reference."""
+    db = instance.REFERENCE_DB
+    native.sql(f"USE {db}; DELETE tt, tr FROM {db}.wp_term_taxonomy tt LEFT JOIN {db}.wp_term_relationships tr "
+               f"ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.term_taxonomy_id IN "
+               f"(SELECT id FROM (SELECT MAX(term_taxonomy_id) AS id FROM {db}.wp_term_taxonomy GROUP BY term_id "
+               f"HAVING COUNT(*) > 1) shared)")
 
 
 def recently(native, users=None):
@@ -274,6 +294,11 @@ PROGRAMS = [
      None),
     ('plugins-recently-active', 'administrator', 'GET', '/wp-admin/plugins.php?plugin_status=recently_activated',
      None, recently),
+    # The all-content export, once the fixture's shared term IDs (one term in
+    # two taxonomies, which WordPress has not created since 4.3) are split
+    # off: wprs refuses exports that would list shared terms.
+    ('export-all', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=all', None, unshared_terms),
+    ('export-default', 'administrator', 'GET', '/wp-admin/export.php?download=1', None, unshared_terms),
     # Saved layouts read back by the dashboard.
     ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
 ]

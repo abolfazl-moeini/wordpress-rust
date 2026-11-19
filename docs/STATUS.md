@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (dashboard, themes.php and theme switching, plugins.php).
+Updated: 2026-11-19 (dashboard, themes, plugins, WXR export).
 
 ## Scope and priority
 
@@ -110,8 +110,11 @@ capabilities) and M5 (REST reads).
 - Plugins: plugins.php for a site with no plugins (no PHP plugins ever run;
   none are compiled in): list, search, notices, offline wp_update_plugins,
   dependency data, recently_activated upkeep, activate/deactivate/bulk/clear
-  branches; delete, update, error-scrape and resume refuse
-  (`admin:core` 24 screens, `admin:core-writes` 47 programs).
+  branches; delete, update, error-scrape and resume refuse.
+- Export: export.php form and the WXR 1.2 download (all content, posts with
+  category/author/date/status filters, pages, media, other exportable
+  types), structured meta PHP-serialized; shared term IDs refuse
+  (`admin:core` 31 screens, `admin:core-writes` 49 programs).
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 

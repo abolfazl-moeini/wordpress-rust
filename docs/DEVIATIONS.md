@@ -180,3 +180,12 @@ plugins (Akismet, Hello Dolly) out of its site for that suite and restores
 them afterwards; the harness's own oracle mu-plugin hides must-use plugins
 from list screens (`show_advanced_plugins`), since it is test configuration
 and wprs has no must-use plugins.
+
+## WXR exports refuse shared term IDs
+
+export.php's all-content export lists every term through get_terms(); for a
+term ID shared by two taxonomies (rows WordPress has not created since 4.3)
+the term object it prints depends on unordered query results. wprs answers
+501 for such an export. The harness compares the all-content export after
+splitting the fixture's shared rows off (`harness/admin_core_check.py`,
+`unshared_terms`).
