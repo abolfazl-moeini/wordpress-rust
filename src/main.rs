@@ -20,6 +20,7 @@ mod option_vectors;
 mod parity;
 mod render_vectors;
 mod sanitize_option_vectors;
+mod setup_config;
 mod tag_vectors;
 mod texturize_vectors;
 mod transient_vectors;
@@ -605,7 +606,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             let _ = sender.send(not_implemented("dispatch_entry_point"));
             return;
         }
-        let routed = if path == "/wp-admin/install.php" {
+        let routed = if path == "/wp-admin/setup-config.php" {
+            setup_config::config_exists(&query, &ctx.rest_body.0, ctx.rest_body.1.as_deref())
+                .map(Some)
+        } else if path == "/wp-admin/install.php" {
             install::serve(&mut ctx, &state, &query)
         } else if state.setup.as_ref().is_some_and(install::Setup::pending) {
             install::wp_not_installed(&mut ctx)
@@ -641,6 +645,99 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     }
 }
 
+/// The front controller's state: the booted site, or setup-config.php
+/// until a configuration file exists.
+struct Front {
+    boot: std::sync::RwLock<Option<Arc<Boot>>>,
+    setup_config: Option<setup_config::SetupConfig>,
+}
+
+async fn front_entry(
+    State(front): State<Arc<Front>>,
+    request: Request,
+) -> axum::response::Response {
+    let boot = front.boot.read().expect("front lock").clone();
+    match boot {
+        Some(boot) => entry_point(State(boot), request).await.into_response(),
+        None => setup_config::entry(front, request).await,
+    }
+}
+
+/// Boot the site from its configuration file: an installed database, or
+/// setup mode (wp-admin/install.php) for an empty one. Any other unmarked
+/// database is refused (SPEC §5.1). Must run inside the Tokio runtime.
+fn start(
+    config_path: &std::path::Path,
+    asset_root: &std::path::Path,
+    workers: u16,
+) -> Result<Arc<Boot>, Box<dyn std::error::Error + Send + Sync>> {
+    let config = config::Config::read(config_path)?;
+    let disable_cron = config
+        .constant("DISABLE_WP_CRON")
+        .is_some_and(config::Constant::to_bool);
+    let (database, setup) = match wprs_db::Database::connect(&config.database) {
+        Ok(database) => (database, None),
+        Err(error) => match wprs_db::Database::open_empty(&config.database)? {
+            Some(database) => {
+                tracing::info!("Empty database: serving wp-admin/install.php");
+                let defined = |name: &str| config.constant(name).is_some();
+                let setup = install::Setup {
+                    database: config.database.clone(),
+                    force_ssl_admin: matches!(
+                        config.wordpress.get("FORCE_SSL_ADMIN"),
+                        Some(config::Constant::Bool(true))
+                    ),
+                    do_not_upgrade_global_tables: defined("DO_NOT_UPGRADE_GLOBAL_TABLES"),
+                    site_url_constant: defined("WP_SITEURL") || defined("WP_HOME"),
+                    installed: Default::default(),
+                    cron: !disable_cron,
+                    runtime: tokio::runtime::Handle::current(),
+                };
+                (database, Some(setup))
+            }
+            None => return Err(error.into()),
+        },
+    };
+    let mut hooks = wprs_hooks::Registry::default();
+    wprs_options::register_autoload_filter(&mut hooks);
+    wprs_formatting::kses::register_defaults(&mut hooks);
+    wprs_blocks::render::register_defaults(&mut hooks);
+    wprs_feeds::content::register_defaults(&mut hooks);
+    wprs_auth::capabilities::register_defaults(&mut hooks, database.prefix());
+    // user_register's wp_maybe_update_user_counts (registration).
+    wprs_model::user::register_defaults(&mut hooks);
+    let secrets = Arc::new(config.secrets());
+    let unported_login_constant = LOGIN_CONSTANTS
+        .iter()
+        .copied()
+        .find(|name| config.constant(name).is_some());
+    let boot = Arc::new(Boot {
+        mail: Arc::new(config.mail.clone()),
+        asset_root: asset_root.to_path_buf(),
+        secrets,
+        unported_login_constant,
+        unported_write_constant: WRITE_CONSTANTS
+            .iter()
+            .copied()
+            .find(|name| config.constant(name).is_some()),
+        database: Arc::new(database),
+        hooks: Arc::new(hooks),
+        entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
+        workers: rayon::ThreadPoolBuilder::new()
+            .num_threads(usize::from(workers))
+            .thread_name(|i| format!("wprs-request-{i}"))
+            .build()?,
+        setup,
+    });
+    // DISABLE_WP_CRON turns off the in-process scheduler, as it turns
+    // off spawn_cron(); wp-cron.php still answers. In setup mode it
+    // starts once install.php has installed the site.
+    if !disable_cron && boot.setup.is_none() {
+        cron::spawn_scheduler(Arc::clone(&boot));
+    }
+    Ok(boot)
+}
+
 async fn shutdown() {
     if let Err(error) = tokio::signal::ctrl_c().await {
         tracing::error!(%error, "Failed to listen for shutdown signal");
@@ -670,73 +767,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             workers,
             root,
         } => {
-            let config = config::Config::read(&config)?;
-            let disable_cron = config
-                .constant("DISABLE_WP_CRON")
-                .is_some_and(config::Constant::to_bool);
-            // An empty database starts setup mode (wp-admin/install.php);
-            // any other unmarked database is still refused (SPEC §5.1).
-            let (database, setup) = match wprs_db::Database::connect(&config.database) {
-                Ok(database) => (database, None),
-                Err(error) => match wprs_db::Database::open_empty(&config.database)? {
-                    Some(database) => {
-                        tracing::info!("Empty database: serving wp-admin/install.php");
-                        let defined = |name: &str| config.constant(name).is_some();
-                        let setup = install::Setup {
-                            database: config.database.clone(),
-                            force_ssl_admin: matches!(
-                                config.wordpress.get("FORCE_SSL_ADMIN"),
-                                Some(config::Constant::Bool(true))
-                            ),
-                            do_not_upgrade_global_tables: defined("DO_NOT_UPGRADE_GLOBAL_TABLES"),
-                            site_url_constant: defined("WP_SITEURL") || defined("WP_HOME"),
-                            installed: Default::default(),
-                            cron: !disable_cron,
-                            runtime: tokio::runtime::Handle::current(),
-                        };
-                        (database, Some(setup))
-                    }
-                    None => return Err(error.into()),
-                },
-            };
-            let mut hooks = wprs_hooks::Registry::default();
-            wprs_options::register_autoload_filter(&mut hooks);
-            wprs_formatting::kses::register_defaults(&mut hooks);
-            wprs_blocks::render::register_defaults(&mut hooks);
-            wprs_feeds::content::register_defaults(&mut hooks);
-            wprs_auth::capabilities::register_defaults(&mut hooks, database.prefix());
-            // user_register's wp_maybe_update_user_counts (registration).
-            wprs_model::user::register_defaults(&mut hooks);
-            let secrets = Arc::new(config.secrets());
-            let unported_login_constant = LOGIN_CONSTANTS
-                .iter()
-                .copied()
-                .find(|name| config.constant(name).is_some());
             let asset_root = root.canonicalize()?;
             let _ = login::INSTALL_ROOT.set(asset_root.clone());
-            let boot = Arc::new(Boot {
-                mail: Arc::new(config.mail.clone()),
-                asset_root,
-                secrets,
-                unported_login_constant,
-                unported_write_constant: WRITE_CONSTANTS
-                    .iter()
-                    .copied()
-                    .find(|name| config.constant(name).is_some()),
-                database: Arc::new(database),
-                hooks: Arc::new(hooks),
-                entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
-                workers: rayon::ThreadPoolBuilder::new()
-                    .num_threads(usize::from(workers))
-                    .thread_name(|i| format!("wprs-request-{i}"))
-                    .build()?,
-                setup,
+            // Without a configuration file, setup-config.php writes one and
+            // the site boots from it (SPEC §4.5).
+            let front = Arc::new(Front {
+                boot: std::sync::RwLock::new(None),
+                setup_config: (!config.exists()).then(|| setup_config::SetupConfig {
+                    config_path: config.clone(),
+                    asset_root: asset_root.clone(),
+                    workers,
+                    runtime: tokio::runtime::Handle::current(),
+                    failed: std::sync::Mutex::new(None),
+                }),
             });
-            // DISABLE_WP_CRON turns off the in-process scheduler, as it turns
-            // off spawn_cron(); wp-cron.php still answers. In setup mode it
-            // starts once install.php has installed the site.
-            if !disable_cron && boot.setup.is_none() {
-                cron::spawn_scheduler(Arc::clone(&boot));
+            if front.setup_config.is_some() {
+                tracing::info!("No configuration file: serving wp-admin/setup-config.php");
+            } else {
+                let boot = start(&config, &asset_root, workers)
+                    .map_err(|error| -> Box<dyn std::error::Error> { error })?;
+                *front.boot.write().expect("front lock") = Some(boot);
             }
             let app = Router::new()
                 .route(
@@ -745,9 +795,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         Json(json!({"service": "wprs", "status": "starting-implementation"}))
                     }),
                 )
-                .fallback(entry_point)
+                .fallback(front_entry)
                 .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
-                .with_state(boot);
+                .with_state(front);
             let listener = tokio::net::TcpListener::bind(listen).await?;
             tracing::info!(%listen, workers, "HTTP front end listening");
             axum::serve(
@@ -2502,6 +2552,8 @@ fn dispatch(
     path: &str,
     query: &str,
 ) -> Result<Option<wprs_feeds::Response>, String> {
+    // check_theme_switched() on init (priority 99) of every WordPress load.
+    admin::check_theme_switched(ctx)?;
     if path == "/wp-admin/admin-ajax.php" {
         return admin_ajax(ctx, query);
     }

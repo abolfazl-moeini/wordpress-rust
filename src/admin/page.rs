@@ -782,16 +782,27 @@ pub(crate) fn count_moderated(ctx: &mut Ctx, prefix: &str) -> Result<i64> {
     Ok(rows.first().map_or(0, |n| text(n).to_int()))
 }
 
-/// sanitize_url( get_rest_url() ) with plain permalinks.
+/// sanitize_url( get_rest_url() ): the rest_route query under plain
+/// permalinks, /wp-json/ under pretty ones (after /index.php for index
+/// permalinks, WP_Rewrite::using_index_permalinks()).
 fn rest_url(ctx: &mut Ctx) -> Result<String> {
     require_unhooked(ctx, "rest_url")?;
     require_unhooked(ctx, "rest_url_prefix")?;
-    let permalinks = option_bytes(ctx, "permalink_structure")?;
-    if !permalinks.is_empty() {
-        return unsupported("REST URLs with pretty permalinks");
-    }
+    let permalinks = lossy(&option_bytes(ctx, "permalink_structure")?);
     let home = lossy(&option_bytes(ctx, "home")?);
-    Ok(format!("{home}/index.php?rest_route=/"))
+    if permalinks.is_empty() {
+        return Ok(format!("{home}/index.php?rest_route=/"));
+    }
+    if home
+        .bytes()
+        .any(|b| !(b.is_ascii_alphanumeric() || b":/.-_".contains(&b)))
+    {
+        return unsupported("REST URLs for home URLs needing sanitizing");
+    }
+    if permalinks.trim_start_matches('/').starts_with("index.php") {
+        return Ok(format!("{home}/index.php/wp-json/"));
+    }
+    Ok(format!("{home}/wp-json/"))
 }
 
 /// wp_json_encode( $value ) with its default flags: `/` escaped and
@@ -851,7 +862,8 @@ pub(crate) fn update_counts(ctx: &mut Ctx, admin: &mut Admin) -> Result<UpdateCo
         total: 0,
     };
     let response_count = |value: Value| -> Result<i64> {
-        let Value::Object { properties, .. } = value else {
+        // Stored objects decode to their `__php_class` form (SPEC §5.3).
+        let Some((_, properties)) = super::themes::stored_object(&value) else {
             return Ok(0);
         };
         match properties.get(&Key::from_bytes(b"response".to_vec())) {
@@ -876,7 +888,7 @@ pub(crate) fn update_counts(ctx: &mut Ctx, admin: &mut Admin) -> Result<UpdateCo
     if core {
         let t =
             wprs_options::site_transients::get(ctx, "update_core").map_err(|e| e.to_string())?;
-        if let Value::Object { properties, .. } = t {
+        if let Some((_, properties)) = super::themes::stored_object(&t) {
             match properties.get(&Key::from_bytes(b"updates".to_vec())) {
                 Some(Value::Array(a)) if a.is_empty() => {}
                 None => {}
@@ -892,8 +904,9 @@ pub(crate) fn update_counts(ctx: &mut Ctx, admin: &mut Admin) -> Result<UpdateCo
     if (core || plugins || themes) && counts.plugins + counts.themes == 0 {
         // wp_get_translation_updates() reads the same transients' translations.
         for name in ["update_plugins", "update_themes"] {
-            if let Value::Object { properties, .. } =
-                wprs_options::site_transients::get(ctx, name).map_err(|e| e.to_string())?
+            let stored =
+                wprs_options::site_transients::get(ctx, name).map_err(|e| e.to_string())?;
+            if let Some((_, properties)) = super::themes::stored_object(&stored)
                 && let Some(Value::Array(t)) =
                     properties.get(&Key::from_bytes(b"translations".to_vec()))
                 && !t.is_empty()

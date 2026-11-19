@@ -404,6 +404,36 @@ def case_path(case):
     return path
 
 
+def align_cookie_clear_expiry(reference, actual):
+    """Live-clock contract (NORMALISE.md): the two servers are requested one
+    after the other, so a cookie-clearing Set-Cookie (Max-Age=0, Expires =
+    time() - YEAR_IN_SECONDS) can stamp one second apart. Pairwise, when both
+    headers clear the same cookie and both Expires values parse within two
+    seconds, the wprs Expires is replaced with the reference one. Everything
+    else, including every non-clearing cookie, stays exact."""
+    from email.utils import parsedate_to_datetime
+    expected = reference['headers'].get('set-cookie', [])
+    got = actual['headers'].get('set-cookie', [])
+    if not got or len(expected) != len(got):
+        return actual
+    aligned = []
+    for want, have in zip(expected, got):
+        if ('Max-Age=0' in want and 'Max-Age=0' in have and '; expires=' in want and '; expires=' in have
+                and want.split('=', 1)[0] == have.split('=', 1)[0]):
+            want_exp = want.split('; expires=', 1)[1].split(';', 1)[0]
+            have_exp = have.split('; expires=', 1)[1].split(';', 1)[0]
+            try:
+                close = abs((parsedate_to_datetime(want_exp) - parsedate_to_datetime(have_exp)).total_seconds()) <= 2
+            except (TypeError, ValueError):
+                close = False
+            if close:
+                have = have.replace('; expires=' + have_exp, '; expires=' + want_exp, 1)
+        aligned.append(have)
+    if aligned == got:
+        return actual
+    return {**actual, 'headers': {**actual['headers'], 'set-cookie': aligned}}
+
+
 def http_case(case):
     overrides = case.get('option_overrides', {})
     headers = case_headers(case)
@@ -437,7 +467,7 @@ def http_case(case):
             if method != 'GET':
                 native.wp('eval-file', str(ROOT / 'harness/php/rest-write-state.php'), 'restore', str(checkpoint))
                 native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json'))
-    diffs = differences(reference, actual)
+    diffs = differences(reference, align_cookie_clear_expiry(reference, actual))
     if state is not None and not state['passed']:
         diffs.append({'field': 'database-state', 'differences': state['differences']})
     return {'id': case['id'], 'kind': 'http', 'passed': not diffs, 'path': case['path'],
@@ -1059,14 +1089,16 @@ def parity():
 STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check', 'login_reset_check',
                 'login_mail_check', 'register_check', 'preview_check', 'editor_check', 'site_editor_check',
                 'media_upload_check', 'cron_check', 'admin_comment_check', 'admin_terms_check', 'admin_users_check',
-                'admin_settings_check', 'confirm_action_check', 'privacy_requests_check']
+                'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
+                'admin_core_check']
 # A complete quick gate runs them on helper instances of this checkout (their
 # own databases, reference server and ports, named <instance>s1..s3) while
 # this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
 SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check', 'admin_settings_check', 'confirm_action_check'],
               ['admin_screens_check', 'cron_check', 'site_editor_check', 'login_post_check', 'admin_users_check',
                'login_mail_check', 'privacy_requests_check'],
-              ['comment_post_check', 'admin_terms_check', 'admin_comment_check', 'login_reset_check', 'register_check']]
+              ['comment_post_check', 'admin_terms_check', 'admin_comment_check', 'login_reset_check', 'register_check',
+               'admin_core_check']]
 
 
 def state_suite(module, selected):
