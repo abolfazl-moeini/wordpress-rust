@@ -99,5 +99,10 @@
 "/?year=2023&w=53",
 "/?year=2026&w=53",
 "/?day=29&hour=0",
-"/?year=99&monthnum=2"
+"/?year=99&monthnum=2",
+"/?taxonomy=category&term=uncategorized",
+"/?taxonomy=post_tag&term=wprs-tag",
+"/?taxonomy=category&term=wprs-category,uncategorized",
+"/?taxonomy=post_format&term=post-format-aside",
+"/?taxonomy=category&term=missing-term"
 ]

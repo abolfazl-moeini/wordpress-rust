@@ -50,6 +50,8 @@ enum Arg {
     DateTime,
     /// The search controller's `subtype` (sanitize_subtypes).
     Subtypes,
+    /// `format`: unique items from get_post_format_slugs().
+    Formats,
     /// An array of strings from a fixed enum.
     EnumList(&'static [&'static str]),
     /// `has_published_posts`: type [boolean, array] with REST post type
@@ -313,7 +315,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                     ("sticky", Arg::Bool),
                     ("ignore_sticky", Arg::Bool),
                 ]);
-                args.extend(unported(&["format"]));
+                args.push(("format", Arg::Formats));
             }
             if route == "/wp/v2/blocks" {
                 args.push(("tax_relation", Enum(&["AND", "OR"])));
@@ -984,6 +986,30 @@ pub(crate) fn validate<C: crate::RestContext>(
                 query
                     .lists
                     .push((name, kept.into_iter().map(|(_, s)| s).collect()));
+            }
+            Arg::Formats => {
+                const FORMATS: &[&str] = &[
+                    "standard", "aside", "chat", "gallery", "link", "image", "quote", "status",
+                    "video", "audio",
+                ];
+                if let Some((items, names)) = enum_list(name, value, FORMATS, &mut invalid)? {
+                    // uniqueItems, checked after the items.
+                    if names
+                        .iter()
+                        .enumerate()
+                        .any(|(i, n)| names[..i].contains(n))
+                    {
+                        invalid.push(Invalid {
+                            name,
+                            code: "rest_duplicate_items",
+                            message: format!("{name} has duplicate items."),
+                            data: Value::Null,
+                        });
+                    } else {
+                        query.raw.insert(key(name), crate::list(items));
+                        query.lists.push((name, names));
+                    }
+                }
             }
             Arg::EnumList(values) => {
                 if let Some((items, names)) = enum_list(name, value, values, &mut invalid)? {

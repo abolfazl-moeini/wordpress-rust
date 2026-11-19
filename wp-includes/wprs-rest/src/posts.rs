@@ -1529,6 +1529,58 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             ));
         }
     }
+    // The `format` filter: an OR query of NOT EXISTS for `standard` and an
+    // IN clause for the other formats, nested under AND beside other
+    // taxonomy filters.
+    if let Some(formats) = q.list("format") {
+        let mut formats_query = PhpArray::new();
+        formats_query.insert(Key::from_bytes(b"relation".to_vec()), text(b"OR"));
+        let mut next = 0;
+        if formats.iter().any(|f| f == b"standard") {
+            formats_query.insert(
+                Key::Int(next),
+                crate::assoc(vec![
+                    ("taxonomy", text(b"post_format")),
+                    ("field", text(b"slug")),
+                    ("operator", text(b"NOT EXISTS")),
+                ]),
+            );
+            next += 1;
+        }
+        let terms: Vec<Value> = formats
+            .iter()
+            .filter(|f| f.as_slice() != b"standard")
+            .map(|f| text(&[b"post-format-".as_slice(), f].concat()))
+            .collect();
+        if !terms.is_empty() {
+            formats_query.insert(
+                Key::Int(next),
+                crate::assoc(vec![
+                    ("taxonomy", text(b"post_format")),
+                    ("field", text(b"slug")),
+                    ("terms", list(terms)),
+                    ("operator", text(b"IN")),
+                ]),
+            );
+        }
+        if tax_query.is_empty() {
+            tax_query = formats_query
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+        } else {
+            let next = Key::Int(
+                tax_query
+                    .iter()
+                    .filter(|(k, _)| matches!(k, Key::Int(_)))
+                    .count() as i64,
+            );
+            let mut nested = PhpArray::new();
+            nested.insert(Key::from_bytes(b"relation".to_vec()), text(b"AND"));
+            nested.insert(Key::Int(0), Value::Array(formats_query));
+            tax_query.push((next, Value::Array(nested)));
+        }
+    }
     if !tax_query.is_empty() {
         let mut array = PhpArray::new();
         for (k, v) in tax_query {

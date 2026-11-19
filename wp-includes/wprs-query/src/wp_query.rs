@@ -473,7 +473,7 @@ impl WpQuery {
             }
             self.tax_query = parse_tax_query(ctx, q, f.is_singular, self.query_vars_changed)?;
             let f = &mut self.flags;
-            for clause in &self.tax_query.queries {
+            for clause in self.tax_query.first_order() {
                 if clause.operator != "NOT IN" {
                     match clause.taxonomy.as_str() {
                         "category" => f.is_category = true,
@@ -1197,7 +1197,7 @@ impl WpQuery {
                 set(&mut self.vars, "tag_id", Value::Int(term_id));
             }
         }
-        if !self.tax_query.queries.is_empty() || by_filename {
+        if !self.tax_query.is_empty() || by_filename {
             groupby = format!("{posts}.ID");
         }
         let q = &mut self.vars;
@@ -2698,44 +2698,24 @@ fn parse_tax_query<C: QueryContext>(
     is_singular: bool,
     query_vars_changed: bool,
 ) -> Result<TaxQuery, QueryError> {
-    if !var_empty(q, "taxonomy") && !var_empty(q, "term") {
-        return Err(QueryError::Unsupported("taxonomy/term query variables"));
-    }
+    // A `tax_query` array is the base; the built-in variables append
+    // first-order clauses to it, under its relation.
+    let mut tax = match get(q, "tax_query") {
+        Some(Value::Array(tax_query)) if !tax_query.is_empty() => TaxQuery::from_array(tax_query)?,
+        _ => TaxQuery::from_array(&PhpArray::new())?,
+    };
     let mut clauses: Vec<Clause> = Vec::new();
-    // A flat `tax_query` of first-order clauses, AND-related (WP_Tax_Query::
-    // sanitize_query defaults); nested queries and OR relations are not ported.
-    let mut relation_or = false;
-    if let Some(Value::Array(tax_query)) = get(q, "tax_query").cloned() {
-        for (k, v) in tax_query.iter() {
-            if matches!(k, Key::String(name) if name == b"relation") {
-                relation_or = php_string(Some(v))?.eq_ignore_ascii_case(b"OR");
-                continue;
+    if !var_empty(q, "taxonomy") && !var_empty(q, "term") {
+        let taxonomy = match get(q, "taxonomy") {
+            Some(Value::String(t)) => String::from_utf8_lossy(t).into_owned(),
+            _ => {
+                return Err(QueryError::Unsupported(
+                    "non-string taxonomy query variables",
+                ));
             }
-            let Value::Array(clause) = v else { continue };
-            let field = |name: &str| clause.get(&Key::from_bytes(name.as_bytes().to_vec()));
-            let Some(taxonomy) = field("taxonomy") else {
-                return Err(QueryError::Unsupported("nested tax_query arrays"));
-            };
-            let taxonomy = php_string(Some(taxonomy))?;
-            let terms: Vec<Value> = match field("terms") {
-                Some(Value::Array(terms)) => terms.iter().map(|(_, t)| t.clone()).collect(),
-                None | Some(Value::Null) => Vec::new(),
-                Some(other) => vec![other.clone()],
-            };
-            let mut built = Clause::new(&String::from_utf8_lossy(&taxonomy), terms);
-            if let Some(f) = field("field") {
-                built = built.field(&String::from_utf8_lossy(&php_string(Some(f))?));
-            }
-            if let Some(op) = field("operator") {
-                built = built.operator(
-                    &String::from_utf8_lossy(&php_string(Some(op))?).to_ascii_uppercase(),
-                );
-            }
-            if let Some(children) = field("include_children") {
-                built = built.children(children.to_bool());
-            }
-            clauses.push(built);
-        }
+        };
+        let term = get(q, "term").cloned().unwrap_or(Value::Null);
+        clauses.push(Clause::new(&taxonomy, vec![term]).field("slug"));
     }
     for t in registry::TAXONOMIES {
         if t.name == "post_tag" {
@@ -2916,10 +2896,9 @@ fn parse_tax_query<C: QueryContext>(
             None => clause,
         });
     }
-    if relation_or && clauses.len() > 1 {
-        return Err(QueryError::Unsupported("OR-related tax queries"));
+    for clause in clauses {
+        tax.push(clause);
     }
-    let tax = TaxQuery::new(clauses);
     do_action(ctx, "parse_tax_query", &[]);
     Ok(tax)
 }

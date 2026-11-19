@@ -922,5 +922,20 @@ foreach ([
     $add($case, $base . $path);
     $corpus[array_key_last($corpus)]['option_overrides'] = ['show_on_front' => 'page', 'page_for_posts' => $posts_page];
 }
+// Taxonomy relations and the format filter on post collections.
+foreach ([
+    'rest-posts-tax-or' => '/wp/v2/posts&categories=' . (int)$category['term_id'] . '&tags=' . (int)$tag['term_id'] . '&tax_relation=OR&_fields=id',
+    'rest-posts-tax-or-exclude' => '/wp/v2/posts&categories=1&categories_exclude=' . (int)$category['term_id'] . '&tax_relation=OR&_fields=id',
+    'rest-posts-tax-and' => '/wp/v2/posts&categories=' . (int)$category['term_id'] . '&tags=' . (int)$tag['term_id'] . '&tax_relation=AND&_fields=id',
+    'rest-posts-format-standard' => '/wp/v2/posts&format=standard&_fields=id,format',
+    'rest-posts-format-aside' => '/wp/v2/posts&format=aside&_fields=id,format',
+    'rest-posts-format-mixed' => '/wp/v2/posts&format=standard,aside&categories=' . (int)$category['term_id'] . '&_fields=id',
+    'rest-posts-format-or' => '/wp/v2/posts&format=aside&tags=' . (int)$tag['term_id'] . '&tax_relation=OR&_fields=id',
+    'rest-posts-format-duplicate' => '/wp/v2/posts&format=aside,aside',
+    'rest-posts-format-invalid' => '/wp/v2/posts&format=bogus',
+    'rest-posts-format-empty' => '/wp/v2/posts&format=&_fields=id',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
