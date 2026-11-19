@@ -1099,7 +1099,100 @@ fn embed_url<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedErr
         let src = esc_url(ctx, &url)?;
         return Ok([b"[video  src=\"".as_slice(), &src, b"\" /]"].concat());
     }
-    unsupported("oEmbed auto-embeds")
+    oembed_offline(ctx, &url)
+}
+
+/// The rest of WP_Embed::shortcode() for a URL no internal handler takes,
+/// with outbound HTTP blocked (WP_HTTP_BLOCK_EXTERNAL): the cache is read
+/// (usecache), wp_oembed_get() fails because both the provider request and
+/// discovery are blocked, `{{unknown}}` is cached for the post, and
+/// maybe_make_link() returns the URL (linkifunknown is off in autoembed).
+fn oembed_offline<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
+    if !ctx.block_external_http() {
+        return unsupported(
+            "oEmbed provider requests (no HTTP client; WP_HTTP_BLOCK_EXTERNAL off)",
+        );
+    }
+    for hook in [
+        "oembed_ttl",
+        "embed_oembed_discover",
+        "pre_oembed_result",
+        "embed_oembed_html",
+        "embed_maybe_make_link",
+        "oembed_providers",
+        "oembed_fetch_url",
+        "oembed_remote_get_args",
+        "oembed_result",
+        "pre_http_request",
+        "http_request_host_is_external",
+        "update_post_metadata",
+        "added_post_meta",
+        "updated_post_meta",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
+        }
+    }
+    // Local URLs are not blocked, and wp_filter_pre_oembed_result() embeds
+    // this site's own posts.
+    let host = pcre::preg_match(b"#^https?://([^/:?\\#]+)#i", url)?
+        .and_then(|g| {
+            g.get(1)
+                .copied()
+                .flatten()
+                .map(|(a, b)| url[a..b].to_ascii_lowercase())
+        })
+        .unwrap_or_default();
+    let home = option_bytes(ctx, "home")?;
+    let home_host = pcre::preg_match(b"#^https?://([^/:?\\#]+)#i", &home)?
+        .and_then(|g| {
+            g.get(1)
+                .copied()
+                .flatten()
+                .map(|(a, b)| home[a..b].to_ascii_lowercase())
+        })
+        .unwrap_or_default();
+    if host.is_empty() || host == home_host || host == b"localhost" || host == b"127.0.0.1" {
+        return unsupported("oEmbed for local URLs");
+    }
+    let post_id = ctx
+        .feed_state()
+        .post
+        .as_ref()
+        .map_or(0, |p| Value::String(field(p, "ID")).to_int());
+    if post_id == 0 {
+        return unsupported("oEmbed caches outside a post (oembed_cache posts)");
+    }
+    // md5( $url . serialize( wp_embed_defaults( $url ) ) ): 500 x 750 without
+    // a $content_width.
+    let suffix = wprs_php::functions::md5_hex(
+        &[
+            url,
+            b"a:2:{s:5:\"width\";i:500;s:6:\"height\";i:750;}".as_slice(),
+        ]
+        .concat(),
+    );
+    let cachekey = format!("_oembed_{suffix}");
+    let prefix = ctx.table_prefix();
+    let cache = ctx
+        .query_rows(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '{cachekey}' ORDER BY meta_id LIMIT 1"
+        ))?
+        .first()
+        .map(|row| field(row, "meta_value"))
+        .unwrap_or_default();
+    if cache == b"{{unknown}}" {
+        return Ok(url.to_vec());
+    }
+    if !cache.is_empty() && cache != b"0" {
+        // A cached embed (filtered through embed_oembed_html, refused above).
+        return Ok(cache);
+    }
+    // wp_oembed_get() fails offline; nothing was cached, so cache the failure.
+    if cache.is_empty() || cache == b"0" {
+        ctx.update_post_meta(post_id, &cachekey, b"{{unknown}}")?;
+    }
+    Ok(url.to_vec())
 }
 fn do_blocks_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     let content = arg(a);

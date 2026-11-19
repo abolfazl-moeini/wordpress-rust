@@ -857,6 +857,14 @@ def programs(data):
                                              'title': 'Auto-embeds', 'status': 'publish',
                                              'content': 'Listen:\n\nhttp://example.org/song.mp3\n\n<p>https://example.org/clip.mp4</p>\n\n<p> http://example.org/CLIP.WEBM </p>\n\nSee http://example.org/a.mp3 here.'}),
                                          page('/?p={last}')]),
+        # oEmbed offline (ADR 0015): a provider URL and a discovery URL fail
+        # with outbound HTTP blocked, `{{unknown}}` is cached for the post
+        # (the REST create renders twice: write, then the cached failure),
+        # and the URL stays as text.
+        ('front-media-oembed-offline', [json_step('POST', '/wp/v2/posts', {
+                                            'title': 'Embeds', 'status': 'publish',
+                                            'content': 'Watch:\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=5\n\n<p>https://example.org/article</p>'}),
+                                        page('/?p={last}')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
