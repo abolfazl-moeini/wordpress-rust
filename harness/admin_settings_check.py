@@ -96,6 +96,9 @@ PROGRAMS = [
     ('privacy-set-draft', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('52')),
     ('privacy-unset', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('0')),
     ('privacy-set-missing', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('9999')),
+    ('privacy-create', 'administrator', 'POST', '/wp-admin/options-privacy.php',
+     [('action', 'create-privacy-page'), ('_wpnonce', '{nonce:createprivacy}'),
+      ('_wp_http_referer', '/wp-admin/options-privacy.php'), ('submit', 'Create')]),
     ('privacy-bad-nonce', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('2', '0123456789')),
     ('privacy-editor', 'editor', 'POST', '/wp-admin/options-privacy.php', privacy('2')),
 ]

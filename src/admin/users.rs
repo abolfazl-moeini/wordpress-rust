@@ -1778,8 +1778,8 @@ fn row(ctx: &mut Ctx, table: &UsersTable, user: &Row, numposts: i64) -> Result<S
 }
 
 /// wp-admin/includes/user.php::wp_delete_user( $id, $reassign ), single
-/// site. Deleting the user's content (no reassignment) is ported only for
-/// users who own no posts or links.
+/// site. Deleting the user's content (no reassignment) is ported for draft,
+/// pending and trashed posts and pages (wp_delete_post without force).
 fn delete_user(ctx: &mut Ctx, id: i64, reassign: Option<i64>) -> Result<()> {
     for hook in [
         "delete_user",
@@ -1802,14 +1802,34 @@ fn delete_user(ctx: &mut Ctx, id: i64, reassign: Option<i64>) -> Result<()> {
     };
     match reassign {
         None => {
+            // The post types deleted with a user (delete_with_user, or
+            // author support): only posts and pages are ported.
             if owns(
                 ctx,
-                format!("SELECT ID FROM {p}posts WHERE post_author = {id} LIMIT 1"),
+                format!(
+                    "SELECT ID FROM {p}posts WHERE post_author = {id} AND post_type NOT IN ('post', 'page') LIMIT 1"
+                ),
             )? || owns(
                 ctx,
                 format!("SELECT link_id FROM {p}links WHERE link_owner = {id} LIMIT 1"),
             )? {
-                return unsupported("deleting a user's posts or links with the user");
+                return unsupported("deleting a user's content other than posts and pages");
+            }
+            // The query has no ORDER BY; the post_author index returns IDs
+            // in order.
+            let posts: Vec<i64> = ctx
+                .query_column(&format!(
+                    "SELECT ID FROM {p}posts WHERE post_author = {id} ORDER BY ID"
+                ))
+                .map_err(|e| e.to_string())?
+                .iter()
+                .map(|v| int(v))
+                .collect();
+            for post in &posts {
+                wprs_rest::wp_delete_post_unforced_check(ctx, *post).map_err(|e| e.to_string())?;
+            }
+            for post in posts {
+                wprs_rest::wp_delete_post_unforced(ctx, post).map_err(|e| e.to_string())?;
             }
         }
         Some(target) => {
