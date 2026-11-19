@@ -119,6 +119,14 @@ Generated image sub-sizes (owner-approved 2026-11-18):
   copies come from
   wp_maybe_exif_rotate() through the same encoder.
 
+Upload error notice ids (integrator decision 2026-11-20, owner delegated):
+
+- `media:upload` replaces the 13 hex digits after `dismiss-` and
+  `error-description-` with a marker on both sides. async-upload.php builds
+  those ids with PHP's uniqid(), a microsecond wall-clock value that differs
+  on every request; the prefixes, the rest of the notice and the script must
+  match exactly.
+
 Captured mail (owner-approved 2026-11-18):
 
 - Suites that trigger `wp_mail` compare every captured message: the reference

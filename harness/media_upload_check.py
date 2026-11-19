@@ -806,6 +806,9 @@ def programs(data):
                 {'image_size': 'scaled', 'width': 300, 'height': 225, 'file': 'band-scaled.jpg',
                  'filesize': len(image['jpeg-300x225']), 'original_image': 'band.jpg'}]})),
             local(json_step('POST', '/wp/v2/media/{last}/post-process', {'action': 'create-image-subsizes'}))]),
+        # async-upload.php's error notice (uniqid() ids masked).
+        ('async-upload-error', [async_upload(data, 'run.exe', b'MZ' + bytes(64), 'application/octet-stream')]),
+        ('async-upload-error-accented', [async_upload(data, 'Café <b>.exe', b'MZ' + bytes(64), 'application/octet-stream')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
@@ -1062,8 +1065,18 @@ def mask_media_filesizes(value):
 FILESIZE_ROW = re.compile(rb'(<div class="misc-pub-section misc-pub-filesize">\s*File size: <strong>)[^<]*(</strong>)')
 
 
+UNIQID = re.compile(rb'\b(dismiss-|error-description-)[0-9a-f]{13}\b')
+
+
 def masked_response(response):
     body = response.get('body')
+    raw = body.encode() if isinstance(body, str) else body
+    if isinstance(raw, bytes) and UNIQID.search(raw):
+        # async-upload.php's error notice ids: uniqid() wall-clock values
+        # (harness/NORMALISE.md).
+        raw = UNIQID.sub(rb'\1<uniqid>', raw)
+        response = {**response, 'body': raw.decode() if isinstance(body, str) else raw}
+        body = response['body']
     if isinstance(body, str):
         body = body.encode()
         masked = FILESIZE_ROW.sub(rb'\1<filesize>\2', body).decode() if b'misc-pub-original-image' in body else None
