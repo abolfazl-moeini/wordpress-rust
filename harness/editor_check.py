@@ -129,6 +129,13 @@ def requests(data):
     get('administrator:screen-edit-missing', 'administrator', '/wp-admin/post.php?post=999999&action=edit')
     get('administrator:screen-edit-no-id', 'administrator', '/wp-admin/post.php?action=edit')
     get('anonymous:screen-post-new', 'anonymous', '/wp-admin/post-new.php')
+    # Under pretty permalinks (as wp-env runs the Gutenberg e2e suite): the
+    # REST root (wpApiSettings, api-fetch) and the media settings' oEmbed
+    # proxy use /wp-json/.
+    for name, path in [('screen-upload', '/wp-admin/upload.php'),
+                       ('screen-dashboard', '/wp-admin/index.php')]:
+        out.append((f'administrator:{name}-pretty-permalinks', 'administrator', 'GET', path, None, None, None,
+                    '/%postname%/'))
     # Write, save a draft, publish, then read it on the front end.
     content = '<!-- wp:paragraph -->\n<p>Written in the block editor &amp; saved.</p>\n<!-- /wp:paragraph -->'
     for role in ['administrator', 'editor']:
@@ -368,6 +375,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 name, role, method, path, body = request[:5]
                 agent = request[5] if len(request) > 5 else None
                 host = request[6] if len(request) > 6 else None
+                permalinks = request[7] if len(request) > 7 else None
                 case_id = PREFIX + name
                 if selected not in (None, PREFIX, case_id):
                     continue
@@ -380,6 +388,12 @@ def cases(native, root, local, binary, config, selected, fetch):
                 diffs = []
                 if write:
                     native.wp('eval-file', checkpoint_php, 'save', str(prepared))
+                    if permalinks:
+                        # Set on the reference, then carried to the target;
+                        # the checkpoint restore below undoes both.
+                        native.wp('rewrite', 'structure', permalinks)
+                        if not snapshot('transfer')['passed']:
+                            raise RuntimeError('Editor permalink setup differs')
                     time.sleep(1.05 - time.time() % 1)
                 try:
                     if method == 'FLOW':

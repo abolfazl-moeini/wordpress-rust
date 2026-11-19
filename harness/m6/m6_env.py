@@ -129,7 +129,8 @@ def install_php(e):
     user, password, email = ADMIN
     wp('core', 'install', f"--url=http://127.0.0.1:{e['php_port']}", '--title=M6 PHP', f'--admin_user={user}',
        f'--admin_email={email}', '--skip-email', '--prompt=admin_password', input=password + '\n')
-    wp('rewrite', 'structure', '/%postname%/')
+    # Plain permalinks, as wp-env leaves them: specs that need pretty ones
+    # (navigation.spec.js) switch them on options-permalink.php and back.
 
 
 def wprs_config(e):
@@ -156,9 +157,6 @@ def install_wprs(e):
                             input=password + '\n', text=True, capture_output=True)
     if result.returncode:
         raise RuntimeError('wprs install failed: ' + result.stderr[:500])
-    # Pretty permalinks, as wp-env sets them (the REST root is /wp-json/).
-    n['sql'](f"UPDATE `{WPRS_DB}`.wp_options SET option_value = '/%postname%/' "
-             f"WHERE option_name = 'permalink_structure'")
 
 
 def pidfile(name):
