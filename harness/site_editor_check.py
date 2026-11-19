@@ -19,7 +19,7 @@ import time
 
 import instance
 from compare import differences, normalized
-from editor_check import align_post_lock, fetch_as
+from editor_check import align_edit_locks, align_post_lock, fetch_as
 
 PREFIX = 'site-editor:'
 
@@ -834,6 +834,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                             if method == 'STEPS':
                                 found = [dict(d, step=f'{step_method} {step_path}') for d in found]
                             diffs += found
+                        # The `_edit_lock` rows screens and flows stamp (NORMALISE.md).
+                        align_edit_locks(native)
                         after = snapshot('compare')
                         if not after['passed']:
                             diffs.append({'field': 'database-state', 'differences': after['differences']})
