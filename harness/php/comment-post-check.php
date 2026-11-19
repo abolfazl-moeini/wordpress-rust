@@ -8,8 +8,8 @@ $file = $args[1];
 $data = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
 $write = static function () use (&$data, $file) { file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR)); chmod($file, 0600); };
 if ($mode === 'setup') {
-    // Notification email needs wp_mail, which the port refuses explicitly;
-    // the compared programs run with both notifications off.
+    // Programs run with both notifications off unless their options turn
+    // them on; captured mail is compared at every step.
     update_option('comments_notify', '0');
     update_option('moderation_notify', '0');
     $ids = get_option('wprs_fixture_ids');

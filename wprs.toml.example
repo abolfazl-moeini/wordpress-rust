@@ -75,3 +75,16 @@ NONCE_SALT = ""
 # BLOG_ID_CURRENT_SITE = 1
 # SUNRISE = false
 # NOBLOGREDIRECT = "https://example.test"
+
+# wp_mail delivery. Without this section, messages are only written to a log
+# file (nothing is sent). Never commit real credentials.
+[mail]
+transport = "log"                   # "log" | "smtp" | "sendmail"
+# log_path = "wprs-mail.log"        # log: relative to this file's directory.
+# host = "smtp.example.test"        # smtp
+# port = 587                        # smtp: default 587, or 465 with tls = "tls"
+# username = "mailer"               # smtp: set with password, or neither
+# password = ""                     # smtp: never logged
+# tls = "starttls"                  # smtp: "starttls" | "opportunistic" | "tls" | "none"
+# sendmail_path = "/usr/sbin/sendmail"  # sendmail: run as `<path> -i -t`
+# timeout_seconds = 30

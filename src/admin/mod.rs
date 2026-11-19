@@ -29,6 +29,7 @@ mod options;
 mod page;
 mod plugins;
 mod privacy;
+mod privacy_requests;
 mod profile;
 mod screen_ajax;
 mod screens;
@@ -81,6 +82,8 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/options-writing.php" => "options-writing.php",
         "/wp-admin/options-permalink.php" => "options-permalink.php",
         "/wp-admin/options-privacy.php" => "options-privacy.php",
+        "/wp-admin/export-personal-data.php" => "export-personal-data.php",
+        "/wp-admin/erase-personal-data.php" => "erase-personal-data.php",
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
         "/wp-admin/upload.php" => "upload.php",
@@ -139,6 +142,8 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                     | "user-new.php"
                     | "profile.php"
                     | "options-privacy.php"
+                    | "export-personal-data.php"
+                    | "erase-personal-data.php"
                     | "plugins.php"
             ))
     {
