@@ -2461,6 +2461,16 @@ fn dispatch(
     if path == "/wp-cron.php" {
         return cron::serve(ctx, query);
     }
+    // wp-config.php and wp-load.php only bootstrap WordPress (wp-settings.php,
+    // init) and print nothing; PHP's default_mimetype and default_charset
+    // give the only header.
+    if matches!(path, "/wp-config.php" | "/wp-load.php") && ctx.method == "GET" {
+        return Ok(Some(wprs_feeds::Response {
+            status: 200,
+            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
+            body: Vec::new(),
+        }));
+    }
     if path == "/wp-links-opml.php" && matches!(ctx.method.as_str(), "GET" | "HEAD") {
         if wprs_php::functions::parse_str(query.as_bytes()).is_none() {
             return Ok(None);
