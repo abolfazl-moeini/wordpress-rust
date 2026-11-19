@@ -100,21 +100,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
     // over plain HTTP.
     require_unhooked(ctx, "secure_auth_redirect")?;
     require_unhooked(ctx, "auth_redirect_scheme")?;
-    require_unhooked(ctx, "determine_current_user")?;
-    let siteurl = page::option_bytes(ctx, "siteurl")?;
-    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
-    let auth = ctx
-        .cookies
-        .iter()
-        .find(|(n, _)| n == names.auth.as_bytes())
-        .map(|(_, v)| v.clone())
-        .filter(|v| !v.is_empty());
-    let user_id = match auth {
-        Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
-            .map_err(|e| e.to_string())?,
-        None => None,
-    };
-    let Some(user_id) = user_id else {
+    let Some(user_id) = auth_cookie_user(ctx)? else {
         return anonymous::redirect(ctx);
     };
     ctx.current_user = user_id;
@@ -129,4 +115,42 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         return unsupported("the use_ssl user option redirect");
     }
     screens::serve(ctx, pagenow, query).map(Some)
+}
+
+/// wp_validate_auth_cookie( '', '' ) in wp-admin over plain HTTP: the user
+/// of a valid AUTH_COOKIE.
+fn auth_cookie_user(ctx: &mut Ctx) -> Result<Option<u64>> {
+    require_unhooked(ctx, "determine_current_user")?;
+    let siteurl = page::option_bytes(ctx, "siteurl")?;
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+    let auth = ctx
+        .cookies
+        .iter()
+        .find(|(n, _)| n == names.auth.as_bytes())
+        .map(|(_, v)| v.clone())
+        .filter(|v| !v.is_empty());
+    match auth {
+        Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
+            .map_err(|e| e.to_string()),
+        None => Ok(None),
+    }
+}
+
+/// wp-admin/admin-ajax.php for a request carrying an auth cookie.
+pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    if wprs_options::get(ctx, "db_upgraded", None)
+        .map_err(|e| e.to_string())?
+        .to_bool()
+    {
+        return unsupported("admin-ajax.php after a database upgrade");
+    }
+    match wprs_options::get(ctx, "siteurl", None).map_err(|e| e.to_string())? {
+        Value::String(url) if url.starts_with(b"http://") => (),
+        _ => return unsupported("admin-ajax.php for HTTPS or non-string site URLs"),
+    };
+    let Some(user_id) = auth_cookie_user(ctx)? else {
+        return unsupported("admin-ajax.php with an invalid auth cookie");
+    };
+    ctx.current_user = user_id;
+    terms::ajax(ctx, query)
 }

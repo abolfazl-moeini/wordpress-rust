@@ -239,6 +239,13 @@ pub(crate) fn bootstrap(
 
 /// The core admin_init callbacks, in their priority/registration order.
 fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    admin_init_events(ctx)?;
+    admin_init_rest(ctx, admin)
+}
+
+/// The admin_init callbacks that write: the scheduled events. Shared with
+/// admin-ajax.php, which runs admin_init without a screen.
+pub(crate) fn admin_init_events(ctx: &mut Ctx) -> Result<()> {
     // register_admin_color_schemes (1); WP_Privacy_Policy_Content::add_suggested_content (1)
     // only collects text for the privacy settings screen.
     // wp_schedule_update_user_counts (is_main_site()).
@@ -257,6 +264,10 @@ fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     {
         cron::schedule_single_event(ctx, 60, "wp_update_comment_type_batch")?;
     }
+    privacy_text_change_check(ctx)
+}
+
+fn admin_init_rest(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     // wp_set_client_side_media_processing_flag.
     let host = lossy(&ctx.request_host.clone()).to_ascii_lowercase();
     let host = host.split(':').next().unwrap_or_default().to_string();
@@ -297,7 +308,12 @@ fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
             .iter()
             .any(|p| ua.contains(p))
     });
-    // WP_Privacy_Policy_Content::text_change_check (100).
+    page::localize(ctx, admin)?;
+    Ok(())
+}
+
+/// WP_Privacy_Policy_Content::text_change_check (admin_init, 100).
+fn privacy_text_change_check(ctx: &mut Ctx) -> Result<()> {
     let policy = match option(ctx, "wp_page_for_privacy_policy")? {
         Value::String(s) => Value::String(s).to_int(),
         Value::Int(n) => n,
@@ -315,7 +331,6 @@ fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
             return unsupported("privacy policy suggested-text change checks");
         }
     }
-    page::localize(ctx, admin)?;
     Ok(())
 }
 

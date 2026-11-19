@@ -16,6 +16,8 @@
 global $wpdb;
 $mode = $args[0];
 $path = $args[1];
+// Fixture families name their role users differently (wprs_editor, unit_editor).
+$prefix = $args[2] ?? 'wprs_';
 if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') {
     throw new RuntimeException('Admin screen setup requires the disposable reference database');
 }
@@ -52,7 +54,7 @@ if ($mode !== 'setup') {
 $roles = ['administrator', 'editor', 'author', 'contributor', 'subscriber'];
 $out = ['users' => []];
 foreach ($roles as $role) {
-    $user = $role === 'administrator' ? get_user_by('id', 1) : get_user_by('login', 'wprs_' . $role);
+    $user = $role === 'administrator' ? get_user_by('id', 1) : get_user_by('login', $prefix . $role);
     if (!$user || !in_array($role, $user->roles, true)) {
         throw new RuntimeException('Missing fixture user for ' . $role);
     }
