@@ -12,7 +12,8 @@ use wprs_feeds::Response;
 use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, PhpArray, Value};
 
-const ACTIONS: [&str; 6] = [
+const ACTIONS: [&str; 7] = [
+    "get-revision-diffs",
     "health-check-site-status-result",
     "closed-postboxes",
     "hidden-columns",
@@ -65,6 +66,10 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "meta-box-order" => meta_box_order(ctx, &request)?,
         "get-community-events" => community_events(ctx, &request)?,
         "health-check-site-status-result" => site_status_result(ctx, &request)?,
+        "get-revision-diffs" => {
+            let reply = super::revision::ajax_diffs(ctx, &request)?;
+            json(ctx, super::page::wp_json_encode(&reply).as_bytes())?
+        }
         _ => update_welcome_panel(ctx, &request)?,
     };
     Ok(Some(response))

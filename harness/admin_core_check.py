@@ -154,6 +154,60 @@ def mirror_pattern_caches(native):
     native.wp('eval-file', str(instance.ROOT / 'harness/php/admin-core-check.php'), 'mirror-pattern-caches')
 
 
+def revisions(native, users=None):
+    """Posts with fixed-ID revisions (harness/php/admin-core-check.php)."""
+    native.wp('eval-file', str(instance.ROOT / 'harness/php/admin-core-check.php'), 'revisions')
+
+
+def locked_revisions(native, users=None):
+    """The same, with an editor's current edit lock on post 9001."""
+    native.wp('eval-file', str(instance.ROOT / 'harness/php/admin-core-check.php'), 'revisions', 'lock')
+
+
+def revision_diffs(role, post_id, compares):
+    return [('action', 'get-revision-diffs'), ('post_id', post_id), *[('compare[]', c) for c in compares]]
+
+
+REVISION = '/wp-admin/revision.php'
+REVISION_PROGRAMS = [
+    ('revision-default', 'administrator', 'GET', REVISION + '?revision=9003', None, revisions),
+    ('revision-first', 'administrator', 'GET', REVISION + '?revision=9002', None, revisions),
+    ('revision-current', 'administrator', 'GET', REVISION + '?revision=9005', None, revisions),
+    ('revision-autosave', 'administrator', 'GET', REVISION + '?revision=9004', None, revisions),
+    ('revision-compare-two', 'administrator', 'GET', REVISION + '?from=9002&to=9005', None, revisions),
+    ('revision-compare-swapped', 'administrator', 'GET', REVISION + '?from=9005&to=9003', None, revisions),
+    ('revision-page-single', 'administrator', 'GET', REVISION + '?revision=9011', None, revisions),
+    ('revision-no-current', 'administrator', 'GET', REVISION + '?revision=9022', None, revisions),
+    ('revision-editor', 'editor', 'GET', REVISION + '?revision=9003&action=view', None, revisions),
+    ('revision-author-denied', 'author', 'GET', REVISION + '?revision=9003', None, revisions),
+    ('revision-locked', 'administrator', 'GET', REVISION + '?revision=9003', None, locked_revisions),
+    ('revision-fixture', 'administrator', 'GET', REVISION + '?revision=36', None),
+    ('revision-fixture-author', 'author', 'GET', REVISION + '?revision=36', None),
+    ('revision-orphan', 'administrator', 'GET', REVISION + '?revision=38', None),
+    ('revision-post-not-revision', 'administrator', 'GET', REVISION + '?revision=13', None),
+    ('revision-bad-to', 'administrator', 'GET', REVISION + '?to=abc&from=1', None),
+    ('revision-restore', 'administrator', 'GET',
+     REVISION + '?revision=9003&action=restore&_wpnonce={nonce:restore9003}', None, revisions),
+    ('revision-restore-autosave', 'administrator', 'GET',
+     REVISION + '?revision=9004&action=restore&_wpnonce={nonce:restore9004}', None, revisions),
+    ('revision-restore-bad-nonce', 'administrator', 'GET',
+     REVISION + '?revision=9003&action=restore&_wpnonce=0123456789', None, revisions),
+    ('revision-restore-locked', 'administrator', 'GET',
+     REVISION + '?revision=9003&action=restore&_wpnonce={nonce:restore9003}', None, locked_revisions),
+    ('revision-restore-fixture', 'administrator', 'GET',
+     REVISION + '?revision=36&action=restore&_wpnonce={nonce:restore36}', None),
+    ('revision-diffs', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     revision_diffs('administrator', '9001', ['9002:9003', '0:9002', '9005:9001', '9003:9021', 'abc:9003', '9004:9005']),
+     revisions),
+    ('revision-diffs-page', 'editor', 'POST', '/wp-admin/admin-ajax.php',
+     revision_diffs('editor', '9010', ['0:9011', '9011:9010']), revisions),
+    ('revision-diffs-missing', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     revision_diffs('administrator', '999999', ['1:2'])),
+    ('revision-diffs-denied', 'author', 'POST', '/wp-admin/admin-ajax.php',
+     revision_diffs('author', '9001', ['9002:9003']), revisions),
+]
+
+
 # An activation, then the next load's check_theme_switched() on both servers.
 SWITCH = {'after': [('administrator', '/wp-admin/themes.php?activated=true')],
           'before_compare': mirror_pattern_caches}
@@ -179,7 +233,9 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('deleteempty', 'delete-theme_'), ('switchempty', 'switch-theme_'),
                ('switchtwentytwentyfive', 'switch-theme_twentytwentyfive'),
                ('activatenope', 'activate-plugin_nope.php'), ('activateindex', 'activate-plugin_index.php'),
-               ('deactivatenope', 'deactivate-plugin_nope.php'), ('bulkplugins', 'bulk-plugins')]
+               ('deactivatenope', 'deactivate-plugin_nope.php'), ('bulkplugins', 'bulk-plugins'),
+               ('restore9003', 'restore-post_9003'), ('restore9004', 'restore-post_9004'),
+               ('restore36', 'restore-post_36')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -387,6 +443,7 @@ PROGRAMS = [
      lambda native, users=None: native.wp('transient', 'delete', 'update_core', '--network')),
     # Saved layouts read back by the dashboard.
     ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
+    *REVISION_PROGRAMS,
 ]
 
 
