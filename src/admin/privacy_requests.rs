@@ -56,6 +56,7 @@ const KNOWN: &[&str] = &[
     "type_of_action",
     "submit",
     "request_id",
+    "privacy_action_email_retry",
 ];
 
 fn field(row: &Row, name: &str) -> Vec<u8> {
@@ -179,12 +180,49 @@ fn settings_errors(ctx: &mut Ctx, notices: &[Notice]) -> Result<String> {
 /// _wp_personal_data_handle_actions() for the add-request form.
 fn handle_actions(ctx: &mut Ctx, admin: &Admin, request: &Request) -> Result<Vec<Notice>> {
     let mut notices = Vec::new();
-    if request
+    if let Some(retry) = request
         .post
         .get(&Key::from_bytes(b"privacy_action_email_retry".to_vec()))
-        .is_some()
     {
-        return unsupported("the privacy request email retry");
+        // check_admin_referer( 'bulk-privacy_requests' ), then
+        // _wp_privacy_resend_request() for the first key.
+        if let Some(_response) = super::terms::check_admin_referer(
+            ctx,
+            admin,
+            request,
+            "bulk-privacy_requests",
+            "_wpnonce",
+        )? {
+            return unsupported("the privacy request nonce failure page");
+        }
+        let id = match retry {
+            Value::Array(list) => match list.iter().next() {
+                Some((Key::Int(id), _)) => id.abs(),
+                Some((Key::String(id), _)) => int(id).abs(),
+                None => 0,
+            },
+            _ => 0,
+        };
+        let rest = |e: wprs_rest::RestError| e.to_string();
+        let message = if wprs_rest::get_user_request(ctx, id)
+            .map_err(rest)?
+            .is_none()
+        {
+            ("Invalid personal data request.", "error")
+        } else if wp_send_user_request(ctx, id)? {
+            ("Confirmation request sent again successfully.", "success")
+        } else {
+            (
+                "Unable to send personal data export confirmation email.",
+                "error",
+            )
+        };
+        notices.push(Notice {
+            code: "privacy_action_email_retry",
+            message: message.0.into(),
+            kind: message.1,
+        });
+        return Ok(notices);
     }
     let action = match request.post.get(&Key::from_bytes(b"action".to_vec())) {
         Some(Value::String(a)) => a.clone(),
@@ -765,7 +803,10 @@ fn column_next_steps(ctx: &mut Ctx, row: &Row, nonce: &str, k: Kind) -> Result<S
             let url = esc_url(ctx, url.as_bytes())?;
             format!("<a href=\"{url}\">Remove request</a>")
         }
-        _ => return unsupported("failed export requests in the list"),
+        b"request-failed" => format!(
+            "<button type=\"submit\" class=\"button-link\" name=\"privacy_action_email_retry[{id}]\" id=\"privacy_action_email_retry[{id}]\">Retry</button>"
+        ),
+        _ => String::new(),
     })
 }
 
@@ -829,7 +870,8 @@ fn gmt_timestamp(value: &[u8]) -> Result<i64> {
 
 /// export-personal-data.php / erase-personal-data.php.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str, k: Kind) -> Result<Response> {
-    let request = Request::parse_with_lists(ctx, query, &["request_id"])?;
+    let request =
+        Request::parse_with_lists(ctx, query, &["request_id", "privacy_action_email_retry"])?;
     for array in [&request.get, &request.post] {
         for (key, _) in array.iter() {
             let name = match key {
@@ -885,20 +927,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str, k: Kind) -> Result<Response> {
     help(&mut admin, &lossy(&guide), k);
     let notices = handle_actions(ctx, &admin, &request)?;
     // _wp_personal_data_cleanup_requests(): pending requests past the key
-    // expiry turn failed. WP_Date_Query compares post_modified with a local
-    // cutoff; the UTC columns give the same answer for rows whose two dates
-    // agree, which is how every request is written. Any such row refuses.
-    let p = ctx.table_prefix();
-    let now = wprs_auth::cookie::AuthContext::now(ctx);
-    let cutoff = wprs_php::date::gmdate_mysql(now - 86_400);
-    let expired = ctx
-        .query_column(&format!(
-            "SELECT ID FROM {p}posts WHERE post_type = 'user_request' AND post_status = 'request-pending' AND post_modified_gmt < '{cutoff}' LIMIT 1"
-        ))
-        .map_err(|e| e.to_string())?;
-    if !expired.is_empty() {
-        return unsupported("failing expired privacy requests");
-    }
+    // expiry turn failed.
+    wprs_rest::wp_personal_data_cleanup_requests(ctx).map_err(|e| e.to_string())?;
     admin.enqueue_script("privacy-tools")?;
     let per_page_option = format!("{}_requests_per_page", k.request_type);
     let per_page = list_table::items_per_page(ctx, &per_page_option)?;

@@ -57,8 +57,8 @@ mod user_requests;
 pub use user_requests::{
     REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
     user_request_admin_notified, wp_create_user_request, wp_delete_user_request,
-    wp_generate_user_request_key, wp_privacy_account_request_confirmed,
-    wp_privacy_completed_request,
+    wp_generate_user_request_key, wp_personal_data_cleanup_requests,
+    wp_privacy_account_request_confirmed, wp_privacy_completed_request,
 };
 mod users;
 mod view_config;

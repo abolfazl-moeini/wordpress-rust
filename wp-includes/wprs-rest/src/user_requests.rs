@@ -460,3 +460,31 @@ pub fn wp_delete_user_request<C: RestContext>(ctx: &mut C, id: i64) -> Result<bo
     crate::post_deletes::delete_rows(ctx, id)?;
     Ok(true)
 }
+
+/// privacy-tools.php::_wp_personal_data_cleanup_requests(): pending
+/// requests whose post_modified is before ( now - DAY_IN_SECONDS ), in site
+/// time as WP_Date_Query compares it, turn request-failed with an emptied
+/// post_password (wp_update_post).
+pub fn wp_personal_data_cleanup_requests<
+    C: RestContext + wprs_options::transients::TransientContext,
+>(
+    ctx: &mut C,
+) -> Result<(), RestError> {
+    require_unhooked(ctx, "user_request_key_expiration")?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let cutoff = site_time(ctx, now - 86_400)?;
+    let prefix = ctx.table_prefix();
+    let ids = ctx.query_column(&format!(
+        "SELECT ID FROM {prefix}posts WHERE post_type = 'user_request' AND post_status = 'request-pending' AND post_modified < '{}' ORDER BY post_date DESC",
+        String::from_utf8_lossy(&wprs_db::esc_sql(&cutoff))
+    ))?;
+    for id in ids {
+        update_status(
+            ctx,
+            Value::String(id).to_int(),
+            b"request-failed",
+            Some(b""),
+        )?;
+    }
+    Ok(())
+}

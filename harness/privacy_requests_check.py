@@ -65,6 +65,10 @@ PROGRAMS = [
      SCREEN + '?action=complete&request_id%5B0%5D={id0}&_wpnonce={bulk}', 0),
     ('bulk-delete', 'administrator', [('pending@example.test', 'pending'), ('confirmed@example.test', 'confirmed')],
      bulk('delete', 2), 0),
+    ('screen-cleanup', 'administrator', [('stale@example.test', 'expired')], None, 0),
+    ('retry', 'administrator', [('failed@example.test', 'failed')],
+     [('_wpnonce', '{bulk}'), ('_wp_http_referer', SCREEN), ('action', '-1'),
+      ('privacy_action_email_retry[{id0}]', 'Retry'), ('action2', '-1')], 1),
     ('bulk-delete-missing', 'administrator', [('pending@example.test', 'pending')],
      [('_wpnonce', '{bulk}'), ('_wp_http_referer', SCREEN), ('action', 'delete'), ('request_id[]', '{id0}'),
       ('request_id[]', '999999'), ('action2', '-1')], 0),
@@ -173,7 +177,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             path = fill(form)
                         elif form is not None:
                             method = 'POST'
-                            body = urlencode([(k, fill(v)) for k, v in form]).encode()
+                            body = urlencode([(fill(k), fill(v)) for k, v in form]).encode()
                             headers['Content-Type'] = 'application/x-www-form-urlencoded'
                         mail_capture.reset()
                         errors, stable, responses = send(fetch, base, path, headers, method, body)

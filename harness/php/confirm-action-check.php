@@ -19,7 +19,19 @@ if ($mode === 'setup-requests') {
     // listable status).
     $data['ids'] = [];
     foreach ($data['requests'] as [$email, $status]) {
-        $id = wp_create_user_request($email, $data['type'] ?? 'export_personal_data', [], $status);
+        // 'expired': pending, last modified two days ago (the cleanup fails
+        // it); 'failed': already failed.
+        $create = in_array($status, ['expired', 'failed'], true) ? 'pending' : $status;
+        $id = wp_create_user_request($email, $data['type'] ?? 'export_personal_data', [], $create);
+        if ($status === 'expired') {
+            $wpdb->update($wpdb->posts, ['post_modified' => date('Y-m-d H:i:s', strtotime(get_post_field('post_modified', $id)) - 2 * DAY_IN_SECONDS),
+                'post_modified_gmt' => gmdate('Y-m-d H:i:s', time() - 2 * DAY_IN_SECONDS)], ['ID' => $id]);
+            clean_post_cache($id);
+        }
+        if ($status === 'failed') {
+            $wpdb->update($wpdb->posts, ['post_status' => 'request-failed'], ['ID' => $id]);
+            clean_post_cache($id);
+        }
         if (is_wp_error($id)) { throw new RuntimeException('Could not create the request'); }
         $data['ids'][] = $id;
         if ($status === 'confirmed') { update_post_meta($id, '_wp_user_request_confirmed_timestamp', time()); }
