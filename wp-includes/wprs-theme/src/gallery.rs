@@ -301,7 +301,18 @@ pub fn shortcode<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8
         .as_ref()
         .is_some_and(|m| m.flags.is_feed)
     {
-        return unsupported("gallery shortcodes in feeds");
+        let mut output = b"\n".to_vec();
+        for attachment in &attachments {
+            output.extend(match link.as_slice() {
+                // wp_get_attachment_image( $att_id, $size, false, $attr ) with
+                // the shortcode attributes as image attributes.
+                b"none" => return unsupported("feed galleries without links"),
+                b"" => attachment_link(ctx, attachment, &size, true, &[])?,
+                _ => attachment_link(ctx, attachment, &size, false, &[])?,
+            });
+            output.push(b'\n');
+        }
+        return Ok(output);
     }
     let tag = |name: &str| -> Result<Vec<u8>, ThemeError> {
         let value = string(get(&atts, name).unwrap_or(Value::Null), name)?;

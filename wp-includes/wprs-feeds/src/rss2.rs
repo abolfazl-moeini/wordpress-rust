@@ -777,9 +777,12 @@ pub(crate) fn categories<C: FeedContext>(
                 list.extend_from_slice(b"\" />");
             }
             FeedKind::Rss2 | FeedKind::Rss => {
-                if name.contains(&b'&') {
-                    return unsupported("html_entity_decode of term names with entities");
+                // html_entity_decode( $cat_name, ENT_COMPAT, get_option( 'blog_charset' ) ).
+                let charset = option(ctx, "blog_charset")?;
+                if !charset.eq_ignore_ascii_case(b"UTF-8") {
+                    return unsupported("html_entity_decode for non-UTF-8 charsets");
                 }
+                let name = wprs_formatting::html401::html_entity_decode_compat(&name);
                 list.extend_from_slice(b"\t\t<category><![CDATA[");
                 list.extend_from_slice(&name);
                 list.extend_from_slice(b"]]></category>\n");
@@ -836,21 +839,101 @@ pub fn the_guid<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, Feed
     esc_url(ctx, &guid)
 }
 
-/// Refuses posts with enclosure metadata (rss_enclosure()/atom_enclosure()
-/// output is not ported); password-protected posts print nothing.
-pub(crate) fn require_no_enclosure<C: FeedContext>(
+/// get_post_custom()['enclosure'] for the feed item, in meta_id order;
+/// empty when post_password_required() (both enclosure functions return).
+fn enclosure_values<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<Vec<u8>>, FeedError> {
+    if content::post_password_required(ctx, post) {
+        return Ok(Vec::new());
+    }
+    let prefix = ctx.table_prefix();
+    let id = post_id(post);
+    Ok(ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' ORDER BY meta_id ASC"
+    ))?)
+}
+
+/// feed.php::rss_enclosure() output.
+pub(crate) fn rss_enclosure<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let mut out = Vec::new();
+    for value in enclosure_values(ctx, post)? {
+        if ctx.hooks().has("rss_enclosure", None, None).to_bool() {
+            return unsupported("rss_enclosure callbacks");
+        }
+        let parts: Vec<&[u8]> = value.split(|c| *c == b'\n').collect();
+        if parts.len() < 3 {
+            continue;
+        }
+        let url = esc_url(ctx, wprs_formatting::protocols::trim(parts[0]))?;
+        let length = Value::String(wprs_formatting::protocols::trim(parts[1]).to_vec())
+            .to_int()
+            .unsigned_abs();
+        // preg_split( '/[ \t]/', trim( $enclosure[2] ) )[0].
+        let kind = wprs_formatting::protocols::trim(parts[2]);
+        let kind = kind
+            .split(|c| *c == b' ' || *c == b'\t')
+            .next()
+            .unwrap_or_default();
+        let kind = crate::content::esc_attr(ctx, kind)?;
+        out.extend_from_slice(b"<enclosure url=\"");
+        out.extend(url);
+        out.extend_from_slice(format!("\" length=\"{length}\" type=\"").as_bytes());
+        out.extend(kind);
+        out.extend_from_slice(b"\" />\n");
+    }
+    Ok(out)
+}
+
+/// PHP is_numeric() for a string.
+fn is_numeric(value: &[u8]) -> bool {
+    Value::String(value.to_vec()).numeric_value().is_some()
+}
+
+/// feed.php::atom_enclosure() output.
+pub(crate) fn atom_enclosure<C: FeedContext>(
     ctx: &mut C,
     post: &Row,
-) -> Result<(), FeedError> {
-    if !content::post_password_required(ctx, post) {
-        let prefix = ctx.table_prefix();
-        let id = post_id(post);
-        let rows = ctx.query_column(&format!("SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' LIMIT 1"))?;
-        if !rows.is_empty() {
-            return unsupported("RSS enclosures");
+) -> Result<Vec<u8>, FeedError> {
+    let values = enclosure_values(ctx, post)?;
+    if values.is_empty() {
+        return Ok(Vec::new());
+    }
+    for hook in ["atom_enclosure", "mime_types", "upload_mimes"] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
         }
     }
-    Ok(())
+    if ctx.current_user_id() != 0 {
+        return unsupported("atom enclosures for logged-in users");
+    }
+    // get_allowed_mime_types() for a visitor without unfiltered_html.
+    let mimes = wprs_media::mime::allowed_mime_types(false);
+    let mut out = Vec::new();
+    for value in values {
+        let parts: Vec<&[u8]> = value.split(|c| *c == b'\n').collect();
+        let url = wprs_formatting::protocols::trim(parts[0]).to_vec();
+        let mut length: Vec<u8> = b"0".to_vec();
+        let mut kind: Vec<u8> = Vec::new();
+        for part in parts.iter().skip(1).take(2) {
+            if is_numeric(part) {
+                length = wprs_formatting::protocols::trim(part).to_vec();
+            } else if mimes.iter().any(|(_, mime)| mime.as_bytes() == *part) {
+                kind = wprs_formatting::protocols::trim(part).to_vec();
+            }
+        }
+        let url = esc_url(ctx, &url)?;
+        // %d of esc_attr( $length ).
+        let length = crate::content::esc_attr(ctx, &length)?;
+        let length = Value::String(length).to_int();
+        let kind = crate::content::esc_attr(ctx, &kind)?;
+        out.extend_from_slice(b"<link href=\"");
+        out.extend(url);
+        out.extend_from_slice(
+            format!("\" rel=\"enclosure\" length=\"{length}\" type=\"").as_bytes(),
+        );
+        out.extend(kind);
+        out.extend_from_slice(b"\" />\n");
+    }
+    Ok(out)
 }
 
 fn item<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
@@ -949,15 +1032,7 @@ fn item<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
         out.extend_from_slice(b"</slash:comments>\n\t\t");
     }
     out.extend_from_slice(b"\n\t\t");
-    // rss_enclosure: anonymous password posts print nothing; otherwise the
-    // enclosure meta must be absent (enclosure output is not ported).
-    if !content::post_password_required(ctx, post) {
-        let id = post_id(post);
-        let rows = ctx.query_column(&format!("SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' LIMIT 1"))?;
-        if !rows.is_empty() {
-            return unsupported("RSS enclosures");
-        }
-    }
+    out.extend(rss_enclosure(ctx, post)?);
     out.extend_from_slice(b"\n\t\t\t</item>\n");
     Ok(out)
 }
