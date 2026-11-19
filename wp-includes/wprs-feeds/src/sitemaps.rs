@@ -738,7 +738,7 @@ fn render_xml<C: FeedContext>(
                 body.push(b'<');
                 body.extend(&name);
                 body.push(b'>');
-                body.extend(escaped);
+                body.extend(simplexml_text(&escaped)?);
                 body.extend_from_slice(b"</");
                 body.extend(&name);
                 body.push(b'>');
@@ -748,6 +748,58 @@ fn render_xml<C: FeedContext>(
         body.extend(format!("</{root}>\n").as_bytes());
     }
     Ok(xml_response(body))
+}
+
+/// SimpleXMLElement::addChild( $name, $value ) parses the entity references
+/// in $value (libxml xmlStringGetNodeList), and asXML() escapes the text
+/// again: `&`, `<`, `>` and carriage returns.
+fn simplexml_text(value: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let mut text = Vec::new();
+    let mut i = 0;
+    while i < value.len() {
+        if value[i] != b'&' {
+            text.push(value[i]);
+            i += 1;
+            continue;
+        }
+        let Some(end) = value[i..].iter().position(|c| *c == b';').map(|e| i + e) else {
+            return unsupported("unterminated entity reference in sitemap text");
+        };
+        let name = &value[i + 1..end];
+        let decoded: Option<u32> = match name {
+            b"amp" => Some(u32::from(b'&')),
+            b"lt" => Some(u32::from(b'<')),
+            b"gt" => Some(u32::from(b'>')),
+            b"quot" => Some(u32::from(b'"')),
+            b"apos" => Some(u32::from(b'\'')),
+            [b'#', b'x' | b'X', hex @ ..]
+                if !hex.is_empty() && hex.iter().all(u8::is_ascii_hexdigit) =>
+            {
+                u32::from_str_radix(std::str::from_utf8(hex).unwrap_or(""), 16).ok()
+            }
+            [b'#', dec @ ..] if !dec.is_empty() && dec.iter().all(u8::is_ascii_digit) => {
+                std::str::from_utf8(dec).ok().and_then(|d| d.parse().ok())
+            }
+            _ => None,
+        };
+        let Some(c) = decoded.and_then(char::from_u32).filter(|c| *c != '\0') else {
+            return unsupported("undefined entity reference in sitemap text");
+        };
+        let mut buf = [0u8; 4];
+        text.extend(c.encode_utf8(&mut buf).as_bytes());
+        i = end + 1;
+    }
+    let mut out = Vec::with_capacity(text.len());
+    for c in text {
+        match c {
+            b'&' => out.extend(b"&amp;"),
+            b'<' => out.extend(b"&lt;"),
+            b'>' => out.extend(b"&gt;"),
+            b'\r' => out.extend(b"&#13;"),
+            c => out.push(c),
+        }
+    }
+    Ok(out)
 }
 
 fn xml_response(body: Vec<u8>) -> Response {
