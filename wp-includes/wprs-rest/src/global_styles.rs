@@ -573,13 +573,9 @@ pub(crate) fn update_item<C: RestContext + 'static>(
         args.get(&Key::from_bytes(name.as_bytes().to_vec()))
             .cloned()
     };
-    for name in [
-        "status", "slug", "date", "author", "meta", "content", "excerpt",
-    ] {
-        if arg(name).is_some() {
-            return unsupported(format!("global styles writes with the {name} argument"));
-        }
-    }
+    // Only id, styles, settings and title are the route's arguments;
+    // prepare_item_for_database reads nothing else, so other request
+    // fields (status, slug, author, ...) are ignored unvalidated.
     let existing: Option<serde_json::Value> =
         serde_json::from_slice(&field(&before, "post_content"))
             .ok()

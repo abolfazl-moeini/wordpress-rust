@@ -267,6 +267,9 @@ SAVES = [
         ('DELETE', '/?rest_route=/wp/v2/templates/twentytwentyfive//page-sample-page&force=true', None),
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'text': '#222222'}}}),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&context=embed', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'status': 'draft', 'slug': 'x', 'author': 999, 'content': 'ignored', 'title': 'Kept'}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&context=embed&_embed=true', None),
     ]),
     ('save-global-styles', [
