@@ -109,3 +109,19 @@ Captured mail (owner-approved 2026-11-18):
   `+` and `/` removed, so up to 43 alphanumerics) and MIME boundary
   strings (`b1=_<id>`, `b2=_<id>`, `b3=_<id>`) wherever they occur. Nothing
   else in a message is normalised.
+
+Personal data export archives (owner delegated to the integrator, approved
+2026-11-19):
+
+- `admin:privacy-requests` compares the zip that
+  wp_privacy_generate_personal_data_export_file() writes. Its file name is
+  `wp-personal-data-file-<wp_generate_password( 32, false, false )>.zip`, random
+  by construction: each side must hold exactly one archive whose name matches
+  `wp-personal-data-file-[A-Za-z0-9]{32}\.zip` (and nothing else but
+  `index.php`), and only that shape is proven. The archive bytes (entry
+  timestamps, compression) are not compared; the entry names and order and
+  the unzipped bytes of every entry (`export.json`, `index.html`) are exact.
+- The target's `_export_file_name` meta is aligned to the reference's after
+  each side's value is proven equal to its archive name, and the target's
+  name is replaced by the reference's in its export email and in the Ajax
+  response's `url`. Nothing else is normalised.

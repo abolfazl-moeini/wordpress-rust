@@ -96,6 +96,10 @@ capabilities) and M5 (REST reads).
   options.php saves (`admin:settings` 15 screens, `admin:settings-writes`
   14 programs). The writing form (random strings), permalinks
   (got_url_rewrite, owner decision pending) and plugin policy texts refuse.
+- Site editor font library: font family create/update/force-delete (with
+  child faces and files), font face uploads (woff/woff2/ttf/otf into
+  uploads/fonts) and deletes, font collections (none registered: Google Fonts
+  deviation). Classic menu to navigation conversion waits on nav menu items.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 
