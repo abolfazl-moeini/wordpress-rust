@@ -976,6 +976,35 @@ def query_cases(selected):
     return results
 
 
+def query_args_cases(selected):
+    """`new WP_Query( $args )` for argument arrays no URL reaches (meta
+    queries, array orderby): request SQL, post IDs and counts must match."""
+    cases = json.loads((ROOT / 'harness/query_args.json').read_text())
+    ids = {f"query-args:{case['id']}" for case in cases}
+    if selected is not None and selected != 'query-args:main' and selected not in ids:
+        return []
+    chosen = [case for case in cases if selected in (None, 'query-args:main', f"query-args:{case['id']}")]
+    inputs = LOCAL / 'query-args-inputs.json'
+    json_write(inputs, chosen)
+    expected = json.loads(native.wp('eval-file', str(ROOT / 'harness/php/query-args-check.php'), str(inputs)))
+    process = subprocess.run([str(BINARY), 'query-check', '--config', str(target_config()), str(inputs)],
+                             text=True, capture_output=True, timeout=300)
+    if process.returncode:
+        raise RuntimeError('Query arguments probe failed: ' + process.stderr)
+    actual = json.loads(process.stdout)
+    results = []
+    for want, got in zip(expected, actual):
+        diffs = {key: {'reference': want[key], 'wprs': got.get(key)} for key in want if got.get(key) != want[key]}
+        if 'error' in got:
+            diffs['error'] = got['error']
+        results.append({'id': f"query-args:{want['id']}", 'kind': 'query', 'passed': not diffs,
+                        'differences': diffs})
+    if selected in (None, 'query-args:main'):
+        results.append({'id': 'query-args:main', 'kind': 'query-suite',
+                        'passed': len(results) == len(cases) and all(r['passed'] for r in results)})
+    return results
+
+
 def transient_live_cases(selected):
     case_id = 'transients:live-ctx'
     if selected is not None and selected != case_id:
@@ -1194,6 +1223,8 @@ def run(command, selected=None):
             report['cases'].extend(block_registry_cases(selected))
         with stage('cases: query_cases'):
             report['cases'].extend(query_cases(selected))
+        with stage('cases: query_args_cases'):
+            report['cases'].extend(query_args_cases(selected))
         from theme_check import cases as theme_cases, block_cases as theme_block_cases, pattern_cases as theme_pattern_cases, json_cases as theme_json_cases, canvas_cases as theme_canvas_cases
         with stage('cases: theme_cases'):
             report['cases'].extend(theme_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))

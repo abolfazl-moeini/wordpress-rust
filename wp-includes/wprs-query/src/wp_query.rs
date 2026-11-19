@@ -7,6 +7,7 @@
 //! core types, query caching and `posts_*` filters other than
 //! `posts_request`/`the_posts`, which run with their source arguments.
 use crate::date_query::{DateQuery, wp_checkdate};
+use crate::meta_query::MetaQuery;
 use crate::tax_query::{Clause, TaxQuery, parse_id_list};
 use crate::{
     QueryContext, QueryError, Row, absint, empty, get, int, is_scalar, isset, key, ne_empty_string,
@@ -66,6 +67,8 @@ pub struct WpQuery {
     pub vars: PhpArray,
     pub flags: Flags,
     pub tax_query: TaxQuery,
+    /// get_posts' WP_Meta_Query.
+    pub meta_query: MetaQuery,
     /// The `date_query` argument's WP_Date_Query, once get_posts built it.
     pub date_query: Option<DateQuery>,
     pub request: Option<String>,
@@ -735,9 +738,6 @@ impl WpQuery {
         let prefix = ctx.table_prefix();
         let posts = format!("{prefix}posts");
         for name in [
-            "meta_key",
-            "meta_value",
-            "meta_query",
             "comment_count",
             "post_password",
             "has_password",
@@ -761,6 +761,8 @@ impl WpQuery {
             ));
         }
         let by_filename = std::mem::take(&mut self.allow_query_attachment_by_filename);
+        // Parse meta query.
+        self.meta_query = MetaQuery::parse_query_vars(&self.vars)?;
         let q = &mut self.vars;
         let f = self.flags;
         let mut where_ = String::new();
@@ -1198,7 +1200,7 @@ impl WpQuery {
                 set(&mut self.vars, "tag_id", Value::Int(term_id));
             }
         }
-        if !self.tax_query.is_empty() || by_filename {
+        if !self.tax_query.is_empty() || !self.meta_query.queries.is_empty() || by_filename {
             groupby = format!("{posts}.ID");
         }
         let q = &mut self.vars;
@@ -1307,6 +1309,11 @@ impl WpQuery {
                 " LEFT JOIN {prefix}postmeta AS sq1 ON ( {posts}.ID = sq1.post_id AND sq1.meta_key = '_wp_attached_file' )"
             );
         }
+        if !self.meta_query.queries.is_empty() {
+            let clauses = self.meta_query.get_sql(ctx, "post", &posts, "ID")?;
+            join += &clauses.join;
+            where_ += &clauses.where_;
+        }
 
         // Order.
         let q = &mut self.vars;
@@ -1331,6 +1338,7 @@ impl WpQuery {
             _ => order,
         };
         set(q, "order", text(order.as_bytes()));
+        let mut text_orders: Vec<PhpArray> = Vec::new();
         let mut orderby = match get(q, "orderby") {
             None | Some(Value::Null) => format!("{posts}.post_date {order}"),
             Some(value) if empty(Some(value)) => {
@@ -1349,7 +1357,9 @@ impl WpQuery {
                 set(q, "orderby", Value::String(decoded.clone()));
                 let mut parsed = Vec::new();
                 for part in decoded.split(|c| *c == b' ') {
-                    if let Some(clause) = parse_orderby(&posts, q, part)? {
+                    if let Some(clause) =
+                        parse_orderby(&posts, q, &self.meta_query, part, &mut text_orders)?
+                    {
                         parsed.push(clause);
                     }
                 }
@@ -1361,8 +1371,34 @@ impl WpQuery {
                 }
                 orderby
             }
-            Some(_) => return Err(QueryError::Unsupported("array orderby values")),
+            Some(Value::Array(list)) => {
+                let list = list.clone();
+                let mut parsed = Vec::new();
+                for (k, value) in list.iter() {
+                    let name = match k {
+                        Key::Int(n) => n.to_string().into_bytes(),
+                        Key::String(s) => s.clone(),
+                    };
+                    let decoded = urldecode(&name);
+                    if decoded.contains(&b'\'')
+                        || decoded.contains(&b'"')
+                        || decoded.contains(&b'\\')
+                    {
+                        return Err(QueryError::Unsupported("slashed orderby values"));
+                    }
+                    if let Some(clause) =
+                        parse_orderby(&posts, q, &self.meta_query, &decoded, &mut text_orders)?
+                    {
+                        parsed.push(format!("{clause} {}", parse_order(Some(value))));
+                    }
+                }
+                parsed.join(", ")
+            }
+            Some(_) => return Err(QueryError::Unsupported("non-string orderby values")),
         };
+        for clause in &text_orders {
+            self.meta_query.guard_text_order(ctx, clause)?;
+        }
         if !var_empty(&self.vars, "s") {
             let q = &self.vars;
             let use_title = (!var_empty(q, "search_orderby_title")
@@ -2295,9 +2331,66 @@ fn parse_order(order: Option<&Value>) -> String {
 fn parse_orderby(
     posts: &str,
     vars: &PhpArray,
+    meta: &MetaQuery,
     orderby: &[u8],
+    text_orders: &mut Vec<PhpArray>,
 ) -> Result<Option<String>, QueryError> {
     let name = std::str::from_utf8(orderby).unwrap_or("");
+    // The meta keys: the primary clause's key, meta_value(_num) and the
+    // clause keys, once any meta clause exists.
+    if let Some((_, primary)) = meta.clauses.first() {
+        let field = |c: &PhpArray, n: &str| c.get(&key(n)).cloned().unwrap_or(Value::Null);
+        let text_of = |v: Value| php_string(Some(&v)).unwrap_or_default();
+        let primary_key = match field(primary, "key") {
+            v if v.to_bool() && is_scalar(Some(&v)) => Some(text_of(v)),
+            _ => None,
+        };
+        let alias = String::from_utf8_lossy(&text_of(field(primary, "alias"))).into_owned();
+        let core = [
+            "post_name",
+            "post_author",
+            "post_date",
+            "post_title",
+            "post_modified",
+            "post_parent",
+            "post_type",
+            "name",
+            "author",
+            "date",
+            "title",
+            "modified",
+            "parent",
+            "type",
+            "ID",
+            "menu_order",
+            "comment_count",
+            "rand",
+            "post__in",
+            "post_parent__in",
+            "post_name__in",
+        ];
+        if !core.contains(&name) {
+            if primary_key.as_deref() == Some(orderby) || name == "meta_value" {
+                text_orders.push(primary.clone());
+                return Ok(Some(if field(primary, "type").to_bool() {
+                    let cast =
+                        String::from_utf8_lossy(&text_of(field(primary, "cast"))).into_owned();
+                    format!("CAST({alias}.meta_value AS {cast})")
+                } else {
+                    format!("{alias}.meta_value")
+                }));
+            }
+            if name == "meta_value_num" {
+                return Ok(Some(format!("{alias}.meta_value+0")));
+            }
+            if let Some((_, clause)) = meta.clauses.iter().find(|(k, _)| k.as_bytes() == orderby) {
+                text_orders.push(clause.clone());
+                let alias = String::from_utf8_lossy(&text_of(field(clause, "alias"))).into_owned();
+                let cast = String::from_utf8_lossy(&text_of(field(clause, "cast"))).into_owned();
+                return Ok(Some(format!("CAST({alias}.meta_value AS {cast})")));
+            }
+        }
+    }
     Ok(match name {
         "post_name" | "post_author" | "post_date" | "post_title" | "post_modified"
         | "post_parent" | "post_type" | "ID" | "menu_order" | "comment_count" => {

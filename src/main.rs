@@ -917,9 +917,21 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             let config = config::Config::read(&config)?;
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
-            let paths: Vec<String> = serde_json::from_str(&std::fs::read_to_string(paths)?)?;
+            let items: Vec<serde_json::Value> =
+                serde_json::from_str(&std::fs::read_to_string(paths)?)?;
             let mut out = Vec::new();
-            for path in paths {
+            for item in items {
+                // A {id, args} object is a WP_Query arguments case.
+                let (path, args) = match item {
+                    serde_json::Value::String(path) => (path, None),
+                    serde_json::Value::Object(mut case) => (
+                        case.remove("id")
+                            .and_then(|v| v.as_str().map(str::to_string))
+                            .unwrap_or_default(),
+                        Some(case.remove("args").unwrap_or(serde_json::Value::Null)),
+                    ),
+                    _ => continue,
+                };
                 let mut ctx = Ctx {
                     method: "GET".into(),
                     utf8_charset: None,
@@ -964,6 +976,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     wprs_blocks::render::register_defaults(&mut hooks);
                     wprs_feeds::content::register_defaults(&mut hooks);
                     ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
+                }
+                if let Some(args) = args {
+                    out.push(query_args_check(&mut ctx, &path, args));
+                    continue;
                 }
                 out.push(query_check(
                     &mut ctx,
@@ -1644,6 +1660,25 @@ fn date_query_check(
         out.push(serde_json::Value::Object(row));
     }
     Ok(serde_json::Value::Array(out))
+}
+
+/// `new WP_Query( $args )` for a JSON argument object: the request SQL, the
+/// post IDs and the counts.
+fn query_args_check(ctx: &mut Ctx, id: &str, args: serde_json::Value) -> serde_json::Value {
+    let wprs_php::Value::Array(vars) = wprs_php::Value::from_json(args) else {
+        return json!({"id": id, "error": "arguments are not an object"});
+    };
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    if let Err(error) = query.query(ctx, vars) {
+        return json!({"id": id, "error": error.to_string()});
+    }
+    json!({
+        "id": id,
+        "request": query.request,
+        "posts": query.posts.iter().map(wprs_query::wp_query::post_id).collect::<Vec<_>>(),
+        "found_posts": query.found_posts,
+        "max_num_pages": query.max_num_pages,
+    })
 }
 
 fn query_check(

@@ -5,6 +5,7 @@
 //! features (meta queries, page paths, attachments, rewrite rules,
 //! logged-in visibility) fail explicitly rather than guessing.
 pub mod date_query;
+pub mod meta_query;
 pub mod rewrite;
 pub mod tax_query;
 pub mod wp;
