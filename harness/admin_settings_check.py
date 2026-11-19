@@ -23,6 +23,11 @@ SCREENS = [
     ('writing-subscriber', 'subscriber', '/wp-admin/options-writing.php'),
     ('privacy', 'administrator', '/wp-admin/options-privacy.php'),
     ('privacy-editor', 'editor', '/wp-admin/options-privacy.php'),
+    ('privacy-guide', 'administrator', '/wp-admin/options-privacy.php?tab=policyguide'),
+    ('privacy-guide-author', 'author', '/wp-admin/options-privacy.php?tab=policyguide'),
+    # After the guide cached core's text: the next screens check it again.
+    ('privacy-guide-again', 'administrator', '/wp-admin/options-privacy.php?tab=policyguide'),
+    ('media-after-guide', 'administrator', '/wp-admin/options-media.php'),
 ]
 
 # Compared after changing the options both screens print.
