@@ -67,3 +67,36 @@ add_filter(
  * it, and wprs has no core files under version control.
  */
 add_filter( 'automatic_updates_is_vcs_checkout', '__return_false' );
+
+/*
+ * Integrator-approved 2026-11-20 under the owner's delegation
+ * (docs/DEVIATIONS.md, "Site Health loopback requests"): the harness serves
+ * this site on its own port but names it by the fixture's Host, so a request
+ * to the site's own URL would reach nothing. Requests to the site's own
+ * http:// authority go to the port this server listens on, with the Host
+ * header kept, as on a deployed site where the URL reaches the server itself.
+ */
+add_filter(
+	'pre_http_request',
+	static function ( $response, $args, $url ) {
+		if ( false !== $response || ! empty( $args['_wprs_loopback'] ) || empty( $_SERVER['SERVER_PORT'] ) ) {
+			return $response;
+		}
+		$target = wp_parse_url( $url );
+		$home   = wp_parse_url( home_url() );
+		if ( 'http' !== ( $target['scheme'] ?? '' ) || ! isset( $target['host'], $home['host'] ) ) {
+			return $response;
+		}
+		$port = $target['port'] ?? 80;
+		if ( $target['host'] !== $home['host'] || $port !== ( $home['port'] ?? 80 ) || (int) $_SERVER['SERVER_PORT'] === $port ) {
+			return $response;
+		}
+		$args['_wprs_loopback'] = true;
+		$args['headers']        = (array) ( $args['headers'] ?? array() );
+		$args['headers']['Host'] = $target['host'] . ( isset( $target['port'] ) ? ':' . $target['port'] : '' );
+		$local = preg_replace( '#^http://[^/?]+#', 'http://127.0.0.1:' . (int) $_SERVER['SERVER_PORT'], $url );
+		return wp_remote_request( $local, $args );
+	},
+	9,
+	3
+);

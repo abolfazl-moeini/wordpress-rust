@@ -73,6 +73,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if matches!(pagenow, "link-manager.php" | "link-add.php" | "link.php") {
         return super::misc::link_screen(ctx, pagenow);
     }
+    if pagenow == "site-health.php" {
+        return super::site_health::serve(ctx, query);
+    }
     if pagenow == "update-core.php" {
         return super::update_core::serve(ctx, query);
     }

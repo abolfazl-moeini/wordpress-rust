@@ -257,6 +257,25 @@ UPDATE_CORE_PROGRAMS = [
 ]
 
 
+SITE_HEALTH = '/wp-admin/site-health.php'
+SITE_HEALTH_PROGRAMS = [
+    ('site-health', 'administrator', 'GET', SITE_HEALTH, None),
+    ('site-health-editor', 'editor', 'GET', SITE_HEALTH, None),
+    ('site-health-counts', 'administrator', 'GET', SITE_HEALTH, None,
+     health('{"good":"15","recommended":"3","critical":"1"}')),
+    ('site-health-other-tab', 'administrator', 'GET', SITE_HEALTH + '?tab=elsewhere', None),
+    ('site-health-version-check', 'administrator', 'GET', SITE_HEALTH + '?health-check-test-wp_version_check=1',
+     None),
+    ('site-health-https-updated', 'administrator', 'GET', SITE_HEALTH + '?https_updated=1', None),
+    ('site-health-https-failed', 'administrator', 'GET', SITE_HEALTH + '?https_updated=0', None),
+    ('site-health-closed-registration', 'administrator', 'GET', SITE_HEALTH, None,
+     lambda native, users=None: (native.wp('option', 'update', 'users_can_register', '1'),
+                                 native.wp('option', 'update', 'default_role', 'editor'),
+                                 native.wp('option', 'update', 'blog_public', '0'))),
+    ('site-health-switched-theme', 'administrator', 'GET', SITE_HEALTH, None, switched),
+]
+
+
 # An activation, then the next load's check_theme_switched() on both servers.
 SWITCH = {'after': [('administrator', '/wp-admin/themes.php?activated=true')],
           'before_compare': mirror_pattern_caches}
@@ -495,6 +514,7 @@ PROGRAMS = [
     ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
     *REVISION_PROGRAMS,
     *UPDATE_CORE_PROGRAMS,
+    *SITE_HEALTH_PROGRAMS,
 ]
 
 

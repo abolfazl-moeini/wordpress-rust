@@ -37,6 +37,7 @@ mod screen_ajax;
 mod screens;
 mod settings;
 mod site_editor;
+mod site_health;
 mod terms;
 mod text_diff;
 mod theme_switch;
@@ -111,6 +112,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/link.php" => "link.php",
         "/wp-admin/revision.php" => "revision.php",
         "/wp-admin/update-core.php" => "update-core.php",
+        "/wp-admin/site-health.php" => "site-health.php",
         "/wp-admin/about.php" => "about.php",
         "/wp-admin/credits.php" => "credits.php",
         "/wp-admin/freedoms.php" => "freedoms.php",

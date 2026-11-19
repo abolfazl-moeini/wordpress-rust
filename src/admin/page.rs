@@ -785,6 +785,11 @@ pub(crate) fn count_moderated(ctx: &mut Ctx, prefix: &str) -> Result<i64> {
 /// sanitize_url( get_rest_url() ): the rest_route query under plain
 /// permalinks, /wp-json/ under pretty ones (after /index.php for index
 /// permalinks, WP_Rewrite::using_index_permalinks()).
+/// rest_url( $path ).
+pub(crate) fn rest_url_path(ctx: &mut Ctx, path: &str) -> Result<String> {
+    Ok(format!("{}{path}", rest_url(ctx)?))
+}
+
 fn rest_url(ctx: &mut Ctx) -> Result<String> {
     require_unhooked(ctx, "rest_url")?;
     require_unhooked(ctx, "rest_url_prefix")?;

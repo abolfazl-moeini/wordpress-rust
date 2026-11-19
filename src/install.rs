@@ -623,6 +623,7 @@ pub(crate) fn install_site(
             accept: None,
             unported_login_constant: None,
             unported_write_constant: None,
+            disable_wp_cron: false,
             show_post_preview: false,
             comment_status_notify: false,
             mail,

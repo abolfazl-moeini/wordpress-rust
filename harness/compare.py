@@ -61,6 +61,42 @@ def parsed_css(source, declarations=False):
     return ['invalid-css', source] if has_error(parsed) else parsed
 
 
+# NORMALISE.md, "Site Health runtime tests": these Site Health test results
+# describe the server runtime (PHP, its extensions and limits, the disk), which
+# wprs reports as its own facts (docs/DEVIATIONS.md). Their structure, test
+# name, status and badge stay exact; only the human text is set aside.
+SITE_HEALTH_RUNTIME_TESTS = {
+    'php_version', 'php_extensions', 'php_default_timezone', 'php_sessions', 'ssl_support',
+    'file_uploads', 'opcode_cache', 'available_updates_disk_space', 'update_temp_backup_writable',
+    'autoloaded_options',
+}
+SITE_HEALTH_TEXT = ('label', 'description', 'actions')
+
+
+def site_health_result(value):
+    """A Site Health test result with its runtime text set aside."""
+    if (isinstance(value, dict) and value.get('test') in SITE_HEALTH_RUNTIME_TESTS
+            and {'label', 'status', 'badge', 'description'} <= value.keys()):
+        return {k: ('{runtime}' if k in SITE_HEALTH_TEXT else v) for k, v in value.items()}
+    return value
+
+
+def site_health_script(text):
+    """`var SiteHealth = {...};` with the direct runtime results set aside."""
+    match = re.search(r'^var SiteHealth = (\{.*\});$', text, re.M)
+    if not match:
+        return text
+    data = json.loads(match.group(1))
+    direct = data.get('site_status', {}).get('direct') if isinstance(data.get('site_status'), dict) else None
+    if not isinstance(direct, list):
+        return text
+    masked = [site_health_result(result) for result in direct]
+    if masked == direct:
+        return text
+    data['site_status']['direct'] = masked
+    return text[:match.start(1)] + json.dumps(data, ensure_ascii=False) + text[match.end(1):]
+
+
 def html_body(body):
     document = html5lib.parse(body, treebuilder='etree', namespaceHTMLElements=False)
 
@@ -77,7 +113,7 @@ def html_body(body):
         elif element.tag == 'script' and element.attrib.get('type', '').lower() in ('application/json', 'application/ld+json', 'importmap', 'speculationrules'):
             content = ['json', json.loads(element.text or '')]
         elif element.tag in ('pre', 'textarea', 'script'):
-            content = [element.text or '']
+            content = [site_health_script(element.text or '') if element.tag == 'script' else element.text or '']
             for child in element:
                 content.extend([node(child), child.tail or ''])
         else:
@@ -116,7 +152,7 @@ def normalized(response):
         for root in install_roots():
             body = body.replace(root, '{ABSPATH}')
     if 'json' in content_type:
-        body = json.loads(body)
+        body = site_health_result(json.loads(body))
     elif 'html' in content_type:
         body = html_body(body)
     elif 'xml' in content_type or 'rss' in content_type or 'atom' in content_type:

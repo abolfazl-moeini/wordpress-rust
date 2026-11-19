@@ -113,6 +113,7 @@ fn background_ctx(state: &crate::Boot) -> Result<Ctx> {
         accept: None,
         unported_login_constant: state.unported_login_constant,
         unported_write_constant: state.unported_write_constant,
+        disable_wp_cron: state.disable_wp_cron,
         show_post_preview: false,
         comment_status_notify: false,
         mail: std::sync::Arc::clone(&state.mail),

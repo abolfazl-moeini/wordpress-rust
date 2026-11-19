@@ -209,6 +209,34 @@ check would always find the repository's `.git`; the oracle mu-plugin
 filters `automatic_updates_is_vcs_checkout` to false so the status line
 compares like for like.
 
+## Site Health reports wprs runtime facts
+
+Reference: wp-admin/includes/class-wp-site-health.php. Owner rule of
+2026-11-19: tests about the PHP runtime report wprs facts. wprs has no PHP
+version, extensions, opcode cache, sessions, php.ini limits or update
+machinery, so `php_version`, `php_extensions`, `php_default_timezone`,
+`php_sessions`, `ssl_support`, `file_uploads`, `opcode_cache`,
+`update_temp_backup_writable` and `available_updates_disk_space` say what
+wprs does instead, with WordPress's result shape and status. `autoloaded_options`
+counts the same rows; its size is the JSON storage size ("Autoload size
+measures JSON storage"). The harness compares these results by keys, `test`,
+`status` and `badge` only (NORMALISE.md, "Site Health runtime tests").
+Every other test is ported exactly. Tests and filters that would need
+plugins (`site_status_tests`, stored update offers, a suggested persistent
+object cache) answer 501.
+
+## Site Health loopback requests
+
+Reference: get_test_rest_availability() and the loopback tests, which
+request the site's own URL. wprs has no outbound HTTP client and answers its
+own loopback requests in-process, with the current user's session: the REST
+API is available when the user can read `wp/v2/types/post` in the edit
+context. The harness serves the reference on its own port but names it by
+the fixture's Host, so its loopbacks reached nothing; the oracle mu-plugin
+sends requests for the site's own `http://` URL to the port the reference
+listens on, with the Host header kept, as a deployed site's loopback reaches
+its own server.
+
 ## Compiled-in themes cannot be deleted from themes.php
 
 themes.php?action=delete reaches delete_theme() only after its nonce,
