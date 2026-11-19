@@ -104,6 +104,10 @@ def install_roots():
     return sorted((root for root in roots if len(root) > 1), key=len, reverse=True)
 
 
+EMBED_RAND = re.compile(r'(wp-embed-share-(?:tab|description)-(?:wordpress|html)-[0-9]+-)[0-9]+')
+EMBED_SECRET = re.compile(r'((?:data-secret=(?:&quot;|")|[#?&](?:amp;)?secret=))[A-Za-z0-9]{10}(?![A-Za-z0-9])')
+
+
 def normalized(response):
     headers = {}
     for name, value in response['headers']:
@@ -115,6 +119,12 @@ def normalized(response):
     if isinstance(body, str):
         for root in install_roots():
             body = body.replace(root, '{ABSPATH}')
+    if isinstance(body, str) and 'html' in content_type and 'wp-embed' in body:
+        # Integrator decision 2026-11-20 (NORMALISE.md): the post embed
+        # template's per-request randoms, wp_rand() in the sharing dialog ids
+        # and wp_generate_password( 10 ) in the embed code's secret.
+        body = EMBED_RAND.sub(r'\1<rand>', body)
+        body = EMBED_SECRET.sub(r'\1<secret>', body)
     if 'json' in content_type:
         body = json.loads(body)
     elif 'html' in content_type:

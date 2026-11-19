@@ -582,10 +582,19 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         uid,
         &format!("{}persisted_preferences", ctx.table_prefix()),
     )?;
+    // wp_json_encode( get_user_meta( ..., true ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ).
+    fn plain(value: &Value) -> bool {
+        match value {
+            Value::Null | Value::Bool(_) | Value::Int(_) => true,
+            Value::String(s) => std::str::from_utf8(s).is_ok(),
+            Value::Array(array) => array.iter().all(|(_, v)| plain(v)),
+            _ => false,
+        }
+    }
     let preferences = match preferences {
         None => "\"\"".to_string(),
-        Some(Value::String(s)) if s.is_empty() => "\"\"".to_string(),
-        Some(_) => return unsupported("persisted block editor preferences"),
+        Some(value) if plain(&value) => php_json(&super::privacy_export::value_json(&value)),
+        Some(_) => return unsupported("persisted block editor preferences with floats or objects"),
     };
     admin.scripts.add_inline_script(
         "wp-preferences",

@@ -203,7 +203,7 @@ fn media_exporter(ctx: &mut Ctx, email: &[u8]) -> Result<(Vec<Json>, bool)> {
 
 /// A stored PHP value as JSON: lists (keys 0..n) as arrays, other arrays as
 /// objects, as json_encode() maps them.
-fn value_json(value: &Value) -> Json {
+pub(crate) fn value_json(value: &Value) -> Json {
     match value {
         Value::Null => Json::Null,
         Value::Bool(b) => Json::Bool(*b),

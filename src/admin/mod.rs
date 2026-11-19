@@ -39,7 +39,7 @@ mod settings;
 mod site_editor;
 mod terms;
 mod text_diff;
-mod theme_switch;
+pub(crate) mod theme_switch;
 mod themes;
 mod upload;
 mod user_edit;

@@ -1,5 +1,6 @@
 //! class-wp-rest-posts-controller.php::delete_item, post.php::wp_trash_post
-//! and wp_delete_post for draft/pending/trash posts without comments/children.
+//! and wp_delete_post for draft, pending, private, published and trashed
+//! posts without children (trashing refuses posts with comments).
 use crate::post_writes::{field, model_error, param, row_fields, set, site_time};
 use crate::{
     Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, assoc, posts,
@@ -60,11 +61,13 @@ pub(crate) fn delete<C: RestContext + 'static>(
             status: 410,
         }));
     }
-    // A published pattern is deleted with force (the Patterns screens);
-    // wp_delete_object_term_relationships then recounts its categories.
-    let published_pattern = force && ty.synced_pattern && status == b"publish";
-    if !matches!(status.as_slice(), b"draft" | b"pending" | b"trash") && !published_pattern {
-        return unsupported("REST deletion outside draft/pending/trash posts");
+    // Published and private posts (and published patterns, deleted with
+    // force from the Patterns screens) are deleted or trashed too.
+    if !matches!(
+        status.as_slice(),
+        b"draft" | b"pending" | b"trash" | b"publish" | b"private"
+    ) {
+        return unsupported("REST deletion outside draft/pending/private/publish/trash posts");
     }
     delete_checks(ctx, ty, id, &status)?;
     let prefix = ctx.table_prefix();
@@ -79,19 +82,8 @@ pub(crate) fn delete<C: RestContext + 'static>(
     }
     if force {
         let previous = posts::written_response(ctx, ty, id)?.data;
-        let mut recount = Vec::new();
-        for (taxonomy, _) in ty.taxonomies {
-            recount.push((
-                *taxonomy,
-                crate::post_save::object_tt_ids(ctx, id, taxonomy)?,
-            ));
-        }
+        // delete_rows() recounts the terms the post leaves.
         delete_rows(ctx, id)?;
-        for (taxonomy, tt_ids) in recount {
-            if !tt_ids.is_empty() {
-                crate::post_save::update_term_count(ctx, &tt_ids, taxonomy)?;
-            }
-        }
         return Ok(Ok(RestResponse::new(assoc(vec![
             ("deleted", Value::Bool(true)),
             ("previous", previous),
@@ -384,6 +376,24 @@ pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), Re
     ))?;
     for comment in comments {
         crate::comment_deletes::delete_comment(ctx, Value::String(comment).to_int(), false)?;
+    }
+    // wp_delete_object_term_relationships(): each taxonomy's terms lose the
+    // post and are recounted (a published post no longer counts).
+    let taxonomies = ctx.query_column(&format!(
+        "SELECT DISTINCT tt.taxonomy FROM {prefix}term_taxonomy AS tt INNER JOIN {prefix}term_relationships AS tr ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {id} ORDER BY tt.taxonomy"
+    ))?;
+    let mut recount = Vec::new();
+    for taxonomy in taxonomies {
+        let taxonomy = String::from_utf8(taxonomy)
+            .map_err(|_| RestError::Unsupported("non-UTF-8 taxonomy names".into()))?;
+        let tt_ids = crate::post_save::object_tt_ids(ctx, id, &taxonomy)?;
+        recount.push((taxonomy, tt_ids));
+    }
+    ctx.query_column(&format!(
+        "DELETE FROM {prefix}term_relationships WHERE object_id = {id}"
+    ))?;
+    for (taxonomy, tt_ids) in &recount {
+        crate::post_save::update_term_count(ctx, tt_ids, taxonomy)?;
     }
     let revisions = ctx.query_column(&format!(
         "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision'"

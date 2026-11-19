@@ -2055,3 +2055,362 @@ pub(crate) fn site_icon_tags<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, Th
     }
     Ok(out)
 }
+
+/// wp-includes/js/wp-embed-template.min.js and wp-embed.min.js, and
+/// css/wp-embed-template.min.css (the pinned copies).
+const EMBED_TEMPLATE_JS: &str = include_str!("../../js/wp-embed-template.min.js");
+const EMBED_JS: &str = include_str!("../../js/wp-embed.min.js");
+const EMBED_TEMPLATE_CSS: &str = include_str!("../../css/wp-embed-template.min.css");
+
+/// wp-includes/theme-compat/embed.php for one post or page:
+/// get_embed_template() finds no embed template in the bundled block
+/// themes, so header-embed, embed-content and footer-embed run with the
+/// default embed_head, embed_content_meta and embed_footer callbacks.
+pub fn render_embed<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, ThemeError> {
+    for hook in [
+        "embed_head",
+        "embed_footer",
+        "embed_content",
+        "embed_content_meta",
+        "enqueue_embed_scripts",
+        "embed_thumbnail_id",
+        "the_excerpt_embed",
+        "excerpt_more",
+        "embed_site_title_html",
+        "post_embed_url",
+        "embed_html",
+        "embed_template",
+        "embed_template_hierarchy",
+        "the_permalink",
+        "get_comments_link",
+        "language_attributes",
+        "wp_print_styles",
+        "wp_print_footer_scripts",
+        "print_footer_scripts",
+        "wp_head",
+        "wp_footer",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if !(main.flags.is_singular && main.post_count == 1) {
+        return unsupported("the embed 404 template");
+    }
+    let Some(post) = main.posts.first().cloned() else {
+        return unsupported("the embed 404 template");
+    };
+    let post_type = content::field(&post, "post_type");
+    if !matches!(post_type.as_slice(), b"post" | b"page") {
+        return unsupported("embeds of other post types");
+    }
+    if !content::field(&post, "post_password").is_empty() {
+        return unsupported("embeds of protected posts");
+    }
+    let id = post_id(&post);
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("embeds with a featured image");
+    }
+    let (queried, _) = get_queried_object(ctx, main)?;
+    let site = site_url(ctx, "")?;
+
+    // header-embed.php.
+    let title = document_title(ctx, main, &queried)?;
+    let mut head = Vec::new();
+    // embed_head 10: wp_robots, rel_canonical.
+    head.extend(robots(ctx, main)?);
+    if content::field(&post, "post_status") == b"publish" {
+        let cpage = main
+            .vars
+            .get(&Key::from_bytes(b"cpage".to_vec()))
+            .is_some_and(|v| v.to_bool());
+        if paged(main, "page") >= 2 || cpage {
+            return unsupported("embeds of paged posts");
+        }
+        let canonical = content::get_permalink(ctx, &post)?;
+        let canonical = esc_url(ctx, &canonical)?;
+        head.extend(
+            [
+                b"<link rel=\"canonical\" href=\"".as_slice(),
+                &canonical,
+                b"\" />\n",
+            ]
+            .concat(),
+        );
+    }
+    // embed_head 20: wp_print_styles (wp_enqueue_emoji_styles from
+    // enqueue_embed_scripts, then wp_enqueue_embed_styles at 9).
+    let mut styles = Styles::default();
+    let mut emoji = Styles::inline_only("wp-emoji-styles");
+    emoji.after.push("\n\timg.wp-smiley, img.emoji {\n\t\tdisplay: inline !important;\n\t\tborder: none !important;\n\t\tbox-shadow: none !important;\n\t\theight: 1em !important;\n\t\twidth: 1em !important;\n\t\tmargin: 0 0.07em !important;\n\t\tvertical-align: -0.1em !important;\n\t\tbackground: none !important;\n\t\tpadding: 0 !important;\n\t}".into());
+    styles.register(emoji);
+    styles.enqueue("wp-emoji-styles");
+    let mut template_css = Styles::inline_only("wp-embed-template");
+    template_css.after.push(EMBED_TEMPLATE_CSS.into());
+    styles.register(template_css);
+    styles.enqueue("wp-embed-template");
+    let queue = styles.queue.clone();
+    head.extend(print_styles(ctx, &mut styles, &queue)?);
+
+    // embed-content.php.
+    let body_class = body_class(ctx, main, &queried)?;
+    let post_class = crate::query_loop::get_post_class(ctx, &post, main, Some(b"wp-embed"))?;
+    let permalink = content::get_permalink(ctx, &post)?;
+    let link = esc_url(ctx, &permalink)?;
+    let post_title = content::get_the_title(ctx, &post)?;
+    // the_excerpt_embed(): get_the_excerpt() with wp_embed_excerpt_more,
+    // then wptexturize, convert_chars, wpautop, shortcode_unautop
+    // (wp_embed_excerpt_attachment only acts on attachment pages).
+    let more = [
+        b" &hellip; <a href=\"".as_slice(),
+        &link,
+        b"\" class=\"wp-embed-more\" target=\"_top\">Continue reading <span class=\"screen-reader-text\">",
+        &post_title,
+        b"</span></a>",
+    ]
+    .concat();
+    ctx.hooks().add(
+        "excerpt_more",
+        "wp_embed_excerpt_more",
+        20,
+        wprs_hooks::Callback {
+            accepted_args: 1,
+            function: std::sync::Arc::new(move |_: &mut C, _: &[Value]| {
+                Value::String(more.clone())
+            }),
+        },
+    );
+    let excerpt = content::get_the_excerpt(ctx, &post);
+    ctx.hooks()
+        .remove("excerpt_more", "wp_embed_excerpt_more", 20);
+    let excerpt = excerpt?;
+    let pcre = |e: wprs_php::pcre::PcreError| ThemeError::Unsupported(e.to_string());
+    let excerpt = wprs_formatting::texturize::wptexturize(ctx, &excerpt).map_err(pcre)?;
+    let excerpt = wprs_formatting::chars::convert_chars(&excerpt).map_err(pcre)?;
+    let excerpt = wprs_formatting::autop::wpautop(&excerpt, true).map_err(pcre)?;
+    let excerpt = wprs_formatting::autop::shortcode_unautop(ctx, &excerpt).map_err(pcre)?;
+    // the_embed_site_title().
+    let fallback = [
+        site.as_slice(),
+        b"/wp-includes/images/w-logo-gray-white-bg.svg",
+    ]
+    .concat();
+    let icon = site_icon_url(ctx, 32)?;
+    let icon_2x = site_icon_url(ctx, 64)?;
+    let (icon, icon_2x) = if icon.is_empty() {
+        (
+            fallback.clone(),
+            if icon_2x.is_empty() {
+                fallback
+            } else {
+                icon_2x
+            },
+        )
+    } else {
+        (
+            icon,
+            if icon_2x.is_empty() {
+                fallback
+            } else {
+                icon_2x
+            },
+        )
+    };
+    let srcset = if icon != icon_2x {
+        let url = esc_url(ctx, &icon_2x)?;
+        [b" srcset=\"".as_slice(), &url, b" 2x\""].concat()
+    } else {
+        Vec::new()
+    };
+    let home_url = home(ctx, "")?;
+    let home_link = esc_url(ctx, &home_url)?;
+    let blogname = option(ctx, "blogname")?;
+    let blogname = crate::comments::esc_html(ctx, &blogname)?;
+    let icon_src = esc_url(ctx, &icon)?;
+    let site_title = [
+        b"<div class=\"wp-embed-site-title\"><a href=\"".as_slice(),
+        &home_link,
+        b"\" target=\"_top\"><img src=\"",
+        &icon_src,
+        b"\"",
+        &srcset,
+        b" width=\"32\" height=\"32\" alt=\"\" class=\"wp-embed-site-icon\" /><span>",
+        &blogname,
+        b"</span></a></div>",
+    ]
+    .concat();
+    // embed_content_meta: print_embed_comments_button, print_embed_sharing_button.
+    let number = crate::comments::get_comments_number(ctx, Some(&post))?;
+    let open = crate::comments::comments_open(ctx, Some(&post))?;
+    let mut meta = Vec::new();
+    if number.to_bool() || open {
+        let mut comments_link = permalink.clone();
+        comments_link.extend(if number.to_bool() {
+            b"#comments".as_slice()
+        } else {
+            b"#respond"
+        });
+        let comments_link = esc_url(ctx, &comments_link)?;
+        let count = number.to_int();
+        let label = if count == 1 { "Comment" } else { "Comments" };
+        meta.extend(
+            [
+                b"\t<div class=\"wp-embed-comments\">\n\t\t<a href=\"".as_slice(),
+                &comments_link,
+                format!(
+                    "\" target=\"_top\">\n\t\t\t<span class=\"dashicons dashicons-admin-comments\"></span>\n\t\t\t{} <span class=\"screen-reader-text\">{label}</span>\t\t</a>\n\t</div>\n\t",
+                    crate::comments::number_format_i18n(count)
+                )
+                .as_bytes(),
+            ]
+            .concat(),
+        );
+    }
+    meta.extend(b"\t<div class=\"wp-embed-share\">\n\t\t<button type=\"button\" class=\"wp-embed-share-dialog-open\" aria-label=\"Open sharing dialog\">\n\t\t\t<span class=\"dashicons dashicons-share\"></span>\n\t\t</button>\n\t</div>\n\t");
+
+    // embed_footer: print_embed_sharing_dialog, print_embed_scripts, then
+    // wp_print_footer_scripts (late styles and the emoji detection script).
+    let suffix = format!("{id}-{}", random_u32());
+    let embed_html = post_embed_html(ctx, &post, &permalink, &post_title)?;
+    let embed_html = String::from_utf8_lossy(&embed_html)
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#039;");
+    let dialog = format!(
+        "\t<div class=\"wp-embed-share-dialog hidden\" role=\"dialog\" aria-label=\"Sharing options\">\n\t\t<div class=\"wp-embed-share-dialog-content\">\n\t\t\t<div class=\"wp-embed-share-dialog-text\">\n\t\t\t\t<ul class=\"wp-embed-share-tabs\" role=\"tablist\">\n\t\t\t\t\t<li class=\"wp-embed-share-tab-button wp-embed-share-tab-button-wordpress\" role=\"presentation\">\n\t\t\t\t\t\t<button type=\"button\" role=\"tab\" aria-controls=\"wp-embed-share-tab-wordpress-{suffix}\" aria-selected=\"true\" tabindex=\"0\">WordPress Embed</button>\n\t\t\t\t\t</li>\n\t\t\t\t\t<li class=\"wp-embed-share-tab-button wp-embed-share-tab-button-html\" role=\"presentation\">\n\t\t\t\t\t\t<button type=\"button\" role=\"tab\" aria-controls=\"wp-embed-share-tab-html-{suffix}\" aria-selected=\"false\" tabindex=\"-1\">HTML Embed</button>\n\t\t\t\t\t</li>\n\t\t\t\t</ul>\n\t\t\t\t<div id=\"wp-embed-share-tab-wordpress-{suffix}\" class=\"wp-embed-share-tab\" role=\"tabpanel\" aria-hidden=\"false\">\n\t\t\t\t\t<input type=\"text\" value=\"{link}\" class=\"wp-embed-share-input\" aria-label=\"URL\" aria-describedby=\"wp-embed-share-description-wordpress-{suffix}\" tabindex=\"0\" readonly/>\n\n\t\t\t\t\t<p class=\"wp-embed-share-description\" id=\"wp-embed-share-description-wordpress-{suffix}\">\n\t\t\t\t\t\tCopy and paste this URL into your WordPress site to embed\t\t\t\t\t</p>\n\t\t\t\t</div>\n\t\t\t\t<div id=\"wp-embed-share-tab-html-{suffix}\" class=\"wp-embed-share-tab\" role=\"tabpanel\" aria-hidden=\"true\">\n\t\t\t\t\t<textarea class=\"wp-embed-share-input\" aria-label=\"HTML\" aria-describedby=\"wp-embed-share-description-html-{suffix}\" tabindex=\"0\" readonly>{embed_html}</textarea>\n\n\t\t\t\t\t<p class=\"wp-embed-share-description\" id=\"wp-embed-share-description-html-{suffix}\">\n\t\t\t\t\t\tCopy and paste this code into your site to embed\t\t\t\t\t</p>\n\t\t\t\t</div>\n\t\t\t</div>\n\n\t\t\t<button type=\"button\" class=\"wp-embed-share-dialog-close\" aria-label=\"Close sharing dialog\">\n\t\t\t\t<span class=\"dashicons dashicons-no\"></span>\n\t\t\t</button>\n\t\t</div>\n\t</div>\n\t",
+        link = String::from_utf8_lossy(&link),
+    );
+    let template_js = format!(
+        "{}\n//# sourceURL={}/wp-includes/js/wp-embed-template.min.js",
+        EMBED_TEMPLATE_JS.trim(),
+        String::from_utf8_lossy(&site)
+    );
+    let embed_scripts = wprs_scripts::wp_get_inline_script_tag(ctx, &template_js, Vec::new())
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    // Late styles: block styles the excerpt's rendering enqueued.
+    let mut late = Vec::new();
+    for handle in ctx.render_state().enqueued_styles.clone() {
+        let Some(style) = block_style(&handle, &site) else {
+            return unsupported(&format!("late style handle {handle} in embeds"));
+        };
+        late.extend(crate::styles::style_tag(ctx, &style)?);
+    }
+    let emoji_script = emoji_detection_script(ctx)?;
+
+    let charset_lang = b"en-US";
+    let locale = option(ctx, "WPLANG")?;
+    if !locale.is_empty() && locale != b"en_US" {
+        return unsupported("localized language attributes");
+    }
+    Ok([
+        b"<!DOCTYPE html>\n<html lang=\"".as_slice(),
+        charset_lang,
+        b"\" class=\"no-js\">\n<head>\n\t<title>",
+        &title,
+        b"</title>\n\t<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n\t",
+        &head,
+        b"</head>\n<body class=\"",
+        &body_class,
+        b"\">\n\t<div class=\"",
+        &post_class,
+        b"\">\n\t\t\n\t\t<p class=\"wp-embed-heading\">\n\t\t\t<a href=\"",
+        &link,
+        b"\" target=\"_top\">\n\t\t\t\t",
+        &post_title,
+        b"\t\t\t</a>\n\t\t</p>\n\n\t\t\n\t\t<div class=\"wp-embed-excerpt\">",
+        &excerpt,
+        b"</div>\n\n\t\t\n\t\t<div class=\"wp-embed-footer\">\n\t\t\t",
+        &site_title,
+        b"\n\t\t\t<div class=\"wp-embed-meta\">\n\t\t\t\t",
+        &meta,
+        b"\t\t\t</div>\n\t\t</div>\n\t</div>\n",
+        dialog.as_bytes(),
+        &embed_scripts,
+        &late,
+        &emoji_script,
+        b"</body>\n</html>\n",
+    ]
+    .concat())
+}
+
+/// get_post_embed_html( 600, 400, $post ) with plain permalinks.
+fn post_embed_html<C: ThemeContext>(
+    ctx: &mut C,
+    post: &wprs_query::Row,
+    permalink: &[u8],
+    title: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    if !option(ctx, "permalink_structure")?.is_empty() {
+        return unsupported("embed URLs with pretty permalinks");
+    }
+    let _ = post;
+    // get_post_embed_url(): add_query_arg( embed=true ) and sanitize_url().
+    let embed_url = wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[(b"embed".to_vec(), Value::String(b"true".to_vec()))],
+        permalink,
+    )
+    .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+    let secret = random_password(10);
+    let src = [embed_url.as_slice(), b"#?secret=", secret.as_bytes()].concat();
+    let blogname = option(ctx, "blogname")?;
+    let iframe_title = [b"&#8220;".as_slice(), title, b"&#8221; &#8212; ", &blogname].concat();
+    let href = esc_url(ctx, permalink)?;
+    let iframe_src = esc_url(ctx, &src)?;
+    let iframe_attr = esc_attr(ctx, &iframe_title)?;
+    let mut out = [
+        b"<blockquote class=\"wp-embedded-content\" data-secret=\"".as_slice(),
+        secret.as_bytes(),
+        b"\"><a href=\"",
+        &href,
+        b"\">",
+        title,
+        b"</a></blockquote><iframe sandbox=\"allow-scripts\" security=\"restricted\" src=\"",
+        &iframe_src,
+        b"\" width=\"600\" height=\"400\" title=\"",
+        &iframe_attr,
+        b"\" data-secret=\"",
+        secret.as_bytes(),
+        b"\" frameborder=\"0\" marginwidth=\"0\" marginheight=\"0\" scrolling=\"no\" class=\"wp-embedded-content\"></iframe>",
+    ]
+    .concat();
+    let site = site_url(ctx, "")?;
+    let js = format!(
+        "{}\n//# sourceURL={}/wp-includes/js/wp-embed.min.js",
+        EMBED_JS.trim(),
+        String::from_utf8_lossy(&site)
+    );
+    out.extend(
+        wprs_scripts::wp_get_inline_script_tag(ctx, &js, Vec::new())
+            .map_err(|e| ThemeError::Unsupported(e.to_string()))?,
+    );
+    Ok(out)
+}
+
+/// wp_rand(): a per-request random number (masked in parity runs).
+fn random_u32() -> u32 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    nanos ^ std::process::id().rotate_left(16)
+}
+
+/// wp_generate_password( $length, false ): letters and digits.
+fn random_password(length: usize) -> String {
+    const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let mut seed = u64::from(random_u32()) | 1;
+    (0..length)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            CHARS[(seed % CHARS.len() as u64) as usize] as char
+        })
+        .collect()
+}
