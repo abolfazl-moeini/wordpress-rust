@@ -41,6 +41,7 @@ mod terms;
 mod text_diff;
 mod theme_switch;
 mod themes;
+mod update_core;
 mod upload;
 mod user_edit;
 mod users;
@@ -109,6 +110,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/link-add.php" => "link-add.php",
         "/wp-admin/link.php" => "link.php",
         "/wp-admin/revision.php" => "revision.php",
+        "/wp-admin/update-core.php" => "update-core.php",
         "/wp-admin/about.php" => "about.php",
         "/wp-admin/credits.php" => "credits.php",
         "/wp-admin/freedoms.php" => "freedoms.php",
@@ -157,6 +159,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                     | "export-personal-data.php"
                     | "erase-personal-data.php"
                     | "plugins.php"
+                    | "update-core.php"
             ))
     {
         return Ok(None);

@@ -57,3 +57,13 @@ add_filter(
 	10,
 	3
 );
+
+/*
+ * Integrator-approved 2026-11-20 under the owner's delegation
+ * (docs/DEVIATIONS.md, "Updates screen: no automatic updater and no
+ * version-control check"): the harness installs this site inside the wprs
+ * repository checkout, so WP_Automatic_Updater::is_vcs_checkout() would
+ * always find the repository's .git directory. A deployed site is not inside
+ * it, and wprs has no core files under version control.
+ */
+add_filter( 'automatic_updates_is_vcs_checkout', '__return_false' );

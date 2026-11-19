@@ -191,6 +191,24 @@ the reference offline for this check by seeding `update_themes` and
 `update_plugins` with the installed versions (`admin-core-check.php
 seed-updates`).
 
+## Updates screen: no automatic updater and no version-control check
+
+Reference: wp-admin/update-core.php (core_auto_updates_settings) and
+WP_Automatic_Updater::is_vcs_checkout(). wprs has no core updater (SPEC
+§2.3, §6.21): it runs as a site with `AUTOMATIC_UPDATER_DISABLED` and
+`WP_AUTO_UPDATE_CORE` false, the configuration the reference install uses.
+update-core.php shows what WordPress shows offline: no offers, the stored
+`last_checked` time, "Check again" as the offline no-op (the time is stamped,
+the request fails). Theme, plugin and translation update frames answer 501.
+
+is_vcs_checkout() looks for `.git`, `.svn`, `.hg` or `.bzr` directories in
+ABSPATH and every parent directory. wprs ships no core files that an updater
+could overwrite, so it reports no version-control checkout. The harness
+installs the reference site inside the wprs repository checkout, where the
+check would always find the repository's `.git`; the oracle mu-plugin
+filters `automatic_updates_is_vcs_checkout` to false so the status line
+compares like for like.
+
 ## Compiled-in themes cannot be deleted from themes.php
 
 themes.php?action=delete reaches delete_theme() only after its nonce,

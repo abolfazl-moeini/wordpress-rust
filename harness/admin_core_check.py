@@ -208,6 +208,55 @@ REVISION_PROGRAMS = [
 ]
 
 
+def checked_core(native, users=None):
+    """update_core with a fixed last_checked time (admin-core-check.php)."""
+    native.wp('eval-file', str(instance.ROOT / 'harness/php/admin-core-check.php'), 'update-core')
+
+
+UPDATE_CORE = '/wp-admin/update-core.php'
+MAJOR = UPDATE_CORE + '?action=core-major-auto-updates-settings'
+
+
+def core_form(*fields, nonce='{nonce:upgradecore}'):
+    return [('_wpnonce', nonce), ('_wp_http_referer', '/wp-admin/update-core.php'), *fields]
+
+
+UPDATE_CORE_PROGRAMS = [
+    ('update-core', 'administrator', 'GET', UPDATE_CORE, None),
+    ('update-core-checked', 'administrator', 'GET', UPDATE_CORE, None, checked_core),
+    ('update-core-force', 'administrator', 'GET', UPDATE_CORE + '?force-check=1', None),
+    ('update-core-stale', 'administrator', 'GET', UPDATE_CORE, None,
+     lambda native, users=None: native.wp('eval', STALE_UPDATES)),
+    ('update-core-editor', 'editor', 'GET', UPDATE_CORE, None, checked_core),
+    ('update-core-saved-enabled', 'administrator', 'GET', UPDATE_CORE + '?core-major-auto-updates-saved=enabled',
+     None, checked_core),
+    ('update-core-saved-disabled', 'administrator', 'GET',
+     UPDATE_CORE + '?core-major-auto-updates-saved=disabled', None, checked_core),
+    ('update-core-theme-error', 'administrator', 'GET', UPDATE_CORE + '?action=do-theme-upgrade', None,
+     checked_core),
+    ('update-core-plugin-error', 'administrator', 'GET', UPDATE_CORE + '?action=do-plugin-upgrade', None,
+     checked_core),
+    ('update-core-custom-action', 'administrator', 'GET', UPDATE_CORE + '?action=nothing-here', None,
+     checked_core),
+    ('update-core-major-enable', 'administrator', 'GET', MAJOR + '&value=enable&_wpnonce={nonce:coremajor}', None),
+    ('update-core-major-disable', 'administrator', 'GET', MAJOR + '&value=disable&_wpnonce={nonce:coremajor}',
+     None),
+    ('update-core-major-other', 'administrator', 'GET', MAJOR + '&value=other&_wpnonce={nonce:coremajor}', None),
+    ('update-core-major-bad-nonce', 'administrator', 'GET', MAJOR + '&value=disable&_wpnonce=0123456789', None),
+    ('update-core-major-no-value', 'administrator', 'GET', MAJOR, None),
+    ('update-core-upgrade', 'administrator', 'POST', UPDATE_CORE + '?action=do-core-upgrade',
+     core_form(('version', '7.1.4'), ('locale', 'en_US'), ('upgrade', 'Update now')), checked_core),
+    ('update-core-reinstall', 'administrator', 'POST', UPDATE_CORE + '?action=do-core-reinstall',
+     core_form(('version', '7.1.4'), ('locale', 'en_US'), ('upgrade', 'Re-install now')), checked_core),
+    ('update-core-dismiss', 'administrator', 'POST', UPDATE_CORE + '?action=do-core-upgrade',
+     core_form(('version', '7.1.4'), ('locale', 'en_US'), ('dismiss', 'Hide this update')), checked_core),
+    ('update-core-upgrade-bad-nonce', 'administrator', 'POST', UPDATE_CORE + '?action=do-core-upgrade',
+     core_form(('upgrade', 'Update now'), nonce='0123456789'), checked_core),
+    ('update-core-upgrade-editor', 'editor', 'POST', UPDATE_CORE + '?action=do-core-upgrade',
+     core_form(('upgrade', 'Update now')), checked_core),
+]
+
+
 # An activation, then the next load's check_theme_switched() on both servers.
 SWITCH = {'after': [('administrator', '/wp-admin/themes.php?activated=true')],
           'before_compare': mirror_pattern_caches}
@@ -235,7 +284,8 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('activatenope', 'activate-plugin_nope.php'), ('activateindex', 'activate-plugin_index.php'),
                ('deactivatenope', 'deactivate-plugin_nope.php'), ('bulkplugins', 'bulk-plugins'),
                ('restore9003', 'restore-post_9003'), ('restore9004', 'restore-post_9004'),
-               ('restore36', 'restore-post_36')]
+               ('restore36', 'restore-post_36'), ('coremajor', 'core-major-auto-updates-nonce'),
+               ('upgradecore', 'upgrade-core')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -444,6 +494,7 @@ PROGRAMS = [
     # Saved layouts read back by the dashboard.
     ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
     *REVISION_PROGRAMS,
+    *UPDATE_CORE_PROGRAMS,
 ]
 
 
