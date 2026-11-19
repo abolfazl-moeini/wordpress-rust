@@ -73,6 +73,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if matches!(pagenow, "link-manager.php" | "link-add.php" | "link.php") {
         return super::misc::link_screen(ctx, pagenow);
     }
+    if pagenow == "plugin-editor.php" {
+        return super::misc::plugin_editor(ctx);
+    }
     if pagenow == "theme-install.php" {
         return super::theme_install::serve(ctx, query);
     }

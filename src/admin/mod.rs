@@ -110,6 +110,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/theme-install.php" => "theme-install.php",
         "/wp-admin/plugins.php" => "plugins.php",
         "/wp-admin/plugin-install.php" => "plugin-install.php",
+        "/wp-admin/plugin-editor.php" => "plugin-editor.php",
         "/wp-admin/export.php" => "export.php",
         "/wp-admin/import.php" => "import.php",
         "/wp-admin/press-this.php" => "press-this.php",

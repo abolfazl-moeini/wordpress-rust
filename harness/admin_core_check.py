@@ -85,6 +85,8 @@ SCREENS = [
     ('include-edit-form-advanced', 'administrator', '/wp-admin/edit-form-advanced.php'),
     ('include-widgets-form', 'administrator', '/wp-admin/widgets-form.php'),
     ('include-admin-footer-anonymous', 'subscriber', '/wp-admin/admin-footer.php'),
+    ('plugin-editor', 'administrator', '/wp-admin/plugin-editor.php'),
+    ('plugin-editor-editor', 'editor', '/wp-admin/plugin-editor.php'),
 ]
 
 # Compared after option_setup stored each user's dashboard layout.
