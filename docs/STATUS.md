@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (edit-tags.php and term.php for categories and tags).
+Updated: 2026-11-19 (users.php list, role change and delete flows).
 
 ## Scope and priority
 
@@ -81,6 +81,11 @@ capabilities) and M5 (REST reads).
   shared wp_insert_term/wp_update_term/wp_delete_term cores (slashing,
   parent-suffix slugs, loop checks, term meta). `admin:edit-tags` 51 screens,
   `admin:term-writes` 70 programs. Other taxonomies, menu-item terms refuse.
+- Users: users.php list (role views, search, sorting, paging, messages,
+  hidden columns, per-page), bulk role change and the delete confirmation
+  and dodelete flows with reassignment (`admin:users` 48 screens,
+  `admin:user-writes` 22 programs). Deleting a user's own posts or links,
+  password reset mail and handle_bulk_actions refuse.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 
@@ -89,7 +94,7 @@ capabilities) and M5 (REST reads).
 `./harness/run quick` exits 0 when the failing set equals
 `harness/known-failures/smoke.json`.
 
-- Latest smoke run (2026-11-19): 107,654 cases, three known failures; the only
+- Latest smoke run (2026-11-19): 107,656 cases, three known failures; the only
   new one is the owner-accepted machine-only `media:upload` raw-jpeg timing.
   Oracle guard passes; fmt, Clippy, tests and build pass. No baseline additions.
 - HTTP: 495 of 495 pass, including the four-role front-end matrix. The baseline

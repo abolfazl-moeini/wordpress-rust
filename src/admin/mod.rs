@@ -12,6 +12,7 @@ mod edit;
 mod edit_form_blocks;
 mod editor;
 mod iframe_assets;
+mod list_table;
 mod media;
 mod media_enqueue;
 mod menu;
@@ -21,6 +22,7 @@ mod profile;
 mod screens;
 mod settings;
 mod terms;
+mod users;
 
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -62,6 +64,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/edit-comments.php" => "edit-comments.php",
         "/wp-admin/edit-tags.php" => "edit-tags.php",
         "/wp-admin/term.php" => "term.php",
+        "/wp-admin/users.php" => "users.php",
         _ => return None,
     })
 }
@@ -74,7 +77,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         && !(ctx.method == "POST"
             && matches!(
                 pagenow,
-                "options.php" | "async-upload.php" | "edit-tags.php"
+                "options.php" | "async-upload.php" | "edit-tags.php" | "users.php"
             ))
     {
         return Ok(None);

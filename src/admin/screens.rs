@@ -46,6 +46,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "term.php" {
         return super::terms::term_screen(ctx, query);
     }
+    if pagenow == "users.php" {
+        return super::users::serve(ctx, query);
+    }
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {
