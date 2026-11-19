@@ -459,12 +459,34 @@ pub(crate) fn get_item_permission<C: RestContext>(
             status: crate::auth_required_code(ctx),
         }));
     }
+    // get_query_params()['password']: a non-empty password must match.
+    if let Some(password) = request_password(q)?
+        && password != field(&post, "post_password")
+    {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_incorrect_password",
+            message: "Incorrect post password.",
+            status: 403,
+        }));
+    }
     if check_read_permission(ctx, &post)? {
         Ok(Ok(()))
     } else {
         let mut error = crate::forbidden();
         error.status = crate::auth_required_code(ctx);
         Ok(Err(error))
+    }
+}
+
+/// `$request['password']` when `! empty()` (neither '' nor '0'). Collections
+/// do not register the argument, so the raw query value is read there too.
+fn request_password(q: &crate::params::Query) -> Result<Option<Vec<u8>>, RestError> {
+    match q.raw.get(&Key::from_bytes(b"password".to_vec())) {
+        None => Ok(None),
+        Some(Value::String(p)) if p.is_empty() || p == b"0" => Ok(None),
+        Some(Value::String(p)) => Ok(Some(p.clone())),
+        Some(v) if !v.to_bool() => Ok(None),
+        Some(_) => unsupported("non-string password arguments (hash_equals TypeError)"),
     }
 }
 
@@ -676,6 +698,7 @@ fn prepare_item<C: RestContext + 'static>(
     post: &Row,
     data: &PostData,
     edit: bool,
+    q_password: Option<&[u8]>,
 ) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, &format!("rest_prepare_{}", ty.name))?;
     require_unhooked(ctx, "rest_block_hooks_post_types")?;
@@ -694,9 +717,12 @@ fn prepare_item<C: RestContext + 'static>(
     the_title_format_override(ctx, false);
     let title = title?;
     let protected = !field(post, "post_password").is_empty();
-    // can_access_password_content: edit context with edit_post (no password
-    // parameter is ported), which adds check_password_required for the post.
-    let password_filter = protected && edit && crate::can(ctx, b"edit_post", &[Value::Int(id)])?;
+    // can_access_password_content: edit context with edit_post, or a
+    // matching `password` argument (hash_equals), which adds
+    // check_password_required with the post marked as checked.
+    let password_filter = protected
+        && ((edit && crate::can(ctx, b"edit_post", &[Value::Int(id)])?)
+            || q_password.is_some_and(|p| p == field(post, "post_password").as_slice()));
     if password_filter {
         ctx.hooks().add(
             "post_password_required",
@@ -1209,7 +1235,15 @@ fn prepare_for<C: RestContext + 'static>(
     // rest_wp_navigation_item_schema) adds the embed context to status,
     // content and its raw, rendered and block_version, and title.raw.
     let navigation_embed = q.embed && ty.name == "wp_navigation";
-    let mut response = prepare_item(ctx, ty, post, data, q.edit || navigation_embed)?;
+    let password = request_password(q)?;
+    let mut response = prepare_item(
+        ctx,
+        ty,
+        post,
+        data,
+        q.edit || navigation_embed,
+        password.as_deref(),
+    )?;
     if navigation_embed {
         response.data = crate::embed_view(response.data, NAVIGATION_EMBED);
         // The action links are added only in the edit context.

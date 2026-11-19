@@ -404,7 +404,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         | r"/wp/v2/blocks/(?P<id>[\d]+)"
         | r"/wp/v2/navigation/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
-            args.extend(unported(&["excerpt_length", "password"]));
+            args.extend(unported(&["excerpt_length"]));
+            args.push(("password", Arg::Str));
         }
         r"/wp/v2/media/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));

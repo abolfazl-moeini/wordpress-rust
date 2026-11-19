@@ -809,5 +809,18 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// The `password` argument of single post reads (and its raw use in collections).
+foreach ([
+    'rest-password-match' => '/wp/v2/posts/' . $ids['password'] . '&password=harness-password',
+    'rest-password-wrong' => '/wp/v2/posts/' . $ids['password'] . '&password=wrong',
+    'rest-password-zero' => '/wp/v2/posts/' . $ids['password'] . '&password=0',
+    'rest-password-empty' => '/wp/v2/posts/' . $ids['password'] . '&password=',
+    'rest-password-unprotected' => '/wp/v2/posts/' . $ids['published'] . '&password=wrong',
+    'rest-password-page' => '/wp/v2/pages/' . $ids['page'] . '&password=harness-password',
+    'rest-password-collection' => '/wp/v2/posts&password=harness-password&_fields=id,content,excerpt',
+    'rest-password-embed' => '/wp/v2/posts/' . $ids['password'] . '&password=harness-password&context=embed',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
