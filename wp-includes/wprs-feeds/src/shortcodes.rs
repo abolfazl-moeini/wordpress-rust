@@ -817,6 +817,14 @@ fn fallback_link<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, Fee
     Ok([b"<a href=\"".as_slice(), &url, b"\">", &url, b"</a>"].concat())
 }
 
+/// wp_video_shortcode( $attr ) outside do_shortcode (prepend_attachment).
+pub fn wp_video_shortcode<C: FeedContext>(
+    ctx: &mut C,
+    attr: &PhpArray,
+) -> Result<Vec<u8>, FeedError> {
+    video_shortcode(ctx, attr, None, &mut None)
+}
+
 /// wp_audio_shortcode( $attr ) outside do_shortcode (prepend_attachment).
 pub fn wp_audio_shortcode<C: FeedContext>(
     ctx: &mut C,

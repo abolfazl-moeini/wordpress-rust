@@ -76,8 +76,42 @@ fn prepend_attachment<C: RestContext>(
         let mut attr = PhpArray::new();
         attr.insert(Key::from_bytes(b"src".to_vec()), Value::String(url));
         wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr)?
+    } else if mime.starts_with(b"video/") {
+        // wp_attachment_is( 'video' ): the attached file's extension too.
+        let id = post_id(&post);
+        let file = wprs_theme::attachment::attached_file(ctx, id)?.unwrap_or_default();
+        let ext = wprs_media::filename::extension(&file).to_ascii_lowercase();
+        if !matches!(ext.as_slice(), b"mp4" | b"m4v" | b"webm" | b"ogv" | b"flv") {
+            return unsupported("video attachments with other or missing files");
+        }
+        let Some(url) = wprs_theme::attachment::wp_get_attachment_url(ctx, id)? else {
+            return unsupported("video attachments without a file URL");
+        };
+        let mut attr = PhpArray::new();
+        attr.insert(Key::from_bytes(b"src".to_vec()), Value::String(url));
+        if let Some(meta) = wprs_theme::attachment::wp_get_attachment_metadata(ctx, id)? {
+            let get = |k: &str| meta.get(&Key::from_bytes(k.as_bytes().to_vec())).cloned();
+            if let (Some(w), Some(h)) = (get("width"), get("height"))
+                && w.to_bool()
+                && h.to_bool()
+            {
+                attr.insert(Key::from_bytes(b"width".to_vec()), Value::Int(w.to_int()));
+                attr.insert(Key::from_bytes(b"height".to_vec()), Value::Int(h.to_int()));
+            }
+        }
+        // has_post_thumbnail(): a poster refuses.
+        let p = ctx.table_prefix();
+        if !ctx
+            .query_column(&format!(
+                "SELECT meta_id FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' LIMIT 1"
+            ))?
+            .is_empty()
+        {
+            return unsupported("video attachments with a poster image");
+        }
+        wprs_feeds::content::shortcodes::wp_video_shortcode(ctx, &attr)?
     } else if is_playable(&post)? {
-        return unsupported("video attachment content");
+        return unsupported("playable attachment content");
     } else {
         let mut p = b"<p class=\"attachment\">".to_vec();
         p.extend(attachment_link(ctx, &post)?);

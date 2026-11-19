@@ -246,6 +246,7 @@ def with_iptc(jpeg, records):
 def programs(data):
     ids = data['ids']
     image = {key: base64.b64decode(value) for key, value in data['images'].items()}
+    video = {name: (Path(__file__).resolve().parent / 'media' / f'{name}.mp4').read_bytes() for name in ('64x48', '320x240', '160x90', '48x64')}
     prose = b'Hello from the media harness.\nSecond line of plain prose.\n'
     png = image['png-64x48']
     thumb, medium = image['jpeg-150x150'], image['jpeg-300x225']
@@ -725,6 +726,10 @@ def programs(data):
                                            raw_route('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg', '/wp/v2/media&post={last}'),
                                            page('/?name=children-playlist'),
                                            page('/?name=children-playlist', user='administrator')]),
+        # Untagged single-track H.264 MP4 uploads (wp_read_video_metadata).
+        ('raw-mp4-h264', [raw('clip.mp4', video['64x48'], 'video/mp4'), get('/wp/v2/media/{last}')]),
+        ('raw-mp4-sizes', [raw('wide.mp4', video['320x240'], 'video/mp4'), raw('short.mp4', video['160x90'], 'video/mp4'),
+                           raw('tall.mp4', video['48x64'], 'video/mp4')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

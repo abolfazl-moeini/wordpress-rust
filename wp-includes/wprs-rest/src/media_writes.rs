@@ -354,6 +354,9 @@ fn finfo_mime(data: &[u8]) -> Result<&'static str, RestError> {
     if wprs_media::id3::is_mpeg1_layer3(data) {
         return Ok("audio/mpeg");
     }
+    if wprs_media::id3::is_isom_mp4(data) {
+        return Ok("video/mp4");
+    }
     let prose = !data.is_empty()
         && data.iter().all(|b| {
             b.is_ascii_alphanumeric() || matches!(b, b' ' | b'\n' | b'.' | b'!' | b'?' | b'\'')
@@ -1188,6 +1191,30 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
         }
         let mut meta = PhpArray::new();
         for (name, value) in wprs_media::id3::read_audio_metadata(&data)? {
+            let value = match value {
+                wprs_media::id3::AudioValue::Int(n) => Value::Int(n),
+                wprs_media::id3::AudioValue::Float(f) => Value::Float(f),
+                wprs_media::id3::AudioValue::Bool(b) => Value::Bool(b),
+                wprs_media::id3::AudioValue::Text(t) => Value::String(t.into_bytes()),
+            };
+            meta.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        }
+        return Ok(meta);
+    }
+    if mime == "video/mp4"
+        && file
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
+    {
+        // wp_attachment_is( 'video' ): wp_read_video_metadata(); no cover
+        // image without an embedded picture.
+        for hook in ["wp_read_video_metadata", "wp_video_extensions"] {
+            if ctx.hooks().has(hook, None, None).to_bool() {
+                return unsupported(format!("{hook} callbacks"));
+            }
+        }
+        let mut meta = PhpArray::new();
+        for (name, value) in wprs_media::id3::read_video_metadata(&data)? {
             let value = match value {
                 wprs_media::id3::AudioValue::Int(n) => Value::Int(n),
                 wprs_media::id3::AudioValue::Float(f) => Value::Float(f),
