@@ -212,6 +212,9 @@ struct Ctx {
     unported_write_constant: Option<&'static str>,
     /// _show_post_preview() verified the preview nonce on this request.
     show_post_preview: bool,
+    /// wp_set_comment_status( ..., 'approve' ) added
+    /// wp_new_comment_notify_postauthor to the wp_set_comment_status action.
+    comment_status_notify: bool,
     /// wp_mail delivery settings (`[mail]`).
     mail: Arc<wprs_mail::MailConfig>,
 }
@@ -587,6 +590,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
             show_post_preview: false,
+            comment_status_notify: false,
             mail: Arc::clone(&state.mail),
         };
         ctx.theme.mobile = mobile;
@@ -818,6 +822,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         unported_login_constant: None,
                         unported_write_constant: None,
                         show_post_preview: false,
+                        comment_status_notify: false,
                         mail: Default::default(),
                         method_override: None,
                     };
@@ -963,6 +968,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     unported_login_constant: None,
                     unported_write_constant: None,
                     show_post_preview: false,
+                    comment_status_notify: false,
                     mail: Default::default(),
                     method_override: None,
                 };
@@ -1048,6 +1054,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_login_constant: None,
                 unported_write_constant: None,
                 show_post_preview: false,
+                comment_status_notify: false,
                 mail: Default::default(),
                 method_override: None,
             };
@@ -1126,6 +1133,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_login_constant: None,
                 unported_write_constant: None,
                 show_post_preview: false,
+                comment_status_notify: false,
                 mail: Default::default(),
                 method_override: None,
             };
@@ -1467,6 +1475,7 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         unported_login_constant: None,
         unported_write_constant: None,
         show_post_preview: false,
+        comment_status_notify: false,
         mail: Default::default(),
         rest_body: Default::default(),
         request_headers: Default::default(),
@@ -2035,6 +2044,26 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
+    }
+    fn comment_status_notify_check(
+        &mut self,
+        comment_id: i64,
+        status: &[u8],
+        approving: bool,
+    ) -> Result<(), String> {
+        if approving {
+            self.comment_status_notify = true;
+        }
+        if !self.comment_status_notify {
+            return Ok(());
+        }
+        comment_notify::status_check(self, comment_id, status)
+    }
+    fn comment_status_set(&mut self, comment_id: i64) -> Result<(), String> {
+        if !self.comment_status_notify {
+            return Ok(());
+        }
+        comment_notify::new_comment_notify_postauthor(self, comment_id)
     }
 }
 

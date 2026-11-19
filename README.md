@@ -76,9 +76,10 @@ the transport chosen under `[mail]` in `wprs.toml`:
 
 The SMTP password is never written to logs or error messages. Notifications that
 send today: the lost-password email, the administrator notice after a password
-reset, the comment moderation and new-comment emails, and the confirmation
-sent to a new address entered as the administration email on Settings >
-General. Attachments, embedded images and `phpmailer_init` callbacks are
+reset, the comment moderation and new-comment emails (also when a held
+comment is approved), the confirmation sent to a new address entered as the
+administration email on Settings > General, and the notice to the old
+address once that change is confirmed. Attachments, embedded images and `phpmailer_init` callbacks are
 refused explicitly.
 
 The standing implementation goal and active queue are in [TASKS.md](TASKS.md).

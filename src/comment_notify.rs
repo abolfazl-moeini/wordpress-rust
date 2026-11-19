@@ -118,6 +118,88 @@ pub(crate) fn check(ctx: &mut Ctx, post_id: i64, approved: &[u8]) -> Result<()> 
     Ok(())
 }
 
+/// Filters the approval path's notification would apply; their callbacks
+/// are not ported.
+const STATUS_HOOKS: &[&str] = &[
+    "notify_post_author",
+    "comment_notification_recipients",
+    "comment_notification_notify_author",
+];
+
+/// wp_new_comment_notify_postauthor()'s default decision for `comment` with
+/// comment_approved `approved`: notes follow wp_notes_notify (default 1)
+/// whatever their status; other comments notify once approved while
+/// comments_notify is on.
+fn maybe_notify_postauthor(ctx: &mut Ctx, comment: &Row, approved: &[u8]) -> Result<bool> {
+    let enabled = |value: Vec<u8>| !value.is_empty() && value != b"0";
+    if field(comment, "comment_type") == b"note" {
+        let notify = wprs_options::get(ctx, "wp_notes_notify", Some(Value::Int(1)))
+            .map_err(|e| e.to_string())?;
+        return Ok(notify.to_bool());
+    }
+    Ok(approved == b"1" && enabled(option(ctx, "comments_notify")?))
+}
+
+/// Before wp_set_comment_status() writes `status` while the
+/// wp_new_comment_notify_postauthor action is added: refuse what the
+/// notification would need and is not ported.
+pub(crate) fn status_check(ctx: &mut Ctx, comment_id: i64, status: &[u8]) -> Result<()> {
+    for hook in HOOKS.iter().chain(STATUS_HOOKS) {
+        if wprs_hooks::HookContext::hooks(ctx)
+            .has(hook, None, None)
+            .to_bool()
+        {
+            return unsupported(&format!("callbacks on {hook}"));
+        }
+    }
+    let prefix = ctx.table_prefix();
+    let Some(comment) = row(
+        ctx,
+        &format!("SELECT * FROM {prefix}comments WHERE comment_ID = {comment_id} LIMIT 1"),
+    )?
+    else {
+        return Ok(());
+    };
+    if !maybe_notify_postauthor(ctx, &comment, status)? {
+        return Ok(());
+    }
+    let kind = field(&comment, "comment_type");
+    if matches!(kind.as_slice(), b"note" | b"pingback" | b"trackback") {
+        return unsupported("post author notifications for notes, pingbacks and trackbacks");
+    }
+    let post_id = int(&field(&comment, "comment_post_ID"));
+    if let Some(user) = row(
+        ctx,
+        &format!(
+            "SELECT u.user_email FROM {prefix}posts p JOIN {prefix}users u ON u.ID = p.post_author WHERE p.ID = {post_id} LIMIT 1"
+        ),
+    )? {
+        let email = field(&user, "user_email");
+        if !email.is_empty() {
+            require_site_locale(ctx, &email)?;
+        }
+    }
+    Ok(())
+}
+
+/// comment.php::wp_new_comment_notify_postauthor( $comment_id ), the
+/// wp_set_comment_status action callback added by an approval.
+pub(crate) fn new_comment_notify_postauthor(ctx: &mut Ctx, comment_id: i64) -> Result<()> {
+    let prefix = ctx.table_prefix();
+    let Some(comment) = row(
+        ctx,
+        &format!("SELECT * FROM {prefix}comments WHERE comment_ID = {comment_id} LIMIT 1"),
+    )?
+    else {
+        return Ok(());
+    };
+    let approved = field(&comment, "comment_approved");
+    if maybe_notify_postauthor(ctx, &comment, &approved)? {
+        notify_postauthor(ctx, &comment)?;
+    }
+    Ok(())
+}
+
 /// WP_Http::is_ip_address, then gethostbyaddr(): the host name, or the
 /// address itself when it has none.
 fn comment_author_domain(ip: &[u8]) -> Vec<u8> {
