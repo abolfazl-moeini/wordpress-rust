@@ -6,8 +6,10 @@
 //! The pinned source is `twentytwentyone.2.9.zip` from wordpress.org. The
 //! theme's static files (style.css, assets/css, assets/js) are kept unchanged
 //! in this directory and served as files; its PHP files are ported here.
+mod files;
 mod functions;
 mod icons;
+mod social_icons;
 mod template_tags;
 mod templates;
 
@@ -34,6 +36,10 @@ impl<C: ThemeContext + 'static> Theme<C> for TwentyTwentyOne {
 
     fn templates(&self, templates: &mut Templates<C>) {
         templates::register(templates);
+    }
+
+    fn files(&self) -> &'static [&'static str] {
+        files::FILES
     }
 
     fn setup(&self, ctx: &mut C) -> Result<(), ThemeError> {

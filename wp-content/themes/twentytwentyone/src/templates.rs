@@ -2,7 +2,8 @@
 //! have it; `<?php ... ?>` blocks become calls.
 use wprs_php::{Key, PhpArray, Value};
 use wprs_theme::classic::{
-    Templates, conditional, echo, general, head, html::raw, menus, mods, post, tags, widgets,
+    Templates, comment_template, conditional, echo, general, head, html::raw, menus, mods,
+    nav_menu, post, tags, widgets,
 };
 use wprs_theme::{ThemeContext, ThemeError, html};
 
@@ -51,14 +52,15 @@ pub fn register<C: ThemeContext + 'static>(templates: &mut Templates<C>) {
     templates
         .add("search", search::<C>)
         .add("archive", archive::<C>);
-    for name in ["single", "page", "image", "comments"] {
-        templates.add(name, not_ported::<C>);
-    }
-}
-
-/// Template files whose port has not landed yet.
-fn not_ported<C: ThemeContext>(_: &mut C, _: &PhpArray) -> Result<(), ThemeError> {
-    unsupported("Twenty Twenty-One templates not ported yet")
+    templates
+        .add("single", single::<C>)
+        .add("page", page::<C>)
+        .add("comments", comments::<C>)
+        .add("template-parts/content/content-single", content_single::<C>)
+        .add("template-parts/content/content-page", content_page::<C>)
+        .add("template-parts/header/entry-header", entry_header::<C>)
+        .add("template-parts/post/author-bio", author_bio::<C>);
+    templates.add("image", image::<C>);
 }
 
 fn no_args() -> PhpArray {
@@ -139,7 +141,27 @@ fn footer<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), Th
         "\n\t<footer id=\"colophon\" class=\"site-footer\">\n\n\t\t",
     );
     if menus::has_nav_menu(ctx, "footer")? {
-        return unsupported("the Twenty Twenty-One footer menu");
+        echo(
+            ctx,
+            "\t\t\t<nav aria-label=\"Secondary menu\" class=\"footer-navigation\">\n\t\t\t\t<ul class=\"footer-navigation-wrapper\">\n\t\t\t\t\t",
+        );
+        nav_menu::wp_nav_menu(
+            ctx,
+            nav_menu::NavMenuArgs {
+                theme_location: b"footer".to_vec(),
+                items_wrap: b"%3$s".to_vec(),
+                container: None,
+                depth: 1,
+                link_before: b"<span>".to_vec(),
+                link_after: b"</span>".to_vec(),
+                fallback: false,
+                ..Default::default()
+            },
+        )?;
+        echo(
+            ctx,
+            "\t\t\t\t</ul><!-- .footer-navigation-wrapper -->\n\t\t\t</nav><!-- .footer-navigation -->\n\t\t",
+        );
     }
     echo(
         ctx,
@@ -280,7 +302,31 @@ fn site_branding<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result
 fn site_nav<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {
     echo(ctx, "\n");
     if menus::has_nav_menu(ctx, "primary")? {
-        return unsupported("the Twenty Twenty-One primary menu");
+        let menu = crate::icons::get_icon_svg(ctx, "ui", "menu", 24)?;
+        let close = crate::icons::get_icon_svg(ctx, "ui", "close", 24)?;
+        echo(
+            ctx,
+            [
+                b"\t<nav id=\"site-navigation\" class=\"primary-navigation\" aria-label=\"Primary menu\">\n\t\t<div class=\"menu-button-container\">\n\t\t\t<button id=\"primary-mobile-menu\" class=\"button\" aria-controls=\"primary-menu-list\" aria-expanded=\"false\">\n\t\t\t\t<span class=\"dropdown-icon open\">Menu\t\t\t\t\t".as_slice(),
+                &menu,
+                b"\t\t\t\t</span>\n\t\t\t\t<span class=\"dropdown-icon close\">Close\t\t\t\t\t",
+                &close,
+                b"\t\t\t\t</span>\n\t\t\t</button><!-- #primary-mobile-menu -->\n\t\t</div><!-- .menu-button-container -->\n\t\t",
+            ]
+            .concat(),
+        );
+        nav_menu::wp_nav_menu(
+            ctx,
+            nav_menu::NavMenuArgs {
+                theme_location: b"primary".to_vec(),
+                menu_class: b"menu-wrapper".to_vec(),
+                container_class: b"primary-menu-container".to_vec(),
+                items_wrap: b"<ul id=\"primary-menu-list\" class=\"%2$s\">%3$s</ul>".to_vec(),
+                fallback: false,
+                ..Default::default()
+            },
+        )?;
+        echo(ctx, "\t</nav><!-- #site-navigation -->\n\t");
     }
     Ok(())
 }
@@ -739,4 +785,418 @@ fn archive<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), T
     echo(ctx, "\n");
     tags::get_footer(ctx, None, &no_args())?;
     Ok(())
+}
+
+/// single.php.
+fn single<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {
+    tags::get_header(ctx, None, &no_args())?;
+    echo(ctx, "\n");
+    post::each_post(ctx, |ctx| {
+        tags::get_template_part(
+            ctx,
+            "template-parts/content/content-single",
+            None,
+            &no_args(),
+        )?;
+        if conditional::is_attachment(ctx)? {
+            return unsupported("attachment parent post navigation");
+        }
+        if comment_template::comments_open(ctx)?
+            || comment_template::get_comments_number(ctx)?.to_bool()
+        {
+            comment_template::comments_template(ctx)?;
+        }
+        if general::is_rtl(ctx)? {
+            return unsupported("right-to-left post navigation");
+        }
+        let next_icon = crate::icons::get_icon_svg(ctx, "ui", "arrow_right", 24)?;
+        let prev_icon = crate::icons::get_icon_svg(ctx, "ui", "arrow_left", 24)?;
+        let next = [
+            b"<p class=\"meta-nav\">Next post".as_slice(),
+            &next_icon,
+            b"</p><p class=\"post-title\">%title</p>",
+        ]
+        .concat();
+        let prev = [
+            b"<p class=\"meta-nav\">".as_slice(),
+            &prev_icon,
+            b"Previous post</p><p class=\"post-title\">%title</p>",
+        ]
+        .concat();
+        post::the_post_navigation(ctx, &prev, &next)?;
+        Ok(())
+    })?;
+    echo(ctx, "\n");
+    tags::get_footer(ctx, None, &no_args())?;
+    Ok(())
+}
+
+/// page.php.
+fn page<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {
+    tags::get_header(ctx, None, &no_args())?;
+    echo(ctx, "\n");
+    post::each_post(ctx, |ctx| {
+        tags::get_template_part(ctx, "template-parts/content/content-page", None, &no_args())?;
+        if comment_template::comments_open(ctx)?
+            || comment_template::get_comments_number(ctx)?.to_bool()
+        {
+            comment_template::comments_template(ctx)?;
+        }
+        Ok(())
+    })?;
+    tags::get_footer(ctx, None, &no_args())?;
+    Ok(())
+}
+
+fn link_pages<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    post::wp_link_pages(
+        ctx,
+        &[
+            (
+                "before",
+                Value::String(b"<nav class=\"page-links\" aria-label=\"Page\">".to_vec()),
+            ),
+            ("after", Value::String(b"</nav>".to_vec())),
+            ("pagelink", Value::String(b"Page %".to_vec())),
+        ],
+    )
+}
+
+/// template-parts/content/content-single.php.
+fn content_single<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {
+    article_open(ctx)?;
+    echo(ctx, "\n\t<header class=\"entry-header alignwide\">\n\t\t");
+    post::the_title(ctx, b"<h1 class=\"entry-title\">", b"</h1>")?;
+    echo(ctx, "\t\t");
+    crate::template_tags::post_thumbnail(ctx)?;
+    echo(
+        ctx,
+        "\t</header><!-- .entry-header -->\n\n\t<div class=\"entry-content\">\n\t\t",
+    );
+    post::the_content(ctx, None)?;
+    link_pages(ctx)?;
+    echo(
+        ctx,
+        "\t</div><!-- .entry-content -->\n\n\t<footer class=\"entry-footer default-max-width\">\n\t\t",
+    );
+    crate::template_tags::entry_meta_footer(ctx)?;
+    echo(ctx, "\t</footer><!-- .entry-footer -->\n\n\t");
+    // is_singular( 'attachment' ).
+    if !(conditional::is_singular(ctx)? && post::get_post_type(ctx)? == b"attachment") {
+        echo(ctx, "\t\t");
+        tags::get_template_part(ctx, "template-parts/post/author-bio", None, &no_args())?;
+        echo(ctx, "\t");
+    }
+    let id = post::get_the_id(ctx)?;
+    echo(ctx, format!("\n</article><!-- #post-{id} -->\n"));
+    Ok(())
+}
+
+/// template-parts/content/content-page.php.
+fn content_page<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {
+    article_open(ctx)?;
+    echo(ctx, "\n\t");
+    if !conditional::is_front_page(ctx)? {
+        echo(ctx, "\t<header class=\"entry-header alignwide\">\n\t\t\t");
+        tags::get_template_part(ctx, "template-parts/header/entry-header", None, &no_args())?;
+        echo(ctx, "\t\t\t");
+        crate::template_tags::post_thumbnail(ctx)?;
+        echo(ctx, "\t\t</header><!-- .entry-header -->\n\t");
+    } else if post::has_post_thumbnail(ctx)? {
+        echo(ctx, "\t<header class=\"entry-header alignwide\">\n\t\t\t");
+        crate::template_tags::post_thumbnail(ctx)?;
+        echo(ctx, "\t\t</header><!-- .entry-header -->\n\t");
+    }
+    echo(ctx, "\n\t<div class=\"entry-content\">\n\t\t");
+    post::the_content(ctx, None)?;
+    link_pages(ctx)?;
+    echo(ctx, "\t</div><!-- .entry-content -->\n\n\t");
+    // get_edit_post_link(): only for users who can edit the post.
+    post::edit_post_link(ctx)?;
+    let id = post::get_the_id(ctx)?;
+    echo(ctx, format!("</article><!-- #post-{id} -->\n"));
+    Ok(())
+}
+
+/// template-parts/header/entry-header.php.
+fn entry_header<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {
+    post::the_title(ctx, b"<h1 class=\"entry-title\">", b"</h1>")
+}
+
+/// template-parts/post/author-bio.php.
+fn author_bio<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {
+    let author = post::author_id(ctx)?;
+    let description = general::get_the_author_meta(ctx, author, "description")?;
+    let post_type = post::get_post_type(ctx)?;
+    // (bool) get_the_author_meta( 'description' ) && post_type_supports( ..., 'author' ).
+    if description.is_empty()
+        || description == b"0"
+        || !matches!(post_type.as_slice(), b"post" | b"page")
+    {
+        return Ok(());
+    }
+    let avatars = wprs_options::get(ctx, "show_avatars", None)?.to_bool();
+    echo(
+        ctx,
+        [
+            b"\t<div class=\"author-bio ".as_slice(),
+            if avatars {
+                b"show-avatars".as_slice()
+            } else {
+                b""
+            },
+            b"\">\n\t\t",
+        ]
+        .concat(),
+    );
+    let avatar = general::get_avatar_for_user(ctx, author, 85)?;
+    echo(ctx, avatar);
+    let name = general::get_the_author(ctx, author)?;
+    let name_html = general::esc_html(ctx, b"By ")?;
+    echo(
+        ctx,
+        [
+            b"\t\t<div class=\"author-bio-content\">\n\t\t\t<h2 class=\"author-title\">\n\t\t\t"
+                .as_slice(),
+            &name_html,
+            &name,
+            b"\t\t\t</h2><!-- .author-title -->\n\t\t\t<p class=\"author-description\"> ",
+            &description,
+            b"</p><!-- .author-description -->\n\t\t\t",
+        ]
+        .concat(),
+    );
+    let url = general::get_author_posts_url(ctx, author)?;
+    let url = general::esc_url(ctx, &url)?;
+    let view_all = general::esc_html(ctx, b"View all of %s's posts.")?;
+    let view_all = wprs_theme_content_replace(&view_all, b"%s", &name);
+    echo(
+        ctx,
+        [
+            b"<a class=\"author-link\" href=\"".as_slice(),
+            &url,
+            b"\" rel=\"author\">",
+            &view_all,
+            b"</a>\t\t</div><!-- .author-bio-content -->\n\t</div><!-- .author-bio -->\n\t",
+        ]
+        .concat(),
+    );
+    Ok(())
+}
+
+/// comments.php.
+fn comments<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {
+    let row = post::the_post_row(ctx)?;
+    if post::post_password_required(ctx, &row) {
+        return Ok(());
+    }
+    let count = comment_template::get_comments_number(ctx)?;
+    let avatars = wprs_options::get(ctx, "show_avatars", None)?.to_bool();
+    echo(
+        ctx,
+        [
+            b"\n<div id=\"comments\" class=\"comments-area default-max-width ".as_slice(),
+            if avatars {
+                b"show-avatars".as_slice()
+            } else {
+                b""
+            },
+            b"\">\n\n\t",
+        ]
+        .concat(),
+    );
+    if comment_template::have_comments(ctx) {
+        echo(ctx, "\t<h2 class=\"comments-title\">\n\t\t\t");
+        // '1' === $count: only the string "1".
+        if count == Value::String(b"1".to_vec()) {
+            echo(ctx, "\t\t\t\t1 comment\t\t\t\t\t");
+        } else {
+            let n = count.to_int();
+            if n >= 1000 {
+                return unsupported("number_format_i18n comment counts");
+            }
+            let text = if n == 1 {
+                format!("{n} comment")
+            } else {
+                format!("{n} comments")
+            };
+            let text = general::esc_html(ctx, text.as_bytes())?;
+            echo(ctx, [b"\t\t\t\t".as_slice(), &text, b"\t\t\t"].concat());
+        }
+        echo(
+            ctx,
+            "\t\t</h2><!-- .comments-title -->\n\n\t\t<ol class=\"comment-list\">\n\t\t\t",
+        );
+        comment_template::wp_list_comments(ctx, 60, true)?;
+        echo(ctx, "\t\t</ol><!-- .comment-list -->\n\n\t\t");
+        let left = crate::icons::get_icon_svg(ctx, "ui", "arrow_left", 24)?;
+        let right = crate::icons::get_icon_svg(ctx, "ui", "arrow_right", 24)?;
+        if general::is_rtl(ctx)? {
+            return unsupported("right-to-left comment navigation");
+        }
+        let prev = [
+            left.as_slice(),
+            b" <span class=\"nav-prev-text\">Older comments</span>",
+        ]
+        .concat();
+        let next = [
+            b"<span class=\"nav-next-text\">Newer comments</span> ".as_slice(),
+            &right,
+        ]
+        .concat();
+        comment_template::the_comments_pagination(ctx, 0, &prev, &next, b"Page ")?;
+        echo(ctx, "\n\t\t");
+        if !comment_template::comments_open(ctx)? {
+            echo(
+                ctx,
+                "\t\t\t<p class=\"no-comments\">Comments are closed.</p>\n\t\t",
+            );
+        }
+        echo(ctx, "\t");
+    }
+    echo(ctx, "\n\t");
+    let mut args = PhpArray::new();
+    for (name, value) in [
+        ("title_reply", "Leave a comment"),
+        (
+            "title_reply_before",
+            "<h2 id=\"reply-title\" class=\"comment-reply-title\">",
+        ),
+        ("title_reply_after", "</h2>"),
+    ] {
+        args.insert(
+            Key::from_bytes(name.as_bytes().to_vec()),
+            Value::String(value.as_bytes().to_vec()),
+        );
+    }
+    comment_template::comment_form(ctx, args)?;
+    echo(ctx, "\n</div><!-- #comments -->\n");
+    Ok(())
+}
+
+/// image.php.
+fn image<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {
+    tags::get_header(ctx, None, &no_args())?;
+    echo(ctx, "\n");
+    post::each_post(ctx, |ctx| {
+        let id = post::get_the_id(ctx)?;
+        echo(ctx, format!("\t<article id=\"post-{id}\" "));
+        post::post_class(ctx)?;
+        echo(
+            ctx,
+            ">\n\t\t<header class=\"entry-header alignwide\">\n\t\t\t",
+        );
+        post::the_title(ctx, b"<h1 class=\"entry-title\">", b"</h1>")?;
+        echo(
+            ctx,
+            "\t\t</header><!-- .entry-header -->\n\n\t\t<div class=\"entry-content\">\n\t\t\t<figure class=\"wp-block-image\">\n\t\t\t\t",
+        );
+        let size = wprs_hooks::apply_filters(
+            ctx,
+            "twenty_twenty_one_attachment_size",
+            Value::String(b"full".to_vec()),
+            &[],
+        );
+        wprs_theme::classic::take_hook_error(ctx)?;
+        let Value::String(size) = size else {
+            return unsupported("non-string twenty_twenty_one_attachment_size results");
+        };
+        let image = post::wp_get_attachment_image(ctx, id, &size)?;
+        echo(ctx, image);
+        echo(ctx, "\n\t\t\t\t");
+        if let Some(caption) = post::wp_get_attachment_caption(ctx, id)?
+            && !caption.is_empty()
+            && caption != b"0"
+        {
+            let caption = general::wp_kses_post(ctx, &caption)?;
+            echo(
+                ctx,
+                [
+                    b"\t\t\t\t\t<figcaption class=\"wp-caption-text\">".as_slice(),
+                    &caption,
+                    b"</figcaption>\n\t\t\t\t",
+                ]
+                .concat(),
+            );
+        }
+        echo(ctx, "\t\t\t</figure><!-- .wp-block-image -->\n\n\t\t\t");
+        post::the_content(ctx, None)?;
+        link_pages(ctx)?;
+        echo(
+            ctx,
+            "\t\t</div><!-- .entry-content -->\n\n\t\t<footer class=\"entry-footer default-max-width\">\n\t\t\t",
+        );
+        let row = post::the_post_row(ctx)?;
+        let parent = wprs_php::Value::String(field(&row, "post_parent")).to_int();
+        if parent != 0 {
+            let Some(parent_post) = post::get_post(ctx, parent)? else {
+                return unsupported("attachments whose parent is missing");
+            };
+            let link = post::get_permalink_of(ctx, &parent_post)?;
+            let link = general::esc_url(ctx, &link)?;
+            let title = post::get_the_title_of(ctx, &parent_post)?;
+            let title = general::esc_html(ctx, &title)?;
+            echo(
+                ctx,
+                [
+                    b"<span class=\"posted-on\">Published in <a href=\"".as_slice(),
+                    &link,
+                    b"\">",
+                    &title,
+                    b"</a></span>",
+                ]
+                .concat(),
+            );
+        } else {
+            post::edit_post_link(ctx)?;
+        }
+        if let Some((width, height)) = post::attachment_dimensions(ctx, id)? {
+            let url = post::wp_get_attachment_url(ctx, id)?.unwrap_or_default();
+            let url = general::esc_url(ctx, &url)?;
+            echo(
+                ctx,
+                [
+                    b"<span class=\"full-size-link\"><span class=\"screen-reader-text\">Full size</span><a href=\"".as_slice(),
+                    &url,
+                    format!("\">{width} &times; {height}</a></span>").as_bytes(),
+                ]
+                .concat(),
+            );
+        }
+        if parent != 0 {
+            post::edit_post_link(ctx)?;
+        }
+        echo(
+            ctx,
+            format!("\t\t</footer><!-- .entry-footer -->\n\t</article><!-- #post-{id} -->\n\t"),
+        );
+        if comment_template::comments_open(ctx)?
+            || comment_template::get_comments_number(ctx)?.to_bool()
+        {
+            comment_template::comments_template(ctx)?;
+        }
+        Ok(())
+    })?;
+    echo(ctx, "\n");
+    tags::get_footer(ctx, None, &no_args())?;
+    Ok(())
+}
+
+fn field(row: &wprs_theme::Row, name: &str) -> Vec<u8> {
+    wprs_theme::classic::post::field(row, name)
+}
+
+fn wprs_theme_content_replace(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < text.len() {
+        if text[i..].starts_with(from) {
+            out.extend_from_slice(to);
+            i += from.len();
+        } else {
+            out.push(text[i]);
+            i += 1;
+        }
+    }
+    out
 }

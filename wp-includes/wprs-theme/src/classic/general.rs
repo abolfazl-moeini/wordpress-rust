@@ -88,6 +88,19 @@ pub fn get_bloginfo<C: ThemeContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>,
                 "bloginfo",
             )
         }
+        "pingback_url" => {
+            // site_url( 'xmlrpc.php' ), through the `bloginfo_url` display filter.
+            let url = page::site_url(ctx, "xmlrpc.php")?;
+            string(
+                apply_filters(
+                    ctx,
+                    "bloginfo_url",
+                    Value::String(url),
+                    &[Value::String(show.as_bytes().to_vec())],
+                ),
+                "bloginfo_url",
+            )
+        }
         _ => unsupported(format!("get_bloginfo( {show} )")),
     }
 }
@@ -395,4 +408,13 @@ pub fn get_the_archive_description<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u
 pub fn wpautop(text: &[u8]) -> Result<Vec<u8>, ThemeError> {
     wprs_formatting::autop::wpautop(text, true)
         .map_err(|e| ThemeError::Unsupported(format!("wpautop: {e:?}")))
+}
+
+/// get_avatar( $user_id, $size ).
+pub fn get_avatar_for_user<C: ThemeContext>(
+    ctx: &mut C,
+    user_id: i64,
+    size: i64,
+) -> Result<Vec<u8>, ThemeError> {
+    crate::comments::get_user_avatar(ctx, user_id, size, b"", b"")
 }

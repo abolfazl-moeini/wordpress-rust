@@ -29,21 +29,20 @@ const UI: &[(&str, &str)] = &[
     ),
 ];
 
-/// Twenty_Twenty_One_SVG_Icons::get_svg( 'ui', $icon, $size ). The social
-/// group is not ported and refuses.
+/// Twenty_Twenty_One_SVG_Icons::get_svg( $group, $icon, $size ).
 pub fn get_icon_svg<C: ThemeContext>(
     ctx: &mut C,
     group: &str,
     icon: &str,
     size: i64,
 ) -> Result<Vec<u8>, ThemeError> {
-    if group != "ui" {
-        return Err(ThemeError::Unsupported(
-            "Twenty Twenty-One social icons".into(),
-        ));
-    }
+    let table: &[(&str, &str)] = match group {
+        "ui" => UI,
+        "social" => crate::social_icons::SOCIAL,
+        _ => &[],
+    };
     let mut icons = PhpArray::new();
-    for (name, svg) in UI {
+    for (name, svg) in table {
         icons.insert(
             Key::from_bytes(name.as_bytes().to_vec()),
             Value::String(svg.as_bytes().to_vec()),
@@ -51,7 +50,7 @@ pub fn get_icon_svg<C: ThemeContext>(
     }
     let icons = wprs_hooks::apply_filters(
         ctx,
-        "twenty_twenty_one_svg_icons_ui",
+        &format!("twenty_twenty_one_svg_icons_{group}"),
         Value::Array(icons),
         &[],
     );
@@ -63,7 +62,7 @@ pub fn get_icon_svg<C: ThemeContext>(
         },
         _ => {
             return Err(ThemeError::Unsupported(
-                "non-array twenty_twenty_one_svg_icons_ui results".into(),
+                "non-array twenty_twenty_one_svg_icons results".into(),
             ));
         }
     };
@@ -75,4 +74,46 @@ pub fn get_icon_svg<C: ThemeContext>(
         Some(rest) => format!("{replacement}{rest}").into_bytes(),
         None => svg.into_bytes(),
     })
+}
+
+/// Twenty_Twenty_One_SVG_Icons::get_social_link_svg( $uri, $size ): the icon
+/// of the first social network whose domains match, followed by the opening
+/// of a screen-reader span; None when nothing matches.
+pub fn get_social_link_svg<C: ThemeContext>(
+    ctx: &mut C,
+    uri: &[u8],
+    size: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    for hook in [
+        "twenty_twenty_one_social_icons_map",
+        "twenty_twenty_one_svg_icons_social",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return Err(ThemeError::Unsupported(format!("{hook} callbacks")));
+        }
+    }
+    for (icon, _) in crate::social_icons::SOCIAL {
+        let domains: Vec<String> = match crate::social_icons::SOCIAL_MAP
+            .iter()
+            .find(|(name, _)| name == icon)
+        {
+            Some((_, domains)) => domains.iter().map(|d| d.trim().to_owned()).collect(),
+            None => vec![format!("{icon}.com")],
+        };
+        let quoted: Vec<Vec<u8>> = domains
+            .iter()
+            .map(|d| wprs_php::pcre::preg_quote(d.as_bytes(), None))
+            .collect();
+        let regex = [b"/(".as_slice(), &quoted.join(&b'|'), b")/i"].concat();
+        let found = wprs_php::pcre::preg_match(&regex, uri)
+            .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?
+            .is_some();
+        if found {
+            let svg = get_icon_svg(ctx, "social", icon, size)?;
+            return Ok(Some(
+                [svg.as_slice(), b"<span class=\"screen-reader-text\">"].concat(),
+            ));
+        }
+    }
+    Ok(None)
 }

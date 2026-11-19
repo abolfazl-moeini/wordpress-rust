@@ -260,14 +260,8 @@ fn relative_name(name: &[u8]) -> Result<Option<Vec<u8>>, ThemeError> {
         }
     }
     let name = segments.join(&b'/');
-    if !name.ends_with(b".php") {
-        // Theme directories also hold style.css, assets and subdirectories,
-        // which file_exists() finds; only PHP template files are compiled in.
-        return unsupported(format!(
-            "template lookup of non-PHP file {}",
-            String::from_utf8_lossy(&name)
-        ));
-    }
+    // Non-PHP names are looked up like any other file; a theme that does
+    // not declare its shipped files refuses them (locate_template()).
     Ok(Some(name))
 }
 
@@ -949,7 +943,12 @@ mod tests {
             Some((Origin::Stylesheet, b"single.php".to_vec()))
         );
         assert!(locate(&list(&["x/../single.php"]), &child, Some(&parent), &compat).is_err());
-        assert!(locate(&list(&["index.html"]), &child, Some(&parent), &compat).is_err());
+        // A non-PHP name no theme ships is not found (locate_template()
+        // refuses it for themes that do not declare their files).
+        assert_eq!(
+            locate(&list(&["index.html"]), &child, Some(&parent), &compat).unwrap(),
+            None
+        );
     }
 
     #[test]

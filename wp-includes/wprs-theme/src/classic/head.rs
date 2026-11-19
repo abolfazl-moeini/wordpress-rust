@@ -501,10 +501,21 @@ pub fn wp_enqueue_script<C: ThemeContext>(
         wp_register_script(ctx, script);
     }
     if handle == "comment-reply" {
-        // The core comment-reply script prints in the footer.
-        let state = &mut ctx.theme_state().enqueued_scripts;
-        if !state.iter().any(|h| h == handle) {
-            state.push(handle.to_owned());
+        // The core comment-reply script (footer, async): queued in order and
+        // printed by the ported core tag.
+        let state = assets(ctx);
+        if !state.scripts.iter().any(|s| s.handle == handle) {
+            state.scripts.push(Script {
+                handle: handle.to_owned(),
+                src: None,
+                deps: Vec::new(),
+                ver: None,
+                in_footer: true,
+                strategy: Some("async"),
+            });
+        }
+        if !state.script_queue.iter().any(|h| h == handle) {
+            state.script_queue.push(handle.to_owned());
         }
         return Ok(());
     }
@@ -572,7 +583,17 @@ fn print_scripts<C: ThemeContext>(ctx: &mut C, footer: bool) -> Result<(), Theme
         if script.in_footer != footer {
             continue;
         }
-        let tag = script_tag(ctx, &script)?;
+        let tag = if script.handle == "comment-reply" {
+            let saved = std::mem::replace(
+                &mut ctx.theme_state().enqueued_scripts,
+                vec!["comment-reply".to_owned()],
+            );
+            let tag = crate::comments::footer_scripts(ctx);
+            ctx.theme_state().enqueued_scripts = saved;
+            tag?
+        } else {
+            script_tag(ctx, &script)?
+        };
         echo(ctx, tag);
         assets(ctx).scripts_done.push(handle);
     }

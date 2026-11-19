@@ -581,6 +581,63 @@ fn add<C: RenderContext + 'static>(
     );
 }
 
+/// block-supports/layout.php::wp_restore_image_outer_container.
+fn restore_image_outer_container<C: RenderContext>(
+    ctx: &mut C,
+    a: &[Value],
+) -> Result<Value, RenderError> {
+    let content = content_of(a);
+    if ctx.theme_has_theme_json() {
+        return Ok(Value::String(content));
+    }
+    let mut figure = TagProcessor::new(content.clone());
+    let query = wprs_html::tag_processor::Query {
+        tag_name: Some(b"FIGURE".to_vec()),
+        match_offset: 1,
+        ..Default::default()
+    };
+    let aligned = |figure: &mut TagProcessor| {
+        [b"alignleft".as_slice(), b"aligncenter", b"alignright"]
+            .iter()
+            .any(|class| figure.has_class(class) == Some(true))
+    };
+    if !figure.next_tag(Some(&query))
+        || figure.has_class(b"wp-block-image") != Some(true)
+        || !aligned(&mut figure)
+    {
+        return Ok(Value::String(content));
+    }
+    let class = match attr(block_of(a), &["className"]) {
+        Some(Value::String(extra)) => [b"wp-block-image ".as_slice(), extra].concat(),
+        _ => b"wp-block-image".to_vec(),
+    };
+    let mut wrapper = TagProcessor::new(b"<div>".to_vec());
+    wrapper.next_token();
+    wrapper.set_attribute(
+        b"class",
+        wprs_html::tag_processor::AttributeValue::Text(class.clone()),
+    );
+    figure.remove_class(b"wp-block-image");
+    // $wrapper_processor->class_list(): the classes just set.
+    for class_name in class
+        .split(|c| b" \t\x0c\r\n".contains(c))
+        .filter(|c| !c.is_empty())
+    {
+        if class_name.contains(&b'&') {
+            return unsupported("image className with character references");
+        }
+        figure.remove_class(class_name);
+    }
+    Ok(Value::String(
+        [
+            wrapper.get_updated_html(),
+            figure.get_updated_html(),
+            b"</div>".to_vec(),
+        ]
+        .concat(),
+    ))
+}
+
 /// block-supports/layout.php::wp_restore_group_inner_container.
 fn restore_group_inner_container<C: RenderContext>(
     ctx: &mut C,
@@ -703,6 +760,14 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         2,
         restore_group_inner_container,
+    );
+    add(
+        registry,
+        "render_block_core/image",
+        "wp_restore_image_outer_container",
+        10,
+        2,
+        restore_image_outer_container,
     );
     add(
         registry,

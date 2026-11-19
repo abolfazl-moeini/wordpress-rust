@@ -449,6 +449,7 @@ pub fn the_posts_pagination<C: ThemeContext>(
             prev_next: Some((prev_text, next_text)),
             before_page_number,
             after_page_number: b"",
+            add_fragment: b"",
         },
     )?;
     let Some(links) = links.filter(|l| !l.is_empty()) else {
@@ -565,4 +566,96 @@ pub fn wp_link_pages<C: ThemeContext>(
     take_hook_error(ctx)?;
     echo(ctx, html);
     Ok(())
+}
+
+/// the_post_navigation( array( 'prev_text' => ..., 'next_text' => ... ) ).
+pub fn the_post_navigation<C: ThemeContext>(
+    ctx: &mut C,
+    prev_text: &[u8],
+    next_text: &[u8],
+) -> Result<(), ThemeError> {
+    crate::comments::require_unhooked(ctx, &["navigation_markup_template"])?;
+    let previous = crate::post_navigation::adjacent_post_link(
+        ctx,
+        b"<div class=\"nav-previous\">%link</div>",
+        prev_text,
+        true,
+    )?;
+    let next = crate::post_navigation::adjacent_post_link(
+        ctx,
+        b"<div class=\"nav-next\">%link</div>",
+        next_text,
+        false,
+    )?;
+    if previous.is_empty() && next.is_empty() {
+        return Ok(());
+    }
+    echo(
+        ctx,
+        [
+            b"\n\t<nav class=\"navigation post-navigation\" aria-label=\"Posts\">\n\t\t<h2 class=\"screen-reader-text\">Post navigation</h2>\n\t\t<div class=\"nav-links\">".as_slice(),
+            &previous,
+            &next,
+            b"</div>\n\t</nav>",
+        ]
+        .concat(),
+    );
+    Ok(())
+}
+
+/// wp_get_attachment_image( $id, $size ) with no attributes.
+pub fn wp_get_attachment_image<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    crate::attachment::wp_get_attachment_image_with(ctx, id, size, &[], false)
+}
+
+/// wp_get_attachment_url( $id ).
+pub fn wp_get_attachment_url<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    crate::attachment::wp_get_attachment_url(ctx, id)
+}
+
+/// wp_get_attachment_metadata( $id ): (width, height) when it has both keys.
+pub fn attachment_dimensions<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<(i64, i64)>, ThemeError> {
+    let Some(meta) = crate::attachment::wp_get_attachment_metadata(ctx, id)? else {
+        return Ok(None);
+    };
+    let get = |name: &str| {
+        meta.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .map(Value::to_int)
+    };
+    Ok(Some((
+        get("width").unwrap_or(0).abs(),
+        get("height").unwrap_or(0).abs(),
+    )))
+}
+
+/// get_post( $id ) as a row.
+pub fn get_post<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeError> {
+    crate::comments::get_post(ctx, id)
+}
+
+/// get_the_title( $post ) for another post.
+pub fn get_the_title_of<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
+    let title = content::get_the_title(ctx, post)?;
+    take_hook_error(ctx)?;
+    Ok(title)
+}
+
+/// get_permalink( $post ) for another post.
+pub fn get_permalink_of<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
+    Ok(content::get_permalink(ctx, post)?)
+}
+
+/// A post row column.
+pub fn field(row: &Row, name: &str) -> Vec<u8> {
+    content::field(row, name)
 }

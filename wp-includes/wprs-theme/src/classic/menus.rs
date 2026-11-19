@@ -1,14 +1,10 @@
 //! nav-menu.php's location registry: register_nav_menus(),
 //! get_registered_nav_menus(), get_nav_menu_locations() and has_nav_menu().
-//! wp_nav_menu() and its walker are not ported yet and refuse.
+//! wp_nav_menu() is in nav_menu.rs.
 use super::take_hook_error;
 use crate::{ThemeContext, ThemeError};
 use wprs_hooks::apply_filters;
 use wprs_php::{Key, PhpArray, Value};
-
-fn unsupported<T>(part: impl Into<String>) -> Result<T, ThemeError> {
-    Err(ThemeError::Unsupported(part.into()))
-}
 
 /// register_nav_menus( $locations ): (location, description) pairs.
 pub fn register_nav_menus<C: ThemeContext>(
@@ -58,9 +54,4 @@ pub fn has_nav_menu<C: ThemeContext>(ctx: &mut C, location: &str) -> Result<bool
     );
     take_hook_error(ctx)?;
     Ok(filtered.to_bool())
-}
-
-/// wp_nav_menu( $args ): not ported yet.
-pub fn wp_nav_menu<C: ThemeContext>(_: &mut C, _args: PhpArray) -> Result<(), ThemeError> {
-    unsupported("wp_nav_menu()")
 }

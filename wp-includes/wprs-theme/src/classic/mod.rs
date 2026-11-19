@@ -10,6 +10,7 @@
 //! The paths passed to hooks (`{type}_template`, `template_include`,
 //! `wp_before_load_template`, ...) are the paths the template files would have
 //! under ABSPATH; no file is read from them.
+pub mod comment_template;
 pub mod conditional;
 pub mod general;
 pub mod head;
@@ -17,6 +18,7 @@ pub mod hierarchy;
 pub mod html;
 pub mod menus;
 pub mod mods;
+pub mod nav_menu;
 pub mod post;
 pub mod supports;
 pub mod tags;
@@ -83,6 +85,12 @@ pub trait Theme<C: ThemeContext>: Send + Sync {
     }
     /// The template files of this theme (not its parent's).
     fn templates(&self, templates: &mut Templates<C>);
+    /// Every file and directory the theme ships, relative to its directory:
+    /// what file_exists() finds. Entries that are not registered templates
+    /// are located but cannot be included.
+    fn files(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// functions.php: runs once per request before `after_setup_theme`.
     fn setup(&self, ctx: &mut C) -> Result<(), ThemeError>;
 }
@@ -137,8 +145,12 @@ pub struct ClassicState {
     pub supports: Vec<(String, Value)>,
     /// Constants defined by theme-support registration (BACKGROUND_COLOR, ...).
     pub constants: Vec<(String, Value)>,
+    /// wp_nav_menu()'s static $menu_id_slugs.
+    pub menu_id_slugs: nav_menu::MenuIdSlugs,
     /// $_wp_registered_nav_menus: (location, description).
     pub nav_menus: Vec<(String, String)>,
+    /// The comments comments_template() loaded.
+    pub comments: comment_template::CommentsState,
     /// Registered sidebars.
     pub widgets: widgets::WidgetState,
     /// The front-end style and script queues.
@@ -443,14 +455,30 @@ pub fn locate_template<C: ThemeContext>(
     names: &[Vec<u8>],
 ) -> Result<Option<Located>, ThemeError> {
     let _ = ctx;
+    let undeclared = active.stylesheet.files().is_empty() || active.template.files().is_empty();
+    if undeclared
+        && let Some(name) = names
+            .iter()
+            .find(|name| !name.is_empty() && name.as_slice() != b"0" && !name.ends_with(b".php"))
+    {
+        // style.css, assets and subdirectories exist for file_exists(); a
+        // theme without its file list cannot answer that.
+        return unsupported(format!(
+            "template lookup of non-PHP file {}",
+            String::from_utf8_lossy(name)
+        ));
+    }
     let child = registry(active.stylesheet);
+    let child_files = active.stylesheet.files();
     let parent = active.is_child_theme().then(|| registry(active.template));
+    let parent_files = active.template.files();
+    let shipped = |files: &[&str], name: &[u8]| files.iter().any(|f| f.as_bytes() == name);
     hierarchy::locate(
         names,
-        |name| child.get(name).is_some(),
-        parent
-            .as_ref()
-            .map(|parent| move |name: &[u8]| parent.get(name).is_some()),
+        |name| child.get(name).is_some() || shipped(child_files, name),
+        parent.as_ref().map(|parent| {
+            move |name: &[u8]| parent.get(name).is_some() || shipped(parent_files, name)
+        }),
         |name| COMPAT_FILES.iter().any(|file| file.as_bytes() == name),
     )
     .map(|found| {

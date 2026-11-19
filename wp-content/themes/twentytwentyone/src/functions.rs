@@ -501,7 +501,7 @@ fn template_functions<C: ThemeContext + 'static>(ctx: &mut C) {
         "twenty_twenty_one_comment_form_defaults",
         10,
         1,
-        |_, _| unsupported("twenty_twenty_one_comment_form_defaults"),
+        comment_form_defaults,
     );
     add_filter(
         ctx,
@@ -541,7 +541,7 @@ fn template_functions<C: ThemeContext + 'static>(ctx: &mut C) {
         "twenty_twenty_one_change_calendar_nav_arrows",
         10,
         1,
-        |_, _| unsupported("twenty_twenty_one_change_calendar_nav_arrows"),
+        change_calendar_nav_arrows,
     );
     add_filter(
         ctx,
@@ -584,7 +584,12 @@ fn body_classes<C: ThemeContext>(ctx: &mut C, args: &[Value]) -> Result<Value, T
 /// twenty_twenty_one_pingback_header().
 fn pingback_header<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     if conditional::is_singular(ctx)? && conditional::pings_open(ctx)? {
-        return unsupported("the pingback link");
+        let url = wprs_theme::classic::general::get_bloginfo(ctx, "pingback_url")?;
+        let url = wprs_theme::classic::general::esc_url(ctx, &url)?;
+        echo(
+            ctx,
+            [b"<link rel=\"pingback\" href=\"".as_slice(), &url, b"\">"].concat(),
+        );
     }
     Ok(())
 }
@@ -606,7 +611,7 @@ fn menu_functions<C: ThemeContext + 'static>(ctx: &mut C) {
         "twenty_twenty_one_add_sub_menu_toggle",
         10,
         4,
-        |_, _| unsupported("twenty_twenty_one_add_sub_menu_toggle"),
+        add_sub_menu_toggle,
     );
     add_filter(
         ctx,
@@ -614,7 +619,7 @@ fn menu_functions<C: ThemeContext + 'static>(ctx: &mut C) {
         "twenty_twenty_one_nav_menu_social_icons",
         10,
         4,
-        |_, _| unsupported("twenty_twenty_one_nav_menu_social_icons"),
+        nav_menu_social_icons,
     );
     add_filter(
         ctx,
@@ -622,7 +627,7 @@ fn menu_functions<C: ThemeContext + 'static>(ctx: &mut C) {
         "twenty_twenty_one_add_menu_description_args",
         10,
         3,
-        |_, _| unsupported("twenty_twenty_one_add_menu_description_args"),
+        add_menu_description_args,
     );
 }
 
@@ -698,4 +703,170 @@ fn dark_mode<C: ThemeContext + 'static>(ctx: &mut C) {
         10,
         editor_only,
     );
+}
+
+/// twenty_twenty_one_comment_form_defaults().
+fn comment_form_defaults<C: ThemeContext>(_: &mut C, args: &[Value]) -> Result<Value, ThemeError> {
+    let Some(Value::Array(defaults)) = args.first() else {
+        return unsupported("non-array comment form defaults");
+    };
+    let mut defaults = defaults.clone();
+    let field = Key::from_bytes(b"comment_field".to_vec());
+    let value = match defaults.get(&field) {
+        Some(Value::String(s)) => s.clone(),
+        _ => Vec::new(),
+    };
+    // preg_replace( '/rows="\d+"/', 'rows="5"', ... ).
+    let (value, _) = wprs_php::pcre::preg_replace(b"/rows=\"\\d+\"/", b"rows=\"5\"", &value, None)
+        .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?;
+    defaults.insert(field, Value::String(value));
+    Ok(Value::Array(defaults))
+}
+
+/// twenty_twenty_one_change_calendar_nav_arrows().
+fn change_calendar_nav_arrows<C: ThemeContext>(
+    ctx: &mut C,
+    args: &[Value],
+) -> Result<Value, ThemeError> {
+    let Some(Value::String(output)) = args.first() else {
+        return unsupported("non-string calendar output");
+    };
+    if wprs_theme::classic::general::is_rtl(ctx)? {
+        return unsupported("right-to-left calendar arrows");
+    }
+    let left = crate::icons::get_icon_svg(ctx, "ui", "arrow_left", 24)?;
+    let right = crate::icons::get_icon_svg(ctx, "ui", "arrow_right", 24)?;
+    let output = replace_bytes(output, b"&laquo; ", &left);
+    let output = replace_bytes(&output, b" &raquo;", &right);
+    Ok(Value::String(output))
+}
+
+fn replace_bytes(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < text.len() {
+        if text[i..].starts_with(from) {
+            out.extend_from_slice(to);
+            i += from.len();
+        } else {
+            out.push(text[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn object_property(value: &Value, name: &str) -> Value {
+    match value {
+        Value::Object { properties, .. } => properties
+            .get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+        _ => Value::Null,
+    }
+}
+
+/// twenty_twenty_one_add_sub_menu_toggle().
+fn add_sub_menu_toggle<C: ThemeContext>(ctx: &mut C, args: &[Value]) -> Result<Value, ThemeError> {
+    let output = match args.first() {
+        Some(Value::String(s)) => s.clone(),
+        _ => return unsupported("non-string menu item output"),
+    };
+    let item = args.get(1).cloned().unwrap_or(Value::Null);
+    let depth = args.get(2).cloned().unwrap_or(Value::Null);
+    let menu_args = args.get(3).cloned().unwrap_or(Value::Null);
+    let has_children = match object_property(&item, "classes") {
+        Value::Array(classes) => classes
+            .iter()
+            .any(|(_, c)| *c == Value::String(b"menu-item-has-children".to_vec())),
+        _ => false,
+    };
+    if object_property(&menu_args, "theme_location") == Value::String(b"primary".to_vec())
+        && depth == Value::Int(0)
+        && has_children
+    {
+        let plus = crate::icons::get_icon_svg(ctx, "ui", "plus", 18)?;
+        let minus = crate::icons::get_icon_svg(ctx, "ui", "minus", 18)?;
+        let mut output = output;
+        output.extend_from_slice(b"<button class=\"sub-menu-toggle\" aria-expanded=\"false\" onClick=\"twentytwentyoneExpandSubMenu(this)\">");
+        output.extend_from_slice(b"<span class=\"icon-plus\">");
+        output.extend_from_slice(&plus);
+        output.extend_from_slice(b"</span><span class=\"icon-minus\">");
+        output.extend_from_slice(&minus);
+        output.extend_from_slice(
+            b"</span><span class=\"screen-reader-text\">Open menu</span></button>",
+        );
+        return Ok(Value::String(output));
+    }
+    Ok(Value::String(output))
+}
+
+/// twenty_twenty_one_nav_menu_social_icons().
+fn nav_menu_social_icons<C: ThemeContext>(
+    ctx: &mut C,
+    args: &[Value],
+) -> Result<Value, ThemeError> {
+    let output = args.first().cloned().unwrap_or(Value::Null);
+    let item = args.get(1).cloned().unwrap_or(Value::Null);
+    let menu_args = args.get(3).cloned().unwrap_or(Value::Null);
+    if object_property(&menu_args, "theme_location") == Value::String(b"footer".to_vec()) {
+        let url = match object_property(&item, "url") {
+            Value::String(s) => s,
+            _ => Vec::new(),
+        };
+        if let Some(svg) = crate::icons::get_social_link_svg(ctx, &url, 24)?
+            && !svg.is_empty()
+        {
+            let Value::String(output) = output else {
+                return unsupported("non-string menu item output");
+            };
+            let link_before = match object_property(&menu_args, "link_before") {
+                Value::String(s) => s,
+                _ => Vec::new(),
+            };
+            if link_before.is_empty() {
+                return unsupported("str_replace() with an empty search string");
+            }
+            // str_replace( $args->link_before, $svg, $item_output ).
+            return Ok(Value::String(replace_bytes(&output, &link_before, &svg)));
+        }
+    }
+    Ok(output)
+}
+
+/// twenty_twenty_one_add_menu_description_args().
+fn add_menu_description_args<C: ThemeContext>(
+    _: &mut C,
+    args: &[Value],
+) -> Result<Value, ThemeError> {
+    let Some(Value::Object { class, properties }) = args.first() else {
+        return unsupported("non-object menu arguments");
+    };
+    let mut properties = properties.clone();
+    let link_after = Key::from_bytes(b"link_after".to_vec());
+    if properties.get(&link_after) != Some(&Value::String(b"</span>".to_vec())) {
+        properties.insert(link_after.clone(), Value::String(Vec::new()));
+    }
+    let item = args.get(1).cloned().unwrap_or(Value::Null);
+    let depth = args.get(2).cloned().unwrap_or(Value::Null);
+    if depth == Value::Int(0) && object_property(&item, "description").to_bool() {
+        let Value::String(description) = object_property(&item, "description") else {
+            return unsupported("non-string menu item description");
+        };
+        properties.insert(
+            link_after,
+            Value::String(
+                [
+                    b"<p class=\"menu-item-description\"><span>".as_slice(),
+                    &description,
+                    b"</span></p>",
+                ]
+                .concat(),
+            ),
+        );
+    }
+    Ok(Value::Object {
+        class: class.clone(),
+        properties,
+    })
 }

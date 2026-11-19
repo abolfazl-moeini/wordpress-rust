@@ -816,6 +816,7 @@ pub(crate) struct Paginate<'a> {
     pub(crate) prev_next: Option<(&'a [u8], &'a [u8])>,
     pub(crate) before_page_number: &'a [u8],
     pub(crate) after_page_number: &'a [u8],
+    pub(crate) add_fragment: &'a [u8],
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -882,11 +883,12 @@ pub(crate) fn paginate_links<C: ThemeContext>(
     let page_link = |ctx: &mut C, page: i64, first: bool| -> Result<Vec<u8>, ThemeError> {
         let link = content::replace(base, b"%_%", if first { b"" } else { format });
         let link = content::replace(&link, b"%#%", page.to_string().as_bytes());
-        let link = if add_args.is_empty() {
+        let mut link = if add_args.is_empty() {
             link
         } else {
             add_query_arg(ctx, &add_args, &link)?
         };
+        link.extend_from_slice(extra.add_fragment);
         Ok(content::esc_url(ctx, &link)?)
     };
     let number = |n: i64| -> Vec<u8> {

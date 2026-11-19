@@ -905,6 +905,26 @@ fn print_font_faces<C: ThemeContext>(
     .into_bytes())
 }
 
+/// sanitize_html_class() without a fallback: %-encoded octets are removed,
+/// then everything but A-Z, a-z, 0-9, _ and - (sanitize_html_class
+/// callbacks are refused by the caller).
+fn sanitize_html_class_plain(value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < value.len() {
+        if value[i] == b'%'
+            && value.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && value.get(i + 2).is_some_and(u8::is_ascii_hexdigit)
+        {
+            i += 3;
+            continue;
+        }
+        out.push(value[i]);
+        i += 1;
+    }
+    sanitize_class(&out)
+}
+
 fn sanitize_class(value: &[u8]) -> Vec<u8> {
     value
         .iter()
@@ -981,10 +1001,44 @@ pub(crate) fn body_classes<C: ThemeContext>(
             .into_iter()
             .next()
             .unwrap_or_default();
+        // is_page_template(): get_page_template_slug() is non-empty.
         if !template.is_empty() && template != b"default" {
-            return unsupported("custom page template body classes");
+            require_unhooked(ctx, "sanitize_html_class")?;
+            classes.push([post_type.as_slice(), b"-template"].concat());
+            for part in template.split(|c| *c == b'/') {
+                // basename( $part, '.php' ).
+                let base = part
+                    .strip_suffix(b".php")
+                    .filter(|b| !b.is_empty())
+                    .unwrap_or(part);
+                let base: Vec<u8> = base
+                    .iter()
+                    .map(|c| if matches!(c, b'.' | b'/') { b'-' } else { *c })
+                    .collect();
+                classes.push(
+                    [
+                        post_type.as_slice(),
+                        b"-template-",
+                        &sanitize_html_class_plain(&base),
+                    ]
+                    .concat(),
+                );
+            }
+            let whole: Vec<u8> = template
+                .iter()
+                .map(|c| if *c == b'.' { b'-' } else { *c })
+                .collect();
+            classes.push(
+                [
+                    post_type.as_slice(),
+                    b"-template-",
+                    &sanitize_html_class_plain(&whole),
+                ]
+                .concat(),
+            );
+        } else {
+            classes.push([post_type.as_slice(), b"-template-default"].concat());
         }
-        classes.push([post_type.as_slice(), b"-template-default"].concat());
         if f.is_single {
             classes.push(b"single".to_vec());
             classes.push([b"single-".as_slice(), &sanitize_class(&post_type)].concat());

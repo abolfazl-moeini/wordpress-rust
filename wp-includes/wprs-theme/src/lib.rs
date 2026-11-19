@@ -36,7 +36,7 @@ mod navigation_items;
 mod overlay_close;
 pub mod page;
 pub mod patterns;
-mod post_navigation;
+pub(crate) mod post_navigation;
 mod post_time_to_read;
 pub(crate) mod query_loop;
 mod redirect;
@@ -62,6 +62,7 @@ mod widgets;
 use std::fmt;
 use wprs_feeds::{FeedContext, Response};
 use wprs_php::Value;
+pub use wprs_query::Row;
 use wprs_query::wp_query::WpQuery;
 pub use wprs_theme_macros::html;
 
