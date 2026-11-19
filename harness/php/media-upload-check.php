@@ -75,7 +75,7 @@ if ($mode === 'setup') {
     $data['ids']['sized_post'] = $shown;
     // Test images drawn with GD: no EXIF, IPTC or XMP segments.
     $images = [];
-    foreach ([['jpeg', 120, 90], ['png', 64, 48], ['gif', 40, 30], ['webp', 100, 100], ['png', 150, 150], ['png', 800, 600], ['jpeg', 1600, 1200], ['jpeg', 3000, 2000], ['jpeg', 150, 150], ['jpeg', 300, 225], ['jpeg', 2600, 400]] as [$type, $w, $h]) {
+    foreach ([['jpeg', 120, 90], ['png', 64, 48], ['gif', 40, 30], ['webp', 100, 100], ['png', 150, 150], ['png', 800, 600], ['jpeg', 1600, 1200], ['jpeg', 3000, 2000], ['jpeg', 150, 150], ['jpeg', 300, 225], ['jpeg', 2600, 80]] as [$type, $w, $h]) {
         $image = imagecreatetruecolor($w, $h);
         for ($x = 0; $x < $w; $x += 10) {
             imagefilledrectangle($image, $x, 0, min($x + 9, $w - 1), $h - 1, imagecolorallocate($image, ($x * 7) % 256, ($x * 3) % 256, 200));

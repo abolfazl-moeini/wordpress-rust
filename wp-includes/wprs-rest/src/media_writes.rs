@@ -1002,13 +1002,6 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
         Some(v) if v.to_bool() => return unsupported("non-string original_image metadata"),
         _ => None,
     };
-    if let Some(Value::Array(image_meta)) = get(&meta, "image_meta")
-        && image_meta
-            .get(&Key::from_bytes(b"orientation".to_vec()))
-            .is_some_and(|o| o.to_int() > 1)
-    {
-        return unsupported("post-process for EXIF-rotated images");
-    }
     let Some(basedir) = ctx.uploads_basedir() else {
         return unsupported("uploads without a configured content directory");
     };
@@ -1048,6 +1041,7 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
     };
     let mut missing: Vec<wprs_media::editor::SubSize> = registered_subsizes(ctx)?
         .into_iter()
+        // Either orientation here; the rotated source decides below.
         .filter(|size| {
             wprs_media::editor::resize_dimensions(
                 full_width,
@@ -1057,6 +1051,14 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
                 size.crop,
             )
             .is_some()
+                || wprs_media::editor::resize_dimensions(
+                    full_height,
+                    full_width,
+                    size.width,
+                    size.height,
+                    size.crop,
+                )
+                .is_some()
         })
         .filter(|size| !existing.iter().any(|e| e == size.name.as_bytes()))
         .collect();
@@ -1074,6 +1076,41 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
         return unsupported("post-process for unreadable images");
     };
     let editor = wprs_media::editor::Editor::load(&path, &data, size.mime)?;
+    // _wp_make_subsizes(): with stored image_meta, maybe_exif_rotate() turns
+    // the source by its own file's EXIF orientation.
+    let editor = if matches!(get(&meta, "image_meta"), Some(Value::Array(m)) if !m.is_empty())
+        && ctx
+            .hooks()
+            .has("wp_image_maybe_exif_rotate", None, None)
+            .to_bool()
+    {
+        return unsupported("wp_image_maybe_exif_rotate callbacks");
+    } else if matches!(get(&meta, "image_meta"), Some(Value::Array(m)) if !m.is_empty()) {
+        let orientation = wprs_media::image::default_image_meta(&data, &size)?
+            .into_iter()
+            .find(|(name, _)| *name == "orientation")
+            .and_then(|(_, v)| match v {
+                wprs_media::image::MetaValue::Text(o) => o.trim().parse::<i64>().ok(),
+                _ => None,
+            })
+            .unwrap_or(0);
+        editor.exif_rotated(orientation).unwrap_or(editor)
+    } else {
+        editor
+    };
+    missing.retain(|size| {
+        wprs_media::editor::resize_dimensions(
+            editor.width(),
+            editor.height(),
+            size.width,
+            size.height,
+            size.crop,
+        )
+        .is_some()
+    });
+    if missing.is_empty() {
+        return Ok(());
+    }
     // _wp_make_subsizes: medium, large, thumbnail, medium_large first.
     let rank = |name: &str| match name {
         "medium" => 0,
@@ -1131,12 +1168,12 @@ fn create_image_subsizes<C: RestContext>(
         ("sizes", Value::Array(PhpArray::new())),
     ]);
     let mut image_meta = PhpArray::new();
+    let mut orientation = 0;
     for (name, value) in wprs_media::image::default_image_meta(data, size)? {
         if name == "orientation"
-            && matches!(&value, wprs_media::image::MetaValue::Text(o) if o != "0" && o != "1")
+            && let wprs_media::image::MetaValue::Text(o) = &value
         {
-            // wp_image_maybe_exif_rotate() rotates the original first.
-            return unsupported("EXIF-rotated uploads (wp_image_maybe_exif_rotate)");
+            orientation = o.trim().parse::<i64>().unwrap_or(0);
         }
         image_meta.insert(
             Key::from_bytes(name.as_bytes().to_vec()),
@@ -1156,12 +1193,35 @@ fn create_image_subsizes<C: RestContext>(
         Value::Array(image_meta),
     );
     let editor = wprs_media::editor::Editor::load(file, data, size.mime)?;
-    // generate_sub_sizes=false: big_image_size_threshold returns false.
+    // generate_sub_sizes=false: big_image_size_threshold and
+    // wp_image_maybe_exif_rotate return false.
+    if !generate_sub_sizes {
+        orientation = 0;
+    }
     let threshold = 2560;
-    if generate_sub_sizes
-        && (size.width > threshold || size.height > threshold)
-        && let Some(saved) = editor.scale_down(threshold)?
-    {
+    let mut replaced = None;
+    if generate_sub_sizes && (size.width > threshold || size.height > threshold) {
+        // Resize, then maybe_exif_rotate() the resized image; save -scaled.
+        if let Some((saved, rotated)) = editor.scale_down(threshold, orientation)? {
+            replaced = Some((saved, rotated));
+        }
+    } else if orientation != 0 && orientation != 1 {
+        // Rotate the whole original and save it as -rotated.
+        if let Some(turned) = editor.exif_rotated(orientation) {
+            replaced = Some((turned.save_rotated()?, true));
+        }
+    }
+    if let Some((saved, rotated)) = replaced {
+        // _wp_image_meta_replace_original(), then orientation 1 when rotated.
+        if rotated
+            && let Some(Value::Array(image_meta)) =
+                meta.get_mut(&Key::from_bytes(b"image_meta".to_vec()))
+            && image_meta
+                .get(&Key::from_bytes(b"orientation".to_vec()))
+                .is_some_and(|o| o.to_bool())
+        {
+            image_meta.insert(Key::from_bytes(b"orientation".to_vec()), Value::Int(1));
+        }
         {
             update_meta(
                 ctx,
@@ -1211,6 +1271,8 @@ fn create_image_subsizes<C: RestContext>(
         _ => 4,
     };
     sizes.sort_by_key(|s| rank(&s.name));
+    // _wp_make_subsizes() loads the original and maybe_exif_rotate()s it.
+    let editor = editor.exif_rotated(orientation).unwrap_or(editor);
     for sub in &sizes {
         if let Some(saved) = editor.make_subsize(sub)? {
             if let Some(Value::Array(existing)) = meta.get_mut(&Key::from_bytes(b"sizes".to_vec()))

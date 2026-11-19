@@ -472,6 +472,31 @@ def programs(data):
                              get('/wp/v2/media/{last}&context=edit')]),
         ('raw-jpeg-exif-orientation-1', [raw('upright.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 1)]), 'image/jpeg'),
                                          get('/wp/v2/media/{last}&context=edit')]),
+        # EXIF orientations 2-8: wp_create_image_subsizes() saves a -rotated
+        # copy (dimensions swapped for 5-8) and sub-sizes from the turned
+        # original; over the threshold the -scaled copy is turned instead;
+        # generate_sub_sizes=false turns nothing; post-process turns its
+        # source by the file's own orientation.
+        ('raw-jpeg-exif-orientation-2', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 2)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-3', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 3)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-4', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 4)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-5', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 5)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-6', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 6)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-7', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 7)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-8', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 8)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-6-scaled', [raw('turned.jpg', with_exif(image['jpeg-2600x80'], [(0x0112, 3, 6)]), 'image/jpeg'),
+                                                get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-6-no-sub-sizes', [{**raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 6)]), 'image/jpeg'),
+                                                       'route': '/wp/v2/media&generate_sub_sizes=false'},
+                                                      json_step('POST', '/wp/v2/media/{last}/post-process',
+                                                                {'action': 'create-image-subsizes'})]),
         # Non-ASCII upload names: remove_accents() in sanitize_file_name()
         # and sanitize_title(), the raw title kept from the name.
         ('multipart-accented-name', [multipart({}, ('Café crème.png', png, 'image/png')),
@@ -766,16 +791,16 @@ def programs(data):
         # post-process for a big upload without sub-sizes (no -scaled copy:
         # generate_sub_sizes=0 also disables the threshold), and for one with
         # a sideloaded -scaled copy: the sub-sizes come from the original.
-        ('rest-post-process-big', [{**raw('band.jpg', image['jpeg-2600x400'], 'image/jpeg'),
+        ('rest-post-process-big', [{**raw('band.jpg', image['jpeg-2600x80'], 'image/jpeg'),
                                     'route': '/wp/v2/media&generate_sub_sizes=0'},
                                    json_step('POST', '/wp/v2/media/{last}/post-process',
                                              {'action': 'create-image-subsizes'})]),
         ('rest-post-process-scaled-copy', [
-            local(raw_route('band.jpg', image['jpeg-2600x400'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('band.jpg', image['jpeg-2600x80'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
             local(raw_route('band-scaled.jpg', image['jpeg-300x225'], 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=scaled')),
             local(json_step('POST', '/wp/v2/media/{last}/post-process', {'action': 'create-image-subsizes'}))]),
         ('rest-post-process-finalized-copy', [
-            local(raw_route('band.jpg', image['jpeg-2600x400'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('band.jpg', image['jpeg-2600x80'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
             local(raw_route('band-scaled.jpg', image['jpeg-300x225'], 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=scaled')),
             local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
                 {'image_size': 'scaled', 'width': 300, 'height': 225, 'file': 'band-scaled.jpg',

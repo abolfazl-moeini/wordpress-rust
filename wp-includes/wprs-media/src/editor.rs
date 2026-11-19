@@ -254,17 +254,65 @@ impl Editor {
         self.save(&image, &path).map(Some)
     }
 
+    /// WP_Image_Editor::maybe_exif_rotate() with WP_Image_Editor_Imagick's
+    /// flip( $horz, $vert ) (flipImage, then flopImage) and rotate( $angle )
+    /// (counter-clockwise): the editor for the re-oriented image, or None
+    /// for no orientation, orientation 1 or a non-JPEG (exif_read_data()
+    /// reads JPEG files only).
+    pub fn exif_rotated(&self, orientation: i64) -> Option<Editor> {
+        if self.mime != "image/jpeg" {
+            return None;
+        }
+        // rotate( 90 ): 90 degrees counter-clockwise.
+        let ccw90 = |i: &::image::DynamicImage| i.rotate270();
+        let image = match orientation {
+            2 => self.image.fliph(),
+            3 => self.image.flipv().fliph(),
+            4 => self.image.flipv(),
+            5 => ccw90(&self.image).flipv(),
+            6 => self.image.rotate90(),
+            7 => ccw90(&self.image).fliph(),
+            8 => ccw90(&self.image),
+            _ => return None,
+        };
+        Some(Editor {
+            file: self.file.clone(),
+            mime: self.mime,
+            image,
+        })
+    }
+
+    /// save( generate_filename( 'rotated' ) ) of a re-oriented image.
+    pub fn save_rotated(&self) -> Result<Saved, MediaError> {
+        let path = self.generate_filename("rotated");
+        self.save(&self.image, &path)
+    }
+
     /// The big-image threshold step: resize( $threshold, $threshold ) and
     /// save as `-scaled`. None when no resize is needed.
-    pub fn scale_down(&self, threshold: i64) -> Result<Option<Saved>, MediaError> {
+    /// After the resize, maybe_exif_rotate() turns the resized image by the
+    /// EXIF orientation; the flag says whether it rotated.
+    pub fn scale_down(
+        &self,
+        threshold: i64,
+        orientation: i64,
+    ) -> Result<Option<(Saved, bool)>, MediaError> {
         let Some(dims) =
             resize_dimensions(self.width(), self.height(), threshold, threshold, false)
         else {
             return Ok(None);
         };
-        let image = self.resized(dims);
+        let resized = Editor {
+            file: self.file.clone(),
+            mime: self.mime,
+            image: self.resized(dims),
+        };
+        let (image, rotated) = match resized.exif_rotated(orientation) {
+            Some(turned) => (turned.image, true),
+            None => (resized.image, false),
+        };
         let path = self.generate_filename("scaled");
-        self.save(&image, &path).map(Some)
+        self.save(&image, &path).map(|saved| Some((saved, rotated)))
     }
 }
 
