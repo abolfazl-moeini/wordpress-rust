@@ -1256,6 +1256,10 @@ fn dispatch<C: RestContext + 'static>(
     }
     let files: &[(Vec<u8>, media_writes::UploadedFile)] =
         multipart.as_ref().map_or(&[], |m| m.files.as_slice());
+    if let Some(mut response) = templates::validate_params(route_pattern, method, get)? {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
     if let Some(mut response) =
         font_families::validate_params(ctx, route_pattern, method, get, files)?
     {

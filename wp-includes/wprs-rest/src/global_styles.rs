@@ -767,9 +767,9 @@ pub(crate) fn get_revisions<C: RestContext + 'static>(
         }));
     }
     let context = context(q)?.unwrap_or_else(|| b"view".to_vec());
-    if context != b"view" && context != b"edit" {
-        return unsupported("global styles revisions in the embed context");
-    }
+    // filter_response_by_context: the revisions schema merged with the
+    // global styles one keeps author, date, id and parent for embed.
+    let embed = context == b"embed";
     let mut items = Vec::new();
     for revision in &revisions {
         let Some(config) = decoded_user_json(&field(revision, "post_content")) else {
@@ -799,7 +799,15 @@ pub(crate) fn get_revisions<C: RestContext + 'static>(
         data.push(("modified", date("post_modified")?));
         data.push(("modified_gmt", date("post_modified_gmt")?));
         data.push(("parent", Value::Int(parent_id)));
-        items.push(assoc(data));
+        let item = assoc(data);
+        items.push(if embed {
+            crate::embed_view(
+                item,
+                &[("author", &[]), ("date", &[]), ("id", &[]), ("parent", &[])],
+            )
+        } else {
+            item
+        });
     }
     let mut response = RestResponse::new(list(items));
     response.header("X-WP-Total", total.to_string(), true);

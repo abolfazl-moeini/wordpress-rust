@@ -255,6 +255,20 @@ SAVES = [
           'content': '<!-- wp:paragraph -->\n<p>Promo</p>\n<!-- /wp:paragraph -->'}),
         ('GET', '/?rest_route=/wp/v2/template-parts&context=edit&per_page=-1', None),
     ]),
+    # The templates' has_valid_params (slug required, minLength 1, pattern),
+    # a slug wp_insert_post sanitizes, and revisions in the embed context.
+    ('template-slug-validation', [
+        ('POST', '/?rest_route=/wp/v2/templates', {'title': 'No slug'}),
+        ('POST', '/?rest_route=/wp/v2/templates', {'slug': ''}),
+        ('POST', '/?rest_route=/wp/v2/template-parts', {'slug': '!!!', 'title': 'Bad'}),
+        ('GET', '/?rest_route=/wp/v2/templates/lookup', None),
+        ('POST', '/?rest_route=/wp/v2/templates', {'slug': 'Page-Sample-Page', 'title': 'Upper', 'content': ''}),
+        ('GET', '/?rest_route=/wp/v2/templates/lookup&slug=page-sample-page', None),
+        ('DELETE', '/?rest_route=/wp/v2/templates/twentytwentyfive//page-sample-page&force=true', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'text': '#222222'}}}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&context=embed', None),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&context=embed&_embed=true', None),
+    ]),
     ('save-global-styles', [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'background': '#ff0000'}}}),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&per_page=100&page=1', None),
