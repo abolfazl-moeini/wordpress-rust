@@ -11,6 +11,9 @@
 //                           site editor: the active theme's user global
 //                           styles post exists
 //   state post-locked       ... and the editor holds the edit lock on post 1
+//   state fonts             ... and two installed font families (wprs-sans with
+//                           three faces, one with invalid settings JSON;
+//                           wprs-serif with one)
 //   state menu-options      ... and the classic menu is auto-add and assigned
 //                           to two theme locations
 //   nonces                  prints {role: {current, previous}} heartbeat
@@ -69,6 +72,30 @@ switch ($state) {
             foreach (wp_get_nav_menus() as $menu) { wp_delete_nav_menu($menu->term_id); }
         }
         // Fall through: the post-locked and site editor states too.
+    case 'fonts':
+        if ($state === 'fonts') {
+            $family = static function ($slug, $name, $settings) {
+                $id = wp_insert_post(['post_type' => 'wp_font_family', 'post_status' => 'publish', 'post_name' => $slug,
+                    'post_title' => $name, 'post_content' => wp_json_encode($settings)], true);
+                if (is_wp_error($id)) { throw new RuntimeException('Font family fixture failed'); }
+                return $id;
+            };
+            $face = static function ($parent, $content) {
+                $id = wp_insert_post(['post_type' => 'wp_font_face', 'post_status' => 'publish', 'post_parent' => $parent,
+                    'post_title' => 'face', 'post_content' => $content], true);
+                if (is_wp_error($id)) { throw new RuntimeException('Font face fixture failed'); }
+                return $id;
+            };
+            $sans = $family('wprs-sans', 'Wprs Sans', ['fontFamily' => '"Wprs Sans", sans-serif', 'preview' => 'http://127.0.0.1:8081/preview.svg']);
+            $serif = $family('wprs-serif', 'Wprs Serif', ['fontFamily' => 'Wprs Serif, serif']);
+            $face($sans, wp_slash(wp_json_encode(['src' => 'http://127.0.0.1:8081/wp-content/fonts/wprs-sans-400.woff2', 'fontWeight' => '400',
+                'fontFamily' => 'Wprs Sans', 'fontStyle' => 'normal', 'unknownSetting' => 'dropped', 'unicodeRange' => 'U+0000-00FF'])));
+            $face($sans, wp_slash(wp_json_encode(['fontFamily' => 'Wprs Sans', 'fontStyle' => 'italic', 'fontWeight' => '700',
+                'src' => ['http://127.0.0.1:8081/a.woff2', 'http://127.0.0.1:8081/a.woff']])));
+            $face($sans, 'not json');
+            $face($serif, wp_slash(wp_json_encode(['fontFamily' => 'Wprs Serif', 'src' => 'http://127.0.0.1:8081/s.woff2'])));
+        }
+        // Fall through: the site editor state too.
     case 'menu-options':
         if ($state === 'menu-options') {
             $menu = get_term_by('slug', 'wprs-cap-menu', 'nav_menu');

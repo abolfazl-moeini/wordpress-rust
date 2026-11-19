@@ -699,7 +699,7 @@ fn post_notes<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome 
     Ok(Ok(response))
 }
 
-fn interned(message: String) -> &'static str {
+pub(crate) fn interned(message: String) -> &'static str {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
     static MESSAGES: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();

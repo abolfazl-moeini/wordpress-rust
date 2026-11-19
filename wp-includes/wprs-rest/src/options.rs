@@ -23,6 +23,11 @@ const PORTED: &[&str] = &[
     r"/wp/v2/navigation/(?P<id>[\d]+)",
     "/wp/v2/settings",
     r"/wp/v2/global-styles/(?P<id>[\/\d+]+)",
+    "/wp/v2/menus",
+    r"/wp/v2/menus/(?P<id>[\d]+)",
+    crate::font_families::FAMILIES,
+    crate::font_families::FAMILY,
+    crate::font_families::FACES,
 ];
 
 fn schemas() -> &'static Vec<(String, serde_json::Value)> {

@@ -20,6 +20,7 @@ mod cron;
 pub use cron::wp_cron;
 mod cron_core_hooks;
 mod discovery;
+mod font_families;
 mod global_styles;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
@@ -311,6 +312,10 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp/v2/tags"
                 | "/wp/v2/wp_pattern_category"
                 | "/wp/v2/menus"
+                | font_families::FAMILIES
+                | font_families::FAMILY
+                | font_families::FACES
+                | font_families::FACE
                 | r"/wp/v2/menus/(?P<id>[\d]+)"
                 | "/wp/v2/comments"
                 | r"/wp/v2/categories/(?P<id>[\d]+)"
@@ -532,6 +537,19 @@ fn permission<C: RestContext>(
         (r"/wp/v2/statuses/(?P<status>[\w-]+)", "GET") => Ok(discovery::status_permission(matched)),
         ("/wp/v2/comments", "GET") => comments::get_items_permission(ctx, q),
         ("/wp/v2/categories", "GET") => terms::get_items_permission(ctx, &terms::CATEGORY, q),
+        (font_families::FAMILIES, "GET") => font_families::get_items_permission(ctx, false),
+        (font_families::FACES, "GET") => font_families::get_items_permission(ctx, true),
+        (font_families::FAMILY, "GET") => font_families::get_item_permission(ctx, matched, false),
+        (font_families::FACE, "GET") => font_families::get_item_permission(ctx, matched, true),
+        (font_families::FAMILIES | font_families::FACES, "POST") => {
+            font_families::create_permission(ctx)
+        }
+        (font_families::FAMILY, "POST" | "PUT" | "PATCH" | "DELETE") => {
+            font_families::write_permission(ctx, matched, false, method == "DELETE")
+        }
+        (font_families::FACE, "DELETE") => {
+            font_families::write_permission(ctx, matched, true, true)
+        }
         // WP_REST_Menus_Controller: the terms checks, then read-only access.
         ("/wp/v2/menus", "GET") => match terms::get_items_permission(ctx, &terms::NAV_MENU, q)? {
             Ok(()) => terms::check_menu_read_access(ctx),
@@ -1266,6 +1284,10 @@ fn dispatch<C: RestContext + 'static>(
                     r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
                     "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
                     "/wp/v2/menus" => terms::get_items(ctx, &terms::NAV_MENU, &query),
+                    font_families::FAMILIES => font_families::get_families(ctx, &query),
+                    font_families::FAMILY => font_families::get_family(ctx, &matched, &query),
+                    font_families::FACES => font_families::get_faces(ctx, &matched, &query),
+                    font_families::FACE => font_families::get_face(ctx, &matched, &query),
                     r"/wp/v2/menus/(?P<id>[\d]+)" => {
                         terms::get_item(ctx, &terms::NAV_MENU, &matched, &query)
                     }

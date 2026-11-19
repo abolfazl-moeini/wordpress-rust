@@ -211,6 +211,35 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.push(("status", Arg::MediaStatuses));
             args.extend(unported(&["media_type", "mime_type"]));
         }
+        // The posts collection parameters without dates, search, search
+        // columns and status; orderby id or include; faces also drop slug.
+        crate::font_families::FAMILIES | crate::font_families::FACES => {
+            if route == crate::font_families::FACES {
+                args.insert(0, ("font_family_id", Unported));
+            }
+            args.extend([PAGE, PER_PAGE]);
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+            args.extend(unported(&["search_semantics"]));
+            args.push((
+                "offset",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push(("orderby", Enum(&["id", "include"])));
+            if route == crate::font_families::FAMILIES {
+                args.push(("slug", Arg::Slugs));
+            }
+        }
+        crate::font_families::FAMILY => {
+            args.insert(0, ("id", Unported));
+        }
+        crate::font_families::FACE => {
+            args.insert(0, ("id", Unported));
+            args.insert(0, ("font_family_id", Unported));
+        }
         "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/blocks" | "/wp/v2/navigation" => {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.extend([("after", Arg::DateTime), ("modified_after", Arg::DateTime)]);
@@ -682,6 +711,10 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | "/wp/v2/wp_pattern_category"
                                 | "/wp/v2/menus"
                                 | r"/wp/v2/menus/(?P<id>[\d]+)"
+                                | crate::font_families::FAMILIES
+                                | crate::font_families::FAMILY
+                                | crate::font_families::FACES
+                                | crate::font_families::FACE
                                 | "/wp/v2/comments"
                                 | "/wp/v2/users/me"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"

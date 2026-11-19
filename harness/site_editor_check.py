@@ -131,6 +131,27 @@ MENU_READS = [
     ('menu-embed', '/wp/v2/menus/{menu}&context=embed'),
     ('menu-missing', '/wp/v2/menus/999999'),
 ]
+# The Typography styles' font library (Manage fonts): `{font}`/`{font2}`
+# are the fonts state's font families, `{face}` the first face of `{font}`.
+FONT_READS = [
+    ('font-library', '/wp/v2/font-families&context=edit&_embed=true&_locale=user'),
+    ('font-families', '/wp/v2/font-families'),
+    ('font-families-embed', '/wp/v2/font-families&context=embed'),
+    ('font-families-slug', '/wp/v2/font-families&slug=wprs-sans&per_page=1&_embed=true'),
+    ('font-families-page-2', '/wp/v2/font-families&per_page=1&page=2&order=asc'),
+    ('font-families-page-9', '/wp/v2/font-families&page=9'),
+    ('font-families-orderby-include', '/wp/v2/font-families&orderby=include'),
+    ('font-families-include', '/wp/v2/font-families&include%5B0%5D={font2}&include%5B1%5D={font}&orderby=include'),
+    ('font-families-fields', '/wp/v2/font-families&_fields=id%2Cfont_faces'),
+    ('font-family', '/wp/v2/font-families/{font}&context=edit'),
+    ('font-family-missing', '/wp/v2/font-families/999999'),
+    ('font-family-not-font', '/wp/v2/font-families/1'),
+    ('font-faces', '/wp/v2/font-families/{font}/font-faces&context=edit'),
+    ('font-faces-bad-parent', '/wp/v2/font-families/999999/font-faces'),
+    ('font-face', '/wp/v2/font-families/{font}/font-faces/{face}'),
+    ('font-face-mismatch', '/wp/v2/font-families/{font2}/font-faces/{face}'),
+    ('font-face-fields', '/wp/v2/font-families/{font}/font-faces/{face}&_fields=parent%2Cfont_face_settings'),
+]
 OPTIONS = [
     ('templates', '/wp/v2/templates'),
     ('template-parts', '/wp/v2/template-parts'),
@@ -139,6 +160,11 @@ OPTIONS = [
     ('global-styles', '/wp/v2/global-styles/{gs}'),
     ('settings', '/wp/v2/settings'),
     ('blocks', '/wp/v2/blocks'),
+    ('menus', '/wp/v2/menus'),
+    ('menu', '/wp/v2/menus/{menu}'),
+    ('font-families', '/wp/v2/font-families'),
+    ('font-family', '/wp/v2/font-families/{font}'),
+    ('font-faces', '/wp/v2/font-families/{font}/font-faces'),
 ]
 HEADER = ('<!-- wp:group {"layout":{"type":"constrained"}} -->\n<div class="wp-block-group">'
           '<!-- wp:site-title /-->\n\n<!-- wp:paragraph -->\n<p>Edited header</p>\n<!-- /wp:paragraph --></div>\n'
@@ -196,6 +222,28 @@ SAVES = [
          {'id': '{gs}', 'settings': {'color': {'palette': {'theme': [{'color': '#111111', 'name': 'Base', 'slug': 'base'}]}}},
           'styles': {'typography': {'fontSize': '20px'}}, 'title': 'Evening'}),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > Typography: text and heading fonts, sizes, a block's size and a
+    # custom font size preset, then the front end.
+    ('save-typography', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {
+            'id': '{gs}',
+            'settings': {'typography': {'fontSizes': {'custom': [
+                {'name': 'Huge', 'slug': 'huge', 'size': '4rem'}]}}},
+            'styles': {
+                'typography': {'fontFamily': 'var:preset|font-family|fira-code', 'fontSize': 'var:preset|font-size|large',
+                               'lineHeight': '1.6', 'letterSpacing': '0.02em'},
+                'elements': {
+                    'heading': {'typography': {'fontFamily': 'var:preset|font-family|manrope', 'fontWeight': '700'}},
+                    'link': {'typography': {'textDecoration': 'none'}},
+                    'h1': {'typography': {'fontSize': 'var:preset|font-size|huge'}},
+                },
+                'blocks': {'core/paragraph': {'typography': {'fontSize': '18px', 'fontStyle': 'italic'}}},
+            },
+        }),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('GET', '/', None),
         ('GET', '/?p=1', None),
     ]),
     ('save-site-identity', [
@@ -296,6 +344,16 @@ AJAX = [
 ]
 
 
+# Path placeholders resolved on the reference by slug, because fixture IDs
+# differ between harness instances.
+PLACEHOLDERS = {
+    '{menu}': 'echo (int) get_term_by( "slug", "wprs-cap-menu", "nav_menu" )->term_id;',
+    '{font}': 'echo (int) get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID;',
+    '{font2}': 'echo (int) get_page_by_path( "wprs-serif", OBJECT, "wp_font_family" )->ID;',
+    '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
+}
+
+
 def ajax_fetch(fetch, base, path, user, body):
     """A browser's form POST to admin-ajax.php with the wp-admin cookies."""
     headers = {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}
@@ -319,6 +377,12 @@ def site_editor_requests():
         out.append((f'administrator:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'site-editor'))
         out.append((f'administrator:menu-options:{name}', 'administrator', 'GET', '/?rest_route=' + route, None,
                     'menu-options'))
+    for name, route in FONT_READS:
+        out.append((f'administrator:fonts:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'fonts'))
+    for role in ['editor', 'author', 'subscriber', 'anonymous']:
+        out.append((f'{role}:fonts:font-library', role, 'GET', '/?rest_route=' + FONT_READS[0][1], None, 'fonts'))
+        out.append((f'{role}:fonts:font-family', role, 'GET', '/?rest_route=/wp/v2/font-families/{font}', None, 'fonts'))
+        out.append((f'{role}:fonts:font-face', role, 'GET', '/?rest_route=' + FONT_READS[14][1], None, 'fonts'))
     for role in ['editor', 'author', 'contributor', 'subscriber', 'anonymous']:
         out.append((f'{role}:menus', role, 'GET', '/?rest_route=' + MENU_READS[0][1], None, 'site-editor'))
         out.append((f'{role}:menu', role, 'GET', '/?rest_route=/wp/v2/menus/{menu}', None, 'site-editor'))
@@ -337,7 +401,11 @@ def site_editor_requests():
     # The front end creates the fallback menu when none is published.
     out.append(('anonymous:no-navigation:front-page', 'anonymous', 'GET', '/', None, 'no-navigation'))
     for name, route in OPTIONS:
-        out.append((f'administrator:options-{name}', 'administrator', 'OPTIONS', '/?rest_route=' + route, None, 'site-editor'))
+        state = 'fonts' if name.startswith('font') else 'site-editor'
+        out.append((f'administrator:options-{name}', 'administrator', 'OPTIONS', '/?rest_route=' + route, None, state))
+    for role in ['author', 'subscriber']:
+        out.append((f'{role}:options-font-families', role, 'OPTIONS', '/?rest_route=/wp/v2/font-families', None, 'fonts'))
+        out.append((f'{role}:options-menus', role, 'OPTIONS', '/?rest_route=/wp/v2/menus', None, 'site-editor'))
     for name, steps in SAVES:
         out.append((f'administrator:{name}', 'administrator', 'STEPS', '', steps, 'site-editor'))
     out.append(('editor:save-header', 'editor', 'STEPS', '', SAVES[0][1][:1], 'site-editor'))
@@ -425,9 +493,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                         steps = body if method == 'STEPS' else [(method, path, body)]
                         for step_method, step_path, step_body in steps:
                             step_path = step_path.replace('{gs}', styles)
-                            if '{menu}' in step_path:
-                                menu = native.wp('eval', 'echo (int) get_term_by( "slug", "wprs-cap-menu", "nav_menu" )->term_id;')
-                                step_path = step_path.replace('{menu}', menu)
+                            for placeholder, php in PLACEHOLDERS.items():
+                                if placeholder in step_path:
+                                    step_path = step_path.replace(placeholder, native.wp('eval', php))
                             if step_body is not None:
                                 step_body = json.loads(json.dumps(step_body).replace('"{gs}"', styles or '0'))
                             # The front end is read logged out.
