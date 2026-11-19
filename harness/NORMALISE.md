@@ -21,6 +21,11 @@ Structural normalization required by SPEC.md §11.2:
   in §11.2, including all `X-WP-*` headers and every Set-Cookie header. Values,
   cookie names, values, attributes and header multiplicity remain observable.
   `Server`, `X-Powered-By`, `Date`, and transport framing are outside that set.
+- Install paths: each server's own installation directory (the reference
+  site's ABSPATH and wprs's `--root`) is replaced by `{ABSPATH}` in response
+  bodies before parsing. Screens print it (plugins.php's Troubleshooting
+  help, Site Health); the two installs necessarily live in different
+  directories. Paths below the root, and every other string, stay exact.
 - The same Host header is sent to both targets. Fixture site URLs are preserved
   in both databases; no base URL replacement is performed on response content.
 - Fixture snapshots decode option/meta PHP serialization on the reference and

@@ -25,7 +25,7 @@ mod global_styles;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};
-pub use post_save::wp_insert_draft_page;
+pub use post_save::{wp_insert_draft_page, wp_update_post_fields};
 pub mod json;
 mod media;
 mod media_sideload;

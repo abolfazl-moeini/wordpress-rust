@@ -22,6 +22,13 @@ then masked on both sides:
   that side's stored hash by harness/php/install-check.php.
 After each install, all 12 tables are compared (install-check.php compare)
 and the new-site email is compared as captured mail.
+
+setup-config.php: a probe site without wp-config.php against `wprs serve`
+without its configuration file. Screens and error pages are compared as
+above (error pages name the database user, so both sides post the target's
+credentials); on success each side's written file is proven (posted settings,
+eight distinct 64-character keys from setup-config.php's alphabet, wprs.toml
+private to its owner), then "Run the installation" continues on both.
 """
 import http.client
 import json
@@ -121,9 +128,10 @@ def stop(process):
         process.wait()
 
 
-def probe_site(native, root, local, database, prefix):
+def probe_site(native, root, local, database, prefix, configured=True):
     """A hard-linked copy of this instance's reference site whose wp-config.php
-    uses the probe database and does not define WP_HOME/WP_SITEURL."""
+    uses the probe database and does not define WP_HOME/WP_SITEURL; without
+    `configured`, it has no wp-config.php (setup-config.php writes one)."""
     site = local / 'install-probe-site'
     if site.exists():
         shutil.rmtree(site)
@@ -135,6 +143,10 @@ def probe_site(native, root, local, database, prefix):
             if relative == '.' and name in ('wp-config.php', 'wprs-native-health.txt'):
                 continue
             os.link(os.path.join(directory, name), site / relative / name)
+    plugin = site / 'wp-content/mu-plugins/wprs-install-probe.php'
+    shutil.copyfile(root / 'harness/php/install-probe/wprs-install-probe.php', plugin)
+    if not configured:
+        return site
     config = (source / 'wp-config.php').read_text()
     lines = []
     for line in config.splitlines():
@@ -148,31 +160,33 @@ def probe_site(native, root, local, database, prefix):
     if f"define('DB_NAME', '{database}');" not in lines or f"$table_prefix = '{prefix}';" not in lines:
         raise RuntimeError('Could not write the installer probe wp-config.php')
     native.private_file(site / 'wp-config.php', '\n'.join(lines) + '\n')
-    plugin = site / 'wp-content/mu-plugins/wprs-install-probe.php'
-    shutil.copyfile(root / 'harness/php/install-probe/wprs-install-probe.php', plugin)
     return site
 
 
 class Probe:
     """Both servers on fresh, empty probe databases."""
 
-    def __init__(self, native, root, local, binary, config_path, prefix):
+    def __init__(self, native, root, local, binary, config_path, prefix, configured=True):
         self.native, self.root, self.local, self.binary = native, root, local, binary
         self.prefix = prefix
+        self.configured = configured
         tag = re.sub('[^a-z0-9]', '', instance.NAME.lower())
         self.reference_db = f'wprs_install_probe_{tag}_{secrets.token_hex(6)}'
         self.target_db = f'wprs_install_probe_{tag}_{secrets.token_hex(6)}'
         self.source = tomllib.loads(config_path.read_text())
         self.php = self.wprs = None
         self.created = []
-        self.config = local / (self.target_db + '.toml')
+        # Unconfigured: wprs starts without its file; setup-config.php writes it
+        # in this directory (its mail log, wprs-mail.log, lands beside it).
+        self.config_dir = local / 'setup-probe'
+        self.config = (self.config_dir / 'wprs.toml') if not configured else local / (self.target_db + '.toml')
 
     def __enter__(self):
         for database, user in [(self.reference_db, 'wprs_reference'), (self.target_db, 'wprs_test')]:
             self.native.sql(f'CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci')
             self.created.append((database, user))
             self.native.sql(f"GRANT ALL ON `{database}`.* TO '{user}'@'127.0.0.1'")
-        self.site = probe_site(self.native, self.root, self.local, self.reference_db, self.prefix)
+        self.site = probe_site(self.native, self.root, self.local, self.reference_db, self.prefix, self.configured)
         self.php_port = free_port()
         self.php_log = self.local / 'install-probe-php.log'
         with self.php_log.open('a') as log:
@@ -185,7 +199,11 @@ class Probe:
         # The new-site email goes to this instance's mail log, never out.
         lines += ['[mail]', 'transport = "log"', 'log_path = ' + json.dumps(str(mail_capture.TARGET))]
         lines += ['[wordpress]'] + [f'{name} = {json.dumps(value)}' for name, value in self.source['wordpress'].items()]
-        self.native.private_file(self.config, '\n'.join(lines) + '\n')
+        if self.configured:
+            self.native.private_file(self.config, '\n'.join(lines) + '\n')
+        else:
+            shutil.rmtree(self.config_dir, ignore_errors=True)
+            self.config_dir.mkdir(mode=0o700)
         self.wprs_port = free_port()
         self.wprs_log = self.local / 'install-probe-wprs.log'
         with self.wprs_log.open('a') as log:
@@ -199,6 +217,8 @@ class Probe:
         stop(self.wprs)
         stop(self.php)
         self.config.unlink(missing_ok=True)
+        if not self.configured:
+            shutil.rmtree(self.config_dir, ignore_errors=True)
         for database, user in self.created:
             try:
                 self.native.sql(f"REVOKE ALL PRIVILEGES ON `{database}`.* FROM '{user}'@'127.0.0.1'")
@@ -279,9 +299,118 @@ def install_mail(plain, generated, errors):
     mail_capture.reset()
 
 
+
+SETUP_SCREENS = [
+    ('redirect-root', 'GET', '/', None),
+    ('redirect-install', 'GET', '/wp-admin/install.php', None),
+    ('redirect-login', 'GET', '/wp-login.php', None),
+    ('step-default', 'GET', '/wp-admin/setup-config.php', None),
+    ('step-0-noapi', 'GET', '/wp-admin/setup-config.php?step=0&noapi=1&language=fr_FR', None),
+    ('step-1', 'GET', '/wp-admin/setup-config.php?step=1', None),
+    ('step-1-noapi-language', 'GET', "/wp-admin/setup-config.php?step=1&noapi&language=de'DE", None),
+    ('step-unknown', 'GET', '/wp-admin/setup-config.php?step=7', None),
+]
+SALT = re.compile(r'[A-Za-z0-9!@#$%^&*()\-_ \[\]{}<>~`+=,.;:/?|]{64}')
+SALT_NAMES = ['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
+              'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT']
+
+
+def written_configs(probe, reference_form, wprs_form, errors):
+    """Prove what each side's step 2 wrote: the posted settings and eight
+    fresh 64-character keys and salts (setup-config.php's alphabet)."""
+    php = (probe.site / 'wp-config.php')
+    salts = {}
+    if not php.exists():
+        errors.append({'field': 'config-written', 'side': 'reference'})
+    else:
+        text = php.read_text()
+        defines = dict(re.findall(r"^define\( '([A-Z_]+)',\s*'((?:[^'\\]|\\.)*)' \);", text, re.M))
+        expected = {'DB_NAME': reference_form['dbname'], 'DB_USER': reference_form['uname'],
+                    'DB_PASSWORD': reference_form['pwd'], 'DB_HOST': reference_form['dbhost'], 'DB_CHARSET': 'utf8mb4'}
+        if any(defines.get(k) != v for k, v in expected.items()) or f"$table_prefix = '{reference_form['prefix']}';" not in text:
+            errors.append({'field': 'config-settings', 'side': 'reference'})
+        salts['reference'] = [defines.get(name, '') for name in SALT_NAMES]
+    if not probe.config.exists():
+        errors.append({'field': 'config-written', 'side': 'wprs'})
+    else:
+        if probe.config.stat().st_mode & 0o077:
+            errors.append({'field': 'config-mode', 'side': 'wprs'})
+        written = tomllib.loads(probe.config.read_text())
+        host, _, port = wprs_form['dbhost'].partition(':')
+        database = written.get('database', {})
+        expected = {'host': host, 'port': int(port), 'name': wprs_form['dbname'], 'user': wprs_form['uname'],
+                    'password': wprs_form['pwd'], 'prefix': wprs_form['prefix'], 'charset': 'utf8mb4'}
+        if any(database.get(k) != v for k, v in expected.items()):
+            errors.append({'field': 'config-settings', 'side': 'wprs'})
+        salts['wprs'] = [written.get('wordpress', {}).get(name, '') for name in SALT_NAMES]
+    for side, values in salts.items():
+        if not all(SALT.fullmatch(v) for v in values) or len(set(values)) != 8:
+            errors.append({'field': 'config-salts', 'side': side})
+    if len(salts) == 2 and set(salts['reference']) & set(salts['wprs']):
+        errors.append({'field': 'config-salts-distinct'})
+
+
+def setup_config_cases(native, root, local, binary, config_path, wanted, results):
+    credentials = json.loads((instance.SHARED / 'credentials.json').read_text())
+    with Probe(native, root, local, binary, config_path, 'wp_', configured=False) as probe:
+        for name, method, path, fields in SETUP_SCREENS:
+            case_id = f'installer:setup-config:{name}'
+            if case_id in wanted:
+                errors = []
+                compare(*probe.both(method, path, fields), errors)
+                results[case_id] = errors
+        host = f'127.0.0.1:{instance.MYSQL_PORT}'
+        # Error pages name the database user, so both sides post the target's.
+        test_form = {'dbname': probe.target_db, 'uname': 'wprs_test', 'pwd': credentials['wprs_password'],
+                     'dbhost': host, 'prefix': 'wp_', 'language': '', 'submit': 'Submit'}
+        for name, query, fields in [
+            ('error-prefix-empty', 'step=2', {**test_form, 'prefix': '  '}),
+            ('error-prefix-invalid', 'step=2&noapi', {**test_form, 'prefix': 'wp-x', 'noapi': '1', 'language': "fr'FR"}),
+            ('error-connect', 'step=2', {**test_form, 'pwd': 'not-the-password'}),
+            ('error-select', 'step=2', {**test_form, 'dbname': 'wprs_no_such_db<x>'}),
+            ('error-prefix-value', 'step=2', {**test_form, 'prefix': '123'}),
+        ]:
+            case_id = f'installer:setup-config:{name}'
+            if case_id in wanted:
+                errors = []
+                compare(*probe.both('POST', '/wp-admin/setup-config.php?' + query, fields), errors)
+                results[case_id] = errors
+        if not any(c in wanted for c in ('installer:setup-config:success', 'installer:setup-config:install')):
+            return
+        reference_form = {**test_form, 'dbname': probe.reference_db, 'uname': 'wprs_reference',
+                          'pwd': credentials['reference_password']}
+        errors = []
+        reference = request(probe.php_port, 'POST', '/wp-admin/setup-config.php?step=2', reference_form)
+        wprs = request(probe.wprs_port, 'POST', '/wp-admin/setup-config.php?step=2', test_form)
+        compare(reference, wprs, errors)
+        written_configs(probe, reference_form, test_form, errors)
+        compare(*probe.both('GET', '/wp-admin/setup-config.php'), errors)
+        results['installer:setup-config:success'] = errors
+        # "Run the installation": install.php?language=en_US, then install.
+        errors = []
+        reference, wprs = probe.both('GET', '/wp-admin/install.php?language=en_US')
+        mask_suggested(reference, wprs, None, errors)
+        compare(reference, wprs, errors)
+        form = {**FORM, 'language': 'en_US'}
+        started = int(time.time())
+        mail_log = probe.config_dir / 'wprs-mail.log'
+        plain = install_round(probe, 'after-setup-config', form, errors)
+        # This wprs.toml has no [mail]: the default log is next to it.
+        mail_capture.TARGET.write_bytes(mail_log.read_bytes() if mail_log.exists() else b'')
+        install_mail(plain, False, errors)
+        state = json.loads(native.wp('eval-file', str(root / 'harness/php/install-check.php'), 'compare',
+                                     probe.reference_db, probe.target_db, 'wp_', str(started),
+                                     plain['reference'], plain['wprs']))
+        if not state['passed']:
+            errors.append({'field': 'state', **state})
+        results['installer:setup-config:install'] = errors
+
 def cases(native, root, local, binary, config_path, selected):
     ids = ([f'installer:screen:{name}' for name, *_ in SCREENS] + ['installer:screen:already-installed']
-           + [f'installer:web-install:{name}' for name, _ in INSTALLS] + ['installer:screen:empty-prefix'])
+           + [f'installer:web-install:{name}' for name, _ in INSTALLS] + ['installer:screen:empty-prefix']
+           + [f'installer:setup-config:{name}' for name, *_ in SETUP_SCREENS]
+           + [f'installer:setup-config:{name}' for name in ('error-prefix-empty', 'error-prefix-invalid', 'error-connect',
+                                                              'error-select', 'error-prefix-value', 'success', 'install')])
     wanted = [case for case in ids if selected is None or selected == case
               or (selected.endswith('*') and case.startswith(selected[:-1]))]
     if not wanted:
@@ -329,5 +458,7 @@ def cases(native, root, local, binary, config_path, selected):
                 reference, wprs = probe.both('GET', path)
                 compare(reference, wprs, errors)
         results['installer:screen:empty-prefix'] = errors
+    if any(c.startswith('installer:setup-config:') for c in wanted):
+        setup_config_cases(native, root, local, binary, config_path, wanted, results)
     return [{'id': case_id, 'kind': 'installer', 'passed': not results[case_id], 'errors': results[case_id]}
             for case_id in ids if case_id in results]
