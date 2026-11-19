@@ -64,6 +64,15 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     ) {
         return super::about::serve(ctx, pagenow, query);
     }
+    if pagenow == "press-this.php" {
+        return super::misc::press_this(ctx, query);
+    }
+    if matches!(pagenow, "link-manager.php" | "link-add.php" | "link.php") {
+        return super::misc::link_screen(ctx, pagenow);
+    }
+    if pagenow == "revision.php" {
+        return super::misc::revision(ctx, query);
+    }
     if pagenow == "import.php" {
         return super::importers::serve(ctx, query);
     }

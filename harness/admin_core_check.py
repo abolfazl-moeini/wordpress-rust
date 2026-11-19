@@ -64,7 +64,14 @@ SCREENS = [
     ('freedoms-privacy-notice', 'author', '/wp-admin/freedoms.php?privacy-notice=1'),
     ('privacy-about', 'administrator', '/wp-admin/privacy.php'),
     ('contribute', 'editor', '/wp-admin/contribute.php'),
-    ('export-blocks', 'administrator', '/wp-admin/export.php?download=true&content=wp_block'),
+    ('moderation', 'editor', '/wp-admin/moderation.php'),
+    ('press-this', 'administrator', '/wp-admin/press-this.php'),
+    ('press-this-author', 'author', '/wp-admin/press-this.php'),
+    ('moderation-subscriber', 'subscriber', '/wp-admin/moderation.php'),
+    ('link-add-editor', 'editor', '/wp-admin/link-add.php'),
+    ('revision-not-revision', 'administrator', '/wp-admin/revision.php?revision=1'),
+    ('revision-missing', 'editor', '/wp-admin/revision.php?action=restore&revision=99999'),
+    ('revision-none', 'author', '/wp-admin/revision.php'),    ('export-blocks', 'administrator', '/wp-admin/export.php?download=true&content=wp_block'),
 ]
 
 # Compared after option_setup stored each user's dashboard layout.

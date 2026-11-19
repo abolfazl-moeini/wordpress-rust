@@ -24,6 +24,7 @@ mod media_ajax;
 mod media_enqueue;
 mod media_list;
 mod menu;
+mod misc;
 mod options;
 mod page;
 mod plugins;
@@ -96,6 +97,11 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/plugins.php" => "plugins.php",
         "/wp-admin/export.php" => "export.php",
         "/wp-admin/import.php" => "import.php",
+        "/wp-admin/press-this.php" => "press-this.php",
+        "/wp-admin/link-manager.php" => "link-manager.php",
+        "/wp-admin/link-add.php" => "link-add.php",
+        "/wp-admin/link.php" => "link.php",
+        "/wp-admin/revision.php" => "revision.php",
         "/wp-admin/about.php" => "about.php",
         "/wp-admin/credits.php" => "credits.php",
         "/wp-admin/freedoms.php" => "freedoms.php",
@@ -113,6 +119,10 @@ pub fn ajax_logged_out_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
 }
 
 pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>> {
+    // moderation.php loads wp-load.php only: no admin bootstrap.
+    if path == "/wp-admin/moderation.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
+        return misc::moderation(ctx).map(Some);
+    }
     let Some(pagenow) = pagenow(path) else {
         return Ok(None);
     };

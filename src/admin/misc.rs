@@ -1,0 +1,161 @@
+//! Small core wp-admin entry points: moderation.php's redirect,
+//! press-this.php and the link manager screens without their plugins, and
+//! revision.php's redirect for a request that names no revision.
+use super::page::{self, esc_url, lossy, nonce};
+use super::{Result, require_unhooked, unsupported};
+use crate::Ctx;
+use wprs_feeds::Response;
+use wprs_php::{Key, Value};
+
+/// moderation.php: wp-load.php, then the redirect to the moderation queue.
+pub(crate) fn moderation(ctx: &mut Ctx) -> Result<Response> {
+    let charset = lossy(&page::option_bytes(ctx, "blog_charset")?);
+    let location =
+        crate::login::admin_url(ctx, "edit-comments.php?comment_status=moderated", "admin")?;
+    crate::login::redirect(
+        ctx,
+        vec![(
+            "Content-Type".into(),
+            format!("text/html; charset={charset}"),
+        )],
+        location,
+        302,
+    )
+}
+
+/// press-this.php: wp_load_press_this() without the Press This plugin.
+pub(crate) fn press_this(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    if !query.is_empty() {
+        return unsupported("press-this.php with query arguments");
+    }
+    let admin = match super::screens::bootstrap(ctx, "press-this.php", "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    let mut admin = admin;
+    if !admin.can(ctx, "edit_posts")? {
+        return super::screens::die(
+            ctx,
+            &admin,
+            "Sorry, you are not allowed to create posts as this user.",
+            Some("You need a higher level of permission."),
+            403,
+        );
+    }
+    let message = if admin.can(ctx, "activate_plugins")? {
+        let url = crate::login::admin_url(
+            ctx,
+            "update.php?action=install-plugin&plugin=press-this&from=press-this",
+            "admin",
+        )?;
+        let url = format!(
+            "{}&_wpnonce={}",
+            lossy(&url),
+            nonce(ctx, "install-plugin_press-this")?
+        );
+        let url = esc_url(ctx, url.as_bytes())?;
+        format!(
+            "The Press This plugin is required.<br /><a href=\"{url}\" class=\"install-now\" data-slug=\"press-this\" data-name=\"press-this\" aria-label=\"Install Now\">Install Now</a>"
+        )
+    } else {
+        "Press This is not available. Please contact your site administrator.".into()
+    };
+    super::screens::die(ctx, &admin, &message, Some("Installation Required"), 200)
+}
+
+/// link-manager.php, link-add.php and link.php with the link manager off:
+/// the menu denies them and wp_link_manager_disabled_message() answers.
+pub(crate) fn link_screen(ctx: &mut Ctx, pagenow: &'static str) -> Result<Response> {
+    if wprs_options::get(ctx, "link_manager_enabled", None)
+        .map_err(|e| e.to_string())?
+        .to_bool()
+    {
+        return unsupported("the link manager");
+    }
+    let denied = match super::screens::bootstrap(ctx, pagenow, "")? {
+        // The menu grants an administrator the re-parented Links pages,
+        // which PHP's access check denies.
+        Ok(_) => return unsupported("the link manager screens for users the menu admits"),
+        Err(denied) => denied,
+    };
+    // The core user_has_cap filters grant other capabilities; manage_links
+    // comes from the roles alone.
+    for hook in ["admin_page_access_denied", "map_meta_cap"] {
+        require_unhooked(ctx, hook)?;
+    }
+    // current_user_can( 'manage_links' ) with link_manager_enabled forced on.
+    let user = wprs_auth::capabilities::current_user(ctx).map_err(|e| e.to_string())?;
+    let really = user
+        .allcaps
+        .get(&Key::from_bytes(b"manage_links".to_vec()))
+        .is_some_and(Value::to_bool);
+    let can = |ctx: &mut Ctx, cap: &str| -> Result<bool> {
+        wprs_auth::capabilities::current_user_can(ctx, cap.as_bytes(), &[])
+            .map_err(|e| e.to_string())
+    };
+    let message = if really && can(ctx, "install_plugins")? {
+        let url = crate::login::admin_url(
+            ctx,
+            "update.php?action=install-plugin&plugin=link-manager",
+            "admin",
+        )?;
+        let url = format!(
+            "{}&_wpnonce={}",
+            lossy(&url),
+            nonce(ctx, "install-plugin_link-manager")?
+        );
+        let url = esc_url(ctx, url.as_bytes())?;
+        format!(
+            "If you are looking to use the link manager, please install the <a href=\"{url}\">Link Manager plugin</a>."
+        )
+    } else {
+        "Sorry, you are not allowed to edit the links for this site.".into()
+    };
+    let mut response = denied;
+    let body = lossy(&response.body).replace(
+        "<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div>",
+        &format!("<div class=\"wp-die-message\">{message}</div>"),
+    );
+    response.body = body.into_bytes();
+    response.status = 500;
+    Ok(response)
+}
+
+/// revision.php for a request whose revision does not exist: the redirect to
+/// edit.php. The revisions screen itself is not ported.
+pub(crate) fn revision(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+    let admin = match super::screens::bootstrap(ctx, "revision.php", "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    let int = |name: &str| -> i64 {
+        match get.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+            Some(v) if v.to_bool() => v.to_int().abs(),
+            _ => 0,
+        }
+    };
+    let mut id = int("revision");
+    if id == 0 {
+        let to = get.get(&Key::from_bytes(b"to".to_vec()));
+        if matches!(to, Some(Value::String(s)) if !s.is_empty() && s.iter().all(u8::is_ascii_digit))
+        {
+            id = int("to");
+        }
+    }
+    use wprs_query::QueryContext as _;
+    let p = ctx.table_prefix();
+    let is_revision = id > 0
+        && !ctx
+            .query_column(&format!(
+                "SELECT ID FROM {p}posts WHERE ID = {id} AND post_type = 'revision' LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?
+            .is_empty();
+    if is_revision {
+        return unsupported("the revisions screen");
+    }
+    // wp_get_post_revision() finds nothing: every action redirects.
+    let headers = page::response_headers(ctx, &admin)?;
+    crate::login::redirect(ctx, headers, b"edit.php".to_vec(), 302)
+}
