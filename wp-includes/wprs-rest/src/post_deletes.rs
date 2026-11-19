@@ -8,7 +8,7 @@ use crate::{
 use wprs_db::Field;
 use wprs_php::{PhpArray, Value};
 
-fn force(args: &PhpArray) -> Result<bool, RestError> {
+pub(crate) fn force(args: &PhpArray) -> Result<bool, RestError> {
     match param(args, "force") {
         None | Some(Value::Bool(false)) | Some(Value::Int(0)) => Ok(false),
         Some(Value::Bool(true)) | Some(Value::Int(1)) => Ok(true),
