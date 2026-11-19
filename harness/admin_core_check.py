@@ -331,6 +331,16 @@ PLUGIN_INSTALL_PROGRAMS = [
 ]
 
 
+THEME_INSTALL = '/wp-admin/theme-install.php'
+THEME_INSTALL_PROGRAMS = [
+    ('theme-install', 'administrator', 'GET', THEME_INSTALL, None),
+    ('theme-install-browse', 'administrator', 'GET', THEME_INSTALL + '?browse=popular', None),
+    ('theme-install-search', 'administrator', 'GET', THEME_INSTALL + '?search=dark', None),
+    ('theme-install-upload', 'administrator', 'GET', THEME_INSTALL + '?upload', None),
+    ('theme-install-editor', 'editor', 'GET', THEME_INSTALL, None),
+]
+
+
 # An activation, then the next load's check_theme_switched() on both servers.
 SWITCH = {'after': [('administrator', '/wp-admin/themes.php?activated=true')],
           'before_compare': mirror_pattern_caches}
@@ -573,6 +583,7 @@ PROGRAMS = [
     *UPDATE_CORE_PROGRAMS,
     *SITE_HEALTH_PROGRAMS,
     *PLUGIN_INSTALL_PROGRAMS,
+    *THEME_INSTALL_PROGRAMS,
 ]
 
 

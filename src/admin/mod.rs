@@ -41,6 +41,7 @@ mod site_editor;
 mod site_health;
 mod terms;
 mod text_diff;
+mod theme_install;
 mod theme_switch;
 mod themes;
 mod update_core;
@@ -105,6 +106,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/widgets.php" => "widgets.php",
         "/wp-admin/users.php" => "users.php",
         "/wp-admin/themes.php" => "themes.php",
+        "/wp-admin/theme-install.php" => "theme-install.php",
         "/wp-admin/plugins.php" => "plugins.php",
         "/wp-admin/plugin-install.php" => "plugin-install.php",
         "/wp-admin/export.php" => "export.php",
