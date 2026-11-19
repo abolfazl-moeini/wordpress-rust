@@ -71,9 +71,6 @@ pub(crate) fn get_item<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray) -
         Some(Value::String(url)) => url.clone(),
         _ => return unsupported("non-string oEmbed URLs"),
     };
-    if matches!(get(args, "format"), Some(Value::String(f)) if f == b"xml") {
-        return unsupported("the oEmbed XML format");
-    }
     // maxwidth: absint, default apply_filters( 'oembed_default_width', 600 ).
     let width = match get(args, "maxwidth") {
         Some(v) => v.to_int().abs(),
@@ -142,4 +139,122 @@ pub(crate) fn get_item<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray) -
         ("height", Value::Int(height)),
         ("html", text(&html)),
     ]))))
+}
+
+/// esc_html() and then SimpleXMLElement::addChild()'s text: the escaped
+/// value's predefined and numeric entities are decoded into the text node,
+/// which asXML() escapes again (`&`, `<`, `>`).
+fn xml_text<C: RestContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, RestError> {
+    let escaped = match wprs_formatting::escaping::esc_html(ctx, value) {
+        Ok(Value::String(s)) => s,
+        Ok(_) => return unsupported("non-string esc_html"),
+        Err(e) => return unsupported(e.to_string()),
+    };
+    let mut decoded = Vec::new();
+    let mut i = 0;
+    while i < escaped.len() {
+        if escaped[i] == b'&'
+            && let Some(end) = escaped[i..].iter().position(|b| *b == b';')
+        {
+            let entity = &escaped[i + 1..i + end];
+            let ch = match entity {
+                b"amp" => Some('&'),
+                b"lt" => Some('<'),
+                b"gt" => Some('>'),
+                b"quot" => Some('"'),
+                b"apos" => Some('\''),
+                _ if entity.first() == Some(&b'#') => {
+                    let digits = std::str::from_utf8(&entity[1..]).unwrap_or("");
+                    let code = match digits.strip_prefix(['x', 'X']) {
+                        Some(hex) => u32::from_str_radix(hex, 16).ok(),
+                        None => digits.parse::<u32>().ok(),
+                    };
+                    code.and_then(char::from_u32)
+                }
+                _ => return unsupported("oEmbed XML values with named HTML entities"),
+            };
+            if let Some(ch) = ch {
+                let mut buf = [0u8; 4];
+                decoded.extend(ch.encode_utf8(&mut buf).as_bytes());
+                i += end + 1;
+                continue;
+            }
+        }
+        decoded.push(escaped[i]);
+        i += 1;
+    }
+    let mut out = Vec::new();
+    for b in decoded {
+        match b {
+            b'&' => out.extend(b"&amp;"),
+            b'<' => out.extend(b"&lt;"),
+            b'>' => out.extend(b"&gt;"),
+            other => out.push(other),
+        }
+    }
+    Ok(out)
+}
+
+fn xml_children<C: RestContext>(
+    ctx: &mut C,
+    data: &PhpArray,
+    out: &mut Vec<u8>,
+) -> Result<(), RestError> {
+    for (key, value) in data.iter() {
+        let name = match key {
+            Key::Int(_) => b"oembed".to_vec(),
+            Key::String(s) if Value::String(s.clone()).numeric_value().is_some() => {
+                b"oembed".to_vec()
+            }
+            Key::String(s) => s.clone(),
+        };
+        if !name
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
+        {
+            return unsupported("oEmbed XML element names");
+        }
+        out.push(b'<');
+        out.extend(&name);
+        match value {
+            Value::Array(items) => {
+                out.push(b'>');
+                xml_children(ctx, items, out)?;
+            }
+            other => {
+                let text_value = match other {
+                    Value::String(s) => s.clone(),
+                    Value::Int(n) => n.to_string().into_bytes(),
+                    Value::Bool(true) => b"1".to_vec(),
+                    Value::Bool(false) | Value::Null => Vec::new(),
+                    _ => return unsupported("oEmbed XML values of other types"),
+                };
+                let text_value = xml_text(ctx, &text_value)?;
+                if text_value.is_empty() {
+                    out.extend(b"/>");
+                    continue;
+                }
+                out.push(b'>');
+                out.extend(text_value);
+            }
+        }
+        out.extend(b"</");
+        out.extend(&name);
+        out.push(b'>');
+    }
+    Ok(())
+}
+
+/// _oembed_create_xml( $data ): SimpleXMLElement's asXML() output.
+pub(crate) fn create_xml<C: RestContext>(ctx: &mut C, data: &Value) -> Result<Vec<u8>, RestError> {
+    let Value::Array(data) = data else {
+        return unsupported("oEmbed XML for non-array data");
+    };
+    if data.is_empty() {
+        return unsupported("oEmbed XML for empty data (501)");
+    }
+    let mut out = b"<?xml version=\"1.0\"?>\n<oembed>".to_vec();
+    xml_children(ctx, data, &mut out)?;
+    out.extend(b"</oembed>\n");
+    Ok(out)
 }

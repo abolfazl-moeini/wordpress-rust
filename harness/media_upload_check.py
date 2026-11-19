@@ -875,6 +875,8 @@ def programs(data):
                                get('/oembed/1.0/embed', user=None),
                                get('/oembed/1.0/embed&url=' + quote('http://127.0.0.1:8081/?p=999999', safe=''), user=None),
                                get('/oembed/1.0/embed&url=' + quote('https://example.org/?p=5', safe=''), user=None)]),
+        ('rest-oembed-embed-xml', [get('/oembed/1.0/embed&format=xml&url=' + quote(f'http://127.0.0.1:8081/?p={ids["published"]}', safe=''), user=None),
+                                   get('/oembed/1.0/embed&format=xml&url=' + quote('http://127.0.0.1:8081/?p=999999', safe=''), user=None)]),
         # The post embed template (?embed=true): wp_rand() ids and the embed
         # code's secret are masked (harness/NORMALISE.md).
         ('front-embed-post', [page(f'/?p={ids["published"]}&embed=true')]),
