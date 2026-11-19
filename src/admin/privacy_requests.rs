@@ -1122,3 +1122,214 @@ fn tablenav(
     out.push_str("\n\t\t<br class=\"clear\" />\n\t</div>\n\t\t");
     Ok(out)
 }
+
+/// What the erasure Ajax action sends.
+pub(crate) enum AjaxReply {
+    /// wp_send_json( $value ).
+    Json(serde_json::Value),
+    /// check_ajax_referer() failing: wp_die( -1, 403 ).
+    Forbidden,
+}
+
+fn json_error(message: &str) -> Result<AjaxReply> {
+    Ok(AjaxReply::Json(serde_json::json!({
+        "success": false,
+        "data": message,
+    })))
+}
+
+/// ajax-actions.php::wp_ajax_wp_privacy_erase_personal_data() with the
+/// core erasers (wp_comments_personal_data_eraser) and the
+/// wp_privacy_personal_data_erasure_page filter's default
+/// (wp_privacy_process_personal_data_erasure_page), which completes the
+/// request after the last eraser and fires wp_privacy_personal_data_erased
+/// (the erasure fulfillment email). Comments to anonymize refuse.
+pub(crate) fn ajax_erase(
+    ctx: &mut Ctx,
+    post: &wprs_php::PhpArray,
+    get: &wprs_php::PhpArray,
+) -> Result<AjaxReply> {
+    for hook in [
+        "wp_privacy_personal_data_erasers",
+        "wp_privacy_personal_data_erasure_page",
+        "wp_privacy_personal_data_erased",
+        "check_ajax_referer",
+        "user_erasure_fulfillment_email_to",
+        "user_erasure_complete_email_subject",
+        "user_erasure_fulfillment_email_subject",
+        "user_confirmed_action_email_content",
+        "user_erasure_fulfillment_email_content",
+        "user_erasure_fulfillment_email_headers",
+        "user_erasure_complete_email_headers",
+        "privacy_policy_url",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let field = |name: &str| {
+        post.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    if !field("id").is_some_and(|v| v.to_bool()) {
+        return json_error("Missing request ID.");
+    }
+    let id = field("id").map_or(0, |v| v.to_int());
+    if id < 1 {
+        return json_error("Invalid request ID.");
+    }
+    let can = |ctx: &mut Ctx, cap: &str| {
+        wprs_auth::capabilities::current_user_can(ctx, cap.as_bytes(), &[])
+            .map_err(|e| e.to_string())
+    };
+    if !can(ctx, "erase_others_personal_data")? || !can(ctx, "delete_users")? {
+        return json_error("Sorry, you are not allowed to perform this action.");
+    }
+    // check_ajax_referer( "wp-privacy-erase-personal-data-$id", 'security' ):
+    // $_REQUEST['security'], else _ajax_nonce, else _wpnonce.
+    let request_field = |name: &str| {
+        post.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .or_else(|| get.get(&Key::from_bytes(name.as_bytes().to_vec())))
+            .cloned()
+    };
+    let nonce = ["security", "_ajax_nonce", "_wpnonce"]
+        .iter()
+        .find_map(|name| request_field(name));
+    let nonce = match nonce {
+        Some(Value::String(n)) => n,
+        Some(_) => return unsupported("array Ajax nonces"),
+        None => Vec::new(),
+    };
+    if !super::media_ajax::verify_nonce(
+        ctx,
+        &nonce,
+        &format!("wp-privacy-erase-personal-data-{id}"),
+    )? {
+        return Ok(AjaxReply::Forbidden);
+    }
+    let rest = |e: wprs_rest::RestError| e.to_string();
+    let request = wprs_rest::get_user_request(ctx, id).map_err(rest)?;
+    let Some(request) = request.filter(|r| r.action_name == b"remove_personal_data") else {
+        return json_error("Invalid request type.");
+    };
+    if !wprs_formatting::email::is_email(ctx, &request.email).to_bool() {
+        return json_error("Invalid email address in request.");
+    }
+    let Some(eraser) = field("eraser") else {
+        return json_error("Missing eraser index.");
+    };
+    let eraser = eraser.to_int();
+    let Some(page_index) = field("page") else {
+        return json_error("Missing page index.");
+    };
+    let page_index = page_index.to_int();
+    // One eraser: core's comment eraser.
+    if eraser < 1 {
+        return json_error("Eraser index cannot be less than one.");
+    }
+    if eraser > 1 {
+        return json_error("Eraser index is out of range.");
+    }
+    if page_index < 1 {
+        return json_error("Page index cannot be less than one.");
+    }
+    // wp_comments_personal_data_eraser( $email, $page ): 500 comments a page.
+    let p = ctx.table_prefix();
+    let offset = (page_index - 1) * 500;
+    let comments = ctx
+        .query_column(&format!(
+            "SELECT comment_ID FROM {p}comments WHERE comment_author_email = '{}' ORDER BY comment_ID ASC LIMIT {offset}, 500",
+            lossy(&wprs_db::esc_sql(&request.email))
+        ))
+        .map_err(|e| e.to_string())?;
+    if !comments.is_empty() {
+        return unsupported("anonymizing comments (the comment personal data eraser)");
+    }
+    let done = comments.len() < 500;
+    // wp_privacy_process_personal_data_erasure_page(): the last eraser done.
+    if done {
+        wprs_rest::wp_privacy_completed_request(ctx, id).map_err(rest)?;
+        erasure_fulfillment_notification(ctx, id)?;
+    }
+    Ok(AjaxReply::Json(serde_json::json!({
+        "success": true,
+        "data": {
+            "items_removed": false,
+            "items_retained": false,
+            "messages": [],
+            "done": done,
+        },
+    })))
+}
+
+/// user.php::_wp_privacy_send_erasure_fulfillment_notification().
+fn erasure_fulfillment_notification(ctx: &mut Ctx, id: i64) -> Result<()> {
+    use wprs_mail::notify::{Quotes, wp_specialchars_decode};
+    let rest = |e: wprs_rest::RestError| e.to_string();
+    let Some(request) = wprs_rest::get_user_request(ctx, id).map_err(rest)? else {
+        return Ok(());
+    };
+    if request.status != b"request-completed"
+        || wprs_rest::user_request_user_notified(ctx, id).map_err(rest)?
+    {
+        return Ok(());
+    }
+    // switch_to_user_locale( $request->user_id ) or the site locale.
+    if request.user_id != 0 {
+        let p = ctx.table_prefix();
+        let locale = ctx
+            .query_column(&format!(
+                "SELECT meta_value FROM {p}usermeta WHERE user_id = {} AND meta_key = 'locale' LIMIT 1",
+                request.user_id
+            ))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+        if !locale.is_empty() && locale != b"en_US" {
+            return unsupported("erasure fulfillment emails in a user locale");
+        }
+    }
+    // get_privacy_policy_url(): a published policy page's permalink.
+    let page_id = page::option(ctx, "wp_page_for_privacy_policy")?.to_int();
+    let mut policy_url = Vec::new();
+    if page_id != 0 {
+        let p = ctx.table_prefix();
+        let rows = ctx
+            .query_rows(&format!(
+                "SELECT * FROM {p}posts WHERE ID = {page_id} LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?;
+        if let Some(row) = rows.first()
+            && field(row, "post_status") == b"publish"
+        {
+            policy_url = wprs_feeds::content::get_permalink(ctx, row).map_err(|e| e.to_string())?;
+        }
+    }
+    let sitename = wp_specialchars_decode(&page::option_bytes(ctx, "blogname")?, Quotes::Both);
+    let siteurl = login::home_url(ctx, "")?;
+    let subject = [b"[".as_slice(), &sitename, b"] Erasure Request Fulfilled"].concat();
+    let mut content = if policy_url.is_empty() {
+        b"Howdy,\n\nYour request to erase your personal data on ###SITENAME### has been completed.\n\nIf you have any follow-up questions or concerns, please contact the site administrator.\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec()
+    } else {
+        b"Howdy,\n\nYour request to erase your personal data on ###SITENAME### has been completed.\n\nIf you have any follow-up questions or concerns, please contact the site administrator.\n\nFor more information, you can also read our privacy policy: ###PRIVACY_POLICY_URL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec()
+    };
+    for (needle, with) in [
+        (b"###SITENAME###".as_slice(), sitename.as_slice()),
+        (b"###PRIVACY_POLICY_URL###", &policy_url),
+        (b"###SITEURL###", &siteurl),
+    ] {
+        content = str_replace(&content, needle, with);
+    }
+    let sent = wprs_mail::wp_mail(
+        ctx,
+        Value::String(request.email.clone()),
+        Value::String(subject),
+        Value::String(content),
+        Value::String(Vec::new()),
+        Value::Array(wprs_php::PhpArray::new()),
+    )
+    .map_err(|e| e.to_string())?;
+    if sent.to_bool() {
+        wprs_rest::mark_user_request_user_notified(ctx, id).map_err(rest)?;
+    }
+    Ok(())
+}

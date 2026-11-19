@@ -488,3 +488,18 @@ pub fn wp_personal_data_cleanup_requests<
     }
     Ok(())
 }
+
+/// (bool) get_post_meta( $request_id, '_wp_user_notified', true ).
+pub fn user_request_user_notified<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+    Ok(meta_values(ctx, id, "_wp_user_notified")?
+        .first()
+        .is_some_and(|value| Value::String(value.clone()).to_bool()))
+}
+
+/// update_post_meta( $request_id, '_wp_user_notified', true ).
+pub fn mark_user_request_user_notified<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<(), RestError> {
+    update_post_meta(ctx, id, "_wp_user_notified", b"1")
+}

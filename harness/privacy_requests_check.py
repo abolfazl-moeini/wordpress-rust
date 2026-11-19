@@ -40,6 +40,14 @@ def add(who, confirm=True, kind='export_personal_data', screen=SCREEN):
                    ('type_of_action', kind)]
 
 
+AJAX = '/wp-admin/admin-ajax.php'
+
+
+def erase_ajax(rid='{id0}', security='{erase_nonce}', page='1'):
+    return ('AJAX', [('action', 'wp-privacy-erase-personal-data'), ('id', rid), ('eraser', '1'),
+                     ('page', page), ('security', security)])
+
+
 def bulk(action, count, screen=SCREEN):
     return [('_wpnonce', '{bulk}'), ('_wp_http_referer', screen), ('action', action),
             *[('request_id[]', '{id%d}' % i) for i in range(count)], ('action2', '-1')]
@@ -92,6 +100,18 @@ ERASE_PROGRAMS = [
      bulk('resend', 1, ERASE_SCREEN), 1),
     ('erase-bulk-complete', 'administrator', [('confirmed@example.test', 'confirmed')],
      bulk('complete', 1, ERASE_SCREEN), 0),
+    # wp_ajax_wp_privacy_erase_personal_data (admin-ajax.php): the requester
+    # has no comments, so the one core eraser is done on page 1, the request
+    # completes and the fulfillment email goes out.
+    ('ajax-erase-confirmed', 'administrator', [('confirmed@example.test', 'confirmed')], erase_ajax(), 1),
+    ('ajax-erase-pending', 'administrator', [('pending@example.test', 'pending')], erase_ajax(), 1),
+    ('ajax-erase-bad-nonce', 'administrator', [('confirmed@example.test', 'confirmed')],
+     erase_ajax(security='0123456789'), 0),
+    ('ajax-erase-missing-id', 'administrator', [('confirmed@example.test', 'confirmed')], erase_ajax(rid=''), 0),
+    ('ajax-erase-page-zero', 'administrator', [('confirmed@example.test', 'confirmed')], erase_ajax(page='0'), 0),
+]
+ERASE_EXPORT_PROGRAMS = [
+    ('ajax-erase-export-request', 'administrator', [('confirmed@example.test', 'confirmed')], erase_ajax(), 0),
 ]
 
 
@@ -160,6 +180,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             nonce, bulk_nonce = (found + ['0123456789', '0123456789'])[:2]
             programs = [(p, SCREEN, 'export_personal_data') for p in PROGRAMS]
             programs += [(p, ERASE_SCREEN, ERASE) for p in ERASE_PROGRAMS]
+            programs += [(p, ERASE_SCREEN, 'export_personal_data') for p in ERASE_EXPORT_PROGRAMS]
             for (name, role, existing, form, mails), screen, kind in programs:
                 current[0] = name
                 errors, stable = [], False
@@ -168,8 +189,20 @@ def cases(native, root, local, binary, config, selected, fetch):
                     try:
                         ids = oracle('setup-requests', {'requests': existing, 'type': kind})['ids'] if existing else []
 
+                        erase_nonce = '0123456789'
+                        if isinstance(form, tuple) and ids:
+                            listing = fetch(instance.reference_base(), ERASE_SCREEN, dict(admin_cookie))
+                            found = re.search(r'data-request-id="%d" data-nonce="([0-9a-f]+)"' % ids[0], listing['body'])
+                            if found:
+                                erase_nonce = found.group(1)
+                            elif kind == 'export_personal_data':
+                                listing = fetch(instance.reference_base(), SCREEN, dict(admin_cookie))
+                                found = re.search(r'data-request-id="%d" data-nonce="([0-9a-f]+)"' % ids[0], listing['body'])
+                                erase_nonce = found.group(1) if found else erase_nonce
+
                         def fill(value):
                             value = value.replace('{nonce}', nonce).replace('{bulk}', bulk_nonce)
+                            value = value.replace('{erase_nonce}', erase_nonce)
                             for i, request_id in enumerate(ids):
                                 value = value.replace('{id%d}' % i, str(request_id))
                             return value
@@ -178,7 +211,11 @@ def cases(native, root, local, binary, config, selected, fetch):
                         body = None
                         method = 'GET'
                         path = screen
-                        if isinstance(form, str):
+                        if isinstance(form, tuple):
+                            method, path = 'POST', AJAX
+                            body = urlencode([(fill(k), fill(v)) for k, v in form[1]]).encode()
+                            headers['Content-Type'] = 'application/x-www-form-urlencoded'
+                        elif isinstance(form, str):
                             path = fill(form)
                         elif form is not None:
                             method = 'POST'
