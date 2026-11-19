@@ -279,7 +279,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                     },
                 ));
             }
-            args.extend(unported(&["search_semantics"]));
+            args.push(("search_semantics", Enum(&["exact"])));
             args.push((
                 "offset",
                 Int {
@@ -849,7 +849,11 @@ pub(crate) fn validate<C: crate::RestContext>(
                     query.strings.push((name, s.clone()));
                 }
                 Value::String(_) | Value::Int(_) => {
-                    let message = format!("{name} is not one of {}.", sprintf_l(values));
+                    // rest_validate_enum: a one-value enum names it alone.
+                    let message = match values {
+                        [only] => format!("{name} is not {only}."),
+                        _ => format!("{name} is not one of {}.", sprintf_l(values)),
+                    };
                     invalid.push(Invalid {
                         name,
                         code: "rest_not_in_enum",

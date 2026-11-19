@@ -937,5 +937,14 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// search_semantics=exact.
+foreach ([
+    'rest-posts-search-exact' => '/wp/v2/posts&search=Harness%20wprs-third&search_semantics=exact&_fields=id',
+    'rest-posts-search-exact-miss' => '/wp/v2/posts&search=third&search_semantics=exact&_fields=id',
+    'rest-posts-search-semantics-invalid' => '/wp/v2/posts&search=third&search_semantics=fuzzy',
+    'rest-pages-search-exact' => '/wp/v2/pages&search=Harness%20wprs-page&search_semantics=exact&_fields=id',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

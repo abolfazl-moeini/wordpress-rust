@@ -1410,6 +1410,9 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             .map_err(|e| RestError::Unsupported(e.to_string()))?;
         args.push(("s", search));
     }
+    if q.string("search_semantics") == Some(b"exact".as_slice()) {
+        args.push(("exact", Value::Bool(true)));
+    }
     args.push((
         "search_columns",
         q.list("search_columns").map_or_else(empty, |columns| {
