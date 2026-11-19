@@ -683,6 +683,9 @@ def programs(data):
         ('raw-mp3-two-small-frames', [raw('blips.mp3', mp3_frames(b'\x10\x00', 2), 'audio/mpeg')]),
         ('async-mp3-post', [async_upload(data, 'tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg', post_id=str(ids['published'])),
                             admin_page(data, '/wp-admin/upload.php?mode=list')]),
+        # The uploader's audio description ("tone".) on the edit screen.
+        ('async-mp3-edit', [async_upload(data, 'tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                            admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
         # Audio attachments in the media modal: length, ID3 keys and icon.
         ('ajax-query-attachments-audio', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                           raw('long.mp3', mp3_frames(b'\xe8\x40', 1600), 'audio/mpeg'),

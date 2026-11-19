@@ -652,16 +652,25 @@ fn image_editor(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<String> 
     out.push_str(&format!("\n\t\t<p>\n\t\t\t<label for=\"attachment_caption\"><strong>\n\t\t\t\t{caption_label}\t\t\t</strong></label><br />\n\t\t\t<textarea class=\"widefat\" name=\"excerpt\" id=\"attachment_caption\">{excerpt}</textarea>\n\t\t</p>\n\n\t\n\t<label for=\"attachment_content\" class=\"attachment-content-description\"><strong>Description</strong>\n\t{}\t</label>\n\t", if mime.starts_with(b"audio/") || mime.starts_with(b"video/") { ": Displayed on attachment pages." } else { "" }));
     // wp_editor( format_to_edit( $post->post_content ), 'attachment_content',
     // quicktags only ).
-    let content = field(post, "post_content");
-    if content
-        .iter()
-        .any(|b| matches!(b, b'&' | b'<' | b'>' | b'"' | b'\''))
-    {
-        return unsupported("attachment descriptions with markup or entities");
-    }
-    for hook in ["edit_post_content", "content_edit_pre", "format_for_editor"] {
+    for hook in [
+        "edit_post_content",
+        "content_edit_pre",
+        "format_for_editor",
+        "format_to_edit",
+        "esc_textarea",
+        "the_editor_content",
+    ] {
         require_unhooked(ctx, hook)?;
     }
+    // get_post( $post_id, OBJECT, 'edit' ): sanitize_post_field() runs
+    // format_to_edit( $content, user_can_richedit() ), which escapes only
+    // without rich editing; edit_form_image_editor()'s format_to_edit()
+    // then escapes again.
+    let mut content = field(post, "post_content");
+    if !super::edit_form_blocks::user_can_richedit(ctx, admin)? {
+        content = super::edit::esc_textarea(&content)?;
+    }
+    let content = super::edit::esc_textarea(&content)?;
     admin.editor_used = true;
     admin.quicktags_editors.push("attachment_content");
     let site = lossy(&super::page::option_bytes(ctx, "siteurl")?);
