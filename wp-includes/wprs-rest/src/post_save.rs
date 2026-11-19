@@ -338,7 +338,7 @@ fn gmt_from_date<C: RestContext>(ctx: &mut C, local: &[u8]) -> Result<Vec<u8>, R
         .into_bytes())
 }
 
-fn timestamp(gmt: &[u8]) -> Result<i64, RestError> {
+pub(crate) fn timestamp(gmt: &[u8]) -> Result<i64, RestError> {
     std::str::from_utf8(gmt)
         .ok()
         .and_then(|value| NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S").ok())
@@ -634,7 +634,11 @@ fn meta_hooks<C: RestContext>(ctx: &mut C, key: &str) -> Result<(), RestError> {
     Ok(())
 }
 
-fn meta_values<C: RestContext>(ctx: &mut C, id: i64, key: &str) -> Result<Vec<Vec<u8>>, RestError> {
+pub(crate) fn meta_values<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    key: &str,
+) -> Result<Vec<Vec<u8>>, RestError> {
     let prefix = ctx.table_prefix();
     Ok(ctx.query_column(&format!(
         "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = {} ORDER BY meta_id",
@@ -673,7 +677,7 @@ fn add_post_meta<C: RestContext>(
 }
 
 /// update_post_meta( $id, $key, $value ) for scalar string values.
-fn update_post_meta<C: RestContext>(
+pub(crate) fn update_post_meta<C: RestContext>(
     ctx: &mut C,
     id: i64,
     key: &str,

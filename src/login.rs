@@ -12,6 +12,7 @@
 use crate::Ctx;
 use wprs_feeds::Response;
 
+mod confirm_action;
 mod register;
 mod reset;
 use wprs_hooks::{HookContext, apply_filters, do_action};
@@ -1718,6 +1719,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             | "checkemail"
             | "resetpass"
             | "rp"
+            | "confirmaction"
     ) {
         return unsupported(&format!("the {action} action"));
     }
@@ -1928,6 +1930,11 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
                 }
             }
             page.register(ctx, &user_login, &user_email, errors)?
+        }
+        "confirmaction" => {
+            if let Some(response) = page.confirm_action(ctx, headers.clone())? {
+                return Ok(Some(response));
+            }
         }
         "checkemail" => page.check_email(ctx)?,
         "resetpass" | "rp" => page.reset_password(ctx, reset_state.take().ok_or("reset state")?)?,

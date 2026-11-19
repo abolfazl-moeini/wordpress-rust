@@ -50,6 +50,11 @@ mod terms;
 mod themes;
 mod type_objects;
 pub mod url;
+mod user_requests;
+pub use user_requests::{
+    UserRequest, get_user_request, mark_user_request_admin_notified, user_request_admin_notified,
+    wp_privacy_account_request_confirmed,
+};
 mod users;
 
 use indexmap::IndexMap;
