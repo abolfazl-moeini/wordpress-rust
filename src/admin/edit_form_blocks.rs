@@ -664,6 +664,16 @@ fn wp_enqueue_editor(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
 
 /// The enqueue_block_editor_assets core callbacks, in registration order.
 pub(crate) fn enqueue_block_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    enqueue_block_editor_assets_with(ctx, admin, true)
+}
+
+/// enqueue_block_editor_assets; the Widgets screen removes
+/// wp_enqueue_editor_block_directory_assets first.
+pub(crate) fn enqueue_block_editor_assets_with(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    block_directory: bool,
+) -> Result<()> {
     // wp_enqueue_registered_block_scripts_and_styles: the core block types'
     // style and editor style handles are not registered in the admin, and
     // they have no script handles.
@@ -695,8 +705,10 @@ pub(crate) fn enqueue_block_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> R
         .add_inline_script("wp-block-styles", &lines.join("\n"), true);
     admin.enqueue_script("wp-block-styles")?;
     // wp_enqueue_editor_block_directory_assets, wp_enqueue_editor_format_library_assets.
-    admin.enqueue_script("wp-block-directory")?;
-    admin.enqueue_style("wp-block-directory")?;
+    if block_directory {
+        admin.enqueue_script("wp-block-directory")?;
+        admin.enqueue_style("wp-block-directory")?;
+    }
     admin.enqueue_script("wp-format-library")?;
     admin.enqueue_style("wp-format-library")?;
     // wp_enqueue_block_editor_script_modules.

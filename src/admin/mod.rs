@@ -42,6 +42,7 @@ mod themes;
 mod upload;
 mod user_edit;
 mod users;
+mod widgets_screen;
 
 use crate::Ctx;
 use wprs_feeds::Response;

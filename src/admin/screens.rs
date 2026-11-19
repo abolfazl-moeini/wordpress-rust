@@ -1002,9 +1002,20 @@ fn theme_feature_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Re
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
-    let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
-    let supports = |feature: &str| wprs_theme::theme_info::theme_support(theme, feature).is_some();
-    let (menus, widgets) = (supports("menus"), supports("widgets"));
+    let (menus, widgets) = match wprs_theme::bundled::current(ctx).map_err(|e| e.to_string())? {
+        (_, Some(theme)) => {
+            let supports =
+                |feature: &str| wprs_theme::theme_info::theme_support(theme, feature).is_some();
+            (supports("menus"), supports("widgets"))
+        }
+        (_, None) => {
+            let mut supports = |feature: &str| -> Result<bool> {
+                wprs_theme::classic::supports::current_theme_supports(ctx, feature, &[])
+                    .map_err(|e| e.to_string())
+            };
+            (supports("menus")?, supports("widgets")?)
+        }
+    };
     let permission = "<h1>You need a higher level of permission.</h1><p>Sorry, you are not allowed to edit theme options on this site.</p>";
     if pagenow == "nav-menus.php" {
         if !menus && !widgets {
@@ -1034,7 +1045,7 @@ fn theme_feature_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Re
         );
     }
     let _ = &mut admin;
-    unsupported("the Widgets screen")
+    super::widgets_screen::serve(ctx, admin)
 }
 
 /// options-privacy.php: its action, then the settings tab.

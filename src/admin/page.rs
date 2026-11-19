@@ -753,7 +753,6 @@ pub(crate) const UNPORTED_EXTRA: &[&str] = &[
     "customize-controls",
     "wp-embed",
     "wp-customize-widgets",
-    "wp-edit-widgets",
     "customize-loader",
     "jquery-ui-datepicker",
 ];
