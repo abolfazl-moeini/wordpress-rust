@@ -44,6 +44,14 @@ pub(crate) fn editor_type(name: &[u8]) -> Option<&'static EditorType> {
     }
 }
 
+/// The post types post.php?action=edit has ported screens for.
+fn edit_type(name: &[u8]) -> Option<&'static EditorType> {
+    match name {
+        b"attachment" => Some(&super::edit_form_attachment::ATTACHMENT),
+        _ => editor_type(name),
+    }
+}
+
 /// The request arguments of the two screens.
 pub(crate) struct Request {
     /// post-new.php's `$_GET['post_type']`.
@@ -199,7 +207,7 @@ pub(crate) fn prepare_edit(
             404,
         )));
     };
-    let Some(ty) = editor_type(&field(&post, "post_type")) else {
+    let Some(ty) = edit_type(&field(&post, "post_type")) else {
         return unsupported("post.php for other post types");
     };
     let id = request.post_id;
@@ -222,9 +230,24 @@ pub(crate) fn prepare_edit(
     if ty.name == "page" {
         admin.parent_file = "edit.php?post_type=page".into();
         admin.submenu_file = Some("edit.php?post_type=page".into());
+    } else if ty.name == "attachment" {
+        admin.parent_file = "upload.php".into();
+        admin.submenu_file = Some("upload.php".into());
     }
     admin.title = ty.edit_item.into();
     require_unhooked(ctx, "replace_editor")?;
+    if ty.name == "attachment" {
+        // use_block_editor_for_post(): false for attachments, so
+        // edit-form-advanced.php.
+        for hook in [
+            "use_block_editor_for_post",
+            "use_block_editor_for_post_type",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+        let content = super::edit_form_attachment::build(ctx, admin, &post)?;
+        return Ok(Ok(Editor { ty, post, content }));
+    }
     editor(ctx, admin, ty, post).map(Ok)
 }
 

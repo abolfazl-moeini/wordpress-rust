@@ -645,23 +645,49 @@ pub fn wp_get_attachment_image_dims<C: ThemeContext>(
     let Some(attachment) = attachment(ctx, id)? else {
         return Ok(Vec::new());
     };
-    let image = match image_downsize_dims(ctx, &attachment, size)? {
-        Some(image) => image,
-        None => {
-            require_unhooked(ctx, &["icon_dir"])?;
-            match icon {
-                Some(src) if !src.is_empty() => {
-                    if !src.to_ascii_lowercase().ends_with(b".svg") {
-                        return unsupported("raster mime type icons");
-                    }
-                    (src, 48, 64)
-                }
-                _ => return Ok(Vec::new()),
-            }
-        }
+    let Some(image) = image_src_dims(ctx, &attachment, size, icon)? else {
+        return Ok(Vec::new());
     };
     let class = format!("{}x{}", size.0, size.1);
     image_tag(ctx, id, &attachment, image, class.as_bytes(), attr, false)
+}
+
+/// wp_get_attachment_image_src( $id, array( $width, $height ), $icon ):
+/// `icon` is wp_mime_type_icon()'s URL when the icon fallback is on.
+pub fn wp_get_attachment_image_src_dims<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: (i64, i64),
+    icon: Option<Vec<u8>>,
+) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
+    require_unhooked(ctx, &["wp_get_attachment_image_src"])?;
+    let Some(attachment) = attachment(ctx, id)? else {
+        return Ok(None);
+    };
+    image_src_dims(ctx, &attachment, size, icon)
+}
+
+/// image_downsize(), then the mime type icon (wp_getimagesize of the SVG
+/// icons gives 48x64).
+fn image_src_dims<C: ThemeContext>(
+    ctx: &mut C,
+    attachment: &Attachment,
+    size: (i64, i64),
+    icon: Option<Vec<u8>>,
+) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
+    if let Some(image) = image_downsize_dims(ctx, attachment, size)? {
+        return Ok(Some(image));
+    }
+    require_unhooked(ctx, &["icon_dir"])?;
+    match icon {
+        Some(src) if !src.is_empty() => {
+            if !src.to_ascii_lowercase().ends_with(b".svg") {
+                return unsupported("raster mime type icons");
+            }
+            Ok(Some((src, 48, 64)))
+        }
+        _ => Ok(None),
+    }
 }
 
 /// The rest of wp_get_attachment_image() once the source is known.

@@ -317,14 +317,23 @@ fn esc_url_admin(ctx: &mut Ctx, path: &str) -> Result<String> {
 
 /// do_meta_boxes() markup for one box.
 fn postbox(widget: &Widget, hidden: bool, closed: bool, content: &str) -> String {
-    let id = widget.id;
-    let label = wprs_php::tags::strip_tags(widget.title.as_bytes());
+    postbox_markup(widget.id, widget.title, hidden, closed, content)
+}
+
+/// do_meta_boxes() markup for one box with this id and title.
+pub(crate) fn postbox_markup(
+    id: &str,
+    title: &str,
+    hidden: bool,
+    closed: bool,
+    content: &str,
+) -> String {
+    let label = wprs_php::tags::strip_tags(title.as_bytes());
     let label = lossy(&label).replace('"', "&quot;");
     let mut out = format!(
-        "<div id=\"{id}\" class=\"postbox {}{}\"  role=\"region\" aria-label=\"{label}\">\n<div class=\"postbox-header\"><h2 class=\"hndle\" id=\"{id}-title\">{}</h2>\n<div class=\"handle-actions hide-if-no-js\">",
+        "<div id=\"{id}\" class=\"postbox {}{}\"  role=\"region\" aria-label=\"{label}\">\n<div class=\"postbox-header\"><h2 class=\"hndle\" id=\"{id}-title\">{title}</h2>\n<div class=\"handle-actions hide-if-no-js\">",
         if closed { "closed" } else { "" },
         if hidden { " hide-if-js" } else { "" },
-        widget.title
     );
     for (class, indicator, text, suffix, extra) in [
         (

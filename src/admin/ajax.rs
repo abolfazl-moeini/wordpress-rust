@@ -305,7 +305,7 @@ fn to_json(value: &Value) -> Result<Json> {
 }
 
 /// size_format( $bytes ) with no decimals.
-fn size_format(bytes: i64) -> String {
+pub(crate) fn size_format(bytes: i64) -> String {
     for (unit, mag) in [
         ("TB", 1i64 << 40),
         ("GB", 1 << 30),
@@ -791,7 +791,7 @@ fn meta_user_nickname(ctx: &mut Ctx, user_id: i64) -> Result<String> {
 }
 
 /// get_edit_user_link( $user_id ).
-fn edit_user_link(ctx: &mut Ctx, user_id: i64) -> Result<String> {
+pub(crate) fn edit_user_link(ctx: &mut Ctx, user_id: i64) -> Result<String> {
     if user_id == 0 || !can(ctx, "edit_user", &[Value::Int(user_id)])? {
         return Ok(String::new());
     }

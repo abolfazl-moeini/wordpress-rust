@@ -447,7 +447,7 @@ fn page_templates(theme: &wprs_theme::bundled::Bundled) -> Result<Vec<(String, S
 }
 
 /// wp_set_post_lock(): update_post_meta( '_edit_lock', "time:user" ).
-fn set_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<String> {
+pub(crate) fn set_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<String> {
     for hook in [
         "update_post_metadata",
         "add_post_metadata",
@@ -885,7 +885,7 @@ fn block_editor_rest_api_preload(
 
 /// wp_get_referer(): the Referer header unless it is the current URL, as
 /// wp_validate_redirect() accepts it (an absolute URL on the home host).
-fn wp_get_referer(ctx: &mut Ctx) -> Result<Option<String>> {
+pub(crate) fn wp_get_referer(ctx: &mut Ctx) -> Result<Option<String>> {
     let Some(referer) = ctx.http_referer.clone() else {
         return Ok(None);
     };

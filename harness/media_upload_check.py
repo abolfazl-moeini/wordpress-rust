@@ -291,6 +291,21 @@ def programs(data):
                                          admin_page(data, '/wp-admin/upload.php?mode=list&s=notes')]),
         ('upload-list-attached', [async_upload(data, 'pixel.png', png, 'image/png', post_id=str(ids['published'])),
                                   admin_page(data, '/wp-admin/upload.php?mode=list&orderby=parent&order=desc')]),
+        # post.php?action=edit for attachments (edit-form-advanced.php).
+        ('edit-attachment-jpeg', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                  admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        ('edit-attachment-png', [async_upload(data, 'Pixel Shot.png', png, 'image/png', post_id=str(ids['published'])),
+                                 admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        ('edit-attachment-text', [raw('notes.txt', prose, 'text/plain'),
+                                  admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        ('edit-attachment-author', [raw('wide.png', image['png-800x600'], 'image/png', user='author'),
+                                    admin_page(data, '/wp-admin/post.php?post={last}&action=edit', user='author')]),
+        ('edit-attachment-sized', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=edit')]),
+        ('edit-attachment-sized-author', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=edit',
+                                                     user='author')]),
+        ('edit-attachment-subscriber', [raw('notes.txt', prose, 'text/plain'),
+                                        admin_page(data, '/wp-admin/post.php?post={last}&action=edit', user='subscriber')]),
+        ('edit-attachment-missing', [admin_page(data, '/wp-admin/post.php?post=999999&action=edit')]),
     ]
 
 
