@@ -220,6 +220,9 @@ fn matches<C: FeedContext>(
                 Some(rendered) => rendered?,
                 None => return unsupported("[playlist] shortcode callback"),
             },
+            // WP_Embed registers [embed] as __return_false outside
+            // run_shortcode(): the tag renders nothing.
+            b"embed" => Vec::new(),
             b"audio" => audio_shortcode(ctx, &atts, content, state)?,
             b"video" => video_shortcode(ctx, &atts, content, state)?,
             _ => {

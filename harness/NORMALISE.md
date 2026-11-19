@@ -134,11 +134,13 @@ Generated image sub-sizes (owner-approved 2026-11-18):
 
 Post embed template randoms (integrator decision 2026-11-20, owner delegated):
 
-- In HTML responses that contain `wp-embed`, the number after the post ID in
+- In HTML, JSON and XML responses that contain `wp-embed` (the embed page and
+  the oEmbed endpoint's `html`), the number after the post ID in
   the sharing dialog ids (`wp-embed-share-tab-…-{ID}-{wp_rand()}`,
   `wp-embed-share-description-…`) and the 10-character
   `wp_generate_password( 10, false )` secret after `data-secret=` and
-  `secret=` (raw or entity-escaped in the embed code textarea) are replaced
+  `secret=` (raw, JSON-escaped or entity-escaped in the embed code textarea)
+  are replaced
   with markers on both sides. Both are random per request in
   print_embed_sharing_dialog() and get_post_embed_html(); everything else in
   the embed page must match.

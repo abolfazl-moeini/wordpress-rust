@@ -2263,7 +2263,7 @@ pub fn render_embed<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<
     // embed_footer: print_embed_sharing_dialog, print_embed_scripts, then
     // wp_print_footer_scripts (late styles and the emoji detection script).
     let suffix = format!("{id}-{}", random_u32());
-    let embed_html = post_embed_html(ctx, &post, &permalink, &post_title)?;
+    let embed_html = post_embed_html(ctx, &permalink, &post_title, 600, 400)?;
     let embed_html = String::from_utf8_lossy(&embed_html)
         .replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -2327,17 +2327,29 @@ pub fn render_embed<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<
     .concat())
 }
 
-/// get_post_embed_html( 600, 400, $post ) with plain permalinks.
-fn post_embed_html<C: ThemeContext>(
+/// get_post_embed_html( $width, $height, $post ) for the oEmbed endpoint.
+pub fn post_embed_html_for<C: ThemeContext>(
     ctx: &mut C,
     post: &wprs_query::Row,
+    width: i64,
+    height: i64,
+) -> Result<Vec<u8>, ThemeError> {
+    let permalink = content::get_permalink(ctx, post)?;
+    let title = content::get_the_title(ctx, post)?;
+    post_embed_html(ctx, &permalink, &title, width, height)
+}
+
+/// get_post_embed_html( $width, $height, $post ) with plain permalinks.
+fn post_embed_html<C: ThemeContext>(
+    ctx: &mut C,
     permalink: &[u8],
     title: &[u8],
+    width: i64,
+    height: i64,
 ) -> Result<Vec<u8>, ThemeError> {
     if !option(ctx, "permalink_structure")?.is_empty() {
         return unsupported("embed URLs with pretty permalinks");
     }
-    let _ = post;
     // get_post_embed_url(): add_query_arg( embed=true ) and sanitize_url().
     let embed_url = wprs_formatting::query_arg::add_query_arg(
         ctx,
@@ -2361,7 +2373,7 @@ fn post_embed_html<C: ThemeContext>(
         title,
         b"</a></blockquote><iframe sandbox=\"allow-scripts\" security=\"restricted\" src=\"",
         &iframe_src,
-        b"\" width=\"600\" height=\"400\" title=\"",
+        format!("\" width=\"{}\" height=\"{}\" title=\"", width.abs(), height.abs()).as_bytes(),
         &iframe_attr,
         b"\" data-secret=\"",
         secret.as_bytes(),

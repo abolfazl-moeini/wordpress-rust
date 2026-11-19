@@ -32,6 +32,7 @@ mod media_edit;
 mod media_sideload;
 pub mod media_writes;
 pub mod navigation_fallback;
+mod oembed;
 mod options;
 mod params;
 mod post_deletes;
@@ -370,6 +371,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
                 | "/wp-block-editor/v1/navigation-fallback"
                 | "/wp/v2/view-config"
+                | oembed::EMBED
                 | "/wp/v2/users"
                 | templates::TEMPLATES_ITEM
                 | templates::PARTS_ITEM
@@ -515,6 +517,8 @@ fn permission<C: RestContext>(
         ("/wp/v2/themes", "GET") => themes::items_permission(ctx, q),
         ("/wp/v2/blocks", "GET") => posts::get_items_permission(ctx, &posts::WP_BLOCK, q),
         ("/wp/v2/view-config", "GET") => view_config::permission(ctx, q),
+        // WP_oEmbed_Controller: permission_callback __return_true.
+        (oembed::EMBED, "GET") => Ok(Ok(())),
         ("/wp-block-editor/v1/navigation-fallback", "GET") => {
             navigation_fallback::permission(ctx, q)
         }
@@ -1193,6 +1197,25 @@ fn dispatch<C: RestContext + 'static>(
             return Ok(response);
         }
     }
+    if method == "GET"
+        && route_pattern == oembed::EMBED
+        && get.get(&Key::from_bytes(b"url".to_vec())).is_none()
+    {
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"rest_missing_callback_param")),
+            ("message", text(b"Missing parameter(s): url")),
+            (
+                "data",
+                assoc(vec![
+                    ("status", Value::Int(400)),
+                    ("params", list(vec![text(b"url")])),
+                ]),
+            ),
+        ]));
+        response.status = 400;
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
     if method == "GET" && route_pattern == "/wp/v2/view-config" {
         // WP_REST_Request::has_valid_params: required arguments come first.
         let missing: Vec<&str> = ["kind", "name"]
@@ -1440,6 +1463,7 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp/v2/navigation" => posts::get_items(ctx, &posts::WP_NAVIGATION, &query),
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
+                    oembed::EMBED => oembed::get_item(ctx, get),
                     r"/wp/v2/navigation/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::WP_NAVIGATION, &matched, &query)
                     }
@@ -2053,6 +2077,28 @@ pub fn serve<C: RestContext + 'static>(
         });
     }
     let data = response_to_data(ctx, get, result)?;
+    // _oembed_rest_pre_serve_request: the oEmbed route's XML format.
+    if route == oembed::EMBED.as_bytes()
+        && method == "GET"
+        && matches!(get.get(&Key::from_bytes(b"format".to_vec())), Some(Value::String(f)) if f == b"xml")
+    {
+        let body = oembed::create_xml(ctx, &data)?;
+        headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Content-Type"));
+        let charset = string_of(
+            wprs_options::get(ctx, "blog_charset", None)?,
+            "blog_charset",
+        )?;
+        send_header(
+            &mut headers,
+            "Content-Type",
+            format!("text/xml; charset={}", String::from_utf8_lossy(&charset)),
+        );
+        return Ok(Response {
+            status,
+            headers,
+            body,
+        });
+    }
     require_unhooked(ctx, "rest_pre_echo_response")?;
     let body = json::encode(&data)?;
     Ok(Response {

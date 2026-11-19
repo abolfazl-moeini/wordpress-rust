@@ -511,6 +511,15 @@ PATTERN_SAVES = [
     ('GET', '/?rest_route=/wp/v2/blocks&context=edit&per_page=100', None),
 ]
 
+# The editors after a preferences save: the screens inline the stored
+# preferences (wp_json_encode with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES).
+PREFERENCE_SCREENS = [
+    ('PUT', '/?rest_route=/wp/v2/users/me&_locale=user', {'meta': {'persisted_preferences': dict(
+        PREFERENCES, core={'note': '</script><b>&amp; a/b</b>', 'fixedToolbar': True})}}),
+    ('GET', '/wp-admin/site-editor.php', None),
+    ('GET', '/wp-admin/site-editor.php?p=%2Fpattern', None),
+]
+
 # The heartbeat (wp-admin/admin-ajax.php) a browser session sends from the
 # post editor, the site editor and the posts list (recorded with headless
 # Chrome), with `{hb}` the actor's heartbeat nonce and `{hb-old}` the one of
@@ -672,6 +681,7 @@ def site_editor_requests():
     for role in ['administrator', 'editor', 'author']:
         out.append((f'{role}:preferences', role, 'STEPS', '', PREFERENCE_SAVES, 'site-editor'))
         out.append((f'{role}:patterns', role, 'STEPS', '', PATTERN_SAVES, 'site-editor'))
+    out.append(('administrator:preferences-screens', 'administrator', 'STEPS', '', PREFERENCE_SCREENS, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),
