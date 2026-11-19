@@ -744,9 +744,10 @@ pub(crate) fn get_revisions<C: RestContext + 'static>(
     let all = crate::revisions::children(ctx, parent_id)?;
     let total = all.len() as i64;
     let per_page_given = q.raw.get(&Key::from_bytes(b"per_page".to_vec())).is_some();
-    let page_given = q.raw.get(&Key::from_bytes(b"page".to_vec())).is_some();
+    // `page` has the collection default 1 (always set, mapped to paged);
+    // `per_page` has none, so posts_per_page stays -1 without it.
     let per_page = if per_page_given { q.per_page } else { -1 };
-    let page = if page_given { q.page } else { 0 };
+    let page = q.page;
     let revisions: Vec<Row> = if per_page > 0 {
         let start = ((page.max(1) - 1) * per_page) as usize;
         all.into_iter()

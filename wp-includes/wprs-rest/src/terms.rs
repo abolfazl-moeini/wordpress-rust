@@ -163,6 +163,16 @@ pub(crate) fn get_item_permission<C: RestContext>(
     Ok(Ok(()))
 }
 
+/// Whether the term's term_id has more than one term_taxonomy row.
+fn shared_term<C: RestContext>(ctx: &mut C, term: &Row) -> Result<bool, RestError> {
+    let id = int(&field(term, "term_id"));
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_column(&format!(
+        "SELECT COUNT(*) FROM {prefix}term_taxonomy WHERE term_id = {id}"
+    ))?;
+    Ok(rows.first().is_some_and(|n| int(n) > 1))
+}
+
 /// taxonomy.php::get_term_link on plain permalinks.
 fn term_link<C: RestContext>(
     ctx: &mut C,
@@ -173,7 +183,7 @@ fn term_link<C: RestContext>(
         return Ok(wprs_feeds::permalinks::get_term_link(ctx, term)?);
     }
     require_unhooked(ctx, "pre_term_link")?;
-    if tax.query_var.is_empty() && tax.name != "wp_pattern_category" {
+    if tax.query_var.is_empty() && (tax.name != "wp_pattern_category" || shared_term(ctx, term)?) {
         // get_term_link reads $taxonomy->query_var of a taxonomy whose
         // get_taxonomy() lookup fails for non-public ones: PHP warnings.
         return crate::unsupported("term links for taxonomies without a query var");
@@ -410,10 +420,11 @@ fn prepare_links<C: RestContext>(
     tax: &Taxonomy,
     term: &Row,
 ) -> Result<Links, RestError> {
-    if tax.query_var.is_empty() {
-        // rest_get_route_for_term() is '' for this non-public taxonomy (the
-        // self link is the API root) and its post type links follow the
-        // registered object types: not ported.
+    if tax.query_var.is_empty() && (tax.name != "wp_pattern_category" || shared_term(ctx, term)?) {
+        // A shared term can resolve to another (even unregistered)
+        // taxonomy through the term cache, making rest_get_route_for_term()
+        // '' (the self link is the API root): not ported. A registered
+        // pattern category's links are the ordinary ones.
         return crate::unsupported("links of terms in non-public taxonomies");
     }
     let id = int(&field(term, "term_id"));

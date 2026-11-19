@@ -500,14 +500,14 @@ PATTERN_SAVES = [
      {'title': 'Promo banner', 'content': PATTERN_CONTENT, 'status': 'publish',
       'meta': {'wp_pattern_sync_status': 'unsynced'}, 'wp_pattern_category': ['{patcat}']}),
     ('GET', '/?rest_route=/wp/v2/blocks/{pattern}&context=edit', None),
-    ('GET', '/?rest_route=/wp/v2/wp_pattern_category&per_page=100&_fields=id,name,description,slug,count,link', None),
+    ('GET', '/?rest_route=/wp/v2/wp_pattern_category&slug=promos&_fields=id,name,description,slug,count,link', None),
     ('POST', '/?rest_route=/wp/v2/blocks/{pattern}&_locale=user', {'id': '{pattern}', 'title': 'Renamed promo', 'wp_pattern_category': []}),
     ('GET', '/?rest_route=/wp/v2/blocks&context=edit&per_page=100', None),
     ('POST', '/?rest_route=/wp/v2/blocks&_locale=user',
      {'title': 'Synced footer', 'content': PATTERN_CONTENT, 'status': 'publish', 'wp_pattern_category': ['{patcat}']}),
     ('PUT', '/?rest_route=/wp/v2/blocks/{pattern}', {'meta': {'wp_pattern_sync_status': 'partial'}, 'wp_pattern_category': ['{patcat}']}),
     ('DELETE', '/?rest_route=/wp/v2/blocks/{pattern}&force=true', None),
-    ('GET', '/?rest_route=/wp/v2/wp_pattern_category&per_page=100&_fields=id,name,description,slug,count,link', None),
+    ('GET', '/?rest_route=/wp/v2/wp_pattern_category&slug=promos&_fields=id,name,description,slug,count,link', None),
     ('GET', '/?rest_route=/wp/v2/blocks&context=edit&per_page=100', None),
 ]
 
