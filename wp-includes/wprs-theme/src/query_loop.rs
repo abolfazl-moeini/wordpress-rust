@@ -904,8 +904,15 @@ fn pagination_numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec
         // paginate_links defaults.
         let first = decode_esc_url(&pagenum_link(ctx, 1)?)?;
         let base_url = first.split(|c| *c == b'?').next().unwrap_or_default();
-        let base = [trailingslashit(base_url).as_slice(), b"%_%"].concat();
         let rw = wprs_feeds::permalinks::rewrite(ctx)?;
+        // Sites whose permalinks end without a slash link /page/2, not /page/2/.
+        let no_slashes = rw.using_permalinks() && !rw.use_trailing_slashes;
+        let base = if no_slashes {
+            wprs_feeds::permalinks::untrailingslashit(base_url.to_vec())
+        } else {
+            trailingslashit(base_url)
+        };
+        let base = [base.as_slice(), b"%_%"].concat();
         let mut format = Vec::new();
         if rw.using_index_permalinks() && !first.windows(9).any(|w| w == b"index.php") {
             format.extend(b"index.php/");
@@ -919,6 +926,10 @@ fn pagination_numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec
             format.extend(tail);
         } else {
             format.extend(b"?paged=%#%");
+        }
+        if no_slashes {
+            let trimmed = format.iter().position(|c| *c != b'/').map_or(Vec::new(), |i| format[i..].to_vec());
+            format = [b"/".as_slice(), &trimmed].concat();
         }
         paginate_links(ctx, &base, &format, total, current, mid_size, Vec::new())?
     } else {
