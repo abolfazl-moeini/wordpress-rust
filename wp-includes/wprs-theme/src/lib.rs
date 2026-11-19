@@ -109,6 +109,11 @@ pub struct ThemeState {
     pub template_id: String,
     pub admin_bar: bool,
     pub mobile: bool,
+    /// vars.php's `$is_IE` ($is_winIE || $is_macIE) from the User-Agent.
+    pub is_ie: bool,
+    /// The User-Agent names Chrome Frame, whose `$is_IE` goes through a
+    /// filter (not ported).
+    pub chrome_frame: bool,
     /// The User-Agent matches /Macintosh|Mac OS X|Mac_PowerPC/i.
     pub apple_os: bool,
     pub rendering_content: Vec<i64>,

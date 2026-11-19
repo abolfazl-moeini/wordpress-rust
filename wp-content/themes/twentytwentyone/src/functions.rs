@@ -708,8 +708,76 @@ fn dark_mode_switch_renders<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeE
     if !respect.to_bool() {
         return Ok(false);
     }
-    // $is_IE: the request's User-Agent.
-    unsupported("the Twenty Twenty-One dark mode switch")
+    // global $is_IE.
+    if ctx.theme_state().chrome_frame {
+        return unsupported("Chrome Frame browser detection");
+    }
+    if ctx.theme_state().is_ie {
+        return Ok(false);
+    }
+    let background = background_color(ctx)?;
+    Ok(127 <= relative_luminance_from_hex(&background)?)
+}
+
+/// Twenty_Twenty_One_Dark_Mode::enqueue_scripts().
+fn dark_mode_enqueue_scripts<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if !dark_mode_switch_renders(ctx)? {
+        return Ok(());
+    }
+    if wprs_theme::classic::general::is_rtl(ctx)? {
+        return unsupported("the right-to-left dark mode stylesheet");
+    }
+    let url = template_uri(ctx, "/assets/css/style-dark-mode.css")?;
+    head::wp_enqueue_style(
+        ctx,
+        "tt1-dark-mode",
+        Some(&url),
+        &["twenty-twenty-one-style"],
+        Some(VERSION),
+        "all",
+    )
+}
+
+/// Twenty_Twenty_One_Dark_Mode::html_classes().
+fn dark_mode_html_classes<C: ThemeContext>(
+    ctx: &mut C,
+    args: &[Value],
+) -> Result<Value, ThemeError> {
+    let classes = args.first().cloned().unwrap_or(Value::Null);
+    if !dark_mode_switch_renders(ctx)? {
+        return Ok(classes);
+    }
+    // switch_should_render() already checked the preference and luminance.
+    Ok(Value::String(if classes.to_bool() {
+        b" respect-color-scheme-preference".to_vec()
+    } else {
+        b"respect-color-scheme-preference".to_vec()
+    }))
+}
+
+/// Twenty_Twenty_One_Dark_Mode::the_switch(): the_html() and the_script().
+fn dark_mode_the_switch<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if !dark_mode_switch_renders(ctx)? {
+        return Ok(());
+    }
+    if wprs_theme::classic::general::is_rtl(ctx)? {
+        return unsupported("the right-to-left dark mode switch");
+    }
+    wprs_theme::classic::echo(
+        ctx,
+        "<button id=\"dark-mode-toggler\" class=\"fixed-bottom\" aria-pressed=\"false\" onClick=\"toggleDarkMode()\">Dark Mode: <span aria-hidden=\"true\"></span></button>",
+    );
+    wprs_theme::classic::echo(ctx, include_str!("dark_mode_style.html"));
+    // the_script(): the toggler file inline, with its sourceURL.
+    let uri = template_uri(ctx, "/assets/js/dark-mode-toggler.js")?;
+    let uri = String::from_utf8_lossy(&uri).into_owned();
+    let js = format!(
+        "{}\n//# sourceURL={uri}",
+        include_str!("../assets/js/dark-mode-toggler.js").trim_end()
+    );
+    let tag = wprs_theme::classic::head::wp_get_inline_script_tag(ctx, &js)?;
+    wprs_theme::classic::echo(ctx, tag);
+    Ok(())
 }
 
 /// classes/class-twenty-twenty-one-dark-mode.php: new Twenty_Twenty_One_Dark_Mode().
@@ -719,10 +787,7 @@ fn dark_mode<C: ThemeContext + 'static>(ctx: &mut C) {
         "wp_enqueue_scripts",
         "Twenty_Twenty_One_Dark_Mode::enqueue_scripts",
         10,
-        |ctx| {
-            dark_mode_switch_renders(ctx)?;
-            Ok(())
-        },
+        dark_mode_enqueue_scripts,
     );
     add_action(
         ctx,
@@ -744,10 +809,7 @@ fn dark_mode<C: ThemeContext + 'static>(ctx: &mut C) {
         "Twenty_Twenty_One_Dark_Mode::html_classes",
         10,
         1,
-        |ctx, args| {
-            dark_mode_switch_renders(ctx)?;
-            Ok(args.first().cloned().unwrap_or(Value::Null))
-        },
+        dark_mode_html_classes,
     );
     add_filter(
         ctx,
@@ -762,10 +824,7 @@ fn dark_mode<C: ThemeContext + 'static>(ctx: &mut C) {
         "wp_footer",
         "Twenty_Twenty_One_Dark_Mode::the_switch",
         10,
-        |ctx| {
-            dark_mode_switch_renders(ctx)?;
-            Ok(())
-        },
+        dark_mode_the_switch,
     );
     add_action(
         ctx,

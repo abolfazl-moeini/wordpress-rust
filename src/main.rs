@@ -473,6 +473,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("accept")
         .map(|value| value.as_bytes().to_vec());
+    let ie = is_ie(user_agent.as_deref());
     // vars.php::wp_is_mobile: client hint takes precedence over User-Agent.
     let mobile = request.headers().get("sec-ch-ua-mobile").map_or_else(
         || {
@@ -585,6 +586,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             show_post_preview: false,
         };
         ctx.theme.mobile = mobile;
+        match ie {
+            Some(ie) => ctx.theme.is_ie = ie,
+            None => ctx.theme.chrome_frame = true,
+        }
         if conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
             return;
@@ -622,6 +627,33 @@ async fn shutdown() {
     if let Err(error) = tokio::signal::ctrl_c().await {
         tracing::error!(%error, "Failed to listen for shutdown signal");
     }
+}
+
+/// vars.php's browser detection, reduced to `$is_IE`. Chrome Frame agents
+/// (whose result depends on a filter and adds a header) give None.
+fn is_ie(user_agent: Option<&[u8]>) -> Option<bool> {
+    let Some(ua) = user_agent else {
+        return Some(false);
+    };
+    let has = |s: &str| ua.windows(s.len()).any(|w| w == s.as_bytes());
+    let lower = ua.to_ascii_lowercase();
+    let has_i = |s: &str| lower.windows(s.len()).any(|w| w == s.as_bytes());
+    Some(
+        if has("Lynx") || has("Edg") || has("Opera") || has("OPR/") {
+            false
+        } else if has_i("chrome") {
+            if has_i("chromeframe") {
+                return None;
+            }
+            false
+        } else if has_i("safari") {
+            false
+        } else if (has("MSIE") || has("Trident")) && has("Win") {
+            true
+        } else {
+            has("MSIE") && has("Mac")
+        },
+    )
 }
 
 #[tokio::main]
