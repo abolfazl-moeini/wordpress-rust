@@ -458,11 +458,29 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         "/wp/v2/types" | "/wp/v2/statuses" | "/wp/v2/users/me" => {}
         r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
         | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions" => {
-            // Only the default collection parameters are ported.
             args.insert(0, ("parent", Unported));
-            args.extend(unported(&[
-                "page", "per_page", "search", "exclude", "include", "offset", "order", "orderby",
-            ]));
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+            args.push((
+                "offset",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push((
+                "orderby",
+                Enum(&[
+                    "date",
+                    "id",
+                    "include",
+                    "relevance",
+                    "slug",
+                    "include_slugs",
+                    "title",
+                ]),
+            ));
         }
         r"/wp/v2/posts/(?P<id>[\d]+)/autosaves" | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves" => {
             args.insert(0, ("parent", Unported));
