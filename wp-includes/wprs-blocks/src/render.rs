@@ -42,6 +42,8 @@ pub struct RenderState {
     /// Style handles removed from a block type's style_handles during the
     /// request (render_block_core_query), as (block name, handle).
     pub removed_styles: Vec<(&'static str, String)>,
+    /// Interactive blocks being rendered; 0 outside any interactive root.
+    pub interactive_depth: usize,
     /// Names of the blocks that reached the render_block filters, in first
     /// render order (wp_enqueue_block_style() callbacks key on them).
     pub rendered_blocks: Vec<String>,
@@ -452,6 +454,30 @@ fn render_inner<C: RenderContext>(
     if attr(&value, &["metadata", "bindings"]).is_some_and(|v| !empty(Some(v))) {
         return unsupported("block bindings");
     }
+    // WP_Interactivity_API::$root_block: only the outermost interactive
+    // block processes the directives of everything rendered inside it.
+    let is_root = interactive && ctx.render_state().interactive_depth == 0;
+    if interactive {
+        ctx.render_state().interactive_depth += 1;
+    }
+    let result = render_inner_with(ctx, block, value, dynamic, block_type);
+    if interactive {
+        ctx.render_state().interactive_depth -= 1;
+    }
+    let content = result?;
+    if !is_root {
+        return Ok(content);
+    }
+    process_root(ctx, block, content)
+}
+
+fn render_inner_with<C: RenderContext>(
+    ctx: &mut C,
+    block: &Block,
+    value: Value,
+    dynamic: bool,
+    block_type: Option<&'static registry::BlockType>,
+) -> Result<Vec<u8>, RenderError> {
     // WP_Block::__construct: children see the available context plus the
     // attributes (with block.json defaults) this block type provides.
     let saved_context = match block_type {
@@ -550,12 +576,36 @@ fn render_inner<C: RenderContext>(
     );
     let content = apply_filters(ctx, &hook, content, &[value, wp_block]);
     take_error(ctx)?;
-    let mut content = match content {
+    let content = match content {
         Value::String(s) => s,
         Value::Null | Value::Bool(false) => Vec::new(),
         _ => return unsupported("non-string render_block result"),
     };
-    if interactive {
+    // Assets enqueued for blocks that rendered nothing are dequeued again.
+    let state = ctx.render_state();
+    if state.enqueued_styles.len() > before && content.iter().all(|c| b" \t\n\r\0\x0b".contains(c))
+    {
+        let dequeue = !apply_filters(
+            ctx,
+            "enqueue_empty_block_content_assets",
+            Value::Bool(false),
+            &[],
+        )
+        .to_bool();
+        if dequeue {
+            ctx.render_state().enqueued_styles.truncate(before);
+        }
+    }
+    Ok(content)
+}
+
+/// The root's render_block pass: process_directives over its output.
+fn process_root<C: RenderContext>(
+    ctx: &mut C,
+    block: &Block,
+    mut content: Vec<u8>,
+) -> Result<Vec<u8>, RenderError> {
+    {
         let mut tags = TagProcessor::new(content.as_slice());
         let mut directives = false;
         while tags.next_tag(None) {
@@ -574,21 +624,6 @@ fn render_inner<C: RenderContext>(
                     String::from_utf8_lossy(block.name.as_deref().unwrap_or_default())
                 ))
             })?;
-        }
-    }
-    // Assets enqueued for blocks that rendered nothing are dequeued again.
-    let state = ctx.render_state();
-    if state.enqueued_styles.len() > before && content.iter().all(|c| b" \t\n\r\0\x0b".contains(c))
-    {
-        let dequeue = !apply_filters(
-            ctx,
-            "enqueue_empty_block_content_assets",
-            Value::Bool(false),
-            &[],
-        )
-        .to_bool();
-        if dequeue {
-            ctx.render_state().enqueued_styles.truncate(before);
         }
     }
     Ok(content)

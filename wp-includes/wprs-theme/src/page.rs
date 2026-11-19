@@ -774,7 +774,8 @@ fn interactivity_data<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeErro
             state.insert(namespace.clone(), value.clone());
         }
     }
-    if state.is_empty() {
+    let derived = ctx.theme_state().interactivity_derived.clone();
+    if state.is_empty() && derived.is_empty() {
         return Ok(Vec::new());
     }
     require_unhooked(ctx, "script_module_data_@wordpress/interactivity")?;
@@ -784,10 +785,31 @@ fn interactivity_data<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeErro
         return unsupported("script module data for non-UTF-8 charsets");
     }
     let mut data = wprs_php::PhpArray::new();
-    data.insert(
-        wprs_php::Key::from_bytes(b"state".to_vec()),
-        Value::Array(state),
-    );
+    if !state.is_empty() {
+        data.insert(
+            wprs_php::Key::from_bytes(b"state".to_vec()),
+            Value::Array(state),
+        );
+    }
+    if !derived.is_empty() {
+        let mut closures = wprs_php::PhpArray::new();
+        for (namespace, path) in derived {
+            let key = wprs_php::Key::from_bytes(namespace.into_bytes());
+            let mut list = match closures.get(&key) {
+                Some(Value::Array(list)) => list.clone(),
+                _ => wprs_php::PhpArray::new(),
+            };
+            list.insert(
+                wprs_php::Key::Int(list.iter().count() as i64),
+                Value::String(path.into_bytes()),
+            );
+            closures.insert(key, Value::Array(list));
+        }
+        data.insert(
+            wprs_php::Key::from_bytes(b"derivedStateClosures".to_vec()),
+            Value::Array(closures),
+        );
+    }
     let mut json = Vec::new();
     module_data_json(&Value::Array(data), &mut json)?;
     Ok([
@@ -826,6 +848,11 @@ fn module_data_json(value: &Value, out: &mut Vec<u8>) -> Result<(), ThemeError> 
         Ok(())
     }
     match value {
+        // A Closure object JSON-encodes as an empty object.
+        Value::String(s) if s.as_slice() == crate::accordion::IS_OPEN_CLOSURE => {
+            out.extend(b"{}");
+            Ok(())
+        }
         Value::String(s) => string(s, out),
         Value::Int(n) => {
             out.extend(n.to_string().as_bytes());

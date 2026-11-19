@@ -278,14 +278,8 @@ pub fn render<C: ThemeContext>(
             html.extend(b"<div class=\"wp-widget-group__inner-blocks\"></div>");
             html
         }
-        // render_block_core_accordion and block_core_accordion_item_render
-        // return empty content unchanged before any directive or state.
-        Some(b"core/accordion") | Some(b"core/accordion-item") => {
-            if !inner.is_empty() {
-                return unsupported("accordion directives and state");
-            }
-            Vec::new()
-        }
+        Some(b"core/accordion") => crate::accordion::accordion(ctx, block, inner)?,
+        Some(b"core/accordion-item") => crate::accordion::item(ctx, block, inner)?,
         // render_block_core_playlist: wp_unique_id( 'playlist-' ) first; with
         // no inner playlist-track blocks there are no tracks and it returns ''.
         Some(b"core/playlist") => {
@@ -582,6 +576,7 @@ pub fn render<C: ThemeContext>(
             if interactive {
                 html = crate::navigation::add_directives_to_submenu(html);
                 ctx.theme_state().navigation_module = true;
+                crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
             }
             let name = string(block, "ariaLabel").unwrap_or_default();
             let names = &mut ctx.theme_state().navigation_names;

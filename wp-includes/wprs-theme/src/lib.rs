@@ -2,6 +2,7 @@
 //! Block-theme template resolution (template.php, block-template.php and
 //! block-template-utils.php). Bundled HTML is compiled into the Rust product;
 //! no PHP files are loaded. Authenticated pages use the request cookie session.
+mod accordion;
 pub mod admin_bar;
 mod archives;
 mod assets;
@@ -26,6 +27,7 @@ mod footnotes;
 mod gallery;
 pub mod gallery_shortcode;
 pub mod global_styles;
+mod interactivity;
 mod latest_comments;
 mod latest_posts;
 pub mod layout;
@@ -123,6 +125,8 @@ pub struct ThemeState {
     pub unique_id: usize,
     /// WP_Interactivity_API::$state_data, namespace => state.
     pub interactivity_state: wprs_php::PhpArray,
+    /// WP_Interactivity_API::$derived_state_closures, ( namespace, path ).
+    pub interactivity_derived: Vec<(String, String)>,
     /// render_block_core_categories' static $block_id.
     pub categories_block_id: usize,
     /// wp_unique_prefixed_id() counters, keyed by prefix.
@@ -228,7 +232,20 @@ pub fn process_interactivity<C: ThemeContext>(
     block: &wprs_blocks::Block,
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    navigation::process(ctx, block, content)
+    let _ = block;
+    // WP_Interactivity_API::add_hooks: the render_block pass runs only while
+    // interactivity_process_directives is true.
+    if !wprs_hooks::apply_filters(
+        ctx,
+        "interactivity_process_directives",
+        Value::Bool(true),
+        &[],
+    )
+    .to_bool()
+    {
+        return Ok(Some(content.to_vec()));
+    }
+    interactivity::process(ctx, content).map(Some)
 }
 
 /// The priority-10 template_redirect callbacks that can end the request with

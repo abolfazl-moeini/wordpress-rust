@@ -3,8 +3,7 @@ use crate::blocks::{attribute, boolean, escaped, string, wrap, wrapper, wrapper_
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
 use wprs_feeds::content;
-use wprs_hooks::apply_filters;
-use wprs_html::tag_processor::{Attribute, TagProcessor};
+use wprs_html::tag_processor::TagProcessor;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::wp_query::{WpQuery, post_id};
 
@@ -321,114 +320,8 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
 				</div>"#
     );
     ctx.theme_state().navigation_module = true;
+    crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
     Ok(wrap("nav", &attrs, overlay.as_bytes()))
-}
-
-pub fn process<C: ThemeContext>(
-    ctx: &mut C,
-    block: &Block,
-    content: &[u8],
-) -> Result<Option<Vec<u8>>, ThemeError> {
-    // WP_Interactivity_API processes the outermost interactive block (the
-    // root) once. Navigation blocks rendered inside another interactive root
-    // (a query loop listing a post with a navigation block) were already
-    // processed here; these removals are idempotent, so the root reprocesses
-    // the same core/navigation directives. Any other directive refuses.
-    let _ = block;
-    if !apply_filters(
-        ctx,
-        "interactivity_process_directives",
-        Value::Bool(true),
-        &[],
-    )
-    .to_bool()
-    {
-        return Ok(Some(content.to_vec()));
-    }
-    let mut tags = TagProcessor::new(content);
-    let mut namespace = false;
-    while tags.next_tag(None) {
-        // A submenu can establish the namespace itself without a namespace
-        // on the non-responsive nav. Attribute order must not affect scope.
-        if matches!(tags.get_attribute(b"data-wp-interactive"), Some(Attribute::Value(v)) if v == b"core/navigation")
-        {
-            namespace = true;
-        }
-        let names = tags
-            .get_attribute_names_with_prefix(b"data-wp-")
-            .unwrap_or_default();
-        for name in names {
-            let Some(Attribute::Value(value)) = tags.get_attribute(&name) else {
-                return unsupported("boolean navigation directive");
-            };
-            match name.as_slice() {
-                b"data-wp-interactive" if value == b"core/navigation" => {
-                    namespace = true;
-                }
-                b"data-wp-context" if namespace => {
-                    let value: serde_json::Value =
-                        serde_json::from_slice(&value).map_err(|_| {
-                            ThemeError::Unsupported("navigation directive context JSON".into())
-                        })?;
-                    if value
-                        != serde_json::json!({"overlayOpenedBy":{"click":false,"hover":false,"focus":false},"type":"overlay","roleAttribute":"","ariaLabel":"Menu"})
-                        && value
-                            != serde_json::json!({"submenuOpenedBy":{"click":false,"hover":false,"focus":false},"type":"submenu","modal":null,"previousFocus":null})
-                    {
-                        return unsupported("custom navigation directive context");
-                    }
-                }
-                b"data-wp-on--click"
-                    if namespace
-                        && matches!(
-                            value.as_slice(),
-                            b"actions.openMenuOnClick"
-                                | b"actions.closeMenuOnClick"
-                                | b"actions.toggleMenuOnClick"
-                        ) => {}
-                b"data-wp-on--pointerenter" if namespace && value == b"actions.openMenuOnHover" => {
-                }
-                b"data-wp-on--pointerleave"
-                    if namespace && value == b"actions.closeMenuOnHover" => {}
-                b"data-wp-on--focus" if namespace && value == b"actions.openMenuOnFocus" => {}
-                // No server state defines isSubmenuOpen: it evaluates to null
-                // and data_wp_bind_processor removes the bound attribute.
-                b"data-wp-bind--aria-expanded" if namespace && value == b"state.isSubmenuOpen" => {
-                    tags.remove_attribute(b"aria-expanded");
-                }
-                b"data-wp-on--keydown" if namespace && value == b"actions.handleMenuKeydown" => (),
-                b"data-wp-on--focusout" if namespace && value == b"actions.handleMenuFocusout" => {}
-                b"data-wp-watch"
-                    if namespace
-                        && matches!(
-                            value.as_slice(),
-                            b"callbacks.initMenu" | b"callbacks.focusFirstElement"
-                        ) => {}
-                b"data-wp-class--has-modal-open" | b"data-wp-class--is-menu-open"
-                    if namespace && value == b"state.isMenuOpen" =>
-                {
-                    tags.remove_class(&name[b"data-wp-class--".len()..]);
-                }
-                b"data-wp-bind--aria-modal" if namespace && value == b"state.ariaModal" => {
-                    tags.remove_attribute(b"aria-modal");
-                }
-                b"data-wp-bind--aria-label" if namespace && value == b"state.ariaLabel" => {
-                    tags.remove_attribute(b"aria-label");
-                }
-                b"data-wp-bind--role" if namespace && value == b"state.roleAttribute" => {
-                    tags.remove_attribute(b"role");
-                }
-                _ => {
-                    return unsupported(&format!(
-                        "custom navigation interactivity directive: {} ({})",
-                        String::from_utf8_lossy(&name),
-                        String::from_utf8_lossy(&value)
-                    ));
-                }
-            }
-        }
-    }
-    Ok(Some(tags.get_updated_html()))
 }
 
 struct PageItem {
