@@ -1027,6 +1027,9 @@ const FORM_FIELDS: &[&str] = &[
     "_ajax_fetch_list_nonce",
     "post_name",
     "post_author_override",
+    "_thumbnail_id",
+    "id3_artist",
+    "id3_album",
 ];
 
 /// The outcome of post.php's editpost action.
@@ -1120,6 +1123,54 @@ pub(crate) fn edit_post(
     for value in [&comment_status, &ping_status] {
         if value != b"open" && value != b"closed" {
             return unsupported("comment and ping statuses other than open and closed");
+        }
+    }
+    // Audio and video: the 'edit' ID3 keys into the attachment metadata.
+    let mime = field(post, "post_mime_type");
+    if mime.starts_with(b"audio/") || mime.starts_with(b"video/") {
+        for hook in [
+            "wp_get_attachment_id3_keys",
+            "wp_update_attachment_metadata",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+        let mut id3 = wprs_theme::attachment::wp_get_attachment_metadata(ctx, id)
+            .map_err(|e| e.to_string())?
+            .unwrap_or_default();
+        for key in ["artist", "album"] {
+            let name = wprs_php::Key::from_bytes(format!("id3_{key}").into_bytes());
+            let Some(value) = request.post.get(&name) else {
+                continue;
+            };
+            let Value::String(value) = value else {
+                return unsupported("structured ID3 fields");
+            };
+            let value = unslash(value);
+            // sanitize_text_field(): only values it leaves unchanged.
+            if !wprs_rest::media_writes::simple_utf8_text(&value) {
+                return unsupported("ID3 fields that sanitize_text_field changes");
+            }
+            id3.insert(
+                wprs_php::Key::from_bytes(key.as_bytes().to_vec()),
+                Value::String(value),
+            );
+        }
+        wprs_rest::media_writes::update_attachment_metadata(ctx, id, id3)
+            .map_err(|e| e.to_string())?;
+    }
+    // wp_insert_post(): `_thumbnail_id` -1 is delete_post_thumbnail().
+    if let Some(thumbnail) = field_of("_thumbnail_id") {
+        if thumbnail != b"-1" || !is_audio(&mime, &attached_file_of(ctx, id)?) {
+            return unsupported("setting attachment featured images");
+        }
+        let p = ctx.table_prefix();
+        let featured = ctx
+            .query_column(&format!(
+                "SELECT meta_id FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?;
+        if !featured.is_empty() {
+            return unsupported("removing an attachment's featured image");
         }
     }
     // The alt text: wp_strip_all_tags( $alt, true ) when it changed.
@@ -1255,4 +1306,10 @@ fn id3_box(ctx: &mut Ctx, id: i64) -> Result<String> {
         out.push_str(&format!("\n\t<p>\n\t\t<label for=\"title\">{label}</label><br />\n\t\t<input type=\"text\" name=\"id3_{key}\" id=\"id3_{key}\" class=\"large-text\" value=\"{value}\" />\n\t</p>\n\t\t"));
     }
     Ok(out)
+}
+
+fn attached_file_of(ctx: &mut Ctx, id: i64) -> Result<Vec<u8>> {
+    Ok(wprs_theme::attachment::attached_file(ctx, id)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default())
 }

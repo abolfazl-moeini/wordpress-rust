@@ -154,6 +154,21 @@ def attachment_form(data, ids, user='administrator', **changes):
     return admin_form(data, '/wp-admin/post.php', {k: v for k, v in fields.items() if v is not None}, user=user)
 
 
+def upload_form(data, ids, name, user='administrator', **changes):
+    """The edit screen's Update submission for the program's first upload
+    (ids['next_upload']), an audio attachment with an empty description."""
+    upload = str(ids['next_upload'])
+    fields = {'_wpnonce': data['users'][user]['next_update_nonce'], '_wp_http_referer': f'/wp-admin/post.php?post={upload}&action=edit',
+              'user_ID': str(data['users'][user]['id']), 'action': 'editpost', 'originalaction': 'editpost',
+              'post_author': '0', 'post_type': 'attachment', 'original_post_status': 'inherit', 'referredby': '',
+              '_wp_original_http_referer': '', 'post_ID': upload, 'post_title': name, 'excerpt': '', 'content': '',
+              'attachment_url': f'http://127.0.0.1:8081/wp-content/uploads/{name}.mp3', '_thumbnail_id': '-1',
+              'id3_artist': '', 'id3_album': '', 'original_publish': 'Update', 'save': 'Update', 'advanced_view': '1',
+              'comment_status': 'open', 'post_name': name}
+    fields.update(changes)
+    return admin_form(data, '/wp-admin/post.php', {k: v for k, v in fields.items() if v is not None}, user=user)
+
+
 def json_step(method, route, body=None, user='administrator'):
     return {'method': method, 'route': route, 'headers': {'Content-Type': 'application/json'} if body is not None else {},
             'body': json.dumps(body).encode() if body is not None else None, 'user': user}
@@ -675,6 +690,13 @@ def programs(data):
                                           ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
         ('attachment-edit-audio', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                    admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        # Saving the audio edit screen: ID3 fields into the metadata.
+        ('attachment-save-audio', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                   upload_form(data, ids, 'tone', id3_artist='The Band', id3_album='First Light'),
+                                   admin_page(data, '/wp-admin/post.php?post={last}&action=edit'),
+                                   ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('attachment-save-audio-blank', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                         upload_form(data, ids, 'tone', id3_artist=None, id3_album=None)]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
