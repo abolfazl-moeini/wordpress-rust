@@ -4,7 +4,6 @@ use super::{Result, cron, menu, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
 use wprs_php::Value;
-use wprs_query::QueryContext as _;
 
 pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
     if pagenow == "options.php" {
@@ -351,30 +350,59 @@ fn admin_init_rest(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     Ok(())
 }
 
-/// WP_Privacy_Policy_Content::text_change_check (admin_init, 100).
+/// WP_Privacy_Policy_Content::text_change_check (admin_init, 100) when the
+/// only suggested text is core's: an unchanged cache stores the
+/// 'not-changed' state; a changed one (its admin notice) refuses.
 fn privacy_text_change_check(ctx: &mut Ctx) -> Result<()> {
     let policy = match option(ctx, "wp_page_for_privacy_policy")? {
         Value::String(s) => Value::String(s).to_int(),
         Value::Int(n) => n,
         _ => 0,
     };
-    if policy != 0 {
-        let p = ctx_prefix(ctx);
-        let rows = ctx.query_column(
-            &format!(
-                "SELECT COUNT(*) FROM {p}postmeta WHERE post_id = {policy} AND meta_key = '_wp_suggested_privacy_policy_content'"
-            ),
+    if policy == 0 {
+        return Ok(());
+    }
+    let old = super::privacy::suggested_meta(ctx, policy)?;
+    if old.is_empty() {
+        return Ok(());
+    }
+    if !wprs_auth::capabilities::current_user_can(ctx, b"edit_post", &[Value::Int(policy)])
+        .map_err(|e| e.to_string())?
+    {
+        return Ok(());
+    }
+    let home = page::option_bytes(ctx, "home")?;
+    if !home
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || b":/.-_".contains(b))
+    {
+        return unsupported("privacy policy content for site URLs the display filters change");
+    }
+    let text = wprs_admin::upgrade::privacy_policy_text(&home);
+    // Removed entries do not count; core's must be the only remaining one.
+    let current: Vec<&Value> = old
+        .iter()
+        .filter(|e| match e {
+            Value::Array(e) => e
+                .get(&wprs_php::Key::from_bytes(b"removed".to_vec()))
+                .is_none_or(|r| !r.to_bool()),
+            _ => false,
+        })
+        .collect();
+    if current.len() != 1 || !super::privacy::is_core_entry(current[0], &text) {
+        return unsupported("the changed privacy policy text notice");
+    }
+    let cached = option(ctx, "_wp_suggested_policy_text_has_changed")?;
+    if cached != Value::String(b"not-changed".to_vec()) {
+        wprs_options::update(
+            ctx,
+            "_wp_suggested_policy_text_has_changed",
+            Value::String(b"not-changed".to_vec()),
+            &Value::Bool(false),
         )
         .map_err(|e| e.to_string())?;
-        if rows.first().is_some_and(|n| n != b"0") {
-            return unsupported("privacy policy suggested-text change checks");
-        }
     }
     Ok(())
-}
-
-fn ctx_prefix(ctx: &mut Ctx) -> String {
-    ctx.table_prefix()
 }
 
 /// wp_die( $message, $title, $status ) after admin_init sent the admin
@@ -596,12 +624,13 @@ fn privacy_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
-    if let Err(response) = super::privacy::prepare(ctx, &mut admin, query)? {
-        return Ok(response);
-    }
+    let guide = match super::privacy::prepare(ctx, &mut admin, query)? {
+        Ok(guide) => guide,
+        Err(response) => return Ok(response),
+    };
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
-    body.extend(super::privacy::render(ctx)?.into_bytes());
+    body.extend(super::privacy::render(ctx, guide)?.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
     Ok(Response {
