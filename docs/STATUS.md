@@ -80,8 +80,9 @@ capabilities) and M5 (REST reads).
   inline-save-tax Ajax actions over shared term write cores (slashing,
   parent-suffix slugs, loops, term meta, menu items). `admin:edit-tags` 58
   screens (plus 15 on the unit fixture), `admin:term-writes` 80 programs.
-  Shared term IDs, post types other than post/page/wp_block refuse. edit.php
-  has nested category filters/checklists and the post format filter.
+  Shared term IDs and unknown post types refuse. edit.php has nested category
+  filters/checklists and the post format filter; nav-menus.php and
+  widgets.php give the block theme's die pages.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 
@@ -133,13 +134,11 @@ Missing-static-path fallthrough is deferred (asset checks require 404).
 
 ## Local performance check
 
-`harness/bench/compare.py` (release, smoke, c=10, local only): home 84.15,
-single 65.21, REST posts 244.64 requests/sec.
+`harness/bench/compare.py` (release, smoke, c=10): home 84.15, single 65.21, REST posts 244.64 req/s.
 
 ## Not yet covered by any test
 
-- Process-wide object cache (SPEC §5.5) is not built; add restart-free
-  multi-request state tests when it lands.
+- Process-wide object cache (SPEC §5.5) is not built (needs restart-free tests).
 - Browser suites (SPEC §11.5), PHPUnit ports (§11.7), performance acceptance (§12).
 - MariaDB 10.6+ untested live; CI `differential` never ran on Linux.
 

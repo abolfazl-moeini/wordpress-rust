@@ -62,6 +62,8 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/edit-comments.php" => "edit-comments.php",
         "/wp-admin/edit-tags.php" => "edit-tags.php",
         "/wp-admin/term.php" => "term.php",
+        "/wp-admin/nav-menus.php" => "nav-menus.php",
+        "/wp-admin/widgets.php" => "widgets.php",
         _ => return None,
     })
 }
