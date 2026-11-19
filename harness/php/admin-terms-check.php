@@ -41,9 +41,31 @@ if ($mode === 'screens') {
     wp_set_post_terms($data['ids']['published'], [$salt], 'post_tag', true);
     wp_set_post_terms($data['ids']['second'], [$salt], 'post_tag', true);
     wp_set_post_terms($data['ids']['second'], [$alpha, $beta], 'category', true);
+    // Link and pattern categories. The capability fixture shares two
+    // pattern category IDs with other taxonomies; the term screens refuse
+    // shared IDs, so their extra rows go for this listing.
+    $wpdb->query("DELETE FROM {$wpdb->term_taxonomy} WHERE taxonomy <> 'wp_pattern_category' AND term_id IN (SELECT term_id FROM (SELECT term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = 'wp_pattern_category') AS p)");
+    clean_term_cache($wpdb->get_col("SELECT term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = 'wp_pattern_category'"));
+    $friends = $term('Friends', 'link_category', ['description' => 'Blogroll <em>people</em>']);
+    $term('Projects', 'link_category');
+    $hero = $term('Hero sections', 'wp_pattern_category', ['description' => 'Large banners']);
+    $term('Footers', 'wp_pattern_category');
     // The editor hides two tag columns.
     update_user_option(get_user_by('login', 'wprs_editor')->ID, 'manageedit-post_tagcolumnshidden', ['description', 'posts'], true);
-    $data['terms'] = ['alpha' => $alpha, 'beta' => $beta, 'zeta' => $zeta, 'salt' => $salt, 'quoted' => $quoted, 'default' => 1];
+    $data['terms'] = ['alpha' => $alpha, 'beta' => $beta, 'zeta' => $zeta, 'salt' => $salt, 'quoted' => $quoted, 'friends' => $friends, 'hero' => $hero, 'default' => 1];
+    $write();
+    return;
+}
+if ($mode === 'unit-screens') {
+    // The unit fixture as it is: only the IDs the screens name.
+    $id = static function ($slug, $taxonomy) {
+        $found = get_term_by('slug', $slug, $taxonomy);
+        if (!$found) { throw new RuntimeException('Missing unit term ' . $slug); }
+        return (int)$found->term_id;
+    };
+    $tags = get_terms(['taxonomy' => 'post_tag', 'hide_empty' => false, 'number' => 1, 'orderby' => 'term_id']);
+    $data['terms'] = ['special' => $id('unit-special', 'category'), 'grandchild' => $id('unit-grandchild', 'category'),
+        'tag' => (int)$tags[0]->term_id];
     $write();
     return;
 }
@@ -59,6 +81,18 @@ $terms['pepper'] = $term('Pepper only', 'post_tag');
 $terms['quoted'] = $term(wp_slash('Back\\slash "tag"'), 'post_tag', wp_slash(['description' => 'Keeps C:\\temp']));
 add_term_meta($terms['gamma'], 'wprs_note', 'deleted with the term');
 add_term_meta($terms['gamma'], 'wprs_note', 'second row');
+$terms['friends'] = $term('Friends', 'link_category');
+$terms['hero'] = $term('Hero sections', 'wp_pattern_category', ['description' => 'Large banners']);
+if (strpos($data['case']['program'], 'menu') !== false) {
+    // A menu with items for a category, a tag and a page; deleting a term
+    // deletes its items (_wp_delete_tax_menu_item).
+    $menu = wp_create_nav_menu('Harness menu');
+    if (is_wp_error($menu)) { throw new RuntimeException('Could not create menu'); }
+    foreach ([['taxonomy', 'category', $terms['gamma']], ['taxonomy', 'post_tag', $terms['salt']], ['taxonomy', 'category', $terms['salt']], ['post_type', 'page', $ids['page']]] as [$type, $object, $object_id]) {
+        $item = wp_update_nav_menu_item($menu, 0, ['menu-item-type' => $type, 'menu-item-object' => $object, 'menu-item-object-id' => $object_id, 'menu-item-status' => 'publish', 'menu-item-title' => 'Item ' . $object]);
+        if (is_wp_error($item)) { throw new RuntimeException('Could not add menu item'); }
+    }
+}
 $terms['default'] = (int)get_option('default_category');
 $terms['tag'] = (int)get_term_by('slug', 'wprs-tag', 'post_tag')->term_id;
 wp_set_post_terms($ids['published'], [$terms['salt'], $terms['pepper']], 'post_tag', true);

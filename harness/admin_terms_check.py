@@ -74,6 +74,18 @@ SCREENS = [
     ('tag-page-type-search', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag&post_type=page&s=salt'),
     ('term-page-type-no-id', 'administrator', '/wp-admin/term.php?taxonomy=category&post_type=page'),
     ('term-page-type', 'administrator', '/wp-admin/term.php?taxonomy=category&tag_ID={alpha}&post_type=page'),
+    ('link-category', 'administrator', '/wp-admin/edit-tags.php?taxonomy=link_category'),
+    ('link-category-editor', 'editor', '/wp-admin/edit-tags.php?taxonomy=link_category&message=2'),
+    ('pattern-category', 'administrator', '/wp-admin/edit-tags.php?taxonomy=wp_pattern_category'),
+    ('pattern-category-block', 'administrator', '/wp-admin/edit-tags.php?taxonomy=wp_pattern_category&post_type=wp_block&message=1'),
+    ('pattern-category-author', 'author', '/wp-admin/edit-tags.php?taxonomy=wp_pattern_category&post_type=wp_block'),
+    ('term-link-category', 'administrator', '/wp-admin/term.php?taxonomy=link_category&tag_ID={friends}'),
+    ('term-pattern-category', 'administrator', '/wp-admin/term.php?taxonomy=wp_pattern_category&tag_ID={hero}&post_type=wp_block&message=3'),
+    # edit.php filtered by the list's Count links, with the nested category dropdown.
+    ('posts-all-nested-categories', 'administrator', '/wp-admin/edit.php'),
+    ('posts-category-filter', 'administrator', '/wp-admin/edit.php?cat={beta}'),
+    ('posts-category-name', 'administrator', '/wp-admin/edit.php?category_name=alpha'),
+    ('posts-tag', 'administrator', '/wp-admin/edit.php?tag=salt-pepper'),
     ('term-quoted', 'administrator', '/wp-admin/term.php?taxonomy=post_tag&tag_ID={quoted}'),
     ('edit-action', 'administrator', '/wp-admin/edit-tags.php?action=edit&taxonomy=category&tag_ID={alpha}'),
     ('edit-action-missing', 'administrator', '/wp-admin/edit-tags.php?action=edit&taxonomy=category&tag_ID=9999'),
@@ -163,6 +175,11 @@ PROGRAMS = [
     ('delete-without-id', 'administrator', 'GET', '/wp-admin/edit-tags.php?action=delete&taxonomy=post_tag', None, None),
     ('delete-tag-editor', 'editor', 'GET', delete_link('post_tag', 'salt'), None, None),
     ('delete-category-with-meta', 'administrator', 'GET', delete_link('category', 'gamma'), None, None),
+    ('delete-category-menu-item', 'administrator', 'GET', delete_link('category', 'gamma'), None, None),
+    ('bulk-delete-tags-menu-item', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     bulk_form('post_tag', ['salt', 'pepper']), None),
+    ('ajax-delete-tag-menu-item', 'administrator', 'POST', AJAX,
+     [('action', 'delete-tag'), ('taxonomy', 'post_tag'), ('tag_ID', '{salt}'), ('_wpnonce', '{nonce:delete:salt}')], None),
     ('bulk-delete-tags', 'administrator', 'POST', '/wp-admin/edit-tags.php',
      bulk_form('post_tag', ['salt', 'tag'], extra=[('paged', '2')]), None),
     ('bulk-delete-categories', 'administrator', 'POST', '/wp-admin/edit-tags.php',
@@ -243,6 +260,16 @@ PROGRAMS = [
      edit_form('category', 'gamma', [('parent', '{alpha}'), ('slug', 'beta-child'), ('name', 'Gamma other')]), None),
     ('edit-category-loop', 'administrator', 'POST', '/wp-admin/edit-tags.php',
      edit_form('category', 'alpha', [('parent', '{beta}'), ('name', 'Alpha parent')]), None),
+    ('add-link-category', 'administrator', 'POST', '/wp-admin/edit-tags.php', add_form('link_category', 'Neighbours'), None),
+    ('add-pattern-category', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     add_form('wp_pattern_category', 'Galleries', [('post_type', 'wp_block'), ('_wp_http_referer', '/wp-admin/edit-tags.php?taxonomy=wp_pattern_category&post_type=wp_block')]), None),
+    ('delete-link-category', 'administrator', 'GET', delete_link('link_category', 'friends'), None, None),
+    ('delete-pattern-category', 'administrator', 'GET', delete_link('wp_pattern_category', 'hero') + '&post_type=wp_block', None, None),
+    ('edit-pattern-category', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     edit_form('wp_pattern_category', 'hero', [('name', 'Heroes')]), None),
+    ('ajax-add-pattern-category', 'administrator', 'POST', AJAX,
+     ajax_add('wp_pattern_category', 'Ajax patterns', [('post_type', 'wp_block')]), LIST + 'wp_pattern_category&post_type=wp_block'),
+    ('ajax-inline-save-link-category', 'administrator', 'POST', AJAX, inline('link_category', 'friends', 'Pals', 'pals'), LIST + 'link_category'),
     ('ajax-unknown-action', 'administrator', 'POST', AJAX, [('action', 'frob')], None),
     ('ajax-no-action', 'administrator', 'POST', AJAX, [('taxonomy', 'post_tag')], None),
     ('ajax-get-unknown', 'administrator', 'GET', AJAX + '?action=frob', None, None),
@@ -260,8 +287,33 @@ def resolve(value, data, role):
     return re.sub(r'\{([a-z:]+)\}', one, value)
 
 
+# The unit family: read-only views of the theme unit test data (many and
+# deeply nested categories, long and escaped names, many tags).
+UNIT_SCREENS = [
+    ('unit-category', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category'),
+    ('unit-category-page-2', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&paged=2'),
+    ('unit-category-page-3', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&paged=3'),
+    ('unit-category-search', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&s=child'),
+    ('unit-category-orderby-name', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&orderby=name&order=desc'),
+    ('unit-category-orderby-slug-page-2', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&orderby=slug&paged=2'),
+    ('unit-category-editor', 'editor', '/wp-admin/edit-tags.php?taxonomy=category'),
+    ('unit-tag', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag'),
+    ('unit-tag-page-2', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag&paged=2'),
+    ('unit-tag-search', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag&s=tag'),
+    ('unit-tag-orderby-slug', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag&orderby=slug'),
+    ('unit-link-category', 'administrator', '/wp-admin/edit-tags.php?taxonomy=link_category'),
+    ('unit-posts', 'administrator', '/wp-admin/edit.php'),
+    ('unit-posts-category', 'administrator', '/wp-admin/edit.php?category_name=unit-child'),
+    ('unit-term-special', 'administrator', '/wp-admin/term.php?taxonomy=category&tag_ID={special}'),
+    ('unit-term-grandchild', 'administrator', '/wp-admin/term.php?taxonomy=category&tag_ID={grandchild}'),
+    ('unit-term-tag', 'administrator', '/wp-admin/term.php?taxonomy=post_tag&tag_ID={tag}'),
+]
+
+
 def cases(native, root, local, binary, config, selected, fetch):
-    suites = [suite for suite in (SCREEN_SUITE, WRITE_SUITE) if selected is None or selected == suite]
+    unit = instance.FAMILY == 'unit'
+    suites = [suite for suite in ((SCREEN_SUITE,) if unit else (SCREEN_SUITE, WRITE_SUITE))
+              if selected is None or selected == suite]
     if not suites:
         return []
     port = instance.ports()[1]
@@ -296,7 +348,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w') as output:
             json.dump({}, output)
-        native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(admin_payload))
+        native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(admin_payload),
+                  'unit_' if unit else 'wprs_')
         users = json.loads(admin_payload.read_text())['users']
         oracle('setup')
         with (local / 'terms-server.log').open('w') as log:
@@ -316,10 +369,10 @@ def cases(native, root, local, binary, config, selected, fetch):
             if SCREEN_SUITE in suites:
                 current[0] = 'screens'
                 native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
-                oracle('screens')
+                oracle('unit-screens' if unit else 'screens')
                 snapshot('transfer')
                 data = json.loads(payload.read_text())
-                for name, role, path, *settings in SCREENS:
+                for name, role, path, *settings in (UNIT_SCREENS if unit else SCREENS):
                     path = resolve(path, data, role)
                     cookie = users[role]['cookie']
                     if settings:

@@ -75,12 +75,13 @@ capabilities) and M5 (REST reads).
   moderation result and error notices, and every role's row rules
   (`admin:edit-comments`, 29 screens); search, type filter, sorting, paging
   and the `same` notice refuse.
-- Categories and tags: edit-tags.php list (search, paging, orderby, hierarchy,
-  messages, hidden columns, excerpt mode, post_type=page), its form actions,
-  term.php, and the add-tag/delete-tag/inline-save-tax Ajax actions, via
-  shared wp_insert_term/wp_update_term/wp_delete_term cores (slashing,
-  parent-suffix slugs, loop checks, term meta). `admin:edit-tags` 51 screens,
-  `admin:term-writes` 70 programs. Other taxonomies, menu-item terms refuse.
+- Term screens (category, post_tag, link_category, wp_pattern_category):
+  edit-tags.php list, form actions, term.php and the add-tag/delete-tag/
+  inline-save-tax Ajax actions over shared term write cores (slashing,
+  parent-suffix slugs, loops, term meta, menu items). `admin:edit-tags` 58
+  screens (plus 15 on the unit fixture), `admin:term-writes` 80 programs.
+  Shared term IDs, post types other than post/page/wp_block refuse. edit.php
+  has nested category filters/checklists and the post format filter.
 - Users: users.php list (role views, search, sorting, paging, messages,
   hidden columns, per-page), bulk role change and the delete confirmation
   and dodelete flows with reassignment; user-edit.php and profile.php
@@ -94,8 +95,8 @@ capabilities) and M5 (REST reads).
   (`admin:settings` 11 screens, `admin:settings-writes` 13 programs). The
   writing form (random strings), permalinks (got_url_rewrite, owner
   decision pending), creating the privacy page and the policy guide refuse.
-- Login: wp-login.php GET screens, POST sign-on with sessions and auth
-  cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
+- Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
+  redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 
 ## Gate (smoke family)
 
@@ -153,7 +154,7 @@ single 65.21, REST posts 244.64 requests/sec.
 - Process-wide object cache (SPEC §5.5) is not built; add restart-free
   multi-request state tests when it lands.
 - Browser suites (SPEC §11.5), PHPUnit ports (§11.7), performance acceptance (§12).
-- MariaDB 10.6+ is not live-tested; CI `differential` never ran on Linux.
+- MariaDB 10.6+ untested live; CI `differential` never ran on Linux.
 
 ## Environment
 
