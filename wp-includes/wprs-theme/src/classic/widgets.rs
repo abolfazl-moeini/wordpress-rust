@@ -25,6 +25,10 @@ pub struct WidgetState {
     pub sidebars: Vec<(Vec<u8>, PhpArray)>,
     /// wp_widgets_init() ran.
     pub initialized: bool,
+    /// WP_Widget_Recent_Comments's static $first_instance was used.
+    pub recent_comments_shown: bool,
+    /// WP_Widget_Calendar's static $instance counter.
+    pub calendars_shown: i64,
 }
 
 fn state<C: ThemeContext>(ctx: &mut C) -> &mut WidgetState {
@@ -88,13 +92,86 @@ pub fn register_sidebar<C: ThemeContext>(
 
 /// wp_widgets_init(): the core widgets are registered (only the block
 /// widget renders), then `widgets_init`.
-pub fn wp_widgets_init<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+pub fn wp_widgets_init<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
     if state(ctx).initialized {
         return Ok(());
     }
     state(ctx).initialized = true;
+    // register_widget( 'WP_Widget_Recent_Comments' ): its constructor hooks
+    // the comment link style when the widget is in an active sidebar.
+    if is_active_widget_base(ctx, b"recent-comments")? {
+        super::add_action(
+            ctx,
+            "wp_head",
+            "WP_Widget_Recent_Comments::recent_comments_style",
+            10,
+            recent_comments_style,
+        );
+    }
     do_action(ctx, "widgets_init", &[]);
     take_hook_error(ctx)
+}
+
+/// is_active_widget( false, false, $id_base ): a widget of that base in a
+/// sidebar other than the inactive and orphaned ones.
+fn is_active_widget_base<C: ThemeContext>(ctx: &mut C, id_base: &[u8]) -> Result<bool, ThemeError> {
+    let sidebars = wp_get_sidebars_widgets(ctx)?;
+    for (sidebar, widgets) in sidebars.iter() {
+        let name = match sidebar {
+            Key::String(name) => name.clone(),
+            Key::Int(n) => n.to_string().into_bytes(),
+        };
+        if name == b"wp_inactive_widgets" || name.starts_with(b"orphaned_widgets") {
+            continue;
+        }
+        let Value::Array(widgets) = widgets else {
+            continue;
+        };
+        for (_, widget) in widgets.iter() {
+            let Value::String(widget) = widget else {
+                continue;
+            };
+            // _get_widget_id_base(): preg_replace( '/-[0-9]+$/', '', $id ).
+            let digits = widget
+                .iter()
+                .rev()
+                .take_while(|c| c.is_ascii_digit())
+                .count();
+            let base =
+                if digits > 0 && widget.len() > digits && widget[widget.len() - digits - 1] == b'-'
+                {
+                    &widget[..widget.len() - digits - 1]
+                } else {
+                    widget.as_slice()
+                };
+            if base == id_base {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// WP_Widget_Recent_Comments::recent_comments_style().
+fn recent_comments_style<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if !super::supports::current_theme_supports(ctx, "widgets", &[])? {
+        return Ok(());
+    }
+    let show = apply_filters(
+        ctx,
+        "show_recent_comments_widget_style",
+        Value::Bool(true),
+        &[text("recent-comments")],
+    );
+    take_hook_error(ctx)?;
+    if !show.to_bool() {
+        return Ok(());
+    }
+    echo(
+        ctx,
+        b"<style>.recentcomments a{display:inline !important;padding:0 !important;margin:0 !important;}</style>",
+    );
+    Ok(())
 }
 
 /// sanitize_title() for a sidebar index.

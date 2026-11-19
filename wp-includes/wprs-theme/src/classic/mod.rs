@@ -239,7 +239,7 @@ pub fn load_theme<C: ThemeContext>(ctx: &mut C) -> Result<Option<Active<C>>, The
 
 /// The `init` action for a classic theme, after the core init steps the
 /// caller ran: wp_widgets_init() at priority 1, then the theme's callbacks.
-pub fn init<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+pub fn init<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
     if loaded(ctx).is_none() {
         return Ok(());
     }

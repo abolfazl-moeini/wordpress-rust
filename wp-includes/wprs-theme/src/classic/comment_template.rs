@@ -127,7 +127,10 @@ pub fn comments_open<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
 }
 
 /// get_comment_author_link( $comment ).
-fn comment_author_link<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn comment_author_link<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+) -> Result<Vec<u8>, ThemeError> {
     let url = c::comment_author_url(ctx, comment)?;
     let author = c::comment_author(ctx, comment)?;
     let link = if url.is_empty() || url == b"0" || url == b"http://" {

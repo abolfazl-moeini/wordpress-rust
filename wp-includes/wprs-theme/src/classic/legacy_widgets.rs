@@ -39,6 +39,9 @@ pub(crate) fn classname(id_base: &str) -> Option<&'static str> {
         "archives" => "widget_archive",
         "meta" => "widget_meta",
         "recent-posts" => "widget_recent_entries",
+        "recent-comments" => "widget_recent_comments",
+        "tag_cloud" => "widget_tag_cloud",
+        "calendar" => "widget_calendar",
         _ => return None,
     })
 }
@@ -56,6 +59,9 @@ pub(crate) fn widget<C: ThemeContext + 'static>(
         "archives" => archives(ctx, number, args, instance),
         "meta" => meta(ctx, args, instance),
         "recent-posts" => recent_posts(ctx, args, instance),
+        "recent-comments" => recent_comments(ctx, number, args, instance),
+        "tag_cloud" => tag_cloud(ctx, args, instance),
+        "calendar" => calendar(ctx, args, instance),
         _ => unsupported(format!("the {id_base} widget")),
     }
 }
@@ -369,6 +375,177 @@ fn recent_posts<C: ThemeContext>(
     if html5 {
         echo(ctx, b"</nav>");
     }
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}
+
+/// WP_Widget_Recent_Comments::widget().
+fn recent_comments<C: ThemeContext>(
+    ctx: &mut C,
+    number: i64,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    crate::widgets::default_locale(ctx)?;
+    crate::widgets::require_unhooked(
+        ctx,
+        &[
+            "widget_comments_args",
+            "get_comment",
+            "pre_get_comments",
+            "comments_pre_query",
+            "comments_clauses",
+            "the_comments",
+            "parse_comment_query",
+        ],
+    )?;
+    let default_title = b"Recent Comments";
+    let title = instance_title(instance, default_title)?;
+    let title = widget_title(ctx, title, instance, "recent-comments")?;
+    let count = match instance.get(&key("number")) {
+        Some(value) if value.to_bool() => value.to_int().abs(),
+        _ => 5,
+    };
+    let count = if count == 0 { 5 } else { count };
+    let comments = crate::latest_comments::latest_comments(ctx, count)?;
+    let mut output = arg(args, "before_widget");
+    if !title.is_empty() && title != b"0" {
+        output.extend(arg(args, "before_title"));
+        output.extend(&title);
+        output.extend(arg(args, "after_title"));
+    }
+    // The class's static $first_instance.
+    let first = !ctx.theme_state().classic.widgets.recent_comments_shown;
+    ctx.theme_state().classic.widgets.recent_comments_shown = true;
+    let list_id = if first {
+        b"recentcomments".to_vec()
+    } else {
+        format!("recentcomments-{number}").into_bytes()
+    };
+    let html5 = navigation_format(ctx)?;
+    if html5 {
+        let stripped = wprs_php::tags::strip_tags(&title);
+        let trimmed = wprs_formatting::protocols::trim(&stripped).to_vec();
+        let label = if trimmed.is_empty() || trimmed == b"0" {
+            default_title.to_vec()
+        } else {
+            trimmed
+        };
+        let label = super::general::esc_attr(ctx, &label)?;
+        output.extend(b"<nav aria-label=\"");
+        output.extend(label);
+        output.extend(b"\">");
+    }
+    let list_id = super::general::esc_attr(ctx, &list_id)?;
+    output.extend(b"<ul id=\"");
+    output.extend(list_id);
+    output.extend(b"\">");
+    for comment in &comments {
+        let author = super::comment_template::comment_author_link(ctx, comment)?;
+        let link = crate::comments::comment_link(ctx, comment)?;
+        let link = super::general::esc_url(ctx, &link)?;
+        let post_id = Value::String(crate::comments::field(comment, "comment_post_ID")).to_int();
+        let post_title = match crate::comments::get_post(ctx, post_id)? {
+            Some(post) => super::post::get_the_title_of(ctx, &post)?,
+            None => Vec::new(),
+        };
+        output.extend(b"<li class=\"recentcomments\"><span class=\"comment-author-link\">");
+        output.extend(author);
+        output.extend(b"</span> on <a href=\"");
+        output.extend(link);
+        output.extend(b"\">");
+        output.extend(post_title);
+        output.extend(b"</a></li>");
+    }
+    output.extend(b"</ul>");
+    if html5 {
+        output.extend(b"</nav>");
+    }
+    output.extend(arg(args, "after_widget"));
+    echo(ctx, output);
+    Ok(())
+}
+
+/// WP_Widget_Tag_Cloud::widget() for the post_tag taxonomy.
+fn tag_cloud<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    crate::widgets::default_locale(ctx)?;
+    crate::widgets::require_unhooked(
+        ctx,
+        &[
+            "widget_tag_cloud_args",
+            "tag_cloud_sort",
+            "wp_generate_tag_cloud_data",
+            "wp_generate_tag_cloud",
+            "wp_tag_cloud",
+        ],
+    )?;
+    // _get_current_taxonomy(): the instance's taxonomy when it allows tag
+    // clouds, else post_tag.
+    match instance.get(&key("taxonomy")) {
+        None => {}
+        Some(Value::String(taxonomy)) if taxonomy == b"post_tag" => {}
+        Some(_) => return unsupported("tag cloud widgets for other taxonomies"),
+    }
+    let title = instance_title(instance, b"Tags")?;
+    let default_title = title.clone();
+    let cloud = crate::tag_cloud::Cloud {
+        smallest: 8.0,
+        largest: 22.0,
+        unit: b"pt".to_vec(),
+        number: 45,
+        show_count: set(instance, "count"),
+    };
+    let tag_cloud = crate::tag_cloud::wp_tag_cloud(ctx, "post_tag", &cloud)?;
+    if tag_cloud.is_empty() {
+        return Ok(());
+    }
+    let title = widget_title(ctx, title, instance, "tag_cloud")?;
+    echo(ctx, arg(args, "before_widget"));
+    title_markup(ctx, args, &title);
+    let html5 = navigation_format(ctx)?;
+    if html5 {
+        open_nav(ctx, &title, &default_title)?;
+    }
+    echo(ctx, b"<div class=\"tagcloud\">");
+    echo(ctx, tag_cloud);
+    echo(ctx, b"</div>\n");
+    if html5 {
+        echo(ctx, b"</nav>");
+    }
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}
+
+/// WP_Widget_Calendar::widget().
+fn calendar<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    crate::widgets::default_locale(ctx)?;
+    crate::widgets::require_unhooked(ctx, &["get_calendar_args"])?;
+    let title = instance_title(instance, b"")?;
+    let title = widget_title(ctx, title, instance, "calendar")?;
+    echo(ctx, arg(args, "before_widget"));
+    title_markup(ctx, args, &title);
+    // The class's static $instance counter.
+    let first = ctx.theme_state().classic.widgets.calendars_shown == 0;
+    ctx.theme_state().classic.widgets.calendars_shown += 1;
+    if first {
+        echo(ctx, b"<div id=\"calendar_wrap\" class=\"calendar_wrap\">");
+    } else {
+        echo(ctx, b"<div class=\"calendar_wrap\">");
+    }
+    // get_calendar() reads the $monthnum and $year globals.
+    let monthnum = crate::widgets::query_var(ctx, "monthnum");
+    let year = crate::widgets::query_var(ctx, "year");
+    let html = crate::calendar::get_calendar(ctx, &monthnum, &year)?;
+    echo(ctx, html);
+    echo(ctx, b"</div>");
     echo(ctx, arg(args, "after_widget"));
     Ok(())
 }
