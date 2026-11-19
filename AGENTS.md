@@ -54,6 +54,14 @@ proves otherwise. Do not adjust an oracle script so that the two agree.
   delete or revert files you did not create. (a2b5185 once reverted the
   whole harness isolation this way.)
 - Wait for harness runs in the foreground; do not end a turn just to wait.
+- Do not wait for other agents' harness runs before starting yours: every
+  instance is isolated. `pgrep -f "harness/runner.py"` in a wait loop matches
+  the loop's own shell and never ends; if you must wait, match
+  `'[h]arness/runner.py'`.
+- A complete `./harness/run quick` runs the state suites on helper instances
+  `<instance>s1..s3` in parallel (`WPRS_SHARDS=0` keeps them on one instance).
+  A new suite that sets up and restores its own state goes in `STATE_SUITES`
+  and `SHARD_PLAN` in `harness/runner.py`.
 - "Run autonomously" covers your own branch only. Anything that reaches
   outside it (pushing, merging to `main`, deleting branches or instances,
   changing shared services) needs the owner's instruction.

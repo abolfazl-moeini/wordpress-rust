@@ -113,6 +113,7 @@ def json_write(path, data, *, compact=False):
 # Wall-clock time per gate stage, printed after the summary and written to
 # timings.json so slow stages can be found. Timing never affects the verdict.
 STAGES = []
+STARTED = time.monotonic()
 
 
 @contextmanager
@@ -129,8 +130,10 @@ def report_timings():
         return
     total = sum(seconds for _, seconds in STAGES)
     json_write(LOCAL / 'timings.json', {'total_seconds': round(total, 1),
+                                        'elapsed_seconds': round(time.monotonic() - STARTED, 1),
                                         'stages': [{'stage': n, 'seconds': round(t, 1)} for n, t in STAGES]})
-    print(f'Stage timings (total {total / 60:.1f} min):')
+    wall = time.monotonic() - STARTED
+    print(f'Stage timings ({wall / 60:.1f} min elapsed; stages on all instances sum to {total / 60:.1f} min):')
     for name, seconds in sorted(STAGES, key=lambda x: -x[1])[:15]:
         print(f'  {seconds:8.1f}s  {name}')
 
@@ -1045,6 +1048,88 @@ def parity():
     return execute([BINARY, 'parity', '--inventory', LOCAL / 'inventory.json', '--report', LOCAL / 'report.json'])
 
 
+# Self-contained state suites: each sets up, transfers and restores its own
+# fixture state, so they need no earlier suite. In report order.
+STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check', 'login_reset_check',
+                'preview_check', 'editor_check', 'site_editor_check', 'media_upload_check', 'cron_check',
+                'admin_comment_check', 'admin_terms_check']
+# A complete quick gate runs them on helper instances of this checkout (their
+# own databases, reference server and ports, named <instance>s1..s3) while
+# this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
+SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check'],
+              ['admin_screens_check', 'cron_check', 'site_editor_check', 'login_post_check'],
+              ['comment_post_check', 'admin_terms_check', 'admin_comment_check', 'login_reset_check']]
+
+
+def state_suite(module, selected):
+    cases = importlib.import_module(module).cases
+    return cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch)
+
+
+def shard_dir(name):
+    return SHARED / 'instances' / name
+
+
+def start_shards():
+    count = int(os.environ.get('WPRS_SHARDS', str(len(SHARD_PLAN))))
+    if count <= 0 or os.environ.get('WPRS_SHARD_OF') or instance.FAMILY != 'smoke':
+        return None
+    count = min(count, len(SHARD_PLAN))
+    plan = [[] for _ in range(count)]
+    for i, modules in enumerate(SHARD_PLAN):
+        plan[i % count].extend(modules)
+    if sorted(m for modules in plan for m in modules) != sorted(STATE_SUITES):
+        raise RuntimeError('SHARD_PLAN must list every state suite once')
+    shards = []
+    for i, modules in enumerate(plan, 1):
+        name = f'{instance.CHECKOUT}s{i}'
+        directory = shard_dir(name)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / 'shard-report.json').unlink(missing_ok=True)
+        env = {**os.environ, 'WPRS_INSTANCE': name, 'WPRS_SHARD_OF': instance.NAME}
+        env.pop('WPRS_INSTANCE_DIR', None)
+        log = (directory / 'shard.log').open('w')
+        process = subprocess.Popen([sys.executable, str(ROOT / 'harness/runner.py'), 'shard', ','.join(modules)],
+                                   cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+        shards.append((name, modules, process, log))
+    print('State suites running on shard instances: ' + ', '.join(n for n, *_ in shards))
+    return shards
+
+
+def join_shards(shards):
+    cases = []
+    for name, modules, process, log in shards:
+        process.wait()
+        log.close()
+        report = shard_dir(name) / 'shard-report.json'
+        if process.returncode or not report.exists():
+            raise RuntimeError(f'Shard {name} ({", ".join(modules)}) failed; inspect {shard_dir(name) / "shard.log"}')
+        data = json.loads(report.read_text())
+        cases.extend(data['cases'])
+        STAGES.extend((f'[{name}] {stage_name}', seconds) for stage_name, seconds in data['stages'])
+    return cases
+
+
+def run_shard(modules):
+    """One helper instance's part of a quick gate: fresh fixtures and target,
+    then the named state suites, written to shard-report.json."""
+    if not os.environ.get('WPRS_SHARD_OF'):
+        raise RuntimeError('shard runs only as part of a quick gate')
+    unknown = set(modules) - set(STATE_SUITES)
+    if unknown:
+        raise RuntimeError('Unknown state suites: ' + ', '.join(sorted(unknown)))
+    with stage('prepare_instance (reference start + fixtures)'):
+        prepare_instance()
+    with stage('transfer (target DB reset)'):
+        transfer()
+    cases = []
+    for module in modules:
+        with stage(f'cases: {module}'):
+            cases.extend(state_suite(module, None))
+    json_write(LOCAL / 'shard-report.json', {'cases': cases, 'stages': STAGES})
+    return 0
+
+
 def run(command, selected=None):
     if command == 'baseline-propose':
         import families
@@ -1054,6 +1139,8 @@ def run(command, selected=None):
         # generated HTTP corpus; the smoke-only checks below do not apply.
         import families
         return families.run(sys.modules[__name__], command, selected)
+    if command == 'shard':
+        return run_shard(selected.split(','))
     if command in ('prepare', 'full'):
         with stage('prepare'):
             prepare()
@@ -1071,6 +1158,7 @@ def run(command, selected=None):
     target_config()
     if command != 'case':
         build_and_tests()
+    shards = start_shards() if command == 'quick' and selected is None else None
     corpus = json.loads((LOCAL / 'corpus.json').read_text())
     http_start = None
     report = {'reference_version': PIN['version'], 'fixture_family': corpus['family'], 'cases': []}
@@ -1126,39 +1214,10 @@ def run(command, selected=None):
         from admin_check import cases as admin_cases
         with stage('cases: admin_cases'):
             report['cases'].extend(admin_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from login_post_check import cases as login_post_cases
-        with stage('cases: login_post_cases'):
-            report['cases'].extend(login_post_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from admin_screens_check import cases as admin_screen_cases
-        with stage('cases: admin_screen_cases'):
-            report['cases'].extend(admin_screen_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from comment_post_check import cases as comment_post_cases
-        with stage('cases: comment_post_cases'):
-            report['cases'].extend(comment_post_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from login_reset_check import cases as login_reset_cases
-        with stage('cases: login_reset_cases'):
-            report['cases'].extend(login_reset_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from preview_check import cases as preview_cases
-        with stage('cases: preview_cases'):
-            report['cases'].extend(preview_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from editor_check import cases as editor_cases
-        with stage('cases: editor_cases'):
-            report['cases'].extend(editor_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from site_editor_check import cases as site_editor_cases
-        with stage('cases: site_editor_cases'):
-            report['cases'].extend(site_editor_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from media_upload_check import cases as media_upload_cases
-        with stage('cases: media_upload_cases'):
-            report['cases'].extend(media_upload_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from cron_check import cases as cron_cases
-        with stage('cases: cron_cases'):
-            report['cases'].extend(cron_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from admin_comment_check import cases as admin_comment_cases
-        with stage('cases: admin_comment_cases'):
-            report['cases'].extend(admin_comment_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from admin_terms_check import cases as admin_terms_cases
-        with stage('cases: admin_terms_cases'):
-            report['cases'].extend(admin_terms_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
+        if shards is None:
+            for module in STATE_SUITES:
+                with stage(f'cases: {module}'):
+                    report['cases'].extend(state_suite(module, selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         http_start = time.monotonic()
         if cases:
@@ -1227,6 +1286,9 @@ def run(command, selected=None):
         report['cases'].extend(sanitize_option_cases(selected))
     with stage('cases: transient_cases'):
         report['cases'].extend(transient_cases(selected))
+    if shards is not None:
+        with stage('waiting for shard instances'):
+            report['cases'].extend(join_shards(shards))
     if not report['cases']:
         raise RuntimeError('Unknown case ID: ' + str(selected))
     report['summary'] = {}
@@ -1280,7 +1342,7 @@ def finish(report, path, complete):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'golden', 'baseline-propose'], nargs='?', default='quick')
+    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'golden', 'baseline-propose', 'shard'], nargs='?', default='quick')
     parser.add_argument('case_id', nargs='?')
     args = parser.parse_args()
     if args.command == 'case' and not args.case_id:
