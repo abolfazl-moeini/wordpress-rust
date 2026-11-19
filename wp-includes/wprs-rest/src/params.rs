@@ -680,6 +680,9 @@ fn user_locale_is_site_locale<C: crate::RestContext>(ctx: &mut C) -> Result<(), 
     Ok(())
 }
 
+/// The raw items and their names.
+type EnumItems = (Vec<Value>, Vec<Vec<u8>>);
+
 /// An array argument whose string items must be in `values`: wp_parse_list,
 /// then rest_not_in_enum for the first item outside the enum. Ok(None) is
 /// the validation error, already pushed onto `invalid`.
@@ -688,7 +691,7 @@ fn enum_list(
     value: &Value,
     values: &[&str],
     invalid: &mut Vec<Invalid>,
-) -> Result<Option<(Vec<Value>, Vec<Vec<u8>>)>, RestError> {
+) -> Result<Option<EnumItems>, RestError> {
     let items = parse_list_values(value)?;
     let mut names = Vec::new();
     for (at, item) in items.iter().enumerate() {
