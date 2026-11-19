@@ -169,7 +169,15 @@ def requests(data):
     for name, path in [('screen-upload', '/wp-admin/upload.php'),
                        ('screen-dashboard', '/wp-admin/index.php')]:
         out.append((f'administrator:{name}-pretty-permalinks', 'administrator', 'GET', path, None, None, None,
-                    '/%postname%/'))
+                    [['rewrite', 'structure', '/%postname%/']]))
+    # Stored block editor preferences are printed into every admin screen
+    # (wp_default_packages_inline_scripts: wp-preferences serverData).
+    stored = ('{"core\\/edit-post":{"welcomeGuide":false,"fullscreenMode":true},'
+              '"core":{"editorMode":"visual","inactivePanels":[],"pinnedItems":{"core\\/edit-post":{"x":true}}},'
+              '"_modified":"2026-11-19T18:00:00.000Z"}')
+    for name, path in [('screen-post-new', '/wp-admin/post-new.php'), ('screen-dashboard', '/wp-admin/index.php')]:
+        out.append((f'administrator:{name}-stored-preferences', 'administrator', 'GET', path, None, None, None,
+                    [['user', 'meta', 'update', '1', 'wp_persisted_preferences', stored, '--format=json']]))
     # Write, save a draft, publish, then read it on the front end.
     content = '<!-- wp:paragraph -->\n<p>Written in the block editor &amp; saved.</p>\n<!-- /wp:paragraph -->'
     for role in ['administrator', 'editor']:
@@ -409,7 +417,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 name, role, method, path, body = request[:5]
                 agent = request[5] if len(request) > 5 else None
                 host = request[6] if len(request) > 6 else None
-                permalinks = request[7] if len(request) > 7 else None
+                setup = request[7] if len(request) > 7 else None
                 case_id = PREFIX + name
                 if selected not in (None, PREFIX, case_id):
                     continue
@@ -422,12 +430,13 @@ def cases(native, root, local, binary, config, selected, fetch):
                 diffs = []
                 if write:
                     native.wp('eval-file', checkpoint_php, 'save', str(prepared))
-                    if permalinks:
-                        # Set on the reference, then carried to the target;
-                        # the checkpoint restore below undoes both.
-                        native.wp('rewrite', 'structure', permalinks)
+                    if setup:
+                        # WP-CLI steps on the reference, then carried to the
+                        # target; the checkpoint restore below undoes both.
+                        for step in setup:
+                            native.wp(*step)
                         if not snapshot('transfer')['passed']:
-                            raise RuntimeError('Editor permalink setup differs')
+                            raise RuntimeError('Editor case setup differs')
                     time.sleep(1.05 - time.time() % 1)
                 try:
                     if method == 'FLOW':

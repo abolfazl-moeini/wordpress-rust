@@ -42,7 +42,7 @@ mod site_health;
 mod terms;
 mod text_diff;
 mod theme_install;
-mod theme_switch;
+pub(crate) mod theme_switch;
 mod themes;
 mod update;
 mod update_core;

@@ -16,6 +16,9 @@
 // Neither probe database is modified.
 require_once __DIR__ . '/stored-values.php';
 [$mode, $reference_db, $target_db, $prefix, $started, $reference_plain, $wprs_plain] = $args;
+// 'after-requests': requests followed the install. Options they added come
+// after the wprs ownership marker, so their IDs are one higher than PHP's.
+$after_requests = ($args[7] ?? '') === 'after-requests';
 if ($mode !== 'compare') { throw new RuntimeException('Unknown install-check mode'); }
 foreach ([$reference_db, $target_db] as $name) {
     if (!preg_match('/^wprs_install_probe_[a-z0-9]+_[a-f0-9]+$/D', $name)) { throw new RuntimeException('Invalid probe database name'); }
@@ -85,8 +88,14 @@ $normalize = static function ($tables, $decoder, $plain, $side) use ($prefix, $s
 };
 $marker = array_values(array_filter($actual['options'], fn($row) => $row['option_name'] === 'wprs_db_version'));
 $marked = count($marker) === 1 && $marker[0]['option_value'] === '1' && $marker[0]['autoload'] === 'off'
-    && (int) $marker[0]['option_id'] === max(array_map('intval', array_column($actual['options'], 'option_id')));
+    && ($after_requests || (int) $marker[0]['option_id'] === max(array_map('intval', array_column($actual['options'], 'option_id'))));
 $actual['options'] = array_values(array_filter($actual['options'], fn($row) => $row['option_name'] !== 'wprs_db_version'));
+if ($after_requests && $marked) {
+    foreach ($actual['options'] as &$row) {
+        if ((int) $row['option_id'] > (int) $marker[0]['option_id']) { $row['option_id'] = (string) ((int) $row['option_id'] - 1); }
+    }
+    unset($row);
+}
 $actual = $normalize($actual, 'wprs_decode_stored', $wprs_plain, 'wprs');
 $expected = $normalize($expected, 'maybe_unserialize', $reference_plain, 'reference');
 $differences = [];

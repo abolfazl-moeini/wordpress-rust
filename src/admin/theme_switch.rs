@@ -261,6 +261,36 @@ const CORE_WIDGETS: [&str; 18] = [
     "block",
 ];
 
+/// wp_widgets_init() on `init` (priority 1), as far as the database goes:
+/// each core widget's WP_Widget::get_settings() saves a missing option as
+/// `['_multiwidget' => 1]` (taking a legacy option's settings first), so
+/// every request on an installed site creates the ones a fresh site lacks.
+pub(crate) fn wp_widgets_init(ctx: &mut Ctx) -> Result<()> {
+    if opt(ctx, "link_manager_enabled")?.to_bool() {
+        return unsupported("the Links widget");
+    }
+    for base in CORE_WIDGETS {
+        let name = format!("widget_{base}");
+        if opt(ctx, &name)? != Value::Bool(false) {
+            continue;
+        }
+        let alt = match base {
+            "recent-posts" => Some("widget_recent_entries"),
+            "recent-comments" => Some("widget_recent_comments"),
+            _ => None,
+        };
+        if let Some(alt) = alt
+            && opt(ctx, alt)? != Value::Bool(false)
+        {
+            return unsupported("legacy widget options");
+        }
+        let mut saved = PhpArray::new();
+        saved.insert(Key::from_bytes(b"_multiwidget".to_vec()), Value::Int(1));
+        update(ctx, &name, Value::Array(saved), &Value::Null)?;
+    }
+    Ok(())
+}
+
 /// array_keys( $wp_registered_widgets ) after widgets_init: each core
 /// widget's stored instance numbers, or its `-1` template.
 fn registered_widget_ids(ctx: &mut Ctx) -> Result<Vec<String>> {
@@ -271,7 +301,7 @@ fn registered_widget_ids(ctx: &mut Ctx) -> Result<Vec<String>> {
     for base in CORE_WIDGETS {
         let settings = match opt(ctx, &format!("widget_{base}"))? {
             Value::Array(a) => a,
-            // WP_Widget::get_settings() adds the missing option.
+            // wp_widgets_init() created it at the start of the request.
             Value::Bool(false) => return unsupported("missing widget options"),
             _ => PhpArray::new(),
         };
