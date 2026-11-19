@@ -973,9 +973,15 @@ fn update_user_noop<C: RestContext>(ctx: &mut C, user: &Row) -> Result<(), RestE
 /// editors' preferences persistence sends: `meta.persisted_preferences`.
 pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     for (key, _) in args.iter() {
-        if !matches!(key, Key::String(k) if matches!(k.as_slice(), b"meta" | b"_locale" | b"context" | b"_fields"))
+        if !matches!(key, Key::String(k) if matches!(k.as_slice(), b"meta" | b"rest_route" | b"_locale" | b"context" | b"_fields"))
         {
-            return unsupported("REST user updates outside persisted preferences");
+            return unsupported(format!(
+                "REST user updates of {} (only persisted preferences are ported)",
+                match key {
+                    Key::String(k) => String::from_utf8_lossy(k).into_owned(),
+                    Key::Int(i) => i.to_string(),
+                }
+            ));
         }
     }
     let Some(Value::Array(meta)) = args.get(&Key::from_bytes(b"meta".to_vec())) else {
@@ -1032,8 +1038,8 @@ pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) 
         let same = stored.len() == 1 && wprs_php::storage::decode_stored(&stored[0]) == value;
         if !same {
             require_unhooked(ctx, &format!("sanitize_user_meta_{key}"))?;
-            require_unhooked(ctx, &format!("auth_user_meta_{key}"))?;
-            require_unhooked(ctx, &format!("auth_user_meta_{key}_for_user"))?;
+            // register_meta()'s default auth callback (__return_true) sits on
+            // auth_user_meta_{key}; map_meta_cap( 'edit_user_meta' ) applies it.
             if !crate::can(
                 ctx,
                 b"edit_user_meta",
