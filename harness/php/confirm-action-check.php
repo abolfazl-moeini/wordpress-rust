@@ -78,6 +78,36 @@ if ($mode === 'prove-request') {
     chmod($file, 0600);
     return;
 }
+if ($mode === 'exports-dir') {
+    $data['dir'] = wp_privacy_exports_dir();
+    file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR));
+    chmod($file, 0600);
+    return;
+}
+if ($mode === 'align-export') {
+    // Each side stored its random archive name in _export_file_name; the
+    // driver proved both names' shape and the archives' contents. Copy the
+    // reference's name to the target.
+    $c = json_decode(file_get_contents((getenv('WPRS_HARNESS_SHARED') ?: dirname(__DIR__) . '/.local') . '/credentials.json'), true, 512, JSON_THROW_ON_ERROR);
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    $target = new mysqli('127.0.0.1', 'wprs_test', $c['wprs_password'], getenv('WPRS_TARGET_DB') ?: 'wprs_test', 3307);
+    $target->set_charset('utf8mb4');
+    $id = (int) $data['request_id'];
+    $stored = [
+        'reference' => (string) get_post_meta($id, '_export_file_name', true),
+        'wprs' => (string) (($target->query("SELECT meta_value FROM wp_postmeta WHERE post_id = $id AND meta_key = '_export_file_name'")->fetch_row() ?? [''])[0]),
+    ];
+    $data['verified'] = [
+        'reference' => $stored['reference'] === $data['names']['reference'],
+        'wprs' => $stored['wprs'] === $data['names']['wprs'],
+    ];
+    $statement = $target->prepare("UPDATE wp_postmeta SET meta_value=? WHERE post_id=? AND meta_key='_export_file_name'");
+    $statement->bind_param('si', $stored['reference'], $id);
+    $statement->execute();
+    file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR));
+    chmod($file, 0600);
+    return;
+}
 if ($mode !== 'before') { throw new RuntimeException('Unknown confirm-action mode'); }
 $program = $data['program'];
 $action = str_contains($program, 'erase') ? 'remove_personal_data' : 'export_personal_data';

@@ -24,6 +24,7 @@ mod menu;
 mod options;
 mod page;
 mod privacy;
+mod privacy_export;
 mod privacy_requests;
 mod profile;
 mod screens;

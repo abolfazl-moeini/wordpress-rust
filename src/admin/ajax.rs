@@ -27,7 +27,7 @@ pub fn is_heartbeat(ctx: &Ctx, query: &str) -> bool {
     let post = wprs_php::functions::parse_str_arrays(&ctx.rest_body.0);
     let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
     let action = post.get(&key("action")).or_else(|| get.get(&key("action")));
-    matches!(action, Some(Value::String(a)) if a == b"heartbeat" || a == b"wp-privacy-erase-personal-data")
+    matches!(action, Some(Value::String(a)) if a == b"heartbeat" || a == b"wp-privacy-erase-personal-data" || a == b"wp-privacy-export-personal-data")
 }
 
 pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
@@ -124,6 +124,15 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         default_password_nag(ctx, user, &get)?;
     }
     let token = wprs_auth::cookie::session_token(logged_in.as_deref());
+    if action == b"wp-privacy-export-personal-data" {
+        if user == 0 {
+            return Ok(die(headers, &charset, 400, b"0"));
+        }
+        return match super::privacy_export::ajax_export(ctx, &post, &get)? {
+            super::privacy_requests::AjaxReply::Json(value) => send_json(headers, &charset, &value),
+            super::privacy_requests::AjaxReply::Forbidden => Ok(die(headers, &charset, 403, b"-1")),
+        };
+    }
     if action == b"wp-privacy-erase-personal-data" {
         // No wp_ajax_nopriv_ handler: wp_die( '0', 400 ).
         if user == 0 {

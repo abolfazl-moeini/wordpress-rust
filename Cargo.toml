@@ -65,6 +65,7 @@ wprs-mail = { path = "wp-includes/wprs-mail" }
 # gethostbyaddr() for comment notification emails. Pinned: 4.0.1 (2026-08-27).
 dns-lookup = "=4.0.1"
 getrandom = "0.3"
+crc32fast = "=1.5.5"
 wprs-scripts = { path = "wp-includes/wprs-scripts" }
 
 wprs-theme = { path = "wp-includes/wprs-theme" }
