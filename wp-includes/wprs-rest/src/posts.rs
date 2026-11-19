@@ -480,7 +480,7 @@ pub(crate) fn get_item_permission<C: RestContext>(
 
 /// `$request['password']` when `! empty()` (neither '' nor '0'). Collections
 /// do not register the argument, so the raw query value is read there too.
-fn request_password(q: &crate::params::Query) -> Result<Option<Vec<u8>>, RestError> {
+pub(crate) fn request_password(q: &crate::params::Query) -> Result<Option<Vec<u8>>, RestError> {
     match q.raw.get(&Key::from_bytes(b"password".to_vec())) {
         None => Ok(None),
         Some(Value::String(p)) if p.is_empty() || p == b"0" => Ok(None),

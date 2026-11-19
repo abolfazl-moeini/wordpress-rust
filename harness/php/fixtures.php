@@ -833,5 +833,23 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// Comments of a password-protected post and the `password` argument.
+$protected_comment = (int) (get_comments(['post_id' => $ids['password'], 'meta_key' => 'wprs_protected_fixture', 'number' => 1, 'status' => 'all', 'fields' => 'ids'])[0] ?? 0);
+if (!$protected_comment) {
+    $protected_comment = wp_insert_comment(['comment_post_ID' => $ids['password'], 'comment_author' => 'Harness protected reader', 'comment_author_email' => 'protected@example.test', 'comment_content' => 'Protected comment', 'comment_approved' => '1', 'comment_date' => '2024-03-02 12:00:00', 'comment_date_gmt' => '2024-03-02 04:00:00']);
+    add_comment_meta($protected_comment, 'wprs_protected_fixture', '1');
+}
+foreach ([
+    'rest-comments-protected' => '/wp/v2/comments&post=' . $ids['password'],
+    'rest-comments-protected-password' => '/wp/v2/comments&post=' . $ids['password'] . '&password=harness-password',
+    'rest-comments-protected-wrong' => '/wp/v2/comments&post=' . $ids['password'] . '&password=wrong',
+    'rest-comments-protected-two-posts' => '/wp/v2/comments&post=' . $ids['password'] . ',' . $ids['published'] . '&password=harness-password',
+    'rest-comments-all-password' => '/wp/v2/comments&password=harness-password&_fields=id,post',
+    'rest-comment-protected' => '/wp/v2/comments/' . $protected_comment,
+    'rest-comment-protected-password' => '/wp/v2/comments/' . $protected_comment . '&password=harness-password',
+    'rest-comment-protected-wrong' => '/wp/v2/comments/' . $protected_comment . '&password=wrong',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

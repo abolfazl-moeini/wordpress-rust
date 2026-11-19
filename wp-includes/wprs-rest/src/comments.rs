@@ -62,35 +62,57 @@ fn get_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, Rest
         .next())
 }
 
-/// WP_REST_Comments_Controller::check_read_post_permission without a
-/// password parameter. `edit_access` is can_access_password_content for a
-/// single requested post: the edit context with edit_post.
-fn check_read_post_permission<C: RestContext>(ctx: &mut C, post: &Row) -> Result<bool, RestError> {
-    check_read_post_permission_for(ctx, post, false)
+/// WP_REST_Posts_Controller::can_access_password_content, consulted only
+/// when the request names one post or a single comment (`requested`).
+fn password_access<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    q: &crate::params::Query,
+    requested: bool,
+) -> Result<bool, RestError> {
+    let password = field(post, "post_password");
+    if !requested || password.is_empty() {
+        return Ok(false);
+    }
+    let id = int(&field(post, "ID"));
+    if q.edit && crate::can(ctx, b"edit_post", &[Value::Int(id)])? {
+        return Ok(true);
+    }
+    Ok(crate::posts::request_password(q)?.is_some_and(|p| p == password))
 }
+
+/// WP_REST_Comments_Controller::check_read_post_permission; `access` is
+/// password_access (the post_password_required __return_false filter).
 fn check_read_post_permission_for<C: RestContext>(
     ctx: &mut C,
     post: &Row,
-    edit_access: bool,
+    access: bool,
 ) -> Result<bool, RestError> {
     if !matches!(field(post, "post_type").as_slice(), b"post" | b"page") {
         return unsupported("comment reads on other post types");
     }
     let id = int(&field(post, "ID"));
-    let password_filter = edit_access && crate::can(ctx, b"edit_post", &[Value::Int(id)])?;
-    if !password_filter && content::post_password_required(ctx, post) {
+    if !access && content::post_password_required(ctx, post) {
         return crate::can(ctx, b"edit_post", &[Value::Int(id)]);
     }
     check_post_read(ctx, post)
 }
 
 /// WP_REST_Comments_Controller::check_read_permission for a logged-out user.
-fn check_read_permission<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<bool, RestError> {
+fn check_read_permission<C: RestContext>(
+    ctx: &mut C,
+    comment: &Row,
+    q: &crate::params::Query,
+    requested: bool,
+) -> Result<bool, RestError> {
     let post_id = int(&field(comment, "comment_post_ID"));
     if field(comment, "comment_type") != b"note"
         && post_id != 0
         && let Some(post) = get_post(ctx, post_id)?
-        && check_read_post_permission(ctx, &post)?
+        && {
+            let access = password_access(ctx, &post, q, requested)?;
+            check_read_post_permission_for(ctx, &post, access)?
+        }
         && int(&field(comment, "comment_approved")) == 1
     {
         return Ok(true);
@@ -129,12 +151,14 @@ fn controller_comment<C: RestContext>(
 pub(crate) fn get_item_permission<C: RestContext>(
     ctx: &mut C,
     matched: &Matched,
+    q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let comment = match controller_comment(ctx, matched)? {
         Ok(comment) => comment,
         Err(error) => return Ok(Err(error)),
     };
-    if !check_read_permission(ctx, &comment)? {
+    // A single comment: ! empty( $request['id'] ).
+    if !check_read_permission(ctx, &comment, q, true)? {
         return Ok(Err(RestErrorResponse {
             code: "rest_cannot_read",
             message: "Sorry, you are not allowed to read this comment.",
@@ -143,7 +167,10 @@ pub(crate) fn get_item_permission<C: RestContext>(
     }
     let post_id = int(&field(&comment, "comment_post_ID"));
     if let Some(post) = get_post(ctx, post_id)?
-        && !check_read_post_permission(ctx, &post)?
+        && {
+            let access = password_access(ctx, &post, q, true)?;
+            !check_read_post_permission_for(ctx, &post, access)?
+        }
     {
         return Ok(Err(RestErrorResponse {
             code: "rest_cannot_read_post",
@@ -437,10 +464,11 @@ pub(crate) fn get_items_permission<C: RestContext>(
             // Notes on an attachment: check_read_post_permission through the
             // attachments controller, then the post type lacks notes support.
             let attachment_note = is_note && field(post, "post_type") == b"attachment";
+            let access = password_access(ctx, post, q, single)?;
             let readable = if attachment_note {
-                check_attachment_read_permission(ctx, post, single && q.edit)?
+                check_attachment_read_permission(ctx, post, access)?
             } else {
-                check_read_post_permission_for(ctx, post, single && q.edit)?
+                check_read_post_permission_for(ctx, post, access)?
             };
             if !readable {
                 return Ok(Err(RestErrorResponse {
@@ -527,11 +555,10 @@ fn forbidden_params(q: &crate::params::Query) -> Vec<&'static str> {
 fn check_attachment_read_permission<C: RestContext>(
     ctx: &mut C,
     post: &Row,
-    edit_access: bool,
+    access: bool,
 ) -> Result<bool, RestError> {
     let id = int(&field(post, "ID"));
-    let password_filter = edit_access && crate::can(ctx, b"edit_post", &[Value::Int(id)])?;
-    if !password_filter && content::post_password_required(ctx, post) {
+    if !access && content::post_password_required(ctx, post) {
         return crate::can(ctx, b"edit_post", &[Value::Int(id)]);
     }
     crate::posts::check_read_permission(ctx, post)
@@ -616,7 +643,8 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
             }));
         }
         let single = q.post.as_ref().is_some_and(|ids| ids.len() == 1);
-        if !check_read_post_permission_for(ctx, &post, single && q.edit)? {
+        let access = password_access(ctx, &post, q, single)?;
+        if !check_read_post_permission_for(ctx, &post, access)? {
             return Ok(Err(RestErrorResponse {
                 code: "rest_cannot_read_post",
                 message: "Sorry, you are not allowed to read the post for this comment.",
@@ -875,7 +903,9 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
             let Some(comment) = rows.iter().find(|r| int(&field(r, "comment_ID")) == *id) else {
                 continue;
             };
-            if !check_read_permission(ctx, comment)? {
+            // Only check password if a specific post was queried for.
+            let requested = q.post.as_ref().is_some_and(|ids| ids.len() == 1);
+            if !check_read_permission(ctx, comment, q, requested)? {
                 continue;
             }
             let mut response = prepare_item(ctx, comment)?;

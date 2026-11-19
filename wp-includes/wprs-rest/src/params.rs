@@ -397,7 +397,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.extend([("parent", IntArray), ("parent_exclude", IntArray)]);
             args.push(("post", PostIds));
             args.extend([("status", Arg::Key), ("type", Arg::Key)]);
-            args.extend(unported(&["password"]));
+            args.push(("password", Arg::Str));
         }
         r"/wp/v2/posts/(?P<id>[\d]+)"
         | r"/wp/v2/pages/(?P<id>[\d]+)"
@@ -421,7 +421,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         }
         r"/wp/v2/comments/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
-            args.extend(unported(&["password"]));
+            args.push(("password", Arg::Str));
         }
         r"/wp/v2/users/(?P<id>[\d]+)"
         | r"/wp/v2/categories/(?P<id>[\d]+)"

@@ -583,7 +583,7 @@ fn permission<C: RestContext>(
         ("/wp/v2/wp_pattern_category", "GET") => {
             terms::get_items_permission(ctx, &terms::WP_PATTERN_CATEGORY, q)
         }
-        (r"/wp/v2/comments/(?P<id>[\d]+)", "GET") => comments::get_item_permission(ctx, matched),
+        (r"/wp/v2/comments/(?P<id>[\d]+)", "GET") => comments::get_item_permission(ctx, matched, q),
         (r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)", "GET") => {
             terms::get_item_permission(ctx, &terms::WP_PATTERN_CATEGORY, matched, q)
         }
