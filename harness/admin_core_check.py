@@ -317,6 +317,20 @@ SITE_HEALTH_PROGRAMS = [
 ]
 
 
+PLUGIN_INSTALL = '/wp-admin/plugin-install.php'
+PLUGIN_INSTALL_PROGRAMS = [
+    ('plugin-install', 'administrator', 'GET', PLUGIN_INSTALL, None),
+    ('plugin-install-upload', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=upload', None),
+    ('plugin-install-search', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=search&type=term&s=forms', None),
+    ('plugin-install-popular', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=popular', None),
+    ('plugin-install-recommended', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=recommended', None),
+    ('plugin-install-favorites', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=favorites', None),
+    ('plugin-install-information', 'administrator', 'GET',
+     PLUGIN_INSTALL + '?tab=plugin-information&plugin=akismet', None),
+    ('plugin-install-editor', 'editor', 'GET', PLUGIN_INSTALL, None),
+]
+
+
 # An activation, then the next load's check_theme_switched() on both servers.
 SWITCH = {'after': [('administrator', '/wp-admin/themes.php?activated=true')],
           'before_compare': mirror_pattern_caches}
@@ -558,6 +572,7 @@ PROGRAMS = [
     *REVISION_PROGRAMS,
     *UPDATE_CORE_PROGRAMS,
     *SITE_HEALTH_PROGRAMS,
+    *PLUGIN_INSTALL_PROGRAMS,
 ]
 
 

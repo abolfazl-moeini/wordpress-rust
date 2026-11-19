@@ -27,6 +27,7 @@ mod menu;
 mod misc;
 mod options;
 mod page;
+mod plugin_install;
 mod plugins;
 mod privacy;
 mod privacy_export;
@@ -105,6 +106,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/users.php" => "users.php",
         "/wp-admin/themes.php" => "themes.php",
         "/wp-admin/plugins.php" => "plugins.php",
+        "/wp-admin/plugin-install.php" => "plugin-install.php",
         "/wp-admin/export.php" => "export.php",
         "/wp-admin/import.php" => "import.php",
         "/wp-admin/press-this.php" => "press-this.php",
