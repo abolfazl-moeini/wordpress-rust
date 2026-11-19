@@ -71,6 +71,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "user-new.php" {
         return super::user_edit::user_new(ctx, query);
     }
+    if pagenow == "export-personal-data.php" {
+        return super::privacy_requests::serve(ctx, query);
+    }
     if pagenow == "options-privacy.php" {
         return privacy_screen(ctx, query);
     }

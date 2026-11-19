@@ -54,7 +54,8 @@ mod type_objects;
 pub mod url;
 mod user_requests;
 pub use user_requests::{
-    UserRequest, get_user_request, mark_user_request_admin_notified, user_request_admin_notified,
+    REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
+    user_request_admin_notified, wp_create_user_request, wp_generate_user_request_key,
     wp_privacy_account_request_confirmed,
 };
 mod users;

@@ -78,7 +78,7 @@ pub fn wp_privacy_account_request_confirmed<
         "_wp_user_request_confirmed_timestamp",
         now.to_string().as_bytes(),
     )?;
-    update_status(ctx, id, b"request-confirmed")
+    update_status(ctx, id, b"request-confirmed", None)
 }
 
 /// (bool) get_post_meta( $request_id, '_wp_admin_notified', true ).
@@ -117,6 +117,7 @@ fn update_status<C: RestContext + wprs_options::transients::TransientContext>(
     ctx: &mut C,
     id: i64,
     status: &[u8],
+    password: Option<&[u8]>,
 ) -> Result<(), RestError> {
     for hook in [
         "wp_insert_post_empty_content",
@@ -202,24 +203,190 @@ fn update_status<C: RestContext + wprs_options::transients::TransientContext>(
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     let modified = site_time(ctx, now)?;
     let modified_gmt = wprs_php::date::gmdate_mysql(now).into_bytes();
-    ctx.update_rows(
-        "posts",
-        &[
-            ("post_title", Field::Text(field(&row, "post_title"))),
-            ("post_content", Field::Text(field(&row, "post_content"))),
-            ("post_excerpt", Field::Text(field(&row, "post_excerpt"))),
-            ("post_status", Field::Text(status.to_vec())),
-            ("comment_status", Field::Text(comment_status)),
-            ("post_modified", Field::Text(modified)),
-            ("post_modified_gmt", Field::Text(modified_gmt)),
-        ],
-        &[("ID", Field::Int(id))],
-    )
-    .map_err(model_error)?;
+    let mut fields = vec![
+        ("post_title", Field::Text(field(&row, "post_title"))),
+        ("post_content", Field::Text(field(&row, "post_content"))),
+        ("post_excerpt", Field::Text(field(&row, "post_excerpt"))),
+        ("post_status", Field::Text(status.to_vec())),
+        ("comment_status", Field::Text(comment_status)),
+        ("post_modified", Field::Text(modified)),
+        ("post_modified_gmt", Field::Text(modified_gmt)),
+    ];
+    if let Some(password) = password {
+        fields.push(("post_password", Field::Text(password.to_vec())));
+    }
+    ctx.update_rows("posts", &fields, &[("ID", Field::Int(id))])
+        .map_err(model_error)?;
     // wp_transition_post_status: _transition_post_status (the guid and
     // lastpostmodified branches need 'publish'; the count cache is not
     // persistent) and __clear_multi_author_cache.
     cron::clear_scheduled_hook(ctx, "publish_future_post", &[id])?;
     wprs_options::transients::delete(ctx, "is_multi_author")?;
     Ok(())
+}
+
+/// _wp_privacy_action_request_types().
+pub const REQUEST_TYPES: [&[u8]; 2] = [b"export_personal_data", b"remove_personal_data"];
+
+/// user.php::wp_create_user_request( $email, $action, array(), $status ):
+/// Ok(Err(message)) is the WP_Error. `email` and `action` are already
+/// sanitize_email()/sanitize_key() values.
+pub fn wp_create_user_request<C: RestContext + wprs_options::transients::TransientContext>(
+    ctx: &mut C,
+    email: &[u8],
+    action: &[u8],
+    confirmed: bool,
+) -> Result<Result<i64, &'static str>, RestError> {
+    if !wprs_formatting::email::is_email(ctx, email).to_bool() {
+        return Ok(Err("Invalid email address."));
+    }
+    if !REQUEST_TYPES.contains(&action) {
+        return Ok(Err("Invalid action name."));
+    }
+    let prefix = ctx.table_prefix();
+    let escaped = |v: &[u8]| String::from_utf8_lossy(&wprs_db::esc_sql(v)).into_owned();
+    let user_id = ctx
+        .query_column(&format!(
+            "SELECT ID FROM {prefix}users WHERE user_email = '{}' LIMIT 1",
+            escaped(email)
+        ))?
+        .first()
+        .map_or(0, |id| Value::String(id.clone()).to_int());
+    // The duplicate check (WP_Query on post_name, the exact title and the
+    // pending/confirmed statuses).
+    let duplicate = ctx.query_column(&format!(
+        "SELECT ID FROM {prefix}posts WHERE post_type = 'user_request' AND post_name IN ('{}') AND post_title = '{}' AND post_status IN ('request-pending', 'request-confirmed') LIMIT 1",
+        escaped(action),
+        escaped(email)
+    ))?;
+    if !duplicate.is_empty() {
+        return Ok(Err(
+            "An incomplete personal data request for this email address already exists.",
+        ));
+    }
+    let status: &[u8] = if confirmed {
+        b"request-confirmed"
+    } else {
+        b"request-pending"
+    };
+    insert_request(ctx, user_id, email, action, status).map(Ok)
+}
+
+/// wp_insert_post() of a new user_request: the stored shape
+/// wp_create_user_request() gives it (no editor, comments, revisions or
+/// taxonomies; not viewable), then the guid get_permalink() sets.
+fn insert_request<C: RestContext + wprs_options::transients::TransientContext>(
+    ctx: &mut C,
+    user_id: i64,
+    email: &[u8],
+    action: &[u8],
+    status: &[u8],
+) -> Result<i64, RestError> {
+    for hook in [
+        "wp_insert_post_empty_content",
+        "wp_insert_post_parent",
+        "wp_insert_post_data",
+        "pre_post_insert",
+        "transition_post_status",
+        "save_post",
+        "save_post_user_request",
+        "wp_insert_post",
+        "wp_after_insert_post",
+        "clean_post_cache",
+        "title_save_pre",
+        "content_save_pre",
+        "excerpt_save_pre",
+        "pre_post_title",
+        "pre_post_content",
+        "pre_post_status",
+        "pre_post_type",
+        "pre_post_name",
+        "name_save_pre",
+        "pre_post_author",
+        "pre_post_date",
+        "pre_post_date_gmt",
+        "wp_unique_post_slug",
+        "get_default_comment_status",
+        "pre_post_link",
+        "post_link",
+        "home_url",
+        "delete_transient",
+        "deleted_transient",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let new_status = String::from_utf8_lossy(status).into_owned();
+    require_unhooked(ctx, &format!("new_to_{new_status}"))?;
+    require_unhooked(ctx, &format!("{new_status}_user_request"))?;
+    // sanitize_post( 'db' ) of the title (kses for users without
+    // unfiltered_html) and the '[]' content.
+    let mut row = vec![
+        ("post_title".to_string(), Some(email.to_vec())),
+        ("post_content".to_string(), Some(b"[]".to_vec())),
+        ("post_excerpt".to_string(), Some(Vec::new())),
+    ];
+    sanitize_saved_row(ctx, &mut row)?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let date = site_time(ctx, now)?;
+    let date_gmt = wprs_php::date::gmdate_mysql(now).into_bytes();
+    let id = ctx
+        .insert_row(
+            "posts",
+            &[
+                ("post_author", Field::Int(user_id)),
+                ("post_date", Field::Text(date.clone())),
+                ("post_date_gmt", Field::Text(date_gmt.clone())),
+                ("post_content", Field::Text(field(&row, "post_content"))),
+                ("post_title", Field::Text(field(&row, "post_title"))),
+                ("post_excerpt", Field::Text(field(&row, "post_excerpt"))),
+                ("post_status", Field::Text(status.to_vec())),
+                ("comment_status", Field::text(b"closed")),
+                ("ping_status", Field::text(b"closed")),
+                ("post_password", Field::text(b"")),
+                ("post_name", Field::Text(action.to_vec())),
+                ("to_ping", Field::text(b"")),
+                ("pinged", Field::text(b"")),
+                ("post_modified", Field::Text(date)),
+                ("post_modified_gmt", Field::Text(date_gmt)),
+                ("post_content_filtered", Field::text(b"")),
+                ("post_parent", Field::Int(0)),
+                ("guid", Field::text(b"")),
+                ("menu_order", Field::Int(0)),
+                ("post_type", Field::text(b"user_request")),
+                ("post_mime_type", Field::text(b"")),
+                ("comment_count", Field::Int(0)),
+            ],
+        )
+        .map_err(model_error)? as i64;
+    // get_permalink(): user_request is a _builtin type, so it takes the
+    // post branch, which with plain permalinks is home_url( '?p=ID' ).
+    let home = match wprs_options::get(ctx, "home", None)? {
+        Value::String(home) => home,
+        _ => return unsupported("non-string home option"),
+    };
+    let guid = [home.as_slice(), b"/?p=", id.to_string().as_bytes()].concat();
+    ctx.update_rows(
+        "posts",
+        &[("guid", Field::Text(guid))],
+        &[("ID", Field::Int(id))],
+    )
+    .map_err(model_error)?;
+    cron::clear_scheduled_hook(ctx, "publish_future_post", &[id])?;
+    wprs_options::transients::delete(ctx, "is_multi_author")?;
+    Ok(id)
+}
+
+/// user.php::wp_generate_user_request_key( $request_id ): the plain key,
+/// after wp_update_post() stores its wp_fast_hash() in post_password.
+pub fn wp_generate_user_request_key<C: RestContext + wprs_options::transients::TransientContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Vec<u8>, RestError> {
+    require_unhooked(ctx, "random_password")?;
+    let key = wprs_auth::pluggable::generate_password(20)
+        .map_err(|_| RestError::Unsupported("random source".into()))?
+        .into_bytes();
+    let hash = wprs_auth::fast_hash::wp_fast_hash(&key);
+    update_status(ctx, id, b"request-pending", Some(&hash))?;
+    Ok(key)
 }

@@ -13,6 +13,48 @@ if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') { 
 $mode = $args[0];
 $file = $args[1];
 $data = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+if ($mode === 'setup-requests') {
+    // export-personal-data.php programs: the requests that exist before the
+    // request (none, a pending one for the duplicate check, or one of each
+    // listable status).
+    foreach ($data['requests'] as [$email, $status]) {
+        $id = wp_create_user_request($email, 'export_personal_data', [], $status);
+        if (is_wp_error($id)) { throw new RuntimeException('Could not create the request'); }
+        if ($status === 'confirmed') { update_post_meta($id, '_wp_user_request_confirmed_timestamp', time()); }
+    }
+    file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR));
+    chmod($file, 0600);
+    return;
+}
+if ($mode === 'prove-request') {
+    // wp_send_user_request() stored wp_fast_hash() of a fresh random key in
+    // the new request's post_password on each side and mailed the key. Prove
+    // each key against its side's hash and that they differ, then copy the
+    // reference's hash to the target.
+    $c = json_decode(file_get_contents((getenv('WPRS_HARNESS_SHARED') ?: dirname(__DIR__) . '/.local') . '/credentials.json'), true, 512, JSON_THROW_ON_ERROR);
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    $target = new mysqli('127.0.0.1', 'wprs_test', $c['wprs_password'], getenv('WPRS_TARGET_DB') ?: 'wprs_test', 3307);
+    $target->set_charset('utf8mb4');
+    $id = (int) $data['request_id'];
+    $stored = [
+        'reference' => (string) $wpdb->get_var($wpdb->prepare("SELECT post_password FROM $wpdb->posts WHERE ID = %d", $id)),
+        'wprs' => (string) (($target->query("SELECT post_password FROM wp_posts WHERE ID = $id")->fetch_row() ?? [''])[0]),
+    ];
+    $verified = [];
+    foreach (['reference', 'wprs'] as $side) {
+        $verified[$side] = $stored[$side] !== '' && wp_verify_fast_hash($data['keys'][$side], $stored[$side]);
+    }
+    $verified['distinct'] = $data['keys']['reference'] !== $data['keys']['wprs'];
+    $verified['shape'] = (bool) preg_match('/^[A-Za-z0-9]{20}$/', $data['keys']['reference'])
+        && (bool) preg_match('/^[A-Za-z0-9]{20}$/', $data['keys']['wprs']);
+    $data['verified'] = $verified;
+    $statement = $target->prepare('UPDATE wp_posts SET post_password=? WHERE ID=?');
+    $statement->bind_param('si', $stored['reference'], $id);
+    $statement->execute();
+    file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR));
+    chmod($file, 0600);
+    return;
+}
 if ($mode !== 'before') { throw new RuntimeException('Unknown confirm-action mode'); }
 $program = $data['program'];
 $action = str_contains($program, 'erase') ? 'remove_personal_data' : 'export_personal_data';

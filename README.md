@@ -82,8 +82,8 @@ administration email on Settings > General, the notice to the old
 address once that change is confirmed, and the two emails a self-registration
 on wp-login.php sends (to the administrator, and to the new user with a link
 to set a password), the "New WordPress Site" email `wprs install` sends to
-the administrator, the "Action Confirmed" email when a personal data request
-is confirmed, and from Users: the password reset email (users.php), the
+the administrator, the personal data request emails ("Confirm Action" from Tools >
+Export Personal Data, "Action Confirmed" when the requester confirms), and from Users: the password reset email (users.php), the
 "Password Changed" and "Email Changed" notices (user-edit.php), the
 profile email change request and its confirmation (profile.php), and the
 new user notifications from Add New User (user-new.php). Attachments, embedded images and `phpmailer_init` callbacks are
