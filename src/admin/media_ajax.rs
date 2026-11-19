@@ -397,9 +397,6 @@ fn save_attachment(ctx: &mut Ctx, request: &[Field]) -> Result<(u16, Vec<u8>)> {
         return failure;
     }
     let mime = field(&before, "post_mime_type");
-    if mime.starts_with(b"audio/") {
-        return unsupported("save-attachment ID3 fields for audio");
-    }
     let change = |key: &str| {
         request
             .iter()
@@ -464,6 +461,41 @@ fn save_attachment(ctx: &mut Ctx, request: &[Field]) -> Result<(u16, Vec<u8>)> {
                 &Value::String(collapsed.trim().as_bytes().to_vec()),
             )
             .map_err(|e| e.to_string())?;
+        }
+    }
+    // wp_attachment_is( 'audio' ): the 'edit' ID3 keys into the metadata.
+    let attached = meta_text(ctx, id, "_wp_attached_file")?;
+    let ext = wprs_media::filename::extension(attached.as_bytes()).to_ascii_lowercase();
+    if mime.starts_with(b"audio/")
+        && matches!(ext.as_slice(), b"mp3" | b"ogg" | b"flac" | b"m4a" | b"wav")
+    {
+        for hook in [
+            "wp_get_attachment_id3_keys",
+            "wp_update_attachment_metadata",
+            "wp_get_attachment_metadata",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+        let (mut changed, mut id3) = match meta(ctx, id, "_wp_attachment_metadata")? {
+            Some(Value::Array(a)) => (false, a),
+            _ => (true, PhpArray::new()),
+        };
+        for key in ["artist", "album"] {
+            let Some(value) = change(key) else {
+                continue;
+            };
+            if value.contains(&b'\\') || !wprs_rest::media_writes::simple_utf8_text(&value) {
+                return unsupported("save-attachment ID3 values sanitize_text_field changes");
+            }
+            changed = true;
+            id3.insert(
+                Key::from_bytes(key.as_bytes().to_vec()),
+                Value::String(value),
+            );
+        }
+        if changed {
+            wprs_rest::media_writes::update_attachment_metadata(ctx, id, id3)
+                .map_err(|e| e.to_string())?;
         }
     }
     let slug = field(&before, "post_name");

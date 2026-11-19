@@ -700,6 +700,12 @@ def programs(data):
                                    ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
         ('attachment-save-audio-blank', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                          upload_form(data, ids, 'tone', id3_artist=None, id3_album=None)]),
+        # The media modal's save-attachment with ID3 fields for audio.
+        ('ajax-save-attachment-audio', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        ajax(data, {'action': 'save-attachment', 'id': str(ids['next_upload']),
+                                                    'nonce': data['users']['administrator']['next_update_nonce'],
+                                                    'changes[artist]': 'Solo Act', 'changes[title]': 'Renamed tone'}),
+                                        ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
