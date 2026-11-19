@@ -93,6 +93,8 @@ pub struct FeedState {
     pub link_headers: Option<Vec<(String, String)>>,
 }
 
+use wprs_php::PhpArray;
+
 pub trait FeedContext:
     wprs_query::QueryContext
     + wprs_formatting::smilies::SmiliesContext
@@ -111,5 +113,31 @@ pub trait FeedContext:
     /// requests such as the block editor's preloads run inside it).
     fn is_admin(&self) -> bool {
         false
+    }
+    /// gallery_shortcode( $attr ), rendered by the theme layer (its image
+    /// and link helpers live there); None refuses.
+    fn gallery_shortcode(
+        &mut self,
+        _attr: &PhpArray,
+        _instance: i64,
+    ) -> Option<Result<Vec<u8>, FeedError>> {
+        None
+    }
+    /// wp_enqueue_style( 'wp-mediaelement' ) and wp_enqueue_script(
+    /// 'wp-mediaelement' ), then 'mediaelement-vimeo' for video. Hosts that
+    /// never print the queues ignore it.
+    fn enqueue_mediaelement(&mut self, _vimeo: bool) -> Result<(), FeedError> {
+        Ok(())
+    }
+    /// wp_playlist_shortcode( $attr ), rendered by the theme layer; None
+    /// refuses.
+    fn playlist_shortcode(&mut self, _attr: &PhpArray) -> Option<Result<Vec<u8>, FeedError>> {
+        None
+    }
+    /// wp_get_attachment_url( $id ), owned by the theme layer.
+    fn attachment_url(&mut self, _id: i64) -> Result<Option<Vec<u8>>, FeedError> {
+        Err(FeedError::Unsupported(
+            "wp_get_attachment_url outside the theme layer".into(),
+        ))
     }
 }

@@ -69,6 +69,14 @@ def local(step):
     return {**step, 'headers': {**step['headers'], 'Host': 'localhost'}}
 
 
+def mp3_frames(header, count):
+    """An untagged MPEG-1 Layer III stream of identical unpadded frames."""
+    bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+    rates = [44100, 48000, 32000]
+    length = 144 * bitrates[header[0] >> 4] * 1000 // rates[(header[0] >> 2) & 3]
+    return (b'\xff\xfb' + header + bytes(length - 4)) * count
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -142,6 +150,21 @@ def attachment_form(data, ids, user='administrator', **changes):
               'attachment_url': 'http://127.0.0.1:8081/wp-content/uploads/2020/01/sized.jpg',
               'original_publish': 'Update', 'save': 'Update', 'advanced_view': '1', 'comment_status': 'open',
               'post_name': 'sized-fixture'}
+    fields.update(changes)
+    return admin_form(data, '/wp-admin/post.php', {k: v for k, v in fields.items() if v is not None}, user=user)
+
+
+def upload_form(data, ids, name, user='administrator', **changes):
+    """The edit screen's Update submission for the program's first upload
+    (ids['next_upload']), an audio attachment with an empty description."""
+    upload = str(ids['next_upload'])
+    fields = {'_wpnonce': data['users'][user]['next_update_nonce'], '_wp_http_referer': f'/wp-admin/post.php?post={upload}&action=edit',
+              'user_ID': str(data['users'][user]['id']), 'action': 'editpost', 'originalaction': 'editpost',
+              'post_author': '0', 'post_type': 'attachment', 'original_post_status': 'inherit', 'referredby': '',
+              '_wp_original_http_referer': '', 'post_ID': upload, 'post_title': name, 'excerpt': '', 'content': '',
+              'attachment_url': f'http://127.0.0.1:8081/wp-content/uploads/{name}.mp3', '_thumbnail_id': '-1',
+              'id3_artist': '', 'id3_album': '', 'original_publish': 'Update', 'save': 'Update', 'advanced_view': '1',
+              'comment_status': 'open', 'post_name': name}
     fields.update(changes)
     return admin_form(data, '/wp-admin/post.php', {k: v for k, v in fields.items() if v is not None}, user=user)
 
@@ -223,6 +246,7 @@ def with_iptc(jpeg, records):
 def programs(data):
     ids = data['ids']
     image = {key: base64.b64decode(value) for key, value in data['images'].items()}
+    video = {name: (Path(__file__).resolve().parent / 'media' / f'{name}.mp4').read_bytes() for name in ('64x48', '320x240', '160x90', '48x64')}
     prose = b'Hello from the media harness.\nSecond line of plain prose.\n'
     png = image['png-64x48']
     thumb, medium = image['jpeg-150x150'], image['jpeg-300x225']
@@ -525,6 +549,230 @@ def programs(data):
         ('post-edit-attachment-message', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=edit&message=1')]),
         ('post-edit-attachment-message-out-of-range', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized'])
                                                                   + '&action=edit&message=11')]),
+        # upload.php list-mode bulk actions (delete, attach, detach), the
+        # filter-submit redirect and the result notices.
+        ('upload-bulk-delete', [admin_page(data, '/wp-admin/upload.php?mode=list&action=delete&media%5B%5D=' + str(ids['sized'])
+                                           + '&_wpnonce=' + data['users']['administrator']['bulk_media_nonce']),
+                                get('/wp/v2/media/' + str(ids['sized']))]),
+        ('upload-bulk-delete-referer', [{**admin_page(data, '/wp-admin/upload.php?mode=list&action=delete&media%5B%5D='
+                                                      + str(ids['sized']) + '&_wpnonce='
+                                                      + data['users']['administrator']['bulk_media_nonce']),
+                                         'headers': {'Referer': 'http://127.0.0.1:8081/wp-admin/upload.php?mode=list&paged=1&deleted=3'}}]),
+        ('upload-bulk-bad-nonce', [admin_page(data, '/wp-admin/upload.php?mode=list&action=delete&media%5B%5D='
+                                              + str(ids['sized']) + '&_wpnonce=0123456789')]),
+        ('upload-bulk-no-action', [admin_page(data, '/wp-admin/upload.php?mode=list&action=-1&media%5B%5D=' + str(ids['sized'])
+                                              + '&_wpnonce=' + data['users']['administrator']['bulk_media_nonce'])]),
+        ('upload-bulk-attach', [admin_page(data, '/wp-admin/upload.php?mode=list&found_post_id=' + str(ids['published'])
+                                           + '&media%5B%5D=' + str(ids['sized']) + '&_wpnonce='
+                                           + data['users']['administrator']['bulk_media_nonce']),
+                                get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('upload-bulk-detach', [async_upload(data, 'pixel.png', png, 'image/png', post_id=str(ids['published'])),
+                                admin_page(data, '/wp-admin/upload.php?mode=list&parent_post_id=' + str(ids['published'])
+                                           + '&media%5B%5D={last}&_wpnonce=' + data['users']['administrator']['bulk_media_nonce']),
+                                get('/wp/v2/media/{last}&context=edit')]),
+        ('upload-bulk-author-delete', [admin_page(data, '/wp-admin/upload.php?mode=list&action=delete&media%5B%5D='
+                                                  + str(ids['sized']) + '&_wpnonce=' + data['users']['author']['bulk_media_nonce'],
+                                                  user='author')]),
+        ('upload-filter-redirect', [admin_page(data, '/wp-admin/upload.php?mode=list&m=0&filter_action=Filter'
+                                               '&_wp_http_referer=%2Fwp-admin%2Fupload.php%3Fmode%3Dlist&_wpnonce='
+                                               + data['users']['administrator']['bulk_media_nonce'])]),
+        ('upload-list-deleted-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&deleted=2')]),
+        ('upload-list-detach-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&detach=1&paged=1')]),
+        ('upload-list-message-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&message=1')]),
+        ('upload-grid-attached-notice', [admin_page(data, '/wp-admin/upload.php?mode=grid&attached=1203')]),
+        ('upload-grid-posted-notice', [admin_page(data, '/wp-admin/upload.php?mode=grid&posted=1')]),
+        # The media modal's get-attachment and delete-post actions, and the
+        # query-attachments search, parent and author arguments.
+        ('ajax-get-attachment', [ajax(data, {'action': 'get-attachment', 'id': str(ids['sized'])})]),
+        ('ajax-get-attachment-missing', [ajax(data, {'action': 'get-attachment', 'id': '999999'}),
+                                         ajax(data, {'action': 'get-attachment', 'id': str(ids['sized_post'])}),
+                                         ajax(data, {'action': 'get-attachment'})]),
+        ('ajax-get-attachment-subscriber', [ajax(data, {'action': 'get-attachment', 'id': str(ids['sized'])}, user='subscriber')]),
+        ('ajax-delete-post-attachment', [ajax(data, {'action': 'delete-post', 'id': str(ids['sized']),
+                                                     '_wpnonce': data['users']['administrator']['sized_delete_nonce']}),
+                                         get('/wp/v2/media/' + str(ids['sized']))]),
+        ('ajax-delete-post-bad-nonce', [ajax(data, {'action': 'delete-post', 'id': str(ids['sized']), '_wpnonce': '0123456789'})]),
+        ('ajax-delete-post-author', [ajax(data, {'action': 'delete-post', 'id': str(ids['sized']),
+                                                 '_ajax_nonce': data['users']['author']['sized_delete_nonce']}, user='author')]),
+        ('ajax-query-attachments-search', [raw('harbour-view.png', png, 'image/png'),
+                                           ajax(data, {**GRID, 'query[s]': 'harbour'}),
+                                           ajax(data, {**GRID, 'query[s]': 'sized'}),
+                                           ajax(data, {**GRID, 'query[s]': 'no-such-media'})]),
+        ('ajax-query-attachments-parent-author', [async_upload(data, 'pixel.png', png, 'image/png', post_id=str(ids['published'])),
+                                                  raw('wide.png', image['png-800x600'], 'image/png', user='author'),
+                                                  ajax(data, {**GRID, 'query[post_parent]': str(ids['published'])}),
+                                                  ajax(data, {**GRID, 'query[author]': str(data['users']['author']['id'])})]),
+        # POST /wp/v2/media/{id}/post-process (wp_update_image_subsizes): the
+        # sub-sizes a generate_sub_sizes=false upload skipped, a no-op for a
+        # complete upload, and the action argument's validation.
+        ('rest-post-process-missing-sizes', [{**raw('photo.jpg', medium, 'image/jpeg'),
+                                              'route': '/wp/v2/media&generate_sub_sizes=false'},
+                                             json_step('POST', '/wp/v2/media/{last}/post-process',
+                                                       {'action': 'create-image-subsizes'})]),
+        ('rest-post-process-complete', [raw('wide.png', image['png-800x600'], 'image/png'),
+                                        json_step('POST', '/wp/v2/media/{last}/post-process',
+                                                  {'action': 'create-image-subsizes'})]),
+        ('rest-post-process-text', [raw('notes.txt', prose, 'text/plain'),
+                                    json_step('POST', '/wp/v2/media/{last}/post-process', {'action': 'create-image-subsizes'})]),
+        ('rest-post-process-bad-action', [json_step('POST', '/wp/v2/media/' + str(ids['sized']) + '/post-process',
+                                                    {'action': 'other'}),
+                                          json_step('POST', '/wp/v2/media/' + str(ids['sized']) + '/post-process', {})]),
+        ('rest-post-process-missing', [json_step('POST', '/wp/v2/media/999999/post-process', {'action': 'create-image-subsizes'})]),
+        ('rest-post-process-author', [json_step('POST', '/wp/v2/media/' + str(ids['sized']) + '/post-process',
+                                                {'action': 'create-image-subsizes'}, user='author')]),
+        # query-attachments post__in / post__not_in lists (the gallery
+        # frame's selection order) and orderby=post__in.
+        ('ajax-query-attachments-post-in', [raw('pixel.png', png, 'image/png'),
+                                            ajax(data, {**GRID, 'query[post__in][]': str(ids['sized']),
+                                                        'query[orderby]': 'post__in'}),
+                                            ajax(data, {**GRID, 'query[post__not_in][]': str(ids['sized'])})]),
+        # The [gallery] shortcode on the front end (gallery_shortcode, html5):
+        # explicit ids with each link mode, and the post's attached images.
+        ('front-gallery-shortcode-ids', [json_step('POST', '/wp/v2/posts', {
+                                             'title': 'Gallery ids', 'status': 'publish',
+                                             'content': '[gallery ids="' + str(ids['sized']) + '" columns="2"]\n\n'
+                                                        '[gallery ids="' + str(ids['sized']) + '" link="file" size="medium"]\n\n'
+                                                        '[gallery ids="' + str(ids['sized']) + '" link="none"]'}),
+                                         page('/?p={last}')]),
+        ('front-gallery-shortcode-children', [json_step('POST', '/wp/v2/posts', {
+                                                  'title': 'Gallery children', 'status': 'publish',
+                                                  'content': '[gallery]'}),
+                                              {**raw('wide.png', image['png-800x600'], 'image/png'),
+                                               'route': '/wp/v2/media&post={last}'},
+                                              page('/?name=gallery-children')]),
+        ('front-gallery-shortcode-empty', [json_step('POST', '/wp/v2/posts', {
+                                               'title': 'Gallery empty', 'status': 'publish',
+                                               'content': '[gallery ids="999999"]\n\n[gallery ids="999998" orderby="rand"]'}),
+                                           page('/?p={last}')]),
+        # GET /wp/v2/media collection filters: media_type, mime_type and the
+        # search that also matches file names (parent=0 leaves out att-self,
+        # whose parent cycle is a PHP fatal error).
+        ('rest-media-type-filters', [raw('notes.txt', prose, 'text/plain'), raw('harbour-view.png', png, 'image/png'),
+                                     get('/wp/v2/media&parent=0&media_type=image', user=None),
+                                     get('/wp/v2/media&parent=0&media_type[]=text&media_type[]=image', user=None),
+                                     get('/wp/v2/media&parent=0&mime_type=image/png', user=None),
+                                     get('/wp/v2/media&parent=0&mime_type=image/x-unknown', user=None),
+                                     get('/wp/v2/media&parent=0&media_type=bogus', user=None)]),
+        ('rest-media-search', [raw('harbour-view.png', png, 'image/png'),
+                               get('/wp/v2/media&parent=0&search=harbour', user=None),
+                               get('/wp/v2/media&parent=0&search=sized', user=None),
+                               get('/wp/v2/media&parent=0&search=nothing-here', user=None)]),
+        # [video] and [audio] without sources on a post with no attached
+        # media: null output.
+        ('front-media-shortcodes-empty', [json_step('POST', '/wp/v2/posts', {
+                                              'title': 'Media shortcodes', 'status': 'publish',
+                                              'content': 'Before\n\n[video]\n\n[audio]\n\nAfter'}),
+                                          page('/?p={last}')]),
+        # [audio] with a source: the mediaelement markup, late styles and
+        # footer scripts; a source of another type is a plain link.
+        ('front-media-audio-src', [json_step('POST', '/wp/v2/posts', {
+                                       'title': 'Audio source', 'status': 'publish',
+                                       'content': 'Before\n\n[audio src="http://example.org/song.mp3"]\n\n[audio src="http://example.org/notes.txt"]\n\nAfter'}),
+                                   page('/?p={last}')]),
+        # Boolean, preload and type attributes, a source with a query
+        # string, and the logged-in page with the toolbar.
+        # Untagged constant-bitrate MP3 uploads (wp_read_audio_metadata):
+        # REST raw and multipart, the admin uploader, and other frame shapes.
+        ('raw-mp3-cbr', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'), get('/wp/v2/media/{last}'),
+                         page('/?attachment_id={last}')]),
+        ('raw-mp3-mono-48k', [raw('mono.mp3', mp3_frames(b'\x54\xc0', 75), 'audio/mpeg')]),
+        ('raw-mp3-joint-320k', [raw('joint.mp3', mp3_frames(b'\xe8\x40', 130), 'audio/mpeg')]),
+        ('raw-mp3-one-frame', [raw('blip.mp3', mp3_frames(b'\xe8\x00', 1), 'audio/mpeg')]),
+        # Under 170 bytes getID3's tag probes throw: only the file size.
+        ('raw-mp3-under-170-bytes', [raw('p144.mp3', mp3_frames(b'\x18\x00', 1), 'audio/mpeg')]),
+        ('raw-mp3-under-128-bytes', [raw('p96.mp3', mp3_frames(b'\x14\x00', 1), 'audio/mpeg')]),
+        ('raw-mp3-two-small-frames', [raw('blips.mp3', mp3_frames(b'\x10\x00', 2), 'audio/mpeg')]),
+        ('async-mp3-post', [async_upload(data, 'tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg', post_id=str(ids['published'])),
+                            admin_page(data, '/wp-admin/upload.php?mode=list')]),
+        # The uploader's audio description ("tone".) on the edit screen.
+        ('async-mp3-edit', [async_upload(data, 'tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                            admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        # Audio attachments in the media modal: length, ID3 keys and icon.
+        ('ajax-query-attachments-audio', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                          raw('long.mp3', mp3_frames(b'\xe8\x40', 1600), 'audio/mpeg'),
+                                          raw('p96.mp3', mp3_frames(b'\x14\x00', 1), 'audio/mpeg'),
+                                          ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('attachment-edit-audio', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                   admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        # Saving the audio edit screen: ID3 fields into the metadata.
+        ('attachment-save-audio', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                   upload_form(data, ids, 'tone', id3_artist='The Band', id3_album='First Light'),
+                                   admin_page(data, '/wp-admin/post.php?post={last}&action=edit'),
+                                   ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('attachment-save-audio-blank', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                         upload_form(data, ids, 'tone', id3_artist=None, id3_album=None)]),
+        # The media modal's save-attachment with ID3 fields for audio.
+        ('ajax-save-attachment-audio', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        ajax(data, {'action': 'save-attachment', 'id': str(ids['next_upload']),
+                                                    'nonce': data['users']['administrator']['next_update_nonce'],
+                                                    'changes[artist]': 'Solo Act', 'changes[title]': 'Renamed tone'}),
+                                        ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('front-media-playlist', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                  json_step('POST', '/wp/v2/posts', {
+                                      'title': 'Playlist', 'status': 'publish',
+                                      'content': f'Songs\n\n[playlist ids="{ids["next_upload"]}"]'}),
+                                  page('/?p={last}')]),
+        # Two tracks in ids order, attribute variants (images="false" is
+        # still truthy for the images), and an attached-children playlist.
+        ('front-media-playlist-attrs', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        raw('long.mp3', mp3_frames(b'\xe8\x40', 70), 'audio/mpeg'),
+                                        json_step('POST', '/wp/v2/posts', {
+                                            'title': 'Playlist attributes', 'status': 'publish',
+                                            'content': f'[playlist ids="{ids["next_upload"] + 1},{ids["next_upload"]}" style="dark" tracklist="false" images="false" artists="0"]'}),
+                                        page('/?p={last}')]),
+        ('front-media-playlist-children', [json_step('POST', '/wp/v2/posts', {
+                                               'title': 'Children playlist', 'slug': 'children-playlist', 'status': 'publish',
+                                               'content': '[playlist]\n\n[playlist type="audio" order="DESC"]'}),
+                                           raw_route('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg', '/wp/v2/media&post={last}'),
+                                           page('/?name=children-playlist'),
+                                           page('/?name=children-playlist', user='administrator')]),
+        # Untagged single-track H.264 MP4 uploads (wp_read_video_metadata).
+        ('raw-mp4-h264', [raw('clip.mp4', video['64x48'], 'video/mp4'), get('/wp/v2/media/{last}')]),
+        ('raw-mp4-sizes', [raw('wide.mp4', video['320x240'], 'video/mp4'), raw('short.mp4', video['160x90'], 'video/mp4'),
+                           raw('tall.mp4', video['48x64'], 'video/mp4')]),
+        # [video] without a source on a post with attached video.
+        ('front-media-video-attached', [json_step('POST', '/wp/v2/posts', {
+                                            'title': 'Attached video', 'slug': 'attached-video-shortcode', 'status': 'publish',
+                                            'content': '[video]\n\n[video width="320" height="180" autoplay="1"]'}),
+                                        raw_route('clip.mp4', video['320x240'], 'video/mp4', '/wp/v2/media&post={last}'),
+                                        page('/?name=attached-video-shortcode')]),
+        # Video attachments in the media modal: size, length and icon.
+        ('ajax-query-attachments-video', [raw('clip.mp4', video['64x48'], 'video/mp4'),
+                                          raw('tall.mp4', video['48x64'], 'video/mp4'),
+                                          ajax(data, {**GRID, 'query[post_mime_type]': 'video'})]),
+        ('attachment-edit-video', [raw('clip.mp4', video['320x240'], 'video/mp4'),
+                                   admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        # A video playlist: per-track dimensions, the last rescaled height
+        # for the player.
+        ('front-media-playlist-video', [raw('wide.mp4', video['320x240'], 'video/mp4'),
+                                        raw('short.mp4', video['160x90'], 'video/mp4'),
+                                        json_step('POST', '/wp/v2/posts', {
+                                            'title': 'Video playlist', 'status': 'publish',
+                                            'content': f'[playlist type="video" ids="{ids["next_upload"]},{ids["next_upload"] + 1}"]'}),
+                                        page('/?p={last}')]),
+        # A post with a featured image in REST: the has-post-thumbnail class
+        # and the featuredmedia link, as a visitor and in the edit context.
+        ('rest-post-featured-media', [get(f'/wp/v2/posts/{ids["sized_post"]}', user=None),
+                                      get(f'/wp/v2/posts/{ids["sized_post"]}&context=edit'),
+                                      get(f'/wp/v2/posts&include={ids["sized_post"]}&_fields=id,class_list,_links', user=None)]),
+        # [audio] without a source on a post with attached audio.
+        ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
+                                            'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
+                                            'content': '[audio]\n\n[audio loop="1"]'}),
+                                        raw_route('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg', '/wp/v2/media&post={last}'),
+                                        page('/?name=attached-audio-shortcode')]),
+        # [video] with sources, attributes, inner content and a source of
+        # another type, next to [audio].
+        ('front-media-video-src', [json_step('POST', '/wp/v2/posts', {
+                                       'title': 'Video source', 'status': 'publish',
+                                       'content': 'Intro\n\n[video webm="http://example.org/v.webm" ogv="http://example.org/v.ogv" width="0" class=""]<track kind="captions" src="http://example.org/c.vtt">\n\t</track>\n[/video]\n\n[video src="http://example.org/clip.mp4" poster="http://example.org/p.jpg?a=1&b=2" width="800" height="450" loop="yes" muted="1" preload="auto"]\n\n[video src="http://example.org/doc.pdf"]\n\n[audio src="http://example.org/a.mp3"]'}),
+                                   page('/?p={last}'),
+                                   page('/?p={last}', user='administrator')]),
+        ('front-media-audio-attrs', [json_step('POST', '/wp/v2/posts', {
+                                         'title': 'Audio attributes', 'status': 'publish',
+                                         'content': '[audio mp3="http://example.org/a.mp3" ogg="http://example.org/a.ogg" loop="on" autoplay="1" muted="FALSE" preload="metadata" class="my-player" style=""]\n\n[audio src="http://example.org/b.wav?x=1&y=2" preload="sometimes" muted="true"]\n\n[audio wav="http://example.org/c.txt"]'}),
+                                     page('/?p={last}'),
+                                     page('/?p={last}', user='administrator')]),
     ]
 
 
