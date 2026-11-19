@@ -1082,8 +1082,8 @@ fn dodelete(
     redirect_to(ctx, admin, location)
 }
 
-/// The `resetpassword` action. Sending the reset mail (retrieve_password)
-/// is not ported, so any other user refuses before the first write.
+/// The `resetpassword` action: retrieve_password() for each requested user
+/// but the current one (err_admin_reset is set and then overwritten).
 fn resetpassword(
     ctx: &mut Ctx,
     admin: &mut Admin,
@@ -1099,19 +1099,40 @@ fn resetpassword(
         return redirect_to(ctx, admin, redirect.to_vec());
     }
     let current = i64::try_from(admin.user_id).map_err(|_| "user IDs past i64")?;
-    for id in requested_ids(request, "users") {
-        if !can(ctx, "edit_user", &[Value::Int(id)])? {
+    let ids = requested_ids(request, "users");
+    // The source dies on a forbidden user mid-loop, after resetting the
+    // earlier ones; that error is not ported, so every user is checked
+    // first and a refusal comes before any reset.
+    for id in &ids {
+        if !can(ctx, "edit_user", &[Value::Int(*id)])? {
             return unsupported("the reset password permission error");
         }
+    }
+    let mut reset_count = 0;
+    for id in ids {
         if id == current {
             continue;
         }
-        return unsupported("sending password reset mail (wp_mail is not ported)");
+        // get_userdata( $id )->user_login.
+        let p = ctx.table_prefix();
+        let login = ctx
+            .query_column(&format!(
+                "SELECT user_login FROM {p}users WHERE ID = {id} LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next();
+        let Some(login) = login else {
+            return unsupported("resetting the password of a missing user");
+        };
+        if crate::login::retrieve_password(ctx, &login)? {
+            reset_count += 1;
+        }
     }
     let location = super::terms::add_args(
         ctx,
         &[
-            ("reset_count", Value::Int(0)),
+            ("reset_count", Value::Int(reset_count)),
             ("update", Value::String(b"resetpassword".to_vec())),
         ],
         redirect,

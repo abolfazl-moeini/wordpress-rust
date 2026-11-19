@@ -81,9 +81,9 @@ option insert, checks that data is empty despite advanced AUTO_INCREMENT state,
 and verifies that the installer lock was released. Successful data state still
 matches the pinned PHP initializer, apart from the mandated JSON storage codec.
 
-## Fresh install skips update checks, the permalink probe and the setup email
+## Fresh install skips update checks and the permalink probe
 
-`wprs install` follows wp-admin/includes/upgrade.php::wp_install with three
+`wprs install` follows wp-admin/includes/upgrade.php::wp_install with two
 recorded differences (ADR 0013):
 
 - The `wp_version_check`, `wp_update_plugins` and `wp_update_themes` events are
@@ -93,12 +93,13 @@ recorded differences (ADR 0013):
   external HTTP blocked, as the harness reference is configured, WordPress falls
   back to plain permalinks; that final state is what the Rust installer leaves.
   Server rewrite files (.htaccess/web.config) are never written.
-- The new-site notification email is not sent; there is no mail subsystem yet.
-  A generated administrator password is printed once by the command instead.
 
 `installer:fresh-site` runs the real `wp_install()` against side-by-side tables
-with those three behaviors disabled and compares every row of all 12 tables,
-apart from the JSON storage codec, bcrypt salts and wall-clock timestamps.
+with those two behaviors disabled and compares every row of all 12 tables,
+apart from the JSON storage codec, bcrypt salts and wall-clock timestamps. The
+new-site email (wp_new_blog_notification) is sent through wp_mail and
+compared as captured mail; a generated password is also printed once by the
+command.
 
 ## Remote block patterns are never loaded
 

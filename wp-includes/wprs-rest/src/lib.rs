@@ -53,6 +53,14 @@ mod terms;
 mod themes;
 mod type_objects;
 pub mod url;
+mod user_requests;
+pub use user_requests::{
+    REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
+    mark_user_request_user_notified, user_request_admin_notified, user_request_user_notified,
+    wp_create_user_request, wp_delete_user_request, wp_generate_user_request_key,
+    wp_personal_data_cleanup_requests, wp_privacy_account_request_confirmed,
+    wp_privacy_completed_request,
+};
 mod users;
 mod view_config;
 
@@ -150,6 +158,28 @@ pub trait RestContext:
     /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         Err("get_available_languages".into())
+    }
+    /// wp_set_comment_status()'s 'approve' case adds
+    /// wp_new_comment_notify_postauthor to the wp_set_comment_status action
+    /// for the rest of the request. Called before the write with the status
+    /// being set (`approving` for 'approve'/'1'): records the add_action and
+    /// refuses what the callback could not do. Default: mail is unavailable.
+    fn comment_status_notify_check(
+        &mut self,
+        _comment_id: i64,
+        _status: &[u8],
+        approving: bool,
+    ) -> Result<(), String> {
+        if approving {
+            Err("approving comments (post author notification mail)".into())
+        } else {
+            Ok(())
+        }
+    }
+    /// do_action( 'wp_set_comment_status', $comment_id, $status ) with the
+    /// callback above when it was added.
+    fn comment_status_set(&mut self, _comment_id: i64) -> Result<(), String> {
+        Ok(())
     }
 }
 

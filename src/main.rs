@@ -6,6 +6,7 @@ mod autoload_vectors;
 mod block_vectors;
 mod cache_vectors;
 mod cap_check;
+mod comment_notify;
 mod comment_post;
 pub mod config;
 mod cron;
@@ -211,6 +212,11 @@ struct Ctx {
     unported_write_constant: Option<&'static str>,
     /// _show_post_preview() verified the preview nonce on this request.
     show_post_preview: bool,
+    /// wp_set_comment_status( ..., 'approve' ) added
+    /// wp_new_comment_notify_postauthor to the wp_set_comment_status action.
+    comment_status_notify: bool,
+    /// wp_mail delivery settings (`[mail]`).
+    mail: Arc<wprs_mail::MailConfig>,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -370,6 +376,7 @@ struct Boot {
     secrets: Arc<wprs_auth::cookie::Secrets>,
     unported_login_constant: Option<&'static str>,
     unported_write_constant: Option<&'static str>,
+    mail: Arc<wprs_mail::MailConfig>,
 }
 
 /// Constants whose REST post-write effects (trash lifetime, revision limits,
@@ -583,6 +590,8 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
             show_post_preview: false,
+            comment_status_notify: false,
+            mail: Arc::clone(&state.mail),
         };
         ctx.theme.mobile = mobile;
         if conditional {
@@ -655,6 +664,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             wprs_blocks::render::register_defaults(&mut hooks);
             wprs_feeds::content::register_defaults(&mut hooks);
             wprs_auth::capabilities::register_defaults(&mut hooks, database.prefix());
+            // user_register's wp_maybe_update_user_counts (registration).
+            wprs_model::user::register_defaults(&mut hooks);
             let secrets = Arc::new(config.secrets());
             let unported_login_constant = LOGIN_CONSTANTS
                 .iter()
@@ -663,6 +674,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             let asset_root = root.canonicalize()?;
             let _ = login::INSTALL_ROOT.set(asset_root.clone());
             let boot = Arc::new(Boot {
+                mail: Arc::new(config.mail.clone()),
                 asset_root,
                 secrets,
                 unported_login_constant,
@@ -812,6 +824,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         unported_login_constant: None,
                         unported_write_constant: None,
                         show_post_preview: false,
+                        comment_status_notify: false,
+                        mail: Arc::new(config.mail.clone()),
                         method_override: None,
                     };
                     let result = (|| {
@@ -956,6 +970,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     unported_login_constant: None,
                     unported_write_constant: None,
                     show_post_preview: false,
+                    comment_status_notify: false,
+                    mail: Default::default(),
                     method_override: None,
                 };
                 ctx.request_uri = path.as_bytes().to_vec();
@@ -1040,6 +1056,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_login_constant: None,
                 unported_write_constant: None,
                 show_post_preview: false,
+                comment_status_notify: false,
+                mail: Default::default(),
                 method_override: None,
             };
             let mut results = Vec::new();
@@ -1117,6 +1135,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_login_constant: None,
                 unported_write_constant: None,
                 show_post_preview: false,
+                comment_status_notify: false,
+                mail: Default::default(),
                 method_override: None,
             };
             let result = transient_vectors::live_probe(&mut ctx);
@@ -1457,6 +1477,8 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         unported_login_constant: None,
         unported_write_constant: None,
         show_post_preview: false,
+        comment_status_notify: false,
+        mail: Default::default(),
         rest_body: Default::default(),
         request_headers: Default::default(),
         method_override: None,
@@ -1931,6 +1953,37 @@ impl wprs_blocks::render::RenderContext for Ctx {
         })
     }
 }
+impl wprs_mail::MailContext for Ctx {
+    fn mail_config(&self) -> Arc<wprs_mail::MailConfig> {
+        Arc::clone(&self.mail)
+    }
+    /// network_home_url() is home_url() on a single site.
+    fn network_home_url(&mut self) -> Result<Vec<u8>, wprs_mail::MailError> {
+        login::home_url(self, "").map_err(wprs_mail::MailError::Context)
+    }
+    /// get_bloginfo( 'charset' ).
+    fn blog_charset(&mut self) -> Result<Vec<u8>, wprs_mail::MailError> {
+        let value = wprs_options::get(self, "blog_charset", None)
+            .map_err(|e| wprs_mail::MailError::Context(e.to_string()))?;
+        Ok(match value {
+            wprs_php::Value::String(v) if !v.is_empty() => v,
+            _ => b"UTF-8".to_vec(),
+        })
+    }
+    fn mail_time(&mut self) -> i64 {
+        wprs_auth::cookie::AuthContext::now(self)
+    }
+    /// `$_SERVER['SERVER_NAME']`: the Host header without its port.
+    fn server_name(&self) -> Vec<u8> {
+        let host = &self.request_host;
+        match host.iter().rposition(|b| *b == b':') {
+            Some(at) if !host.starts_with(b"[") || host[..at].ends_with(b"]") => {
+                host[..at].to_vec()
+            }
+            _ => host.clone(),
+        }
+    }
+}
 impl wprs_feeds::FeedContext for Ctx {
     fn feed_state(&mut self) -> &mut wprs_feeds::FeedState {
         &mut self.feed
@@ -2001,6 +2054,26 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
+    }
+    fn comment_status_notify_check(
+        &mut self,
+        comment_id: i64,
+        status: &[u8],
+        approving: bool,
+    ) -> Result<(), String> {
+        if approving {
+            self.comment_status_notify = true;
+        }
+        if !self.comment_status_notify {
+            return Ok(());
+        }
+        comment_notify::status_check(self, comment_id, status)
+    }
+    fn comment_status_set(&mut self, comment_id: i64) -> Result<(), String> {
+        if !self.comment_status_notify {
+            return Ok(());
+        }
+        comment_notify::new_comment_notify_postauthor(self, comment_id)
     }
 }
 

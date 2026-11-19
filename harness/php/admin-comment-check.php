@@ -9,7 +9,7 @@ $file = $args[1];
 $data = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
 $write = static function () use (&$data, $file) { file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR)); chmod($file, 0600); };
 if ($mode === 'setup') {
-    // Approving notifies the post author by mail, which the port refuses.
+    // Off for the programs below; the *-notify programs turn it on.
     update_option('comments_notify', '0');
     $data['ids'] = get_option('wprs_fixture_ids');
     $data['home'] = home_url();
@@ -136,6 +136,23 @@ switch ($program) {
         break;
     case 'bulk-no-action':
         $data['targets'] = [];
+        break;
+    // Post author notification mail (comments_notify on): a post written by
+    // the author, approved by the administrator, mails the author; approving
+    // on the administrator's own post mails nobody.
+    case 'approve-notify': case 'unapprove-notify': case 'approve-own-post-notify': case 'bulk-approve-notify':
+        update_option('comments_notify', '1');
+        $author = get_user_by('login', 'wprs_author');
+        $own = $program === 'approve-own-post-notify' ? $post : wp_insert_post(['post_title' => 'Notified author post',
+            'post_status' => 'publish', 'post_content' => 'x', 'post_author' => $author->ID,
+            'post_date' => '2024-02-01 08:00:00', 'post_date_gmt' => '2024-02-01 08:00:00'], true);
+        if (is_wp_error($own)) { throw new RuntimeException('Could not add the notified post'); }
+        if ($program === 'bulk-approve-notify') {
+            $data['targets'] = [$add($own, 'Held for bulk approval one', '0'), $add($own, 'Held for bulk approval two', '0')];
+        } else {
+            $target = $add($own, $program === 'unapprove-notify' ? 'Approved, to unapprove' : 'Held, to approve',
+                $program === 'unapprove-notify' ? '1' : '0');
+        }
         break;
     default:
         throw new RuntimeException('Unknown moderation program ' . $program);
