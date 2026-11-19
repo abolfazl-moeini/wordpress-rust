@@ -756,6 +756,7 @@ fn image_src_dims<C: ThemeContext>(
 }
 
 /// The rest of wp_get_attachment_image() once the source is known.
+#[allow(clippy::too_many_arguments)]
 fn image_tag<C: ThemeContext>(
     ctx: &mut C,
     id: i64,

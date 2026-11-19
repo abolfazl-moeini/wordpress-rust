@@ -78,7 +78,15 @@ pub(crate) fn build(
     // rest_get_route_for_post( $post ).
     let rest_base = if ty.name == "page" { "pages" } else { "posts" };
     let rest_path = format!("/wp/v2/{rest_base}/{id}");
-    let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
+    // get_stylesheet().
+    let stylesheet = match wprs_theme::classic::loaded(ctx) {
+        Some((stylesheet, _)) => stylesheet,
+        None => {
+            wprs_theme::bundled::active(ctx)
+                .map_err(|e| e.to_string())?
+                .stylesheet
+        }
+    };
     let global_styles_context = if admin.can(ctx, "edit_theme_options")? {
         "edit"
     } else {
@@ -94,7 +102,7 @@ pub(crate) fn build(
         template_lookup_slug.push('-');
         template_lookup_slug.push_str(&lossy(&post_name));
     }
-    let styles_id = user_global_styles_post_id(ctx, theme)?;
+    let styles_id = user_global_styles_post_id(ctx)?;
     let mut paths: Vec<(String, &str)> = vec![
         ("/wp/v2/types?context=view".into(), "GET"),
         ("/wp/v2/taxonomies?context=view".into(), "GET"),
@@ -111,14 +119,14 @@ pub(crate) fn build(
         (
             format!(
                 "/wp/v2/global-styles/themes/{}?context=view",
-                theme.stylesheet
+                stylesheet
             ),
             "GET",
         ),
         (
             format!(
                 "/wp/v2/global-styles/themes/{}/variations?context=view",
-                theme.stylesheet
+                stylesheet
             ),
             "GET",
         ),
@@ -148,7 +156,12 @@ pub(crate) fn build(
     }
     block_editor_rest_api_preload(ctx, admin, &paths)?;
     let data = wprs_blocks::editor_data::get();
-    if data["stylesheet"].as_str() != Some(theme.stylesheet) {
+    // The pinned definitions were generated with that bundled theme active;
+    // the classic themes register no block types of their own.
+    let bundled = wprs_theme::bundled::current(ctx)
+        .map_err(|e| e.to_string())?
+        .1;
+    if bundled.is_some_and(|theme| data["stylesheet"].as_str() != Some(theme.stylesheet)) {
         return unsupported("block editor definitions for another theme");
     }
     for hook in [
@@ -231,10 +244,14 @@ pub(crate) fn build(
     // wp_get_theme()->get_page_templates( $post ).
     require_unhooked(ctx, "theme_templates")?;
     require_unhooked(ctx, "default_page_template_title")?;
-    let available_templates = if ty.name == "page" {
-        page_templates(theme)?
-    } else {
-        Vec::new()
+    let available_templates = match bundled {
+        Some(theme) if ty.name == "page" => page_templates(theme)?,
+        Some(_) => Vec::new(),
+        // A classic theme's Template Name headers.
+        None if super::edit::classic_has_page_templates(ctx)? => {
+            return unsupported("classic theme page templates");
+        }
+        None => Vec::new(),
     };
     let available_templates = if available_templates.is_empty() {
         Value::Array(PhpArray::new())
@@ -289,7 +306,11 @@ pub(crate) fn build(
         ("availableTemplates".into(), available_templates),
         (
             "disablePostFormats".into(),
-            Value::Bool(theme.post_formats.is_none()),
+            Value::Bool(match bundled {
+                Some(theme) => theme.post_formats.is_none(),
+                None => !wprs_theme::theme_info::current_theme_supports(ctx, "post-formats")
+                    .map_err(|e| e.to_string())?,
+            }),
         ),
         ("titlePlaceholder".into(), text(b"Add title")),
         ("bodyPlaceholder".into(), text(b"Type / to choose a block")),
@@ -305,8 +326,14 @@ pub(crate) fn build(
             ]),
         ),
         // wp_theme_has_theme_json() and current_theme_supports( 'block-templates' ).
-        ("supportsLayout".into(), Value::Bool(true)),
-        ("supportsTemplateMode".into(), Value::Bool(true)),
+        ("supportsLayout".into(), Value::Bool(bundled.is_some())),
+        (
+            "supportsTemplateMode".into(),
+            Value::Bool(
+                wprs_theme::theme_info::current_theme_supports(ctx, "block-templates")
+                    .map_err(|e| e.to_string())?,
+            ),
+        ),
         ("enableCustomFields".into(), Value::Bool(custom_fields)),
         // The registries' patterns and categories registered outside init.
         (
@@ -363,8 +390,10 @@ pub(crate) fn build(
         }
     }
     // wp_is_block_theme() && supportsTemplateMode.
-    require_unhooked(ctx, "default_wp_template_part_areas")?;
-    settings.push(("defaultTemplatePartAreas".into(), template_part_areas()));
+    if bundled.is_some() {
+        require_unhooked(ctx, "default_wp_template_part_areas")?;
+        settings.push(("defaultTemplatePartAreas".into(), template_part_areas()));
+    }
     super::media_enqueue::wp_enqueue_media(ctx, admin, Some(id))?;
     tinymce_inline_scripts(ctx, admin)?;
     wp_enqueue_editor(ctx, admin)?;
@@ -635,14 +664,16 @@ fn wp_enqueue_editor(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
 
 /// The enqueue_block_editor_assets core callbacks, in registration order.
 pub(crate) fn enqueue_block_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
-    require_unhooked(ctx, "enqueue_block_editor_assets")?;
     // wp_enqueue_registered_block_scripts_and_styles: the core block types'
     // style and editor style handles are not registered in the admin, and
     // they have no script handles.
     // enqueue_editor_block_styles_assets: register_block_style() calls.
-    let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
+    let styles = match wprs_theme::bundled::current(ctx).map_err(|e| e.to_string())? {
+        (_, Some(theme)) => registered_block_styles(theme)?,
+        (_, None) => wprs_theme::classic::registered_block_styles(ctx),
+    };
     let mut lines = vec!["( function() {".to_string()];
-    for (block, name, label) in registered_block_styles(theme)? {
+    for (block, name, label) in styles {
         lines.push(format!(
             "\twp.blocks.registerBlockStyle( '{block}', {} );",
             json(&assoc(vec![
@@ -688,7 +719,20 @@ pub(crate) fn enqueue_block_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> R
         .add_inline_style("global-styles-css-custom-properties", &variables);
     admin.enqueue_style("global-styles-css-custom-properties")?;
     // _wp_enqueue_auto_register_blocks: no core block declares autoRegister.
-    Ok(())
+    // The theme's callbacks follow core's.
+    let empty = |kind| wprs_scripts::Dependencies::new(kind, "", "", &[]);
+    let (mut scripts, mut styles) = (
+        std::mem::replace(&mut admin.scripts, empty(wprs_scripts::Kind::Scripts)),
+        std::mem::replace(&mut admin.styles, empty(wprs_scripts::Kind::Styles)),
+    );
+    let result = super::iframe_assets::theme_asset_action(
+        ctx,
+        "enqueue_block_editor_assets",
+        &mut scripts,
+        &mut styles,
+    );
+    (admin.scripts, admin.styles) = (scripts, styles);
+    result
 }
 
 /// WP_Block_Styles_Registry::get_all_registered(): the theme's
@@ -854,10 +898,7 @@ pub(crate) fn add_query_arg(ctx: &mut Ctx, name: &str, value: &str, url: &str) -
 
 /// WP_Theme_JSON_Resolver::get_user_global_styles_post_id(), creating the
 /// active theme's user global styles post when it has none.
-pub(crate) fn user_global_styles_post_id(
-    ctx: &mut Ctx,
-    _theme: &wprs_theme::bundled::Bundled,
-) -> Result<String> {
+pub(crate) fn user_global_styles_post_id(ctx: &mut Ctx) -> Result<String> {
     match wprs_rest::get_or_create_user_global_styles_post_id(ctx) {
         Ok(id) => Ok(id.map(|id| id.to_string()).unwrap_or_default()),
         Err(wprs_rest::RestError::Unsupported(part)) => unsupported(&part),

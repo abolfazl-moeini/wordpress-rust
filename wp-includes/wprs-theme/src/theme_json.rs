@@ -803,6 +803,18 @@ pub fn theme_merged(theme: &'static Bundled) -> &'static Value {
     &bundled_data(theme)["merged"]
 }
 
+/// WP_Theme_JSON_Resolver::get_merged_data( 'theme' )->get_raw_data() for
+/// the loaded classic theme: the core and block origins and its supports.
+pub fn classic_theme_merged<C: crate::ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
+    let supports = crate::classic::supports::theme_json_data(ctx)?;
+    resolve_classic(supports, Value::Null)
+}
+
+/// user_raw_data() for a classic theme, which has no block style partials.
+pub fn classic_user_raw_data(config: Value) -> Result<Value, ThemeError> {
+    normalize(config, "custom", constants(), &[])
+}
+
 /// `( new WP_Theme_JSON( $config, 'custom' ) )->get_raw_data()` for a
 /// decoded user global styles post.
 pub fn user_raw_data(theme: &'static Bundled, config: Value) -> Result<Value, ThemeError> {

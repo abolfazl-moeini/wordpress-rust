@@ -64,6 +64,20 @@ fn assets<C: ThemeContext>(ctx: &mut C) -> &mut Assets {
     &mut ctx.theme_state().classic.assets
 }
 
+/// Core callbacks wp-admin runs through its own ported asset code (the
+/// block editor's asset hooks and footer script printing). Their front-end
+/// implementations here are not registered in the admin, where they would
+/// run a second time against the theme's queues.
+const ADMIN_PORTED: &[(&str, &str)] = &[
+    ("wp_print_footer_scripts", "_wp_footer_scripts"),
+    ("enqueue_block_assets", "wp_enqueue_classic_theme_styles"),
+    (
+        "enqueue_block_assets",
+        "wp_enqueue_registered_block_scripts_and_styles",
+    ),
+    ("enqueue_block_assets", "enqueue_block_styles_assets"),
+];
+
 fn add<C: ThemeContext + 'static>(
     ctx: &mut C,
     hook: &str,
@@ -71,6 +85,9 @@ fn add<C: ThemeContext + 'static>(
     priority: i64,
     f: fn(&mut C) -> Result<(), ThemeError>,
 ) {
+    if ctx.is_admin() && ADMIN_PORTED.contains(&(hook, id)) {
+        return;
+    }
     super::add_action(ctx, hook, id, priority, f);
 }
 
@@ -435,6 +452,52 @@ fn hoisting<C: ThemeContext>(ctx: &mut C) -> bool {
 
 // ---------------------------------------------------------------------------
 // WP_Styles / WP_Scripts for themes.
+
+/// One stylesheet a theme callback registered, handed to the admin's
+/// WP_Styles: ( handle, src, deps, ver, media, inline styles ).
+#[derive(Debug, Clone)]
+pub struct TakenStyle {
+    pub handle: String,
+    pub src: Option<Vec<u8>>,
+    pub deps: Vec<String>,
+    pub ver: String,
+    pub media: Option<String>,
+    pub after: Vec<String>,
+}
+
+/// What theme callbacks registered and enqueued on an admin hook; the
+/// admin applies it to its own WP_Scripts and WP_Styles, which these
+/// callbacks write to in PHP.
+#[derive(Debug, Default)]
+pub struct TakenAssets {
+    pub scripts: Vec<Script>,
+    pub script_queue: Vec<String>,
+    pub styles: Vec<TakenStyle>,
+    pub style_queue: Vec<String>,
+}
+
+/// Empties the theme's queues into a TakenAssets.
+pub fn take_assets<C: ThemeContext>(ctx: &mut C) -> TakenAssets {
+    let state = assets(ctx);
+    let styles = std::mem::take(&mut state.styles);
+    TakenAssets {
+        scripts: std::mem::take(&mut state.scripts),
+        script_queue: std::mem::take(&mut state.script_queue),
+        styles: styles
+            .registered
+            .into_iter()
+            .map(|style| TakenStyle {
+                handle: style.handle,
+                src: style.src,
+                deps: style.deps,
+                ver: style.ver,
+                media: style.media,
+                after: style.after,
+            })
+            .collect(),
+        style_queue: styles.queue,
+    }
+}
 
 /// wp_register_style( $handle, $src, $deps, $ver, $media ). `ver` None is
 /// `false` (the WordPress version).

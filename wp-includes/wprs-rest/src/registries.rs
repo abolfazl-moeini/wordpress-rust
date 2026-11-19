@@ -283,6 +283,30 @@ pub(crate) fn pattern_categories_permission<C: RestContext>(
 
 /// WP_REST_Block_Pattern_Categories_Controller::get_items.
 pub(crate) fn pattern_categories<C: RestContext>(ctx: &mut C) -> Outcome {
+    if wprs_theme::classic::loaded(ctx).is_some() {
+        // The core categories, then the classic theme's init registrations
+        // (label only).
+        require_english(ctx)?;
+        require_unhooked(ctx, "rest_prepare_block_pattern_category")?;
+        let mut items: Vec<Value> = CATEGORIES
+            .iter()
+            .filter(|(name, ..)| !name.starts_with("twentytwentyfive"))
+            .map(|(name, label, description)| {
+                assoc(vec![
+                    ("name", text(name.as_bytes())),
+                    ("label", text(label.as_bytes())),
+                    ("description", text(description.as_bytes())),
+                ])
+            })
+            .collect();
+        for (name, label) in ctx.theme_state().classic.pattern_categories.clone() {
+            items.push(assoc(vec![
+                ("name", text(name.as_bytes())),
+                ("label", text(label.as_bytes())),
+            ]));
+        }
+        return Ok(Ok(RestResponse::new(list(items))));
+    }
     require_bundled_theme(ctx)?;
     let items = CATEGORIES
         .iter()
@@ -295,4 +319,12 @@ pub(crate) fn pattern_categories<C: RestContext>(ctx: &mut C) -> Outcome {
         })
         .collect();
     Ok(Ok(RestResponse::new(list(items))))
+}
+
+fn require_english<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    match wprs_options::get(ctx, "WPLANG", None)? {
+        Value::Bool(false) => Ok(()),
+        Value::String(locale) if locale.is_empty() || locale == b"en_US" => Ok(()),
+        _ => unsupported("translated registry labels"),
+    }
 }

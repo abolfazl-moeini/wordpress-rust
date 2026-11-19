@@ -59,7 +59,7 @@ pub fn functions_php<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), Theme
         "enqueue_block_editor_assets",
         "twentytwentyone_block_editor_script",
         10,
-        editor_only,
+        block_editor_script,
     );
     add_action(
         ctx,
@@ -84,6 +84,15 @@ pub fn functions_php<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), Theme
         1,
         custom_colors_body_class,
     );
+    if ctx.is_admin() {
+        add_action(
+            ctx,
+            "enqueue_block_assets",
+            "Twenty_Twenty_One_Custom_Colors::editor_custom_color_variables",
+            10,
+            editor_custom_color_variables,
+        );
+    }
     template_functions(ctx);
     menu_functions(ctx);
     // classes/class-twenty-twenty-one-customize.php: new Twenty_Twenty_One_Customize().
@@ -94,16 +103,15 @@ pub fn functions_php<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), Theme
         10,
         editor_only,
     );
-    // inc/block-patterns.php and inc/block-styles.php register patterns and
-    // block styles on `init`. Those registries are only read by the editor
-    // and the REST API, which refuse classic themes; the front end never
-    // reads them.
+    // inc/block-patterns.php registers patterns on `init`. That registry is
+    // only read by the editor's REST requests, which refuse it; the front
+    // end never reads it.
     add_action(
         ctx,
         "init",
         "twenty_twenty_one_register_block_pattern_category",
         10,
-        registries_not_read,
+        register_block_pattern_category,
     );
     add_action(
         ctx,
@@ -117,7 +125,7 @@ pub fn functions_php<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), Theme
         "init",
         "twenty_twenty_one_register_block_styles",
         10,
-        registries_not_read,
+        register_block_styles,
     );
     dark_mode(ctx);
     add_action(
@@ -305,6 +313,61 @@ fn template_uri<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, The
     Ok(format!("{uri}{path}").into_bytes())
 }
 
+/// twentytwentyone_block_editor_script().
+fn block_editor_script<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    // get_theme_file_uri( '/assets/js/editor.js' ).
+    let src = template_uri(ctx, "/assets/js/editor.js")?;
+    head::wp_enqueue_script(
+        ctx,
+        Some(Script {
+            handle: "twentytwentyone-editor".into(),
+            src: Some(src),
+            deps: vec!["wp-blocks".into(), "wp-dom".into()],
+            ver: Some(VERSION.into()),
+            in_footer: true,
+            strategy: None,
+        }),
+        "twentytwentyone-editor",
+    )
+}
+
+/// inc/block-patterns.php: twenty_twenty_one_register_block_pattern_category().
+fn register_block_pattern_category<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    classic::register_block_pattern_category(ctx, "twentytwentyone", "Twenty Twenty-One");
+    Ok(())
+}
+
+/// inc/block-styles.php: twenty_twenty_one_register_block_styles().
+fn register_block_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    for (block, name, label) in [
+        ("core/columns", "twentytwentyone-columns-overlap", "Overlap"),
+        ("core/cover", "twentytwentyone-border", "Borders"),
+        ("core/group", "twentytwentyone-border", "Borders"),
+        ("core/image", "twentytwentyone-border", "Borders"),
+        ("core/image", "twentytwentyone-image-frame", "Frame"),
+        (
+            "core/latest-posts",
+            "twentytwentyone-latest-posts-dividers",
+            "Dividers",
+        ),
+        (
+            "core/latest-posts",
+            "twentytwentyone-latest-posts-borders",
+            "Borders",
+        ),
+        ("core/media-text", "twentytwentyone-border", "Borders"),
+        ("core/separator", "twentytwentyone-separator-thick", "Thick"),
+        (
+            "core/social-links",
+            "twentytwentyone-social-icons-color",
+            "Dark gray",
+        ),
+    ] {
+        classic::register_block_style(ctx, block, name, label);
+    }
+    Ok(())
+}
+
 /// twenty_twenty_one_scripts().
 fn scripts<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     let style = template_uri(ctx, "/style.css")?;
@@ -420,6 +483,31 @@ fn custom_color_variables<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError
     if !color.eq_ignore_ascii_case(b"d1e4dd") {
         let css = generate_custom_color_variables(&background)?;
         head::wp_add_inline_style(ctx, "twenty-twenty-one-style", &css);
+    }
+    Ok(())
+}
+
+/// Twenty_Twenty_One_Custom_Colors::editor_custom_color_variables().
+fn editor_custom_color_variables<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    // get_theme_file_uri( 'assets/css/custom-color-overrides.css' ).
+    let src = template_uri(ctx, "/assets/css/custom-color-overrides.css")?;
+    head::wp_enqueue_style(
+        ctx,
+        "twenty-twenty-one-custom-color-overrides",
+        Some(&src),
+        &[],
+        Some(VERSION),
+        "all",
+    )?;
+    let background = background_color(ctx)?;
+    let Value::String(color) = &background else {
+        return unsupported("non-string background colors");
+    };
+    if !color.eq_ignore_ascii_case(b"d1e4dd") {
+        let css = generate_custom_color_variables(&background)?;
+        // The 'editor' context scopes the variables to the editor canvas.
+        let css = css.replacen(":root{", ":root .editor-styles-wrapper{", 1);
+        head::wp_add_inline_style(ctx, "twenty-twenty-one-custom-color-overrides", &css);
     }
     Ok(())
 }
@@ -790,8 +878,25 @@ fn dark_mode_the_switch<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> 
     Ok(())
 }
 
+/// Twenty_Twenty_One_Dark_Mode::editor_custom_color_variables().
+fn dark_mode_editor_custom_color_variables<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if !dark_mode_switch_renders(ctx)? {
+        return Ok(());
+    }
+    unsupported("Twenty Twenty-One dark mode editor support")
+}
+
 /// classes/class-twenty-twenty-one-dark-mode.php: new Twenty_Twenty_One_Dark_Mode().
 fn dark_mode<C: ThemeContext + 'static>(ctx: &mut C) {
+    if ctx.is_admin() {
+        add_action(
+            ctx,
+            "enqueue_block_assets",
+            "Twenty_Twenty_One_Dark_Mode::editor_custom_color_variables",
+            10,
+            dark_mode_editor_custom_color_variables,
+        );
+    }
     add_action(
         ctx,
         "wp_enqueue_scripts",

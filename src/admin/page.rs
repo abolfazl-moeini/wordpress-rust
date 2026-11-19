@@ -252,8 +252,10 @@ impl Admin {
         let (scripts, mut styles) = registries(&site)?;
         // wp_default_styles(): the classic layout styles are a wp-edit-blocks
         // dependency only for themes without theme.json (every bundled
-        // theme has one).
-        styles.remove_dependency("wp-edit-blocks", "wp-editor-classic-layout-styles");
+        // theme has one; the classic themes have none).
+        if wprs_theme::classic::loaded(ctx).is_none() {
+            styles.remove_dependency("wp-edit-blocks", "wp-editor-classic-layout-styles");
+        }
         Ok(Self {
             pagenow,
             user_id: ctx.current_user,
@@ -734,10 +736,12 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         &format!("{{\"user_id\":\"0\",\"nonce\":\"{reset}\"}}"),
     );
     let rest_nonce = nonce(ctx, "wp_rest")?;
+    // sanitize_url( get_rest_url() ).
+    let root = rest_url(ctx)?;
     admin.scripts.localize_raw(
         "wp-api-request",
         "wpApiSettings",
-        &format!("{{\"root\":\"{site}/index.php?rest_route=/\",\"nonce\":\"{rest_nonce}\",\"versionString\":\"wp/v2/\"}}"),
+        &format!("{{\"root\":\"{root}\",\"nonce\":\"{rest_nonce}\",\"versionString\":\"wp/v2/\"}}"),
     );
     Ok(())
 }
@@ -1226,7 +1230,21 @@ fn admin_enqueue_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     // wp-block-library and the enqueue_block_assets callbacks.
     if admin.block_editor {
         admin.enqueue_style("wp-block-library")?;
-        super::iframe_assets::enqueue_block_styles_assets(ctx, &mut admin.styles)?;
+        // current_theme_supports( 'wp-block-styles' ); separate core block
+        // assets never load in the admin.
+        if wprs_theme::theme_info::current_theme_supports(ctx, "wp-block-styles")
+            .map_err(|e| e.to_string())?
+        {
+            admin.enqueue_style("wp-block-library-theme")?;
+        }
+        let empty = |kind| wprs_scripts::Dependencies::new(kind, "", "", &[]);
+        let (mut scripts, mut styles) = (
+            std::mem::replace(&mut admin.scripts, empty(wprs_scripts::Kind::Scripts)),
+            std::mem::replace(&mut admin.styles, empty(wprs_scripts::Kind::Styles)),
+        );
+        let result = super::iframe_assets::enqueue_block_assets(ctx, &mut scripts, &mut styles);
+        (admin.scripts, admin.styles) = (scripts, styles);
+        result?;
     } else if admin.screen.base == "post" && admin.screen.post_type != "attachment" {
         // The classic editor screen returns early (not the block editor);
         // only the attachment screen is ported.

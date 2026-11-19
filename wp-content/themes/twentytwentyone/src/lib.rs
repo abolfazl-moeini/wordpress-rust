@@ -45,4 +45,11 @@ impl<C: ThemeContext + 'static> Theme<C> for TwentyTwentyOne {
     fn setup(&self, ctx: &mut C) -> Result<(), ThemeError> {
         functions::functions_php(ctx)
     }
+
+    fn file_contents(&self, path: &str) -> Option<&'static str> {
+        match path {
+            "assets/css/style-editor.css" => Some(include_str!("../assets/css/style-editor.css")),
+            _ => None,
+        }
+    }
 }

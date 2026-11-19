@@ -111,6 +111,13 @@ capabilities) and M5 (REST reads).
   as do the revisions screen, link.php and logged-out admin-post.php.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
+- Classic themes (ADR 0014): Twenty Twenty-One as a compiled crate (theme-2021
+  dev corpus 671/698; the rest is theme-independent); core legacy widgets,
+  sidebars/widgets/widget-types and menu-location REST; wp-admin under TT1
+  (lists, media library, settings, dashboard, block editor with classic
+  editor settings, editor and block styles; themes, global-styles and
+  pattern-category REST). widgets.php, nav-menus.php, customize.php, the
+  block-types and block-patterns REST routes refuse for classic themes.
 
 ## Gate (smoke family)
 

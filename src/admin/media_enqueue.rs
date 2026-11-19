@@ -185,13 +185,14 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
         }
         None => None,
     };
-    let proxy = login::admin_url(ctx, "", "admin")?;
-    let _ = proxy;
-    let site = lossy(&option_bytes(ctx, "siteurl")?);
-    let oembed = format!("{site}/index.php?rest_route=/oembed/1.0/proxy");
-    if !option_bytes(ctx, "permalink_structure")?.is_empty() {
-        return unsupported("media settings with pretty permalinks");
-    }
+    // rest_url( 'oembed/1.0/proxy' ).
+    let oembed =
+        wprs_rest::url::rest_url(ctx, b"oembed/1.0/proxy").map_err(|e| format!("{e:?}"))?;
+    // The $content_width global a classic theme sets.
+    let content_width = match wprs_feeds::FeedContext::feed_state(ctx).content_width {
+        Some(width) => Value::Int(width),
+        None => Value::Null,
+    };
     let settings = assoc(vec![
         ("tabs", Value::Array(PhpArray::new())),
         ("tabUrl", Value::String(tab_url)),
@@ -215,7 +216,7 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
             "attachmentCounts",
             assoc(vec![("audio", Value::Int(1)), ("video", Value::Int(1))]),
         ),
-        ("oEmbedProxyUrl", text(oembed.as_bytes())),
+        ("oEmbedProxyUrl", text(&oembed)),
         (
             "embedExts",
             list(
@@ -227,7 +228,7 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
             ),
         ),
         ("embedMimes", assoc(ext_mimes)),
-        ("contentWidth", Value::Null),
+        ("contentWidth", content_width),
         ("months", list(months)),
         ("mediaTrash", Value::Int(0)),
         ("infiniteScrolling", Value::Int(i64::from(infinite))),

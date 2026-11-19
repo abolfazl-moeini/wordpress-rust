@@ -2404,6 +2404,17 @@ pub(crate) fn page_options_with_status(
     Ok(out)
 }
 
+/// Whether the compiled-in classic theme declares Template Name headers
+/// (WP_Theme::get_post_templates() scans its PHP files for them); the
+/// ported classic themes declare none and do not support block templates.
+pub(crate) fn classic_has_page_templates(ctx: &mut Ctx) -> Result<bool> {
+    match wprs_theme::classic::active(ctx).map_err(|e| e.to_string())? {
+        Some(classic) if classic.stylesheet.stylesheet() == "twentytwentyone" => Ok(false),
+        Some(_) => unsupported("page templates of other classic themes"),
+        None => Ok(false),
+    }
+}
+
 /// page_template_dropdown(): the active block theme's page custom templates
 /// from theme.json, sorted by name.
 fn page_templates(ctx: &mut Ctx) -> Result<String> {
@@ -2412,10 +2423,8 @@ fn page_templates(ctx: &mut Ctx) -> Result<String> {
     // A compiled-in classic theme: WP_Theme::get_post_templates() scans its
     // PHP files for Template Name headers; the ported classic themes declare
     // none (and do not support block templates).
-    if let Some(classic) = wprs_theme::classic::active(ctx).map_err(|e| e.to_string())? {
-        if classic.stylesheet.stylesheet() != "twentytwentyone" {
-            return unsupported("page templates of other classic themes");
-        }
+    if wprs_theme::classic::loaded(ctx).is_some() {
+        classic_has_page_templates(ctx)?;
         return Ok(String::new());
     }
     let p = ctx.table_prefix();

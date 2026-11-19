@@ -95,6 +95,11 @@ pub trait Theme<C: ThemeContext>: Send + Sync {
     }
     /// functions.php: runs once per request before `after_setup_theme`.
     fn setup(&self, ctx: &mut C) -> Result<(), ThemeError>;
+    /// The contents of a theme file core reads with file_get_contents()
+    /// (the add_editor_style() sheets), relative to the theme directory.
+    fn file_contents(&self, _path: &str) -> Option<&'static str> {
+        None
+    }
 }
 
 /// The active classic theme and its parent (the same theme when it is not a
@@ -155,6 +160,11 @@ pub struct ClassicState {
     pub widgets: widgets::WidgetState,
     /// The front-end style and script queues.
     pub assets: head::Assets,
+    /// WP_Block_Styles_Registry: register_block_style() calls as
+    /// (block name, style name, label), in registration order.
+    pub block_styles: Vec<(String, String, String)>,
+    /// register_block_pattern_category() calls as (name, label).
+    pub pattern_categories: Vec<(String, String)>,
     /// A typed failure raised inside a hook callback; the hook dispatch was
     /// aborted and the caller turns it back into an error.
     pub error: Option<String>,
@@ -342,6 +352,92 @@ pub fn add_filter<C: ThemeContext + 'static>(
             accepted_args,
         },
     );
+}
+
+/// register_block_style( $block_name, array( 'name' => ..., 'label' => ... ) )
+/// for a style without inline CSS or a style handle. A second registration
+/// of the same name replaces the first in place.
+pub fn register_block_style<C: ThemeContext>(ctx: &mut C, block: &str, name: &str, label: &str) {
+    let styles = &mut ctx.theme_state().classic.block_styles;
+    match styles.iter_mut().find(|(b, n, _)| b == block && n == name) {
+        Some(style) => style.2 = label.to_owned(),
+        None => styles.push((block.to_owned(), name.to_owned(), label.to_owned())),
+    }
+}
+
+/// register_block_pattern_category( $name, array( 'label' => $label ) ).
+/// A registered name is not registered again.
+pub fn register_block_pattern_category<C: ThemeContext>(ctx: &mut C, name: &str, label: &str) {
+    let categories = &mut ctx.theme_state().classic.pattern_categories;
+    if categories.iter().all(|(n, _)| n != name) {
+        categories.push((name.to_owned(), label.to_owned()));
+    }
+}
+
+/// WP_Block_Styles_Registry::get_all_registered(): the styles grouped by
+/// block, blocks in the order their first style was registered.
+pub fn registered_block_styles<C: ThemeContext>(ctx: &mut C) -> Vec<(String, String, String)> {
+    let styles = ctx.theme_state().classic.block_styles.clone();
+    let mut blocks: Vec<&str> = Vec::new();
+    for (block, ..) in &styles {
+        if !blocks.contains(&block.as_str()) {
+            blocks.push(block);
+        }
+    }
+    let mut out = Vec::new();
+    for block in blocks {
+        out.extend(styles.iter().filter(|(b, ..)| b == block).cloned());
+    }
+    out
+}
+
+/// get_block_editor_theme_styles() for the loaded classic theme: each
+/// add_editor_style() sheet found in the stylesheet or template directory,
+/// as ( css, baseURL ). Remote sheets are not ported.
+pub fn block_editor_theme_styles<C: ThemeContext + 'static>(
+    ctx: &mut C,
+) -> Result<Vec<(&'static str, String)>, ThemeError> {
+    let editor_styles = ctx.theme_state().classic.editor_styles.clone();
+    if editor_styles.is_empty() || !supports::current_theme_supports(ctx, "editor-styles", &[])? {
+        return Ok(Vec::new());
+    }
+    for hook in ["theme_file_path", "theme_file_uri"] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} filters"));
+        }
+    }
+    let Some(active) = active(ctx)? else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for style in editor_styles {
+        if style.starts_with("http:") || style.starts_with("https:") || style.starts_with("//") {
+            return unsupported("remote editor styles");
+        }
+        // get_theme_file_path(): the child theme's file first.
+        let file = style.trim_start_matches('/');
+        let relative = file.strip_prefix("./").unwrap_or(file);
+        let Some((theme, css)) = [active.stylesheet, active.template]
+            .into_iter()
+            .find_map(|theme| theme.file_contents(relative).map(|css| (theme, css)))
+        else {
+            if [active.stylesheet, active.template]
+                .iter()
+                .any(|theme| theme.files().contains(&relative))
+            {
+                return unsupported("editor styles without embedded contents");
+            }
+            continue;
+        };
+        // get_theme_file_uri(): the stylesheet directory URI unless only
+        // the parent has the file.
+        if theme.stylesheet() != active.stylesheet.stylesheet() {
+            return unsupported("editor styles from a parent theme");
+        }
+        let uri = crate::patterns::template_directory_uri(ctx)?;
+        out.push((css, format!("{uri}/{file}")));
+    }
+    Ok(out)
 }
 
 /// add_editor_style( $stylesheet ) for a left-to-right locale.

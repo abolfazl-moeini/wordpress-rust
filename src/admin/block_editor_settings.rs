@@ -179,16 +179,53 @@ fn default_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<Settings> {
     settings.set("__unstableGalleryWithImageBlocks", Value::Bool(true));
     // get_classic_theme_supports_block_editor_settings(): no bundled block
     // theme declares these supports.
-    for name in [
-        "disableCustomColors",
-        "disableCustomFontSizes",
-        "disableCustomGradients",
-        "disableLayoutStyles",
-        "enableCustomLineHeight",
-        "enableCustomSpacing",
-        "enableCustomUnits",
+    if wprs_theme::classic::loaded(ctx).is_none() {
+        for name in [
+            "disableCustomColors",
+            "disableCustomFontSizes",
+            "disableCustomGradients",
+            "disableLayoutStyles",
+            "enableCustomLineHeight",
+            "enableCustomSpacing",
+            "enableCustomUnits",
+        ] {
+            settings.set(name, Value::Bool(false));
+        }
+        return Ok(settings);
+    }
+    use wprs_theme::classic::supports::get_theme_support;
+    settings.set("alignWide", get_theme_support(ctx, "align-wide", &[]));
+    for (name, feature) in [
+        ("disableCustomColors", "disable-custom-colors"),
+        ("disableCustomFontSizes", "disable-custom-font-sizes"),
+        ("disableCustomGradients", "disable-custom-gradients"),
+        ("disableLayoutStyles", "disable-layout-styles"),
+        ("enableCustomLineHeight", "custom-line-height"),
+        ("enableCustomSpacing", "custom-spacing"),
+        ("enableCustomUnits", "custom-units"),
     ] {
-        settings.set(name, Value::Bool(false));
+        let value = get_theme_support(ctx, feature, &[]);
+        settings.set(name, value);
+    }
+    for (name, feature) in [
+        ("colors", "editor-color-palette"),
+        ("fontSizes", "editor-font-sizes"),
+        ("gradients", "editor-gradient-presets"),
+        ("spacingSizes", "editor-spacing-sizes"),
+    ] {
+        // current( (array) get_theme_support( $feature ) ).
+        let first = match get_theme_support(ctx, feature, &[]) {
+            Value::Array(values) => values
+                .iter()
+                .next()
+                .map_or(Value::Bool(false), |(_, v)| v.clone()),
+            Value::Null => Value::Bool(false),
+            Value::Object { .. } => return unsupported("object theme supports"),
+            scalar => scalar,
+        };
+        if !matches!(first, Value::Bool(false)) {
+            settings.set(name, first);
+        }
     }
     Ok(settings)
 }
@@ -266,6 +303,8 @@ pub(crate) fn get_block_editor_settings(
     // block_editor_settings_all: WP_Duotone::add_editor_settings (10).
     styles.extend(duotone_editor_styles(&merged)?);
     settings.set("styles", list(styles));
+    // __experimentalFeatures takes its place here; its value is final below.
+    settings.set("__experimentalFeatures", Value::Null);
     // wp_get_global_settings().
     require_unhooked(ctx, "wp_theme_json_get_style_nodes")?;
     let mut features = merged["settings"].clone();
@@ -334,32 +373,28 @@ pub(crate) fn get_block_editor_settings(
             pick(&features, &["spacing", "spacingSizes"]).map_or(Value::Null, Value::from_json),
         );
     }
-    // Inserted where __experimentalFeatures was first set (before colors).
-    let features = Value::from_json(features);
-    let mut ordered = Settings(Vec::new());
-    for (name, value) in settings.0 {
-        if name == "colors" && ordered.get("__experimentalFeatures").is_none() {
-            ordered.set("__experimentalFeatures", features.clone());
-        }
-        ordered.set(&name, value);
-    }
-    if ordered.get("__experimentalFeatures").is_none() {
-        ordered.set("__experimentalFeatures", features);
-    }
-    let mut settings = ordered;
+    settings.set("__experimentalFeatures", Value::from_json(features));
     settings.set(
         "__unstableResolvedAssets",
         super::iframe_assets::iframed_editor_assets(ctx, admin)?,
     );
-    settings.set("__unstableIsBlockBasedTheme", Value::Bool(true));
+    let block_theme = wprs_theme::classic::loaded(ctx).is_none();
+    settings.set("__unstableIsBlockBasedTheme", Value::Bool(block_theme));
     settings.set("localAutosaveInterval", Value::Int(15));
-    // current_theme_supports( 'disable-layout-styles' ).
-    settings.set("disableLayoutStyles", Value::Bool(false));
+    settings.set(
+        "disableLayoutStyles",
+        Value::Bool(
+            wprs_theme::theme_info::current_theme_supports(ctx, "disable-layout-styles")
+                .map_err(|e| e.to_string())?,
+        ),
+    );
     settings.set(
         "__experimentalDiscussionSettings",
         discussion_settings(ctx)?,
     );
-    if let Some(post) = context.post_id
+    // wp_get_post_content_block_attributes(): null unless a block theme.
+    if block_theme
+        && let Some(post) = context.post_id
         && let Some(attributes) = post_content_attributes(ctx, post)?
     {
         settings.set("postContentAttributes", attributes);
@@ -403,6 +438,21 @@ fn custom_css(ctx: &mut Ctx) -> Result<Vec<u8>> {
 
 /// get_block_editor_theme_styles(): the theme's add_editor_style() sheets.
 pub(crate) fn theme_styles(ctx: &mut Ctx) -> Result<Vec<Value>> {
+    if wprs_theme::classic::loaded(ctx).is_some() {
+        let styles =
+            wprs_theme::classic::block_editor_theme_styles(ctx).map_err(|e| e.to_string())?;
+        return Ok(styles
+            .into_iter()
+            .map(|(css, base)| {
+                assoc(vec![
+                    ("css", text(css.as_bytes())),
+                    ("baseURL", text(base.as_bytes())),
+                    ("__unstableType", text(b"theme")),
+                    ("isGlobalStyles", Value::Bool(false)),
+                ])
+            })
+            .collect());
+    }
     let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for path in theme.editor_styles {
