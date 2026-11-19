@@ -346,7 +346,7 @@ fn rest_date<C: RestContext>(
 }
 
 /// get_gmt_from_date( $local ).
-fn gmt_from_date<C: RestContext>(ctx: &mut C, local: &[u8]) -> Result<Vec<u8>, RestError> {
+pub fn gmt_from_date<C: RestContext>(ctx: &mut C, local: &[u8]) -> Result<Vec<u8>, RestError> {
     Ok(local_datetime(ctx, local)?
         .with_timezone(&Utc)
         .format("%Y-%m-%d %H:%M:%S")

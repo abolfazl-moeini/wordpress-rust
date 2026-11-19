@@ -1094,5 +1094,24 @@ foreach ([
     $add($case, $base . '/?rest_route=/wp/v2/comments');
     $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// REST comment updates.
+foreach ([
+    'rest-comment-update-content' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['content' => ' Edited <b>text</b> <script>x()</script> <a href="http://example.com/">l</a> '], $logged_in_cookie, 1],
+    'rest-comment-update-put-name' => ['/wp/v2/comments/' . $fixture_comments[3], 'PUT', ['author_name' => ' Renamed <i>reader</i> '], $logged_in_cookie, 1],
+    'rest-comment-update-hold' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['status' => 'hold'], $logged_in_cookie, 1],
+    'rest-comment-update-spam' => ['/wp/v2/comments/' . $fixture_comments[1], 'PATCH', ['status' => 'spam'], $logged_in_cookie, 1],
+    'rest-comment-update-trash' => ['/wp/v2/comments/' . $fixture_comments[3], 'POST', ['status' => 'trash'], $logged_in_cookie, 1],
+    'rest-comment-update-same-status' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['status' => 'approved'], $logged_in_cookie, 1],
+    'rest-comment-update-bad-status' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['status' => 'Nonsense!'], $logged_in_cookie, 1],
+    'rest-comment-update-parent' => ['/wp/v2/comments/' . $fixture_comments[3], 'POST', ['parent' => $fixture_comments[2]], $logged_in_cookie, 1],
+    'rest-comment-update-empty' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['content' => '  '], $logged_in_cookie, 1],
+    'rest-comment-update-nothing' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', [], $logged_in_cookie, 1],
+    'rest-comment-update-editor' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['content' => 'Editor edit'], $editor_cookie, $editor_id],
+    'rest-comment-update-subscriber' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['content' => 'Nope'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-update-missing' => ['/wp/v2/comments/999999', 'POST', ['content' => 'Missing'], $logged_in_cookie, 1],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

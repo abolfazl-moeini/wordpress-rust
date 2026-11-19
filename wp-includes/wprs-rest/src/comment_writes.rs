@@ -261,3 +261,134 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     );
     Ok(Ok(response))
 }
+
+/// WP_REST_Comments_Controller::update_item (permission already checked)
+/// for `content`, `author_name`, `parent` and `status`.
+pub(crate) fn update<C: RestContext>(
+    ctx: &mut C,
+    matched: &crate::Matched,
+    args: &PhpArray,
+) -> Outcome {
+    for name in [
+        "author",
+        "author_email",
+        "author_url",
+        "author_ip",
+        "author_user_agent",
+        "date",
+        "date_gmt",
+        "meta",
+        "post",
+        "password",
+        "type",
+    ] {
+        if arg(args, name).is_some() {
+            return unsupported(format!("REST comment updates with `{name}`"));
+        }
+    }
+    for name in ["content", "author_name", "status"] {
+        match arg(args, name) {
+            None | Some(Value::String(_)) => {}
+            Some(_) => return unsupported(format!("REST comment `{name}` outside strings")),
+        }
+    }
+    for hook in [
+        "rest_preprocess_comment",
+        "allow_empty_comment",
+        "rest_insert_comment",
+        "rest_after_insert_comment",
+        "wp_get_comment_fields_max_lengths",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    let Some(_) = crate::comments::get_comment(ctx, id)? else {
+        return unsupported("an updated comment that disappeared");
+    };
+    let mut update = crate::RestCommentUpdate {
+        id,
+        ..Default::default()
+    };
+    if let Some(Value::String(content)) = arg(args, "content") {
+        update.content = Some(trim(content));
+    }
+    if arg(args, "parent").is_some() {
+        update.parent = Some(int_arg(args, "parent")?);
+    }
+    if let Some(Value::String(name)) = arg(args, "author_name") {
+        let Value::String(name) =
+            wprs_formatting::text::sanitize_text_field(ctx, Value::String(name.clone()))
+                .map_err(|e| RestError::Unsupported(format!("author_name sanitization: {e:?}")))?
+        else {
+            return unsupported("non-string sanitize_text_field result");
+        };
+        update.author = Some(name);
+    }
+    if update.content.as_ref().is_some_and(|c| c.is_empty()) {
+        return bad_request("rest_comment_content_invalid", "Invalid comment content.");
+    }
+    for (value, max, code) in [
+        (&update.author, 245, "comment_author_column_length"),
+        (&update.content, 65525, "comment_content_column_length"),
+    ] {
+        if value.as_ref().is_some_and(|v| v.len() > max) {
+            return bad_request(code, "Comment field exceeds maximum length allowed.");
+        }
+    }
+    if !ctx
+        .update_rest_comment(&update)
+        .map_err(RestError::Unsupported)?
+    {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_failed_edit",
+            message: "Updating comment failed.",
+            status: 500,
+        }));
+    }
+    if let Some(Value::String(status)) = arg(args, "status") {
+        handle_status_param(ctx, &sanitize_key(status), id)?;
+    }
+    let Some(row) = crate::comments::get_comment(ctx, id)? else {
+        return unsupported("an updated comment that disappeared");
+    };
+    Ok(Ok(crate::comments::prepare_item_in(ctx, &row, true)?))
+}
+
+/// sanitize_key: lower-case ASCII letters, digits, `_` and `-`.
+fn sanitize_key(key: &[u8]) -> Vec<u8> {
+    key.iter()
+        .map(u8::to_ascii_lowercase)
+        .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))
+        .collect()
+}
+
+/// WP_REST_Comments_Controller::handle_status_param.
+fn handle_status_param<C: RestContext>(
+    ctx: &mut C,
+    status: &[u8],
+    id: i64,
+) -> Result<bool, RestError> {
+    let Some(comment) = crate::comments::get_comment(ctx, id)? else {
+        return Ok(false);
+    };
+    let old: &[u8] = match field(&comment, "comment_approved").as_slice() {
+        b"1" => b"approved",
+        b"0" => b"unapproved",
+        b"spam" => b"spam",
+        b"trash" => b"trash",
+        _ => b"",
+    };
+    if status == old {
+        return Ok(false);
+    }
+    use crate::comment_deletes as c;
+    match status {
+        b"approved" | b"approve" | b"1" => c::set_comment_status(ctx, id, b"approve"),
+        b"hold" | b"0" => c::set_comment_status(ctx, id, b"hold"),
+        b"spam" => c::spam_comment(ctx, id),
+        b"unspam" => c::unspam_comment(ctx, id),
+        b"trash" => c::trash_comment(ctx, id),
+        b"untrash" => c::untrash_comment(ctx, id),
+        _ => Ok(false),
+    }
+}

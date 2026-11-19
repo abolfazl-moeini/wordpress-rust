@@ -2044,6 +2044,12 @@ impl wprs_rest::RestContext for Ctx {
     ) -> Result<wprs_rest::CommentInsert, String> {
         comment_post::insert_rest_comment(self, comment)
     }
+    fn update_rest_comment(
+        &mut self,
+        update: &wprs_rest::RestCommentUpdate,
+    ) -> Result<bool, String> {
+        comment_post::update_rest_comment(self, update)
+    }
 }
 
 impl wprs_auth::cookie::AuthContext for Ctx {

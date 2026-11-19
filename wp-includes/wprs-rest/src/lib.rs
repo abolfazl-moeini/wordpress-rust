@@ -26,7 +26,7 @@ mod global_styles;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};
-pub use post_save::wp_insert_draft_page;
+pub use post_save::{gmt_from_date, wp_insert_draft_page};
 pub mod json;
 mod media;
 mod media_sideload;
@@ -158,6 +158,21 @@ pub trait RestContext:
     fn insert_rest_comment(&mut self, _comment: &NewRestComment) -> Result<CommentInsert, String> {
         Err("REST comment creation".into())
     }
+    /// wp_update_comment( wp_slash( $prepared_args ), true ) for the
+    /// controller's update_item: Ok(false) when no comment was found.
+    fn update_rest_comment(&mut self, _update: &RestCommentUpdate) -> Result<bool, String> {
+        Err("REST comment updates".into())
+    }
+}
+
+/// update_item's prepared arguments (unslashed); `comment_author_IP` and
+/// the user agent come from the request in the binary.
+#[derive(Debug, Clone, Default)]
+pub struct RestCommentUpdate {
+    pub id: i64,
+    pub content: Option<Vec<u8>>,
+    pub author: Option<Vec<u8>>,
+    pub parent: Option<i64>,
 }
 
 /// A REST comment ready for wp_allow_comment (unslashed values).
@@ -1075,7 +1090,7 @@ fn dispatch<C: RestContext + 'static>(
     };
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
         && !logged_in_ported(routes::ROUTES[matched.index].0)
-        && !(method == "DELETE"
+        && !(matches!(method, "DELETE" | "POST" | "PUT" | "PATCH")
             && routes::ROUTES[matched.index].0 == r"/wp/v2/comments/(?P<id>[\d]+)")
     {
         return unsupported(format!(
@@ -1344,6 +1359,9 @@ fn dispatch<C: RestContext + 'static>(
                         comments::delete_item(ctx, &matched, get)
                     }
                     ("/wp/v2/comments", "POST") => comment_writes::create(ctx, get),
+                    (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        comment_writes::update(ctx, &matched, get)
+                    }
                     (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         term_writes::update(ctx, &terms::CATEGORY, &matched, get)
                     }
