@@ -866,9 +866,6 @@ pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Opt
         Some(at) => (text_of(&mime[..at])?, text_of(&mime[at + 1..])?),
         None => (text_of(&mime)?, String::new()),
     };
-    if ty == "video" {
-        return unsupported("video attachments in the media modal");
-    }
     let file = meta_text(ctx, id, "_wp_attached_file")?;
     if file.starts_with('/') || file.contains("..") {
         return unsupported("attachments with an absolute attached file");
@@ -1107,7 +1104,17 @@ pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Opt
             out.insert("sizes".into(), Json::Object(sizes));
         }
     }
-    if let Some(meta) = meta_array.as_ref().filter(|_| ty == "audio") {
+    if let Some(meta) = meta_array.as_ref().filter(|_| ty == "video") {
+        for key in ["width", "height"] {
+            if let Some(v) = get(meta, key) {
+                out.insert(key.into(), json!(v.to_int()));
+            }
+        }
+    }
+    if let Some(meta) = meta_array
+        .as_ref()
+        .filter(|_| ty == "audio" || ty == "video")
+    {
         if let Some(length) = get(meta, "length_formatted") {
             out.insert("fileLength".into(), to_json(&length)?);
             out.insert(
@@ -1133,7 +1140,7 @@ pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Opt
         }
         out.insert("meta".into(), Json::Object(id3));
         if meta_value_int(ctx, id, "_thumbnail_id")? != 0 {
-            return unsupported("audio attachments with a featured image");
+            return unsupported("audio and video attachments with a featured image");
         }
         let src = mime_type_icon(ctx, file.as_bytes(), &mime)?;
         let icon = json!({"src": src, "width": 48, "height": 64});

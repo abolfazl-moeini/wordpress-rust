@@ -736,6 +736,12 @@ def programs(data):
                                             'content': '[video]\n\n[video width="320" height="180" autoplay="1"]'}),
                                         raw_route('clip.mp4', video['320x240'], 'video/mp4', '/wp/v2/media&post={last}'),
                                         page('/?name=attached-video-shortcode')]),
+        # Video attachments in the media modal: size, length and icon.
+        ('ajax-query-attachments-video', [raw('clip.mp4', video['64x48'], 'video/mp4'),
+                                          raw('tall.mp4', video['48x64'], 'video/mp4'),
+                                          ajax(data, {**GRID, 'query[post_mime_type]': 'video'})]),
+        ('attachment-edit-video', [raw('clip.mp4', video['320x240'], 'video/mp4'),
+                                   admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

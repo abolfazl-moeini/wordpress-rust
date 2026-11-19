@@ -141,9 +141,6 @@ pub(crate) fn build(
         require_unhooked(ctx, hook)?;
     }
     let mime = field(post, "post_mime_type");
-    if mime.starts_with(b"video/") {
-        return unsupported("the video attachment edit screen");
-    }
     if field(post, "post_status") == b"auto-draft" {
         return unsupported("editing auto-draft attachments");
     }
@@ -181,7 +178,8 @@ pub(crate) fn build(
     let attached = wprs_theme::attachment::attached_file(ctx, id)
         .map_err(|e| e.to_string())?
         .unwrap_or_default();
-    let thumbnail_support = is_audio(&mime, &attached);
+    // ... and 'attachment:video'.
+    let thumbnail_support = is_audio(&mime, &attached) || is_video(&mime, &attached);
     if thumbnail_support {
         // add_thickbox().
         admin.enqueue_script("thickbox")?;
@@ -221,7 +219,7 @@ pub(crate) fn build(
             side: true,
         });
     }
-    if thumbnail_support {
+    if is_audio(&mime, &attached) {
         // wp_attachment_is( 'audio' ): attachment_id3_data_meta_box.
         boxes.push(MetaBox {
             id: "attachment-id3",
@@ -631,6 +629,60 @@ fn image_editor(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<String> 
         let audio = wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr);
         wprs_feeds::FeedContext::feed_state(ctx).post = saved;
         out.push_str(&lossy(&audio.map_err(|e| e.to_string())?));
+    } else if is_video(&mime, &file) {
+        // wp_maybe_generate_attachment_metadata(): only with metadata.
+        let Some(meta) = wprs_theme::attachment::wp_get_attachment_metadata(ctx, id)
+            .map_err(|e| e.to_string())?
+        else {
+            return unsupported("video attachments without metadata");
+        };
+        let dim = |k: &str| {
+            meta.get(&wprs_php::Key::from_bytes(k.as_bytes().to_vec()))
+                .map_or(0, Value::to_int)
+        };
+        let (meta_w, meta_h) = (dim("width"), dim("height"));
+        let w = if meta_w != 0 { meta_w.min(640) } else { 0 };
+        let mut h = meta_h;
+        if h != 0 && w < meta_w {
+            h = ((meta_h * w) as f64 / meta_w as f64).round() as i64;
+        }
+        let Some(url) =
+            wprs_theme::attachment::wp_get_attachment_url(ctx, id).map_err(|e| e.to_string())?
+        else {
+            return unsupported("video attachments without a file URL");
+        };
+        let mut attr = wprs_php::PhpArray::new();
+        attr.insert(
+            wprs_php::Key::from_bytes(b"src".to_vec()),
+            Value::String(url),
+        );
+        if w != 0 && h != 0 {
+            attr.insert(wprs_php::Key::from_bytes(b"width".to_vec()), Value::Int(w));
+            attr.insert(wprs_php::Key::from_bytes(b"height".to_vec()), Value::Int(h));
+        }
+        let p = ctx.table_prefix();
+        if !ctx
+            .query_column(&format!(
+                "SELECT meta_id FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?
+            .is_empty()
+        {
+            return unsupported("video attachments with a poster image");
+        }
+        let saved = wprs_feeds::FeedContext::feed_state(ctx)
+            .post
+            .replace(post.clone());
+        let video = wprs_feeds::content::shortcodes::wp_video_shortcode(ctx, &attr);
+        wprs_feeds::FeedContext::feed_state(ctx).post = saved;
+        out.push_str(&lossy(&video.map_err(|e| e.to_string())?));
+        // The shortcode's wp_enqueue_style/script calls, on this screen's
+        // queues in body order (wp-mediaelement is already a media-views
+        // dependency).
+        admin.enqueue_style("wp-mediaelement")?;
+        admin
+            .body_scripts
+            .extend(["wp-mediaelement", "mediaelement-vimeo"]);
     } else if let Some((src, _, _)) = thumb {
         let src = lossy(&src);
         out.push_str(&format!("\t\t<div class=\"wp_attachment_image wp-clearfix\" id=\"media-head-{id}\">\n\t\t\t<p id=\"thumbnail-head-{id}\">\n\t\t\t\t<img class=\"thumbnail\" src=\"{src}\" style=\"max-width:100%\" alt=\"\" />\n\t\t\t</p>\n\t\t</div>\n\t\t"));
@@ -1321,4 +1373,11 @@ fn attached_file_of(ctx: &mut Ctx, id: i64) -> Result<Vec<u8>> {
     Ok(wprs_theme::attachment::attached_file(ctx, id)
         .map_err(|e| e.to_string())?
         .unwrap_or_default())
+}
+
+/// wp_attachment_is( 'video' ): a video MIME type and a video extension.
+fn is_video(mime: &[u8], file: &[u8]) -> bool {
+    let ext = wprs_media::filename::extension(file).to_ascii_lowercase();
+    mime.starts_with(b"video/")
+        && matches!(ext.as_slice(), b"mp4" | b"m4v" | b"webm" | b"ogv" | b"flv")
 }

@@ -211,6 +211,8 @@ pub(crate) struct Admin {
     /// The quicktags-only wp_editor() ids in call order (tinyMCEPreInit's
     /// qtInit); empty means the dashboard's single replycontent editor.
     pub quicktags_editors: Vec<&'static str>,
+    /// Scripts the page body enqueued (after admin-header.php's).
+    pub body_scripts: Vec<&'static str>,
     /// Screen-specific admin_head callbacks added after the core ones.
     pub admin_head: String,
     /// Screen-specific admin_print_footer_scripts callbacks (priority 10,
@@ -273,6 +275,7 @@ impl Admin {
             admin_footer: String::new(),
             editor_used: false,
             quicktags_editors: Vec::new(),
+            body_scripts: Vec::new(),
             admin_head: String::new(),
             footer_scripts: String::new(),
             settings_errors: Vec::new(),
@@ -1557,6 +1560,9 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
         }
         let login_href = esc_url(ctx, &login_url)?;
         out.push_str(&format!("<div class=\"wp-auth-fallback\">\n\t\t<p><b class=\"wp-auth-fallback-expired\" tabindex=\"0\">Session expired</b></p>\n\t\t<p><a href=\"{login_href}\" target=\"_blank\">Please log in again.</a>\n\t\tThe login page will open in a new tab. After logging in you can close it and return to this page.</p>\n\t</div>\n\t</div>\n\t</div>\n\t"));
+    }
+    for handle in std::mem::take(&mut admin.body_scripts) {
+        admin.enqueue_script(handle)?;
     }
     // _WP_Editors::enqueue_scripts (admin_print_footer_scripts, 1) for
     // quicktags-only editors.
