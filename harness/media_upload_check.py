@@ -886,6 +886,14 @@ def programs(data):
                                          'title': 'Quiet page', 'status': 'publish', 'comment_status': 'closed',
                                          'content': 'A short page.'}),
                                      page('/?page_id={last}&embed=true')]),
+        # The [embed] shortcode (WP_Embed::run_shortcode): a provider URL
+        # fails offline and becomes a link (linkifunknown), file URLs go to
+        # the audio/video handlers (with the video's dimensions), src, an
+        # escaped [[embed]] and an empty one.
+        ('front-media-embed-shortcode', [json_step('POST', '/wp/v2/posts', {
+                                             'title': 'Embed shortcodes', 'status': 'publish',
+                                             'content': '[embed]https://www.youtube.com/watch?v=abc&amp;t=1[/embed]\n\n[embed width="320" height="180"]http://example.org/v.mp4[/embed]\n\n[embed]http://example.org/a.mp3[/embed]\n\n[embed src="https://example.org/page" /]\n\n[[embed]https://example.org/x[/embed]]\n\n[embed][/embed]'}),
+                                         page('/?p={last}')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
