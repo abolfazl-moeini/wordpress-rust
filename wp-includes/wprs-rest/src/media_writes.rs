@@ -549,8 +549,13 @@ pub fn handle_upload<C: RestContext>(
     }
     std::fs::create_dir_all(&dir.path)
         .map_err(|e| RestError::Unsupported(format!("upload directory creation failed: {e}")))?;
-    let (mut filename, number) =
-        wprs_media::filename::unique_filename_numbered(&dir.path, &name, &dir.basedir, &allowed)?;
+    let (mut filename, number) = wprs_media::filename::unique_filename_numbered(
+        &dir.path,
+        &name,
+        &dir.basedir,
+        &allowed,
+        &crate::post_writes::site_locale(ctx)?,
+    )?;
     if let Some(target) = target {
         filename =
             sideload_unique_filename(&filename, &dir.path, number, &target.attachment_filename);
@@ -699,6 +704,41 @@ fn unique_attachment_slug<C: RestContext>(
         }
         suffix += 1;
     }
+}
+
+/// (title, caption) defaults from an upload's image metadata.
+pub type MetaDefaults = (Option<Vec<u8>>, Option<Vec<u8>>);
+
+/// wp_read_image_metadata( $file )'s defaults for a new upload: the title
+/// (when trim()med non-empty and sanitize_title() of it is not numeric) and
+/// the caption (when trim()med non-empty). Non-images read as false.
+pub fn upload_meta_defaults(file: &Path) -> Result<MetaDefaults, RestError> {
+    let data = std::fs::read(file).map_err(|e| RestError::from(MediaError::Io(e.to_string())))?;
+    let Some(size) = wprs_media::image::getimagesize(&data)? else {
+        return Ok((None, None));
+    };
+    let mut title = None;
+    let mut caption = None;
+    for (name, value) in wprs_media::image::default_image_meta(&data, &size)? {
+        let wprs_media::image::MetaValue::Text(value) = value else {
+            continue;
+        };
+        let trimmed = value.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']);
+        match name {
+            "title" if !trimmed.is_empty() => {
+                if !value.bytes().any(|b| b.is_ascii_alphabetic()) {
+                    return unsupported("image metadata titles sanitize_title() may make numeric");
+                }
+                title = Some(value.into_bytes());
+            }
+            "caption" if !trimmed.is_empty() => caption = Some(value.into_bytes()),
+            "alt" if !trimmed.is_empty() => {
+                return unsupported("image metadata alternative text");
+            }
+            _ => {}
+        }
+    }
+    Ok((title, caption))
 }
 
 /// The attachment fields of prepare_item_for_database.
@@ -863,6 +903,12 @@ fn create_image_subsizes<C: RestContext>(
     ]);
     let mut image_meta = PhpArray::new();
     for (name, value) in wprs_media::image::default_image_meta(data, size)? {
+        if name == "orientation"
+            && matches!(&value, wprs_media::image::MetaValue::Text(o) if o != "0" && o != "1")
+        {
+            // wp_image_maybe_exif_rotate() rotates the original first.
+            return unsupported("EXIF-rotated uploads (wp_image_maybe_exif_rotate)");
+        }
         image_meta.insert(
             Key::from_bytes(name.as_bytes().to_vec()),
             match value {
@@ -1110,6 +1156,20 @@ pub(crate) fn flag_arg(args: &PhpArray, name: &str) -> Result<bool, RestError> {
     }
 }
 
+/// simple_text() that also accepts valid UTF-8 beyond ASCII, which
+/// sanitize_text_field() keeps (its whitespace rules are ASCII-only).
+pub fn simple_utf8_text(s: &[u8]) -> bool {
+    std::str::from_utf8(s).is_ok_and(|text| {
+        let ascii: Vec<u8> = text.bytes().filter(u8::is_ascii).collect();
+        ascii.iter().all(|b| b.is_ascii_graphic() || *b == b' ')
+            && !s.contains(&b'<')
+            && !s.contains(&b'%')
+            && !s.windows(2).any(|w| w == b"  ")
+            && !s.starts_with(b" ")
+            && !s.ends_with(b" ")
+    })
+}
+
 /// Text that sanitize_text_field leaves unchanged.
 pub fn simple_text(s: &[u8]) -> bool {
     s.iter().all(|b| b.is_ascii_graphic() || *b == b' ')
@@ -1163,6 +1223,19 @@ pub(crate) fn create<C: RestContext + 'static>(
         content: rich_text(args, "description", false)?,
         parent: post,
     };
+    // Image EXIF/IPTC data for the title and caption defaults.
+    let (meta_title, meta_caption) = upload_meta_defaults(&handled.file)?;
+    let empty = |v: &Option<Vec<u8>>| v.as_ref().is_none_or(|t| t.is_empty() || t == b"0");
+    if empty(&fields.title)
+        && let Some(title) = meta_title
+    {
+        fields.title = Some(title);
+    }
+    if empty(&fields.excerpt)
+        && let Some(caption) = meta_caption
+    {
+        fields.excerpt = Some(caption);
+    }
     if fields
         .title
         .as_ref()

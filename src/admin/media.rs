@@ -268,8 +268,8 @@ pub(crate) fn async_upload(
     let Some(file) = parsed.file else {
         return super::unsupported("async-upload.php without a file");
     };
-    if !file.name.is_ascii() || file.name.contains(&b'/') {
-        return super::unsupported("upload names outside ASCII");
+    if std::str::from_utf8(&file.name).is_err() || file.name.contains(&b'/') {
+        return super::unsupported("upload names outside UTF-8");
     }
     // media_handle_upload: backdate to a non-page parent.
     let mut time = None;
@@ -304,12 +304,16 @@ pub(crate) fn async_upload(
         Some(stem) if !stem.is_empty() => stem.to_vec(),
         _ => base.to_vec(),
     };
-    if !media_writes::simple_text(&title) {
+    if !media_writes::simple_utf8_text(&title) {
         return super::unsupported("upload titles that sanitize_text_field changes");
     }
+    // Image EXIF/IPTC data for the title and excerpt.
+    let (meta_title, meta_caption) =
+        media_writes::upload_meta_defaults(&handled.file).map_err(rest_err)?;
+    let title = meta_title.unwrap_or(title);
     let fields = media_writes::AttachmentFields {
         title: Some(title),
-        excerpt: Some(Vec::new()),
+        excerpt: Some(meta_caption.unwrap_or_default()),
         content: Some(Vec::new()),
         parent: Some(post_id),
     };

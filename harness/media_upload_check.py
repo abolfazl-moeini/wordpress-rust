@@ -102,9 +102,79 @@ def admin_page(data, path, user='administrator'):
             'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
 
 
+
 def json_step(method, route, body=None, user='administrator'):
     return {'method': method, 'route': route, 'headers': {'Content-Type': 'application/json'} if body is not None else {},
             'body': json.dumps(body).encode() if body is not None else None, 'user': user}
+
+
+# EXIF and IPTC test images built from the generated JPEGs.
+def _exif_tiff(entries_ifd0, entries_exif, big_endian=False):
+    """A TIFF structure (EXIF APP1 payload after 'Exif\\0\\0').
+
+    entries: list of (tag, type, value) where type is 2 (ASCII), 3 (SHORT),
+    4 (LONG), 5 (RATIONAL as (num, den)) or 7 (UNDEFINED bytes)."""
+    e = '>' if big_endian else '<'
+    sizes = {2: 1, 3: 2, 4: 4, 5: 8, 7: 1}
+
+    def encode(kind, value):
+        if kind == 2:
+            data = value.encode() + b'\0'
+            return len(data), data
+        if kind == 3:
+            return 1, struct.pack(e + 'H', value)
+        if kind == 4:
+            return 1, struct.pack(e + 'I', value)
+        if kind == 5:
+            return 1, struct.pack(e + 'II', *value)
+        return len(value), value
+
+    def ifd(entries, offset, next_ifd=0):
+        entries = sorted(entries)
+        head = struct.pack(e + 'H', len(entries))
+        data_at = offset + 2 + 12 * len(entries) + 4
+        body, extra = b'', b''
+        for tag, kind, value in entries:
+            count, data = encode(kind, value)
+            if len(data) <= 4:
+                field = data.ljust(4, b'\0')
+            else:
+                field = struct.pack(e + 'I', data_at + len(extra))
+                extra += data + (b'\0' if len(data) % 2 else b'')
+            body += struct.pack(e + 'HHI', tag, kind, count) + field
+        return head + body + struct.pack(e + 'I', next_ifd) + extra
+
+    header = (b'MM' if big_endian else b'II') + struct.pack(e + 'HI', 42, 8)
+    if entries_exif:
+        # Measure IFD0 with a placeholder pointer, then place the Exif IFD after it.
+        probe = ifd(entries_ifd0 + [(0x8769, 4, 0)], 8)
+        exif_at = 8 + len(probe)
+        ifd0 = ifd(entries_ifd0 + [(0x8769, 4, exif_at)], 8)
+        return header + ifd0 + ifd(entries_exif, exif_at)
+    return header + ifd(entries_ifd0, 8)
+
+
+def _jpeg_segment(marker, payload):
+    return bytes([0xFF, marker]) + struct.pack('>H', len(payload) + 2) + payload
+
+
+def with_exif(jpeg, ifd0, exif=(), big_endian=False):
+    """The JPEG with an EXIF APP1 segment right after SOI."""
+    app1 = _jpeg_segment(0xE1, b'Exif\0\0' + _exif_tiff(list(ifd0), list(exif), big_endian))
+    return jpeg[:2] + app1 + jpeg[2:]
+
+
+def with_iptc(jpeg, records):
+    """The JPEG with a Photoshop APP13 IPTC block: records are (dataset, value)."""
+    iptc = b''
+    for dataset, value in records:
+        data = value.encode()
+        iptc += b'\x1c\x02' + bytes([dataset]) + struct.pack('>H', len(data)) + data
+    resource = b'8BIM' + struct.pack('>H', 0x0404) + b'\0\0' + struct.pack('>I', len(iptc)) + iptc
+    if len(iptc) % 2:
+        resource += b'\0'
+    app13 = _jpeg_segment(0xED, b'Photoshop 3.0\0' + resource)
+    return jpeg[:2] + app13 + jpeg[2:]
 
 
 def programs(data):
@@ -113,6 +183,17 @@ def programs(data):
     prose = b'Hello from the media harness.\nSecond line of plain prose.\n'
     png = image['png-64x48']
     thumb, medium = image['jpeg-150x150'], image['jpeg-300x225']
+    exif_ifd0 = [(0x010E, 2, 'A lakeside morning'), (0x0110, 2, 'Test Camera X100'),
+                 (0x013B, 2, 'Jane Photographer'), (0x8298, 2, '2026 Jane Photographer'), (0x0112, 3, 1)]
+    exif_ifd = [(0x829A, 5, (1, 125)), (0x829D, 5, (28, 10)), (0x8827, 3, 200),
+                (0x9004, 2, '2024:01:02 03:04:05'), (0x920A, 5, (50, 1))]
+    exif_jpeg = with_exif(medium, exif_ifd0, exif_ifd)
+    exif_be_jpeg = with_exif(medium, exif_ifd0, exif_ifd, big_endian=True)
+    exif_comment_jpeg = with_exif(medium, [(0x0110, 2, 'Pocket Cam')],
+                                  [(0x9286, 7, b'ASCII\0\0\0Shot at dawn by the lake'), (0x920A, 5, (45, 10)),
+                                   (0x829A, 5, (1, 3))])
+    iptc_jpeg = with_iptc(medium, [(105, 'Harbour at noon'), (120, 'Boats in the harbour'), (80, 'Sam Byline'),
+                                   (116, 'Press Agency'), (25, 'harbour'), (25, 'boats')])
     return [
         ('raw-png-800-sizes', [raw('wide.png', image['png-800x600'], 'image/png')]),
         ('raw-jpeg-1600-sizes', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg')]),
@@ -306,6 +387,36 @@ def programs(data):
         ('edit-attachment-subscriber', [raw('notes.txt', prose, 'text/plain'),
                                         admin_page(data, '/wp-admin/post.php?post={last}&action=edit', user='subscriber')]),
         ('edit-attachment-missing', [admin_page(data, '/wp-admin/post.php?post=999999&action=edit')]),
+        # EXIF and IPTC metadata (wp_read_image_metadata): image_meta, and the
+        # title and caption defaults of the REST and async uploaders.
+        ('raw-jpeg-exif', [raw('camera.jpg', exif_jpeg, 'image/jpeg'), get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-be', [raw('camera.jpg', exif_be_jpeg, 'image/jpeg'), get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-comment', [raw('camera.jpg', exif_comment_jpeg, 'image/jpeg'),
+                                   get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-iptc', [raw('press.jpg', iptc_jpeg, 'image/jpeg'), get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-iptc-exif', [raw('press.jpg', with_exif(iptc_jpeg, exif_ifd0, exif_ifd), 'image/jpeg'),
+                                get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-titled', [{**raw('camera.jpg', exif_jpeg, 'image/jpeg'), 'route': '/wp/v2/media&title=Given'},
+                                  get('/wp/v2/media/{last}&context=edit')]),
+        ('async-jpeg-exif', [async_upload(data, 'camera.jpg', exif_jpeg, 'image/jpeg'),
+                             get('/wp/v2/media/{last}&context=edit')]),
+        ('async-jpeg-iptc', [async_upload(data, 'press.jpg', iptc_jpeg, 'image/jpeg'),
+                             get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-1', [raw('upright.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 1)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        # Non-ASCII upload names: remove_accents() in sanitize_file_name()
+        # and sanitize_title(), the raw title kept from the name.
+        ('multipart-accented-name', [multipart({}, ('Café crème.png', png, 'image/png')),
+                                     get('/wp/v2/media/{last}&context=edit')]),
+        ('multipart-accented-titled', [multipart({'title': 'Ærøskøbing harbour'}, ('pixel.png', png, 'image/png')),
+                                       get('/wp/v2/media/{last}&context=edit')]),
+        ('async-accented-name', [async_upload(data, 'Ångström Ünïcode.txt', prose, 'text/plain'),
+                                 get('/wp/v2/media/{last}&context=edit')]),
+        ('async-quoted-name', [async_upload(data, '“Quoted” «notes».txt', prose, 'text/plain'),
+                               get('/wp/v2/media/{last}&context=edit')]),
+        ('async-accented-name-twice', [async_upload(data, 'Résumé.txt', prose, 'text/plain'),
+                                       async_upload(data, 'Résumé.txt', prose, 'text/plain'),
+                                       get('/wp/v2/media/{last}&context=edit')]),
     ]
 
 
