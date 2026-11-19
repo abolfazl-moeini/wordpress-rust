@@ -74,6 +74,11 @@ def normalise_warning(error):
     return error[:160]
 
 
+BACKGROUND = ['wp-compression-test']
+SERVER_LABELS = [
+    ('/wp/vN/plugins', 'Needs a PHP test plugin (the plugins REST route is unported; wprs runs no PHP plugins)'),
+]
+
 CLIENT_PATTERNS = [
     (r'theme "(twentytwentyone|emptytheme|gutenberg-test-themes/[^"]+)" is not installed',
      'Test theme not available (wprs serves compiled-in themes only)'),
@@ -89,8 +94,17 @@ def classify(row, warnings):
         start = parse_time(row['start'])
         end = start + datetime.timedelta(milliseconds=row['duration'] + 1000)
         hits = [w for w in warnings if start <= w[0] <= end]
+        # The compression test runs on every admin page load: it is the
+        # cause only when nothing else failed.
+        real = [w for w in hits if not any(b in w[1] for b in BACKGROUND)]
+        if real:
+            hits = real
         if hits:
-            return 'server: ' + normalise_warning(hits[0][1]), hits[0][2]
+            cause = normalise_warning(hits[0][1])
+            for needle, label in SERVER_LABELS:
+                if needle in cause:
+                    return label, hits[0][2]
+            return 'server: ' + cause, hits[0][2]
     for pattern, label in CLIENT_PATTERNS:
         if re.search(pattern, row['error']):
             return label, ''
