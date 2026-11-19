@@ -17,6 +17,7 @@ import time
 from urllib.parse import urlencode, urlsplit
 
 import instance
+import mail_capture
 from compare import differences, normalized
 
 SUITE = 'comment:submission'
@@ -91,6 +92,24 @@ def programs(data):
         ('second-comment-after-wait', {}, [step(form(comment='First of two.', **new, **{'wp-comment-cookies-consent': 'yes'})),
                                            step(form(comment='Second of two.', **new, **{'wp-comment-cookies-consent': 'yes'}),
                                                 carry=True, wait=16)]),
+        # Notification emails (wp_notify_moderator, wp_notify_postauthor),
+        # compared as captured mail at every step.
+        ('notify-moderator', {'moderation_notify': '1'},
+         [step(form(comment='Please hold & <b>check</b> "this".', **new))]),
+        ('notify-moderator-reply', {'moderation_notify': '1'},
+         [step(form(comment='Held reply.', **new, comment_parent=str(fixture[0])))]),
+        ('notify-moderator-anonymous', {'moderation_notify': '1', 'require_name_email': '0'},
+         [step(form(comment='No name, held.'))]),
+        ('notify-moderator-unicode', {'moderation_notify': '1'},
+         [step(form(comment='Café ünïcode — 日本語 😀', author='Zoë 😀', email='zoe@example.test'))]),
+        ('notify-post-author', {'comments_notify': '1'},
+         [step(form(comment='Approved & "notified".', **reader))]),
+        ('notify-post-author-reply', {'comments_notify': '1'},
+         [step(form(comment='A notified reply.', **reader, comment_parent=str(fixture[0])))]),
+        ('notify-subscriber', {'comments_notify': '1', 'moderation_notify': '1'},
+         [step(form(comment='Subscriber, notified.'), 'subscriber')]),
+        ('notify-administrator-own-post', {'comments_notify': '1', 'moderation_notify': '1'},
+         [step(form(comment='Administrator words.'), 'administrator')]),
     ]
 
 
@@ -197,7 +216,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                         break
                 else:
                     errors = [{'field': 'timing', 'diff': 'requests straddled a second boundary three times'}]
-                results[suite].append({'id': name, 'passed': not errors, 'errors': errors})
+                # Messages the reference sent at each step (all compared).
+                results[suite].append({'id': name, 'passed': not errors, 'errors': errors,
+                                       'mails': list(data.get('mails', []))})
     finally:
         if server is not None:
             server.terminate()
@@ -214,7 +235,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
     return [{'id': suite, 'kind': 'comment', 'passed': all(row['passed'] for row in rows),
-             'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}
+             'programs': len(rows), 'differences': [row for row in rows if not row['passed']],
+             'mails': {row['id']: row['mails'] for row in rows if any(row['mails'])}}
             for suite, rows in results.items()]
 
 
@@ -224,6 +246,8 @@ def run_program(steps, data, fetch, base):
     jars = {'reference': {}, 'wprs': {}}
     locations = {}
     errors = []
+    mails = data.setdefault('mails', [])
+    mails.clear()
     for index, step in enumerate(steps):
         if step.get('wait'):
             time.sleep(step['wait'])
@@ -253,6 +277,7 @@ def run_program(steps, data, fetch, base):
                 paths[side] = target.path + ('?' + target.query if target.query else '')
                 if step.get('mangle'):
                     paths[side] = paths[side].replace('moderation-hash=', 'moderation-hash=0')
+        mail_capture.reset()
         time.sleep(1.1 - time.time() % 1)
         started = time.time()
         responses = {}
@@ -282,6 +307,8 @@ def run_program(steps, data, fetch, base):
                         jars[side][cookie] = cookie_value
         errors.extend({'step': index, **d} for d in differences(normalized(responses['reference']),
                                                                  normalized(responses['wprs'])))
+        errors.extend({'step': index, **d} for d in mail_capture.compare())
+        mails.append(mail_capture.count())
     return errors, True
 
 

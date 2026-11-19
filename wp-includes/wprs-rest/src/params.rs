@@ -185,6 +185,13 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         // `id` is read and sanitized by the handler (_sanitize_template_id).
         return Some(vec![("id", Arg::Free), ("context", Context)]);
     }
+    if route == crate::font_families::COLLECTIONS {
+        // get_collection_params without search.
+        return Some(vec![("context", Context), PAGE, PER_PAGE]);
+    }
+    if route == crate::font_families::COLLECTION {
+        return Some(vec![("slug", Unported), ("context", Context)]);
+    }
     if route == "/wp/v2/themes" {
         // get_collection_params registers only `status` (no context).
         return Some(vec![("status", Arg::ThemeStatuses)]);
@@ -727,6 +734,8 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::font_families::FAMILY
                                 | crate::font_families::FACES
                                 | crate::font_families::FACE
+                                | crate::font_families::COLLECTIONS
+                                | crate::font_families::COLLECTION
                                 | "/wp/v2/comments"
                                 | "/wp/v2/users/me"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"

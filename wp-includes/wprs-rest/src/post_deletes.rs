@@ -8,7 +8,7 @@ use crate::{
 use wprs_db::Field;
 use wprs_php::{PhpArray, Value};
 
-fn force(args: &PhpArray) -> Result<bool, RestError> {
+pub(crate) fn force(args: &PhpArray) -> Result<bool, RestError> {
     match param(args, "force") {
         None | Some(Value::Bool(false)) | Some(Value::Int(0)) => Ok(false),
         Some(Value::Bool(true)) | Some(Value::Int(1)) => Ok(true),
@@ -88,7 +88,7 @@ pub(crate) fn delete<C: RestContext + 'static>(
 
 /// wp_trash_post( $id ) once delete_checks passed, for a draft or pending
 /// post without comments.
-fn trash<C: RestContext>(
+pub(crate) fn trash<C: RestContext>(
     ctx: &mut C,
     ty: &posts::PostType,
     id: i64,
@@ -117,6 +117,7 @@ fn trash<C: RestContext>(
     let parent = Value::String(field(post, "post_parent")).to_int();
     let slug = crate::post_save::unique_post_slug(ctx, slug, id, b"trash", ty, parent)?;
     let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let was_publish = status == b"publish";
     add_meta(ctx, id, "_wp_trash_meta_status", status)?;
     add_meta(ctx, id, "_wp_trash_meta_time", now.to_string().into_bytes())?;
     if add_suffix {
@@ -141,6 +142,14 @@ fn trash<C: RestContext>(
     );
     ctx.update_rows("posts", &row_fields(post), &[("ID", Field::Int(id))])
         .map_err(model_error)?;
+    // _update_term_count_on_transition_post_status: leaving publish
+    // recounts the post's terms.
+    if was_publish {
+        for (taxonomy, _) in ty.taxonomies {
+            let tt_ids = crate::post_save::object_tt_ids(ctx, id, taxonomy)?;
+            crate::post_save::update_term_count(ctx, &tt_ids, taxonomy)?;
+        }
+    }
     // wp_insert_post(): a post without categories gets the default one
     // (an auto-draft had none; the trashed post is no longer one).
     for hook in [

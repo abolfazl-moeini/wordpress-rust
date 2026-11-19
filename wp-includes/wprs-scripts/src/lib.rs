@@ -1267,6 +1267,27 @@ pub fn print_footer_scripts<C: ScriptsContext>(
     Ok(())
 }
 
+/// wp_print_scripts( $handles ) / wp_print_styles( $handles ) with explicit
+/// handles, outside the admin and login screens: the $concatenate_scripts
+/// global is unset, so every group prints without concatenation.
+pub fn print_handles<C: ScriptsContext>(
+    ctx: &mut C,
+    items: &mut Dependencies,
+    handles: &[&str],
+    out: &mut Vec<u8>,
+) -> Result<(), ScriptError> {
+    for handle in handles {
+        items.enqueue(handle)?;
+    }
+    let settings = ConcatSettings {
+        concatenate_scripts: false,
+        compress_scripts: false,
+        compress_css: false,
+    };
+    items.do_concat = false;
+    items.do_items(ctx, None, &settings, out)
+}
+
 /// wp_print_footer_scripts: the wp_print_footer_scripts action, whose only
 /// core callback is _wp_footer_scripts (late styles, then footer scripts).
 pub fn wp_print_footer_scripts<C: ScriptsContext>(

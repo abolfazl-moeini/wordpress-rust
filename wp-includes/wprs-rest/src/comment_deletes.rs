@@ -168,9 +168,9 @@ fn trash_meta_status<C: RestContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, Re
 }
 
 /// wp_set_comment_status( $comment, $status ): false when the status is
-/// unknown or the row did not change. Approving would notify the post author
-/// (wp_new_comment_notify_postauthor); mail is not ported, so an approval
-/// that may notify refuses before any write.
+/// unknown or the row did not change. Approving adds
+/// wp_new_comment_notify_postauthor to the wp_set_comment_status action
+/// (RestContext::comment_status_notify_check / comment_status_set).
 pub fn set_comment_status<C: RestContext>(
     ctx: &mut C,
     id: i64,
@@ -187,17 +187,8 @@ pub fn set_comment_status<C: RestContext>(
         return Ok(false);
     };
     let kind = String::from_utf8_lossy(&field(&old, "comment_type")).into_owned();
-    if status == b"1" {
-        let notify = if kind == "note" {
-            wprs_options::get(ctx, "wp_notes_notify", Some(Value::Int(1)))?.to_bool()
-        } else {
-            wprs_options::get(ctx, "comments_notify", None)?.to_bool()
-        };
-        require_unhooked(ctx, "notify_post_author")?;
-        if notify {
-            return unsupported("approving comments while post author notification is on");
-        }
-    }
+    ctx.comment_status_notify_check(id, status, status == b"1")
+        .map_err(RestError::Unsupported)?;
     let new_name = transition_name(requested);
     let old_name = transition_name(&field(&old, "comment_approved"));
     for hook in [
@@ -222,6 +213,9 @@ pub fn set_comment_status<C: RestContext>(
         &[("comment_ID", Field::Int(id))],
     )
     .map_err(model_error)?;
+    // clean_comment_cache() clears this request's cache entry; then the
+    // wp_set_comment_status action.
+    ctx.comment_status_set(id).map_err(RestError::Unsupported)?;
     let post_id = Value::String(field(&old, "comment_post_ID")).to_int();
     if post_id != 0 {
         update_comment_count_now(ctx, post_id)?;

@@ -185,6 +185,19 @@ impl Database {
         Ok(database)
     }
 
+    /// wp-admin/install.php setup mode: a connection to a database with no
+    /// tables or views at all. Returns None for any other database, which
+    /// startup keeps refusing through `connect` (SPEC §5.1).
+    pub fn open_empty(config: &DatabaseConfig) -> Result<Option<Self>, DbError> {
+        let database = Self::open(config)?;
+        let mut connection = database.connection()?;
+        let tables: Vec<mysql::Row> = connection
+            .query("SHOW FULL TABLES")
+            .map_err(|_| DbError::Query("Could not inspect the database for setup"))?;
+        drop(connection);
+        Ok(tables.is_empty().then_some(database))
+    }
+
     /// Installer-only connection. Normal runtime startup must use connect and
     /// its ownership/version gate; this function is deliberately private.
     fn open(config: &DatabaseConfig) -> Result<Self, DbError> {

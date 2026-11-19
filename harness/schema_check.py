@@ -7,6 +7,8 @@ import tomllib
 import time
 import re
 
+import mail_capture
+
 
 def schema_cases(native, root, local, binary, config_path, selected):
     case_id = 'schema:single-site'
@@ -27,6 +29,8 @@ def schema_cases(native, root, local, binary, config_path, selected):
             granted = True
             settings = dict(source['database'], name=database, prefix=prefix, charset=charset, collate=collate)
             lines = ['[database]'] + [f'{name} = {json.dumps(value)}' for name, value in settings.items()]
+            # The new-site email goes to this instance's mail log, never out.
+            lines += ['[mail]', 'transport = "log"', 'log_path = ' + json.dumps(str(mail_capture.TARGET))]
             lines += ['[wordpress]'] + [f'{name} = {json.dumps(value)}' for name, value in source['wordpress'].items()]
             native.private_file(private, '\n'.join(lines) + '\n')
 
@@ -97,6 +101,31 @@ def schema_cases(native, root, local, binary, config_path, selected):
              'matrix': observations}]
 
 
+PASSWORD_LINE = re.compile(rb'(\r?\nPassword: )[A-Za-z0-9]{12}(\r?\n)')
+
+
+def install_mail(password, rust_password, parity):
+    """Compare the new-site email (wp_new_blog_notification) on both sides.
+    With a generated password each side mails its own random one: the oracle
+    proves the reference's (parity['mail_password']), this proves the
+    target's, and only then is that one line masked on both sides."""
+    errors = []
+    if not password:
+        target = mail_capture.read(mail_capture.TARGET)
+        if not (len(target) == 1 and f'\nPassword: {rust_password}\r\n'.encode() in target[0]['message']):
+            errors.append({'field': 'mail-password', 'side': 'wprs'})
+
+    def substitute(_side, entry, _errors):
+        if not password:
+            entry = {**entry, 'message': PASSWORD_LINE.sub(rb'\1<generated>\2', entry['message'])}
+        return entry
+    errors += mail_capture.compare(substitute)
+    if mail_capture.count() != 1:
+        errors.append({'field': 'mail-count', 'reference': mail_capture.count()})
+    mail_capture.reset()
+    return errors
+
+
 def installer_cases(native, root, local, binary, config_path, selected):
     case_id = 'installer:fresh-site'
     if selected is not None and selected != case_id:
@@ -121,6 +150,8 @@ def installer_cases(native, root, local, binary, config_path, selected):
             granted = True
             settings = dict(source['database'], name=database, prefix=prefix)
             lines = ['[database]'] + [f'{name} = {json.dumps(value)}' for name, value in settings.items()]
+            # The new-site email goes to this instance's mail log, never out.
+            lines += ['[mail]', 'transport = "log"', 'log_path = ' + json.dumps(str(mail_capture.TARGET))]
             lines += ['[wordpress]'] + [f'{name} = {json.dumps(value)}' for name, value in source['wordpress'].items()]
             native.private_file(private, '\n'.join(lines) + '\n')
             command_args = ['--url', url, '--title', 'Rust Site', '--admin-user', 'admin',
@@ -170,6 +201,7 @@ def installer_cases(native, root, local, binary, config_path, selected):
                 created = False
                 native.sql(f'CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin')
                 created = True
+            mail_capture.reset()
             started = int(time.time())
             result = install(private)
             if result.returncode:
@@ -182,6 +214,7 @@ def installer_cases(native, root, local, binary, config_path, selected):
             rust_password = password or (output.get('generated_password') or '')
             parity = json.loads(native.wp('eval-file', str(root / 'harness/php/schema-check.php'), 'site-oracle',
                                           database, prefix, url, str(started), password, '1' if public else '0', rust_password))
+            mail = install_mail(password, rust_password, parity)
             observations.append({'prefix': prefix, 'password': 'given' if password else 'generated', 'public': public,
                 'output': dict(output, generated_password='<redacted>' if output.get('generated_password') else None),
                 'rollback': rollback,
@@ -190,6 +223,7 @@ def installer_cases(native, root, local, binary, config_path, selected):
                     else bool(re.fullmatch(r'[A-Za-z0-9]{12}', output['generated_password'] or '')),
                 'repeat_refused_unchanged': repeat.returncode == 1 and 'requires an empty database' in repeat.stderr and before == after,
                 'marked_and_accepted': output['ready_to_serve'] is True and serve.returncode == 0,
+                'mail': mail,
                 'oracle': parity})
         finally:
             private.unlink(missing_ok=True)
@@ -201,7 +235,7 @@ def installer_cases(native, root, local, binary, config_path, selected):
                     native.sql(f'DROP DATABASE `{database}`')
     return [{'id': case_id, 'kind': 'installer', 'passed': all(
         row['twelve_tables'] and row['password_reporting'] and row['repeat_refused_unchanged']
-        and row['marked_and_accepted'] and row['oracle']['passed']
+        and row['marked_and_accepted'] and row['oracle']['passed'] and not row['mail']
         and (row['rollback'] is None or all(row['rollback'].values()))
         for row in observations), 'matrix': observations}]
 
