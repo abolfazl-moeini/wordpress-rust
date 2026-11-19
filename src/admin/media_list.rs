@@ -641,7 +641,7 @@ fn row(ctx: &mut Ctx, admin: &Admin, table: &Table, post: &Row) -> Result<String
             None => (Vec::new(), Vec::new()),
         }
     };
-    let icon = super::ajax::mime_type_icon(ctx, &image_file, &image_mime)?;
+    let icon = super::media_ajax::mime_type_icon(ctx, &image_file, &image_mime)?;
     let thumb = wprs_theme::attachment::wp_get_attachment_image_dims(
         ctx,
         image_id,
@@ -676,7 +676,7 @@ fn row(ctx: &mut Ctx, admin: &Admin, table: &Table, post: &Row) -> Result<String
     }
     out.push_str(&title);
     out.push_str(link_end);
-    let states = super::ajax::media_states(ctx, id)?;
+    let states = super::media_ajax::media_states(ctx, id)?;
     if !states.is_empty() {
         out.push_str(" &mdash; ");
         let n = states.len();

@@ -314,7 +314,7 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
         require_unhooked(ctx, name)?;
     }
     if crate::can(ctx, b"list_users", &[])? {
-        return unsupported("user collections for users who can list_users");
+        return list_users_by_capability(ctx, q);
     }
     let prefix = ctx.table_prefix();
     let users = format!("{prefix}users");
@@ -679,4 +679,107 @@ fn prepare_item_edit<C: RestContext>(ctx: &mut C, user: &Row) -> Result<RestResp
     add_link(&mut links, "collection", collection, Vec::new());
     response.links = links;
     Ok(response)
+}
+
+/// get_items for a user who can list_users, with only a `capabilities`
+/// filter: WP_User_Query's capability__in becomes role__in (the roles that
+/// have one of the capabilities, plus the capability names themselves),
+/// LIKE-matched against the serialized `capabilities` user meta.
+fn list_users_by_capability<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
+    for name in [
+        "search",
+        "exclude",
+        "include",
+        "offset",
+        "order",
+        "orderby",
+        "slug",
+        "roles",
+        "who",
+        "has_published_posts",
+        "search_columns",
+    ] {
+        if q.raw
+            .get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .is_some()
+        {
+            return unsupported(format!("user collections for list_users with {name}"));
+        }
+    }
+    let Some(capabilities) = q.list("capabilities").filter(|c| !c.is_empty()) else {
+        return unsupported("user collections for list_users without a capability filter");
+    };
+    let capabilities: Vec<Vec<u8>> = capabilities.to_vec();
+    let prefix = ctx.table_prefix();
+    // $wp_roles->roles: the <prefix>user_roles option.
+    let roles = match wprs_options::get(ctx, &format!("{prefix}user_roles"), None)? {
+        Value::Array(roles) => roles,
+        _ => return unsupported("a non-array user_roles option"),
+    };
+    let mut role_in: Vec<Vec<u8>> = Vec::new();
+    for (role, data) in roles.iter() {
+        let Key::String(role) = role else { continue };
+        let caps = match data {
+            Value::Array(data) => match data.get(&Key::from_bytes(b"capabilities".to_vec())) {
+                Some(Value::Array(caps)) => caps.clone(),
+                _ => PhpArray::new(),
+            },
+            _ => PhpArray::new(),
+        };
+        let has = capabilities.iter().any(|cap| {
+            caps.get(&Key::from_bytes(cap.clone()))
+                .is_some_and(Value::to_bool)
+        });
+        if has {
+            role_in.push(role.clone());
+        }
+    }
+    for cap in &capabilities {
+        if !role_in.contains(cap) {
+            role_in.push(cap.clone());
+        }
+    }
+    let mut clauses = Vec::new();
+    for role in &role_in {
+        let mut like = Vec::new();
+        for c in role {
+            if matches!(c, b'_' | b'%' | b'\\') {
+                like.push(b'\\');
+            }
+            like.push(*c);
+        }
+        let like = esc([b"%\"".as_slice(), &like, b"\"%"].concat())?;
+        clauses.push(format!(
+            "( {prefix}usermeta.meta_key = '{prefix}capabilities' AND {prefix}usermeta.meta_value LIKE '{like}' )"
+        ));
+    }
+    let users = format!("{prefix}users");
+    let per_page = q.per_page;
+    let offset = (q.page - 1) * per_page;
+    let ids = ctx.query_column(&format!(
+        "SELECT SQL_CALC_FOUND_ROWS DISTINCT {users}.ID FROM {users} INNER JOIN {prefix}usermeta ON ( {users}.ID = {prefix}usermeta.user_id ) WHERE 1=1 AND ( {} ) ORDER BY display_name ASC LIMIT {offset}, {per_page}",
+        clauses.join(" OR ")
+    ))?;
+    let total = ctx
+        .query_column("SELECT FOUND_ROWS()")?
+        .first()
+        .map_or(0, |n| Value::String(n.clone()).to_int());
+    let mut items = Vec::new();
+    for id in ids {
+        let id = Value::String(id).to_int();
+        let rows = ctx.query_rows(&format!("SELECT * FROM {users} WHERE ID = {id}"))?;
+        if let Some(row) = rows.first() {
+            let mut response = prepare_item(ctx, row)?;
+            if q.embed {
+                response.data = crate::embed_view(response.data, EMBED);
+            }
+            items.push(for_collection(ctx, response)?);
+        }
+    }
+    let mut response = RestResponse::new(list(items));
+    response.header("X-WP-Total", total.to_string(), true);
+    let max_pages = (total + per_page - 1) / per_page;
+    response.header("X-WP-TotalPages", max_pages.to_string(), true);
+    crate::pagination_links(ctx, &mut response, q, b"wp/v2/users", q.page, max_pages)?;
+    Ok(Ok(response))
 }

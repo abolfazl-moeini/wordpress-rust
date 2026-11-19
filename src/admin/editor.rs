@@ -333,7 +333,7 @@ pub(crate) fn delete(
 ) -> Result<std::result::Result<String, Denied>> {
     let id = request.post_id;
     require_unhooked(ctx, "check_admin_referer")?;
-    if !super::ajax::verify_nonce(ctx, &request.nonce, &format!("delete-post_{id}"))? {
+    if !super::media_ajax::verify_nonce(ctx, &request.nonce, &format!("delete-post_{id}"))? {
         if ctx.http_referer.is_some() {
             return unsupported("post.php nonce failures with a referer");
         }

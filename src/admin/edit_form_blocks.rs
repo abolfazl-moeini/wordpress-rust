@@ -40,6 +40,7 @@ pub(crate) fn json(value: &Value) -> Result<String> {
         Flags {
             hex_tag: true,
             unescaped_slashes: true,
+            ..Flags::default()
         },
     )
     .map_err(|e| format!("{e:?}"))?;
@@ -380,8 +381,13 @@ pub(crate) fn build(
     ] {
         require_unhooked(ctx, hook)?;
     }
+    let context = super::block_editor_settings::EditorContext {
+        name: "core/edit-post",
+        post: Some(post),
+        post_id: Some(post),
+    };
     let settings =
-        super::block_editor_settings::get_block_editor_settings(ctx, admin, ty, post, settings)?;
+        super::block_editor_settings::get_block_editor_settings(ctx, admin, &context, settings)?;
     let init = format!(
         "( function() {{\n\twindow._wpLoadBlockEditor = new Promise( function( resolve ) {{\n\t\twp.domReady( function() {{\n\t\t\tresolve( wp.editPost.initializeEditor( 'editor', \"{}\", {id}, {}, {} ) );\n\t\t}} );\n\t}} );\n}} )();",
         ty.name,
@@ -542,7 +548,7 @@ fn post_autosave(ctx: &mut Ctx, id: i64) -> Result<Option<Row>> {
 }
 
 /// get_allowed_block_template_part_areas().
-fn template_part_areas() -> Value {
+pub(crate) fn template_part_areas() -> Value {
     let area = |area: &str, label: &str, description: &str, icon: &str, tag: &str| {
         assoc(vec![
             ("area", text(area.as_bytes())),
@@ -628,7 +634,7 @@ fn wp_enqueue_editor(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
 }
 
 /// The enqueue_block_editor_assets core callbacks, in registration order.
-fn enqueue_block_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+pub(crate) fn enqueue_block_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     require_unhooked(ctx, "enqueue_block_editor_assets")?;
     // wp_enqueue_registered_block_scripts_and_styles: the core block types'
     // style and editor style handles are not registered in the admin, and
@@ -841,14 +847,14 @@ fn meta_boxes(ctx: &mut Ctx, admin: &mut Admin, ty: &EditorType, post: &Row) -> 
 const REFRESH_NONCES: &str = "( function( $ ) {\n\t\tvar check, timeout;\n\n\t\tfunction schedule() {\n\t\t\tcheck = false;\n\t\t\twindow.clearTimeout( timeout );\n\t\t\ttimeout = window.setTimeout( function() { check = true; }, 300000 );\n\t\t}\n\n\t\t$( document ).on( 'heartbeat-send.wp-refresh-nonces', function( e, data ) {\n\t\t\tvar post_id, $authCheck = $( '#wp-auth-check-wrap' );\n\n\t\t\tif ( check || ( $authCheck.length && ! $authCheck.hasClass( 'hidden' ) ) ) {\n\t\t\t\tif ( ( post_id = $( '#post_ID' ).val() ) && $( '#_wpnonce' ).val() ) {\n\t\t\t\t\tdata['wp-refresh-metabox-loader-nonces'] = {\n\t\t\t\t\t\tpost_id: post_id\n\t\t\t\t\t};\n\t\t\t\t}\n\t\t\t}\n\t\t}).on( 'heartbeat-tick.wp-refresh-nonces', function( e, data ) {\n\t\t\tvar nonces = data['wp-refresh-metabox-loader-nonces'];\n\n\t\t\tif ( nonces ) {\n\t\t\t\tif ( nonces.replace ) {\n\t\t\t\t\tif ( nonces.replace.metabox_loader_nonce && window._wpMetaBoxUrl && wp.url ) {\n\t\t\t\t\t\twindow._wpMetaBoxUrl= wp.url.addQueryArgs( window._wpMetaBoxUrl, { 'meta-box-loader-nonce': nonces.replace.metabox_loader_nonce } );\n\t\t\t\t\t}\n\n\t\t\t\t\tif ( nonces.replace._wpnonce ) {\n\t\t\t\t\t\t$( '#_wpnonce' ).val( nonces.replace._wpnonce );\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}).ready( function() {\n\t\t\tschedule();\n\t\t});\n\t} )( jQuery );";
 
 /// add_query_arg( $key, $value, $url ) for a plain path.
-fn add_query_arg(ctx: &mut Ctx, name: &str, value: &str, url: &str) -> Result<String> {
+pub(crate) fn add_query_arg(ctx: &mut Ctx, name: &str, value: &str, url: &str) -> Result<String> {
     let out = login::add_query_arg(ctx, &[(name, text(value.as_bytes()))], url.as_bytes())?;
     Ok(lossy(&out))
 }
 
 /// WP_Theme_JSON_Resolver::get_user_global_styles_post_id(), creating the
 /// active theme's user global styles post when it has none.
-fn user_global_styles_post_id(
+pub(crate) fn user_global_styles_post_id(
     ctx: &mut Ctx,
     _theme: &wprs_theme::bundled::Bundled,
 ) -> Result<String> {
@@ -860,7 +866,7 @@ fn user_global_styles_post_id(
 }
 
 /// block_editor_rest_api_preload( $preload_paths, $context ).
-fn block_editor_rest_api_preload(
+pub(crate) fn block_editor_rest_api_preload(
     ctx: &mut Ctx,
     admin: &mut Admin,
     paths: &[(String, &str)],

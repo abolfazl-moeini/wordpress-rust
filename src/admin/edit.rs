@@ -2181,12 +2181,27 @@ fn parent_dropdown(ctx: &mut Ctx, id: &str, bulk: bool) -> Result<String> {
 /// get_pages() of the published pages in hierarchical order, through
 /// Walker_PageDropdown: the `<option>` lines of wp_dropdown_pages().
 pub(crate) fn page_options(ctx: &mut Ctx, order_by: &str, selected: i64) -> Result<String> {
+    page_options_with_status(ctx, order_by, selected, &["publish"])
+}
+
+/// page_options() for get_pages( array( 'post_status' => $statuses ) ).
+pub(crate) fn page_options_with_status(
+    ctx: &mut Ctx,
+    order_by: &str,
+    selected: i64,
+    statuses: &[&str],
+) -> Result<String> {
     require_unhooked(ctx, "wp_dropdown_pages")?;
     require_unhooked(ctx, "get_pages")?;
     require_unhooked(ctx, "list_pages")?;
     let p = ctx.table_prefix();
+    let status = statuses
+        .iter()
+        .map(|s| format!("post_status = '{s}'"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
     let pages = ctx
-        .query_rows(&format!("SELECT ID, post_title, post_parent FROM {p}posts WHERE (post_type = 'page' AND post_status = 'publish') ORDER BY {order_by}"))
+        .query_rows(&format!("SELECT ID, post_title, post_parent FROM {p}posts WHERE (post_type = 'page' AND ({status})) ORDER BY {order_by}"))
         .map_err(|e| e.to_string())?;
     // get_page_children( 0, $pages ) then Walker_PageDropdown: depth first
     // from the top level, children in query order; orphans are dropped.
@@ -2310,7 +2325,22 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
         .first_post
         .as_ref()
         .ok_or("inline edit without posts")?;
-    let date = date_parts(first)?;
+    // touch_time( 1, 1, 0, 1 ): a draft or pending post without a GMT date
+    // (a floating date) shows the current site time.
+    let floating = matches!(
+        field(first, "post_status").as_slice(),
+        b"draft" | b"pending"
+    ) && matches!(
+        field(first, "post_date_gmt").as_slice(),
+        b"" | b"0" | b"0000-00-00 00:00:00"
+    );
+    let date = if floating {
+        let now = wprs_theme::date::current_time_mysql(ctx, false).map_err(|e| e.to_string())?;
+        chrono::NaiveDateTime::parse_from_str(&now, "%Y-%m-%d %H:%M:%S")
+            .map_err(|_| format!("unparseable current time {now}"))?
+    } else {
+        date_parts(first)?
+    };
     let month: u32 = date.format("%m").to_string().parse().unwrap_or(1);
     let mut months = String::new();
     for (i, name) in [

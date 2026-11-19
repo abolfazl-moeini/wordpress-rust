@@ -79,10 +79,8 @@ fn allowed_mimes(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<(String, String
         .collect())
 }
 
-/// wp_enqueue_media( array( 'post' => $post_id ) ), or wp_enqueue_media()
-/// without a post (None).
+/// wp_enqueue_media( array( 'post' => $post_id ) ).
 pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i64>) -> Result<()> {
-    let post_id = post.unwrap_or(0);
     for hook in [
         "media_upload_tabs",
         "media_library_show_audio_playlist",
@@ -165,16 +163,27 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
     }
     let send = nonce(ctx, "media-send-to-editor")?;
     let thumb = nonce(ctx, "set-attachment-thumbnail")?;
-    let update = nonce(ctx, &format!("update-post_{post_id}"))?;
-    // Posts and pages support thumbnails, as the theme does.
-    let featured = ctx
-        .query_column(&format!(
-            "SELECT meta_value FROM {p}postmeta WHERE post_id = {post_id} AND meta_key = '_thumbnail_id' ORDER BY meta_id LIMIT 1"
-        ))
-        .map_err(|e| e.to_string())?;
-    let featured = match featured.first() {
-        Some(v) if text(v).to_bool() => text(v),
-        _ => Value::Int(-1),
+    // $settings['post'] only for a post argument.
+    let post_settings = match post {
+        Some(post_id) => {
+            let update = nonce(ctx, &format!("update-post_{post_id}"))?;
+            // Posts and pages support thumbnails, as the theme does.
+            let featured = ctx
+                .query_column(&format!(
+                    "SELECT meta_value FROM {p}postmeta WHERE post_id = {post_id} AND meta_key = '_thumbnail_id' ORDER BY meta_id LIMIT 1"
+                ))
+                .map_err(|e| e.to_string())?;
+            let featured = match featured.first() {
+                Some(v) if text(v).to_bool() => text(v),
+                _ => Value::Int(-1),
+            };
+            Some(assoc(vec![
+                ("id", Value::Int(post_id)),
+                ("nonce", text(update.as_bytes())),
+                ("featuredImageId", featured),
+            ]))
+        }
+        None => None,
     };
     let proxy = login::admin_url(ctx, "", "admin")?;
     let _ = proxy;
@@ -197,15 +206,9 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
         ),
         (
             "post",
-            if post.is_some() {
-                assoc(vec![
-                    ("id", Value::Int(post_id)),
-                    ("nonce", text(update.as_bytes())),
-                    ("featuredImageId", featured),
-                ])
-            } else {
-                assoc(vec![("id", Value::Int(0))])
-            },
+            post_settings
+                .clone()
+                .unwrap_or_else(|| assoc(vec![("id", Value::Int(0))])),
         ),
         ("defaultProps", props),
         (

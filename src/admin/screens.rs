@@ -32,6 +32,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "upload.php" {
         return upload_screen(ctx, query);
     }
+    if pagenow == "site-editor.php" {
+        return super::site_editor::serve(ctx, query);
+    }
     if pagenow == "async-upload.php" {
         if ctx.method != "POST" {
             return unsupported("async-upload.php without a POST upload");
@@ -51,6 +54,21 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     }
     if pagenow == "term.php" {
         return super::terms::term_screen(ctx, query);
+    }
+    if matches!(pagenow, "nav-menus.php" | "widgets.php") {
+        return theme_feature_screen(ctx, pagenow, query);
+    }
+    if pagenow == "users.php" {
+        return super::users::serve(ctx, query);
+    }
+    if pagenow == "user-edit.php" || (pagenow == "profile.php" && ctx.method == "POST") {
+        return super::user_edit::serve(ctx, pagenow, query);
+    }
+    if pagenow == "user-new.php" {
+        return super::user_edit::user_new(ctx, query);
+    }
+    if pagenow == "options-privacy.php" {
+        return privacy_screen(ctx, query);
     }
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
@@ -80,6 +98,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
             | "edit.php"
             | "options-general.php"
             | "options-reading.php"
+            | "options-discussion.php"
+            | "options-media.php"
+            | "options-writing.php"
     ) {
         return unsupported(&format!("the {pagenow} screen"));
     }
@@ -106,6 +127,21 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         "profile.php" => profile = Some(super::profile::prepare(ctx, &mut admin)?),
         "options-reading.php" => {
             if let Err(message) = super::settings::reading_prepare(ctx, &mut admin)? {
+                return die(ctx, &admin, &message, None, 500);
+            }
+        }
+        "options-discussion.php" => {
+            if let Err(message) = super::settings::discussion_prepare(ctx, &mut admin)? {
+                return die(ctx, &admin, &message, None, 500);
+            }
+        }
+        "options-media.php" => {
+            if let Err(message) = super::settings::media_prepare(ctx, &mut admin)? {
+                return die(ctx, &admin, &message, None, 500);
+            }
+        }
+        "options-writing.php" => {
+            if let Err(message) = super::settings::writing_prepare(ctx, &mut admin)? {
                 return die(ctx, &admin, &message, None, 500);
             }
         }
@@ -147,6 +183,8 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
             super::edit::render(ctx, &mut admin, &table)?
         }
         "options-reading.php" => super::settings::reading_render(ctx)?,
+        "options-discussion.php" => super::settings::discussion_render(ctx)?,
+        "options-media.php" => super::settings::media_render(ctx)?,
         "profile.php" => {
             let profile = profile.ok_or("profile.php without its prepared state")?;
             super::profile::render(ctx, &mut admin, &profile)?
@@ -307,30 +345,59 @@ fn admin_init_rest(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     Ok(())
 }
 
-/// WP_Privacy_Policy_Content::text_change_check (admin_init, 100).
+/// WP_Privacy_Policy_Content::text_change_check (admin_init, 100) when the
+/// only suggested text is core's: an unchanged cache stores the
+/// 'not-changed' state; a changed one (its admin notice) refuses.
 fn privacy_text_change_check(ctx: &mut Ctx) -> Result<()> {
     let policy = match option(ctx, "wp_page_for_privacy_policy")? {
         Value::String(s) => Value::String(s).to_int(),
         Value::Int(n) => n,
         _ => 0,
     };
-    if policy != 0 {
-        let p = ctx_prefix(ctx);
-        let rows = ctx.query_column(
-            &format!(
-                "SELECT COUNT(*) FROM {p}postmeta WHERE post_id = {policy} AND meta_key = '_wp_suggested_privacy_policy_content'"
-            ),
+    if policy == 0 {
+        return Ok(());
+    }
+    let old = super::privacy::suggested_meta(ctx, policy)?;
+    if old.is_empty() {
+        return Ok(());
+    }
+    if !wprs_auth::capabilities::current_user_can(ctx, b"edit_post", &[Value::Int(policy)])
+        .map_err(|e| e.to_string())?
+    {
+        return Ok(());
+    }
+    let home = page::option_bytes(ctx, "home")?;
+    if !home
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || b":/.-_".contains(b))
+    {
+        return unsupported("privacy policy content for site URLs the display filters change");
+    }
+    let text = wprs_admin::upgrade::privacy_policy_text(&home);
+    // Removed entries do not count; core's must be the only remaining one.
+    let current: Vec<&Value> = old
+        .iter()
+        .filter(|e| match e {
+            Value::Array(e) => e
+                .get(&wprs_php::Key::from_bytes(b"removed".to_vec()))
+                .is_none_or(|r| !r.to_bool()),
+            _ => false,
+        })
+        .collect();
+    if current.len() != 1 || !super::privacy::is_core_entry(current[0], &text) {
+        return unsupported("the changed privacy policy text notice");
+    }
+    let cached = option(ctx, "_wp_suggested_policy_text_has_changed")?;
+    if cached != Value::String(b"not-changed".to_vec()) {
+        wprs_options::update(
+            ctx,
+            "_wp_suggested_policy_text_has_changed",
+            Value::String(b"not-changed".to_vec()),
+            &Value::Bool(false),
         )
         .map_err(|e| e.to_string())?;
-        if rows.first().is_some_and(|n| n != b"0") {
-            return unsupported("privacy policy suggested-text change checks");
-        }
     }
     Ok(())
-}
-
-fn ctx_prefix(ctx: &mut Ctx) -> String {
-    ctx.table_prefix()
 }
 
 /// wp_die( $message, $title, $status ) after admin_init sent the admin
@@ -666,6 +733,74 @@ fn upload_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
         super::upload::Mode::List(table) => super::media_list::render(ctx, &mut admin, table)?,
     };
     body.extend(content.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
+
+/// nav-menus.php and widgets.php: their permission and theme-support
+/// checks. The screens themselves (classic menus and widgets) are not
+/// ported; the bundled block themes support neither feature.
+fn theme_feature_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
+    if !query.is_empty() {
+        return unsupported(&format!("{pagenow} with query arguments"));
+    }
+    let mut admin = match bootstrap(ctx, pagenow, "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
+    let supports = |feature: &str| wprs_theme::theme_info::theme_support(theme, feature).is_some();
+    let (menus, widgets) = (supports("menus"), supports("widgets"));
+    let permission = "<h1>You need a higher level of permission.</h1><p>Sorry, you are not allowed to edit theme options on this site.</p>";
+    if pagenow == "nav-menus.php" {
+        if !menus && !widgets {
+            return die(
+                ctx,
+                &admin,
+                "Your theme does not support navigation menus or widgets.",
+                None,
+                500,
+            );
+        }
+        if !admin.can(ctx, "edit_theme_options")? {
+            return die(ctx, &admin, permission, None, 403);
+        }
+        return unsupported("the Menus screen");
+    }
+    if !admin.can(ctx, "edit_theme_options")? {
+        return die(ctx, &admin, permission, None, 403);
+    }
+    if !widgets {
+        return die(
+            ctx,
+            &admin,
+            "The theme you are currently using is not widget-aware, meaning that it has no sidebars that you are able to change. For information on making your theme widget-aware, please <a href=\"https://developer.wordpress.org/themes/functionality/widgets/\">follow these instructions</a>.",
+            None,
+            500,
+        );
+    }
+    let _ = &mut admin;
+    unsupported("the Widgets screen")
+}
+
+/// options-privacy.php: its action, then the settings tab.
+fn privacy_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let mut admin = match bootstrap(ctx, "options-privacy.php", "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    let guide = match super::privacy::prepare(ctx, &mut admin, query)? {
+        Ok(guide) => guide,
+        Err(response) => return Ok(response),
+    };
+    let menu_html = menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    body.extend(super::privacy::render(ctx, guide)?.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
     Ok(Response {

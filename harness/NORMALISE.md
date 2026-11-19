@@ -71,6 +71,14 @@ Focused live-clock contracts:
   that straddle are retried as before. (Owner delegated harness decisions to
   the integrator, 2026-11-19.)
 
+- `editor:*` block editor screens embed `wp_set_post_lock()`'s `activePostLock`
+  ("time:user") in the editor settings. Both sides start on the same second
+  boundary, but a slow response can stamp one second later. When each body
+  carries exactly one lock for the same user and the times differ by at most two
+  seconds, the Rust stamp is aligned to the reference before comparison. The
+  user, the lock's presence and every other byte remain exact
+  (owner-delegated 2026-11-19).
+
 Generated image sub-sizes (owner-approved 2026-11-18):
 
 - `media:upload` compares every new file under `wp-content/uploads` by name.

@@ -417,12 +417,27 @@ fn can_assign<C: RestContext>(ctx: &mut C, tax: &RestTaxonomy) -> Result<bool, R
 
 /// WP_REST_Taxonomies_Controller::get_items_permissions_check without `type`:
 /// any registered show_in_rest taxonomy whose terms the user can assign.
+/// get_object_taxonomies( $request['type'] ) when a non-empty `type` is
+/// given: the taxonomy is registered for that object type.
+fn for_type(q: &crate::params::Query, taxonomy: &str) -> bool {
+    match q.string("type") {
+        Some(object_type) if !object_type.is_empty() && object_type != b"0" => {
+            wprs_model::registry::taxonomy(taxonomy.as_bytes())
+                .is_some_and(|t| t.object_type.iter().any(|o| o.as_bytes() == object_type))
+        }
+        _ => true,
+    }
+}
+
 pub(crate) fn taxonomies_permission<C: RestContext>(
     ctx: &mut C,
     q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     if q.edit {
         for tax in TAXONOMIES {
+            if !for_type(q, tax.name) {
+                continue;
+            }
             if can_assign(ctx, tax)? {
                 return Ok(Ok(()));
             }
@@ -439,11 +454,21 @@ pub(crate) fn taxonomies_permission<C: RestContext>(
 pub(crate) fn get_taxonomies<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     let mut items = Vec::new();
     for tax in TAXONOMIES {
+        if !for_type(q, tax.name) {
+            continue;
+        }
         if q.edit && !can_assign(ctx, tax)? {
             continue;
         }
         let response = prepare_taxonomy(ctx, tax, q)?;
         items.push((tax.name, for_collection(ctx, response)?));
+    }
+    if items.is_empty() {
+        // "Response should still be returned as a JSON object when it is empty."
+        return Ok(Ok(RestResponse::new(Value::Object {
+            class: "stdClass".into(),
+            properties: PhpArray::new(),
+        })));
     }
     Ok(Ok(RestResponse::new(keyed(items))))
 }

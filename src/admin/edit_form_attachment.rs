@@ -535,7 +535,7 @@ fn image_editor(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<String> 
     let file = wprs_theme::attachment::attached_file(ctx, id)
         .map_err(|e| e.to_string())?
         .unwrap_or_default();
-    let icon = super::ajax::mime_type_icon(ctx, &file, &mime)?;
+    let icon = super::media_ajax::mime_type_icon(ctx, &file, &mime)?;
     let thumb = wprs_theme::attachment::wp_get_attachment_image_src_dims(
         ctx,
         id,
@@ -692,7 +692,7 @@ fn submitbox_metadata(ctx: &mut Ctx, _admin: &mut Admin, post: &Row) -> Result<S
             if name.is_empty() {
                 return unsupported("uploaders without a display name");
             }
-            let link = super::ajax::edit_user_link(ctx, author_id)?;
+            let link = super::media_ajax::edit_user_link(ctx, author_id)?;
             if link.is_empty() {
                 out.push_str(&format!(
                     "\t\t\tUploaded by: <strong>{}</strong>\n\t\t",
@@ -780,7 +780,7 @@ fn submitbox_metadata(ctx: &mut Ctx, _admin: &mut Admin, post: &Row) -> Result<S
             .filter(|n| *n > 0);
     }
     if let Some(size) = size {
-        out.push_str(&format!("\t\t<div class=\"misc-pub-section misc-pub-filesize\">\n\t\t\tFile size: <strong>{}</strong>\n\t\t</div>\n\t\t", super::ajax::size_format(size)));
+        out.push_str(&format!("\t\t<div class=\"misc-pub-section misc-pub-filesize\">\n\t\t\tFile size: <strong>{}</strong>\n\t\t</div>\n\t\t", super::media_ajax::size_format(size)));
     }
     if !dims.is_empty() {
         out.push_str(&format!("\t\t<div class=\"misc-pub-section misc-pub-dimensions\">\n\t\t\tDimensions: <strong>{dims}</strong>\n\t\t</div>\n\t\t"));
@@ -982,7 +982,7 @@ pub(crate) fn edit_post(
     let field_of = |name: &str| request.request(name).map(|v| unslash(&v));
     // check_admin_referer( 'update-post_' . $post_id ).
     let nonce = field_of("_wpnonce").unwrap_or_default();
-    if !super::ajax::verify_nonce(ctx, &nonce, &format!("update-post_{id}"))? {
+    if !super::media_ajax::verify_nonce(ctx, &nonce, &format!("update-post_{id}"))? {
         return Ok(Saved::Ays);
     }
     if ctx

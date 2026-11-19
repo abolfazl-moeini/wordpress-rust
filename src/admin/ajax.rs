@@ -1,993 +1,594 @@
-//! wp-admin/admin-ajax.php for logged-in users, with the
-//! wp_ajax_query-attachments action (ajax-actions.php) the Media Library
-//! grid and the media modal use to load attachments, and
-//! wp_prepare_attachment_for_js (media.php). Other actions refuse.
-use super::page::{Admin, lossy, nonce, option, option_bytes};
+//! wp-admin/admin-ajax.php for POST requests: the bootstrap, the
+//! `heartbeat` action (wp_ajax_heartbeat with the core heartbeat filters:
+//! post locks, locked-post checks, nonce refresh, wp-auth-check) and the
+//! logged-out wp_ajax_nopriv_heartbeat. Other actions refuse.
+use super::page::{lossy, option, option_bytes};
 use super::{Result, require_unhooked, unsupported};
-use crate::{Ctx, login};
-use serde_json::{Map, Value as Json, json};
+use crate::Ctx;
+use serde_json::{Map, Value as Json};
 use wprs_feeds::Response;
 use wprs_php::{Key, PhpArray, Value};
-use wprs_query::{QueryContext as _, Row};
-use wprs_rest::RestContext as _;
+use wprs_query::QueryContext as _;
 
-/// One `$_REQUEST` entry: `name` or `name[sub]`.
-struct Field {
-    name: Vec<u8>,
-    sub: Option<Vec<u8>>,
-    value: Vec<u8>,
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
 }
 
-/// application/x-www-form-urlencoded pairs with at most one `[sub]` level.
-fn form(bytes: &[u8]) -> Result<Vec<Field>> {
-    let mut out = Vec::new();
-    for pair in bytes.split(|c| *c == b'&') {
-        if pair.is_empty() {
-            continue;
-        }
-        let (k, v) = match pair.iter().position(|c| *c == b'=') {
-            Some(at) => (&pair[..at], &pair[at + 1..]),
-            None => (pair, &b""[..]),
-        };
-        let key = wprs_php::functions::urldecode(k);
-        let value = wprs_php::functions::urldecode(v);
-        let (name, sub) = match key.iter().position(|c| *c == b'[') {
-            Some(open) if key.ends_with(b"]") && !key[open + 1..key.len() - 1].contains(&b'[') => (
-                key[..open].to_vec(),
-                Some(key[open + 1..key.len() - 1].to_vec()),
-            ),
-            Some(_) => return unsupported("admin-ajax.php nested request arguments"),
-            None => (key, None),
-        };
-        if name.is_empty() || name.iter().any(|b| matches!(b, b'.' | b' ' | b']')) {
-            return unsupported("admin-ajax.php request names PHP rewrites");
-        }
-        out.push(Field { name, sub, value });
-    }
-    Ok(out)
+/// PHP empty().
+fn empty(value: Option<&Value>) -> bool {
+    value.is_none_or(|v| !v.to_bool())
 }
 
-fn can(ctx: &mut Ctx, cap: &str, args: &[Value]) -> Result<bool> {
-    wprs_auth::capabilities::current_user_can(ctx, cap.as_bytes(), args).map_err(|e| e.to_string())
+/// Whether `$_REQUEST['action']` of a POST request is `heartbeat`.
+pub fn is_heartbeat(ctx: &Ctx, query: &str) -> bool {
+    if ctx.method != "POST" {
+        return false;
+    }
+    let post = wprs_php::functions::parse_str_arrays(&ctx.rest_body.0);
+    let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+    let action = post.get(&key("action")).or_else(|| get.get(&key("action")));
+    matches!(action, Some(Value::String(a)) if a == b"heartbeat")
 }
 
-/// admin-ajax.php for a request carrying authentication cookies.
-/// None for any action other than the media ones.
-pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
-    if !matches!(ctx.method.as_str(), "GET" | "POST") {
-        return Ok(None);
-    }
-    // $_REQUEST['action'], read without the full form parse so other
-    // actions are left to their own handlers.
-    let mut peeked = None;
-    let body = if ctx.method == "POST" {
-        ctx.rest_body.0.clone()
-    } else {
-        Vec::new()
-    };
-    for source in [query.as_bytes(), body.as_slice()] {
-        for pair in source.split(|b| *b == b'&') {
-            let (k, v) = match pair.iter().position(|b| *b == b'=') {
-                Some(at) => (&pair[..at], &pair[at + 1..]),
-                None => (pair, &b""[..]),
-            };
-            if wprs_php::functions::urldecode(k) == b"action" {
-                peeked = Some(wprs_php::functions::urldecode(v));
-            }
-        }
-    }
-    if !peeked
-        .as_deref()
-        .is_some_and(|a| matches!(a, b"query-attachments" | b"save-attachment"))
-    {
-        return Ok(None);
-    }
-    let mut request = form(query.as_bytes())?;
-    if ctx.method == "POST" {
-        let (body, content_type) = ctx.rest_body.clone();
-        let form_type = content_type.as_deref().is_some_and(|t| {
-            t.split(|b| *b == b';').next().is_some_and(|t| {
-                t.trim_ascii()
-                    .eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
-            })
-        });
-        if !body.is_empty() && !form_type {
-            return unsupported("admin-ajax.php bodies outside form encoding");
-        }
-        // $_REQUEST: POST values override GET ones (request_order 'GP').
-        let post = form(&body)?;
-        request.retain(|f| !post.iter().any(|p| p.name == f.name));
-        request.extend(post);
-    }
-    let action = request
-        .iter()
-        .find(|f| f.name == b"action" && f.sub.is_none())
-        .map(|f| f.value.clone())
-        .unwrap_or_default();
-    if action.is_empty() || action == b"0" {
-        return unsupported("logged-in admin-ajax.php without an action");
-    }
-    if !matches!(action.as_slice(), b"query-attachments" | b"save-attachment") {
-        return unsupported(&format!("admin-ajax.php action {}", lossy(&action)));
-    }
+pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     if let Some(constant) = ctx.unported_login_constant {
         return Err(format!("admin-ajax.php with {constant}"));
     }
-    match option(ctx, "siteurl")? {
-        Value::String(url) if url.starts_with(b"http://") => (),
-        _ => return unsupported("admin-ajax.php for HTTPS or non-string site URLs"),
-    }
     for hook in [
-        "determine_current_user",
+        "http_origin",
+        "allowed_http_origins",
+        "allowed_http_origin",
         "nocache_headers",
-        "admin_init",
-        "wp_ajax_query-attachments",
-        "wp_ajax_save-attachment",
-        "ajax_query_attachments_args",
-        "wp_prepare_attachment_for_js",
+        "wp_die_ajax_handler",
+        "wp_doing_ajax",
+        "determine_current_user",
     ] {
         require_unhooked(ctx, hook)?;
     }
-    // is_user_logged_in(): in wp-admin the auth cookie decides.
+    let content_type = ctx.rest_body.1.clone().unwrap_or_default();
+    let form = content_type.split(|b| *b == b';').next().is_some_and(|v| {
+        v.trim_ascii()
+            .eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
+    });
+    if !form && !ctx.rest_body.0.is_empty() {
+        return unsupported("admin-ajax.php POST bodies that are not forms");
+    }
+    let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+    // $_POST. wp_magic_quotes() slashes it; the heartbeat reads `data`
+    // through wp_unslash(), and the nonce, screen ID and action are
+    // compared or sanitised to characters slashes never touch.
+    let post = wprs_php::functions::parse_str_arrays(&ctx.rest_body.0);
+    let charset = lossy(&option_bytes(ctx, "blog_charset")?);
+    // send_origin_headers().
+    let mut headers = origin_headers(ctx)?;
+    headers.push((
+        "Content-Type".into(),
+        format!("text/html; charset={charset}"),
+    ));
+    headers.push(("X-Robots-Tag".into(), "noindex".into()));
+    // $_REQUEST (request_order "GP"): POST overrides GET.
+    let action = post
+        .get(&key("action"))
+        .or_else(|| get.get(&key("action")))
+        .cloned();
+    let action = match action {
+        Some(Value::Array(_)) | None => None,
+        Some(value) if !value.to_bool() => None,
+        Some(Value::String(s)) => Some(s),
+        Some(_) => return unsupported("non-string admin-ajax.php actions"),
+    };
+    let Some(action) = action else {
+        return Ok(die(headers, &charset, 400, b"0"));
+    };
+    // send_nosniff_header(), nocache_headers().
+    headers.push(("X-Content-Type-Options".into(), "nosniff".into()));
+    nocache(&mut headers);
+    // admin_init.
+    require_unhooked(ctx, "admin_init")?;
+    super::screens::admin_init_events(ctx)?;
+    require_unhooked(ctx, "admin_referrer_policy")?;
+    headers.push((
+        "Referrer-Policy".into(),
+        "strict-origin-when-cross-origin".into(),
+    ));
+    headers.push(("X-Frame-Options".into(), "SAMEORIGIN".into()));
+    headers.push((
+        "Content-Security-Policy".into(),
+        "frame-ancestors 'self';".into(),
+    ));
+    if get.get(&key("legacy-widget-preview")).is_some() || get.get(&key("page")).is_some() {
+        return unsupported("admin_init screen intercepts on admin-ajax.php");
+    }
+    // is_user_logged_in(): the auth cookie, then the logged-in cookie
+    // (is_blog_admin() is false without a screen), with the Ajax grace hour.
     let siteurl = option_bytes(ctx, "siteurl")?;
     let names = wprs_auth::cookie::CookieNames::new(&siteurl);
-    let auth = ctx
-        .cookies
-        .iter()
-        .find(|(n, _)| n == names.auth.as_bytes())
-        .map(|(_, v)| v.clone())
-        .filter(|v| !v.is_empty());
-    let user_id = match auth {
-        Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
-            .map_err(|e| e.to_string())?,
-        None => None,
+    let cookie = |ctx: &Ctx, name: &str| {
+        ctx.cookies
+            .iter()
+            .find(|(n, _)| n == name.as_bytes())
+            .map(|(_, v)| v.clone())
     };
-    let Some(user_id) = user_id else {
-        return unsupported("admin-ajax.php with invalid authentication cookies");
+    let auth = cookie(ctx, &names.auth);
+    let logged_in = cookie(ctx, &names.logged_in);
+    let (user, grace) = wprs_auth::cookie::determine_current_user_grace(
+        ctx,
+        auth.as_deref(),
+        logged_in.as_deref(),
+        false,
+        true,
+    )
+    .map_err(|e| e.to_string())?;
+    ctx.current_user = user;
+    if user != 0 {
+        default_password_nag(ctx, user, &get)?;
+    }
+    let token = wprs_auth::cookie::session_token(logged_in.as_deref());
+    if action != b"heartbeat" {
+        return unsupported(&format!("the admin-ajax.php {} action", lossy(&action)));
+    }
+    if user == 0 {
+        return nopriv_heartbeat(ctx, headers, &charset, &post);
+    }
+    heartbeat(ctx, headers, &charset, &post, user, grace, &token)
+}
+
+/// get_allowed_http_origins(): the admin and home hosts, without ports.
+fn origin_headers(ctx: &mut Ctx) -> Result<Vec<(String, String)>> {
+    let Some(origin) = ctx.http_origin.clone().filter(|o| !o.is_empty()) else {
+        return Ok(Vec::new());
     };
-    ctx.current_user = user_id;
-    // do_action( 'admin_init' ): the core callbacks.
-    let mut admin = Admin::new(ctx, "admin-ajax.php")?;
-    super::screens::admin_init(ctx, &mut admin)?;
-    let charset = lossy(&option_bytes(ctx, "blog_charset")?);
-    let mut headers: Vec<(String, String)> = vec![
-        ("X-Robots-Tag".into(), "noindex".into()),
-        ("X-Content-Type-Options".into(), "nosniff".into()),
-        ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
-        (
-            "Cache-Control".into(),
-            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
-        ),
-        ("X-Frame-Options".into(), "SAMEORIGIN".into()),
-        (
-            "Referrer-Policy".into(),
-            "strict-origin-when-cross-origin".into(),
-        ),
+    let host = |url: &[u8]| -> Result<String> {
+        let url = lossy(url);
+        let rest = url
+            .split_once("://")
+            .map(|(_, rest)| rest)
+            .ok_or("admin-ajax.php origins for URLs without a scheme")?;
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        if authority.contains(['@', '[']) {
+            return unsupported("admin-ajax.php origins for URLs with user info or IPv6 hosts");
+        }
+        Ok(authority.split(':').next().unwrap_or_default().to_string())
+    };
+    let admin = host(&option_bytes(ctx, "siteurl")?)?;
+    let home = host(&option_bytes(ctx, "home")?)?;
+    let allowed = [
+        format!("http://{admin}"),
+        format!("https://{admin}"),
+        format!("http://{home}"),
+        format!("https://{home}"),
     ];
-    if action == b"save-attachment" {
-        let (status, body) = save_attachment(ctx, &request)?;
-        let content_type = if status == 403 {
-            // wp_die( -1, 403 ): admin-ajax.php's text/html.
-            format!("text/html; charset={charset}")
-        } else {
-            format!("application/json; charset={charset}")
-        };
-        headers.insert(0, ("Content-Type".into(), content_type));
-        return Ok(Some(Response {
-            status,
-            headers,
-            body,
-        }));
+    let origin = lossy(&origin);
+    if !allowed.contains(&origin) {
+        return Ok(Vec::new());
     }
-    let query: Vec<(Vec<u8>, Vec<u8>)> = request
-        .iter()
-        .filter(|f| f.name == b"query")
-        .filter_map(|f| f.sub.clone().map(|s| (s, f.value.clone())))
-        .collect();
-    if request
-        .iter()
-        .any(|f| f.name == b"query" && f.sub.is_none())
-    {
-        return unsupported("query-attachments with a scalar query");
+    Ok(vec![
+        ("Access-Control-Allow-Origin".into(), origin),
+        ("Access-Control-Allow-Credentials".into(), "true".into()),
+    ])
+}
+
+/// nocache_headers(): wp_get_nocache_headers() replacing earlier values.
+fn nocache(headers: &mut Vec<(String, String)>) {
+    headers.retain(|(name, _)| !matches!(name.as_str(), "Expires" | "Cache-Control"));
+    headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+    headers.push((
+        "Cache-Control".into(),
+        "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+    ));
+}
+
+/// wp_die( $message, $status ) through _ajax_wp_die_handler.
+fn die(mut headers: Vec<(String, String)>, charset: &str, status: u16, body: &[u8]) -> Response {
+    headers.retain(|(name, _)| name != "Content-Type");
+    headers.push((
+        "Content-Type".into(),
+        format!("text/html; charset={charset}"),
+    ));
+    nocache(&mut headers);
+    Response {
+        status,
+        headers,
+        body: body.to_vec(),
     }
-    let body = query_attachments(ctx, &query, &mut headers)?;
-    // wp_send_json(): the JSON Content-Type replaces the text/html one.
-    headers.insert(
-        0,
-        (
-            "Content-Type".into(),
-            format!("application/json; charset={charset}"),
-        ),
-    );
-    Ok(Some(Response {
+}
+
+/// wp_send_json( $response ): the JSON content type, then wp_die() with a
+/// null response status (200).
+fn send_json(
+    mut headers: Vec<(String, String)>,
+    charset: &str,
+    response: &Json,
+) -> Result<Response> {
+    headers.retain(|(name, _)| name != "Content-Type");
+    headers.push((
+        "Content-Type".into(),
+        format!("application/json; charset={charset}"),
+    ));
+    nocache(&mut headers);
+    let body = wprs_php::functions::json_encode_decoded(response)
+        .ok_or("heartbeat responses with numbers PHP prints differently")?;
+    Ok(Response {
         status: 200,
         headers,
-        body: serde_json::to_vec(&body).map_err(|e| e.to_string())?,
+        body: body.into_bytes(),
+    })
+}
+
+/// default_password_nag_handler (admin_init).
+fn default_password_nag(ctx: &mut Ctx, user: u64, get: &PhpArray) -> Result<()> {
+    if !super::page::user_option(ctx, user, "default_password_nag")?.to_bool() {
+        return Ok(());
+    }
+    let settings = format!("wp-settings-{user}");
+    if get.get(&key("default_password_nag")).is_some()
+        || ctx.cookies.iter().any(|(n, _)| n == settings.as_bytes())
+    {
+        return unsupported("the default password nag handler on admin-ajax.php");
+    }
+    Ok(())
+}
+
+/// sanitize_key().
+fn sanitize_key(ctx: &mut Ctx, value: &Value) -> Result<String> {
+    require_unhooked(ctx, "sanitize_key")?;
+    let Value::String(s) = value else {
+        return unsupported("non-string heartbeat screen IDs");
+    };
+    Ok(s.iter()
+        .map(u8::to_ascii_lowercase)
+        .filter(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_' || *b == b'-')
+        .map(char::from)
+        .collect())
+}
+
+/// `( array ) $_POST['data']` when not empty.
+fn heartbeat_data(post: &PhpArray) -> Result<Option<PhpArray>> {
+    let data = post.get(&key("data"));
+    if empty(data) {
+        return Ok(None);
+    }
+    Ok(Some(match data {
+        Some(Value::Array(array)) => array.clone(),
+        Some(value) => {
+            let mut array = PhpArray::new();
+            array.insert(Key::Int(0), value.clone());
+            array
+        }
+        None => PhpArray::new(),
     }))
 }
 
-/// wp_verify_nonce( $nonce, $action ) for the logged-in user (either tick).
-pub(crate) fn verify_nonce(ctx: &mut Ctx, nonce: &[u8], action: &str) -> Result<bool> {
-    let siteurl = option_bytes(ctx, "siteurl")?;
-    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
-    let cookie = ctx
-        .cookies
-        .iter()
-        .find(|(n, _)| n == names.logged_in.as_bytes())
-        .map(|(_, v)| v.clone());
-    let token = wprs_auth::cookie::session_token(cookie.as_deref());
-    let user = ctx.current_user;
-    let result = wprs_auth::cookie::wp_verify_nonce(
-        ctx,
-        nonce,
-        &Value::String(action.as_bytes().to_vec()),
-        user,
-        &token,
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(result.is_some())
+/// The screen ID ('front' when absent).
+fn screen_id(ctx: &mut Ctx, post: &PhpArray) -> Result<String> {
+    match post.get(&key("screen_id")) {
+        Some(value) if value.to_bool() => sanitize_key(ctx, value),
+        _ => Ok("front".into()),
+    }
 }
 
-/// wp_ajax_save_attachment() (MEDIA_TRASH is off, so `status` changes are
-/// ignored): the status and body it sends.
-fn save_attachment(ctx: &mut Ctx, request: &[Field]) -> Result<(u16, Vec<u8>)> {
-    let scalar = |name: &str| {
-        request
-            .iter()
-            .find(|f| f.name == name.as_bytes() && f.sub.is_none())
-            .map(|f| f.value.clone())
-    };
-    let failure = Ok((200, b"{\"success\":false}".to_vec()));
-    let has_changes = request.iter().any(|f| f.name == b"changes");
-    let Some(id) = scalar("id") else {
-        return failure;
-    };
-    if !has_changes {
-        return failure;
-    }
-    if request
-        .iter()
-        .any(|f| f.name == b"changes" && f.sub.is_none())
-    {
-        return unsupported("save-attachment with scalar changes");
-    }
-    // absint().
-    let id = Value::String(id).to_int().abs();
-    if id == 0 {
-        return failure;
-    }
-    // check_ajax_referer( "update-post_$id", 'nonce' ).
-    require_unhooked(ctx, "check_ajax_referer")?;
-    let sent = scalar("nonce").unwrap_or_default();
-    if !verify_nonce(ctx, &sent, &format!("update-post_{id}"))? {
-        return Ok((403, b"-1".to_vec()));
-    }
-    if !can(ctx, "edit_post", &[Value::Int(id)])? {
-        return failure;
-    }
-    let Some(before) = wprs_theme::comments::get_post(ctx, id).map_err(|e| e.to_string())? else {
-        return failure;
-    };
-    if field(&before, "post_type") != b"attachment" {
-        return failure;
-    }
-    let mime = field(&before, "post_mime_type");
-    if mime.starts_with(b"audio/") {
-        return unsupported("save-attachment ID3 fields for audio");
-    }
-    let change = |key: &str| {
-        request
-            .iter()
-            .find(|f| f.name == b"changes" && f.sub.as_deref() == Some(key.as_bytes()))
-            .map(|f| f.value.clone())
-    };
-    let mut title = field(&before, "post_title");
-    let mut excerpt = field(&before, "post_excerpt");
-    let mut content = field(&before, "post_content");
-    let mut parent = Value::String(field(&before, "post_parent")).to_int();
-    // wp_update_post() unslashes the stored fields along with the slashed
-    // request values.
-    if [&title, &excerpt, &content]
-        .iter()
-        .any(|v| v.contains(&b'\\'))
-    {
-        return unsupported("save-attachment on stored text with backslashes");
-    }
-    for key in ["title", "caption", "description", "alt", "parent"] {
-        if change(key).is_some_and(|v| v.contains(&b'\\')) {
-            return unsupported("save-attachment changes with backslashes");
-        }
-    }
-    if let Some(value) = change("parent") {
-        if value.is_empty() || !value.iter().all(u8::is_ascii_digit) {
-            return unsupported("non-numeric save-attachment parents");
-        }
-        parent = Value::String(value).to_int();
-    }
-    if let Some(value) = change("title") {
-        title = value;
-    }
-    if let Some(value) = change("caption") {
-        excerpt = value;
-    }
-    if let Some(value) = change("description") {
-        content = value;
-    }
-    if let Some(alt) = change("alt") {
-        let current = meta(ctx, id, "_wp_attachment_image_alt")?;
-        // get_post_meta( ..., true ) is '' without a row.
-        let same = match &current {
-            Some(Value::String(v)) => *v == alt,
-            None => alt.is_empty(),
-            Some(_) => false,
-        };
-        if !same {
-            // wp_strip_all_tags( $alt, true ).
-            if alt.contains(&b'<') {
-                return unsupported("save-attachment alt text with tags");
-            }
-            let text = lossy(&alt);
-            let collapsed = text
-                .split([' ', '\t', '\r', '\n'])
-                .filter(|w| !w.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
-            wprs_rest::media_writes::set_meta(
-                ctx,
-                id,
-                "_wp_attachment_image_alt",
-                &Value::String(collapsed.trim().as_bytes().to_vec()),
-            )
-            .map_err(|e| e.to_string())?;
-        }
-    }
-    let slug = field(&before, "post_name");
-    wprs_rest::media_writes::update_attachment_post(
-        ctx, id, &before, title, excerpt, content, parent, slug,
-    )
-    .map_err(|e| e.to_string())?;
-    Ok((200, b"{\"success\":true}".to_vec()))
-}
-
-/// wp_ajax_query_attachments().
-fn query_attachments(
+/// wp_ajax_nopriv_heartbeat().
+fn nopriv_heartbeat(
     ctx: &mut Ctx,
-    query: &[(Vec<u8>, Vec<u8>)],
-    headers: &mut Vec<(String, String)>,
-) -> Result<Json> {
-    if !can(ctx, "upload_files", &[])? {
-        return Ok(json!({"success": false}));
-    }
-    let mut vars = PhpArray::new();
-    let mut trash = false;
-    for (name, value) in query {
-        match name.as_slice() {
-            b"order" | b"orderby" | b"posts_per_page" | b"paged" | b"year" | b"monthnum" => {
-                vars.insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
-            }
-            b"post_mime_type" => {
-                if !matches!(
-                    value.as_slice(),
-                    b"image" | b"audio" | b"video" | b"application" | b"text"
-                ) {
-                    return unsupported(
-                        "query-attachments post_mime_type values other than a type",
-                    );
-                }
-                vars.insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
-            }
-            // Ignored by array_intersect_key() unless it is a listed key;
-            // post_status only matters for MEDIA_TRASH (false).
-            b"post_status" => trash = value == b"trash",
-            b"s" | b"post_parent" | b"author" | b"post__in" | b"post__not_in" => {
-                return unsupported(&format!("query-attachments argument {}", lossy(name)));
-            }
-            _ => {}
-        }
-    }
-    let _ = trash;
-    let mut status = String::from("inherit");
-    if can(ctx, "read_private_posts", &[])? {
-        status.push_str(",private");
-    }
-    vars.insert(
-        Key::from_bytes(b"post_type".to_vec()),
-        Value::String(b"attachment".to_vec()),
-    );
-    vars.insert(
-        Key::from_bytes(b"post_status".to_vec()),
-        Value::String(status.into_bytes()),
-    );
-    let mut q = wprs_query::wp_query::WpQuery::new_main(false);
-    q.admin = true;
-    q.query(ctx, vars.clone()).map_err(|e| e.to_string())?;
-    let posts = q.posts.clone();
-    let mut total = q.found_posts;
-    let per_page = q
-        .vars
-        .get(&Key::from_bytes(b"posts_per_page".to_vec()))
-        .map_or(0, Value::to_int);
-    if total < 1 {
-        // Out of bounds: run the query again without `paged` for the count.
-        vars.remove(&Key::from_bytes(b"paged".to_vec()));
-        let mut count = wprs_query::wp_query::WpQuery::new_main(false);
-        count.admin = true;
-        count.query(ctx, vars).map_err(|e| e.to_string())?;
-        total = count.found_posts;
-    }
-    let max_pages = if per_page != 0 {
-        (total + per_page - 1) / per_page
-    } else {
-        0
-    };
-    headers.push(("X-WP-Total".into(), total.to_string()));
-    headers.push(("X-WP-TotalPages".into(), max_pages.to_string()));
-    let mut data = Vec::new();
-    for post in &posts {
-        if let Some(item) = prepare_attachment_for_js(ctx, post)? {
-            data.push(item);
-        }
-    }
-    Ok(json!({"success": true, "data": data}))
-}
-
-fn field(row: &Row, name: &str) -> Vec<u8> {
-    row.iter()
-        .find(|(n, _)| n == name)
-        .and_then(|(_, v)| v.clone())
-        .unwrap_or_default()
-}
-
-fn text_of(bytes: &[u8]) -> Result<String> {
-    String::from_utf8(bytes.to_vec()).map_err(|_| "non-UTF-8 attachment text".into())
-}
-
-fn meta(ctx: &mut Ctx, id: i64, key: &str) -> Result<Option<Value>> {
-    let p = ctx.table_prefix();
-    let rows = ctx
-        .query_column(&format!(
-            "SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '{key}' ORDER BY meta_id LIMIT 1"
-        ))
-        .map_err(|e| e.to_string())?;
-    Ok(rows.first().map(|v| wprs_php::storage::decode_stored(v)))
-}
-
-fn meta_text(ctx: &mut Ctx, id: i64, key: &str) -> Result<String> {
-    Ok(match meta(ctx, id, key)? {
-        Some(Value::String(s)) => text_of(&s)?,
-        Some(Value::Int(n)) => n.to_string(),
-        None => String::new(),
-        Some(_) => return unsupported(&format!("structured {key} meta")),
-    })
-}
-
-fn get(array: &PhpArray, key: &str) -> Option<Value> {
-    array
-        .get(&Key::from_bytes(key.as_bytes().to_vec()))
-        .cloned()
-}
-
-fn to_json(value: &Value) -> Result<Json> {
-    Ok(match value {
-        Value::Null => Json::Null,
-        Value::Bool(b) => Json::Bool(*b),
-        Value::Int(n) => json!(n),
-        Value::Float(f) => json!(f),
-        Value::String(s) => Json::String(text_of(s)?),
-        Value::Array(a) => {
-            let mut map = Map::new();
-            for (k, v) in a.iter() {
-                let key = match k {
-                    Key::Int(n) => n.to_string(),
-                    Key::String(s) => text_of(s)?,
-                };
-                map.insert(key, to_json(v)?);
-            }
-            Json::Object(map)
-        }
-        _ => return unsupported("objects in attachment metadata"),
-    })
-}
-
-/// size_format( $bytes ) with no decimals.
-pub(crate) fn size_format(bytes: i64) -> String {
-    for (unit, mag) in [
-        ("TB", 1i64 << 40),
-        ("GB", 1 << 30),
-        ("MB", 1 << 20),
-        ("KB", 1 << 10),
-        ("B", 1),
-    ] {
-        if bytes >= mag {
-            // number_format_i18n( $bytes / $mag, 0 ): rounded half up,
-            // with thousands separators.
-            let value = (bytes as f64 / mag as f64).round() as i64;
-            let digits = value.to_string();
-            let mut out = String::new();
-            for (i, c) in digits.chars().enumerate() {
-                if i > 0 && (digits.len() - i).is_multiple_of(3) {
-                    out.push(',');
-                }
-                out.push(c);
-            }
-            return format!("{out} {unit}");
-        }
-    }
-    "0 B".into()
-}
-
-/// mysql2date( 'F j, Y', $date ).
-fn date_formatted(date: &[u8]) -> Result<String> {
-    const MONTHS: [&str; 12] = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ];
-    let date = text_of(date)?;
-    let parsed = chrono::NaiveDateTime::parse_from_str(&date, "%Y-%m-%d %H:%M:%S")
-        .map_err(|_| "attachment dates outside MySQL datetimes".to_string())?;
-    use chrono::Datelike as _;
-    Ok(format!(
-        "{} {}, {}",
-        MONTHS[parsed.month0() as usize],
-        parsed.day(),
-        parsed.year()
-    ))
-}
-
-/// strtotime( $gmt ) * 1000.
-fn timestamp_ms(date: &[u8]) -> Result<i64> {
-    let date = text_of(date)?;
-    let parsed = chrono::NaiveDateTime::parse_from_str(&date, "%Y-%m-%d %H:%M:%S")
-        .map_err(|_| "attachment GMT dates outside MySQL datetimes".to_string())?;
-    Ok(parsed.and_utc().timestamp() * 1000)
-}
-
-/// wp_mime_type_icon( $attachment_id, '.svg' ).
-pub(crate) fn mime_type_icon(ctx: &mut Ctx, file: &[u8], mime: &[u8]) -> Result<String> {
-    require_unhooked(ctx, "wp_mime_type_icon")?;
-    require_unhooked(ctx, "ext2type")?;
-    const ICONS: [&str; 9] = [
-        "archive",
-        "audio",
-        "code",
-        "default",
-        "document",
-        "interactive",
-        "spreadsheet",
-        "text",
-        "video",
-    ];
-    const EXT2TYPE: &[(&str, &[&str])] = &[
-        (
-            "image",
-            &[
-                "jpg", "jpeg", "jpe", "gif", "png", "bmp", "tif", "tiff", "ico", "heic", "heif",
-                "webp", "avif",
-            ],
-        ),
-        (
-            "audio",
-            &[
-                "aac", "ac3", "aif", "aiff", "flac", "m3a", "m4a", "m4b", "mka", "mp1", "mp2",
-                "mp3", "ogg", "oga", "ram", "wav", "wma",
-            ],
-        ),
-        (
-            "video",
-            &[
-                "3g2", "3gp", "3gpp", "asf", "avi", "divx", "dv", "flv", "m4v", "mkv", "mov",
-                "mp4", "mpeg", "mpg", "mpv", "ogm", "ogv", "qt", "rm", "vob", "wmv",
-            ],
-        ),
-        (
-            "document",
-            &[
-                "doc", "docx", "docm", "dotm", "odt", "pages", "pdf", "xps", "oxps", "rtf", "wp",
-                "wpd", "psd", "xcf",
-            ],
-        ),
-        (
-            "spreadsheet",
-            &["numbers", "ods", "xls", "xlsx", "xlsm", "xlsb"],
-        ),
-        (
-            "interactive",
-            &[
-                "swf", "key", "ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "sldx", "sldm", "odp",
-            ],
-        ),
-        ("text", &["asc", "csv", "tsv", "txt"]),
-        (
-            "archive",
-            &[
-                "bz2", "cab", "dmg", "gz", "rar", "sea", "sit", "sqx", "tar", "tgz", "zip", "7z",
-            ],
-        ),
-        ("code", &["css", "htm", "html", "php", "js"]),
-    ];
-    let mut candidates: Vec<String> = Vec::new();
-    // preg_replace( '/^.+?\.([^.]+)$/', '$1', $file ).
-    let file = lossy(file);
-    let ext = match file.find('.') {
-        Some(at) if at > 0 && !file[at + 1..].is_empty() => {
-            let rest = &file[at + 1..];
-            rest.rsplit('.').next().unwrap_or(rest).to_string()
-        }
-        _ => file.clone(),
-    };
-    if !ext.is_empty() {
-        candidates.push(ext.clone());
-        let lower = ext.to_ascii_lowercase();
-        if let Some((ty, _)) = EXT2TYPE
-            .iter()
-            .find(|(_, exts)| exts.contains(&lower.as_str()))
-        {
-            candidates.push((*ty).to_string());
-        }
-    }
-    let mime = lossy(mime);
-    if !mime.is_empty() {
-        let slash = mime.find('/');
-        candidates.push(slash.map_or(String::new(), |at| mime[..at].to_string()));
-        candidates.push(slash.map_or(mime.clone(), |at| mime[at + 1..].to_string()));
-        candidates.push(mime.replace('/', "_"));
-    }
-    let matched: Vec<&str> = ICONS
-        .iter()
-        .copied()
-        .filter(|icon| candidates.iter().any(|c| c == icon))
-        .collect();
-    if matched.len() > 1 {
-        return unsupported("mime type icons with several matches (readdir order)");
-    }
-    let icon = matched.first().copied().unwrap_or("default");
-    let site = lossy(&option_bytes(ctx, "siteurl")?);
-    Ok(format!("{site}/wp-includes/images/media/{icon}.svg"))
-}
-
-/// get_edit_post_link( $id, 'raw' ) for the core types with post.php.
-fn edit_post_link(ctx: &mut Ctx, id: i64, post_type: &[u8]) -> Result<Json> {
-    if !matches!(post_type, b"post" | b"page" | b"attachment" | b"wp_block") {
-        return unsupported("edit links of other post types");
-    }
-    if !can(ctx, "edit_post", &[Value::Int(id)])? {
-        return Ok(Json::Null);
-    }
-    require_unhooked(ctx, "get_edit_post_link")?;
-    let url = login::admin_url(ctx, &format!("post.php?post={id}&action=edit"), "admin")?;
-    Ok(Json::String(lossy(&url)))
-}
-
-/// wp_prepare_attachment_for_js( $attachment ).
-pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Option<Json>> {
-    if field(post, "post_type") != b"attachment" {
-        return Ok(None);
-    }
-    let id = Value::String(field(post, "ID")).to_int();
-    let meta_value = meta(ctx, id, "_wp_attachment_metadata")?;
-    let meta_array = match &meta_value {
-        Some(Value::Array(a)) if !a.is_empty() => Some(a.clone()),
-        None | Some(Value::Array(_)) => None,
-        Some(v) if !v.to_bool() => None,
-        Some(_) => return unsupported("scalar attachment metadata"),
-    };
-    let mime = field(post, "post_mime_type");
-    let (ty, subtype) = match mime.iter().position(|b| *b == b'/') {
-        Some(at) => (text_of(&mime[..at])?, text_of(&mime[at + 1..])?),
-        None => (text_of(&mime)?, String::new()),
-    };
-    if ty == "audio" || ty == "video" {
-        return unsupported("audio and video attachments in the media modal");
-    }
-    let file = meta_text(ctx, id, "_wp_attached_file")?;
-    if file.starts_with('/') || file.contains("..") {
-        return unsupported("attachments with an absolute attached file");
-    }
-    let site = lossy(&option_bytes(ctx, "siteurl")?);
-    let base = format!("{site}/wp-content/uploads/");
-    // wp_get_attachment_url(): the uploads URL of the attached file, else
-    // the GUID (get_the_guid).
-    let url = if file.is_empty() {
-        require_unhooked(ctx, "get_the_guid")?;
-        text_of(&field(post, "guid"))?
-    } else {
-        format!("{base}{file}")
-    };
-    let base_url = match url.rfind('/') {
-        Some(at) => url[..=at].to_string(),
-        None => String::new(),
-    };
-    let filename = file.rsplit('/').next().unwrap_or(&file).to_string();
-    let link = wprs_feeds::permalinks::get_attachment_link(ctx, post).map_err(|e| e.to_string())?;
-    let author = text_of(&field(post, "post_author"))?;
-    let parent = Value::String(field(post, "post_parent")).to_int();
-    let mut out = Map::new();
-    out.insert("id".into(), json!(id));
-    out.insert(
-        "title".into(),
-        Json::String(text_of(&field(post, "post_title"))?),
-    );
-    out.insert("filename".into(), Json::String(filename));
-    out.insert("url".into(), Json::String(url.clone()));
-    out.insert("link".into(), Json::String(lossy(&link)));
-    out.insert(
-        "alt".into(),
-        Json::String(meta_text(ctx, id, "_wp_attachment_image_alt")?),
-    );
-    out.insert("author".into(), Json::String(author.clone()));
-    out.insert(
-        "description".into(),
-        Json::String(text_of(&field(post, "post_content"))?),
-    );
-    out.insert(
-        "caption".into(),
-        Json::String(text_of(&field(post, "post_excerpt"))?),
-    );
-    out.insert(
-        "name".into(),
-        Json::String(text_of(&field(post, "post_name"))?),
-    );
-    out.insert(
-        "status".into(),
-        Json::String(text_of(&field(post, "post_status"))?),
-    );
-    out.insert("uploadedTo".into(), json!(parent));
-    out.insert(
-        "date".into(),
-        json!(timestamp_ms(&field(post, "post_date_gmt"))?),
-    );
-    out.insert(
-        "modified".into(),
-        json!(timestamp_ms(&field(post, "post_modified_gmt"))?),
-    );
-    out.insert(
-        "menuOrder".into(),
-        json!(Value::String(field(post, "menu_order")).to_int()),
-    );
-    out.insert("mime".into(), Json::String(text_of(&mime)?));
-    out.insert("type".into(), Json::String(ty.clone()));
-    out.insert("subtype".into(), Json::String(subtype));
-    out.insert(
-        "icon".into(),
-        Json::String(mime_type_icon(ctx, file.as_bytes(), &mime)?),
-    );
-    out.insert(
-        "dateFormatted".into(),
-        Json::String(date_formatted(&field(post, "post_date"))?),
-    );
-    let mut nonces = json!({"update": false, "delete": false, "edit": false});
-    // The 'nonces' key sits here in the response array literal.
-    out.insert("nonces".into(), Json::Null);
-    out.insert("editLink".into(), Json::Bool(false));
-    out.insert("meta".into(), Json::Bool(false));
-    // The author.
-    let p = ctx.table_prefix();
-    let author_id = Value::String(author.into_bytes()).to_int();
-    let rows = ctx
-        .query_column(&format!(
-            "SELECT display_name FROM {p}users WHERE ID = {author_id}"
-        ))
-        .map_err(|e| e.to_string())?;
-    match rows.first() {
-        Some(display) => {
-            let mut name = text_of(display)?;
-            if name.is_empty() {
-                name = meta_user_nickname(ctx, author_id)?;
-            }
-            if name.contains('&') {
-                return unsupported("author names with entities (html_entity_decode)");
-            }
-            out.insert("authorName".into(), Json::String(name));
-            out.insert(
-                "authorLink".into(),
-                Json::String(edit_user_link(ctx, author_id)?),
-            );
-        }
-        None => {
-            out.insert("authorName".into(), Json::String("(no author)".into()));
-        }
-    }
-    if parent != 0 {
-        let rows = ctx
-            .query_rows(&format!(
-                "SELECT post_title, post_type FROM {p}posts WHERE ID = {parent}"
-            ))
-            .map_err(|e| e.to_string())?;
-        if let Some(row) = rows.first()
-            && can(ctx, "read_post", &[Value::Int(parent)])?
-        {
-            let title = text_of(&field(row, "post_title"))?;
-            out.insert(
-                "uploadedToTitle".into(),
-                Json::String(if title.is_empty() {
-                    "(no title)".into()
-                } else {
-                    title
-                }),
-            );
-            let link = edit_post_link(ctx, parent, &field(row, "post_type"))?;
-            out.insert("uploadedToLink".into(), link);
-        }
-    }
-    // The file size.
-    let filesize = meta_array
-        .as_ref()
-        .and_then(|m| get(m, "filesize"))
-        .map(|v| v.to_int())
-        .filter(|n| *n > 0);
-    let bytes = match filesize {
-        Some(n) => Some(n),
-        None => match ctx.uploads_basedir() {
-            Some(dir) if !file.is_empty() => std::fs::metadata(dir.join(&file))
-                .ok()
-                .map(|m| m.len() as i64),
-            _ => None,
-        },
-    };
-    if let Some(bytes) = bytes.filter(|b| *b != 0) {
-        out.insert("filesizeInBytes".into(), json!(bytes));
-        out.insert(
-            "filesizeHumanReadable".into(),
-            Json::String(size_format(bytes)),
-        );
-    }
-    out.insert(
-        "context".into(),
-        Json::String(meta_text(ctx, id, "_wp_attachment_context")?),
-    );
-    if can(ctx, "edit_post", &[Value::Int(id)])? {
-        nonces["update"] = Json::String(nonce(ctx, &format!("update-post_{id}"))?);
-        nonces["edit"] = Json::String(nonce(ctx, &format!("image_editor-{id}"))?);
-        out.insert("editLink".into(), edit_post_link(ctx, id, b"attachment")?);
-    }
-    if can(ctx, "delete_post", &[Value::Int(id)])? {
-        nonces["delete"] = Json::String(nonce(ctx, &format!("delete-post_{id}"))?);
-    }
-    out.insert("nonces".into(), nonces);
-    if let Some(meta) = &meta_array {
-        let sizes_meta = match get(meta, "sizes") {
-            Some(Value::Array(s)) => s,
-            _ => PhpArray::new(),
-        };
-        if ty == "image" || !sizes_meta.is_empty() {
-            for hook in [
-                "image_size_names_choose",
-                "image_downsize",
-                "editor_max_image_size",
-            ] {
-                require_unhooked(ctx, hook)?;
-            }
-            let mut sizes = Map::new();
-            for size in ["thumbnail", "medium", "large"] {
-                let Some(Value::Array(size_meta)) = get(&sizes_meta, size) else {
-                    continue;
-                };
-                let (w, h) = (
-                    get(&size_meta, "width").map_or(0, |v| v.to_int()),
-                    get(&size_meta, "height").map_or(0, |v| v.to_int()),
-                );
-                // image_constrain_size_for_editor( ..., 'edit' ): no
-                // $content_width in wp-admin.
-                let max_w = option(ctx, &format!("{size}_size_w"))?.to_int();
-                let max_h = option(ctx, &format!("{size}_size_h"))?.to_int();
-                let (width, height) = wprs_media::editor::constrain_dimensions(w, h, max_w, max_h);
-                let file = match get(&size_meta, "file") {
-                    Some(Value::String(f)) => text_of(&f)?,
-                    _ => return unsupported("sub-sizes without a file name"),
-                };
-                sizes.insert(
-                    size.into(),
-                    json!({
-                        "height": height,
-                        "width": width,
-                        "url": format!("{base_url}{file}"),
-                        "orientation": if height > width { "portrait" } else { "landscape" },
-                    }),
-                );
-            }
-            if ty == "image" {
-                if get(meta, "original_image").is_some_and(|v| v.to_bool()) {
-                    return unsupported("originalImageURL for scaled or rotated images");
-                }
-                let mut full = Map::new();
-                full.insert("url".into(), Json::String(url.clone()));
-                if let (Some(h), Some(w)) = (get(meta, "height"), get(meta, "width")) {
-                    let (hj, wj) = (to_json(&h)?, to_json(&w)?);
-                    full.insert("height".into(), hj);
-                    full.insert("width".into(), wj);
-                    full.insert(
-                        "orientation".into(),
-                        Json::String(
-                            if h.to_int() > w.to_int() {
-                                "portrait"
-                            } else {
-                                "landscape"
-                            }
-                            .into(),
-                        ),
-                    );
-                }
-                for (k, v) in &full {
-                    out.insert(k.clone(), v.clone());
-                }
-                sizes.insert("full".into(), Json::Object(full));
-            } else if get(&sizes_meta, "full").is_some() {
-                return unsupported("PDF full-size previews in the media modal");
-            }
-            out.insert("sizes".into(), Json::Object(sizes));
-        }
-    }
-    // get_compat_media_markup(): no attachment taxonomies or fields.
+    headers: Vec<(String, String)>,
+    charset: &str,
+    post: &PhpArray,
+) -> Result<Response> {
     for hook in [
-        "get_media_item_args",
-        "attachment_fields_to_edit",
-        "media_meta",
+        "heartbeat_nopriv_received",
+        "heartbeat_nopriv_send",
+        "heartbeat_nopriv_tick",
     ] {
         require_unhooked(ctx, hook)?;
     }
-    if !wprs_model::registry::TAXONOMIES
-        .iter()
-        .all(|t| !t.object_type.iter().any(|o| o.starts_with("attachment")))
-    {
-        return unsupported("attachment taxonomies");
-    }
-    out.insert("compat".into(), json!({"item": "", "meta": ""}));
-    let states = media_states(ctx, id)?;
-    if !states.is_empty() {
-        out.insert("mediaStates".into(), Json::String(states.join(", ")));
-    }
-    Ok(Some(Json::Object(out)))
+    screen_id(ctx, post)?;
+    heartbeat_data(post)?;
+    let mut response = Map::new();
+    // wp_auth_check (heartbeat_nopriv_send).
+    response.insert("wp-auth-check".into(), Json::Bool(false));
+    response.insert(
+        "server_time".into(),
+        Json::from(wprs_auth::cookie::AuthContext::now(ctx)),
+    );
+    send_json(headers, charset, &Json::Object(response))
 }
 
-/// get_media_states( $post ) for a block theme (no custom header or
-/// background support).
-pub(crate) fn media_states(ctx: &mut Ctx, id: i64) -> Result<Vec<&'static str>> {
-    require_unhooked(ctx, "display_media_states")?;
-    let mut states = Vec::new();
-    if option(ctx, "site_icon")?.to_int() == id {
-        states.push("Site Icon");
+/// wp_ajax_heartbeat() for a logged-in user.
+fn heartbeat(
+    ctx: &mut Ctx,
+    headers: Vec<(String, String)>,
+    charset: &str,
+    post: &PhpArray,
+    user: u64,
+    grace: bool,
+    token: &[u8],
+) -> Result<Response> {
+    for hook in [
+        "wp_refresh_nonces",
+        "heartbeat_received",
+        "heartbeat_send",
+        "heartbeat_tick",
+    ] {
+        require_unhooked(ctx, hook)?;
     }
-    let stylesheet = lossy(&option_bytes(ctx, "stylesheet")?);
-    if let Value::Array(mods) = option(ctx, &format!("theme_mods_{stylesheet}"))?
-        && get(&mods, "custom_logo").is_some_and(|v| v.to_int() == id)
-    {
-        states.push("Logo");
+    let nonce = post.get(&key("_nonce"));
+    if empty(nonce) {
+        let mut error = Map::new();
+        error.insert("success".into(), Json::Bool(false));
+        return send_json(headers, charset, &Json::Object(error));
     }
-    Ok(states)
+    let Some(Value::String(nonce)) = nonce else {
+        return unsupported("non-string heartbeat nonces");
+    };
+    let nonce_state = wprs_auth::cookie::wp_verify_nonce(
+        ctx,
+        nonce,
+        &Value::String(b"heartbeat-nonce".to_vec()),
+        user,
+        token,
+    )
+    .map_err(|e| e.to_string())?;
+    screen_id(ctx, post)?;
+    let data = heartbeat_data(post)?;
+    let empty_data = PhpArray::new();
+    let data_ref = data.as_ref().unwrap_or(&empty_data);
+    let mut response = Map::new();
+    if nonce_state != Some(1) {
+        refresh_post_nonces(ctx, &mut response, data_ref, user, token)?;
+        refresh_metabox_loader_nonces(ctx, &mut response, data_ref, user, token)?;
+        // wp_refresh_heartbeat_nonces.
+        let rest = create_nonce(ctx, "wp_rest", user, token)?;
+        response.insert("rest_nonce".into(), Json::String(rest));
+        let heartbeat = create_nonce(ctx, "heartbeat-nonce", user, token)?;
+        response.insert("heartbeat_nonce".into(), Json::String(heartbeat));
+        if nonce_state.is_none() {
+            response.insert("nonces_expired".into(), Json::Bool(true));
+            return send_json(headers, charset, &Json::Object(response));
+        }
+    }
+    if let Some(data) = &data {
+        check_locked_posts(ctx, &mut response, data, user)?;
+        refresh_post_lock(ctx, &mut response, data, user)?;
+        // heartbeat_autosave (500).
+        if !empty(data.get(&key("wp_autosave"))) {
+            return unsupported("heartbeat autosaves");
+        }
+    }
+    // wp_auth_check (heartbeat_send).
+    response.insert("wp-auth-check".into(), Json::Bool(!grace));
+    response.insert(
+        "server_time".into(),
+        Json::from(wprs_auth::cookie::AuthContext::now(ctx)),
+    );
+    send_json(headers, charset, &Json::Object(response))
 }
 
-/// The `nickname` user meta.
-fn meta_user_nickname(ctx: &mut Ctx, user_id: i64) -> Result<String> {
+fn create_nonce(ctx: &mut Ctx, action: &str, user: u64, token: &[u8]) -> Result<String> {
+    let nonce = wprs_auth::cookie::wp_create_nonce(
+        ctx,
+        &Value::String(action.as_bytes().to_vec()),
+        user,
+        token,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(lossy(&nonce))
+}
+
+fn can_edit_post(ctx: &mut Ctx, id: i64) -> Result<bool> {
+    wprs_auth::capabilities::current_user_can(ctx, b"edit_post", &[Value::Int(id)])
+        .map_err(|e| e.to_string())
+}
+
+/// absint() of a request value.
+fn absint(value: Option<&Value>) -> Result<i64> {
+    match value {
+        None | Some(Value::Null) => Ok(0),
+        Some(Value::String(s)) => Ok(Value::String(s.clone()).to_int().saturating_abs()),
+        Some(_) => unsupported("non-string heartbeat post IDs"),
+    }
+}
+
+/// The `$data[ $name ]` array a callback indexes into.
+fn received<'a>(data: &'a PhpArray, name: &str) -> Result<Option<&'a PhpArray>> {
+    match data.get(&key(name)) {
+        None => Ok(None),
+        Some(Value::Array(array)) => Ok(Some(array)),
+        Some(_) => unsupported(&format!("non-array heartbeat {name} data")),
+    }
+}
+
+/// wp_refresh_post_nonces (wp_refresh_nonces, 10).
+fn refresh_post_nonces(
+    ctx: &mut Ctx,
+    response: &mut Map<String, Json>,
+    data: &PhpArray,
+    user: u64,
+    token: &[u8],
+) -> Result<()> {
+    let Some(received) = received(data, "wp-refresh-post-nonces")? else {
+        return Ok(());
+    };
+    let mut check = Map::new();
+    check.insert("check".into(), Json::from(1));
+    response.insert("wp-refresh-post-nonces".into(), Json::Object(check));
+    let post_id = absint(received.get(&key("post_id")))?;
+    if post_id == 0 || !can_edit_post(ctx, post_id)? {
+        return Ok(());
+    }
+    let mut replace = Map::new();
+    for (name, action) in [
+        ("getpermalinknonce", "getpermalink".to_string()),
+        ("samplepermalinknonce", "samplepermalink".to_string()),
+        ("closedpostboxesnonce", "closedpostboxes".to_string()),
+        ("_ajax_linking_nonce", "internal-linking".to_string()),
+        ("_wpnonce", format!("update-post_{post_id}")),
+    ] {
+        let nonce = create_nonce(ctx, &action, user, token)?;
+        replace.insert(name.into(), Json::String(nonce));
+    }
+    let mut out = Map::new();
+    out.insert("replace".into(), Json::Object(replace));
+    response.insert("wp-refresh-post-nonces".into(), Json::Object(out));
+    Ok(())
+}
+
+/// wp_refresh_metabox_loader_nonces (wp_refresh_nonces, 10).
+fn refresh_metabox_loader_nonces(
+    ctx: &mut Ctx,
+    response: &mut Map<String, Json>,
+    data: &PhpArray,
+    user: u64,
+    token: &[u8],
+) -> Result<()> {
+    if empty(data.get(&key("wp-refresh-metabox-loader-nonces"))) {
+        return Ok(());
+    }
+    let Some(received) = received(data, "wp-refresh-metabox-loader-nonces")? else {
+        return Ok(());
+    };
+    // ( int ) $received['post_id'].
+    let post_id = match received.get(&key("post_id")) {
+        None | Some(Value::Null) => 0,
+        Some(Value::String(s)) => Value::String(s.clone()).to_int(),
+        Some(_) => return unsupported("non-string heartbeat post IDs"),
+    };
+    if post_id == 0 || !can_edit_post(ctx, post_id)? {
+        return Ok(());
+    }
+    let mut replace = Map::new();
+    let loader = create_nonce(ctx, "meta-box-loader", user, token)?;
+    replace.insert("metabox_loader_nonce".into(), Json::String(loader));
+    let update = create_nonce(ctx, &format!("update-post_{post_id}"), user, token)?;
+    replace.insert("_wpnonce".into(), Json::String(update));
+    let mut out = Map::new();
+    out.insert("replace".into(), Json::Object(replace));
+    response.insert("wp-refresh-metabox-loader-nonces".into(), Json::Object(out));
+    Ok(())
+}
+
+fn post_exists(ctx: &mut Ctx, id: i64) -> Result<bool> {
     let p = ctx.table_prefix();
-    let rows = ctx
-        .query_column(&format!(
-            "SELECT meta_value FROM {p}usermeta WHERE user_id = {user_id} AND meta_key = 'nickname' ORDER BY umeta_id LIMIT 1"
-        ))
-        .map_err(|e| e.to_string())?;
-    rows.first().map_or(Ok(String::new()), |n| text_of(n))
+    Ok(!ctx
+        .query_column(&format!("SELECT ID FROM {p}posts WHERE ID = {id}"))
+        .map_err(|e| e.to_string())?
+        .is_empty())
 }
 
-/// get_edit_user_link( $user_id ).
-pub(crate) fn edit_user_link(ctx: &mut Ctx, user_id: i64) -> Result<String> {
-    if user_id == 0 || !can(ctx, "edit_user", &[Value::Int(user_id)])? {
-        return Ok(String::new());
+/// wp_check_post_lock( $post_id ).
+fn check_post_lock(ctx: &mut Ctx, id: i64, user: u64) -> Result<Option<i64>> {
+    if !post_exists(ctx, id)? {
+        return Ok(None);
     }
-    require_unhooked(ctx, "get_edit_user_link")?;
-    if u64::try_from(user_id).ok() == Some(ctx.current_user) {
-        require_unhooked(ctx, "edit_profile_url")?;
-        return Ok(lossy(&login::admin_url(ctx, "profile.php", "admin")?));
+    super::edit::check_post_lock(ctx, id, user)
+}
+
+/// The lock holder's display name and, with show_avatars, avatar URLs.
+fn lock_user(
+    ctx: &mut Ctx,
+    holder: i64,
+    text: &str,
+    sizes: (i64, i64),
+) -> Result<Map<String, Json>> {
+    let p = ctx.table_prefix();
+    let name = ctx
+        .query_column(&format!(
+            "SELECT display_name FROM {p}users WHERE ID = {holder}"
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    let name = String::from_utf8(name).map_err(|_| "non-UTF-8 display names")?;
+    let mut send = Map::new();
+    send.insert("name".into(), Json::String(name.clone()));
+    send.insert("text".into(), Json::String(text.replace("%s", &name)));
+    if option(ctx, "show_avatars")?.to_bool() {
+        for (field, size) in [("avatar_src", sizes.0), ("avatar_src_2x", sizes.1)] {
+            let url = wprs_theme::comments::user_avatar_url(ctx, holder, size)
+                .map_err(|e| e.to_string())?;
+            let url = String::from_utf8(url).map_err(|_| "non-UTF-8 avatar URLs")?;
+            send.insert(field.into(), Json::String(url));
+        }
     }
-    let url = login::admin_url(ctx, "user-edit.php", "admin")?;
-    let url = login::add_query_arg(ctx, &[("user_id", Value::Int(user_id))], &url)?;
-    Ok(lossy(&url))
+    Ok(send)
+}
+
+/// wp_check_locked_posts (heartbeat_received, 10).
+fn check_locked_posts(
+    ctx: &mut Ctx,
+    response: &mut Map<String, Json>,
+    data: &PhpArray,
+    user: u64,
+) -> Result<()> {
+    let Some(Value::Array(keys)) = data.get(&key("wp-check-locked-posts")) else {
+        return Ok(());
+    };
+    let mut checked = Map::new();
+    for (_, value) in keys.iter() {
+        let Value::String(name) = value else {
+            return unsupported("non-string heartbeat locked-post keys");
+        };
+        // absint( substr( $key, 5 ) ).
+        let id = Value::String(name.get(5..).unwrap_or_default().to_vec())
+            .to_int()
+            .saturating_abs();
+        if id == 0 {
+            continue;
+        }
+        let Some(holder) = check_post_lock(ctx, id, user)? else {
+            continue;
+        };
+        if !can_edit_post(ctx, id)? {
+            continue;
+        }
+        let send = lock_user(ctx, holder, "%s is currently editing", (18, 36))?;
+        // $checked[ $key ]: a later duplicate key replaces in place.
+        checked.insert(lossy(name), Json::Object(send));
+    }
+    if !checked.is_empty() {
+        response.insert("wp-check-locked-posts".into(), Json::Object(checked));
+    }
+    Ok(())
+}
+
+/// wp_refresh_post_lock (heartbeat_received, 10).
+fn refresh_post_lock(
+    ctx: &mut Ctx,
+    response: &mut Map<String, Json>,
+    data: &PhpArray,
+    user: u64,
+) -> Result<()> {
+    if data.get(&key("wp-refresh-post-lock")).is_none() {
+        return Ok(());
+    }
+    let Some(received) = received(data, "wp-refresh-post-lock")? else {
+        return Ok(());
+    };
+    let post_id = absint(received.get(&key("post_id")))?;
+    if post_id == 0 || !can_edit_post(ctx, post_id)? {
+        return Ok(());
+    }
+    let send = match check_post_lock(ctx, post_id, user)? {
+        Some(holder) => {
+            let error = lock_user(
+                ctx,
+                holder,
+                "%s has taken over and is currently editing.",
+                (64, 128),
+            )?;
+            let mut send = Map::new();
+            send.insert("lock_error".into(), Json::Object(error));
+            Json::Object(send)
+        }
+        None if post_exists(ctx, post_id)? => {
+            let lock = super::edit_form_blocks::set_post_lock(ctx, post_id, user)?;
+            let mut send = Map::new();
+            send.insert("new_lock".into(), Json::String(lock));
+            Json::Object(send)
+        }
+        // wp_set_post_lock() returned false: an empty array.
+        None => Json::Array(Vec::new()),
+    };
+    response.insert("wp-refresh-post-lock".into(), send);
+    Ok(())
 }

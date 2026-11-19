@@ -82,6 +82,62 @@ const READING: [&str; 7] = [
     "blog_public",
 ];
 
+/// $allowed_options['discussion'].
+const DISCUSSION: [&str; 25] = [
+    "default_pingback_flag",
+    "default_ping_status",
+    "default_comment_status",
+    "comments_notify",
+    "moderation_notify",
+    "comment_moderation",
+    "require_name_email",
+    "comment_previously_approved",
+    "comment_max_links",
+    "moderation_keys",
+    "disallowed_keys",
+    "show_avatars",
+    "avatar_rating",
+    "avatar_default",
+    "close_comments_for_old_posts",
+    "close_comments_days_old",
+    "thread_comments",
+    "thread_comments_depth",
+    "page_comments",
+    "comments_per_page",
+    "default_comments_page",
+    "comment_order",
+    "comment_registration",
+    "show_comments_cookies_opt_in",
+    "wp_notes_notify",
+];
+
+/// $allowed_options['media'] on a single site without custom upload paths.
+const MEDIA: [&str; 11] = [
+    "thumbnail_size_w",
+    "thumbnail_size_h",
+    "thumbnail_crop",
+    "medium_size_w",
+    "medium_size_h",
+    "large_size_w",
+    "large_size_h",
+    "image_default_size",
+    "image_default_align",
+    "image_default_link_type",
+    "uploads_use_yearmonth_folders",
+];
+
+/// $allowed_options['writing'] with post-by-email configuration on.
+const WRITING: [&str; 8] = [
+    "default_category",
+    "default_email_category",
+    "default_link_category",
+    "default_post_format",
+    "mailserver_url",
+    "mailserver_port",
+    "mailserver_login",
+    "mailserver_pass",
+];
+
 /// The request arguments, the POST form slashed as wp_magic_quotes() does.
 pub(crate) struct Request {
     pub get: PhpArray,
@@ -182,11 +238,29 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
     if action.as_deref() != Some(b"update") {
         return unsupported("the All Settings screen");
     }
-    let allowed: &[&str] = match option_page.as_str() {
-        "general" => &GENERAL,
-        "reading" => &READING,
+    // get_site_option( 'initial_db_version' ) < 32453 adds the old
+    // formatting options to the writing page.
+    if option_page == "writing" && option(ctx, "initial_db_version")?.to_int() < 32453 {
+        return unsupported("sites installed before the formatting options were removed");
+    }
+    let mut writing = WRITING.to_vec();
+    if option(ctx, "blog_public")? == Value::String(b"1".to_vec()) {
+        writing.push("ping_sites");
+    }
+    let allowed: Vec<&str> = match option_page.as_str() {
+        "general" => GENERAL.to_vec(),
+        "reading" => READING.to_vec(),
+        "discussion" => DISCUSSION.to_vec(),
+        "media" => {
+            if custom_upload_paths(ctx)? {
+                return unsupported("saving custom upload paths");
+            }
+            MEDIA.to_vec()
+        }
+        "writing" => writing,
         _ => return unsupported(&format!("saving the {option_page} settings page")),
     };
+    let allowed: &[&str] = &allowed;
     // check_admin_referer( "{$option_page}-options" ).
     require_unhooked(ctx, "check_admin_referer")?;
     let referer = raw_referer(request)?;
@@ -307,12 +381,13 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         // clears the request's object cache entry.
     }
     // No settings errors were registered: the general 'updated' message.
+    let (message, kind) = ("Settings saved.", "success");
     let mut error = PhpArray::new();
     for (key, value) in [
         ("setting", "general"),
         ("code", "settings_updated"),
-        ("message", "Settings saved."),
-        ("type", "success"),
+        ("message", message),
+        ("type", kind),
     ] {
         error.insert(
             Key::from_bytes(key.as_bytes().to_vec()),
@@ -417,4 +492,13 @@ pub(crate) fn nonce_ays(ctx: &mut Ctx, admin: &Admin, referer: Option<&[u8]>) ->
         html.push_str(&format!("</p><p><a href=\"{url}\">Please try again.</a>"));
     }
     super::screens::die(ctx, admin, &html, Some("An error occurred."), 403)
+}
+
+/// get_option( 'upload_url_path' ) || ( get_option( 'upload_path' ) &&
+/// 'wp-content/uploads' !== get_option( 'upload_path' ) ).
+pub(crate) fn custom_upload_paths(ctx: &mut Ctx) -> Result<bool> {
+    let url_path = option(ctx, "upload_url_path")?;
+    let path = super::page::option_bytes(ctx, "upload_path")?;
+    Ok(url_path.to_bool()
+        || (Value::String(path.clone()).to_bool() && path != b"wp-content/uploads"))
 }

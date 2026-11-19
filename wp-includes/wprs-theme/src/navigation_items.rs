@@ -112,15 +112,19 @@ pub fn submenu<C: ThemeContext>(
     if attribute(block, &["id"]).is_some_and(Value::to_bool) {
         return unsupported("navigation submenu entity visibility");
     }
+    if !should_render(ctx, block)? {
+        return Ok(Vec::new());
+    }
     no_colors(
         ctx,
-        &[
-            "overlayTextColor",
-            "overlayBackgroundColor",
-            "customOverlayTextColor",
-            "customOverlayBackgroundColor",
-        ],
+        &["customOverlayTextColor", "customOverlayBackgroundColor"],
     )?;
+    if attribute(block, &["textColor"]).is_some()
+        || attribute(block, &["backgroundColor"]).is_some()
+        || attribute(block, &["style", "color"]).is_some()
+    {
+        return unsupported("navigation submenu colors");
+    }
     let Some(label) = string(block, "label").filter(|s| !s.is_empty() && s != b"0") else {
         return Ok(Vec::new());
     };
@@ -204,7 +208,33 @@ pub fn submenu<C: ThemeContext>(
             }
             html = tags.get_updated_html();
         }
-        let attrs = wrapper(ctx, block, b"wp-block-navigation__submenu-container")?;
+        // The overlay colors become the container's colors
+        // (wp_apply_colors_support with named colors).
+        let mut container = b"wp-block-navigation__submenu-container".to_vec();
+        let named = |ctx: &mut C, name: &str| -> Result<Option<Vec<u8>>, ThemeError> {
+            match context(ctx, name) {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::String(color)) if color.is_empty() => Ok(None),
+                Some(Value::String(color)) => Ok(Some(
+                    crate::stylesheet::kebab(&String::from_utf8_lossy(&color))?.into_bytes(),
+                )),
+                Some(_) => unsupported("non-string navigation overlay colors"),
+            }
+        };
+        if let Some(text) = named(ctx, "overlayTextColor")? {
+            container.extend([b" has-text-color has-".as_slice(), &text, b"-color"].concat());
+        }
+        if let Some(background) = named(ctx, "overlayBackgroundColor")? {
+            container.extend(
+                [
+                    b" has-background has-".as_slice(),
+                    &background,
+                    b"-background-color",
+                ]
+                .concat(),
+            );
+        }
+        let attrs = wrapper(ctx, block, &container)?;
         html.extend(wrap("ul", &attrs, &inner));
     }
     html.extend(b"</li>");
@@ -317,4 +347,68 @@ pub fn social<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         }
     }
     Ok(tags.get_updated_html())
+}
+
+/// block_core_shared_navigation_item_should_render(): a link to a post or
+/// page renders only while that post is published.
+pub fn should_render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<bool, ThemeError> {
+    let has_id = match attribute(block, &["id"]) {
+        Some(Value::Int(_)) => true,
+        Some(value @ Value::String(_)) => value.numeric_value().is_some(),
+        Some(Value::Float(_)) => true,
+        _ => false,
+    };
+    let is_post_type = string(block, "kind").as_deref() == Some(b"post-type")
+        || matches!(string(block, "type").as_deref(), Some(b"post" | b"page"));
+    if !(is_post_type && has_id) {
+        return Ok(true);
+    }
+    if ctx
+        .hooks()
+        .has(
+            "render_block_core_navigation_link_allowed_post_status",
+            None,
+            None,
+        )
+        .to_bool()
+    {
+        return unsupported("filtered navigation link post statuses");
+    }
+    let id = attribute(block, &["id"]).map_or(0, Value::to_int);
+    let p = ctx.table_prefix();
+    let rows = if id > 0 {
+        ctx.query_column(&format!("SELECT post_status FROM {p}posts WHERE ID = {id}"))?
+    } else {
+        Vec::new()
+    };
+    Ok(rows.first().is_some_and(|status| status == b"publish"))
+}
+
+/// render_block_core_navigation_link's $is_active: the link's entity is the
+/// queried object and that object has the link kind's property.
+pub fn is_active<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<bool, ThemeError> {
+    let main = ctx.theme_state().main.clone().unwrap_or_default();
+    if main.flags.is_post_type_archive && string(block, "url").is_some_and(|u| !u.is_empty()) {
+        return unsupported("navigation links on post type archives");
+    }
+    let id = match attribute(block, &["id"]) {
+        Some(value) if value.to_bool() => value.to_int(),
+        _ => return Ok(false),
+    };
+    let (object, queried_id) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
+    if queried_id != id {
+        return Ok(false);
+    }
+    let kind = match string(block, "kind") {
+        Some(kind) if !kind.is_empty() && kind != b"0" => {
+            String::from_utf8_lossy(&kind).replace('-', "_")
+        }
+        _ => "post_type".to_string(),
+    };
+    Ok(match (kind.as_str(), object) {
+        ("post_type", Some(wprs_query::wp_query::QueriedObject::Post(_))) => true,
+        ("taxonomy", Some(wprs_query::wp_query::QueriedObject::Term(_))) => true,
+        (_, Some(_)) => false,
+        (_, None) => false,
+    })
 }

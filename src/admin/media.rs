@@ -406,7 +406,7 @@ fn upload_attachment(
     let nonce = field("_ajax_nonce")
         .or_else(|| field("_wpnonce"))
         .unwrap_or_default();
-    if !super::ajax::verify_nonce(ctx, &nonce, "media-form")? {
+    if !super::media_ajax::verify_nonce(ctx, &nonce, "media-form")? {
         // wp_die( -1, 403 ).
         return text_response(ctx, admin, None, b"-1".to_vec(), 403);
     }
@@ -457,7 +457,7 @@ fn upload_attachment(
     let Some(post) = post_row(ctx, id)? else {
         return Err("uploaded attachment vanished".into());
     };
-    let Some(attachment) = super::ajax::prepare_attachment_for_js(ctx, &post)? else {
+    let Some(attachment) = super::media_ajax::prepare_attachment_for_js(ctx, &post)? else {
         return text_response(ctx, admin, Some(id), Vec::new(), 200);
     };
     let json = page::wp_json_encode(&serde_json::json!({"success": true, "data": attachment}));
@@ -495,7 +495,7 @@ fn fetch_item(ctx: &mut Ctx, admin: &mut Admin, id: i64) -> Result<wprs_feeds::R
     {
         Some((src, _, _)) => src,
         None => {
-            let icon = super::ajax::mime_type_icon(ctx, &file, &get("post_mime_type"))?;
+            let icon = super::media_ajax::mime_type_icon(ctx, &file, &get("post_mime_type"))?;
             if icon.is_empty() {
                 return super::unsupported("attachments without an icon");
             }
