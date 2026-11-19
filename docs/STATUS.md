@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (users.php, user/profile updates, discussion/media/privacy settings).
+Updated: 2026-11-19 (users.php, user/profile updates, settings; front-end blocks, trackback/OPML).
 
 ## Scope and priority
 
@@ -47,8 +47,9 @@ capabilities) and M5 (REST reads).
   Query loops, comments family, search/image/navigation and 46 TT5 patterns.
   Hover submenus, home/social links: 108 exact PHP block probes pass.
   Latest-posts (excerpts, author, dates, category/author filters, legacy and
-  grid layouts): 132 exact probes (`harness/latest_posts_check.py`). Featured
-  images with a thumbnail, `full_post` content and string categories refuse.
+  grid layouts): 132 probes. Featured-image border/shadow/overlay, duotone,
+  `[gallery]`, empty tabs/accordion/playlist/widget blocks (interactivity
+  state); wp-trackback.php, wp-links-opml.php. Non-empty interactive blocks refuse.
 - Logged-in TT5 pages: persisted cookie sessions, role/capability-visible private
   posts, toolbar nodes/assets/bump styles, body classes, comment edit links,
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
@@ -61,7 +62,8 @@ capabilities) and M5 (REST reads).
   decision pending). upload.php (library) and attachment post.php: not yet.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
-  feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
+  feeds, enclosures, emoji staticizing; XML sitemaps and XSL; robots.txt;
+  canonical redirects. oEmbed and core/rss refuse until the HTTP client (M10).
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
   comment, auto-draft and recovery-key cleanup; update-check events run with
@@ -133,8 +135,8 @@ capabilities) and M5 (REST reads).
 ## In progress
 
 Lost-password POST, comment submission, authenticated admin screens, draft
-and future previews, remaining theme branches. Galleries, media playback,
-shortcodes in HTML attributes and non-hover navigation colors refuse.
+and future previews, remaining theme branches. Media playback, shortcodes
+in HTML attributes and non-hover navigation colors refuse.
 Missing-static-path fallthrough is deferred (asset checks require 404).
 
 ## Next tasks
