@@ -1,10 +1,11 @@
 //! wp-includes/class-wp-query.php: parse_query, parse_tax_query, parse_search
 //! and get_posts for anonymous requests with `fields => all`.
 //!
-//! Not ported (explicit errors): meta queries, attachments,
-//! `post_name__in`, mime types, comment_count and password variables,
-//! logged-in visibility, `perm`, query caching and `posts_*` filters other
-//! than `posts_request`/`the_posts`, which run with their source arguments.
+//! Not ported (explicit errors): meta queries (meta_key, meta_value,
+//! meta_query), comment_count, post_password/has_password, title,
+//! comment_status/ping_status, non-string post_mime_type, `perm` beyond the
+//! core types, query caching and `posts_*` filters other than
+//! `posts_request`/`the_posts`, which run with their source arguments.
 use crate::date_query::{DateQuery, wp_checkdate};
 use crate::tax_query::{Clause, TaxQuery, parse_id_list};
 use crate::{
