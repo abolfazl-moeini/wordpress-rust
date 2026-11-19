@@ -138,7 +138,7 @@ pub fn ajax_logged_out_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
 }
 
 /// wp-admin files that exit at once unless included (no ABSPATH).
-const GUARDED_INCLUDES: [&str; 16] = [
+const GUARDED_INCLUDES: [&str; 17] = [
     "/wp-admin/admin-footer.php",
     "/wp-admin/admin-functions.php",
     "/wp-admin/admin-header.php",
@@ -149,6 +149,7 @@ const GUARDED_INCLUDES: [&str; 16] = [
     "/wp-admin/edit-form-comment.php",
     "/wp-admin/edit-link-form.php",
     "/wp-admin/edit-tag-form.php",
+    "/wp-admin/link-parse-opml.php",
     "/wp-admin/menu-header.php",
     "/wp-admin/menu.php",
     "/wp-admin/options-head.php",
