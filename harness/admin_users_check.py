@@ -484,13 +484,22 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                 finally:
                     native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     snapshot('transfer')
-            for case, role, method, path, form in (PROGRAMS if WRITE_SUITE in suites else []):
+            # A program may carry a sixth element: a setup step run on the
+            # reference (with the users payload) before the fixture transfer,
+            # or a dict of options: 'setup' (that step), 'after' (follow-up
+            # (role, path) GETs sent to both servers once the program's own
+            # request is answered; their differences are reported too) and
+            # 'before_compare' (a step run before the state comparison).
+            for case, role, method, path, form, *extra in (PROGRAMS if WRITE_SUITE in suites else []):
                 current[0] = case
+                options = extra[0] if extra and isinstance(extra[0], dict) else {'setup': extra[0] if extra else None}
                 for _attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
                     try:
                         if case in SETUP:
                             native.wp('eval', SETUP[case])
+                        if options.get('setup'):
+                            options['setup'](native, users)
                         snapshot('transfer')
                         headers = {'Cookie': users[role]['cookie']}
                         body = None
@@ -502,6 +511,16 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                         requester = validated_fetch(fetch, problems) if case in FORM_PROGRAMS else fetch
                         errors, stable = send(requester, base, resolve(path, nonces), headers, method, body,
                                               dump=local / f'{prefix}-write-{case}' if os.environ.get('WPRS_DUMP') else None)
+                        for index, (next_role, next_path) in enumerate(options.get('after', [])):
+                            if not stable:
+                                break
+                            more, stable = send(fetch, base, resolve(next_path, nonces),
+                                                {'Cookie': users[next_role]['cookie']},
+                                                dump=local / f'{prefix}-write-{case}-after{index}'
+                                                if os.environ.get('WPRS_DUMP') else None)
+                            errors.extend({**error, 'request': next_path} for error in more)
+                        if stable and options.get('before_compare'):
+                            options['before_compare'](native)
                         if stable:
                             errors += problems
                             errors += program_mail(native, root, local, case)

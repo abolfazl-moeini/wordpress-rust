@@ -2822,35 +2822,292 @@ pub fn form<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Them
     Ok(form)
 }
 
-/// wp_print_footer_scripts for the classic scripts rendered blocks enqueued
-/// (only comment-reply, an async footer script without dependencies).
-pub fn footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
-    let handles = ctx.theme_state().enqueued_scripts.clone();
-    let mut out = Vec::new();
-    for handle in handles {
-        if handle != "comment-reply" {
-            return unsupported(&format!("footer script {handle}"));
+/// wp_localize_script/wp_add_inline_script data of mediaelement-core.
+const MEJS_L10N: &str = include_str!("mejs_l10n.json");
+
+/// A wp_default_scripts() entry the front end prints.
+struct Script {
+    handle: &'static str,
+    /// The registered src; None for aliases.
+    src: Option<&'static str>,
+    /// The registered version; None for the WordPress version.
+    ver: Option<&'static str>,
+    deps: &'static [&'static str],
+    /// Registered for the footer (group 1).
+    footer: bool,
+}
+
+const SCRIPTS: &[Script] = &[
+    Script {
+        handle: "jquery",
+        src: None,
+        ver: Some("3.7.1"),
+        deps: &["jquery-core", "jquery-migrate"],
+        footer: false,
+    },
+    Script {
+        handle: "jquery-core",
+        src: Some("/wp-includes/js/jquery/jquery.min.js"),
+        ver: Some("3.7.1"),
+        deps: &[],
+        footer: false,
+    },
+    Script {
+        handle: "jquery-migrate",
+        src: Some("/wp-includes/js/jquery/jquery-migrate.min.js"),
+        ver: Some("3.4.1"),
+        deps: &[],
+        footer: false,
+    },
+    Script {
+        handle: "underscore",
+        src: Some("/wp-includes/js/underscore.min.js"),
+        ver: Some("1.13.8"),
+        deps: &[],
+        footer: true,
+    },
+    Script {
+        handle: "backbone",
+        src: Some("/wp-includes/js/backbone.min.js"),
+        ver: Some("1.6.1"),
+        deps: &["underscore", "jquery"],
+        footer: true,
+    },
+    Script {
+        handle: "wp-util",
+        src: Some("/wp-includes/js/wp-util.min.js"),
+        ver: None,
+        deps: &["underscore", "jquery"],
+        footer: true,
+    },
+    Script {
+        handle: "mediaelement",
+        src: None,
+        ver: Some("4.2.17"),
+        deps: &["jquery", "mediaelement-core", "mediaelement-migrate"],
+        footer: true,
+    },
+    Script {
+        handle: "mediaelement-core",
+        src: Some("/wp-includes/js/mediaelement/mediaelement-and-player.min.js"),
+        ver: Some("4.2.17"),
+        deps: &[],
+        footer: true,
+    },
+    Script {
+        handle: "mediaelement-migrate",
+        src: Some("/wp-includes/js/mediaelement/mediaelement-migrate.min.js"),
+        ver: None,
+        deps: &[],
+        footer: true,
+    },
+    Script {
+        handle: "mediaelement-vimeo",
+        src: Some("/wp-includes/js/mediaelement/renderers/vimeo.min.js"),
+        ver: Some("4.2.17"),
+        deps: &["mediaelement"],
+        footer: true,
+    },
+    Script {
+        handle: "wp-mediaelement",
+        src: Some("/wp-includes/js/mediaelement/wp-mediaelement.min.js"),
+        ver: None,
+        deps: &["mediaelement"],
+        footer: true,
+    },
+    Script {
+        handle: "wp-playlist",
+        src: Some("/wp-includes/js/mediaelement/wp-playlist.min.js"),
+        ver: None,
+        deps: &["wp-util", "backbone", "mediaelement"],
+        footer: true,
+    },
+    Script {
+        handle: "comment-reply",
+        src: Some("/wp-includes/js/comment-reply.min.js"),
+        ver: None,
+        deps: &[],
+        footer: true,
+    },
+];
+
+fn script(handle: &str) -> Result<&'static Script, ThemeError> {
+    match SCRIPTS.iter().find(|s| s.handle == handle) {
+        Some(s) => Ok(s),
+        None => unsupported(&format!("footer script {handle}")),
+    }
+}
+
+/// WP_Dependencies::all_deps() over the enqueued scripts: every handle after
+/// its dependencies, once, with its group (0 head, 1 footer; a dependency
+/// takes the lower of its own and its dependent's group).
+fn all_deps<C: ThemeContext>(ctx: &mut C) -> Result<Vec<(&'static Script, u8)>, ThemeError> {
+    fn visit(
+        handle: &str,
+        cap: u8,
+        order: &mut Vec<(&'static Script, u8)>,
+    ) -> Result<(), ThemeError> {
+        let entry = script(handle)?;
+        let group = u8::from(entry.footer).min(cap);
+        if let Some(seen) = order.iter_mut().find(|(s, _)| s.handle == handle) {
+            seen.1 = seen.1.min(group);
+            return Ok(());
         }
-        require_unhooked(
-            ctx,
-            &[
-                "script_loader_src",
-                "wp_script_attributes",
-                "script_loader_tag",
-                "print_footer_scripts",
-            ],
-        )?;
-        let src = site_url(ctx, b"")?;
-        let src = [
-            src.strip_suffix(b"/").unwrap_or(&src),
-            b"/wp-includes/js/comment-reply.min.js?ver=",
-            ctx.version().as_bytes(),
+        for dep in entry.deps {
+            visit(dep, group, order)?;
+        }
+        order.push((entry, group));
+        Ok(())
+    }
+    let mut order = Vec::new();
+    for handle in ctx.theme_state().enqueued_scripts.clone() {
+        visit(&handle, 1, &mut order)?;
+    }
+    Ok(order)
+}
+
+/// `<script id="{handle}-js" src="{src}?ver={ver}"></script>` for a
+/// classic script without attributes.
+fn script_tag<C: ThemeContext>(
+    ctx: &mut C,
+    handle: &str,
+    path: &str,
+    ver: &str,
+) -> Result<Vec<u8>, ThemeError> {
+    let src = site_url(ctx, b"")?;
+    let src = [
+        src.strip_suffix(b"/").unwrap_or(&src),
+        path.as_bytes(),
+        b"?ver=",
+        ver.as_bytes(),
+    ]
+    .concat();
+    let src = content::esc_url(ctx, &src)?;
+    Ok([
+        format!("<script id=\"{handle}-js\" src=\"").as_bytes(),
+        &src,
+        b"\"></script>\n",
+    ]
+    .concat())
+}
+
+/// WP_Scripts inline/localized data: `<script id="{id}">\n{code}\n//#
+/// sourceURL={id}\n</script>`.
+fn inline_tag(id: &str, code: &str) -> Vec<u8> {
+    format!("<script id=\"{id}\">\n{code}\n//# sourceURL={id}\n</script>\n").into_bytes()
+}
+
+fn require_script_hooks_unhooked<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    require_unhooked(
+        ctx,
+        &[
+            "script_loader_src",
+            "wp_script_attributes",
+            "wp_inline_script_attributes",
+            "script_loader_tag",
+            "print_head_scripts",
+            "print_footer_scripts",
+            "mejs_settings",
+            "wp_audio_shortcode_library",
+            "wp_video_shortcode_library",
+        ],
+    )
+}
+
+/// The site URL's path without its trailing slash, for the relative URLs
+/// includes_url()/admin_url() build with the 'relative' scheme.
+fn site_path<C: ThemeContext>(ctx: &mut C) -> Result<String, ThemeError> {
+    let site = site_url(ctx, b"")?;
+    let path = match site.windows(3).position(|w| w == b"://") {
+        Some(at) => {
+            let rest = &site[at + 3..];
+            rest.iter()
+                .position(|b| *b == b'/')
+                .map_or(&b""[..], |slash| &rest[slash..])
+        }
+        None => &b""[..],
+    };
+    let path = String::from_utf8_lossy(path.strip_suffix(b"/").unwrap_or(path)).into_owned();
+    if path.contains(['"', '\\', '<', '>', '&', '\'']) {
+        return unsupported("script settings for this site path");
+    }
+    Ok(path)
+}
+
+/// WP_Scripts::do_item() for one handle: localized data, the `before`
+/// inline script, then the tag (none for aliases).
+fn do_item<C: ThemeContext>(ctx: &mut C, entry: &Script) -> Result<Vec<u8>, ThemeError> {
+    let mut out = Vec::new();
+    match entry.handle {
+        "wp-util" => {
+            let path = site_path(ctx)?;
+            out.extend(inline_tag(
+                "wp-util-js-extra",
+                &format!("var _wpUtilSettings = {{\"ajax\":{{\"url\":\"{path}/wp-admin/admin-ajax.php\"}}}};"),
+            ));
+        }
+        "mediaelement" => {
+            let path = site_path(ctx)?;
+            out.extend(inline_tag(
+                "mediaelement-js-extra",
+                &format!("var _wpmejsSettings = {{\"pluginPath\":\"{path}/wp-includes/js/mediaelement/\",\"classPrefix\":\"mejs-\",\"stretching\":\"responsive\",\"audioShortcodeLibrary\":\"mediaelement\",\"videoShortcodeLibrary\":\"mediaelement\"}};"),
+            ));
+        }
+        "mediaelement-core" => out.extend(inline_tag(
+            "mediaelement-core-js-before",
+            &format!("var mejsL10n = {MEJS_L10N};"),
+        )),
+        _ => {}
+    }
+    let Some(src) = entry.src else {
+        return Ok(out);
+    };
+    let version = ctx.version().to_string();
+    let ver = entry.ver.unwrap_or(&version);
+    if entry.handle == "comment-reply" {
+        // An async script: wp_script_attributes with its strategy.
+        let base = site_url(ctx, b"")?;
+        let url = [
+            base.strip_suffix(b"/").unwrap_or(&base),
+            src.as_bytes(),
+            b"?ver=",
+            ver.as_bytes(),
         ]
         .concat();
-        let src = content::esc_url(ctx, &src)?;
+        let url = content::esc_url(ctx, &url)?;
         out.extend(b"<script async data-wp-strategy=\"async\" fetchpriority=\"low\" id=\"comment-reply-js\" src=\"");
-        out.extend(src);
+        out.extend(url);
         out.extend(b"\"></script>\n");
+        return Ok(out);
+    }
+    out.extend(script_tag(ctx, entry.handle, src, ver)?);
+    Ok(out)
+}
+
+/// wp_print_head_scripts() for the classic scripts rendered content
+/// enqueued: their header (group 0) dependencies.
+pub fn head_scripts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let order = all_deps(ctx)?;
+    let mut out = Vec::new();
+    for (entry, group) in order {
+        if group == 0 {
+            require_script_hooks_unhooked(ctx)?;
+            out.extend(do_item(ctx, entry)?);
+        }
+    }
+    Ok(out)
+}
+
+/// wp_print_footer_scripts() for the classic scripts rendered blocks and
+/// shortcodes enqueued (comment-reply, mediaelement, the playlist).
+pub fn footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let order = all_deps(ctx)?;
+    let mut out = Vec::new();
+    for (entry, group) in order {
+        if group == 1 {
+            require_script_hooks_unhooked(ctx)?;
+            out.extend(do_item(ctx, entry)?);
+        }
     }
     Ok(out)
 }

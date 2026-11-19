@@ -1298,10 +1298,55 @@ pub fn render<C: ThemeContext>(
             }
             if attribute(block, &["style", "border"]).is_some()
                 || attribute(block, &["style", "shadow"]).is_some_and(Value::to_bool)
-                || attribute(block, &["dimRatio"]).is_some_and(Value::to_bool)
             {
-                return unsupported("featured image border, shadow or overlay");
+                return unsupported("featured image border or shadow");
             }
+            // get_block_core_post_featured_image_overlay_element_markup()
+            // without border attributes or custom overlay styles.
+            let overlay = match attribute(block, &["dimRatio"]) {
+                Some(dim) if dim.to_bool() => {
+                    let set = |name: &str| attribute(block, &[name]).filter(|v| v.to_bool());
+                    if set("customGradient").is_some() || set("customOverlayColor").is_some() {
+                        return unsupported("featured image custom overlay styles");
+                    }
+                    let text = |v: &Value| match v {
+                        Value::String(s) => Ok(s.clone()),
+                        Value::Int(n) => Ok(n.to_string().into_bytes()),
+                        _ => Err(ThemeError::Unsupported(
+                            "structured featured image overlay attributes".into(),
+                        )),
+                    };
+                    let mut classes = vec![
+                        b"wp-block-post-featured-image__overlay".to_vec(),
+                        b"has-background-dim".to_vec(),
+                        [b"has-background-dim-".as_slice(), &text(dim)?].concat(),
+                    ];
+                    if let Some(color) = set("overlayColor") {
+                        classes.push(
+                            [b"has-".as_slice(), &text(color)?, b"-background-color"].concat(),
+                        );
+                    }
+                    if let Some(gradient) = set("gradient") {
+                        classes.push(b"has-background-gradient".to_vec());
+                        classes.push(
+                            [
+                                b"has-".as_slice(),
+                                &text(gradient)?,
+                                b"-gradient-background",
+                            ]
+                            .concat(),
+                        );
+                    }
+                    let class = escaped(ctx, &classes.join(&b' '))?;
+                    [
+                        b"<span class=\"".as_slice(),
+                        &class,
+                        b"\" style=\"\" aria-hidden=\"true\"></span>",
+                    ]
+                    .concat()
+                }
+                _ => Vec::new(),
+            };
             let size = string(block, "sizeSlug").unwrap_or_else(|| b"post-thumbnail".to_vec());
             let is_link = boolean(block, "isLink", false);
             let mut attr: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
@@ -1384,11 +1429,12 @@ pub fn render<C: ThemeContext>(
                     &rel,
                     b">",
                     &image,
+                    &overlay,
                     b"</a>",
                 ]
                 .concat()
             } else {
-                image
+                [image, overlay].concat()
             };
             wrap("figure", &wrapper(ctx, block, b"")?, &image)
         }

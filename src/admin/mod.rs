@@ -1,6 +1,7 @@
 //! wp-admin entry: admin.php's bootstrap checks, auth_redirect() and the
 //! authenticated screens that are ported (wp-admin/admin.php,
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
+mod about;
 mod ajax;
 mod anonymous;
 mod block_editor_settings;
@@ -14,23 +15,30 @@ mod edit;
 mod edit_form_attachment;
 mod edit_form_blocks;
 mod editor;
+mod export;
 mod iframe_assets;
+mod importers;
 mod list_table;
 mod media;
 mod media_ajax;
 mod media_enqueue;
 mod media_list;
 mod menu;
+mod misc;
 mod options;
 mod page;
+mod plugins;
 mod privacy;
 mod privacy_export;
 mod privacy_requests;
 mod profile;
+mod screen_ajax;
 mod screens;
 mod settings;
 mod site_editor;
 mod terms;
+mod theme_switch;
+mod themes;
 mod upload;
 mod user_edit;
 mod users;
@@ -39,6 +47,8 @@ use crate::Ctx;
 use wprs_feeds::Response;
 use wprs_hooks::HookContext;
 use wprs_php::Value;
+
+pub use theme_switch::check_theme_switched;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 
@@ -88,6 +98,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/erase-personal-data.php" => "erase-personal-data.php",
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
+        "/wp-admin/media.php" => "media.php",
         "/wp-admin/upload.php" => "upload.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
         "/wp-admin/site-editor.php" => "site-editor.php",
@@ -98,6 +109,20 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/nav-menus.php" => "nav-menus.php",
         "/wp-admin/widgets.php" => "widgets.php",
         "/wp-admin/users.php" => "users.php",
+        "/wp-admin/themes.php" => "themes.php",
+        "/wp-admin/plugins.php" => "plugins.php",
+        "/wp-admin/export.php" => "export.php",
+        "/wp-admin/import.php" => "import.php",
+        "/wp-admin/press-this.php" => "press-this.php",
+        "/wp-admin/link-manager.php" => "link-manager.php",
+        "/wp-admin/link-add.php" => "link-add.php",
+        "/wp-admin/link.php" => "link.php",
+        "/wp-admin/revision.php" => "revision.php",
+        "/wp-admin/about.php" => "about.php",
+        "/wp-admin/credits.php" => "credits.php",
+        "/wp-admin/freedoms.php" => "freedoms.php",
+        "/wp-admin/privacy.php" => "privacy.php",
+        "/wp-admin/contribute.php" => "contribute.php",
         "/wp-admin/user-edit.php" => "user-edit.php",
         "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,
@@ -110,6 +135,18 @@ pub fn ajax_logged_out_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
 }
 
 pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>> {
+    // moderation.php loads wp-load.php only: no admin bootstrap.
+    if path == "/wp-admin/moderation.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
+        return misc::moderation(ctx).map(Some);
+    }
+    // upgrade.php: wp-load.php only.
+    if path == "/wp-admin/upgrade.php" && ctx.method == "GET" {
+        return misc::upgrade(ctx, query).map(Some);
+    }
+    // admin-post.php: wp-load.php and admin_init, no auth_redirect().
+    if path == "/wp-admin/admin-post.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
+        return misc::admin_post(ctx, query).map(Some);
+    }
     let Some(pagenow) = pagenow(path) else {
         return Ok(None);
     };
@@ -128,6 +165,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                     | "options-privacy.php"
                     | "export-personal-data.php"
                     | "erase-personal-data.php"
+                    | "plugins.php"
             ))
     {
         return Ok(None);
@@ -223,6 +261,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
     ctx.current_user = user_id;
     // The media actions (query-attachments, save-attachment); every other
     // action goes to the term actions.
+    if let Some(response) = screen_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
     if let Some(response) = media_ajax::serve(ctx, query)? {
         return Ok(response);
     }

@@ -980,7 +980,7 @@ pub fn html_entity_decode(value: &str) -> Result<String, ScriptError> {
 }
 
 /// json_encode string with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES.
-fn json_string(value: &str) -> String {
+pub fn json_string(value: &str) -> String {
     let mut out = String::from("\"");
     for c in value.chars() {
         match c {

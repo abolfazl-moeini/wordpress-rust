@@ -28,5 +28,6 @@ single site, so the marker is now written.
   transaction. Any earlier failure leaves the unmarked empty schema of ADR 0012.
 
 Update-check scheduling, the permalink loopback probe and the setup email are
-recorded deviations in DEVIATIONS.md. The setup screens (`install.php`) remain
-unfinished; the CLI is the only installer.
+recorded deviations in DEVIATIONS.md. The setup screens share this installer:
+`wprs serve` on an empty database answers `install.php`, and without a
+configuration file `setup-config.php` writes one (2026-11-19).

@@ -26,6 +26,7 @@ mod excerpt;
 pub mod files;
 mod footnotes;
 mod gallery;
+pub mod gallery_shortcode;
 pub mod global_styles;
 mod latest_comments;
 mod latest_posts;
@@ -36,6 +37,7 @@ mod navigation_items;
 mod overlay_close;
 pub mod page;
 pub mod patterns;
+pub mod playlist_shortcode;
 pub(crate) mod post_navigation;
 mod post_time_to_read;
 pub(crate) mod query_loop;
@@ -145,6 +147,9 @@ pub struct ThemeState {
     pub seen_block_refs: Vec<i64>,
     /// Classic-style theme state (output buffers, included templates, supports).
     pub classic: classic::ClassicState,
+    /// wp_playlist_shortcode's static $is_loaded: wp_playlist_scripts ran,
+    /// so wp_footer prints wp_underscore_playlist_templates.
+    pub playlist_templates: bool,
 }
 pub trait ThemeContext:
     FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext

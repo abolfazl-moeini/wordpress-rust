@@ -775,6 +775,11 @@ fn wp_print_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 
 fn wp_print_head_scripts<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     crate::comments::require_unhooked(ctx, &["wp_print_scripts", "print_head_scripts"])?;
+    // The shared registry's head scripts (the media shortcodes') are not
+    // ordered with the classic queue.
+    if !crate::comments::head_scripts(ctx)?.is_empty() {
+        return unsupported("block-rendered head scripts in classic themes");
+    }
     print_scripts(ctx, false)
 }
 
@@ -1285,6 +1290,9 @@ fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 }
 
 fn wp_print_footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if ctx.theme_state().playlist_templates {
+        return unsupported("playlist templates in classic themes");
+    }
     do_action(ctx, "wp_print_footer_scripts", &[]);
     take_hook_error(ctx)
 }
