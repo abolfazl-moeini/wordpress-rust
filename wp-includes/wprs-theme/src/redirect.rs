@@ -524,11 +524,17 @@ pub fn redirect_canonical<C: ThemeContext>(
         return unsupported("canonical request without Host");
     }
     let requested = [b"http://".as_slice(), &host, &ctx.request_uri()].concat();
-    let Some(target) = canonical_url(ctx, main, &requested)? else {
+    let mut immediate = None;
+    let target = canonical_url(ctx, main, &requested, &mut immediate)?;
+    // An old feed file redirects at once: wp_redirect( ..., 301 ); die().
+    if let Some(feed) = immediate {
+        return crate::canonical::redirect_response(ctx, main, &feed);
+    }
+    let Some(target) = target else {
         return Ok(None);
     };
     // Protect against chained redirects: redirect_canonical( $redirect_url, false ).
-    if canonical_url(ctx, main, &target)?.is_some() {
+    if canonical_url(ctx, main, &target, &mut immediate)?.is_some() || immediate.is_some() {
         return Ok(None);
     }
     crate::canonical::redirect_response(ctx, main, &target)
@@ -541,6 +547,7 @@ fn canonical_url<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     requested_url: &[u8],
+    immediate: &mut Option<Vec<u8>>,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let rw = pl::rewrite(ctx)?;
     let f = main.flags;
@@ -1001,7 +1008,26 @@ fn canonical_url<C: ThemeContext>(
                 addl.extend(tail);
                 redirect.query = remove_args(ctx, &["feed"], &redirect.query)?;
             } else if f.is_feed && feed == b"old" {
-                return unsupported("old feed file redirects");
+                // basename( $redirect['path'] ) among the old feed files.
+                let path = &redirect.path;
+                let end = path.iter().rposition(|c| *c != b'/').map_or(0, |i| i + 1);
+                let start = path[..end]
+                    .iter()
+                    .rposition(|c| *c == b'/')
+                    .map_or(0, |i| i + 1);
+                let name = &path[start..end];
+                let target = match name {
+                    b"wp-atom.php" => Some("atom"),
+                    b"wp-commentsrss2.php" => Some("comments_rss2"),
+                    b"wp-feed.php" => Some(std::str::from_utf8(default_feed).unwrap_or("rss2")),
+                    b"wp-rdf.php" => Some("rdf"),
+                    b"wp-rss.php" | b"wp-rss2.php" => Some("rss2"),
+                    _ => None,
+                };
+                if let Some(target) = target {
+                    *immediate = Some(pl::get_feed_link(ctx, target)?);
+                    return Ok(None);
+                }
             }
             if paged > 0 {
                 redirect.query = remove_args(ctx, &["paged"], &redirect.query)?;

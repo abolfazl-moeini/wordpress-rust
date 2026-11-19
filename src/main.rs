@@ -2421,6 +2421,41 @@ fn wp_redirect_admin_locations(
     Ok(None)
 }
 
+/// The PHP files in the WordPress root directory.
+const ROOT_PHP_FILES: &[&str] = &[
+    "/index.php",
+    "/wp-activate.php",
+    "/wp-blog-header.php",
+    "/wp-comments-post.php",
+    "/wp-config-sample.php",
+    "/wp-config.php",
+    "/wp-cron.php",
+    "/wp-links-opml.php",
+    "/wp-load.php",
+    "/wp-login.php",
+    "/wp-mail.php",
+    "/wp-settings.php",
+    "/wp-signup.php",
+    "/wp-trackback.php",
+    "/xmlrpc.php",
+];
+
+/// A request the web server hands to index.php (WordPress's rewrite rules
+/// send what is not a file or directory there) although it looks like
+/// another entry point: a root-level `.php` name that is not a file, or a
+/// core directory without its trailing slash. Encoded and dot-segment
+/// paths stay refused.
+fn reaches_index(path: &str) -> bool {
+    if matches!(path, "/wp-admin" | "/wp-content" | "/wp-includes") {
+        return true;
+    }
+    path.ends_with(".php")
+        && path.len() > ".php".len() + 1
+        && path[1..].bytes().all(|c| c != b'/' && c != b'%')
+        && !path.starts_with("/.")
+        && !ROOT_PHP_FILES.contains(&path)
+}
+
 fn dispatch(
     ctx: &mut Ctx,
     path: &str,
@@ -2452,7 +2487,7 @@ fn dispatch(
         || path.starts_with("/wp-admin")
         || path.starts_with("/wp-content/")
         || path.starts_with("/wp-includes/");
-    if other_entry_point {
+    if other_entry_point && !reaches_index(path) {
         return Ok(None);
     }
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {

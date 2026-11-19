@@ -946,5 +946,17 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// Paths a web server hands to index.php: missing root PHP files (old feed
+// file names among them) and core directories without their slash.
+foreach ([
+    'index-missing-php' => '/missing.php',
+    'index-old-feed' => '/wp-rss2.php',
+    'index-old-atom' => '/wp-atom.php',
+    'index-wp-admin' => '/wp-admin',
+    'index-wp-content' => '/wp-content',
+    'index-wp-includes' => '/wp-includes?p=' . $ids['published'],
+] as $case => $path) {
+    $add($case, $base . $path);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
