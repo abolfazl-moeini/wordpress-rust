@@ -875,6 +875,8 @@ def programs(data):
                                get('/oembed/1.0/embed', user=None),
                                get('/oembed/1.0/embed&url=' + quote('http://127.0.0.1:8081/?p=999999', safe=''), user=None),
                                get('/oembed/1.0/embed&url=' + quote('https://example.org/?p=5', safe=''), user=None)]),
+        ('rest-oembed-embed-xml', [get('/oembed/1.0/embed&format=xml&url=' + quote(f'http://127.0.0.1:8081/?p={ids["published"]}', safe=''), user=None),
+                                   get('/oembed/1.0/embed&format=xml&url=' + quote('http://127.0.0.1:8081/?p=999999', safe=''), user=None)]),
         # The post embed template (?embed=true): wp_rand() ids and the embed
         # code's secret are masked (harness/NORMALISE.md).
         ('front-embed-post', [page(f'/?p={ids["published"]}&embed=true')]),
@@ -886,6 +888,14 @@ def programs(data):
                                          'title': 'Quiet page', 'status': 'publish', 'comment_status': 'closed',
                                          'content': 'A short page.'}),
                                      page('/?page_id={last}&embed=true')]),
+        # The [embed] shortcode (WP_Embed::run_shortcode): a provider URL
+        # fails offline and becomes a link (linkifunknown), file URLs go to
+        # the audio/video handlers (with the video's dimensions), src, an
+        # escaped [[embed]] and an empty one.
+        ('front-media-embed-shortcode', [json_step('POST', '/wp/v2/posts', {
+                                             'title': 'Embed shortcodes', 'status': 'publish',
+                                             'content': '[embed]https://www.youtube.com/watch?v=abc&amp;t=1[/embed]\n\n[embed width="320" height="180"]http://example.org/v.mp4[/embed]\n\n[embed]http://example.org/a.mp3[/embed]\n\n[embed src="https://example.org/page" /]\n\n[[embed]https://example.org/x[/embed]]\n\n[embed][/embed]'}),
+                                         page('/?p={last}')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

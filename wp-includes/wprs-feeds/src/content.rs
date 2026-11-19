@@ -1025,10 +1025,89 @@ fn run_shortcode_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, F
 }
 /// WP_Embed::run_shortcode: only [embed] is registered while it runs.
 pub fn run_shortcode<C: FeedContext>(ctx: &mut C, content: Vec<u8>) -> Result<Vec<u8>, FeedError> {
-    if registered_shortcodes_in(ctx, &content, Some(b"embed"))? {
-        return unsupported("[embed] shortcode");
+    if !registered_shortcodes_in(ctx, &content, Some(b"embed"))? {
+        return Ok(content);
     }
-    Ok(content)
+    // do_shortcode( $content, true ): shortcodes inside HTML tags stay.
+    if pcre::preg_match(b"#<[^>]*\\[embed#i", &content)?.is_some() {
+        return unsupported("[embed] inside HTML tags");
+    }
+    for hook in ["pre_do_shortcode_tag", "do_shortcode_tag"] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
+        }
+    }
+    let pattern = shortcodes::get_shortcode_regex(&[b"embed".to_vec()]);
+    let mut matches: Vec<Vec<Option<Vec<u8>>>> = Vec::new();
+    pcre::preg_replace_callback(&pattern, &content, None, |subject, g, _| {
+        matches.push(
+            (0..7)
+                .map(|i| {
+                    g.get(i)
+                        .copied()
+                        .flatten()
+                        .map(|(a, b)| subject[a..b].to_vec())
+                })
+                .collect(),
+        );
+    })?;
+    let mut rendered = Vec::new();
+    for m in &matches {
+        let part = |i: usize| m[i].clone().unwrap_or_default();
+        // An escaped [[embed]] stays, without its outer brackets.
+        if part(1) == b"[" && part(6) == b"]" {
+            let whole = part(0);
+            rendered.push(whole[1..whole.len() - 1].to_vec());
+            continue;
+        }
+        let attr = shortcodes::shortcode_parse_atts(&part(3))?;
+        let output = embed_shortcode(ctx, &attr, m[5].as_deref().unwrap_or_default())?;
+        rendered.push([part(1), output, part(6)].concat());
+    }
+    let mut next = rendered.into_iter();
+    let (content, _) = pcre::preg_replace_callback(&pattern, &content, None, |_, _, out| {
+        out.extend(next.next().unwrap_or_default());
+    })?;
+    Ok(shortcodes::unescape_invalid_shortcodes(&content))
+}
+
+/// WP_Embed::shortcode( $attr, $url ) for [embed] (linkifunknown on).
+fn embed_shortcode<C: FeedContext>(
+    ctx: &mut C,
+    rawattr: &PhpArray,
+    url: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    let mut url = url.to_vec();
+    if url.is_empty()
+        && let Some(src) = rawattr.get(&key("src")).filter(|v| v.to_bool())
+    {
+        url = bytes(src);
+    }
+    if url.is_empty() {
+        return Ok(Vec::new());
+    }
+    // wp_parse_args( $attr, wp_embed_defaults( $url ) ).
+    let (default_width, default_height) = embed_defaults(ctx)?;
+    let mut attr = PhpArray::new();
+    attr.insert(key("width"), Value::Int(default_width));
+    attr.insert(key("height"), Value::Int(default_height));
+    for (k, v) in rawattr.iter() {
+        attr.insert(k.clone(), v.clone());
+    }
+    let dimension = |name: &str| {
+        rawattr
+            .get(&key(name))
+            .filter(|v| v.to_bool())
+            .map(Value::to_int)
+    };
+    let video_dimensions = match (dimension("width"), dimension("height")) {
+        (Some(w), Some(h)) => format!("width=\"{w}\" height=\"{h}\" "),
+        _ => String::new(),
+    };
+    let serialized = wprs_php::storage::php_serialize(&Value::Array(attr))
+        .map_err(|e| FeedError::Unsupported(e.to_string()))?;
+    embed_url_with(ctx, &url, &video_dimensions, &serialized, true)
 }
 fn autoembed_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&autoembed(ctx, &arg(a))?))
@@ -1093,6 +1172,21 @@ fn embed_defaults<C: FeedContext>(ctx: &mut C) -> Result<(i64, i64), FeedError> 
 /// for do_shortcode() to render); YouTube embed URLs and oEmbed providers
 /// refuse.
 fn embed_url<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let (width, height) = embed_defaults(ctx)?;
+    let serialized = format!("a:2:{{s:5:\"width\";i:{width};s:6:\"height\";i:{height};}}");
+    embed_url_with(ctx, url, "", serialized.as_bytes(), false)
+}
+
+/// WP_Embed::shortcode() from the handlers on: `video_dimensions` is the
+/// wp_embed_handler_video dimensions, `serialized` the serialized $attr of
+/// the cache key, `linkify` $this->linkifunknown.
+fn embed_url_with<C: FeedContext>(
+    ctx: &mut C,
+    url: &[u8],
+    video_dimensions: &str,
+    serialized: &[u8],
+    linkify: bool,
+) -> Result<Vec<u8>, FeedError> {
     for hook in [
         "embed_handler_html",
         "wp_embed_handler_audio",
@@ -1124,9 +1218,16 @@ fn embed_url<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedErr
     }
     if pcre::preg_match(b"#^https?://.+?\\.(mp4|m4v|webm|ogv|flv)$#i", &url)?.is_some() {
         let src = esc_url(ctx, &url)?;
-        return Ok([b"[video  src=\"".as_slice(), &src, b"\" /]"].concat());
+        return Ok([
+            b"[video ".as_slice(),
+            video_dimensions.as_bytes(),
+            b" src=\"",
+            &src,
+            b"\" /]",
+        ]
+        .concat());
     }
-    oembed_offline(ctx, &url)
+    oembed_offline(ctx, &url, serialized, linkify)
 }
 
 /// The rest of WP_Embed::shortcode() for a URL no internal handler takes,
@@ -1134,7 +1235,12 @@ fn embed_url<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedErr
 /// (usecache), wp_oembed_get() fails because both the provider request and
 /// discovery are blocked, `{{unknown}}` is cached for the post, and
 /// maybe_make_link() returns the URL (linkifunknown is off in autoembed).
-fn oembed_offline<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
+fn oembed_offline<C: FeedContext>(
+    ctx: &mut C,
+    url: &[u8],
+    serialized: &[u8],
+    linkify: bool,
+) -> Result<Vec<u8>, FeedError> {
     if !ctx.block_external_http() {
         return unsupported(
             "oEmbed provider requests (no HTTP client; WP_HTTP_BLOCK_EXTERNAL off)",
@@ -1190,10 +1296,8 @@ fn oembed_offline<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, Fe
     if post_id == 0 {
         return unsupported("oEmbed caches outside a post (oembed_cache posts)");
     }
-    // md5( $url . serialize( wp_embed_defaults( $url ) ) ).
-    let (width, height) = embed_defaults(ctx)?;
-    let attr = format!("a:2:{{s:5:\"width\";i:{width};s:6:\"height\";i:{height};}}");
-    let suffix = wprs_php::functions::md5_hex(&[url, attr.as_bytes()].concat());
+    // md5( $url . serialize( wp_parse_args( $attr, wp_embed_defaults( $url ) ) ) ).
+    let suffix = wprs_php::functions::md5_hex(&[url, serialized].concat());
     let cachekey = format!("_oembed_{suffix}");
     let prefix = ctx.table_prefix();
     let cache = ctx
@@ -1203,8 +1307,20 @@ fn oembed_offline<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, Fe
         .first()
         .map(|row| field(row, "meta_value"))
         .unwrap_or_default();
+    // maybe_make_link(): a link for [embed], the bare URL for autoembed.
+    let make_link = |ctx: &mut C| -> Result<Vec<u8>, FeedError> {
+        if !linkify {
+            return Ok(url.to_vec());
+        }
+        let href = esc_url(ctx, url)?;
+        let label = match wprs_formatting::escaping::esc_html(ctx, url) {
+            Ok(v) => bytes(&v),
+            Err(e) => return unsupported(e.to_string()),
+        };
+        Ok([b"<a href=\"".as_slice(), &href, b"\">", &label, b"</a>"].concat())
+    };
     if cache == b"{{unknown}}" {
-        return Ok(url.to_vec());
+        return make_link(ctx);
     }
     if !cache.is_empty() && cache != b"0" {
         // A cached embed (filtered through embed_oembed_html, refused above).
@@ -1214,7 +1330,7 @@ fn oembed_offline<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, Fe
     if cache.is_empty() || cache == b"0" {
         ctx.update_post_meta(post_id, &cachekey, b"{{unknown}}")?;
     }
-    Ok(url.to_vec())
+    make_link(ctx)
 }
 fn do_blocks_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     let content = arg(a);

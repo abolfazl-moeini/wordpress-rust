@@ -2115,6 +2115,28 @@ pub fn serve<C: RestContext + 'static>(
         });
     }
     let data = response_to_data(ctx, get, result)?;
+    // _oembed_rest_pre_serve_request: the oEmbed route's XML format.
+    if route == oembed::EMBED.as_bytes()
+        && method == "GET"
+        && matches!(get.get(&Key::from_bytes(b"format".to_vec())), Some(Value::String(f)) if f == b"xml")
+    {
+        let body = oembed::create_xml(ctx, &data)?;
+        headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Content-Type"));
+        let charset = string_of(
+            wprs_options::get(ctx, "blog_charset", None)?,
+            "blog_charset",
+        )?;
+        send_header(
+            &mut headers,
+            "Content-Type",
+            format!("text/xml; charset={}", String::from_utf8_lossy(&charset)),
+        );
+        return Ok(Response {
+            status,
+            headers,
+            body,
+        });
+    }
     require_unhooked(ctx, "rest_pre_echo_response")?;
     let body = json::encode(&data)?;
     Ok(Response {

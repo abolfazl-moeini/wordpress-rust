@@ -119,12 +119,12 @@ def normalized(response):
     if isinstance(body, str):
         for root in install_roots():
             body = body.replace(root, '{ABSPATH}')
-    if isinstance(body, str) and ('html' in content_type or 'json' in content_type) and 'wp-embed' in body:
+    if isinstance(body, str) and any(t in content_type for t in ('html', 'json', 'xml')) and 'wp-embed' in body:
         # Integrator decision 2026-11-20 (NORMALISE.md): the post embed
         # template's per-request randoms, wp_rand() in the sharing dialog ids
         # and wp_generate_password( 10 ) in the embed code's secret.
-        body = EMBED_RAND.sub(r'\1<rand>', body)
-        body = EMBED_SECRET.sub(r'\1<secret>', body)
+        body = EMBED_RAND.sub(r'\1{rand}', body)
+        body = EMBED_SECRET.sub(r'\1{secret}', body)
     if 'json' in content_type:
         body = json.loads(body)
     elif 'html' in content_type:
