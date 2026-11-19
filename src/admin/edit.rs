@@ -991,9 +991,6 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
     let cats = ctx
         .query_rows(&format!("SELECT t.term_id, t.name, tt.parent FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('category') ORDER BY t.name ASC"))
         .map_err(|e| e.to_string())?;
-    if cats.iter().any(|c| int(&field(c, "parent")) != 0) {
-        return unsupported("nested category filters");
-    }
     // `(string) $selected` of the $cat global.
     let selected = match &table.cat {
         Value::String(s) => s.clone(),
@@ -1005,27 +1002,65 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
         "<select  name='cat' id='cat' class='postform'>\n\t<option value='0'{}>All Categories</option>\n",
         if selected == b"0" { " selected='selected'" } else { "" }
     ));
-    for cat in &cats {
-        let name = esc_html(ctx, &field(cat, "name"))?;
-        let id = int(&field(cat, "term_id"));
+    // Walker_CategoryDropdown over the hierarchy; names pass list_cats
+    // (wptexturize).
+    let mut walked = Vec::new();
+    super::terms::walk(&cats, &mut walked);
+    for (cat, depth) in walked {
+        let name = wprs_formatting::texturize::wptexturize(ctx, &field(&cat, "name"))
+            .map_err(|e| format!("list_cats: {e:?}"))?;
+        let id = int(&field(&cat, "term_id"));
         let sel = if id.to_string().as_bytes() == selected.as_slice() {
             " selected=\"selected\""
         } else {
             ""
         };
+        let pad = "&nbsp;".repeat(usize::try_from(depth * 3).unwrap_or(0));
         out.push_str(&format!(
-            "\t<option class=\"level-0\" value=\"{id}\"{sel}>{name}</option>\n"
+            "\t<option class=\"level-{depth}\" value=\"{id}\"{sel}>{pad}{}</option>\n",
+            lossy(&name)
         ));
     }
     out.push_str("</select>\n");
-    // formats_dropdown(): only with used post formats.
-    let formats = ctx
-        .query_column(&format!(
-            "SELECT COUNT(*) FROM {p}term_taxonomy WHERE taxonomy = 'post_format' AND count > 0"
-        ))
-        .map_err(|e| e.to_string())?;
-    if !table.is_trash && formats.first().is_some_and(|n| n != b"0") {
-        return unsupported("the post format filter");
+    // formats_dropdown(): the used post formats (get_terms, hide_empty,
+    // by name), outside the Trash. post_format is not an accepted
+    // argument, so "All formats" is selected.
+    if !table.is_trash {
+        let formats = ctx
+            .query_column(&format!(
+                "SELECT t.slug FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('post_format') AND tt.count > 0 ORDER BY t.name ASC"
+            ))
+            .map_err(|e| e.to_string())?;
+        if !formats.is_empty() {
+            out.push_str("<label for=\"filter-by-format\" class=\"screen-reader-text\">\n\t\t\tFilter by post format\t\t</label>\n\t\t<select name=\"post_format\" id=\"filter-by-format\">\n\t\t\t<option selected='selected' value=\"\">All formats</option>\n\t\t\t");
+            for slug in formats {
+                let slug = lossy(&slug);
+                let slug = slug
+                    .strip_prefix("post-format-")
+                    .unwrap_or(&slug)
+                    .to_string();
+                // get_post_format_string().
+                let pretty = match slug.as_str() {
+                    "standard" => continue,
+                    "" => "Standard",
+                    "aside" => "Aside",
+                    "chat" => "Chat",
+                    "gallery" => "Gallery",
+                    "link" => "Link",
+                    "image" => "Image",
+                    "quote" => "Quote",
+                    "status" => "Status",
+                    "video" => "Video",
+                    "audio" => "Audio",
+                    _ => "",
+                };
+                let value = esc_attr(ctx, slug.as_bytes())?;
+                out.push_str(&format!(
+                    "\t\t\t\t<option value=\"{value}\">{pretty}</option>\n\t\t\t\t"
+                ));
+            }
+            out.push_str("</select>\n\t\t");
+        }
     }
     out.push_str("<input type=\"submit\" name=\"filter_action\" id=\"post-query-submit\" class=\"button button-compact\" value=\"Filter\"  />");
     Ok(out)
@@ -1849,7 +1884,9 @@ fn row(
             let mut links = Vec::new();
             for term in list.iter() {
                 let slug = lossy(&field(term, "slug"));
-                let name = esc_html(ctx, &field(term, "name"))?;
+                // esc_html( sanitize_term_field( 'name', ..., 'display' ) ).
+                let name = super::terms::display_name(ctx, &field(term, "name"))?;
+                let name = esc_html(ctx, &name)?;
                 links.push(format!("<a href=\"edit.php?{var}={slug}\">{name}</a>"));
             }
             out.push_str(&links.join(", "));
@@ -2259,25 +2296,90 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
     let cats = ctx
         .query_rows(&format!("SELECT t.term_id, t.name, tt.parent, tt.count FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('category') ORDER BY t.name ASC"))
         .map_err(|e| e.to_string())?;
-    let mut popular: Vec<(i64, i64)> = cats
+    // wp_popular_terms_checklist( 'category', 0, 10, false ): get_terms()
+    // ordered by count, ten at most, empty terms hidden.
+    let popular: Vec<(i64, i64)> = ctx
+        .query_column(&format!("SELECT t.term_id FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('category') AND tt.count > 0 ORDER BY tt.count DESC LIMIT 10"))
+        .map_err(|e| e.to_string())?
         .iter()
-        .filter(|c| int(&field(c, "count")) > 0)
-        .map(|c| (int(&field(c, "count")), int(&field(c, "term_id"))))
+        .map(|id| (0, int(id)))
         .collect();
-    if popular.len() > 10 {
-        return unsupported("more than ten popular categories");
-    }
-    popular.sort_by_key(|p| std::cmp::Reverse(p.0));
+    // Walker_Category_Checklist over the hierarchy (Walker::walk, depth 0):
+    // children nest in <ul class='children'>, orphans follow at the top.
+    let popular_ids: Vec<i64> = popular.iter().map(|(_, id)| *id).collect();
     let mut checklist = String::new();
-    for cat in &cats {
+    let parent_of = |row: &Row| int(&field(row, "parent"));
+    let root = if cats.iter().any(|c| parent_of(c) == 0) || cats.is_empty() {
+        0
+    } else {
+        parent_of(&cats[0])
+    };
+    let mut used = vec![false; cats.len()];
+    #[allow(clippy::too_many_arguments)]
+    fn checklist_el(
+        ctx: &mut Ctx,
+        cats: &[Row],
+        used: &mut [bool],
+        index: usize,
+        popular: &[i64],
+        depth: usize,
+        nest: bool,
+        out: &mut String,
+    ) -> Result<()> {
+        used[index] = true;
+        let cat = &cats[index];
         let id = int(&field(cat, "term_id"));
-        let class = if popular.iter().any(|(_, p)| *p == id) {
+        let class = if popular.contains(&id) {
             " class=\"popular-category\""
         } else {
             ""
         };
         let name = esc_html(ctx, &field(cat, "name"))?;
-        checklist.push_str(&format!("\n<li id='in-category-{id}-1'{class}><label class=\"selectit\"><input value=\"{id}\" type=\"checkbox\" name=\"post_category[]\" id=\"in-category-{id}-2\" /> {name}</label></li>\n"));
+        out.push_str(&format!("\n<li id='in-category-{id}-1'{class}><label class=\"selectit\"><input value=\"{id}\" type=\"checkbox\" name=\"post_category[]\" id=\"in-category-{id}-2\" /> {name}</label>"));
+        if nest {
+            let children: Vec<usize> = (0..cats.len())
+                .filter(|i| !used[*i] && int(&field(&cats[*i], "parent")) == id)
+                .collect();
+            if !children.is_empty() {
+                out.push_str(&format!("{}<ul class='children'>\n", "\t".repeat(depth)));
+                for child in children {
+                    if !used[child] {
+                        checklist_el(ctx, cats, used, child, popular, depth + 1, true, out)?;
+                    }
+                }
+                out.push_str(&format!("{}</ul>\n", "\t".repeat(depth)));
+            }
+        }
+        out.push_str("</li>\n");
+        Ok(())
+    }
+    for i in 0..cats.len() {
+        if !used[i] && parent_of(&cats[i]) == root {
+            checklist_el(
+                ctx,
+                &cats,
+                &mut used,
+                i,
+                &popular_ids,
+                0,
+                true,
+                &mut checklist,
+            )?;
+        }
+    }
+    for i in 0..cats.len() {
+        if !used[i] {
+            checklist_el(
+                ctx,
+                &cats,
+                &mut used,
+                i,
+                &popular_ids,
+                0,
+                false,
+                &mut checklist,
+            )?;
+        }
     }
     let can_assign = can(ctx, "assign_categories", &[])?;
     if !can_assign {

@@ -199,6 +199,9 @@ def compare(runner, case, full):
 
 _WORKER = None
 
+# Smoke state suites with a mode for a larger family: case ID -> module.
+FAMILY_STATE_SUITES = {'unit': {'admin:edit-tags': 'admin_terms_check'}}
+
 
 def _compare_worker(case):
     runner, full = _WORKER
@@ -212,9 +215,12 @@ def run(runner, command, selected):
     variants = VARIANTS[family]
     if selected:
         parts = selected.split(':')
-        if len(parts) < 2 or parts[0] not in ('http', 'state') or parts[1] not in {v['name'] for v in variants}:
+        if selected in FAMILY_STATE_SUITES.get(family, {}):
+            variants = []
+        elif len(parts) < 2 or parts[0] not in ('http', 'state') or parts[1] not in {v['name'] for v in variants}:
             raise RuntimeError(f'Unknown case ID for the {family} family: {selected}')
-        variants = [v for v in variants if v['name'] == parts[1]]
+        else:
+            variants = [v for v in variants if v['name'] == parts[1]]
     if command in ('prepare', 'full') or native.wp('option', 'get', f'wprs_{family}_fixture', check_missing=True) is None:
         prepare(runner)
     else:
@@ -261,6 +267,15 @@ def run(runner, command, selected):
     finally:
         # Leave the reference in its first variant, whatever happened above.
         native.wp('eval-file', str(runner.ROOT / 'harness/php/variant.php'), json.dumps(VARIANTS[family][0]))
+    # State suites that also run against this family's fixture, in the first
+    # variant; each transfers and restores its own state.
+    suites = [(suite, module) for suite, module in FAMILY_STATE_SUITES.get(family, {}).items()
+              if not selected or selected == suite]
+    if suites:
+        # The target starts from the first variant, like a fresh server.
+        runner.transfer()
+    for suite, module in suites:
+        report['cases'].extend(runner.state_suite(module, suite))
     if not report['cases']:
         raise RuntimeError('Unknown case ID: ' + str(selected))
     report['summary'] = {}

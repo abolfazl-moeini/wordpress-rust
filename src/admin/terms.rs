@@ -45,7 +45,12 @@ fn number(n: i64) -> String {
 pub(crate) struct Tax {
     pub name: &'static str,
     pub hierarchical: bool,
-    pub query_var: &'static str,
+    /// The query var of its archive links; None uses taxonomy/term.
+    pub query_var: Option<&'static str>,
+    /// is_taxonomy_viewable(): View links and the toolbar node.
+    pub view_item: Option<&'static str>,
+    /// The count column: key and label (posts/Count or links/Links).
+    pub count_column: (&'static str, &'static str, &'static str),
     pub label: &'static str,
     pub search_items: &'static str,
     pub add_new_item: &'static str,
@@ -65,7 +70,9 @@ pub(crate) struct Tax {
 pub(crate) const CATEGORY: Tax = Tax {
     name: "category",
     hierarchical: true,
-    query_var: "category_name",
+    query_var: Some("category_name"),
+    view_item: Some("View Category"),
+    count_column: ("posts", "Count", "Table ordered by Posts Count."),
     label: "Categories",
     search_items: "Search Categories",
     add_new_item: "Add Category",
@@ -91,7 +98,9 @@ pub(crate) const CATEGORY: Tax = Tax {
 pub(crate) const POST_TAG: Tax = Tax {
     name: "post_tag",
     hierarchical: false,
-    query_var: "tag",
+    query_var: Some("tag"),
+    view_item: Some("View Tag"),
+    count_column: ("posts", "Count", "Table ordered by Posts Count."),
     label: "Tags",
     search_items: "Search Tags",
     add_new_item: "Add Tag",
@@ -114,6 +123,71 @@ pub(crate) const POST_TAG: Tax = Tax {
     ],
 };
 
+/// edit-tag-messages.php's '_item' messages.
+const ITEM_MESSAGES: [&str; 6] = [
+    "Item added.",
+    "Item deleted.",
+    "Item updated.",
+    "Item not added.",
+    "Item not updated.",
+    "Items deleted.",
+];
+
+/// link_category: its own labels over the non-hierarchical defaults.
+pub(crate) const LINK_CATEGORY: Tax = Tax {
+    name: "link_category",
+    hierarchical: false,
+    query_var: None,
+    view_item: None,
+    count_column: ("links", "Links", "Table ordered by Links."),
+    label: "Link Categories",
+    search_items: "Search Link Categories",
+    add_new_item: "Add Link Category",
+    edit_item: "Edit Link Category",
+    update_item: "Update Link Category",
+    back_to_items: "&larr; Go to Link Categories",
+    not_found: "No tags found.",
+    items_list_navigation: "Tags list navigation",
+    items_list: "Tags list",
+    manage_terms: "manage_links",
+    edit_terms: "manage_links",
+    delete_terms: "manage_links",
+    messages: ITEM_MESSAGES,
+};
+
+/// wp_pattern_category, with the default term capabilities.
+pub(crate) const WP_PATTERN_CATEGORY: Tax = Tax {
+    name: "wp_pattern_category",
+    hierarchical: false,
+    query_var: None,
+    view_item: None,
+    count_column: ("posts", "Count", "Table ordered by Posts Count."),
+    label: "Pattern Categories",
+    search_items: "Search Pattern Categories",
+    add_new_item: "Add Category",
+    edit_item: "Edit Pattern Category",
+    update_item: "Update Pattern Category",
+    back_to_items: "&larr; Go to Pattern Categories",
+    not_found: "No pattern categories found.",
+    items_list_navigation: "Pattern Categories list navigation",
+    items_list: "Pattern Categories list",
+    manage_terms: "manage_categories",
+    edit_terms: "manage_categories",
+    delete_terms: "manage_categories",
+    messages: ITEM_MESSAGES,
+};
+
+/// The taxonomies whose term screens are ported, by name.
+pub(crate) fn tax_by_name(name: &[u8]) -> Option<&'static Tax> {
+    match name {
+        b"category" => Some(&CATEGORY),
+        b"post_tag" => Some(&POST_TAG),
+        b"link_category" => Some(&LINK_CATEGORY),
+        b"wp_pattern_category" => Some(&WP_PATTERN_CATEGORY),
+        _ => None,
+    }
+}
+
 pub(crate) const NAME_FIELD_DESCRIPTION: &str = "The name is how it appears on your site.";
 pub(crate) const SLUG_FIELD_DESCRIPTION: &str = "The &#8220;slug&#8221; is the URL-friendly version of the name. It is usually all lowercase and contains only letters, numbers, and hyphens.";
 pub(crate) const DESC_FIELD_DESCRIPTION: &str =
@@ -126,11 +200,10 @@ pub(crate) fn screen_taxonomy(request: &Request) -> Result<Option<&'static Tax>>
     let Some(name) = request.request("taxonomy") else {
         return Ok(Some(&POST_TAG));
     };
-    match name.as_slice() {
-        b"category" => Ok(Some(&CATEGORY)),
-        b"post_tag" => Ok(Some(&POST_TAG)),
-        other if wprs_model::registry::taxonomy(other).is_some() => {
-            unsupported("term screens for taxonomies other than categories and tags")
+    match tax_by_name(&name) {
+        Some(tax) => Ok(Some(tax)),
+        None if wprs_model::registry::taxonomy(&name).is_some() => {
+            unsupported("term screens for taxonomies without a screen (show_ui false)")
         }
         _ => Ok(None),
     }
@@ -143,6 +216,7 @@ fn request_post_type(request: &Request) -> Result<(&'static str, &'static str)> 
         None => Ok(("post", "")),
         Some(b"post") => Ok(("post", "post")),
         Some(b"page") => Ok(("page", "page")),
+        Some(b"wp_block") => Ok(("wp_block", "wp_block")),
         Some(_) => unsupported("term screens for other post types"),
     }
 }
@@ -150,7 +224,10 @@ fn request_post_type(request: &Request) -> Result<(&'static str, &'static str)> 
 /// edit-tags.php and term.php's $parent_file and $submenu_file.
 fn menu_files(admin: &mut Admin, tax: &Tax, post_type: &str) {
     let t = tax.name;
-    if post_type == "post" {
+    if post_type == "post" && t == "link_category" {
+        admin.parent_file = "link-manager.php".into();
+        admin.submenu_file = Some("edit-tags.php?taxonomy=link_category".into());
+    } else if post_type == "post" {
         admin.parent_file = "edit.php".into();
         admin.submenu_file = Some(format!("edit-tags.php?taxonomy={t}"));
     } else {
@@ -302,6 +379,31 @@ fn term_hierarchy(ctx: &mut Ctx, tax: &Tax) -> Result<Vec<(i64, Vec<i64>)>> {
             (parent, kids)
         })
         .collect())
+}
+
+/// Term IDs shared by several taxonomies (pre-4.3 data that
+/// _split_shared_term() did not split) resolve through the object cache in
+/// PHP; they are refused.
+fn require_unshared(ctx: &mut Ctx, terms: &[Row]) -> Result<()> {
+    if terms.is_empty() {
+        return Ok(());
+    }
+    let ids = terms
+        .iter()
+        .map(|row| int(&field(row, "term_id")).to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_column(&format!(
+            "SELECT term_id FROM {prefix}term_taxonomy WHERE term_id IN ({ids}) GROUP BY term_id HAVING COUNT(*) > 1 LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .is_empty()
+    {
+        return unsupported("term screens with term IDs shared between taxonomies");
+    }
+    Ok(())
 }
 
 /// The screen's request arguments, with plain values.
@@ -473,8 +575,8 @@ fn hidden_columns(ctx: &mut Ctx, tax: &Tax) -> Result<Vec<String>> {
 }
 
 /// get_column_count(): the five columns less the hidden ones.
-fn column_count(hidden: &[String]) -> usize {
-    let columns = ["cb", "name", "description", "slug", "posts"];
+fn column_count(tax: &Tax, hidden: &[String]) -> usize {
+    let columns = ["cb", "name", "description", "slug", tax.count_column.0];
     5 - columns
         .iter()
         .filter(|c| hidden.iter().any(|h| h == *c))
@@ -550,6 +652,8 @@ fn prepare(
         format!("{t}_add_form"),
         format!("after-{t}-table"),
         "add_category_form_pre".into(),
+        "add_link_category_form_pre".into(),
+        "edit_link_category_form".into(),
         "add_tag_form_pre".into(),
         "edit_category_form".into(),
         "add_tag_form".into(),
@@ -600,6 +704,7 @@ fn prepare(
         sql.push_str(&format!(" LIMIT {query_offset},{number}"));
     }
     let items = ctx.query_rows(&sql).map_err(|e| e.to_string())?;
+    require_unshared(ctx, &items)?;
     let total_items = ctx
         .query_column(&format!(
             "SELECT COUNT(*) FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('{t}'){search}"
@@ -651,6 +756,18 @@ fn prepare(
 }
 
 fn help(admin: &mut Admin, tax: &Tax) {
+    if tax.name == "link_category" {
+        admin.screen.help_tabs.push((
+            "overview".into(),
+            "Overview".into(),
+            "<p>You can create groups of links by using Link Categories. Link Category names must be unique and Link Categories are separate from the categories you use for posts.</p><p>You can delete Link Categories in the Bulk Action pull-down, but that action does not delete the links within the category. Instead, it moves them to the default Link Category.</p>".into(),
+        ));
+        admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://codex.wordpress.org/Links_Link_Categories_Screen\">Documentation on Link Categories</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+        return;
+    }
+    if !matches!(tax.name, "category" | "post_tag") {
+        return;
+    }
     let category = tax.name == "category";
     let mut overview = if category {
         "<p>You can use categories to define sections of your site and group related posts. The default category is &#8220;Uncategorized&#8221; until you change it in your <a href=\"options-writing.php\">writing settings</a>.</p>".to_string()
@@ -700,7 +817,7 @@ fn screen_options(table: &TermsTable) -> String {
     for (key, label) in [
         ("description", "Description"),
         ("slug", "Slug"),
-        ("posts", "Count"),
+        (table.tax.count_column.0, table.tax.count_column.1),
     ] {
         let checked = if table.hidden.iter().any(|h| h == key) {
             ""
@@ -820,7 +937,7 @@ fn render(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<String
             out.push_str(&format!("\t<p>\n\t\tCategories can be selectively converted to tags using the <a href=\"{import_link}\">category to tag converter</a>.\t</p>\n\t"));
         }
         out.push_str("</div>\n");
-    } else if admin.can(ctx, "import")? {
+    } else if t == "post_tag" && admin.can(ctx, "import")? {
         out.push_str(&format!("<div class=\"form-wrap edit-term-notes\">\n<p>\n\tTags can be selectively converted to categories using the <a href=\"{import_link}\">tag to category converter</a>.\t</p>\n</div>\n\t"));
     }
     if can_edit_terms {
@@ -966,7 +1083,7 @@ pub(crate) fn dropdown_categories(
 
 /// Walker::walk() with max_depth 0: top-level elements and their children
 /// depth first, then orphans at depth 0 without their children.
-fn walk(elements: &[Row], out: &mut Vec<(Row, i64)>) {
+pub(crate) fn walk(elements: &[Row], out: &mut Vec<(Row, i64)>) {
     if elements.is_empty() {
         return;
     }
@@ -1173,9 +1290,14 @@ fn columns(table: &TermsTable) -> Vec<Column> {
             Some(("slug", "Slug", "Table ordered by Slug.", "")),
         ),
         (
-            "posts",
-            "Count",
-            Some(("count", "Count", "Table ordered by Posts Count.", "")),
+            table.tax.count_column.0,
+            table.tax.count_column.1,
+            Some((
+                "count",
+                table.tax.count_column.1,
+                table.tax.count_column.2,
+                "",
+            )),
         ),
     ]
 }
@@ -1245,7 +1367,7 @@ fn column_headers(ctx: &mut Ctx, table: &TermsTable, cb_id: u32) -> Result<Strin
             display = format!(
                 "<input id=\"cb-select-all-{cb_id}\" type=\"checkbox\" />\n\t\t\t<label for=\"cb-select-all-{cb_id}\"><span class=\"screen-reader-text\">Select All</span></label>"
             );
-        } else if key == "posts" {
+        } else if key == "posts" || key == "links" {
             class.push("num".into());
         }
         if key == "name" {
@@ -1308,7 +1430,7 @@ fn rows_or_placeholder(ctx: &mut Ctx, table: &TermsTable) -> Result<String> {
     if table.items.is_empty() {
         return Ok(format!(
             "<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"{}\">{}</td></tr>",
-            column_count(&table.hidden),
+            column_count(table.tax, &table.hidden),
             table.tax.not_found
         ));
     }
@@ -1520,19 +1642,21 @@ fn term_row(
         let label = esc_attr(ctx, format!("Delete &#8220;{quoted}&#8221;").as_bytes())?;
         actions.push(("delete", format!("<a href=\"{url}\" class=\"delete-tag aria-button-if-js\" aria-label=\"{label}\">Delete</a>")));
     }
-    // is_term_publicly_viewable(): both taxonomies are publicly queryable.
-    let link = wprs_feeds::permalinks::get_term_link(ctx, term).map_err(|e| e.to_string())?;
-    let label = esc_attr(
-        ctx,
-        format!("View &#8220;{quoted}&#8221; archive").as_bytes(),
-    )?;
-    actions.push((
-        "view",
-        format!(
-            "<a href=\"{}\" aria-label=\"{label}\">View</a>",
-            lossy(&link)
-        ),
-    ));
+    // is_term_publicly_viewable().
+    if tax.view_item.is_some() {
+        let link = wprs_feeds::permalinks::get_term_link(ctx, term).map_err(|e| e.to_string())?;
+        let label = esc_attr(
+            ctx,
+            format!("View &#8220;{quoted}&#8221; archive").as_bytes(),
+        )?;
+        actions.push((
+            "view",
+            format!(
+                "<a href=\"{}\" aria-label=\"{label}\">View</a>",
+                lossy(&link)
+            ),
+        ));
+    }
     let visible = if excerpt_mode {
         "row-actions visible"
     } else {
@@ -1563,29 +1687,45 @@ fn term_row(
         class("slug", false),
         editable_slug(&slug)?
     ));
-    // column_posts.
     let count = number(int(&field(term, "count")).max(0));
-    let href = wprs_formatting::query_arg::add_query_arg(
-        ctx,
-        &count_args(tax, &slug, post_type),
-        b"edit.php",
-    )
-    .map_err(|e| e.to_string())?;
-    let href = esc_url(ctx, &href)?;
-    out.push_str(&format!(
-        "<td class='{}' data-colname=\"Count\"><a href='{href}'>{count}</a></td>",
-        class("posts", false)
-    ));
+    if tax.count_column.0 == "links" {
+        // column_links: a link only for a non-empty count.
+        let cell = if count == "0" {
+            count
+        } else {
+            format!("<a href='link-manager.php?cat_id={term_id}'>{count}</a>")
+        };
+        out.push_str(&format!(
+            "<td class='{}' data-colname=\"Links\">{cell}</td>",
+            class("links", false)
+        ));
+    } else {
+        // column_posts.
+        let href = wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &count_args(tax, &slug, post_type),
+            b"edit.php",
+        )
+        .map_err(|e| e.to_string())?;
+        let href = esc_url(ctx, &href)?;
+        out.push_str(&format!(
+            "<td class='{}' data-colname=\"Count\"><a href='{href}'>{count}</a></td>",
+            class("posts", false)
+        ));
+    }
     out.push_str("</tr>");
     Ok(out)
 }
 
 /// column_posts()'s query arguments.
 fn count_args(tax: &Tax, slug: &[u8], post_type: &str) -> Vec<(Vec<u8>, Value)> {
-    let mut args = vec![(
-        tax.query_var.as_bytes().to_vec(),
-        Value::String(slug.to_vec()),
-    )];
+    let mut args = match tax.query_var {
+        Some(var) => vec![(var.as_bytes().to_vec(), Value::String(slug.to_vec()))],
+        None => vec![
+            (b"taxonomy".to_vec(), s(tax.name)),
+            (b"term".to_vec(), Value::String(slug.to_vec())),
+        ],
+    };
     if post_type != "post" {
         args.push((b"post_type".to_vec(), s(post_type)));
     }
@@ -1620,7 +1760,7 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<S
         return Ok(String::new());
     }
     let nonce = nonce(ctx, "taxinlineeditnonce")?;
-    let colspan = column_count(&table.hidden);
+    let colspan = column_count(table.tax, &table.hidden);
     Ok(format!(
         "\n\t\t<form method=\"get\">\n\t\t<table style=\"display: none\"><tbody id=\"inlineedit\">\n\n\t\t\t<tr id=\"inline-edit\" class=\"inline-edit-row\" style=\"display: none\">\n\t\t\t<td colspan=\"{colspan}\" class=\"colspanchange\">\n\t\t\t<div class=\"inline-edit-wrapper\">\n\n\t\t\t<fieldset>\n\t\t\t\t<legend class=\"inline-edit-legend\">Quick Edit</legend>\n\t\t\t\t<div class=\"inline-edit-col\">\n\t\t\t\t<label>\n\t\t\t\t\t<span class=\"title\">Name</span>\n\t\t\t\t\t<span class=\"input-text-wrap\"><input type=\"text\" name=\"name\" class=\"ptitle\" value=\"\" /></span>\n\t\t\t\t</label>\n\n\t\t\t\t<label>\n\t\t\t\t\t<span class=\"title\">Slug</span>\n\t\t\t\t\t<span class=\"input-text-wrap\"><input type=\"text\" name=\"slug\" class=\"ptitle\" value=\"\" /></span>\n\t\t\t\t</label>\n\t\t\t\t</div>\n\t\t\t</fieldset>\n\n\t\t\t\n\t\t\t<div class=\"inline-edit-save submit\">\n\t\t\t\t<button type=\"button\" class=\"save button button-primary\">{}</button>\n\t\t\t\t<button type=\"button\" class=\"cancel button\">Cancel</button>\n\t\t\t\t<span class=\"spinner\"></span>\n\n\t\t\t\t<input type=\"hidden\" id=\"_inline_edit\" name=\"_inline_edit\" value=\"{nonce}\" />\t\t\t\t<input type=\"hidden\" name=\"taxonomy\" value=\"{}\" />\n\t\t\t\t<input type=\"hidden\" name=\"post_type\" value=\"{}\" />\n\n\t\t\t\t<div class=\"notice notice-error notice-alt inline hidden\"><p class=\"error\"></p></div>\t\t\t</div>\n\t\t\t</div>\n\n\t\t\t</td></tr>\n\n\t\t</tbody></table>\n\t\t</form>\n\t\t",
         tax.update_item, tax.name, table.post_type
@@ -2015,6 +2155,9 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
     for hook in [
         "load-edit-tags.php",
         "edit_category_form_pre",
+        "edit_link_category_form_pre",
+        "edit_link_category_form_fields",
+        "edit_link_category_form",
         "edit_tag_form_pre",
         "edit_category_form_fields",
         "edit_tag_form_fields",
@@ -2046,10 +2189,9 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let Some(term) = term else {
         return super::screens::die(ctx, &admin, MISSING_TERM, None, 500);
     };
-    let tax: &'static Tax = match field(&term, "taxonomy").as_slice() {
-        b"category" => &CATEGORY,
-        b"post_tag" => &POST_TAG,
-        _ => return unsupported("term.php for other taxonomies"),
+    require_unshared(ctx, std::slice::from_ref(&term))?;
+    let Some(tax) = tax_by_name(&field(&term, "taxonomy")) else {
+        return unsupported("term.php for other taxonomies");
     };
     let t = tax.name;
     require_term_hooks_unhooked(ctx, tax)?;
@@ -2069,13 +2211,11 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
     menu_files(&mut admin, tax, post_type);
     admin.enqueue_script("admin-tags")?;
     // wp_admin_bar_edit_menu(): the term archive's View node.
-    let link = wprs_feeds::permalinks::get_term_link(ctx, &term).map_err(|e| e.to_string())?;
-    let view_item = if t == "category" {
-        "View Category"
-    } else {
-        "View Tag"
-    };
-    admin.toolbar_edit_node = Some(("view".into(), view_item.into(), lossy(&link), String::new()));
+    if let Some(view_item) = tax.view_item {
+        let link = wprs_feeds::permalinks::get_term_link(ctx, &term).map_err(|e| e.to_string())?;
+        admin.toolbar_edit_node =
+            Some(("view".into(), view_item.into(), lossy(&link), String::new()));
+    }
     let menu_html = super::menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
     let content = edit_form(ctx, &request, tax, &term)?;
@@ -2407,10 +2547,9 @@ fn ajax_nonce_ok(ctx: &mut Ctx, request: &Request, action: &str, query_arg: &str
 }
 
 fn ajax_tax(name: &[u8]) -> Result<Option<&'static Tax>> {
-    match name {
-        b"category" => Ok(Some(&CATEGORY)),
-        b"post_tag" => Ok(Some(&POST_TAG)),
-        other if wprs_model::registry::taxonomy(other).is_some() => {
+    match tax_by_name(name) {
+        Some(tax) => Ok(Some(tax)),
+        None if wprs_model::registry::taxonomy(name).is_some() => {
             unsupported("term Ajax actions for other taxonomies")
         }
         _ => Ok(None),
@@ -2546,14 +2685,17 @@ fn ajax_add_tag(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     let term = get_term(ctx, tax, term_id)?.ok_or("the inserted term is missing")?;
     let excerpt = ajax_excerpt_mode(ctx)?;
     let hidden = hidden_columns(ctx, tax)?;
+    // The list table's screen reads $_REQUEST['post_type'].
+    let post_type = request_post_type(request)?.0;
     let uri = wp_get_referer(ctx, request)?.unwrap_or_default();
     let mut level = 0;
     let mut no_parents = Vec::new();
     if tax.hierarchical {
         level = ancestors(ctx, tax, &term)?.len() as i64;
-        no_parents = term_row(ctx, tax, excerpt, &hidden, "post", &uri, &term, level)?.into_bytes();
+        no_parents =
+            term_row(ctx, tax, excerpt, &hidden, post_type, &uri, &term, level)?.into_bytes();
     }
-    let parents = term_row(ctx, tax, excerpt, &hidden, "post", &uri, &term, 0)?.into_bytes();
+    let parents = term_row(ctx, tax, excerpt, &hidden, post_type, &uri, &term, 0)?.into_bytes();
     let message = tax.messages[0].as_bytes().to_vec();
     let first = ajax_item(
         "add-tag",
@@ -2694,7 +2836,9 @@ fn ajax_inline_save_tax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     let level = ancestors(ctx, tax, &term)?.len() as i64;
     let excerpt = ajax_excerpt_mode(ctx)?;
     let hidden = hidden_columns(ctx, tax)?;
+    // The list table's screen reads $_REQUEST['post_type'].
+    let post_type = request_post_type(request)?.0;
     let uri = wp_get_referer(ctx, request)?.unwrap_or_default();
-    let row = term_row(ctx, tax, excerpt, &hidden, "post", &uri, &term, level)?;
+    let row = term_row(ctx, tax, excerpt, &hidden, post_type, &uri, &term, level)?;
     ajax_response(ctx, 200, "text/html", row.into_bytes())
 }

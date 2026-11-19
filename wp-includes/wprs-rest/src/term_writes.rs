@@ -885,14 +885,6 @@ pub(crate) fn delete_term<C: RestContext>(
             default = Some(default_id);
         }
     }
-    if !ctx
-        .query_column(&format!(
-            "SELECT p.ID FROM {prefix}posts AS p INNER JOIN {prefix}postmeta AS m ON m.post_id = p.ID WHERE p.post_type = 'nav_menu_item' AND m.meta_key = '_menu_item_object_id' AND m.meta_value = '{id}' LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("deleting terms linked from navigation menu items");
-    }
     if tax.hierarchical {
         ctx.update_rows(
             "term_taxonomy",
@@ -949,7 +941,75 @@ pub(crate) fn delete_term<C: RestContext>(
         ctx.query_column(&format!("DELETE FROM {prefix}terms WHERE term_id = {id}"))?;
     }
     clean_taxonomy_cache(ctx, tax)?;
+    delete_tax_menu_items(ctx, tax, id)?;
     Ok(Deleted::Deleted)
+}
+
+/// _wp_delete_tax_menu_item (delete_term): wp_delete_post( $id, true ) for
+/// each menu item wp_get_associated_nav_menu_items() finds for the term.
+fn delete_tax_menu_items<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    id: i64,
+) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
+    // WP_Query post_status 'any' leaves out trash and auto-draft.
+    let items = ctx.query_column(&format!(
+        "SELECT DISTINCT p.ID FROM {prefix}posts AS p INNER JOIN {prefix}postmeta AS m ON m.post_id = p.ID WHERE p.post_type = 'nav_menu_item' AND p.post_status NOT IN ('trash', 'auto-draft') AND m.meta_key = '_menu_item_object_id' AND m.meta_value = '{id}' ORDER BY p.ID"
+    ))?;
+    for item in items {
+        let item = int(&item);
+        let meta = |key: &str| {
+            format!(
+                "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {item} AND meta_key = '{key}' ORDER BY meta_id LIMIT 1"
+            )
+        };
+        let item_type = ctx.query_column(&meta("_menu_item_type"))?;
+        let object = ctx.query_column(&meta("_menu_item_object"))?;
+        if item_type.first().map(Vec::as_slice) != Some(b"taxonomy")
+            || object.first().map(Vec::as_slice) != Some(tax.name.as_bytes())
+        {
+            continue;
+        }
+        for hook in [
+            "pre_delete_post",
+            "before_delete_post",
+            "delete_post",
+            "deleted_post",
+            "after_delete_post",
+            "delete_post_nav_menu_item",
+            "deleted_post_nav_menu_item",
+            "delete_postmeta",
+            "deleted_postmeta",
+            "delete_post_metadata_by_mid",
+            "delete_post_meta",
+            "deleted_post_meta",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+        if !ctx
+            .query_column(&format!(
+                "SELECT ID FROM {prefix}posts WHERE post_parent = {item} LIMIT 1"
+            ))?
+            .is_empty()
+            || !ctx
+                .query_column(&format!(
+                    "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {item} LIMIT 1"
+                ))?
+                .is_empty()
+            || !ctx
+                .query_column(&format!(
+                    "SELECT meta_id FROM {prefix}postmeta WHERE meta_key = '_menu_item_object_id' AND meta_value = '{item}' LIMIT 1"
+                ))?
+                .is_empty()
+        {
+            return unsupported("deleting menu items with children, comments or menu items");
+        }
+        // wp_delete_object_term_relationships(): the menu's count drops.
+        crate::post_save::set_object_terms(ctx, item, &[], "nav_menu")?;
+        crate::post_deletes::delete_rows(ctx, item)?;
+    }
+    Ok(())
 }
 
 /// term_exists( $id, $taxonomy ).
@@ -966,6 +1026,8 @@ fn core_taxonomy(name: &str) -> Result<&'static Taxonomy, RestError> {
     match name {
         "category" => Ok(&terms::CATEGORY),
         "post_tag" => Ok(&terms::POST_TAG),
+        "link_category" => Ok(&terms::LINK_CATEGORY),
+        "wp_pattern_category" => Ok(&terms::WP_PATTERN_CATEGORY),
         _ => unsupported(format!("term writes in the {name} taxonomy")),
     }
 }
