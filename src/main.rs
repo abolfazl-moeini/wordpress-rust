@@ -2012,6 +2012,52 @@ impl wprs_feeds::FeedContext for Ctx {
     fn is_admin(&self) -> bool {
         self.request_uri.starts_with(b"/wp-admin/")
     }
+    fn gallery_shortcode(
+        &mut self,
+        attr: &wprs_php::PhpArray,
+        instance: i64,
+    ) -> Option<Result<Vec<u8>, wprs_feeds::FeedError>> {
+        Some(
+            wprs_theme::gallery_shortcode::render(self, attr, instance).map_err(|e| match e {
+                wprs_theme::ThemeError::Unsupported(what) => {
+                    wprs_feeds::FeedError::Unsupported(what)
+                }
+                other => wprs_feeds::FeedError::Unsupported(other.to_string()),
+            }),
+        )
+    }
+    fn playlist_shortcode(
+        &mut self,
+        attr: &wprs_php::PhpArray,
+    ) -> Option<Result<Vec<u8>, wprs_feeds::FeedError>> {
+        Some(
+            wprs_theme::playlist_shortcode::render(self, attr).map_err(|e| match e {
+                wprs_theme::ThemeError::Unsupported(what) => {
+                    wprs_feeds::FeedError::Unsupported(what)
+                }
+                other => wprs_feeds::FeedError::Unsupported(other.to_string()),
+            }),
+        )
+    }
+    fn attachment_url(&mut self, id: i64) -> Result<Option<Vec<u8>>, wprs_feeds::FeedError> {
+        wprs_theme::attachment::wp_get_attachment_url(self, id).map_err(|e| match e {
+            wprs_theme::ThemeError::Unsupported(what) => wprs_feeds::FeedError::Unsupported(what),
+            other => wprs_feeds::FeedError::Unsupported(other.to_string()),
+        })
+    }
+    fn enqueue_mediaelement(&mut self, vimeo: bool) -> Result<(), wprs_feeds::FeedError> {
+        let styles = &mut wprs_blocks::render::RenderContext::render_state(self).enqueued_styles;
+        if !styles.iter().any(|h| h == "wp-mediaelement") {
+            styles.push("wp-mediaelement".into());
+        }
+        let scripts = &mut wprs_theme::ThemeContext::theme_state(self).enqueued_scripts;
+        for handle in ["wp-mediaelement", "mediaelement-vimeo"] {
+            if (vimeo || handle == "wp-mediaelement") && !scripts.iter().any(|h| h == handle) {
+                scripts.push(handle.into());
+            }
+        }
+        Ok(())
+    }
 }
 
 impl wprs_rest::RestContext for Ctx {

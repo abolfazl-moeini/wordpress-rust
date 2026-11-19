@@ -82,6 +82,15 @@ Focused live-clock contracts:
   carries exactly one lock for the same user and the times differ by at most two
   seconds, the Rust stamp is aligned to the reference before comparison. The
   user, the lock's presence and every other byte remain exact
+  (owner-delegated 2026-11-19). The `site-editor:*` suite applies the same
+  rule to the same stamp (for example its `post-new` screens).
+
+- HTTP cases (`http:*`) request the two servers one after the other. A
+  cookie-clearing Set-Cookie (Max-Age=0, Expires = `time() - YEAR_IN_SECONDS`,
+  as on logout) can stamp one second apart. Pairwise, when both headers clear
+  the same cookie and both Expires values parse within two seconds, the Rust
+  Expires is aligned to the reference. Header count, order, names, values,
+  every other attribute and every non-clearing cookie remain exact
   (owner-delegated 2026-11-19).
 
 Generated image sub-sizes (owner-approved 2026-11-18):

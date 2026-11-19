@@ -89,6 +89,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/erase-personal-data.php" => "erase-personal-data.php",
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
+        "/wp-admin/media.php" => "media.php",
         "/wp-admin/upload.php" => "upload.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
         "/wp-admin/site-editor.php" => "site-editor.php",

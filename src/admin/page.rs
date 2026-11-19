@@ -211,6 +211,8 @@ pub(crate) struct Admin {
     /// The quicktags-only wp_editor() ids in call order (tinyMCEPreInit's
     /// qtInit); empty means the dashboard's single replycontent editor.
     pub quicktags_editors: Vec<&'static str>,
+    /// Scripts the page body enqueued (after admin-header.php's).
+    pub body_scripts: Vec<&'static str>,
     /// Screen-specific admin_head callbacks added after the core ones.
     pub admin_head: String,
     /// Screen-specific admin_print_footer_scripts callbacks (priority 10,
@@ -226,6 +228,11 @@ pub(crate) struct Admin {
     pub default_editor: bool,
     /// wp_enqueue_media() ran (wp_print_media_templates on admin_footer).
     pub media_templates: bool,
+    /// $_GET['error'] is 'deprecated' (the media templates' notice).
+    pub media_deprecated: bool,
+    /// A removable_query_args filter that replaces the list (upload.php's
+    /// grid mode: only 'error').
+    pub removable_query_args: Option<&'static [&'static str]>,
     /// The admin_body_class filter's result (classes before the core ones).
     pub admin_body_class: String,
     /// print_emoji_detection_script stays on admin_print_scripts.
@@ -268,6 +275,7 @@ impl Admin {
             admin_footer: String::new(),
             editor_used: false,
             quicktags_editors: Vec::new(),
+            body_scripts: Vec::new(),
             admin_head: String::new(),
             footer_scripts: String::new(),
             settings_errors: Vec::new(),
@@ -275,6 +283,8 @@ impl Admin {
             block_editor: false,
             default_editor: false,
             media_templates: false,
+            media_deprecated: false,
+            removable_query_args: None,
             admin_body_class: String::new(),
             emoji_detection: true,
             screen_action: String::new(),
@@ -1037,7 +1047,9 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     let host = lossy(&ctx.request_host.clone());
     let uri = lossy(&ctx.request_uri.clone());
     // remove_query_arg( wp_removable_query_args(), $current_url ).
-    let removable: Vec<(Vec<u8>, Value)> = REMOVABLE_QUERY_ARGS
+    let removable: Vec<(Vec<u8>, Value)> = admin
+        .removable_query_args
+        .unwrap_or(&REMOVABLE_QUERY_ARGS)
         .iter()
         .map(|k| (k.as_bytes().to_vec(), Value::Bool(false)))
         .collect();
@@ -1532,7 +1544,10 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     }
     // admin_footer: wp_print_media_templates (wp_enqueue_media()).
     if admin.media_templates {
-        out.push_str(&super::media_enqueue::print_media_templates(ctx)?);
+        let deprecated = admin.media_deprecated;
+        out.push_str(&super::media_enqueue::print_media_templates(
+            ctx, deprecated,
+        )?);
     }
     // admin_print_footer_scripts: wp_auth_check_html (5).
     if admin.styles.queue.iter().any(|h| h == "wp-auth-check") {
@@ -1558,6 +1573,9 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
         }
         let login_href = esc_url(ctx, &login_url)?;
         out.push_str(&format!("<div class=\"wp-auth-fallback\">\n\t\t<p><b class=\"wp-auth-fallback-expired\" tabindex=\"0\">Session expired</b></p>\n\t\t<p><a href=\"{login_href}\" target=\"_blank\">Please log in again.</a>\n\t\tThe login page will open in a new tab. After logging in you can close it and return to this page.</p>\n\t</div>\n\t</div>\n\t</div>\n\t"));
+    }
+    for handle in std::mem::take(&mut admin.body_scripts) {
+        admin.enqueue_script(handle)?;
     }
     // _WP_Editors::enqueue_scripts (admin_print_footer_scripts, 1) for
     // quicktags-only editors.

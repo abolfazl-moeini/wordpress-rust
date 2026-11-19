@@ -32,6 +32,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "upload.php" {
         return upload_screen(ctx, query);
     }
+    if pagenow == "media.php" {
+        return media_php(ctx, query);
+    }
     if pagenow == "site-editor.php" {
         return super::site_editor::serve(ctx, query);
     }
@@ -875,6 +878,53 @@ fn edit_comments(ctx: &mut Ctx, query: &str) -> Result<Response> {
     })
 }
 
+/// wp-admin/media.php: deprecated; every action redirects to upload.php
+/// with error=deprecated (and the item for edit/editattachment).
+fn media_php(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+    let text = |name: &str| match get.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec())) {
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(_) => None,
+        None => None,
+    };
+    for (key, value) in get.iter() {
+        let ok = matches!(key, wprs_php::Key::String(k) if k == b"action" || k == b"attachment_id")
+            && matches!(value, Value::String(_));
+        if !ok {
+            return unsupported("media.php arguments other than action and attachment_id");
+        }
+    }
+    let admin = match bootstrap(ctx, "media.php", "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    // sanitize_text_field( $_REQUEST['action'] ) of plain identifiers.
+    let action = text("action").unwrap_or_default();
+    if !action
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return unsupported("media.php actions outside plain identifiers");
+    }
+    let target = match action.as_slice() {
+        b"edit" | b"editattachment" => {
+            let id = text("attachment_id").unwrap_or_default();
+            if id.is_empty() || id == b"0" {
+                "upload.php?error=deprecated".to_string()
+            } else {
+                format!(
+                    "upload.php?item={}&error=deprecated",
+                    Value::String(id).to_int()
+                )
+            }
+        }
+        _ => "upload.php?error=deprecated".to_string(),
+    };
+    let location = login::admin_url(ctx, &target, "admin")?;
+    let headers = page::response_headers(ctx, &admin)?;
+    login::redirect(ctx, headers, location, 302)
+}
+
 /// wp-admin/upload.php (the Media Library).
 fn upload_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = super::upload::Request::parse(query)?;
@@ -887,11 +937,25 @@ fn upload_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Ok(mode) => mode,
         Err(message) => return die(ctx, &admin, &message, None, 500),
     };
+    match &mode {
+        super::upload::Mode::Redirect(location) => {
+            let headers = page::response_headers(ctx, &admin)?;
+            return login::redirect(ctx, headers, location.clone().into_bytes(), 302);
+        }
+        super::upload::Mode::Ays => return super::options::nonce_ays(ctx, &admin, None),
+        super::upload::Mode::Die(message) => return die(ctx, &admin, message, None, 500),
+        _ => {}
+    }
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
     let content = match &mode {
-        super::upload::Mode::Grid => super::upload::render(ctx, &mut admin, &request)?,
-        super::upload::Mode::List(table) => super::media_list::render(ctx, &mut admin, table)?,
+        super::upload::Mode::Grid(message) => {
+            super::upload::render(ctx, &mut admin, &request, message.as_deref())?
+        }
+        super::upload::Mode::List(table, message) => {
+            super::media_list::render(ctx, &mut admin, table, message.as_deref())?
+        }
+        _ => unreachable!(),
     };
     body.extend(content.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
