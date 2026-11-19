@@ -801,7 +801,7 @@ foreach ([
     'rest-featured-private-admin' => ['/wp/v2/posts/' . $thumb_ids['thumb-private'], $logged_in_cookie, 1],
     'rest-featured-private-contributor' => ['/wp/v2/posts/' . $thumb_ids['thumb-private'], $contributor_cookie, $contributor_id],
     'rest-featured-missing' => ['/wp/v2/posts/' . $thumb_ids['thumb-missing'], $logged_in_cookie, 1],
-    'rest-featured-post' => ['/wp/v2/posts/' . $thumb_ids['thumb-post'] . '&_embed=1', $logged_in_cookie, 1],
+    'rest-featured-post' => ['/wp/v2/posts/' . $thumb_ids['thumb-post'] . '&_embed=wp:featuredmedia', $logged_in_cookie, 1],
     'rest-featured-drafts' => ['/wp/v2/posts&status=draft&search=thumb&_fields=id,featured_media,_links', $logged_in_cookie, 1],
 ] as $case => [$route, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);

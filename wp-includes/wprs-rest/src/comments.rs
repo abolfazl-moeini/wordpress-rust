@@ -540,7 +540,12 @@ fn forbidden_params(q: &crate::params::Query) -> Vec<&'static str> {
         let set = match param {
             "status" => q.string(param).unwrap_or(b"approve") != b"approve",
             "type" => q.string(param).unwrap_or(b"comment") != b"comment",
-            "author_email" => q.string(param).is_some_and(|e| !e.is_empty() && e != b"0"),
+            // The raw value when validation failed (rest_send_allow_header
+            // re-runs this check on such requests).
+            "author_email" => q
+                .raw
+                .get(&wprs_php::Key::from_bytes(b"author_email".to_vec()))
+                .is_some_and(Value::to_bool),
             _ => q.ints(param).is_some_and(|ids| !ids.is_empty()),
         };
         if set {
