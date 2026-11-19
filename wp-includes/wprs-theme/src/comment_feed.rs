@@ -196,8 +196,13 @@ pub fn serve<C: ThemeContext>(
         .map(|v| crate::comments::string(v.clone(), "feed"))
         .transpose()?
         .unwrap_or_default();
-    if !f.is_feed || !f.is_comment_feed || f.is_404 || !(feed == b"rss2" || feed == b"feed") {
-        return unsupported("comment feeds other than RSS2");
+    let atom = feed == b"atom";
+    if !f.is_feed || !f.is_comment_feed || f.is_404 || !(atom || feed == b"rss2" || feed == b"feed")
+    {
+        return unsupported("comment feeds other than RSS2 and Atom");
+    }
+    if feed == b"feed" && ctx.hooks().has("default_feed", None, None).to_bool() {
+        return unsupported("default_feed callbacks");
     }
     // An empty singular query (no matching post) still renders the feed.
     // Non-singular feeds list the comments of several posts.
@@ -308,12 +313,14 @@ pub fn serve<C: ThemeContext>(
     do_action(ctx, "wp", &[]);
     // template_redirect: rest_output_link_header and wp_shortlink_header.
     headers.extend(crate::page::link_headers(ctx, query)?);
-    let content_type = filter_string(
+    let content_type = rss2::feed_content_type(
         ctx,
-        "feed_content_type",
-        b"application/rss+xml",
-        &[text(b"rss2")],
-    )?;
+        if atom {
+            rss2::FeedKind::Atom
+        } else {
+            rss2::FeedKind::Rss2
+        },
+    );
     let charset = option_bytes(ctx, "blog_charset")?;
     headers.push((
         "Content-Type".into(),
@@ -324,6 +331,15 @@ pub fn serve<C: ThemeContext>(
         ),
     ));
 
+    if atom {
+        let body = atom_body(ctx, query, post, &charset);
+        ctx.feed_state().post = post.cloned();
+        return Ok(Response {
+            status: wp.status,
+            headers,
+            body: body?,
+        });
+    }
     let mut out = [
         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
         &charset,
@@ -423,4 +439,233 @@ pub fn serve<C: ThemeContext>(
         headers,
         body: out,
     })
+}
+
+/// The comment feed title for non-RSS2 templates: `singular` is the
+/// singular format.
+fn feed_title<C: ThemeContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+    post: Option<&Row>,
+    singular: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let f = query.flags;
+    if f.is_singular {
+        let Some(post) = post else {
+            return unsupported("singular Atom comment feeds without a post");
+        };
+        let title = content::get_the_title_rss(ctx, post)?;
+        printf_ncr(ctx, singular, &[&title])
+    } else if f.is_search {
+        let name = rss2::get_bloginfo_rss(ctx, "name")?;
+        let search = crate::page::search_query(ctx, query, true)?;
+        printf_ncr(
+            ctx,
+            b"Comments for %1$s searching on %2$s",
+            &[&name, &search],
+        )
+    } else {
+        let title = crate::page::feed_document_title(ctx, query)?;
+        let title = filter_string(ctx, "get_wp_title_rss", &title, &[text(b"&#8211;")])?;
+        printf_ncr(ctx, b"Comments for %s", &[&title])
+    }
+}
+
+/// get_comment_time( 'Y-m-d H:i:s', true, false ) through mysql2date( $format ).
+fn comment_gmt<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    format: &str,
+) -> Result<Vec<u8>, ThemeError> {
+    let time = filter_string(
+        ctx,
+        "get_comment_time",
+        &field(comment, "comment_date_gmt"),
+        &[
+            text(b"Y-m-d H:i:s"),
+            Value::Bool(true),
+            Value::Bool(false),
+            comment_value(comment),
+        ],
+    )?;
+    Ok(gmt(&time, format)?.into_bytes())
+}
+
+/// wp-includes/feed-atom-comments.php.
+fn atom_body<C: ThemeContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+    post: Option<&Row>,
+    charset: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let f = query.flags;
+    require_unhooked(
+        ctx,
+        &[
+            "rss_tag_pre",
+            "atom_ns",
+            "atom_comments_ns",
+            "comment_atom_entry",
+        ],
+    )?;
+    if f.is_search && !f.is_singular {
+        return unsupported("Atom search comment feeds");
+    }
+    let mut out = [
+        b"<?xml version=\"1.0\" encoding=\"".as_slice(),
+        charset,
+        b"\" ?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\txml:lang=\"",
+    ]
+    .concat();
+    out.extend(rss2::bloginfo_rss(ctx, "language")?);
+    out.extend(b"\"\n\txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\t>\n\t<title type=\"text\">\n\t");
+    out.extend(feed_title(ctx, query, post, b"Comments on %s")?);
+    out.extend(b"\t</title>\n\t<subtitle type=\"text\">");
+    out.extend(rss2::bloginfo_rss(ctx, "description")?);
+    out.extend(b"</subtitle>\n\n\t<updated>");
+    out.extend(rss2::get_feed_build_date(ctx, query, "Y-m-d\\TH:i:s\\Z")?);
+    out.extend(b"</updated>\n\n\t<link rel=\"alternate\" type=\"");
+    let html_type = rss2::bloginfo_rss(ctx, "html_type")?;
+    out.extend(&html_type);
+    out.extend(b"\" href=\"");
+    if let (true, Some(post)) = (f.is_singular, post) {
+        // comments_link_feed(): get_comments_link() of the global post.
+        let hash: &[u8] = if crate::comments::get_comments_number(ctx, Some(post))?.to_bool() {
+            b"#comments"
+        } else {
+            b"#respond"
+        };
+        let link = [content::get_permalink(ctx, post)?.as_slice(), hash].concat();
+        let link = filter(
+            ctx,
+            "get_comments_link",
+            text(&link),
+            &[content::post_value(post)],
+        )?;
+        let link = filter(ctx, "comments_link_feed", link, &[])?;
+        let link = crate::comments::string(link, "comments_link_feed")?;
+        out.extend(content::esc_url(ctx, &link)?);
+        out.extend(b"\" />\n\t<link rel=\"self\" type=\"application/atom+xml\" href=\"");
+        let feed = wprs_feeds::permalinks::get_post_comments_feed_link_for(ctx, post, "atom")?;
+        let feed_url = content::esc_url(ctx, &feed)?;
+        out.extend(&feed_url);
+        out.extend(b"\" />\n\t<id>");
+        let feed = wprs_feeds::permalinks::get_post_comments_feed_link_for(ctx, post, "atom")?;
+        out.extend(content::esc_url(ctx, &feed)?);
+        out.extend(b"</id>\n");
+    } else {
+        out.extend(rss2::bloginfo_rss(ctx, "url")?);
+        out.extend(b"\" />\n\t<link rel=\"self\" type=\"application/atom+xml\" href=\"");
+        out.extend(rss2::bloginfo_rss(ctx, "comments_atom_url")?);
+        out.extend(b"\" />\n\t<id>");
+        out.extend(rss2::bloginfo_rss(ctx, "comments_atom_url")?);
+        out.extend(b"</id>\n");
+    }
+    // comments_atom_head: the_generator( 'atom' ).
+    out.extend(rss2::the_generator_of(ctx, "atom")?);
+    let mut comments = Vec::new();
+    for id in &query.comments {
+        match get_comment(ctx, *id)? {
+            Some(comment) => comments.push(comment),
+            None => return unsupported("comment feed rows that disappeared"),
+        }
+    }
+    for comment in &comments {
+        let post_id_value = int(&field(comment, "comment_post_ID"));
+        let Some(comment_post) = get_post(ctx, post_id_value)? else {
+            return unsupported("comment feed items without a post");
+        };
+        ctx.feed_state().post = Some(comment_post.clone());
+        out.extend(b"\t<entry>\n\t\t<title>\n\t\t");
+        if f.is_singular {
+            let author = author_rss(ctx, comment)?;
+            out.extend(printf_ncr(ctx, b"By: %s", &[&author])?);
+        } else {
+            let title = content::get_the_title(ctx, &comment_post)?;
+            let title = filter_string(ctx, "the_title_rss", &title, &[])?;
+            let author = author_rss(ctx, comment)?;
+            out.extend(printf_ncr(
+                ctx,
+                b"Comment on %1$s by %2$s",
+                &[&title, &author],
+            )?);
+        }
+        out.extend(b"\t\t</title>\n\t\t<link rel=\"alternate\" href=\"");
+        let link = comment_link(ctx, comment)?;
+        let link = filter_string(ctx, "comment_link", &link, &[])?;
+        let link = content::esc_url(ctx, &link)?;
+        out.extend(&link);
+        out.extend(b"\" type=\"");
+        out.extend(&html_type);
+        out.extend(b"\" />\n\n\t\t<author>\n\t\t\t<name>");
+        out.extend(author_rss(ctx, comment)?);
+        out.extend(b"</name>\n\t\t\t");
+        if !crate::comments::comment_author_url(ctx, comment)?.is_empty() {
+            let url = crate::comments::comment_author_url(ctx, comment)?;
+            out.extend(b"<uri>");
+            out.extend(url);
+            out.extend(b"</uri>");
+        }
+        out.extend(b"\n\t\t</author>\n\n\t\t<id>");
+        let guid = filter_string(
+            ctx,
+            "get_the_guid",
+            &field(&comment_post, "guid"),
+            &[Value::Int(post_id(&comment_post))],
+        )?;
+        let guid = [guid, b"#comment-".to_vec(), field(comment, "comment_ID")].concat();
+        out.extend(content::esc_url(ctx, &guid)?);
+        out.extend(b"</id>\n\t\t<updated>");
+        out.extend(comment_gmt(ctx, comment, "Y-m-d\\TH:i:s\\Z")?);
+        out.extend(b"</updated>\n\t\t<published>");
+        out.extend(comment_gmt(ctx, comment, "Y-m-d\\TH:i:s\\Z")?);
+        out.extend(b"</published>\n\n\t\t\t\t\t<content type=\"html\" xml:base=\"");
+        let link = comment_link(ctx, comment)?;
+        let link = filter_string(ctx, "comment_link", &link, &[])?;
+        out.extend(content::esc_url(ctx, &link)?);
+        out.extend(b"\"><![CDATA[");
+        if content::post_password_required(ctx, &comment_post) {
+            out.extend(content::password_form(ctx, &comment_post)?);
+        } else {
+            let raw = comment_text_raw(ctx, comment)?;
+            out.extend(content::comment_text(ctx, &raw, comment_value(comment))?);
+        }
+        out.extend(b"]]></content>\n\t\t\n\t\t");
+        if field(comment, "comment_parent") == b"0" {
+            out.extend(b"\t\t\t<thr:in-reply-to ref=\"");
+            out.extend(rss2::the_guid(ctx, &comment_post)?);
+            out.extend(b"\" href=\"");
+            out.extend(rss2::the_permalink_rss(ctx, &comment_post)?);
+            out.extend(b"\" type=\"");
+            out.extend(&html_type);
+            out.extend(b"\" />\n\t\t\t");
+        } else {
+            let Some(parent) = get_comment(ctx, int(&field(comment, "comment_parent")))? else {
+                return unsupported("Atom comment feed replies to missing comments");
+            };
+            let parent_post = int(&field(&parent, "comment_post_ID"));
+            let Some(parent_post) = get_post(ctx, parent_post)? else {
+                return unsupported("comment feed items without a post");
+            };
+            // comment_guid( $parent_comment ).
+            let guid = filter_string(
+                ctx,
+                "get_the_guid",
+                &field(&parent_post, "guid"),
+                &[Value::Int(post_id(&parent_post))],
+            )?;
+            let guid = [guid, b"#comment-".to_vec(), field(&parent, "comment_ID")].concat();
+            out.extend(b"\t\t\t<thr:in-reply-to ref=\"");
+            out.extend(content::esc_url(ctx, &guid)?);
+            out.extend(b"\" href=\"");
+            // echo get_comment_link( $parent_comment ), unescaped.
+            out.extend(comment_link(ctx, &parent)?);
+            out.extend(b"\" type=\"");
+            out.extend(&html_type);
+            out.extend(b"\" />\n\t\t\t");
+        }
+        out.extend(b"\t</entry>\n\t");
+    }
+    out.extend(b"</feed>\n");
+    Ok(out)
 }

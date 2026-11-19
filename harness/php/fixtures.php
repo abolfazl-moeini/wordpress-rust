@@ -94,6 +94,12 @@ $add('comments-feed-rss', get_feed_link('comments_rss'));
 $add('comments-feed-category', $base . '/?cat=' . (int)$category['term_id'] . '&feed=comments-rss2');
 $add('comments-feed-search', $base . '/?s=fixture&feed=comments-rss2');
 $add('feed-atom-category', $base . '/?cat=' . (int)$category['term_id'] . '&feed=atom');
+// PHP prints reply links unescaped in Atom comment feeds (invalid XML), so
+// these cases list no replies; the unit family compares the others as text.
+$add('comments-feed-atom-post', get_post_comments_feed_link($ids['second'], 'atom'));
+$add('comments-feed-atom-page', get_post_comments_feed_link($ids['page'], 'atom'));
+$add('feed-paged-404', $base . '/?feed=rss2&paged=9');
+$add('feed-atom-paged-404', $base . '/?feed=atom&paged=9');
 $add('page-two', add_query_arg('paged', 2, $base . '/'));
 $add('sitemap', get_sitemap_url('index'));
 $add('sitemap-posts', get_sitemap_url('posts', 'post', 1));

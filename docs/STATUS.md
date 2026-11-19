@@ -60,7 +60,8 @@ capabilities) and M5 (REST reads).
   (`media:upload`, 55 programs). Sub-size bytes differ from Imagick (owner
   decision pending). upload.php (library) and attachment post.php: not yet.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
-  comment feeds (post/page, site-wide, archive, search), emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
+  and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
+  feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
   comment, auto-draft and recovery-key cleanup; update-check events run with

@@ -49,6 +49,7 @@ fn bloginfo_raw<C: FeedContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, Feed
         "version" => ctx.version().as_bytes().to_vec(),
         "language" => b"en-US".to_vec(),
         "html_type" => option(ctx, "html_type")?,
+        "comments_atom_url" => crate::permalinks::get_feed_link(ctx, "comments_atom")?,
         _ => return unsupported(format!("get_bloginfo('{show}')")),
     })
 }
@@ -265,7 +266,7 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
     // comment feeds; do_feed_rdf() and do_feed_rss() always load the posts
     // template.
     if !f.is_feed
-        || f.is_404
+        || (f.is_404 && wp.status != 404)
         || (f.is_comment_feed && matches!(kind, FeedKind::Rss2 | FeedKind::Atom))
     {
         return unsupported("feeds other than the posts feeds");
@@ -315,6 +316,14 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
         ("Last-Modified".into(), last_modified),
         ("ETag".into(), etag),
     ];
+    if wp.status == 404 {
+        // WP::handle_404: status_header( 404 ) and nocache_headers().
+        headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+        headers.push((
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ));
+    }
     let filtered = apply_filters(
         ctx,
         "wp_headers",
@@ -549,9 +558,6 @@ fn render<C: FeedContext>(
     out.extend_from_slice(b"</link>\n\t<description>");
     out.extend(bloginfo_rss(ctx, "description")?);
     out.extend_from_slice(b"</description>\n\t<lastBuildDate>");
-    if query.posts.is_empty() {
-        return unsupported("empty feeds");
-    }
     let build = get_feed_build_date(ctx, query, "r")?;
     out.extend_from_slice(&build);
     out.extend_from_slice(b"</lastBuildDate>\n\t<language>");
@@ -705,10 +711,7 @@ pub(crate) fn the_author<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<
 }
 
 /// the_permalink_rss() output.
-pub(crate) fn the_permalink_rss<C: FeedContext>(
-    ctx: &mut C,
-    post: &Row,
-) -> Result<Vec<u8>, FeedError> {
+pub fn the_permalink_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     let permalink = get_permalink(ctx, post)?;
     let permalink_rss = bytes(&apply_filters(
         ctx,
@@ -720,7 +723,7 @@ pub(crate) fn the_permalink_rss<C: FeedContext>(
 }
 
 /// the_guid() output as the RSS2 template prints it.
-pub(crate) fn the_guid<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+pub fn the_guid<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     let guid = apply_filters(
         ctx,
         "get_the_guid",
