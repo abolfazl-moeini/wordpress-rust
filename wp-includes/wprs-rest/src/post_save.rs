@@ -110,6 +110,14 @@ fn check_supported_args(ty: &posts::PostType, args: &PhpArray) -> Result<(), Res
                     matches!(key, Key::String(k) if k == b"footnotes")
                         && matches!(value, Value::String(_))
                 }) => {}
+        // wp_block's registered wp_pattern_sync_status (enum partial,
+        // unsynced), as the Patterns screens send it.
+        Some(Value::Array(meta))
+            if ty.synced_pattern
+                && meta.iter().all(|(key, value)| {
+                    matches!(key, Key::String(k) if k == b"wp_pattern_sync_status")
+                        && matches!(value, Value::String(s) if s == b"partial" || s == b"unsynced")
+                }) => {}
         Some(_) => return unsupported("REST post meta writes other than footnotes strings"),
     }
     match param(args, "template") {
@@ -1422,6 +1430,37 @@ fn after_insert<C: RestContext + 'static>(
     for (taxonomy, base) in rest_taxonomies(ty) {
         if let Some(ids) = term_ids(args, base)? {
             set_object_terms(ctx, id, &ids, taxonomy)?;
+        }
+    }
+    // WP_REST_Meta_Fields::update_value for wp_block's sync status.
+    if ty.synced_pattern
+        && let Some(Value::Array(meta)) = param(args, "meta")
+        && let Some(Value::String(value)) =
+            meta.get(&Key::from_bytes(b"wp_pattern_sync_status".to_vec()))
+    {
+        let value = value.clone();
+        // sanitize_meta: sanitize_text_field keeps the enum values.
+        let stored = meta_values(ctx, id, "wp_pattern_sync_status")?;
+        let same = stored.len() == 1
+            && matches!(wprs_php::decode_stored(&stored[0]), Value::String(s) if s == value);
+        if !same {
+            require_unhooked(
+                ctx,
+                "sanitize_post_meta_wp_pattern_sync_status_for_wp_block",
+            )?;
+            require_unhooked(ctx, "sanitize_post_meta_wp_pattern_sync_status")?;
+            if !crate::can(
+                ctx,
+                b"edit_post_meta",
+                &[Value::Int(id), crate::text(b"wp_pattern_sync_status")],
+            )? {
+                return Ok(Err(RestErrorResponse {
+                    code: "rest_cannot_update",
+                    message: "Sorry, you are not allowed to edit the wp_pattern_sync_status custom field.",
+                    status: crate::auth_required_code(ctx),
+                }));
+            }
+            update_metadata(ctx, id, "wp_pattern_sync_status", &value)?;
         }
     }
     // WP_REST_Meta_Fields::update_value for the footnotes field.

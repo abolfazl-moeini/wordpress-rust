@@ -338,7 +338,8 @@ pub(crate) fn lookup<C: RestContext + 'static>(ctx: &mut C, q: &crate::params::Q
     let slug = match q.string("slug") {
         Some(slug) => String::from_utf8(slug.to_vec())
             .map_err(|_| RestError::Unsupported("non-UTF-8 template slug".into()))?,
-        None => return unsupported("template lookups without a slug"),
+        // has_valid_params rejected a missing slug.
+        None => return unsupported("template lookups without a string slug"),
     };
     // get_template_hierarchy( $request['slug'], $request['is_custom'], $request['template_prefix'] ).
     let is_custom = q.bool("is_custom").unwrap_or(false);
@@ -571,10 +572,21 @@ fn author_text<C: RestContext>(
 ) -> Result<Vec<u8>, RestError> {
     match original_source(template) {
         "theme" => {
-            let theme = crate::global_styles::active_theme(ctx)?;
-            if theme.stylesheet != template.theme {
-                return unsupported("author text of another theme's templates");
-            }
+            // wp_get_theme( $template->theme )->get( 'Name' ): the active
+            // theme or another bundled one (their headers are compiled in).
+            let active = crate::global_styles::active_theme(ctx)?;
+            let theme = if active.stylesheet == template.theme {
+                active
+            } else {
+                match wprs_theme::bundled::by_stylesheet(&template.theme) {
+                    Some(theme) => theme,
+                    None => {
+                        return unsupported(
+                            "author text of a template of a theme wprs does not bundle",
+                        );
+                    }
+                }
+            };
             let name = wprs_theme::theme_info::file_header(theme, "Name");
             Ok(if name.is_empty() {
                 template.theme.clone().into_bytes()
@@ -1147,17 +1159,17 @@ pub(crate) fn create_item<C: RestContext + 'static>(
     if arg(args, "id").is_some() {
         return unsupported("template creation with an id argument");
     }
+    // $prepared_post->post_name = $request['slug']; wp_insert_post then
+    // sanitize_title()s it.
     let slug = match arg(args, "slug") {
-        Some(Value::String(slug))
-            if !slug.is_empty()
-                && slug.iter().all(|c| {
-                    c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'_')
-                }) =>
-        {
-            slug.clone()
+        Some(Value::String(slug)) if !slug.is_empty() && slug.is_ascii() => {
+            crate::post_writes::title_slug(ctx, slug, b"")?
         }
-        _ => return unsupported("template creation without a plain slug"),
+        _ => return unsupported("template creation without an ASCII slug"),
     };
+    if slug.is_empty() {
+        return unsupported("template slugs sanitize_title() empties");
+    }
     let mut changes = match prepare_for_database(ctx, ty, None, args)? {
         Ok(changes) => changes,
         Err(error) => return Ok(Err(error)),
@@ -1476,4 +1488,101 @@ pub(crate) fn revision_delete_permission<C: RestContext>(
         }));
     }
     Ok(Ok(()))
+}
+
+fn param_error_response(
+    code: &str,
+    message: String,
+    params: Value,
+    details: Option<Value>,
+) -> RestResponse {
+    let mut data = vec![("status", Value::Int(400)), ("params", params)];
+    if let Some(details) = details {
+        data.push(("details", details));
+    }
+    let mut response = RestResponse::new(assoc(vec![
+        ("code", text(code.as_bytes())),
+        ("message", text(message.as_bytes())),
+        ("data", assoc(data)),
+    ]));
+    response.status = 400;
+    response
+}
+
+/// has_valid_params for the template routes: the required `slug` of the
+/// lookup and of template creation, and the creation schema's minLength
+/// and (unanchored) pattern `[a-zA-Z0-9_\%-]+`. They run before the
+/// permission callbacks.
+pub(crate) fn validate_params(
+    route: &str,
+    method: &str,
+    args: &PhpArray,
+) -> Result<Option<RestResponse>, RestError> {
+    let create = method == "POST" && matches!(route, "/wp/v2/templates" | "/wp/v2/template-parts");
+    let lookup = method == "GET" && route == "/wp/v2/templates/lookup";
+    if !create && !lookup {
+        return Ok(None);
+    }
+    let slug = match arg(args, "slug") {
+        None | Some(Value::Null) => {
+            return Ok(Some(param_error_response(
+                "rest_missing_callback_param",
+                "Missing parameter(s): slug".into(),
+                crate::list(vec![text(b"slug")]),
+                None,
+            )));
+        }
+        Some(Value::String(slug)) => slug.clone(),
+        Some(_) => return unsupported("template slugs outside strings"),
+    };
+    if lookup {
+        return Ok(None);
+    }
+    for name in [
+        "title",
+        "content",
+        "description",
+        "status",
+        "theme",
+        "area",
+        "author",
+    ] {
+        if matches!(
+            arg(args, name),
+            Some(Value::Array(_) | Value::Bool(_) | Value::Float(_))
+        ) && !matches!(name, "title" | "content")
+        {
+            return unsupported("template creation arguments the schema may reject");
+        }
+    }
+    let message = if slug.is_empty() {
+        Some(("rest_too_short", "slug must be at least 1 character long."))
+    } else if !slug
+        .iter()
+        .any(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'%' | b'-'))
+    {
+        Some((
+            "rest_invalid_pattern",
+            "slug does not match pattern [a-zA-Z0-9_\\%-]+.",
+        ))
+    } else {
+        None
+    };
+    let Some((code, message)) = message else {
+        return Ok(None);
+    };
+    let details = assoc(vec![(
+        "slug",
+        assoc(vec![
+            ("code", text(code.as_bytes())),
+            ("message", text(message.as_bytes())),
+            ("data", Value::Null),
+        ]),
+    )]);
+    Ok(Some(param_error_response(
+        "rest_invalid_param",
+        "Invalid parameter(s): slug".into(),
+        assoc(vec![("slug", text(message.as_bytes()))]),
+        Some(details),
+    )))
 }
