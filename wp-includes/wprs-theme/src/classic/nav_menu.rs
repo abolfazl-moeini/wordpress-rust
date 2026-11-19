@@ -625,6 +625,8 @@ fn unique(classes: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
 /// wp_nav_menu() arguments (the `$args` object).
 #[derive(Debug, Clone)]
 pub struct NavMenuArgs {
+    /// The `menu` argument as a menu term ID.
+    pub menu: Option<i64>,
     pub theme_location: Vec<u8>,
     pub menu_class: Vec<u8>,
     pub menu_id: Vec<u8>,
@@ -644,6 +646,7 @@ pub struct NavMenuArgs {
 impl Default for NavMenuArgs {
     fn default() -> Self {
         Self {
+            menu: None,
             theme_location: Vec::new(),
             menu_class: b"menu".to_vec(),
             menu_id: Vec::new(),
@@ -986,14 +989,21 @@ pub fn wp_nav_menu<C: ThemeContext>(ctx: &mut C, args: NavMenuArgs) -> Result<bo
             "wp_nav_menu",
         ],
     )?;
-    if args.theme_location.is_empty() {
-        return unsupported("wp_nav_menu() without a theme location");
+    // The nav menu for the requested menu, then for the theme location.
+    let mut menu = match args.menu {
+        Some(id) => wp_get_nav_menu_object(ctx, id)?,
+        None => None,
+    };
+    if menu.is_none() && !args.theme_location.is_empty() {
+        let locations = super::menus::get_nav_menu_locations(ctx)?;
+        if let Some(menu_id) = locations.get(&Key::from_bytes(args.theme_location.clone())) {
+            let menu_id = menu_id.to_int();
+            menu = wp_get_nav_menu_object(ctx, menu_id)?;
+        }
     }
-    let locations = super::menus::get_nav_menu_locations(ctx)?;
-    let menu_id = locations
-        .get(&Key::from_bytes(args.theme_location.clone()))
-        .map_or(0, Value::to_int);
-    let menu = wp_get_nav_menu_object(ctx, menu_id)?;
+    if menu.is_none() && args.theme_location.is_empty() {
+        return unsupported("wp_nav_menu() falling back to the first menu with items");
+    }
     let Some(menu) = menu else {
         if args.fallback {
             return unsupported("wp_nav_menu() fallback callbacks");
@@ -1001,6 +1011,9 @@ pub fn wp_nav_menu<C: ThemeContext>(ctx: &mut C, args: NavMenuArgs) -> Result<bo
         return Ok(false);
     };
     let mut items = wp_get_nav_menu_items(ctx, &menu)?;
+    if items.is_empty() && args.theme_location.is_empty() && args.fallback {
+        return unsupported("wp_nav_menu() fallback callbacks");
+    }
     let slug = field(&menu, "slug");
     let mut nav_menu = Vec::new();
     let mut show_container = false;

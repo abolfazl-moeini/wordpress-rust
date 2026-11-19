@@ -190,7 +190,7 @@ fn term_by_id<C: ThemeContext>(
 }
 
 /// wp_list_categories() with `echo => false`, `title_li => ''` and the list style.
-fn list_categories<C: ThemeContext>(
+pub(crate) fn list_categories<C: ThemeContext>(
     ctx: &mut C,
     taxonomy: &str,
     hierarchical: bool,

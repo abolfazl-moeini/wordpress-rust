@@ -42,6 +42,8 @@ pub(crate) fn classname(id_base: &str) -> Option<&'static str> {
         "recent-comments" => "widget_recent_comments",
         "tag_cloud" => "widget_tag_cloud",
         "calendar" => "widget_calendar",
+        "categories" => "widget_categories",
+        "nav_menu" => "widget_nav_menu",
         _ => return None,
     })
 }
@@ -62,6 +64,8 @@ pub(crate) fn widget<C: ThemeContext + 'static>(
         "recent-comments" => recent_comments(ctx, number, args, instance),
         "tag_cloud" => tag_cloud(ctx, args, instance),
         "calendar" => calendar(ctx, args, instance),
+        "categories" => categories(ctx, args, instance),
+        "nav_menu" => nav_menu(ctx, args, instance),
         _ => unsupported(format!("the {id_base} widget")),
     }
 }
@@ -546,6 +550,104 @@ fn calendar<C: ThemeContext>(
     let html = crate::calendar::get_calendar(ctx, &monthnum, &year)?;
     echo(ctx, html);
     echo(ctx, b"</div>");
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}
+
+/// WP_Widget_Categories::widget() in list mode.
+fn categories<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    crate::widgets::default_locale(ctx)?;
+    crate::widgets::require_unhooked(
+        ctx,
+        &[
+            "widget_categories_args",
+            "get_categories_taxonomy",
+            "list_cats",
+            "category_list_link_attributes",
+            "category_css_class",
+            "wp_list_categories",
+        ],
+    )?;
+    let default_title = b"Categories";
+    let title = instance_title(instance, default_title)?;
+    let title = widget_title(ctx, title, instance, "categories")?;
+    let count = set(instance, "count");
+    let hierarchical = set(instance, "hierarchical");
+    if set(instance, "dropdown") {
+        return unsupported("the categories widget dropdown");
+    }
+    echo(ctx, arg(args, "before_widget"));
+    title_markup(ctx, args, &title);
+    let html5 = navigation_format(ctx)?;
+    if html5 {
+        open_nav(ctx, &title, default_title)?;
+    }
+    echo(ctx, b"\n\t\t\t<ul>\n\t\t\t\t");
+    // wp_list_categories( array( 'orderby' => 'name', 'show_count' => ...,
+    // 'hierarchical' => ..., 'title_li' => '' ) ).
+    let list = crate::categories::list_categories(
+        ctx,
+        "category",
+        hierarchical,
+        count,
+        true,
+        false,
+        "No categories",
+    )?;
+    echo(ctx, list);
+    echo(ctx, b"\t\t\t</ul>\n\n\t\t\t");
+    if html5 {
+        echo(ctx, b"</nav>");
+    }
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}
+
+/// WP_Nav_Menu_Widget::widget().
+fn nav_menu<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    let menu_id = match instance.get(&key("nav_menu")) {
+        Some(value) if value.to_bool() => value.to_int(),
+        _ => return Ok(()),
+    };
+    if super::nav_menu::wp_get_nav_menu_object(ctx, menu_id)?.is_none() {
+        return Ok(());
+    }
+    let default_title = b"Menu";
+    let title = instance_title(instance, b"")?;
+    let title = widget_title(ctx, title, instance, "nav_menu")?;
+    echo(ctx, arg(args, "before_widget"));
+    title_markup(ctx, args, &title);
+    if ctx
+        .hooks()
+        .has("widget_nav_menu_args", None, None)
+        .to_bool()
+    {
+        return unsupported("widget_nav_menu_args filters");
+    }
+    let mut nav_args = super::nav_menu::NavMenuArgs {
+        menu: Some(menu_id),
+        fallback: false,
+        ..Default::default()
+    };
+    if navigation_format(ctx)? {
+        let stripped = wprs_php::tags::strip_tags(&title);
+        let trimmed = wprs_formatting::protocols::trim(&stripped).to_vec();
+        nav_args.container = Some(b"nav".to_vec());
+        nav_args.container_aria_label = if trimmed.is_empty() || trimmed == b"0" {
+            default_title.to_vec()
+        } else {
+            trimmed
+        };
+    }
+    super::nav_menu::wp_nav_menu(ctx, nav_args)?;
     echo(ctx, arg(args, "after_widget"));
     Ok(())
 }
