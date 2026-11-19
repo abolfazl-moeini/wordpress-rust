@@ -1397,7 +1397,14 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         // wp_enqueue_block_style(): the render_block_{$block} filter
         // enqueues the theme stylesheet after the block's own handle.
         for (block, sheet) in theme.block_stylesheets {
-            if handle.strip_prefix("wp-block-") == block.strip_prefix("core/") {
+            // Only a rendered block runs the callback; other code (the comment
+            // form, password forms) may enqueue the block's handle alone.
+            let rendered = ctx
+                .render_state()
+                .rendered_blocks
+                .iter()
+                .any(|name| name == block);
+            if rendered && handle.strip_prefix("wp-block-") == block.strip_prefix("core/") {
                 let theme_uri = crate::patterns::template_directory_uri(ctx)?;
                 styles.register(Style {
                     handle: sheet.handle.into(),

@@ -42,6 +42,9 @@ pub struct RenderState {
     /// Style handles removed from a block type's style_handles during the
     /// request (render_block_core_query), as (block name, handle).
     pub removed_styles: Vec<(&'static str, String)>,
+    /// Names of the blocks that reached the render_block filters, in first
+    /// render order (wp_enqueue_block_style() callbacks key on them).
+    pub rendered_blocks: Vec<String>,
 }
 
 pub trait RenderContext: HookContext {
@@ -478,6 +481,12 @@ fn render_inner<C: RenderContext>(
             p
         },
     };
+    if let Some(name) = block.name.as_deref() {
+        let name = String::from_utf8_lossy(name).into_owned();
+        if !ctx.render_state().rendered_blocks.contains(&name) {
+            ctx.render_state().rendered_blocks.push(name);
+        }
+    }
     let content = apply_filters(
         ctx,
         "render_block",
