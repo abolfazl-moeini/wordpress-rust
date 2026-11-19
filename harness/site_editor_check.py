@@ -680,6 +680,8 @@ def site_editor_requests():
     for name, route in [('styles', '/wp/v2/global-styles/{gs}&context=edit'), ('styles-view', '/wp/v2/global-styles/{gs}')]:
         out.append((f'administrator:private-styles:{name}', 'administrator', 'GET', '/?rest_route=' + route, None,
                     'private-styles'))
+    out.append(('administrator:other-theme-template:template', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/templates/twentytwentyfour//home&context=edit', None, 'other-theme-template'))
     out.append(('anonymous:head-users', 'anonymous', 'HEAD', '/?rest_route=/wp/v2/users', None, 'site-editor'))
     for name, steps in FONT_SAVES + FONT_UPLOADS:
         out.append((f'administrator:fonts:{name}', 'administrator', 'STEPS', '', steps, 'fonts'))

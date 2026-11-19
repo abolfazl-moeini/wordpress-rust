@@ -18,6 +18,8 @@
 //                           to two theme locations
 //   state private-styles    ... and that post private, then a second time
 //                           password-protected (its title shows no prefix)
+//   state other-theme-template ... and a home template customised from
+//                           Twenty Twenty-Four's file (origin theme)
 //   nonces                  prints {role: {current, previous}} heartbeat
 //                           nonces for the admin-screens sessions
 global $wpdb;
@@ -115,11 +117,19 @@ switch ($state) {
         }
         // Fall through: the site editor state too.
     case 'private-styles':
+    case 'other-theme-template':
     case 'site-editor':
         wp_set_current_user(1);
         $id = WP_Theme_JSON_Resolver::get_user_global_styles_post_id();
         wp_set_current_user(0);
         if (!$id) { throw new RuntimeException('Site editor global styles post failed'); }
+        if ($state === 'other-theme-template') {
+            $post = wp_insert_post(['post_type' => 'wp_template', 'post_status' => 'publish', 'post_name' => 'home',
+                'post_title' => 'Blog Home', 'post_content' => '<!-- wp:paragraph --><p>Old theme home</p><!-- /wp:paragraph -->',
+                'tax_input' => ['wp_theme' => 'twentytwentyfour']], true);
+            if (is_wp_error($post)) { throw new RuntimeException('Other theme template state failed'); }
+            update_post_meta($post, 'origin', 'theme');
+        }
         if ($state === 'private-styles') {
             $updated = $wpdb->update($wpdb->posts, ['post_status' => 'private', 'post_password' => 'secret', 'post_title' => 'Custom "Styles" -- private'], ['ID' => $id]);
             if (false === $updated) { throw new RuntimeException('Private global styles state failed'); }

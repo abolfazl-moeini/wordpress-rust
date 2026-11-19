@@ -572,10 +572,21 @@ fn author_text<C: RestContext>(
 ) -> Result<Vec<u8>, RestError> {
     match original_source(template) {
         "theme" => {
-            let theme = crate::global_styles::active_theme(ctx)?;
-            if theme.stylesheet != template.theme {
-                return unsupported("author text of another theme's templates");
-            }
+            // wp_get_theme( $template->theme )->get( 'Name' ): the active
+            // theme or another bundled one (their headers are compiled in).
+            let active = crate::global_styles::active_theme(ctx)?;
+            let theme = if active.stylesheet == template.theme {
+                active
+            } else {
+                match wprs_theme::bundled::by_stylesheet(&template.theme) {
+                    Some(theme) => theme,
+                    None => {
+                        return unsupported(
+                            "author text of a template of a theme wprs does not bundle",
+                        );
+                    }
+                }
+            };
             let name = wprs_theme::theme_info::file_header(theme, "Name");
             Ok(if name.is_empty() {
                 template.theme.clone().into_bytes()
