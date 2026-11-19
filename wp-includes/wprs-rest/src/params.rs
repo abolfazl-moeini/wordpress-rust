@@ -119,6 +119,13 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     {
         return Some(vec![("stylesheet", Unported)]);
     }
+    if route == crate::media_sideload::SIDELOAD_ROUTE
+        || route == crate::media_sideload::FINALIZE_ROUTE
+    {
+        // id, image_size, convert_format and sub_sizes are validated by
+        // media_sideload::validate_params; no query arguments are registered.
+        return Some(vec![("id", Unported)]);
+    }
     if route == crate::global_styles::REVISIONS {
         // get_collection_params without exclude, include, search, order and
         // orderby; the context argument is read raw.

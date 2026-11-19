@@ -204,8 +204,13 @@ pub(crate) struct Admin {
     pub pending_widgets: Vec<super::dashboard::Widget>,
     /// WP_List_Table instances whose _js_vars print on admin_footer.
     pub list_tables: usize,
+    /// Screen-specific admin_footer output before the list tables' vars.
+    pub admin_footer: String,
     /// wp_editor() ran: _WP_Editors prints its footer scripts and dialog.
     pub editor_used: bool,
+    /// The quicktags-only wp_editor() ids in call order (tinyMCEPreInit's
+    /// qtInit); empty means the dashboard's single replycontent editor.
+    pub quicktags_editors: Vec<&'static str>,
     /// Screen-specific admin_head callbacks added after the core ones.
     pub admin_head: String,
     /// Screen-specific admin_print_footer_scripts callbacks (priority 10,
@@ -260,7 +265,9 @@ impl Admin {
             dashboard_widgets: Vec::new(),
             pending_widgets: Vec::new(),
             list_tables: 0,
+            admin_footer: String::new(),
             editor_used: false,
+            quicktags_editors: Vec::new(),
             admin_head: String::new(),
             footer_scripts: String::new(),
             settings_errors: Vec::new(),
@@ -679,6 +686,12 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     );
     raw(
         s,
+        "word-count",
+        "wordCountL10n",
+        "{\"type\":\"words\",\"shortcodes\":[\"wp_caption\",\"caption\",\"gallery\",\"playlist\",\"audio\",\"video\",\"embed\"]}",
+    );
+    raw(
+        s,
         "admin-comments",
         "adminCommentsSettings",
         "{\"hotkeys_highlight_first\":\"\",\"hotkeys_highlight_last\":\"\"}",
@@ -769,6 +782,26 @@ fn rest_url(ctx: &mut Ctx) -> Result<String> {
     }
     let home = lossy(&option_bytes(ctx, "home")?);
     Ok(format!("{home}/index.php?rest_route=/"))
+}
+
+/// wp_json_encode( $value ) with its default flags: `/` escaped and
+/// non-ASCII as \u escapes.
+pub(crate) fn wp_json_encode(value: &serde_json::Value) -> String {
+    let encoded = serde_json::to_string(value).unwrap_or_default();
+    let mut out = String::with_capacity(encoded.len());
+    for c in encoded.chars() {
+        match c {
+            '/' => out.push_str("\\/"),
+            c if !c.is_ascii() => {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ).
@@ -1155,7 +1188,9 @@ fn admin_enqueue_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     if admin.block_editor {
         admin.enqueue_style("wp-block-library")?;
         super::iframe_assets::enqueue_block_styles_assets(ctx, &mut admin.styles)?;
-    } else if admin.screen.base == "post" {
+    } else if admin.screen.base == "post" && admin.screen.post_type != "attachment" {
+        // The classic editor screen returns early (not the block editor);
+        // only the attachment screen is ported.
         return unsupported("classic editor screens");
     }
     // wp_enqueue_command_palette_assets.
@@ -1474,6 +1509,7 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     }
     let mut out = String::new();
     out.push_str("\n<div class=\"clear\"></div></div><!-- wpbody-content -->\n<div class=\"clear\"></div></div><!-- wpbody -->\n<div class=\"clear\"></div></div><!-- wpcontent -->\n\n<div id=\"wpfooter\" role=\"contentinfo\">\n\t\t<p id=\"footer-left\" class=\"alignleft\">\n\t\t<span id=\"footer-thankyou\">Thank you for creating with <a href=\"https://wordpress.org/\">WordPress</a>.</span>\t</p>\n\t<p id=\"footer-upgrade\" class=\"alignright\">\n\t\tVersion 7.1.4\t</p>\n\t<div class=\"clear\"></div>\n</div>\n");
+    out.push_str(&admin.admin_footer);
     // admin_footer: WP_List_Table::_js_vars for each Ajax list table.
     for _ in 0..admin.list_tables {
         out.push_str(&format!(
@@ -1509,6 +1545,13 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
         }
         let login_href = esc_url(ctx, &login_url)?;
         out.push_str(&format!("<div class=\"wp-auth-fallback\">\n\t\t<p><b class=\"wp-auth-fallback-expired\" tabindex=\"0\">Session expired</b></p>\n\t\t<p><a href=\"{login_href}\" target=\"_blank\">Please log in again.</a>\n\t\tThe login page will open in a new tab. After logging in you can close it and return to this page.</p>\n\t</div>\n\t</div>\n\t</div>\n\t"));
+    }
+    // _WP_Editors::enqueue_scripts (admin_print_footer_scripts, 1) for
+    // quicktags-only editors.
+    if !admin.quicktags_editors.is_empty() {
+        admin.enqueue_script("quicktags")?;
+        admin.enqueue_script("wplink")?;
+        admin.enqueue_script("jquery-ui-autocomplete")?;
     }
     let settings = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
     // WP_Script_Modules::print_import_map (9), then the enqueued modules
@@ -1608,7 +1651,20 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     // _WP_Editors::editor_js and wp_link_dialog (priority 50).
     if admin.editor_used {
         let site = lossy(&option_bytes(ctx, "siteurl")?);
-        out.push_str(&super::dashboard::EDITOR_JS.replace("{site}", &site));
+        let mut editor_js = super::dashboard::EDITOR_JS.replace("{site}", &site);
+        if !admin.quicktags_editors.is_empty() {
+            let init: Vec<String> = admin
+                .quicktags_editors
+                .iter()
+                .map(|id| format!("'{id}':{{id:\"{id}\",buttons:\"strong,em,link,block,del,ins,img,ul,ol,li,code,close\"}}"))
+                .collect();
+            editor_js = editor_js.replacen(
+                "qtInit: {'replycontent':{id:\"replycontent\",buttons:\"strong,em,link,block,del,ins,img,ul,ol,li,code,close\"}},",
+                &format!("qtInit: {{{}}},", init.join(",")),
+                1,
+            );
+        }
+        out.push_str(&editor_js);
         let linking = nonce(ctx, "internal-linking")?;
         out.push_str(&super::dashboard::LINK_DIALOG.replace("{nonce:internal-linking}", &linking));
     }
