@@ -774,6 +774,14 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::templates::TEMPLATE_REVISION
                                 | crate::templates::PART_REVISIONS
                                 | crate::templates::PART_REVISION
+                                | "/wp/v2/sidebars"
+                                | r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#
+                                | "/wp/v2/widgets"
+                                | r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#
+                                | "/wp/v2/widget-types"
+                                | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#
+                                | "/wp/v2/menu-locations"
+                                | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
                         ) =>
                 {
                     query.edit = true

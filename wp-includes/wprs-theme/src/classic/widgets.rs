@@ -527,6 +527,54 @@ pub fn wp_render_widget<C: ThemeContext + 'static>(
     Ok(output)
 }
 
+/// wp_render_widget_control( $id ): WP_Widget::form_callback() for the
+/// widget's number. None when the widget is not registered.
+pub fn wp_render_widget_control<C: ThemeContext>(
+    ctx: &mut C,
+    widget_id: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let Some((base, number, instance)) = registered_widget(ctx, widget_id)? else {
+        return Ok(None);
+    };
+    crate::comments::require_unhooked(ctx, &["widget_form_callback", "in_widget_form"])?;
+    if base != "block" {
+        return unsupported(format!("the {base} widget form"));
+    }
+    // WP_Widget_Block::form(): wp_parse_args( $instance, $default_instance ).
+    let content = bytes(instance.get(&key("content")));
+    let Ok(content) = std::str::from_utf8(&content) else {
+        return unsupported("block widget content that is not UTF-8");
+    };
+    // esc_textarea(): htmlspecialchars( ENT_QUOTES ).
+    let mut escaped = String::with_capacity(content.len());
+    for c in content.chars() {
+        match c {
+            '&' => escaped.push_str("&amp;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#039;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            c => escaped.push(c),
+        }
+    }
+    let field_id = format!("widget-{base}-{number}-content");
+    let field_name = format!("widget-{base}[{number}][content]");
+    Ok(Some(
+        format!(
+            "\t\t<p>\n\t\t\t<label for=\"{field_id}\">\n\t\t\t\tBlock HTML:\t\t\t</label>\n\t\t\t<textarea id=\"{field_id}\" name=\"{field_name}\" rows=\"6\" cols=\"50\" class=\"widefat code\">{escaped}</textarea>\n\t\t</p>\n\t\t"
+        )
+        .into_bytes(),
+    ))
+}
+
+/// The settings instance of a registered widget ( $all_instances[ $number ] ).
+pub fn widget_instance<C: ThemeContext>(
+    ctx: &mut C,
+    widget_id: &[u8],
+) -> Result<Option<(String, PhpArray)>, ThemeError> {
+    Ok(registered_widget(ctx, widget_id)?.map(|(base, _, instance)| (base, instance)))
+}
+
 /// wp_use_widgets_block_editor(): whether the widgets screens and the
 /// Customizer use the block editor.
 pub fn wp_use_widgets_block_editor<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {

@@ -30,15 +30,31 @@ fn value_bytes(value: &Value) -> Option<Vec<u8>> {
     }
 }
 
-/// The ported contexts: `edit` adds the widget form and instance.
-fn require_view_context(q: &crate::params::Query) -> Result<(), RestError> {
-    if q.edit {
-        return unsupported("widgets in the edit context (forms and instances)");
+/// base64_encode().
+fn base64(data: &[u8]) -> Vec<u8> {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        out.push(TABLE[(n >> 18) as usize & 63]);
+        out.push(TABLE[(n >> 12) as usize & 63]);
+        out.push(if chunk.len() > 1 {
+            TABLE[(n >> 6) as usize & 63]
+        } else {
+            b'='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[n as usize & 63]
+        } else {
+            b'='
+        });
     }
-    if q.raw.get(&key("_embed")).is_some() {
-        return unsupported("embedded widget types and sidebars");
-    }
-    Ok(())
+    out
 }
 
 /// WP_REST_Widgets_Controller::permissions_check().
@@ -132,6 +148,7 @@ fn prepare<C: RestContext + 'static>(
     widget_id: &[u8],
     sidebar_id: &[u8],
     requested: Option<&[Vec<u8>]>,
+    edit: bool,
 ) -> Result<Result<RestResponse, RestErrorResponse>, RestError> {
     if !registered_widget_ids(ctx)?.iter().any(|id| id == widget_id) {
         return Ok(Err(RestErrorResponse {
@@ -148,12 +165,50 @@ fn prepare<C: RestContext + 'static>(
         rendered = render(ctx, widget_id, sidebar_id)?;
         rendered = wprs_formatting::protocols::trim(&rendered).to_vec();
     }
-    let mut response = RestResponse::new(assoc(vec![
+    let mut fields = vec![
         ("id", text(widget_id)),
         ("id_base", text(&id_base)),
         ("sidebar", text(sidebar_id)),
         ("rendered", text(&rendered)),
-    ]));
+    ];
+    // The edit context's rendered_form and instance.
+    if edit {
+        let mut rendered_form = Value::Null;
+        if included(b"rendered_form")
+            && let Some(form) =
+                wprs_theme::classic::widgets::wp_render_widget_control(ctx, widget_id)?
+        {
+            rendered_form = text(wprs_formatting::protocols::trim(&form));
+        }
+        fields.push(("rendered_form", rendered_form));
+        let mut instance = Value::Null;
+        if included(b"instance")
+            && let Some((_, settings)) =
+                wprs_theme::classic::widgets::widget_instance(ctx, widget_id)?
+        {
+            let value = Value::Array(settings.clone());
+            let serialized = wprs_php::storage::php_serialize(&value)
+                .map_err(|e| RestError::Unsupported(e.to_string()))?;
+            let hash = wprs_auth::cookie::wp_hash(ctx, &serialized, "auth")
+                .map_err(|e| RestError::Unsupported(e.to_string()))?;
+            // show_instance_in_rest: every core widget class.
+            let raw = if settings.is_empty() {
+                Value::Object {
+                    class: "stdClass".into(),
+                    properties: wprs_php::PhpArray::new(),
+                }
+            } else {
+                value
+            };
+            instance = assoc(vec![
+                ("encoded", text(&base64(&serialized))),
+                ("hash", text(hash.as_bytes())),
+                ("raw", raw),
+            ]);
+        }
+        fields.push(("instance", instance));
+    }
+    let mut response = RestResponse::new(assoc(fields));
     if requested.is_none_or(|f| {
         f.is_empty()
             || crate::index::field_included(b"_links", f)
@@ -221,7 +276,6 @@ pub(crate) fn get_items<C: RestContext + 'static>(
     ctx: &mut C,
     q: &crate::params::Query,
 ) -> Outcome {
-    require_view_context(q)?;
     retrieve_widgets(ctx)?;
     let requested = crate::params::requested_fields(&q.raw)?;
     let manage = crate::can(ctx, b"edit_theme_options", &[])?;
@@ -242,7 +296,9 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             let Some(widget_id) = value_bytes(widget_id) else {
                 continue;
             };
-            if let Ok(response) = prepare(ctx, &widget_id, &sidebar_id, requested.as_deref())? {
+            if let Ok(response) =
+                prepare(ctx, &widget_id, &sidebar_id, requested.as_deref(), q.edit)?
+            {
                 prepared.push(crate::for_collection(ctx, response)?);
             }
         }
@@ -256,7 +312,6 @@ pub(crate) fn get_item<C: RestContext + 'static>(
     matched: &Matched,
     q: &crate::params::Query,
 ) -> Outcome {
-    require_view_context(q)?;
     retrieve_widgets(ctx)?;
     let widget_id = matched.param("id").unwrap_or_default().to_vec();
     let Some(sidebar_id) = find_widgets_sidebar(ctx, &widget_id)? else {
@@ -267,5 +322,5 @@ pub(crate) fn get_item<C: RestContext + 'static>(
         }));
     };
     let requested = crate::params::requested_fields(&q.raw)?;
-    prepare(ctx, &widget_id, &sidebar_id, requested.as_deref())
+    prepare(ctx, &widget_id, &sidebar_id, requested.as_deref(), q.edit)
 }
