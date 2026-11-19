@@ -13,7 +13,7 @@ use crate::Ctx;
 use wprs_feeds::Response;
 
 mod confirm_action;
-mod register;
+pub(crate) mod register;
 mod reset;
 use wprs_hooks::{HookContext, apply_filters, do_action};
 use wprs_php::{Key, PhpArray, Value};

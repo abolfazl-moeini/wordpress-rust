@@ -145,6 +145,14 @@ PENDING = "update_user_meta(4, '_new_email', array('hash' => '%s', 'newemail' =>
     PENDING_HASH, NEW_AUTHOR_EMAIL)
 SETUP = {'profile-email-confirm': PENDING, 'profile-pending-email': PENDING}
 
+def new_user(login, email, extra=()):
+    """The user-new.php Add User form, as a browser posts it."""
+    return [('action', 'createuser'), ('_wpnonce_create-user', '{nonce:create}'),
+            ('_wp_http_referer', '/wp-admin/user-new.php'), ('user_login', login), ('email', email),
+            ('first_name', ''), ('last_name', ''), ('url', ''), ('pass1', NEW_PASSWORD), ('pass2', NEW_PASSWORD),
+            ('pw_weak', 'on'), ('role', 'editor'), *extra, ('createuser', 'Add User')]
+
+
 # (program, role, method, path, form)
 PROGRAMS = [
     ('promote-editor', 'administrator', 'GET', promote([6, 9], 'editor'), None),
@@ -216,6 +224,10 @@ PROGRAMS = [
      profile([('email', 'wprs-author-new@example.test')])),
     ('profile-email-confirm', 'author', 'GET', '/wp-admin/profile.php?newuseremail=' + PENDING_HASH, None),
     ('profile-pending-email', 'author', 'GET', '/wp-admin/profile.php', None),
+    ('new-user-notify-both', 'administrator', 'POST', '/wp-admin/user-new.php',
+     new_user('wprs_newbie', 'newbie@example.test', [('send_user_notification', '1')])),
+    ('new-user-admin-only', 'administrator', 'POST', '/wp-admin/user-new.php',
+     new_user('wprs_newbie2', 'newbie2@example.test')),
     ('new-user-bad-nonce', 'administrator', 'POST', '/wp-admin/user-new.php',
      [('action', 'createuser'), ('_wpnonce_create-user', '0123456789'), ('user_login', 'x'), ('email', 'x@example.test')]),
     ('new-user-editor', 'editor', 'POST', '/wp-admin/user-new.php',
@@ -226,7 +238,10 @@ PROGRAMS = [
 # Captured mail per write program (users.php's resetpassword sends one
 # retrieve_password() email per user but the current one); others send none.
 MAIL = {'resetpassword-one': 1, 'resetpassword-many': 2, 'edit-user-email': 1, 'profile-email-change': 1,
-        'profile-email-confirm': 1, 'edit-user-password': 1}
+        'profile-email-confirm': 1, 'edit-user-password': 1, 'new-user-notify-both': 2, 'new-user-admin-only': 1}
+# Programs that store a fresh salted hash of NEW_PASSWORD for this login.
+PASSWORD_LOGINS = {'edit-user-password': 'wprs_subscriber', 'new-user-notify-both': 'wprs_newbie',
+                   'new-user-admin-only': 'wprs_newbie2'}
 DATA_PW = re.compile(r'data-pw="([^"]*)"')
 PASSWORD_CHARS = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()')
 # Programs whose response is the profile form: its data-pw suggestion is
@@ -308,13 +323,13 @@ def program_mail(native, root, local, case):
             if not all(verified.values()):
                 errors.append({'field': 'new-email-hash', 'verified': verified})
 
-    if case == 'edit-user-password':
+    if case in PASSWORD_LOGINS:
         # Each side stored a fresh salted hash of the same password: prove
         # both verify and differ, then align the target's.
         payload.unlink(missing_ok=True)
         fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w') as output:
-            json.dump({'login': 'wprs_subscriber', 'password': NEW_PASSWORD}, output)
+            json.dump({'login': PASSWORD_LOGINS[case], 'password': NEW_PASSWORD}, output)
         try:
             native.wp('eval-file', str(root / 'harness/php/login-mail-check.php'), 'canonicalize', str(payload))
             verified = json.loads(payload.read_text())['verified']
@@ -363,6 +378,7 @@ def user_nonces(fetch, users, nonces):
         nonces['edit%d' % user] = scrape(fetch, '/wp-admin/user-edit.php?user_id=%d' % user, admin)
     nonces['edit9999'] = '0123456789'
     nonces['profile'] = scrape(fetch, '/wp-admin/profile.php', {'Cookie': users['author']['cookie']})
+    nonces['create'] = scrape(fetch, '/wp-admin/user-new.php', admin, '_wpnonce_create-user')
     # No reference screen prints a remove-users nonce on a single site; a
     # stale value exercises the nonce failure.
     nonces['remove'] = '0123456789'

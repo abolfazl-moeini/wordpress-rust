@@ -187,7 +187,7 @@ pub(super) fn register_new_user(
     .map_err(|e| e.to_string())?;
     // do_action( 'register_new_user', $user_id ):
     // wp_send_new_user_notifications( $user_id, 'both' ).
-    wp_new_user_notification(ctx, user_id)?;
+    wp_new_user_notification(ctx, user_id, true)?;
     Ok(Registered::User)
 }
 
@@ -211,8 +211,17 @@ fn require_site_locale(ctx: &mut Ctx, condition: &str) -> Result<()> {
     Ok(())
 }
 
-/// pluggable.php::wp_new_user_notification( $user_id, null, 'both' ).
-fn wp_new_user_notification(ctx: &mut Ctx, user_id: u64) -> Result<()> {
+/// pluggable.php::wp_new_user_notification( $user_id, null, $notify ) for
+/// 'both' (`to_user`) or 'admin'.
+pub(crate) fn wp_new_user_notification(ctx: &mut Ctx, user_id: u64, to_user: bool) -> Result<()> {
+    for hook in [
+        "wp_send_new_user_notification_to_admin",
+        "wp_new_user_notification_email_admin",
+        "wp_send_new_user_notification_to_user",
+        "wp_new_user_notification_email",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
     use wprs_mail::notify::{Quotes, rawurlencode, wp_specialchars_decode};
     use wprs_query::QueryContext;
     let prefix = ctx.table_prefix();
@@ -261,6 +270,9 @@ fn wp_new_user_notification(ctx: &mut Ctx, user_id: u64) -> Result<()> {
     .concat();
     let subject = [b"[".as_slice(), &blogname, b"] New User Registration"].concat();
     send(subject, admin_email, message, ctx)?;
+    if !to_user {
+        return Ok(());
+    }
 
     // To the new user, with a link to set the password.
     let Some(key) = get_password_reset_key(ctx, user_id, &login)? else {

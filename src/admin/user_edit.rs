@@ -755,6 +755,130 @@ fn confirm_new_email(
     login::redirect(ctx, headers, location, 302)
 }
 
+/// edit_user() for a new user (user-new.php createuser on a single site):
+/// wp_insert_user(), the edit_user_created_user action's
+/// wp_send_new_user_notifications() and the redirect. Every error branch
+/// re-renders the Add User form, which is not ported, so it refuses before
+/// the first write; so do the fields the model's wp_insert_user does not
+/// take yet (names, URL, a locale other than the site default).
+fn create_user(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Response> {
+    for hook in [
+        "check_passwords",
+        "user_profile_update_errors",
+        "edit_user_created_user",
+        "validate_username",
+        "illegal_user_logins",
+        "editable_roles",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let raw_login = post(request, "user_login")?.unwrap_or_default();
+    // sanitize_user( wp_unslash( $_POST['user_login'] ), true ).
+    let login = wprs_formatting::slug::sanitize_user::<_, std::convert::Infallible>(
+        ctx,
+        &unslash(&raw_login),
+        true,
+    )
+    .map_err(fmt_err)?;
+    // validate_username( $_POST['user_login'] ) of the slashed value.
+    let strict =
+        wprs_formatting::slug::sanitize_user::<_, std::convert::Infallible>(ctx, &raw_login, true)
+            .map_err(fmt_err)?;
+    if login.is_empty() || strict != raw_login || strict.is_empty() {
+        return unsupported("the username errors of the Add User form");
+    }
+    if wprs_model::user::username_exists(ctx, &login)
+        .map_err(|e| e.to_string())?
+        .is_some()
+    {
+        return unsupported("the username exists error of the Add User form");
+    }
+    let email = unslash(&post(request, "email")?.unwrap_or_default());
+    if !wprs_formatting::email::is_email(ctx, &email).to_bool()
+        || wprs_model::user::email_exists(ctx, &email)
+            .map_err(|e| e.to_string())?
+            .is_some()
+    {
+        return unsupported("the email errors of the Add User form");
+    }
+    let pass1 = post(request, "pass1")?
+        .map(|p| trim(&p))
+        .unwrap_or_default();
+    let pass2 = post(request, "pass2")?
+        .map(|p| trim(&p))
+        .unwrap_or_default();
+    if pass1.is_empty() || unslash(&pass1).contains(&b'\\') || pass1 != pass2 {
+        return unsupported("the password errors of the Add User form");
+    }
+    for name in [
+        "first_name",
+        "last_name",
+        "url",
+        "nickname",
+        "display_name",
+        "description",
+    ] {
+        if post(request, name)?.is_some_and(|v| !empty(&v)) {
+            return unsupported("Add User fields beyond login, email, password and role");
+        }
+    }
+    if post(request, "locale")?.is_some_and(|v| v != b"site-default") {
+        return unsupported("Add User locales");
+    }
+    let mut role = None;
+    if let Some(posted) = post(request, "role")?
+        && admin.can(ctx, "promote_users")?
+    {
+        let new_role = text_field(ctx, &posted)?;
+        let roles = super::users::editable_roles(ctx)?;
+        if !empty(&new_role)
+            && !roles
+                .iter()
+                .any(|(r, _, _)| r.as_bytes() == new_role.as_slice())
+        {
+            return super::screens::die(
+                ctx,
+                admin,
+                "Sorry, you are not allowed to give users that role.",
+                None,
+                403,
+            );
+        }
+        role = Some(new_role);
+    }
+    let notify_user = request
+        .post
+        .get(&Key::from_bytes(b"send_user_notification".to_vec()))
+        .is_some();
+    // Recipients in another locale are refused by the notification itself.
+    // wp_insert_user( $user ): the password is edit_user's (slashed) $pass1.
+    let user_id =
+        wprs_model::user::insert_user(ctx, &login, &pass1, &email).map_err(|e| e.to_string())?;
+    // user_register's admin-filters.php callback (wp-admin only):
+    // WP_Internal_Pointers::dismiss_pointers_for_new_users.
+    meta::add(
+        ctx,
+        MetaType::User,
+        user_id,
+        b"dismissed_wp_pointers",
+        Value::String(Vec::new()),
+        false,
+    )
+    .map_err(|e| e.to_string())?;
+    if let Some(role) = role {
+        wprs_model::user::set_role(ctx, user_id, &role).map_err(|e| e.to_string())?;
+    }
+    // do_action( 'edit_user_created_user', $user_id, $notify ).
+    crate::login::register::wp_new_user_notification(ctx, user_id, notify_user)?;
+    let location = if admin.can(ctx, "list_users")? {
+        format!("users.php?update=add&id={user_id}").into_bytes()
+    } else {
+        b"user-new.php?update=add".to_vec()
+    };
+    let headers = page::response_headers(ctx, admin)?;
+    login::redirect(ctx, headers, location, 302)
+}
+
 /// wp_update_user()'s password change notice: "[site] Password Changed" to
 /// the user's (old) address.
 fn send_password_change_email(ctx: &mut Ctx, old: &Row) -> Result<()> {
@@ -1069,7 +1193,7 @@ pub(crate) fn user_new(ctx: &mut Ctx, query: &str) -> Result<Response> {
                     "Sorry, you are not allowed to create users.",
                 );
             }
-            unsupported("creating a user (the new user notification mail is not ported)")
+            create_user(ctx, &mut admin, &request)
         }
         _ => unsupported("the Add User form (its random data-pw needs a comparison rule)"),
     }
