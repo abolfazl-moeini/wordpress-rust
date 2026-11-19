@@ -1165,14 +1165,14 @@ pub(crate) fn ajax_erase(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let field = |name: &str| {
+    let posted = |name: &str| {
         post.get(&Key::from_bytes(name.as_bytes().to_vec()))
             .cloned()
     };
-    if !field("id").is_some_and(|v| v.to_bool()) {
+    if !posted("id").is_some_and(|v| v.to_bool()) {
         return json_error("Missing request ID.");
     }
-    let id = field("id").map_or(0, |v| v.to_int());
+    let id = posted("id").map_or(0, |v| v.to_int());
     if id < 1 {
         return json_error("Invalid request ID.");
     }
@@ -1213,11 +1213,11 @@ pub(crate) fn ajax_erase(
     if !wprs_formatting::email::is_email(ctx, &request.email).to_bool() {
         return json_error("Invalid email address in request.");
     }
-    let Some(eraser) = field("eraser") else {
+    let Some(eraser) = posted("eraser") else {
         return json_error("Missing eraser index.");
     };
     let eraser = eraser.to_int();
-    let Some(page_index) = field("page") else {
+    let Some(page_index) = posted("page") else {
         return json_error("Missing page index.");
     };
     let page_index = page_index.to_int();
@@ -1231,17 +1231,54 @@ pub(crate) fn ajax_erase(
     if page_index < 1 {
         return json_error("Page index cannot be less than one.");
     }
-    // wp_comments_personal_data_eraser( $email, $page ): 500 comments a page.
+    // wp_comments_personal_data_eraser( $email, $page ): get_comments() of
+    // the author email (status 'all': approved and pending), 500 a page by
+    // comment_ID, each anonymized with a direct $wpdb->update().
+    for hook in [
+        "wp_anonymize_comment",
+        "wp_privacy_anonymize_data",
+        "clean_comment_cache",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
     let p = ctx.table_prefix();
     let offset = (page_index - 1) * 500;
     let comments = ctx
-        .query_column(&format!(
-            "SELECT comment_ID FROM {p}comments WHERE comment_author_email = '{}' ORDER BY comment_ID ASC LIMIT {offset}, 500",
+        .query_rows(&format!(
+            "SELECT * FROM {p}comments WHERE comment_author_email = '{}' AND ( comment_approved = '0' OR comment_approved = '1' ) ORDER BY comment_ID ASC LIMIT {offset}, 500",
             lossy(&wprs_db::esc_sql(&request.email))
         ))
         .map_err(|e| e.to_string())?;
-    if !comments.is_empty() {
-        return unsupported("anonymizing comments (the comment personal data eraser)");
+    let (mut removed, mut retained) = (false, false);
+    for comment in &comments {
+        let id = int(&field(comment, "comment_ID"));
+        let ip = anonymize_ip(&field(comment, "comment_author_IP"))?;
+        let anonymized: [(&str, Vec<u8>); 6] = [
+            ("comment_agent", Vec::new()),
+            ("comment_author", b"Anonymous".to_vec()),
+            ("comment_author_email", Vec::new()),
+            ("comment_author_IP", ip),
+            ("comment_author_url", Vec::new()),
+            ("user_id", b"0".to_vec()),
+        ];
+        // mysqli reports the rows whose values changed.
+        let changed = anonymized
+            .iter()
+            .any(|(column, value)| field(comment, column) != *value);
+        if !changed {
+            retained = true;
+            continue;
+        }
+        let sets: Vec<String> = anonymized
+            .iter()
+            .map(|(column, value)| format!("`{column}` = '{}'", lossy(&wprs_db::esc_sql(value))))
+            .collect();
+        ctx.query_rows(&format!(
+            "UPDATE `{p}comments` SET {} WHERE `comment_ID` = {id}",
+            sets.join(", ")
+        ))
+        .map_err(|e| e.to_string())?;
+        removed = true;
     }
     let done = comments.len() < 500;
     // wp_privacy_process_personal_data_erasure_page(): the last eraser done.
@@ -1252,8 +1289,8 @@ pub(crate) fn ajax_erase(
     Ok(AjaxReply::Json(serde_json::json!({
         "success": true,
         "data": {
-            "items_removed": false,
-            "items_retained": false,
+            "items_removed": removed,
+            "items_retained": retained,
             "messages": [],
             "done": done,
         },
@@ -1332,4 +1369,37 @@ fn erasure_fulfillment_notification(ctx: &mut Ctx, id: i64) -> Result<()> {
         wprs_rest::mark_user_request_user_notified(ctx, id).map_err(rest)?;
     }
     Ok(())
+}
+
+/// functions.php::wp_privacy_anonymize_ip( $ip ): IPv4 keeps three octets,
+/// IPv6 its /64 network (inet_ntop of the masked address).
+fn anonymize_ip(ip: &[u8]) -> Result<Vec<u8>> {
+    if ip.is_empty() || ip == b"0" {
+        return Ok(b"0.0.0.0".to_vec());
+    }
+    let colons = ip.iter().filter(|b| **b == b':').count();
+    let dots = ip.iter().filter(|b| **b == b'.').count();
+    let (is_v6, is_v4) = (colons > 1, dots == 3);
+    if is_v6 && is_v4 {
+        return unsupported("anonymizing IPv6 compatibility-mode addresses");
+    }
+    if is_v6 {
+        let text = std::str::from_utf8(ip).map_err(|_| "non-UTF-8 IP")?;
+        if text.contains(['[', ']', '%']) {
+            return unsupported("anonymizing bracketed or scoped IPv6 addresses");
+        }
+        if text.bytes().any(|b| !(b.is_ascii_hexdigit() || b == b':')) {
+            return Ok(b"::".to_vec());
+        }
+        let Ok(address) = text.parse::<std::net::Ipv6Addr>() else {
+            return Ok(b"::".to_vec());
+        };
+        let masked = u128::from(address) & 0xffff_ffff_ffff_ffff_0000_0000_0000_0000;
+        return Ok(std::net::Ipv6Addr::from(masked).to_string().into_bytes());
+    }
+    if is_v4 {
+        let last = ip.iter().rposition(|b| *b == b'.').unwrap_or(0);
+        return Ok([&ip[..last], b".0".as_slice()].concat());
+    }
+    Ok(b"0.0.0.0".to_vec())
 }

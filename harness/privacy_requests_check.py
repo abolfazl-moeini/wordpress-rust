@@ -41,6 +41,10 @@ def add(who, confirm=True, kind='export_personal_data', screen=SCREEN):
 
 
 AJAX = '/wp-admin/admin-ajax.php'
+# Comments by the requester the erasure anonymizes (spam is not erased).
+COMMENTS = {'ajax-erase-comments': [('commenter@example.test', '192.0.2.77', '1'),
+                                    ('commenter@example.test', '2001:db8:85a3::8a2e:370:7334', '0'),
+                                    ('commenter@example.test', '198.51.100.9', 'spam')]}
 
 
 def erase_ajax(rid='{id0}', security='{erase_nonce}', page='1'):
@@ -105,6 +109,7 @@ ERASE_PROGRAMS = [
     # completes and the fulfillment email goes out.
     ('ajax-erase-confirmed', 'administrator', [('confirmed@example.test', 'confirmed')], erase_ajax(), 1),
     ('ajax-erase-pending', 'administrator', [('pending@example.test', 'pending')], erase_ajax(), 1),
+    ('ajax-erase-comments', 'administrator', [('commenter@example.test', 'confirmed')], erase_ajax(), 1),
     ('ajax-erase-bad-nonce', 'administrator', [('confirmed@example.test', 'confirmed')],
      erase_ajax(security='0123456789'), 0),
     ('ajax-erase-missing-id', 'administrator', [('confirmed@example.test', 'confirmed')], erase_ajax(rid=''), 0),
@@ -187,7 +192,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                 for _attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
                     try:
-                        ids = oracle('setup-requests', {'requests': existing, 'type': kind})['ids'] if existing else []
+                        comments = COMMENTS.get(name, [])
+                        ids = oracle('setup-requests', {'requests': existing, 'type': kind,
+                                                        'comments': comments})['ids'] if existing else []
 
                         erase_nonce = '0123456789'
                         if isinstance(form, tuple) and ids:

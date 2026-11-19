@@ -36,6 +36,15 @@ if ($mode === 'setup-requests') {
         $data['ids'][] = $id;
         if ($status === 'confirmed') { update_post_meta($id, '_wp_user_request_confirmed_timestamp', time()); }
     }
+    // Comments by a requester, for the comment eraser: [email, IP, approved].
+    $post = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'post' AND post_status = 'publish' ORDER BY ID LIMIT 1");
+    foreach ($data['comments'] ?? [] as [$email, $ip, $approved]) {
+        $id = wp_insert_comment(['comment_post_ID' => $post, 'comment_content' => 'By a requester', 'comment_approved' => $approved,
+            'comment_author' => 'Requester', 'comment_author_email' => $email, 'comment_author_url' => 'https://requester.example.test/',
+            'comment_author_IP' => $ip, 'comment_agent' => 'Agent/1.0', 'comment_date' => '2024-02-01 09:00:00',
+            'comment_date_gmt' => '2024-02-01 09:00:00']);
+        if (!$id) { throw new RuntimeException('Could not add comment'); }
+    }
     file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR));
     chmod($file, 0600);
     return;
