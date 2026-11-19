@@ -296,6 +296,10 @@ pub fn attachment_image_attributes<C: ThemeContext>(
     ctx: &mut C,
     args: &[Value],
 ) -> Result<Value, ThemeError> {
+    // is_admin(): the attributes are left alone.
+    if ctx.is_admin() {
+        return Ok(args.first().cloned().unwrap_or(Value::Null));
+    }
     let Some(Value::Array(attr)) = args.first() else {
         return unsupported("non-array image attributes");
     };

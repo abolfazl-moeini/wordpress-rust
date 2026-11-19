@@ -545,6 +545,7 @@ pub fn wp_get_attachment_image_with<C: ThemeContext>(
         &attachment,
         (src, width, height),
         size,
+        text(size),
         attr,
         post_thumbnail,
     )
@@ -686,7 +687,6 @@ pub fn wp_get_attachment_image_dims<C: ThemeContext>(
             "wp_get_attachment_image_src",
             "wp_get_attachment_image_context",
             "wp_img_tag_add_auto_sizes",
-            "wp_get_attachment_image_attributes",
             "wp_get_attachment_image",
         ],
     )?;
@@ -701,7 +701,20 @@ pub fn wp_get_attachment_image_dims<C: ThemeContext>(
         .iter()
         .map(|(name, value)| (name.clone(), text(value)))
         .collect();
-    image_tag(ctx, id, &attachment, image, class.as_bytes(), &attr, false)
+    // $size is array( $width, $height ).
+    let mut size_arg = PhpArray::new();
+    size_arg.insert(Key::Int(0), Value::Int(size.0));
+    size_arg.insert(Key::Int(1), Value::Int(size.1));
+    image_tag(
+        ctx,
+        id,
+        &attachment,
+        image,
+        class.as_bytes(),
+        Value::Array(size_arg),
+        &attr,
+        false,
+    )
 }
 
 /// wp_get_attachment_image_src( $id, array( $width, $height ), $icon ):
@@ -749,6 +762,7 @@ fn image_tag<C: ThemeContext>(
     attachment: &Attachment,
     (src, mut width, mut height): (Vec<u8>, i64, i64),
     size: &[u8],
+    size_arg: Value,
     attr: &[(Vec<u8>, Value)],
     post_thumbnail: bool,
 ) -> Result<Vec<u8>, ThemeError> {
@@ -819,7 +833,7 @@ fn image_tag<C: ThemeContext>(
         ctx,
         "wp_get_attachment_image_attributes",
         Value::Array(attrs),
-        &[content::post_value(&attachment.post), text(size)],
+        &[content::post_value(&attachment.post), size_arg],
     );
     crate::classic::take_hook_error(ctx)?;
     let Value::Array(mut attrs) = filtered else {
