@@ -146,8 +146,8 @@ capabilities) and M5 (REST reads).
   sampled corpus) and `scale` (10,000 posts, 50,000 comments, 2,000 terms);
   `WPRS_FAMILY=unit ./harness/run quick`, details in `harness/README.md`.
   Their baselines are proposals until the owner accepts them.
-- Latest unit run (2026-11-17): 3,785 of 7,678 HTTP cases pass, all 11
-  fixture transfers pass, zero regressions. Last scale run (2026-11-16): all
+- Latest unit run (2026-11-20, classic branch): 7,062 of 8,376 HTTP cases
+  pass (theme-2021 671 of 698), all fixture transfers pass. Last scale run (2026-11-16): all
   1,608 HTTP cases fail with 501; transfer passes.
 
 ## In progress

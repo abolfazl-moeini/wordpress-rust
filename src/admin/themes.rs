@@ -12,8 +12,8 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_theme::bundled::{self, Bundled};
 use wprs_theme::theme_info::style_header;
 
-/// An installed theme: a bundled block theme or a compiled classic theme
-/// whose directory is on disk.
+/// An installed theme: a bundled block theme or the active compiled classic
+/// theme.
 #[derive(Clone, Copy)]
 pub(crate) struct Installed {
     pub stylesheet: &'static str,
@@ -44,13 +44,15 @@ impl Installed {
     }
 }
 
-/// The compiled classic themes whose directory has a style.css.
+/// The compiled classic theme that is active. The compiled classic themes
+/// ship in every wprs install root, while a WordPress site has a classic
+/// theme's directory only when it was installed; the active one certainly
+/// was, so only it is listed.
 fn classic_installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
     let mut out = Vec::new();
-    let root = crate::login::INSTALL_ROOT.get().ok_or("no install root")?;
+    let active = wprs_theme::classic::active(ctx).map_err(|e| e.to_string())?;
     for theme in wprs_theme::ThemeContext::classic_themes(ctx) {
-        let dir = root.join("wp-content/themes").join(theme.stylesheet());
-        if !dir.join("style.css").is_file() {
+        if active.is_none_or(|a| a.stylesheet.stylesheet() != theme.stylesheet()) {
             continue;
         }
         let files = theme.files();
