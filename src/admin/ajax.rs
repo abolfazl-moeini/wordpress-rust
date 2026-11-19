@@ -484,7 +484,7 @@ fn edit_post_link(ctx: &mut Ctx, id: i64, post_type: &[u8]) -> Result<Json> {
 }
 
 /// wp_prepare_attachment_for_js( $attachment ).
-fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Option<Json>> {
+pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Option<Json>> {
     if field(post, "post_type") != b"attachment" {
         return Ok(None);
     }
@@ -581,6 +581,8 @@ fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Option<Json>> 
         Json::String(date_formatted(&field(post, "post_date"))?),
     );
     let mut nonces = json!({"update": false, "delete": false, "edit": false});
+    // The 'nonces' key sits here in the response array literal.
+    out.insert("nonces".into(), Json::Null);
     out.insert("editLink".into(), Json::Bool(false));
     out.insert("meta".into(), Json::Bool(false));
     // The author.

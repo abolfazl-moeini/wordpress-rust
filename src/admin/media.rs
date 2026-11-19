@@ -186,9 +186,11 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
 
 /// wp-admin/async-upload.php after admin.php for the media-new.php uploader
 /// (no `action`, no `fetch`): check_admin_referer( 'media-form' ),
+/// wp-admin/async-upload.php: wp_ajax_upload_attachment() for
+/// action=upload-attachment, the fetch=3 item markup, else
 /// media_handle_upload( 'async-upload', $post_id ) and the short-form
 /// response (the attachment ID). Upload errors (whose markup carries
-/// uniqid() values) and the fetch/long forms refuse.
+/// uniqid() values) and the fetch=1/2 and long forms refuse.
 pub(crate) fn async_upload(
     ctx: &mut Ctx,
     admin: &mut Admin,
@@ -226,14 +228,23 @@ pub(crate) fn async_upload(
             .find(|(n, _)| n == name.as_bytes())
             .map(|(_, v)| v.clone())
     };
-    if field("action").is_some() {
-        return super::unsupported("async-upload.php actions (wp_ajax_upload_attachment)");
+    if let Some(action) = field("action") {
+        if action != b"upload-attachment" {
+            return super::unsupported("async-upload.php actions other than upload-attachment");
+        }
+        return upload_attachment(ctx, admin, &field, parsed.file);
     }
     if !admin.can(ctx, "upload_files")? {
         return super::unsupported("the async-upload.php upload_files wp_die()");
     }
-    if field("attachment_id").is_some() || field("fetch").is_some() {
-        return super::unsupported("async-upload.php fetch responses");
+    // (int) $_REQUEST['attachment_id'] && $_REQUEST['fetch'].
+    let attachment_id = field("attachment_id").map_or(0, |v| wprs_php::Value::String(v).to_int());
+    let fetch = field("fetch").unwrap_or_default();
+    if attachment_id != 0 && !(fetch.is_empty() || fetch == b"0") {
+        if fetch != b"3" {
+            return super::unsupported("async-upload.php fetch=1/2 (get_media_item)");
+        }
+        return fetch_item(ctx, admin, attachment_id);
     }
     // check_admin_referer( 'media-form' ).
     let nonce = field("_wpnonce").unwrap_or_default();
@@ -268,10 +279,54 @@ pub(crate) fn async_upload(
     let Some(file) = parsed.file else {
         return super::unsupported("async-upload.php without a file");
     };
+    let id = match media_handle_upload(ctx, &file, post_id)? {
+        Ok(id) => id,
+        Err(_) => return super::unsupported("async-upload.php upload error notices (uniqid)"),
+    };
+    if field("short").is_none_or(|s| s.is_empty() || s == b"0") {
+        return super::unsupported("the long async-upload.php response (get_media_item)");
+    }
+    text_response(ctx, admin, Some(id), id.to_string().into_bytes(), 200)
+}
+
+/// The text/plain response async-upload.php sends.
+fn text_response(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    attachment: Option<i64>,
+    body: Vec<u8>,
+    status: u16,
+) -> Result<wprs_feeds::Response> {
+    let mut headers = page::response_headers(ctx, admin)?;
+    let charset = lossy(&page::option_bytes(ctx, "blog_charset")?);
+    headers.retain(|(name, _)| name != "Content-Type");
+    if let Some(id) = attachment {
+        headers.push(("X-WP-Upload-Attachment-ID".into(), id.to_string()));
+    }
+    headers.push((
+        "Content-Type".into(),
+        format!("text/plain; charset={charset}"),
+    ));
+    Ok(wprs_feeds::Response {
+        status,
+        headers,
+        body,
+    })
+}
+
+/// media_handle_upload( 'async-upload', $post_id ): the attachment ID, or
+/// Err( message ) for _wp_handle_upload()'s errors.
+fn media_handle_upload(
+    ctx: &mut Ctx,
+    file: &wprs_rest::media_writes::UploadedFile,
+    post_id: i64,
+) -> Result<std::result::Result<i64, String>> {
+    use wprs_rest::media_writes;
+    let rest_err = |e: wprs_rest::RestError| e.to_string();
     if std::str::from_utf8(&file.name).is_err() || file.name.contains(&b'/') {
         return super::unsupported("upload names outside UTF-8");
     }
-    // media_handle_upload: backdate to a non-page parent.
+    // Backdate to a non-page parent.
     let mut time = None;
     if post_id != 0
         && let Some(post) = post_row(ctx, post_id)?
@@ -294,7 +349,7 @@ pub(crate) fn async_upload(
             .map_err(rest_err)?
         {
             Ok(handled) => handled,
-            Err(_) => return super::unsupported("async-upload.php upload error notices (uniqid)"),
+            Err(message) => return Ok(Err(message.to_string())),
         };
     // $title = sanitize_text_field( wp_basename( $name, ".$ext" ) ).
     let ext = wprs_media::filename::extension(&file.name).to_vec();
@@ -335,22 +390,155 @@ pub(crate) fn async_upload(
     )
     .map_err(rest_err)?;
     media_writes::update_attachment_metadata(ctx, id, meta).map_err(rest_err)?;
-    if field("short").is_none_or(|s| s.is_empty() || s == b"0") {
-        return super::unsupported("the long async-upload.php response (get_media_item)");
+    Ok(Ok(id))
+}
+
+/// wp_ajax_upload_attachment() (DOING_AJAX): JSON on text/plain, with the
+/// nosniff and no-cache headers.
+fn upload_attachment(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    field: &dyn Fn(&str) -> Option<Vec<u8>>,
+    file: Option<wprs_rest::media_writes::UploadedFile>,
+) -> Result<wprs_feeds::Response> {
+    require_unhooked(ctx, "check_ajax_referer")?;
+    // check_ajax_referer( 'media-form' ): _ajax_nonce, then _wpnonce.
+    let nonce = field("_ajax_nonce")
+        .or_else(|| field("_wpnonce"))
+        .unwrap_or_default();
+    let valid = ctx.theme_nonce(b"media-form").map_err(|e| e.to_string())?;
+    if nonce.is_empty() || nonce != valid {
+        if !nonce.is_empty() {
+            return super::unsupported("previous-tick media-form nonces");
+        }
+        // wp_die( -1, 403 ).
+        return text_response(ctx, admin, None, b"-1".to_vec(), 403);
     }
-    let mut headers = page::response_headers(ctx, admin)?;
-    let charset = lossy(&page::option_bytes(ctx, "blog_charset")?);
-    headers.retain(|(name, _)| name != "Content-Type");
-    headers.push(("X-WP-Upload-Attachment-ID".into(), id.to_string()));
-    headers.push((
-        "Content-Type".into(),
-        format!("text/plain; charset={charset}"),
+    let Some(file) = file else {
+        return super::unsupported("upload-attachment without a file");
+    };
+    let name = lossy(&file.name);
+    let failure =
+        |ctx: &mut Ctx, admin: &mut Admin, message: &str| -> Result<wprs_feeds::Response> {
+            let filename = page::esc_html(ctx, name.as_bytes())?;
+            let json = page::wp_json_encode(&serde_json::json!({
+                "success": false,
+                "data": {"message": message, "filename": filename},
+            }));
+            text_response(ctx, admin, None, json.into_bytes(), 200)
+        };
+    if !admin.can(ctx, "upload_files")? {
+        return failure(ctx, admin, "Sorry, you are not allowed to upload files.");
+    }
+    let mut post_id = 0;
+    if let Some(value) = field("post_id") {
+        if value.is_empty() || !value.iter().all(u8::is_ascii_digit) {
+            return super::unsupported("non-numeric upload-attachment post IDs");
+        }
+        post_id = wprs_php::Value::String(value).to_int();
+        let allowed = post_id > 0
+            && wprs_auth::capabilities::current_user_can(
+                ctx,
+                b"edit_post",
+                &[wprs_php::Value::Int(post_id)],
+            )
+            .map_err(|e| e.to_string())?;
+        if !allowed {
+            return failure(
+                ctx,
+                admin,
+                "Sorry, you are not allowed to attach files to this post.",
+            );
+        }
+    }
+    if field("post_data").is_some() {
+        return super::unsupported("upload-attachment post_data");
+    }
+    let id = match media_handle_upload(ctx, &file, post_id)? {
+        Ok(id) => id,
+        Err(message) => return failure(ctx, admin, &message),
+    };
+    let Some(post) = post_row(ctx, id)? else {
+        return Err("uploaded attachment vanished".into());
+    };
+    let Some(attachment) = super::ajax::prepare_attachment_for_js(ctx, &post)? else {
+        return text_response(ctx, admin, Some(id), Vec::new(), 200);
+    };
+    let json = page::wp_json_encode(&serde_json::json!({"success": true, "data": attachment}));
+    let mut response = text_response(ctx, admin, Some(id), json.into_bytes(), 200)?;
+    // send_nosniff_header() and nocache_headers() run before the upload.
+    response
+        .headers
+        .push(("X-Content-Type-Options".into(), "nosniff".into()));
+    Ok(response)
+}
+
+/// async-upload.php's fetch=3 markup (the media-new.php item row).
+fn fetch_item(ctx: &mut Ctx, admin: &mut Admin, id: i64) -> Result<wprs_feeds::Response> {
+    let Some(post) = post_row(ctx, id)? else {
+        return super::unsupported("async-upload.php fetch for missing posts");
+    };
+    let get = |name: &str| {
+        post.iter()
+            .find(|(n, _)| n == name)
+            .and_then(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    if get("post_type") != b"attachment" {
+        return super::unsupported("the async-upload.php invalid post type wp_die()");
+    }
+    // wp_get_attachment_image_src( $id, 'thumbnail', true ).
+    let file = wprs_theme::attachment::attached_file(ctx, id)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    let mut out = String::from(
+        "\t\t\t<div class=\"media-item-wrapper\">\n\t\t\t\t<div class=\"attachment-details\">\n\t\t\t\t\t",
+    );
+    let thumb = match wprs_theme::attachment::wp_get_attachment_image_src(ctx, id, b"thumbnail")
+        .map_err(|e| e.to_string())?
+    {
+        Some((src, _, _)) => src,
+        None => {
+            let icon = super::ajax::mime_type_icon(ctx, &file, &get("post_mime_type"))?;
+            if icon.is_empty() {
+                return super::unsupported("attachments without an icon");
+            }
+            icon.into_bytes()
+        }
+    };
+    let thumb = page::esc_url(ctx, &thumb)?;
+    out.push_str(&format!(
+        "<img class=\"pinkynail\" src=\"{thumb}\" alt=\"\" />"
     ));
-    Ok(wprs_feeds::Response {
-        status: 200,
-        headers,
-        body: id.to_string().into_bytes(),
-    })
+    let file_url = wprs_theme::attachment::wp_get_attachment_url(ctx, id)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    let basename = wprs_media::filename::basename(&file).to_vec();
+    let title = get("post_title");
+    let title = if title.is_empty() {
+        basename.clone()
+    } else {
+        title
+    };
+    let excerpt = super::comments_list::html_excerpt_len(&title, 60)?;
+    let excerpt = page::esc_html(ctx, excerpt.as_bytes())?;
+    let basename = page::esc_html(ctx, &basename)?;
+    out.push_str(&format!("\t\t\t\t\t<div class=\"filename new\">\n\t\t\t\t\t\t<span class=\"media-list-title word-wrap-break-word\"><strong>{excerpt}</strong></span>\n\t\t\t\t\t\t<span class=\"media-list-subtitle word-wrap-break-word\">{basename}</span>\n\t\t\t\t\t\t<div class=\"attachment-tools\">\n\t\t\t\t\t\t\t"));
+    if wprs_auth::capabilities::current_user_can(ctx, b"edit_post", &[wprs_php::Value::Int(id)])
+        .map_err(|e| e.to_string())?
+    {
+        require_unhooked(ctx, "get_edit_post_link")?;
+        let link = login::admin_url(ctx, &format!("post.php?post={id}&action=edit"), "admin")?;
+        let link = page::esc_url(ctx, &link)?;
+        out.push_str(&format!(
+            "<a class=\"edit-attachment\" href=\"{link}\">Edit</a>"
+        ));
+    } else {
+        out.push_str("<span class=\"edit-attachment\">Success</span>");
+    }
+    let file_url = page::esc_url(ctx, &file_url)?;
+    out.push_str(&format!("\t\t\t\t\t\t\t<span class=\"media-item-copy-container copy-to-clipboard-container edit-attachment\">\n\t\t\t\t\t\t\t\t<button type=\"button\" class=\"button button-small copy-attachment-url\"\n\t\t\t\t\t\t\t\t\tdata-clipboard-text=\"{file_url}\"\n\t\t\t\t\t\t\t\t>Copy URL to clipboard</button>\n\t\t\t\t\t\t\t\t<span class=\"success hidden\" aria-hidden=\"true\">Copied!</span>\n\t\t\t\t\t\t\t</span>\n\t\t\t\t\t\t</div>\n\t\t\t\t\t</div>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t"));
+    text_response(ctx, admin, None, out.into_bytes(), 200)
 }
 
 /// get_post( $id ) as a raw row.

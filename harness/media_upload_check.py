@@ -102,6 +102,25 @@ def admin_page(data, path, user='administrator'):
             'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
 
 
+def upload_fetch(data, attachment_id, user='administrator', fetch='3'):
+    """media-new.php's follow-up POST for an uploaded item's markup ($_REQUEST
+    carries the query string; the multipart body has no fields)."""
+    return {'method': 'POST', 'path': f'/wp-admin/async-upload.php?attachment_id={attachment_id}&fetch={fetch}',
+            'timed': True, 'headers': {'Content-Type': 'multipart/form-data; boundary=' + BOUNDARY},
+            'body': f'--{BOUNDARY}--\r\n'.encode(), 'user': None,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
+
+
+def upload_attachment(data, name, body, mime, user='administrator', post_id=None, nonce=None):
+    """The media modal's plupload POST: action=upload-attachment."""
+    fields = {'name': name, 'action': 'upload-attachment',
+              '_wpnonce': data['users'][user]['media_nonce'] if nonce is None else nonce}
+    if post_id is not None:
+        fields['post_id'] = post_id
+    step = multipart(fields, (name, body, mime), user=None, file_field='async-upload')
+    step.pop('route')
+    return {**step, 'path': '/wp-admin/async-upload.php', 'timed': True,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
 
 def json_step(method, route, body=None, user='administrator'):
     return {'method': method, 'route': route, 'headers': {'Content-Type': 'application/json'} if body is not None else {},
@@ -417,6 +436,22 @@ def programs(data):
         ('async-accented-name-twice', [async_upload(data, 'Résumé.txt', prose, 'text/plain'),
                                        async_upload(data, 'Résumé.txt', prose, 'text/plain'),
                                        get('/wp/v2/media/{last}&context=edit')]),
+        # async-upload.php: the fetch=3 item markup and wp_ajax_upload_attachment.
+        ('async-fetch-image', [async_upload(data, 'wide.png', image['png-800x600'], 'image/png'),
+                               upload_fetch(data, '{last}')]),
+        ('async-fetch-text', [async_upload(data, 'notes.txt', prose, 'text/plain'), upload_fetch(data, '{last}')]),
+        ('async-fetch-author', [async_upload(data, 'notes.txt', prose, 'text/plain', user='author'),
+                                upload_fetch(data, '{last}', user='author')]),
+        ('ajax-upload-attachment', [upload_attachment(data, 'wide.png', image['png-800x600'], 'image/png')]),
+        ('ajax-upload-attachment-post', [upload_attachment(data, 'pixel.png', png, 'image/png',
+                                                           post_id=str(ids['published']))]),
+        ('ajax-upload-attachment-post-zero', [upload_attachment(data, 'pixel.png', png, 'image/png', post_id='0')]),
+        ('ajax-upload-attachment-text', [upload_attachment(data, 'notes.txt', prose, 'text/plain', user='author')]),
+        ('ajax-upload-attachment-bad-type', [upload_attachment(data, 'script.exe', prose, 'application/octet-stream')]),
+        ('ajax-upload-attachment-no-nonce', [{**upload_attachment(data, 'pixel.png', png, 'image/png'),
+                                              'body': upload_attachment(data, 'pixel.png', png, 'image/png',
+                                                                        nonce='')['body']}]),
+        ('ajax-upload-attachment-subscriber', [upload_attachment(data, 'pixel.png', png, 'image/png', user='subscriber')]),
     ]
 
 

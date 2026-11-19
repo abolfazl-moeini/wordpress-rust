@@ -778,6 +778,26 @@ fn rest_url(ctx: &mut Ctx) -> Result<String> {
     Ok(format!("{home}/index.php?rest_route=/"))
 }
 
+/// wp_json_encode( $value ) with its default flags: `/` escaped and
+/// non-ASCII as \u escapes.
+pub(crate) fn wp_json_encode(value: &serde_json::Value) -> String {
+    let encoded = serde_json::to_string(value).unwrap_or_default();
+    let mut out = String::with_capacity(encoded.len());
+    for c in encoded.chars() {
+        match c {
+            '/' => out.push_str("\\/"),
+            c if !c.is_ascii() => {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ).
 pub(crate) fn php_json(value: &serde_json::Value) -> String {
     let encoded = serde_json::to_string(value).unwrap_or_default();
