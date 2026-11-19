@@ -336,9 +336,18 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
     };
     let include = parse_ids(q.ints("include").unwrap_or_default());
     let exclude = parse_ids(q.ints("exclude").unwrap_or_default());
+    // ! empty( $request['has_published_posts'] ): true keeps every REST
+    // post type, a non-empty list replaces them.
+    let types = match q.list("has_published_posts") {
+        Some(names) if !names.is_empty() => names
+            .iter()
+            .map(|n| esc(n).map(|n| format!("'{n}'")))
+            .collect::<Result<Vec<_>, _>>()?
+            .join(", "),
+        _ => quoted_types(),
+    };
     let mut wheres = format!(
-        "WHERE 1=1 AND {users}.ID IN ( SELECT DISTINCT {prefix}posts.post_author FROM {prefix}posts WHERE {prefix}posts.post_status = 'publish' AND {prefix}posts.post_type IN ( {} ) )",
-        quoted_types()
+        "WHERE 1=1 AND {users}.ID IN ( SELECT DISTINCT {prefix}posts.post_author FROM {prefix}posts WHERE {prefix}posts.post_status = 'publish' AND {prefix}posts.post_type IN ( {types} ) )"
     );
     let nicenames: Vec<String> = match q.list("slug") {
         Some(slugs) => slugs.iter().map(esc).collect::<Result<_, _>>()?,

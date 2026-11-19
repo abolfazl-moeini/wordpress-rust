@@ -861,5 +861,17 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// has_published_posts: boolean or a list of REST post types.
+foreach ([
+    'rest-users-published-true' => '/wp/v2/users&has_published_posts=true',
+    'rest-users-published-false' => '/wp/v2/users&has_published_posts=0',
+    'rest-users-published-page' => '/wp/v2/users&has_published_posts=page',
+    'rest-users-published-list' => '/wp/v2/users&has_published_posts=page,post',
+    'rest-users-published-array' => '/wp/v2/users&has_published_posts[]=attachment',
+    'rest-users-published-empty' => '/wp/v2/users&has_published_posts=',
+    'rest-users-published-invalid' => '/wp/v2/users&has_published_posts=post,revision',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

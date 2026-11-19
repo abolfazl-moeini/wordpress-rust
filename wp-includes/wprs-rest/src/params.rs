@@ -48,6 +48,9 @@ enum Arg {
     /// A `string` argument with `format: date-time` (rest_parse_date), as
     /// the before/after collection filters register it.
     DateTime,
+    /// `has_published_posts`: type [boolean, array] with REST post type
+    /// items (rest_get_best_type_for_value tries boolean first).
+    PublishedPosts,
     /// A `string` argument with `format: email`: is_email validation, then
     /// sanitize_text_field.
     Email,
@@ -343,7 +346,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 ("capabilities", Arg::Strings),
             ]);
             args.push(("who", Enum(&["authors"])));
-            args.extend(unported(&["has_published_posts", "search_columns"]));
+            args.push(("has_published_posts", Arg::PublishedPosts));
+            args.extend(unported(&["search_columns"]));
         }
         "/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/wp_pattern_category" | "/wp/v2/menus" => {
             let any_int = Int {
@@ -849,6 +853,50 @@ pub(crate) fn validate<C: crate::RestContext>(
                 }),
                 _ => return unsupported(format!("non-string {name} on {route}")),
             },
+            Arg::PublishedPosts => {
+                let boolean = match value {
+                    Value::String(s) => match s.to_ascii_lowercase().as_slice() {
+                        b"true" | b"1" => Some(true),
+                        b"false" | b"0" => Some(false),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(b) = boolean {
+                    query.raw.insert(key(name), Value::Bool(b));
+                    query.bools.push((name, b));
+                } else {
+                    // rest_is_array: wp_parse_list, then string items in the
+                    // show_in_rest post type enum.
+                    let items = parse_list_values(value)?;
+                    let values: Vec<&str> = crate::discovery::show_in_rest_types().collect();
+                    let mut names = Vec::new();
+                    let mut valid = true;
+                    for (at, item) in items.iter().enumerate() {
+                        let Value::String(item) = item else {
+                            return unsupported("non-string has_published_posts items");
+                        };
+                        if !values.iter().any(|v| v.as_bytes() == item.as_slice()) {
+                            invalid.push(Invalid {
+                                name,
+                                code: "rest_not_in_enum",
+                                message: format!(
+                                    "{name}[{at}] is not one of {}.",
+                                    sprintf_l(&values)
+                                ),
+                                data: Value::Null,
+                            });
+                            valid = false;
+                            break;
+                        }
+                        names.push(item.clone());
+                    }
+                    if valid {
+                        query.raw.insert(key(name), crate::list(items));
+                        query.lists.push((name, names));
+                    }
+                }
+            }
             Arg::Email => match value {
                 Value::String(s) => {
                     if wprs_formatting::email::is_email(ctx, s).to_bool() {
