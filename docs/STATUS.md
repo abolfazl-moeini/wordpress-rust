@@ -54,13 +54,16 @@ capabilities) and M5 (REST reads).
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
-- Media: REST upload (EXIF/IPTC, non-ASCII names), update, delete, post-process,
-  localhost sideload/finalize; media-new/async-upload (short, fetch=3, Ajax);
-  upload.php grid/list with bulk actions and notices; attachment post.php edit,
-  save, delete; media modal Ajax (`media:upload`, 161 programs). Refused: EXIF
-  rotation, image editing, audio/video edit screens, upload error notices.
-- Feeds: posts RSS2 with archive/search titles, post/page comment feeds, emoji
-  staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
+- Media: REST upload (EXIF/IPTC, non-ASCII names, untagged CBR MP3), update,
+  delete, post-process, localhost sideload/finalize; media-new/async-upload
+  (short, fetch=3, Ajax); upload.php grid/list with bulk actions and notices;
+  attachment post.php edit, save, delete; media modal Ajax; [gallery], [audio]
+  and [video] shortcodes with mediaelement assets (`media:upload`, 180 programs).
+  Refused: EXIF rotation, image editing, video uploads, audio/video edit
+  screens, YouTube/Vimeo sources, upload error notices.
+- Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
+  and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
+  feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
   comment, auto-draft and recovery-key cleanup; update-check events run with
@@ -77,8 +80,9 @@ capabilities) and M5 (REST reads).
   and the `same` notice refuse.
 - Term screens (category, post_tag, link_category, wp_pattern_category): list,
   form/Ajax actions, term.php (`admin:edit-tags` 66 + 15 unit screens,
-  `admin:term-writes` 80); edit.php nested category filters, post formats;
-  nav-menus.php/widgets.php die pages. Shared term IDs refuse.
+  `admin:term-writes` 80); edit.php nested category filters, post formats,
+  the Patterns list (wp_block, taxonomy/term filter); nav-menus.php and
+  widgets.php die pages. Shared term IDs refuse.
 - Users: users.php list (role views, search, sorting, paging, messages,
   hidden columns, per-page), bulk role change and the delete confirmation
   and dodelete flows with reassignment; user-edit.php and profile.php

@@ -7,6 +7,7 @@
 pub mod canonical;
 pub mod clickable;
 pub mod content;
+pub mod formats;
 pub mod links;
 pub mod media;
 pub mod permalinks;

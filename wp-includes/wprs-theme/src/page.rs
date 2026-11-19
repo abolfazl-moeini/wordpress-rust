@@ -94,7 +94,7 @@ fn paged(main: &WpQuery, name: &str) -> i64 {
         .map_or(0, Value::to_int)
 }
 
-fn search_query<C: ThemeContext>(
+pub(crate) fn search_query<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     escape: bool,

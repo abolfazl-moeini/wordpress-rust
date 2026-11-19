@@ -116,6 +116,10 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
+    if pagenow == "edit.php" {
+        // WP_Screen::get() keeps a registered $_REQUEST['taxonomy'].
+        admin.screen.taxonomy = args.screen_taxonomy();
+    }
     // The screen file up to admin-header.php.
     let mut profile = None;
     let mut list_table = None;
