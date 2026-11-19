@@ -100,7 +100,7 @@ capabilities) and M5 (REST reads).
   child faces and files), font face uploads (woff/woff2/ttf/otf into
   uploads/fonts) and deletes, font collections (none registered: Google Fonts
   deviation). Classic menu to navigation conversion waits on nav menu items.
-- Core admin (`admin:core` 57 screens, `admin:core-writes` 115 programs):
+- Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
   after_switch_theme (deleting compiled-in themes refuses); plugins.php for a
@@ -111,7 +111,8 @@ capabilities) and M5 (REST reads).
   refuse); update-core.php offline (no offers, stored last-checked time,
   offline re-check and update no-ops; update frames refuse). admin_init
   update checks run offline; site-health.php Status tab (runtime tests
-  report wprs facts), its REST tests and Ajax. Next: the Info tab. link.php and logged-out
+  report wprs facts), its REST tests and Ajax, the Info tab. Next:
+  Site Health directory sizes, then remaining core screens. link.php and logged-out
   admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).

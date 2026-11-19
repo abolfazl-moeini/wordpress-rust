@@ -230,6 +230,27 @@ Every other test is ported exactly. Tests and filters that would need
 plugins (`site_status_tests`, stored update offers, a suggested persistent
 object cache) answer 501.
 
+## Site Health Info reports wprs's install
+
+Reference: wp-admin/site-health-info.php and WP_Debug_Data. Owner rule of
+2026-11-19: the WordPress, theme, database and filesystem sections match
+exactly; the PHP and server sections are a deviation. wprs reports its own
+`wp-media` and `wp-server` sections (no PHP, no GD or Imagick, no php.ini),
+its database driver ("Database Extension", "Client version") and no PHP
+memory limits (`WP_MEMORY_LIMIT`, `WP_MAX_MEMORY_LIMIT`); these, the database
+account and name of each server's own connection, and the WordPress.org row
+(whose reference text names the address DNS gave) are compared as runtime
+facts (NORMALISE.md, "Site Health Info runtime fields"). Paths are wprs's
+install directory (`--root`), compared as `{ABSPATH}`. `DB_CHARSET` is the
+`[database] charset` wprs connects with, and `DB_COLLATE` is defined and
+empty because wprs names no collation. The harness defines `WP_HOME` and
+`WP_SITEURL` only in the reference's wp-config, so those rows are compared
+as runtime facts too. The suite creates wprs's empty `wp-content/uploads` and
+`wp-content/plugins` directories, which an install has and a source checkout
+lacks. The oracle mu-plugin drops the reference's must-use plugin section and
+directory row, which list the harness's own mu-plugins. The directory sizes
+(`/wp-site-health/v1/directory-sizes`) answer 501 for now.
+
 ## REST requests with an Authorization header and a cookie session
 
 determine_current_user runs wp_validate_logged_in_cookie before
@@ -275,8 +296,9 @@ answers 501: that plugin's code cannot run.
 Harness: `harness/admin_core_check.py` moves the reference's stock PHP
 plugins (Akismet, Hello Dolly) out of its site for that suite and restores
 them afterwards; the harness's own oracle mu-plugin hides must-use plugins
-from list screens (`show_advanced_plugins`), since it is test configuration
-and wprs has no must-use plugins.
+from list screens (`show_advanced_plugins`) and from the Site Health Info tab
+(`debug_information`), since it is test configuration and wprs has no
+must-use plugins.
 
 ## WXR exports refuse shared term IDs
 

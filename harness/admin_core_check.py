@@ -260,6 +260,12 @@ UPDATE_CORE_PROGRAMS = [
 SITE_HEALTH = '/wp-admin/site-health.php'
 SITE_HEALTH_PROGRAMS = [
     ('site-health', 'administrator', 'GET', SITE_HEALTH, None),
+    ('site-health-info', 'administrator', 'GET', SITE_HEALTH + '?tab=debug', None),
+    ('site-health-info-switched', 'administrator', 'GET', SITE_HEALTH + '?tab=debug', None, switched),
+    ('site-health-info-options', 'administrator', 'GET', SITE_HEALTH + '?tab=debug', None,
+     lambda native, users=None: (native.wp('option', 'update', 'users_can_register', '1'),
+                                 native.wp('option', 'update', 'blog_public', '0'),
+                                 native.wp('option', 'update', 'default_comment_status', 'closed'))),
     ('site-health-editor', 'editor', 'GET', SITE_HEALTH, None),
     ('site-health-counts', 'administrator', 'GET', SITE_HEALTH, None,
      health('{"good":"15","recommended":"3","critical":"1"}')),
@@ -582,6 +588,11 @@ def cases(native, root, local, binary, config, selected, fetch):
 
     if selected is not None and selected not in (SCREEN_SUITE, WRITE_SUITE):
         return []
+    # wprs serves from the checkout, which has no uploads or plugins
+    # directory until something creates one; an install has both (Site
+    # Health's Info tab reports whether they are writable).
+    for name in ('uploads', 'plugins'):
+        (instance.ROOT / 'wp-content' / name).mkdir(parents=True, exist_ok=True)
     with no_php_plugins(local):
         return admin_users_check.run(
         native, root, local, binary, config, selected, fetch, name='core', screen_suite=SCREEN_SUITE,

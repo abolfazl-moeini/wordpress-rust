@@ -84,6 +84,50 @@ def site_health_result(value):
     return value
 
 
+# NORMALISE.md, "Site Health Info runtime fields": the PHP, server and image
+# runtime sections and the database driver, account and memory-limit fields
+# of the Info tab (site-health.php?tab=debug), in its tables and in its
+# clipboard text. Section headings, row labels and every other value stay
+# exact.
+SITE_HEALTH_INFO_SECTIONS = ('wp-media', 'wp-server')
+SITE_HEALTH_INFO_ROWS = {
+    'wp-core': ('Communication with WordPress.org',),
+    'wp-database': ('Database Extension', 'Client version', 'Database username', 'Database host',
+                    'Database name'),
+    'wp-constants': ('WP_HOME', 'WP_SITEURL', 'WP_MEMORY_LIMIT', 'WP_MAX_MEMORY_LIMIT'),
+}
+SITE_HEALTH_INFO_KEYS = ('extension', 'client_version', 'WP_HOME', 'WP_SITEURL', 'WP_MEMORY_LIMIT',
+                         'WP_MAX_MEMORY_LIMIT')
+
+
+def site_health_info(body):
+    """The Info tab with its runtime sections and fields set aside."""
+    if 'id="health-check-accordion-block-' not in body or 'data-clipboard-text="' not in body:
+        return body
+
+    def block(match):
+        section, inner = match.group(2), match.group(3)
+        if section in SITE_HEALTH_INFO_SECTIONS:
+            inner = re.sub(r'(<tbody>).*(</tbody>)', r'\1{runtime}\2', inner, flags=re.S)
+        for label in SITE_HEALTH_INFO_ROWS.get(section, ()):
+            inner = re.sub(r'(<tr><th scope="row">%s</th><td[^>]*>).*?(</td></tr>)' % re.escape(label),
+                           r'\1{runtime}\2', inner, flags=re.S)
+        return match.group(1) + inner + match.group(4)
+
+    body = re.sub(r'(<div id="health-check-accordion-block-([\w-]+)"[^>]*>)(.*?)(</table>)', block, body,
+                  flags=re.S)
+
+    def clipboard(match):
+        text = match.group(2)
+        for section in SITE_HEALTH_INFO_SECTIONS:
+            text = re.sub(r'(### %s ###\n\n).*?(\n\n)' % re.escape(section), r'\1{runtime}\2', text, flags=re.S)
+        for key in SITE_HEALTH_INFO_KEYS:
+            text = re.sub(r'^(%s: ).*$' % re.escape(key), r'\1{runtime}', text, flags=re.M)
+        return match.group(1) + text + match.group(3)
+
+    return re.sub(r'(data-clipboard-text=")([^"]*)(")', clipboard, body)
+
+
 def site_health_script(text):
     """`var SiteHealth = {...};` with the direct runtime results set aside."""
     match = re.search(r'^var SiteHealth = (\{.*\});$', text, re.M)
@@ -157,7 +201,7 @@ def normalized(response):
     if 'json' in content_type:
         body = site_health_result(json.loads(body))
     elif 'html' in content_type:
-        body = html_body(body)
+        body = html_body(site_health_info(body))
     elif 'xml' in content_type or 'rss' in content_type or 'atom' in content_type:
         body = ET.canonicalize(body, with_comments=True)
     return {'status': response['status'], 'headers': headers, 'body': body}

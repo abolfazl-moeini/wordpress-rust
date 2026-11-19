@@ -822,9 +822,6 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     }
     let status_tab = tab.as_ref().is_none_or(|t| t.is_empty());
     if !status_tab {
-        if current == b"debug" {
-            return unsupported("the Site Health Info tab");
-        }
         require_unhooked(ctx, "site_health_tab_content")?;
     }
     localize(ctx, &mut admin, status_tab)?;
@@ -870,6 +867,9 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     );
     if status_tab {
         body.extend(STATUS.as_bytes());
+    } else if current == b"debug" {
+        // WP_Site_Health::show_site_health_tab(): site-health-info.php.
+        body.extend(info_tab(ctx, &admin)?.into_bytes());
     }
     body.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
@@ -1037,4 +1037,730 @@ fn base64_decode(input: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
+}
+
+/// One WP_Debug_Data field: label, displayed value, the `debug` value the
+/// clipboard text uses (already formatted as format() prints it), whether
+/// it is private (left out of the clipboard) and whether its cell carries
+/// the field name as a class (the directory sizes).
+struct Field {
+    name: String,
+    label: String,
+    value: String,
+    debug: String,
+    private: bool,
+    size: bool,
+}
+
+fn field(name: &str, label: &str, value: impl Into<String>) -> Field {
+    let value = value.into();
+    Field {
+        name: name.into(),
+        label: label.into(),
+        debug: debug_text(&value),
+        value,
+        private: false,
+        size: false,
+    }
+}
+
+fn field_debug(name: &str, label: &str, value: impl Into<String>, debug: &str) -> Field {
+    Field {
+        debug: debug_text(debug),
+        ..field(name, label, value)
+    }
+}
+
+fn private(name: &str, label: &str, value: impl Into<String>) -> Field {
+    Field {
+        private: true,
+        ..field(name, label, value)
+    }
+}
+
+/// format(): an empty value other than '0' prints as `undefined`.
+fn debug_text(value: &str) -> String {
+    if value.is_empty() {
+        "undefined".into()
+    } else {
+        value.into()
+    }
+}
+
+struct Section {
+    key: &'static str,
+    label: &'static str,
+    show_count: bool,
+    description: Option<String>,
+    fields: Vec<Field>,
+}
+
+fn root() -> Result<std::path::PathBuf> {
+    crate::login::INSTALL_ROOT
+        .get()
+        .cloned()
+        .ok_or_else(|| "no install root".to_string())
+}
+
+fn path_text(path: &std::path::Path) -> Result<String> {
+    path.to_str()
+        .map(str::to_string)
+        .ok_or_else(|| "non-UTF-8 install path".to_string())
+}
+
+/// wp_is_writable() for a directory.
+fn writable(path: &std::path::Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_dir() && !m.permissions().readonly())
+}
+
+fn constant(ctx: &Ctx, name: &str) -> Option<crate::config::Constant> {
+    ctx.wp_constants.get(name).cloned()
+}
+
+fn constant_text(value: &crate::config::Constant) -> String {
+    match value {
+        crate::config::Constant::Bool(true) => "1".into(),
+        crate::config::Constant::Bool(false) => String::new(),
+        crate::config::Constant::Integer(n) => n.to_string(),
+        crate::config::Constant::String(s) => s.clone(),
+    }
+}
+
+fn constant_bool(ctx: &Ctx, name: &str, default: bool) -> bool {
+    constant(ctx, name).map_or(default, |c| c.to_bool())
+}
+
+fn single_column(ctx: &mut Ctx, sql: &str) -> Result<String> {
+    Ok(lossy(
+        &ctx.query_column(sql)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .unwrap_or_default(),
+    ))
+}
+
+fn wp_core(ctx: &mut Ctx, admin: &Admin) -> Result<Section> {
+    let permalink = lossy(&page::option_bytes(ctx, "permalink_structure")?);
+    let registration = lossy(&page::option_bytes(ctx, "users_can_register")?);
+    let blog_public = lossy(&page::option_bytes(ctx, "blog_public")?);
+    let comment_status = lossy(&page::option_bytes(ctx, "default_comment_status")?);
+    let locale = lossy(&page::option_bytes(ctx, "WPLANG")?);
+    let locale = if locale.is_empty() {
+        "en_US".to_string()
+    } else {
+        locale
+    };
+    let user_locale = match page::user_option(ctx, admin.user_id, "locale")? {
+        Value::String(s) => lossy(&s),
+        _ => String::new(),
+    };
+    let user_locale = if user_locale.is_empty() {
+        locale.clone()
+    } else {
+        user_locale
+    };
+    let timezone = lossy(&page::option_bytes(ctx, "timezone_string")?);
+    if timezone.is_empty() {
+        return unsupported("Site Health info for sites with a UTC offset");
+    }
+    let home = lossy(&page::option_bytes(ctx, "home")?);
+    let siteurl = lossy(&page::option_bytes(ctx, "siteurl")?);
+    let user_count = match option(ctx, "user_count")? {
+        Value::Bool(false) => "-1".to_string(),
+        other => other.to_int().to_string(),
+    };
+    let flag = |v: &str| {
+        if Value::String(v.as_bytes().to_vec()).to_bool() {
+            "Yes"
+        } else {
+            "No"
+        }
+    };
+    let blocked = "User has blocked requests through HTTP to the URL: https://wordpress.org.";
+    Ok(Section {
+        key: "wp-core",
+        label: "WordPress",
+        show_count: false,
+        description: None,
+        fields: vec![
+            field_debug("version", "Version", "7.1.4", "7.1.4"),
+            field("site_language", "Site Language", locale),
+            field("user_language", "User Language", user_locale),
+            field("timezone", "Timezone", timezone),
+            private("home_url", "Home URL", home),
+            private("site_url", "Site URL", siteurl),
+            field_debug(
+                "permalink",
+                "Permalink structure",
+                if permalink.is_empty() {
+                    "No permalink structure set".to_string()
+                } else {
+                    permalink.clone()
+                },
+                &permalink,
+            ),
+            field_debug("https_status", "Is this site using HTTPS?", "No", "false"),
+            field_debug("multisite", "Is this a multisite?", "No", "false"),
+            field_debug(
+                "user_registration",
+                "Can anyone register on this site?",
+                flag(&registration),
+                &registration,
+            ),
+            field_debug(
+                "blog_public",
+                "Is this site discouraging search engines?",
+                if flag(&blog_public) == "Yes" {
+                    "No"
+                } else {
+                    "Yes"
+                },
+                &blog_public,
+            ),
+            field_debug(
+                "default_comment_status",
+                "Default comment status",
+                if comment_status == "open" {
+                    "Open"
+                } else {
+                    "Closed"
+                },
+                &comment_status,
+            ),
+            field_debug(
+                "environment_type",
+                "Environment type",
+                "production",
+                "production",
+            ),
+            field("user_count", "User count", user_count),
+            // wprs never contacts WordPress.org; the reference's text names
+            // the address its DNS gives (compared as a runtime fact).
+            field_debug(
+                "dotorg_communication",
+                "Communication with WordPress.org",
+                format!("Unable to reach WordPress.org: {blocked}"),
+                blocked,
+            ),
+        ],
+    })
+}
+
+fn wp_paths_sizes() -> Result<Section> {
+    let root = root()?;
+    let content = root.join("wp-content");
+    let loading = |name: &str, label: &str| Field {
+        size: true,
+        ..field_debug(name, label, "Loading&hellip;", "loading...")
+    };
+    Ok(Section {
+        key: "wp-paths-sizes",
+        label: "Directories and Sizes",
+        show_count: false,
+        description: None,
+        fields: vec![
+            field(
+                "wordpress_path",
+                "WordPress directory location",
+                path_text(&root)?,
+            ),
+            loading("wordpress_size", "WordPress directory size"),
+            field(
+                "uploads_path",
+                "Uploads directory location",
+                path_text(&content.join("uploads"))?,
+            ),
+            loading("uploads_size", "Uploads directory size"),
+            field(
+                "themes_path",
+                "Themes directory location",
+                path_text(&content.join("themes"))?,
+            ),
+            loading("themes_size", "Themes directory size"),
+            field(
+                "plugins_path",
+                "Plugins directory location",
+                path_text(&content.join("plugins"))?,
+            ),
+            loading("plugins_size", "Plugins directory size"),
+            field(
+                "fonts_path",
+                "Fonts directory location",
+                path_text(&content.join("uploads").join("fonts"))?,
+            ),
+            loading("fonts_size", "Fonts directory size"),
+            loading("database_size", "Database size"),
+            loading("total_size", "Total installation size"),
+        ],
+    })
+}
+
+fn wp_themes(ctx: &mut Ctx) -> Result<(Section, Section)> {
+    if transient_property(ctx, "update_themes", "response")?.is_some_and(|r| r.to_bool()) {
+        return unsupported("stored theme update offers");
+    }
+    let themes = super::themes::installed(ctx)?;
+    let stylesheet = lossy(&page::option_bytes(ctx, "stylesheet")?);
+    let template = lossy(&page::option_bytes(ctx, "template")?);
+    if stylesheet != template {
+        return unsupported("Site Health info for child themes");
+    }
+    let header =
+        |t: &wprs_theme::bundled::Bundled, h: &str| wprs_theme::theme_info::file_header(t, h);
+    let Some(active) = themes.iter().find(|t| t.stylesheet == stylesheet) else {
+        return unsupported("a missing active theme");
+    };
+    // $_wp_theme_features in registration order: core's, then the theme's.
+    let mut features = vec![
+        "core-block-patterns",
+        "post-thumbnails",
+        "responsive-embeds",
+        "editor-styles",
+        "html5",
+        "automatic-feed-links",
+        "widgets-block-editor",
+        "block-templates",
+    ];
+    if active.post_formats.is_some() {
+        features.push("post-formats");
+    }
+    if !active.editor_styles.is_empty() {
+        features.push("editor-style");
+    }
+    let uri = header(active, "AuthorURI");
+    let theme_path = root()?
+        .join("wp-content")
+        .join("themes")
+        .join(active.stylesheet);
+    let version = header(active, "Version");
+    let author = header(active, "Author");
+    let active_section = Section {
+        key: "wp-active-theme",
+        label: "Active Theme",
+        show_count: false,
+        description: None,
+        fields: vec![
+            field(
+                "name",
+                "Name",
+                format!("{} ({})", header(active, "Name"), active.stylesheet),
+            ),
+            field_debug("version", "Version", version.clone(), &version),
+            field("author", "Author", author),
+            field_debug(
+                "author_website",
+                "Author website",
+                if uri.is_empty() {
+                    "Undefined".to_string()
+                } else {
+                    uri.clone()
+                },
+                if uri.is_empty() { "(undefined)" } else { &uri },
+            ),
+            field_debug("parent_theme", "Parent theme", "None", "none"),
+            field("theme_features", "Theme features", features.join(", ")),
+            field(
+                "theme_path",
+                "Theme directory location",
+                path_text(&theme_path)?,
+            ),
+        ],
+    };
+    let mut inactive = Vec::new();
+    for theme in themes.iter().filter(|t| t.stylesheet != stylesheet) {
+        let (name, version, author) = (
+            header(theme, "Name"),
+            header(theme, "Version"),
+            header(theme, "Author"),
+        );
+        let (value, debug) = match (version.is_empty(), author.is_empty()) {
+            (false, false) => (
+                format!("Version {version} by {author}"),
+                format!("version: {version}, author: {author}"),
+            ),
+            (false, true) => (
+                format!("Version {version}"),
+                format!("author: (undefined), version: {version}"),
+            ),
+            (true, false) => (
+                format!("By {author}"),
+                format!("author: {author}, version: (undefined)"),
+            ),
+            (true, true) => (
+                "No version or author information is available.".into(),
+                "undefined".into(),
+            ),
+        };
+        inactive.push(Field {
+            name: name.clone(),
+            label: format!("{name} ({})", theme.stylesheet),
+            value,
+            debug,
+            private: false,
+            size: false,
+        });
+    }
+    Ok((
+        active_section,
+        Section {
+            key: "wp-themes-inactive",
+            label: "Inactive Themes",
+            show_count: true,
+            description: None,
+            fields: inactive,
+        },
+    ))
+}
+
+/// The image runtime: wprs facts (docs/DEVIATIONS.md, "Site Health Info").
+fn wp_media() -> Section {
+    Section {
+        key: "wp-media",
+        label: "Media Handling",
+        show_count: false,
+        description: None,
+        fields: vec![
+            field(
+                "image_editor",
+                "Active editor",
+                "wprs image processing (compiled in)",
+            ),
+            field("file_uploads", "File uploads", "Enabled"),
+            field("max_effective_size", "Max effective file size", "2 MB"),
+        ],
+    }
+}
+
+/// The server runtime: wprs facts (docs/DEVIATIONS.md, "Site Health Info").
+fn wp_server() -> Section {
+    let os = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+    Section {
+        key: "wp-server",
+        label: "Server",
+        show_count: false,
+        description: Some("The options shown below relate to your server setup. If changes are required, you may need your web host&#8217;s assistance.".into()),
+        fields: vec![
+            field("server_architecture", "Server architecture", os),
+            field("httpd_software", "Web server", format!("wprs/{}", env!("CARGO_PKG_VERSION"))),
+            field("php_version", "PHP version", "Not applicable (compiled Rust)"),
+        ],
+    }
+}
+
+fn wp_database(ctx: &mut Ctx) -> Result<Section> {
+    let server = single_column(ctx, "SELECT VERSION()")?;
+    let charset = single_column(ctx, "SELECT @@character_set_connection")?;
+    let collate = single_column(ctx, "SELECT @@collation_connection")?;
+    let user = single_column(ctx, "SELECT SUBSTRING_INDEX(CURRENT_USER(), '@', 1)")?;
+    let name = single_column(ctx, "SELECT DATABASE()")?;
+    let var = |ctx: &mut Ctx, v: &str| -> Result<String> {
+        let rows = ctx
+            .query_rows(&format!("SHOW VARIABLES LIKE '{v}'"))
+            .map_err(|e| e.to_string())?;
+        Ok(rows
+            .first()
+            .map(|r| lossy(&wprs_feeds::content::field(r, "Value")))
+            .unwrap_or_default())
+    };
+    let packet = var(ctx, "max_allowed_packet")?;
+    let connections = var(ctx, "max_connections")?;
+    let prefix = ctx.table_prefix();
+    Ok(Section {
+        key: "wp-database",
+        label: "Database",
+        show_count: false,
+        description: None,
+        fields: vec![
+            field("extension", "Database Extension", "wprs-db"),
+            field("server_version", "Server version", server),
+            field(
+                "client_version",
+                "Client version",
+                format!("wprs {}", env!("CARGO_PKG_VERSION")),
+            ),
+            private("database_user", "Database username", user),
+            private("database_host", "Database host", "127.0.0.1"),
+            private("database_name", "Database name", name),
+            private("database_prefix", "Table prefix", prefix),
+            private("database_charset", "Database charset", charset),
+            private("database_collate", "Database collation", collate),
+            field("max_allowed_packet", "Max allowed packet size", packet),
+            field("max_connections", "Max connections number", connections),
+        ],
+    })
+}
+
+fn wp_constants(ctx: &mut Ctx) -> Result<Section> {
+    let root = root()?;
+    let defined = |ctx: &Ctx, name: &str| constant(ctx, name).map(|c| constant_text(&c));
+    let on_off = |b: bool| if b { "Enabled" } else { "Disabled" };
+    let tri = |ctx: &Ctx, name: &str| match constant(ctx, name) {
+        Some(c) => (
+            on_off(c.to_bool()).to_string(),
+            if c.to_bool() { "true" } else { "false" }.to_string(),
+        ),
+        None => ("Undefined".into(), "undefined".into()),
+    };
+    let home = defined(ctx, "WP_HOME");
+    let siteurl = defined(ctx, "WP_SITEURL");
+    let debug = constant_bool(ctx, "WP_DEBUG", false);
+    let display = constant_bool(ctx, "WP_DEBUG_DISPLAY", true);
+    let log = constant(ctx, "WP_DEBUG_LOG");
+    let log_value = match &log {
+        Some(crate::config::Constant::String(s)) => s.clone(),
+        Some(c) if c.to_bool() => "Enabled".into(),
+        _ => "Disabled".into(),
+    };
+    let script_debug = constant_bool(ctx, "SCRIPT_DEBUG", false);
+    let cache = constant_bool(ctx, "WP_CACHE", false);
+    let (concat, concat_debug) = tri(ctx, "CONCATENATE_SCRIPTS");
+    let (compress, compress_debug) = tri(ctx, "COMPRESS_SCRIPTS");
+    let (css, css_debug) = tri(ctx, "COMPRESS_CSS");
+    let (env_value, env_debug) = match defined(ctx, "WP_ENVIRONMENT_TYPE") {
+        Some(v) if v.is_empty() => ("Empty value".to_string(), v),
+        Some(v) => (v.clone(), v),
+        None => ("Undefined".into(), "undefined".into()),
+    };
+    let mode = defined(ctx, "WP_DEVELOPMENT_MODE").unwrap_or_default();
+    // DB_CHARSET: wprs's `[database] charset`, the connection's character set.
+    let charset = single_column(ctx, "SELECT @@character_set_client")?;
+    // DB_COLLATE: wprs's `[database]` names no collation, which uses the
+    // charset's default, as WordPress does for DB_COLLATE ''.
+    let (collate, collate_debug) = match defined(ctx, "DB_COLLATE").or(Some(String::new())) {
+        Some(v) if v.is_empty() => ("Empty value".to_string(), v),
+        Some(v) => (v.clone(), v),
+        None => ("Undefined".into(), "undefined".into()),
+    };
+    let trash = defined(ctx, "EMPTY_TRASH_DAYS").unwrap_or_else(|| "30".into());
+    let bool_debug = |b: bool| if b { "true" } else { "false" };
+    let content = path_text(&root.join("wp-content"))?;
+    Ok(Section {
+        key: "wp-constants",
+        label: "WordPress Constants",
+        show_count: false,
+        description: Some(
+            "These settings alter where and how parts of WordPress are loaded.".into(),
+        ),
+        fields: vec![
+            private("ABSPATH", "ABSPATH", format!("{}/", path_text(&root)?)),
+            field_debug(
+                "WP_HOME",
+                "WP_HOME",
+                home.clone().unwrap_or_else(|| "Undefined".into()),
+                &home.unwrap_or_else(|| "undefined".into()),
+            ),
+            field_debug(
+                "WP_SITEURL",
+                "WP_SITEURL",
+                siteurl.clone().unwrap_or_else(|| "Undefined".into()),
+                &siteurl.unwrap_or_else(|| "undefined".into()),
+            ),
+            field("WP_CONTENT_DIR", "WP_CONTENT_DIR", content.clone()),
+            field(
+                "WP_PLUGIN_DIR",
+                "WP_PLUGIN_DIR",
+                format!("{content}/plugins"),
+            ),
+            // Memory limits are PHP settings (compared as runtime facts).
+            field("WP_MEMORY_LIMIT", "WP_MEMORY_LIMIT", "Not applicable"),
+            field(
+                "WP_MAX_MEMORY_LIMIT",
+                "WP_MAX_MEMORY_LIMIT",
+                "Not applicable",
+            ),
+            field_debug("WP_DEBUG", "WP_DEBUG", on_off(debug), bool_debug(debug)),
+            field_debug(
+                "WP_DEBUG_DISPLAY",
+                "WP_DEBUG_DISPLAY",
+                on_off(display),
+                bool_debug(display),
+            ),
+            field_debug(
+                "WP_DEBUG_LOG",
+                "WP_DEBUG_LOG",
+                log_value,
+                &match &log {
+                    Some(crate::config::Constant::String(s)) => s.clone(),
+                    Some(c) => bool_debug(c.to_bool()).into(),
+                    None => "false".into(),
+                },
+            ),
+            field_debug(
+                "SCRIPT_DEBUG",
+                "SCRIPT_DEBUG",
+                on_off(script_debug),
+                bool_debug(script_debug),
+            ),
+            field_debug("WP_CACHE", "WP_CACHE", on_off(cache), bool_debug(cache)),
+            field_debug(
+                "CONCATENATE_SCRIPTS",
+                "CONCATENATE_SCRIPTS",
+                concat,
+                &concat_debug,
+            ),
+            field_debug(
+                "COMPRESS_SCRIPTS",
+                "COMPRESS_SCRIPTS",
+                compress,
+                &compress_debug,
+            ),
+            field_debug("COMPRESS_CSS", "COMPRESS_CSS", css, &css_debug),
+            field_debug(
+                "WP_ENVIRONMENT_TYPE",
+                "WP_ENVIRONMENT_TYPE",
+                env_value,
+                &env_debug,
+            ),
+            field_debug(
+                "WP_DEVELOPMENT_MODE",
+                "WP_DEVELOPMENT_MODE",
+                if mode.is_empty() {
+                    "Disabled".to_string()
+                } else {
+                    mode.clone()
+                },
+                &mode,
+            ),
+            field_debug("DB_CHARSET", "DB_CHARSET", charset.clone(), &charset),
+            field_debug("DB_COLLATE", "DB_COLLATE", collate, &collate_debug),
+            field_debug(
+                "EMPTY_TRASH_DAYS",
+                "EMPTY_TRASH_DAYS",
+                if trash.is_empty() || trash == "0" {
+                    "Empty value".to_string()
+                } else {
+                    trash.clone()
+                },
+                &trash,
+            ),
+        ],
+    })
+}
+
+fn wp_filesystem() -> Result<Section> {
+    let root = root()?;
+    let content = root.join("wp-content");
+    let state = |p: &std::path::Path| {
+        if writable(p) {
+            ("Writable", "writable")
+        } else {
+            ("Not writable", "not writable")
+        }
+    };
+    let row = |name: &str, label: &str, p: &std::path::Path| {
+        let (v, d) = state(p);
+        field_debug(name, label, v, d)
+    };
+    let fonts = content.join("uploads").join("fonts");
+    let mut fields = vec![
+        row("wordpress", "The main WordPress directory", &root),
+        row("wp-content", "The wp-content directory", &content),
+        row("uploads", "The uploads directory", &content.join("uploads")),
+        row("plugins", "The plugins directory", &content.join("plugins")),
+        row("themes", "The themes directory", &content.join("themes")),
+        if fonts.exists() {
+            row("fonts", "The fonts directory", &fonts)
+        } else {
+            field_debug(
+                "fonts",
+                "The fonts directory",
+                "Does not exist",
+                "does not exist",
+            )
+        },
+    ];
+    let mu = content.join("mu-plugins");
+    if mu.is_dir() {
+        fields.push(row("mu-plugins", "The must use plugins directory", &mu));
+    }
+    Ok(Section {
+        key: "wp-filesystem",
+        label: "Filesystem Permissions",
+        show_count: false,
+        description: Some(
+            "Shows whether WordPress is able to write to the directories it needs access to."
+                .into(),
+        ),
+        fields,
+    })
+}
+
+/// WP_Debug_Data::format( $info, 'debug' ).
+fn clipboard(sections: &[Section]) -> String {
+    let mut out = String::from("`\n");
+    for s in sections.iter().filter(|s| !s.fields.is_empty()) {
+        let count = if s.show_count {
+            format!(" ({})", s.fields.len())
+        } else {
+            String::new()
+        };
+        out.push_str(&format!("### {}{count} ###\n\n", s.key));
+        for f in s.fields.iter().filter(|f| !f.private) {
+            out.push_str(&format!("{}: {}\n", f.name, f.debug));
+        }
+        out.push('\n');
+    }
+    out.push('`');
+    out
+}
+
+/// site-health-info.php.
+fn info_tab(ctx: &mut Ctx, admin: &Admin) -> Result<String> {
+    // WP_Debug_Data::check_for_updates().
+    super::screens::wp_version_check(ctx, false)?;
+    require_unhooked(ctx, "debug_information")?;
+    let (active, inactive) = wp_themes(ctx)?;
+    let sections = vec![
+        wp_core(ctx, admin)?,
+        wp_paths_sizes()?,
+        active,
+        inactive,
+        wp_media(),
+        wp_server(),
+        wp_database(ctx)?,
+        wp_constants(ctx)?,
+        wp_filesystem()?,
+    ];
+    let status = admin_link(ctx, "site-health.php")?;
+    let copy = page::esc_attr(ctx, clipboard(&sections).as_bytes())?;
+    let mut out = format!(
+        "\n\n<div class=\"notice notice-error hide-if-js\"><p>The Site Health check requires JavaScript.</p></div>\n<div class=\"health-check-body health-check-debug-tab hide-if-no-js\">\n\t\n\t<h2>\n\t\tSite Health Info\t</h2>\n\n\t<p>\n\t\tThis page can show you every detail about the configuration of your WordPress website. For any improvements that could be made, see the <a href=\"{status}\">Site Health Status</a> page.\t</p>\n\t<p>\n\t\tIf you want to export a handy list of all the information on this page, you can use the button below to copy it to the clipboard. You can then paste it in a text file and save it to your device, or paste it in an email exchange with a support engineer or theme/plugin developer for example.\t</p>\n\n\t<div class=\"site-health-copy-buttons\">\n\t\t<div class=\"copy-button-wrapper\">\n\t\t\t<button type=\"button\" class=\"button copy-button\" data-clipboard-text=\"{copy}\">\n\t\t\t\tCopy site info to clipboard\t\t\t</button>\n\t\t\t<span class=\"success hidden\" aria-hidden=\"true\">Copied!</span>\n\t\t</div>\n\t</div>\n\n\t<div id=\"health-check-debug\" class=\"health-check-accordion\">\n\n\t\t"
+    );
+    for s in sections.iter().filter(|s| !s.fields.is_empty()) {
+        let count = if s.show_count {
+            format!("({})", s.fields.len())
+        } else {
+            String::new()
+        };
+        let spinner = if s.key == "wp-paths-sizes" {
+            "\t<span class=\"health-check-wp-paths-sizes spinner\"></span>\n\t\t\t\t\t\t\t\t\t\t\t"
+        } else {
+            "\t\t\t\t\t"
+        };
+        let description = s
+            .description
+            .as_ref()
+            .map_or("\t\t\t\t".to_string(), |d| format!("<p>{d}</p>"));
+        let key = s.key;
+        let label = page::esc_html(ctx, s.label.as_bytes())?;
+        out.push_str(&format!("\t\t\t<h3 class=\"health-check-accordion-heading\">\n\t\t\t\t<button id=\"health-check-section-{key}\" aria-expanded=\"false\" class=\"health-check-accordion-trigger\" aria-controls=\"health-check-accordion-block-{key}\" type=\"button\">\n\t\t\t\t\t<span class=\"title\">\n\t\t\t\t\t\t{label}\t\t\t\t\t\t{count}\t\t\t\t\t</span>\n\t\t\t\t\t{spinner}\t\t\t\t\t<span class=\"icon\"></span>\n\t\t\t\t</button>\n\t\t\t</h3>\n\n\t\t\t<div id=\"health-check-accordion-block-{key}\" class=\"health-check-accordion-panel\" hidden=\"hidden\">\n\t\t\t\t{description}\t\t\t\t<table class=\"widefat striped health-check-table\">\n\t\t\t\t\t<tbody>\n\t\t\t\t\t"));
+        for f in &s.fields {
+            let label = page::esc_html(ctx, f.label.as_bytes())?;
+            let value = page::esc_html(ctx, f.value.as_bytes())?;
+            if f.size {
+                out.push_str(&format!(
+                    "<tr><th scope=\"row\">{label}</th><td class=\"{}\">{value}</td></tr>",
+                    f.name
+                ));
+            } else {
+                out.push_str(&format!(
+                    "<tr><th scope=\"row\">{label}</th><td>{value}</td></tr>"
+                ));
+            }
+        }
+        out.push_str("\t\t\t\t\t</tbody>\n\t\t\t\t</table>\n\t\t\t</div>\n\t\t");
+    }
+    out.push_str("\t</div>\n</div>\n\n");
+    Ok(out)
 }

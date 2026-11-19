@@ -100,3 +100,19 @@ add_filter(
 	9,
 	3
 );
+
+/*
+ * Integrator-approved 2026-11-20 under the owner's delegation
+ * (docs/DEVIATIONS.md, "No PHP plugins are installed"): the harness's own
+ * must-use plugins and their directory are test configuration. The Site
+ * Health Info tab lists them (get_mu_plugins() ignores show_advanced_plugins),
+ * so its must-use plugin section and directory row are dropped, as on a site
+ * without them.
+ */
+add_filter(
+	'debug_information',
+	static function ( $info ) {
+		unset( $info['wp-mu-plugins'], $info['wp-filesystem']['fields']['mu-plugins'] );
+		return $info;
+	}
+);

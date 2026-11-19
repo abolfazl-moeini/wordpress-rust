@@ -214,6 +214,8 @@ struct Ctx {
     unported_write_constant: Option<&'static str>,
     /// DISABLE_WP_CRON is configured.
     disable_wp_cron: bool,
+    /// The configured WordPress constants (`[wordpress]`).
+    wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
     /// _show_post_preview() verified the preview nonce on this request.
     show_post_preview: bool,
     /// wp_set_comment_status( ..., 'approve' ) added
@@ -385,6 +387,7 @@ struct Boot {
     unported_login_constant: Option<&'static str>,
     unported_write_constant: Option<&'static str>,
     disable_wp_cron: bool,
+    wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
     mail: Arc<wprs_mail::MailConfig>,
     /// Setup mode (an empty database): install.php runs the installation.
     setup: Option<install::Setup>,
@@ -602,6 +605,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
             disable_wp_cron: state.disable_wp_cron,
+            wp_constants: Arc::clone(&state.wp_constants),
             show_post_preview: false,
             comment_status_notify: false,
             mail: Arc::clone(&state.mail),
@@ -726,6 +730,7 @@ fn start(
             .copied()
             .find(|name| config.constant(name).is_some()),
         disable_wp_cron: disable_cron,
+        wp_constants: Arc::new(config.wordpress.clone()),
         database: Arc::new(database),
         hooks: Arc::new(hooks),
         entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
@@ -983,6 +988,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     unported_login_constant: None,
                     unported_write_constant: None,
                     disable_wp_cron: false,
+                    wp_constants: Default::default(),
                     show_post_preview: false,
                     comment_status_notify: false,
                     mail: Default::default(),
@@ -1070,6 +1076,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_login_constant: None,
                 unported_write_constant: None,
                 disable_wp_cron: false,
+                wp_constants: Default::default(),
                 show_post_preview: false,
                 comment_status_notify: false,
                 mail: Default::default(),
@@ -1150,6 +1157,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_login_constant: None,
                 unported_write_constant: None,
                 disable_wp_cron: false,
+                wp_constants: Default::default(),
                 show_post_preview: false,
                 comment_status_notify: false,
                 mail: Default::default(),
@@ -1493,6 +1501,7 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         unported_login_constant: None,
         unported_write_constant: None,
         disable_wp_cron: false,
+        wp_constants: Default::default(),
         show_post_preview: false,
         comment_status_notify: false,
         mail: Default::default(),

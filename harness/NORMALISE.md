@@ -151,3 +151,16 @@ Personal data export archives (owner delegated to the integrator, approved
   order, `test`, `status` and `badge` exact; their `label`, `description` and
   `actions` text is replaced by `{runtime}`. Scripts with no such result are
   compared byte for byte as before. Every other test result is exact.
+- Site Health Info runtime fields (docs/DEVIATIONS.md, "Site Health reports
+  wprs runtime facts"): on a page with the Info tab's accordion and clipboard
+  button, the table bodies of the `wp-media` and `wp-server` sections and
+  those sections' bodies in the `data-clipboard-text` attribute are replaced
+  by `{runtime}`, as are the values of the rows "Communication with
+  WordPress.org" (wp-core: its text names the address DNS gave), "Database
+  Extension", "Client version", "Database username", "Database host",
+  "Database name" (wp-database) and "WP_HOME", "WP_SITEURL",
+  "WP_MEMORY_LIMIT", "WP_MAX_MEMORY_LIMIT" (wp-constants: the harness defines
+  the URL constants only in the reference's wp-config), and the clipboard
+  lines `extension`, `client_version`, `WP_HOME`, `WP_SITEURL`,
+  `WP_MEMORY_LIMIT` and `WP_MAX_MEMORY_LIMIT`. Section headings, row labels,
+  counts and every other value are exact.
