@@ -19,7 +19,7 @@ import time
 
 import instance
 from compare import differences, normalized
-from editor_check import fetch_as
+from editor_check import align_post_lock, fetch_as
 
 PREFIX = 'site-editor:'
 
@@ -683,7 +683,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 responses = None
                 if not write:
                     responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
-                    diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                    diffs = differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))
                 else:
                     native.wp('eval-file', checkpoint_php, 'save', str(prepared))
                     try:
@@ -729,7 +729,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                                                                  step_method, step_body)
                                                for side in origins}
                                 responses = {side: future.result() for side, future in futures.items()}
-                            found = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                            found = differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))
                             if state == 'fonts':
                                 files = {side: font_files(path) for side, path in fonts_dirs.items()}
                                 if files['reference'] != files['wprs']:
