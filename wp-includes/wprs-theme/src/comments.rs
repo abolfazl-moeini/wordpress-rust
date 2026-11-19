@@ -707,7 +707,16 @@ fn found_comments<C: ThemeContext>(ctx: &mut C, vars: &QueryVars) -> Result<i64,
 
 /// WP_Comment_Query::$max_num_pages.
 fn max_num_pages<C: ThemeContext>(ctx: &mut C, vars: &QueryVars) -> Result<i64, ThemeError> {
-    let found = found_comments(ctx, vars)?;
+    let mut found = found_comments(ctx, vars)?;
+    // get_comments() calls set_found_comments() only when the page's
+    // LIMIT ( number * ( absint( paged ) - 1 ) ), number returned ids; paged
+    // 0 gives a negative offset, a failed query and no ids.
+    if vars.number != 0 {
+        let paged = vars.paged.unwrap_or(1).unsigned_abs() as i64;
+        if paged == 0 || found <= vars.number * (paged - 1) {
+            found = 0;
+        }
+    }
     Ok(if found != 0 && vars.number != 0 {
         (found + vars.number - 1) / vars.number
     } else {
