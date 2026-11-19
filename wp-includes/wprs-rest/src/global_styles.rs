@@ -367,13 +367,19 @@ pub(crate) fn get_item<C: RestContext + 'static>(
             title.push(("raw", text(&field(&post, "post_title"))));
         }
         if fields.includes("title.rendered") {
-            // protected_title_format/private_title_format return '%s' here.
+            // The controller filters protected_title_format and
+            // private_title_format to '%s' while it prepares the item, so
+            // get_the_title() adds no prefix: render the row as a public one.
+            let mut titled = post.clone();
             if !field(&post, "post_password").is_empty()
                 || field(&post, "post_status") == b"private"
             {
-                return unsupported("titles of protected or private global styles posts");
+                require_unhooked(ctx, "protected_title_format")?;
+                require_unhooked(ctx, "private_title_format")?;
+                crate::post_writes::set(&mut titled, "post_password", Vec::new());
+                crate::post_writes::set(&mut titled, "post_status", b"publish".to_vec());
             }
-            let rendered = wprs_feeds::content::get_the_title(ctx, &post)?;
+            let rendered = wprs_feeds::content::get_the_title(ctx, &titled)?;
             title.push(("rendered", text(&rendered)));
         }
         data.push(("title", assoc(title)));

@@ -677,6 +677,9 @@ def site_editor_requests():
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),
                         ('post-only-route', '/wp/v2/media/1/sideload')]:
         out.append((f'administrator:head-{name}', 'administrator', 'HEAD', '/?rest_route=' + route, None, 'site-editor'))
+    for name, route in [('styles', '/wp/v2/global-styles/{gs}&context=edit'), ('styles-view', '/wp/v2/global-styles/{gs}')]:
+        out.append((f'administrator:private-styles:{name}', 'administrator', 'GET', '/?rest_route=' + route, None,
+                    'private-styles'))
     out.append(('anonymous:head-users', 'anonymous', 'HEAD', '/?rest_route=/wp/v2/users', None, 'site-editor'))
     for name, steps in FONT_SAVES + FONT_UPLOADS:
         out.append((f'administrator:fonts:{name}', 'administrator', 'STEPS', '', steps, 'fonts'))
@@ -769,6 +772,11 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 raise RuntimeError('Site editor state transfer differs')
                         styles = native.wp('eval', 'echo (int) WP_Theme_JSON_Resolver::get_user_global_styles_post_id();') \
                             if state == 'site-editor' else ''
+                        if state == 'private-styles':
+                            # The resolver looks up published posts only (and
+                            # would create one): read the private post's ID.
+                            styles = native.wp('eval', 'echo (int) ( get_posts( array( "post_type" => "wp_global_styles", '
+                                               '"post_status" => "private", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );')
                         steps = body if method == 'STEPS' else [(method, path, body)]
                         for step_method, step_path, step_body in steps:
                             step_path = step_path.replace('{gs}', styles)
