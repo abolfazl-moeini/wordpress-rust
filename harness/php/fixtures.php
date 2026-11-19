@@ -339,6 +339,9 @@ foreach ([
     'rest-force-trashed' => ['/wp/v2/posts/' . $rest_trash_id, ['force' => true], $logged_in_cookie, 1],
     'rest-delete-subscriber' => ['/wp/v2/posts/' . $ids['draft'], [], $subscriber_cookie, $subscriber->ID],
     'rest-delete-missing' => ['/wp/v2/posts/999999999', [], $logged_in_cookie, 1],
+    // Published posts: deleted with their comments and term counts.
+    'rest-force-published' => ['/wp/v2/posts/' . $ids['third'], ['force' => true], $logged_in_cookie, 1],
+    'rest-trash-published' => ['/wp/v2/posts/' . $ids['third'], [], $logged_in_cookie, 1],
 ] as $case => [$route, $body, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];

@@ -573,22 +573,19 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         uid,
         &format!("{}persisted_preferences", ctx.table_prefix()),
     )?;
-    // get_user_meta( ..., true ) is '' when unset; the stored preferences
-    // (REST users/me) are wp_json_encode()d with JSON_HEX_TAG |
-    // JSON_UNESCAPED_SLASHES.
+    // wp_json_encode( get_user_meta( ..., true ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ).
+    fn plain(value: &Value) -> bool {
+        match value {
+            Value::Null | Value::Bool(_) | Value::Int(_) => true,
+            Value::String(s) => std::str::from_utf8(s).is_ok(),
+            Value::Array(array) => array.iter().all(|(_, v)| plain(v)),
+            _ => false,
+        }
+    }
     let preferences = match preferences {
         None => "\"\"".to_string(),
-        Some(value) => lossy(
-            &wprs_rest::json::encode_with(
-                &value,
-                wprs_rest::json::Flags {
-                    hex_tag: true,
-                    unescaped_slashes: true,
-                    hex_amp: false,
-                },
-            )
-            .map_err(|e| format!("persisted preferences encoding: {e:?}"))?,
-        ),
+        Some(value) if plain(&value) => php_json(&super::privacy_export::value_json(&value)),
+        Some(_) => return unsupported("persisted block editor preferences with floats or objects"),
     };
     admin.scripts.add_inline_script(
         "wp-preferences",

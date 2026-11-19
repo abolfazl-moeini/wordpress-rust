@@ -212,8 +212,16 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
         wprs_feeds::content::setup_postdata(ctx, main, post);
     }
     ctx.theme_state().admin_bar = admin_bar::showing(ctx)?;
-    let body = page::render(ctx, main)?;
-    let headers = document_headers(ctx, main)?;
+    let body = if main.flags.is_embed {
+        page::render_embed(ctx, main)?
+    } else {
+        page::render(ctx, main)?
+    };
+    let mut headers = document_headers(ctx, main)?;
+    if main.flags.is_embed {
+        // header-embed.php.
+        headers.push(("X-WP-embed".into(), "true".into()));
+    }
     let status = if ctx.theme_state().sent_404 { 404 } else { 200 };
     Ok(Response {
         status,

@@ -341,13 +341,23 @@ fn post_class<C: ThemeContext>(
     post: &Row,
     main: &wprs_query::wp_query::WpQuery,
 ) -> Result<Vec<u8>, ThemeError> {
+    post_class_with(ctx, post, main, b"wp-block-post")
+}
+
+/// get_post_class( $extra, $post ), escaped and joined.
+pub(crate) fn post_class_with<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Row,
+    main: &wprs_query::wp_query::WpQuery,
+    extra: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
     let id = post_id(post);
     let post_type = field(post, "post_type");
     if !matches!(post_type.as_slice(), b"post" | b"page") {
         return unsupported("post classes for other post types");
     }
     let mut classes: Vec<Vec<u8>> = vec![
-        b"wp-block-post".to_vec(),
+        extra.to_vec(),
         format!("post-{id}").into_bytes(),
         post_type.clone(),
         [b"type-".as_slice(), &post_type].concat(),
@@ -445,7 +455,7 @@ fn post_class<C: ThemeContext>(
     for class in classes {
         escaped.push(Value::String(content::esc_attr(ctx, &class)?));
     }
-    let css_class = Value::Array(list(vec![Value::String(b"wp-block-post".to_vec())]));
+    let css_class = Value::Array(list(vec![Value::String(extra.to_vec())]));
     let filtered = apply_filters(
         ctx,
         "post_class",
