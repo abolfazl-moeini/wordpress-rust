@@ -176,6 +176,23 @@ pub fn feed_document_title<C: ThemeContext>(
     result
 }
 
+/// wp_get_shortlink( 0, 'query' ) for the queried post: home_url( '/' ) for
+/// the static front page, else `?p=ID` for public post types.
+fn shortlink<C: ThemeContext>(ctx: &mut C, post: &wprs_query::Row) -> Result<Vec<u8>, ThemeError> {
+    let id = post_id(post);
+    let post_type = content::field(post, "post_type");
+    if post_type == b"page"
+        && option(ctx, "show_on_front")? == b"page"
+        && Value::String(option(ctx, "page_on_front")?).to_int() == id
+    {
+        return home(ctx, "/");
+    }
+    if !wprs_model::registry::post_type(&post_type).is_some_and(|t| t.public) {
+        return unsupported("shortlinks of non-public post types");
+    }
+    home(ctx, &format!("?p={id}"))
+}
+
 /// get_taxonomy( $taxonomy )->labels->singular_name for public taxonomies.
 pub(crate) fn taxonomy_singular_name(taxonomy: &[u8]) -> Result<&'static [u8], ThemeError> {
     match taxonomy {
@@ -1679,8 +1696,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
                 .concat(),
             );
         }
-        let id = post_id(post);
-        let shortlink = home(ctx, &format!("?p={id}"))?;
+        let shortlink = shortlink(ctx, post)?;
         let shortlink = esc_url(ctx, &shortlink)?;
         head.extend(
             [
@@ -1778,7 +1794,7 @@ pub fn link_headers<C: ThemeContext>(
     if main.flags.is_singular
         && let Some(QueriedObject::Post(post)) = &queried
     {
-        let shortlink = home(ctx, &format!("?p={}", post_id(post)))?;
+        let shortlink = shortlink(ctx, post)?;
         headers.push((
             "Link".to_string(),
             format!("<{}>; rel=shortlink", String::from_utf8_lossy(&shortlink)),

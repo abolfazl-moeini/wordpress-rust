@@ -1400,11 +1400,26 @@ pub fn render<C: ThemeContext>(
             if boolean(block, "isLink", true) {
                 let home = content::home_url(ctx, b"")?;
                 let home = content::esc_url(ctx, &home)?;
-                let current = ctx
-                    .theme_state()
-                    .main
-                    .as_ref()
-                    .is_some_and(|main| main.flags.is_home && !main.flags.is_paged);
+                // ! is_paged() && ( is_front_page() || is_home() &&
+                // page_for_posts !== get_queried_object_id() ).
+                let main = ctx.theme_state().main.clone().unwrap_or_default();
+                let current = if main.flags.is_paged {
+                    false
+                } else {
+                    let (queried, queried_id) =
+                        wprs_query::wp_query::get_queried_object(ctx, &main)?;
+                    crate::page::is_front_page(ctx, &main, &queried)?
+                        || main.flags.is_home && {
+                            let posts_page = wprs_options::get(ctx, "page_for_posts", None)?;
+                            Value::String(match posts_page {
+                                Value::String(s) => s,
+                                Value::Int(n) => n.to_string().into_bytes(),
+                                _ => Vec::new(),
+                            })
+                            .to_int()
+                                != queried_id
+                        }
+                };
                 let aria = if current {
                     b" aria-current=\"page\"".as_slice()
                 } else {
