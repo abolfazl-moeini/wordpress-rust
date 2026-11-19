@@ -49,6 +49,12 @@ capabilities) and M5 (REST reads).
   Latest-posts (excerpts, author, dates, category/author filters, legacy and
   grid layouts): 132 exact probes (`harness/latest_posts_check.py`). Featured
   images with a thumbnail, `full_post` content and string categories refuse.
+  [gallery] shortcode, duotone (custom hex and CSS values), template-part
+  theme injection in content, page-template body classes, static-front
+  shortlinks. Unit family (2026-11-19, local raw diff, not a gate run): plain
+  648/697 byte-identical; postname, custom, static-front, theme-2024/2023
+  left with only oEmbed, core/rss (need the M10 HTTP client), playlist,
+  accordion, tabs and deferred static paths.
 - Logged-in TT5 pages: persisted cookie sessions, role/capability-visible private
   posts, toolbar nodes/assets/bump styles, body classes, comment edit links,
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
@@ -132,8 +138,10 @@ capabilities) and M5 (REST reads).
 ## In progress
 
 Lost-password POST, comment submission, authenticated admin screens, draft
-and future previews, remaining theme branches. Galleries, media playback,
-shortcodes in HTML attributes and non-hover navigation colors refuse.
+and future previews, remaining theme branches. Media playback (playlist),
+accordion/tabs interactivity state, oEmbed, core/rss, shortcodes in HTML
+attributes and non-hover navigation colors refuse. port/frontend-render is
+ahead of main by ungated commits; gate and merge it next.
 Missing-static-path fallthrough is deferred (asset checks require 404).
 
 ## Next tasks
