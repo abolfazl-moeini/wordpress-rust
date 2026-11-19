@@ -233,6 +233,51 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
     })
 }
 
+/// wp-links-opml.php: wp-load.php only (no wp(), so no send_headers), then
+/// the OPML document. Ported for sites whose link categories hold no links:
+/// get_categories() hides empty terms, so the body has no outlines.
+pub fn links_opml<C: ThemeContext>(ctx: &mut C) -> Result<Response, ThemeError> {
+    if ctx.hooks().has("opml_head", None, None).to_bool() {
+        return Err(ThemeError::Unsupported("opml_head callbacks".into()));
+    }
+    let prefix = ctx.table_prefix();
+    let nonempty = ctx.query_column(&format!(
+        "SELECT COUNT(*) FROM {prefix}term_taxonomy WHERE taxonomy = 'link_category' AND count > 0"
+    ))?;
+    if nonempty
+        .first()
+        .is_some_and(|n| Value::String(n.clone()).to_int() != 0)
+    {
+        return Err(ThemeError::Unsupported("OPML link outlines".into()));
+    }
+    let charset = match wprs_options::get(ctx, "blog_charset", None)? {
+        Value::String(s) => s,
+        _ => return Err(ThemeError::Unsupported("non-string blog_charset".into())),
+    };
+    let name = page::bloginfo_display(ctx, "name", "blogname")?;
+    let name = wprs_feeds::content::esc_attr(ctx, &name)?;
+    let created = wprs_php::date::gmdate("D, d M Y H:i:s", ctx.request_time()?)
+        .ok_or_else(|| ThemeError::Unsupported("request time outside range".into()))?;
+    let generator = wprs_feeds::rss2::the_generator_of(ctx, "comment")?;
+    let mut body =
+        b"<?xml version=\"1.0\"?>\n<opml version=\"1.0\">\n\t<head>\n\t\t<title>\n\t\tLinks for "
+            .to_vec();
+    body.extend(name);
+    body.extend(b"\t\t</title>\n\t\t<dateCreated>");
+    body.extend(created.into_bytes());
+    body.extend(b" GMT</dateCreated>\n\t\t");
+    body.extend(generator);
+    body.extend(b"\t</head>\n\t<body>\n</body>\n</opml>\n");
+    Ok(Response {
+        status: 200,
+        headers: vec![(
+            "Content-Type".into(),
+            format!("text/xml; charset={}", String::from_utf8_lossy(&charset)),
+        )],
+        body,
+    })
+}
+
 /// wp-trackback.php for a GET request (no trackback fields posted): the
 /// redirect to the post's permalink.
 pub fn trackback<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {

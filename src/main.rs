@@ -2458,6 +2458,14 @@ fn dispatch(
     if path == "/wp-cron.php" {
         return cron::serve(ctx, query);
     }
+    if path == "/wp-links-opml.php" && matches!(ctx.method.as_str(), "GET" | "HEAD") {
+        if wprs_php::functions::parse_str(query.as_bytes()).is_none() {
+            return Ok(None);
+        }
+        return wprs_theme::links_opml(ctx)
+            .map(Some)
+            .map_err(|error| error.to_string());
+    }
     if let Some(response) = admin::serve(ctx, path, query)? {
         return Ok(Some(response));
     }

@@ -46,7 +46,7 @@ fn esc_url<C: ThemeContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, ThemeE
 }
 
 /// get_bloginfo( $show, 'display' ).
-fn bloginfo_display<C: ThemeContext>(
+pub(crate) fn bloginfo_display<C: ThemeContext>(
     ctx: &mut C,
     show: &str,
     option_name: &str,
