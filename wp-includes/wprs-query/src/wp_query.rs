@@ -1,9 +1,7 @@
 //! wp-includes/class-wp-query.php: parse_query, parse_tax_query, parse_search
 //! and get_posts for anonymous requests with `fields => all`.
 //!
-//! Not ported (explicit errors): meta queries (meta_key, meta_value,
-//! meta_query), comment_count, post_password/has_password, title,
-//! comment_status/ping_status, non-string post_mime_type, `perm` beyond the
+//! Not ported (explicit errors): non-string post_mime_type, `perm` beyond the
 //! core types, query caching and `posts_*` filters other than
 //! `posts_request`/`the_posts`, which run with their source arguments.
 use crate::date_query::{DateQuery, wp_checkdate};
@@ -737,17 +735,8 @@ impl WpQuery {
         Self::fill_query_vars(&mut self.vars);
         let prefix = ctx.table_prefix();
         let posts = format!("{prefix}posts");
-        for name in [
-            "comment_count",
-            "post_password",
-            "has_password",
-            "caller_get_posts",
-            "comment_status",
-            "ping_status",
-        ] {
-            if !var_empty(&self.vars, name) {
-                return Err(QueryError::Unsupported("advanced WP_Query arguments"));
-            }
+        if !var_empty(&self.vars, "caller_get_posts") {
+            return Err(QueryError::Unsupported("advanced WP_Query arguments"));
         }
         // apply_filters( 'wp_allow_query_attachment_by_filename', false ),
         // then remove_all_filters().
@@ -951,8 +940,12 @@ impl WpQuery {
                 break;
             }
         }
-        if !s(q, "title")?.is_empty() {
-            return Err(QueryError::Unsupported("title queries"));
+        let title = s(q, "title")?;
+        if !title.is_empty() {
+            where_ += &format!(
+                " AND {posts}.post_title = {}",
+                quote(&stripslashes(&title))?
+            );
         }
         let name = s(q, "name")?;
         let pagename = s(q, "pagename")?;
@@ -1295,6 +1288,40 @@ impl WpQuery {
                 user.unwrap_or(0).unsigned_abs()
             );
         }
+        // Matching by comment count.
+        if let Some(count) = get(&self.vars, "comment_count").filter(|v| !matches!(v, Value::Null))
+        {
+            let clause: Option<(Vec<u8>, i64)> = match count {
+                Value::Array(clause) => match clause.get(&Key::from_bytes(b"value".to_vec())) {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Array(_)) => {
+                        return Err(QueryError::Unsupported("array comment_count values"));
+                    }
+                    Some(value) => {
+                        let compare = match clause.get(&Key::from_bytes(b"compare".to_vec())) {
+                            None => b"=".to_vec(),
+                            Some(Value::String(c)) => c.clone(),
+                            Some(_) => b"".to_vec(),
+                        };
+                        Some((compare, value.to_int()))
+                    }
+                },
+                v if v.numeric_value().is_some() || matches!(v, Value::Int(_)) => {
+                    Some((b"=".to_vec(), v.to_int()))
+                }
+                _ => None,
+            };
+            if let Some((compare, value)) = clause {
+                let compare = match compare.as_slice() {
+                    b"=" | b"!=" | b">" | b">=" | b"<" | b"<=" => compare,
+                    _ => b"=".to_vec(),
+                };
+                where_ += &format!(
+                    " AND {posts}.comment_count {} {value}",
+                    String::from_utf8_lossy(&compare)
+                );
+            }
+        }
         where_ += &search;
         where_ += &whichauthor;
         // MIME-Type stuff for attachment browsing.
@@ -1474,6 +1501,28 @@ impl WpQuery {
         } else {
             format!(" AND {posts}.post_type = 'post'")
         };
+        match get(&self.vars, "post_password") {
+            Some(v) if !matches!(v, Value::Null) => {
+                let password = php_string(Some(v))?;
+                where_ += &format!(" AND {posts}.post_password = {}", quote(&password)?);
+                if var_empty(&self.vars, "perm") {
+                    set(&mut self.vars, "perm", text(b"readable"));
+                }
+            }
+            _ => match get(&self.vars, "has_password") {
+                Some(v) if !matches!(v, Value::Null) => {
+                    let op = if v.to_bool() { "!=" } else { "=" };
+                    where_ += &format!(" AND {posts}.post_password {op} ''");
+                }
+                _ => {}
+            },
+        }
+        for column in ["comment_status", "ping_status"] {
+            if !var_empty(&self.vars, column) {
+                let value = php_string(get(&self.vars, column))?;
+                where_ += &format!(" AND {posts}.{column} = {} ", quote(&value)?);
+            }
+        }
         let mut q_status: Vec<Vec<u8>> = Vec::new();
         // An array post_status was sanitized and sorted by parse_query.
         let status_list: Option<Vec<Vec<u8>>> = match get(&self.vars, "post_status") {

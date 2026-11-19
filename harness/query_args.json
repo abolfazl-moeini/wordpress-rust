@@ -511,5 +511,169 @@
     }
    ]
   }
+ },
+ {
+  "id": "title",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "title": " Harness published "
+  }
+ },
+ {
+  "id": "title-slashes",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "title": "It\\'s"
+  }
+ },
+ {
+  "id": "title-missing",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "title": "No such title"
+  }
+ },
+ {
+  "id": "comment-count-zero",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "comment_count": 0
+  }
+ },
+ {
+  "id": "comment-count-numeric-string",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "comment_count": "5"
+  }
+ },
+ {
+  "id": "comment-count-gt",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "comment_count": {
+    "value": 1,
+    "compare": ">"
+   }
+  }
+ },
+ {
+  "id": "comment-count-bogus-compare",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "comment_count": {
+    "value": "2",
+    "compare": "LIKE"
+   }
+  }
+ },
+ {
+  "id": "comment-count-no-value",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "comment_count": {
+    "compare": ">"
+   }
+  }
+ },
+ {
+  "id": "comment-count-letters",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "comment_count": "abc"
+  }
+ },
+ {
+  "id": "has-password-true",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "has_password": true
+  }
+ },
+ {
+  "id": "has-password-false",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "has_password": false
+  }
+ },
+ {
+  "id": "post-password",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "post_password": "harness-password"
+  }
+ },
+ {
+  "id": "post-password-empty",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "post_password": ""
+  }
+ },
+ {
+  "id": "post-password-and-has",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "post_password": "x",
+   "has_password": false
+  }
+ },
+ {
+  "id": "comment-status-open",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "comment_status": "open"
+  }
+ },
+ {
+  "id": "ping-status-closed",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "ping_status": "closed"
+  }
+ },
+ {
+  "id": "statuses-both",
+  "args": {
+   "post_status": "any",
+   "orderby": "ID",
+   "order": "ASC",
+   "comment_status": "closed",
+   "ping_status": "open",
+   "has_password": false
+  }
  }
 ]
