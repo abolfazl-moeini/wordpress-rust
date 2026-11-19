@@ -92,7 +92,8 @@ pub fn parse_str(query: &[u8]) -> Option<crate::PhpArray> {
 }
 
 /// parse_str() that also accepts the plain list form `name[]=value`
-/// (appended to `$name`, replacing a string value). Every other bracketed
+/// (appended to `$name`, replacing a string value) and the integer-keyed
+/// form `name[5]=value` (a canonical decimal key). Every other bracketed
 /// name is refused with None, as in [`parse_str`].
 pub fn parse_str_lists(query: &[u8]) -> Option<crate::PhpArray> {
     let mut out = crate::PhpArray::new();
@@ -112,8 +113,22 @@ pub fn parse_str_lists(query: &[u8]) -> Option<crate::PhpArray> {
             continue;
         }
         let list = name.ends_with(b"[]");
+        let mut index = None;
         if list {
             name.truncate(name.len() - 2);
+        } else if name.ends_with(b"]")
+            && let Some(open) = name.iter().rposition(|c| *c == b'[')
+        {
+            let digits = &name[open + 1..name.len() - 1];
+            let canonical = !digits.is_empty()
+                && digits.iter().all(u8::is_ascii_digit)
+                && (digits == b"0" || digits[0] != b'0')
+                && digits.len() < 19;
+            if !canonical {
+                return None;
+            }
+            index = std::str::from_utf8(digits).ok()?.parse::<i64>().ok();
+            name.truncate(open);
         }
         if name.is_empty() || name.contains(&b'[') || name.contains(&b']') {
             return None;
@@ -125,7 +140,14 @@ pub fn parse_str_lists(query: &[u8]) -> Option<crate::PhpArray> {
         }
         let key = crate::Key::from_bytes(name);
         let value = crate::Value::String(urldecode(value));
-        if list {
+        if let Some(index) = index {
+            let mut items = match out.get(&key) {
+                Some(crate::Value::Array(items)) => items.clone(),
+                _ => crate::PhpArray::new(),
+            };
+            items.insert(crate::Key::Int(index), value);
+            out.insert(key, crate::Value::Array(items));
+        } else if list {
             let mut items = match out.get(&key) {
                 Some(crate::Value::Array(items)) => items.clone(),
                 _ => crate::PhpArray::new(),
@@ -154,4 +176,15 @@ pub fn md5_hex(data: &[u8]) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+#[cfg(test)]
+mod parse_lists_tests {
+    #[test]
+    fn indexed_and_list_keys() {
+        let parsed =
+            super::parse_str_lists(b"action=delete&users%5B%5D=9&error=true&delete_option[5]=x")
+                .unwrap();
+        assert_eq!(parsed.iter().count(), 4);
+    }
 }

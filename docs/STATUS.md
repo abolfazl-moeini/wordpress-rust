@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (edit-tags.php and term.php for categories and tags).
+Updated: 2026-11-19 (users.php, user/profile updates, discussion/media/privacy settings).
 
 ## Scope and priority
 
@@ -75,14 +75,23 @@ capabilities) and M5 (REST reads).
   moderation result and error notices, and every role's row rules
   (`admin:edit-comments`, 29 screens); search, type filter, sorting, paging
   and the `same` notice refuse.
-- Term screens (category, post_tag, link_category, wp_pattern_category):
-  edit-tags.php list, form actions, term.php and the add-tag/delete-tag/
-  inline-save-tax Ajax actions over shared term write cores (slashing,
-  parent-suffix slugs, loops, term meta, menu items). `admin:edit-tags` 58
-  screens (plus 15 on the unit fixture), `admin:term-writes` 80 programs.
-  Shared term IDs and unknown post types refuse. edit.php has nested category
-  filters/checklists and the post format filter; nav-menus.php and
-  widgets.php give the block theme's die pages.
+- Term screens (category, post_tag, link_category, wp_pattern_category): list,
+  form/Ajax actions, term.php (`admin:edit-tags` 66 + 15 unit screens,
+  `admin:term-writes` 80); edit.php nested category filters, post formats;
+  nav-menus.php/widgets.php die pages. Shared term IDs refuse.
+- Users: users.php list (role views, search, sorting, paging, messages,
+  hidden columns, per-page), bulk role change and the delete confirmation
+  and dodelete flows with reassignment; user-edit.php and profile.php
+  updates through edit_user()/wp_update_user() (`admin:users` 54 screens,
+  `admin:user-writes` 40 programs). Deleting a user's own posts or links,
+  mail (reset, new user, password/email change) and the user-new.php and
+  user-edit.php forms (random `data-pw`, owner rule pending) refuse.
+- Settings: options-discussion.php (with the forced-default avatar picker),
+  options-media.php, options-privacy.php (set-privacy-page, missing/trashed
+  page errors) and the discussion/media/writing options.php saves
+  (`admin:settings` 11 screens, `admin:settings-writes` 13 programs). The
+  writing form (random strings), permalinks (got_url_rewrite, owner
+  decision pending), creating the privacy page and the policy guide refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 
@@ -91,7 +100,7 @@ capabilities) and M5 (REST reads).
 `./harness/run quick` exits 0 when the failing set equals
 `harness/known-failures/smoke.json`.
 
-- Latest smoke run (2026-11-19): 107,654 cases, three known failures; the only
+- Latest smoke run (2026-11-19): 108,486 cases, three known failures; the only
   new one is the owner-accepted machine-only `media:upload` raw-jpeg timing.
   Oracle guard passes; fmt, Clippy, tests and build pass. No baseline additions.
 - HTTP: 495 of 495 pass, including the four-role front-end matrix. The baseline
