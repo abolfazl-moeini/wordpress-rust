@@ -223,10 +223,26 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
             403,
         );
     }
-    if !empty(bytes(&request.get, "adminhash").as_ref())
-        || bytes(&request.get, "dismiss").is_some_and(|d| d == b"new_admin_email")
-    {
-        return unsupported("admin email change confirmations");
+    // Admin email change requests.
+    match get(&request.get, "adminhash") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(hash)) if empty(Some(&hash)) => {}
+        Some(Value::String(hash)) => return confirm_admin_email(ctx, admin, &hash),
+        // hash_equals() throws a TypeError for a non-string argument.
+        Some(_) => return unsupported("non-string adminhash arguments"),
+    }
+    if matches!(get(&request.get, "dismiss"), Some(Value::String(d)) if d == b"new_admin_email") {
+        // check_admin_referer( 'dismiss-' . get_current_blog_id() . '-new_admin_email' ).
+        require_unhooked(ctx, "check_admin_referer")?;
+        if !verify_nonce(ctx, request, "dismiss-1-new_admin_email")? {
+            let referer = raw_referer(request)?;
+            return nonce_ays(ctx, admin, referer.as_deref());
+        }
+        wprs_options::delete(ctx, "adminhash").map_err(|e| e.to_string())?;
+        wprs_options::delete(ctx, "new_admin_email").map_err(|e| e.to_string())?;
+        let location = crate::login::admin_url(ctx, "options-general.php?updated=true", "admin")?;
+        let headers = super::page::response_headers(ctx, admin)?;
+        return crate::login::redirect(ctx, headers, location, 302);
     }
     for hook in [
         "whitelist_options",
@@ -345,11 +361,18 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
                 }
             }
             "new_admin_email" => {
-                // update_option_new_admin_email() mails a confirmation when
-                // the address differs from admin_email.
-                let admin_email = option(ctx, "admin_email")?;
-                if !matches!(&value, Value::String(v) if Value::String(v.clone()) == admin_email) {
-                    return unsupported("admin email change requests");
+                // update_option_new_admin_email() (below) mails a
+                // confirmation; its filters' callbacks are not ported.
+                for hook in ["new_admin_email_content", "new_admin_email_subject"] {
+                    require_unhooked(ctx, hook)?;
+                }
+                // switch_to_user_locale(): only en_US is ported; refused
+                // here, before the first write.
+                if value != option(ctx, "admin_email")? {
+                    let (_, locale) = current_login_and_locale(ctx)?;
+                    if !locale.is_empty() && locale != b"en_US" {
+                        return unsupported("admin email confirmations in a user locale");
+                    }
                 }
             }
             _ => {}
@@ -376,6 +399,11 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
                 &Value::Null,
             )
             .map_err(|e| e.to_string())?;
+        }
+        if changed && name == "new_admin_email" {
+            // The add_/update_option_new_admin_email action's default callback.
+            let value = option(ctx, "new_admin_email")?;
+            update_option_new_admin_email(ctx, &value)?;
         }
         // delete_get_calendar_cache() for start_of_week and gmt_offset only
         // clears the request's object cache entry.
@@ -492,6 +520,191 @@ pub(crate) fn nonce_ays(ctx: &mut Ctx, admin: &Admin, referer: Option<&[u8]>) ->
         html.push_str(&format!("</p><p><a href=\"{url}\">Please try again.</a>"));
     }
     super::screens::die(ctx, admin, &html, Some("An error occurred."), 403)
+}
+
+/// wp-admin/includes/misc.php::update_option_new_admin_email( $old, $value ):
+/// stores the confirmation hash in `adminhash` and mails the confirmation
+/// link to the new address.
+fn update_option_new_admin_email(ctx: &mut Ctx, value: &Value) -> Result<()> {
+    let admin_email = option(ctx, "admin_email")?;
+    let Value::String(email) = value else {
+        return unsupported("non-string new_admin_email values");
+    };
+    if admin_email == *value || !wprs_formatting::email::is_email(ctx, email).to_bool() {
+        return Ok(());
+    }
+    // md5( $value . time() . wp_rand() ).
+    let mut random = [0u8; 4];
+    getrandom::fill(&mut random).map_err(|_| "random source".to_string())?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let seed = [
+        email.as_slice(),
+        now.to_string().as_bytes(),
+        u32::from_le_bytes(random).to_string().as_bytes(),
+    ]
+    .concat();
+    let hash = wprs_php::functions::md5_hex(&seed);
+    let mut stored = PhpArray::new();
+    stored.insert(
+        Key::from_bytes(b"hash".to_vec()),
+        Value::String(hash.clone().into_bytes()),
+    );
+    stored.insert(
+        Key::from_bytes(b"newemail".to_vec()),
+        Value::String(email.clone()),
+    );
+    wprs_options::update(ctx, "adminhash", Value::Array(stored), &Value::Bool(false))
+        .map_err(|e| e.to_string())?;
+    // switch_to_user_locale( get_current_user_id() ): en_US, checked in
+    // handle() before the first write.
+    let (login, _) = current_login_and_locale(ctx)?;
+    let admin_url =
+        crate::login::admin_url(ctx, &format!("options.php?adminhash={hash}"), "admin")?;
+    let admin_url = super::page::esc_url(ctx, &admin_url)?;
+    let home = crate::login::home_url(ctx, "")?;
+    let blogname = option(ctx, "blogname")?;
+    let Value::String(blogname) = blogname else {
+        return unsupported("non-string blogname");
+    };
+    let site_name =
+        wprs_mail::notify::wp_specialchars_decode(&blogname, wprs_mail::notify::Quotes::Both);
+    let content = b"Howdy,\n\nA site administrator (###USERNAME###) recently requested to have the\nadministration email address changed on this site:\n###SITEURL###\n\nTo confirm this change, please click on the following link:\n###ADMIN_URL###\n\nYou can safely ignore and delete this email if you do not want to\ntake this action.\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###"
+        .to_vec();
+    let content = str_replace(content, b"###USERNAME###", &login);
+    let content = str_replace(content, b"###ADMIN_URL###", admin_url.as_bytes());
+    let content = str_replace(content, b"###EMAIL###", email);
+    let content = str_replace(content, b"###SITENAME###", &site_name);
+    let content = str_replace(content, b"###SITEURL###", &home);
+    let site_title = if blogname.is_empty() {
+        match wprs_formatting::url_parse::wp_parse_url(&home, 1) {
+            Value::String(host) => host,
+            _ => Vec::new(),
+        }
+    } else {
+        site_name
+    };
+    let subject = [b"[".as_slice(), &site_title, b"] New Admin Email Address"].concat();
+    wprs_mail::wp_mail(
+        ctx,
+        Value::String(email.clone()),
+        Value::String(subject),
+        Value::String(content),
+        Value::String(Vec::new()),
+        Value::Array(PhpArray::new()),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The current user's login and `locale` user meta.
+fn current_login_and_locale(ctx: &mut Ctx) -> Result<(Vec<u8>, Vec<u8>)> {
+    use wprs_query::QueryContext;
+    let prefix = ctx.table_prefix();
+    let user = ctx.current_user;
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT u.user_login, (SELECT meta_value FROM {prefix}usermeta WHERE user_id = u.ID AND meta_key = 'locale' ORDER BY umeta_id LIMIT 1) AS locale FROM {prefix}users u WHERE u.ID = {user} LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    let column = |name: &str| {
+        rows.first()
+            .and_then(|row| wprs_query::wp_query::post_field(row, name))
+            .unwrap_or_default()
+            .to_vec()
+    };
+    Ok((column("user_login"), column("locale")))
+}
+
+/// wp-admin/options.php's `$_GET['adminhash']` branch: the emailed
+/// confirmation link of update_option_new_admin_email().
+fn confirm_admin_email(ctx: &mut Ctx, admin: &Admin, hash: &[u8]) -> Result<Response> {
+    let details = option(ctx, "adminhash")?;
+    let mut redirect = "options-general.php?updated=false";
+    if let Value::Array(details) = &details {
+        let stored = match details.get(&Key::from_bytes(b"hash".to_vec())) {
+            Some(Value::String(stored)) => stored.clone(),
+            // hash_equals() throws a TypeError for a non-string known string.
+            _ => return unsupported("adminhash values without a string hash"),
+        };
+        let newemail = details
+            .get(&Key::from_bytes(b"newemail".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null);
+        if stored == hash && newemail.to_bool() {
+            for hook in [
+                "send_site_admin_email_change_email",
+                "site_admin_email_change_email",
+            ] {
+                require_unhooked(ctx, hook)?;
+            }
+            let old = option(ctx, "admin_email")?;
+            let changed = wprs_options::update(ctx, "admin_email", newemail, &Value::Null)
+                .map_err(|e| e.to_string())?;
+            if changed {
+                // The update_option_admin_email action's callback
+                // (wp-admin/includes/admin-filters.php).
+                let new = option(ctx, "admin_email")?;
+                wp_site_admin_email_change_notification(ctx, &old, &new)?;
+            }
+            wprs_options::delete(ctx, "adminhash").map_err(|e| e.to_string())?;
+            wprs_options::delete(ctx, "new_admin_email").map_err(|e| e.to_string())?;
+            redirect = "options-general.php?updated=true";
+        }
+    }
+    let location = crate::login::admin_url(ctx, redirect, "admin")?;
+    let headers = super::page::response_headers(ctx, admin)?;
+    crate::login::redirect(ctx, headers, location, 302)
+}
+
+/// wp-includes/functions.php::wp_site_admin_email_change_notification().
+fn wp_site_admin_email_change_notification(ctx: &mut Ctx, old: &Value, new: &Value) -> Result<()> {
+    let (Value::String(old), Value::String(new)) = (old, new) else {
+        return unsupported("non-string admin_email values");
+    };
+    // empty( $old_email ) || 'you@example.com' === $old_email.
+    if empty(Some(old)) || old == b"you@example.com" {
+        return Ok(());
+    }
+    let Value::String(blogname) = option(ctx, "blogname")? else {
+        return unsupported("non-string blogname");
+    };
+    let site_name =
+        wprs_mail::notify::wp_specialchars_decode(&blogname, wprs_mail::notify::Quotes::Both);
+    let home = crate::login::home_url(ctx, "")?;
+    let message = b"Hi,\n\nThis notice confirms that the admin email address was changed on ###SITENAME###.\n\nThe new admin email address is ###NEW_EMAIL###.\n\nThis email has been sent to ###OLD_EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###"
+        .to_vec();
+    let message = str_replace(message, b"###OLD_EMAIL###", old);
+    let message = str_replace(message, b"###NEW_EMAIL###", new);
+    let message = str_replace(message, b"###SITENAME###", &site_name);
+    let message = str_replace(message, b"###SITEURL###", &home);
+    // sprintf( '[%s] Admin Email Changed', $site_name ).
+    let subject = [b"[".as_slice(), &site_name, b"] Admin Email Changed"].concat();
+    wprs_mail::wp_mail(
+        ctx,
+        Value::String(old.clone()),
+        Value::String(subject),
+        Value::String(message),
+        Value::String(Vec::new()),
+        Value::Array(PhpArray::new()),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// str_replace() of one byte string.
+fn str_replace(text: Vec<u8>, needle: &[u8], with: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        if text[i..].starts_with(needle) {
+            out.extend_from_slice(with);
+            i += needle.len();
+        } else {
+            out.push(text[i]);
+            i += 1;
+        }
+    }
+    out
 }
 
 /// get_option( 'upload_url_path' ) || ( get_option( 'upload_path' ) &&

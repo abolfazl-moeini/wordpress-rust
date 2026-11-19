@@ -1166,10 +1166,43 @@ pub(crate) fn delete_item<C: RestContext + 'static>(
         Some(Value::String(s)) if s == b"false" || s == b"0" => false,
         Some(_) => return unsupported("template force arguments outside booleans"),
     };
-    if !force {
-        return unsupported("trashing templates");
-    }
     let wp_id = template.wp_id.unwrap_or(0);
+    if !force {
+        // Otherwise, only trash if we haven't already.
+        if template.status == "trash" {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_template_already_trashed",
+                message: "The template has already been deleted.",
+                status: 410,
+            }));
+        }
+        // wp_trash_post( $id ), then $template->status = 'trash' and the
+        // template (as loaded before trashing) is prepared with its links.
+        let post_type = if ty.name == WP_TEMPLATE.name {
+            &crate::posts::WP_TEMPLATE
+        } else {
+            &crate::posts::WP_TEMPLATE_PART
+        };
+        let mut post = crate::posts::get_post(ctx, wp_id)?.ok_or(RestError::Database)?;
+        let status = crate::post_writes::field(&post, "post_status");
+        if status != b"publish" {
+            return unsupported("trashing template posts outside publish");
+        }
+        crate::post_deletes::delete_checks(ctx, post_type, wp_id, &status)?;
+        let p = ctx.table_prefix();
+        if !ctx
+            .query_column(&format!(
+                "SELECT comment_ID FROM {p}comments WHERE comment_post_ID = {wp_id} LIMIT 1"
+            ))?
+            .is_empty()
+        {
+            return unsupported("trashing templates with comments");
+        }
+        crate::post_deletes::trash(ctx, post_type, wp_id, &mut post, status)?;
+        let mut template = template;
+        template.status = "trash".into();
+        return prepare_template(ctx, ty, template, "edit").map(Ok);
+    }
     // $previous->get_data(): the data without links.
     let previous = prepare_template(ctx, ty, template, "edit")?.data;
     delete_template_post(ctx, ty, wp_id)?;
