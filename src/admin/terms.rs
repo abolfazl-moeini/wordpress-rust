@@ -1769,7 +1769,7 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<S
 
 /// wp_validate_redirect( $location, false ) for the referers the term forms
 /// carry: a root-relative path, or an absolute URL on the site's host.
-fn validated(ctx: &mut Ctx, location: Vec<u8>) -> Result<Vec<u8>> {
+pub(crate) fn validated(ctx: &mut Ctx, location: Vec<u8>) -> Result<Vec<u8>> {
     let home = page::option_bytes(ctx, "home")?;
     let origin_end = home
         .iter()
@@ -1799,7 +1799,7 @@ fn validated(ctx: &mut Ctx, location: Vec<u8>) -> Result<Vec<u8>> {
 
 /// wp_get_referer(): `_wp_http_referer`, else the Referer header, unless it
 /// is the current request.
-fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<Vec<u8>>> {
+pub(crate) fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<Vec<u8>>> {
     let raw = match request.request_value("_wp_http_referer") {
         Some(Value::String(value)) if !value.is_empty() && value != b"0" => unslash(&value),
         _ => match ctx
@@ -1820,7 +1820,7 @@ fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<Vec<u8>>> {
 }
 
 /// remove_query_arg( $keys, $url ).
-fn remove_args(ctx: &mut Ctx, keys: &[&str], url: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn remove_args(ctx: &mut Ctx, keys: &[&str], url: &[u8]) -> Result<Vec<u8>> {
     let removed: Vec<(Vec<u8>, Value)> = keys
         .iter()
         .map(|key| (key.as_bytes().to_vec(), Value::Bool(false)))
@@ -1828,7 +1828,7 @@ fn remove_args(ctx: &mut Ctx, keys: &[&str], url: &[u8]) -> Result<Vec<u8>> {
     wprs_formatting::query_arg::add_query_arg(ctx, &removed, url).map_err(|e| e.to_string())
 }
 
-fn add_args(ctx: &mut Ctx, args: &[(&str, Value)], url: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn add_args(ctx: &mut Ctx, args: &[(&str, Value)], url: &[u8]) -> Result<Vec<u8>> {
     let added: Vec<(Vec<u8>, Value)> = args
         .iter()
         .map(|(key, value)| (key.as_bytes().to_vec(), value.clone()))
@@ -1838,7 +1838,7 @@ fn add_args(ctx: &mut Ctx, args: &[(&str, Value)], url: &[u8]) -> Result<Vec<u8>
 
 /// check_admin_referer( $action, $field ): None when the nonce verifies,
 /// otherwise the wp_nonce_ays() page.
-fn check_admin_referer(
+pub(crate) fn check_admin_referer(
     ctx: &mut Ctx,
     admin: &Admin,
     request: &Request,
@@ -1857,7 +1857,7 @@ fn check_admin_referer(
     )?))
 }
 
-fn permission_die(ctx: &mut Ctx, admin: &Admin, message: &str) -> Result<Response> {
+pub(crate) fn permission_die(ctx: &mut Ctx, admin: &Admin, message: &str) -> Result<Response> {
     let html = format!("<h1>You need a higher level of permission.</h1><p>{message}</p>");
     super::screens::die(ctx, admin, &html, None, 403)
 }

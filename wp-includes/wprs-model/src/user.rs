@@ -787,7 +787,7 @@ pub fn update_activation_key<C: UserContext>(
 }
 
 /// user.php::wp_maybe_update_user_counts / wp_update_user_counts, single site.
-fn maybe_update_user_counts<C: UserContext>(ctx: &mut C) -> Result<(), ModelError> {
+pub fn maybe_update_user_counts<C: UserContext>(ctx: &mut C) -> Result<(), ModelError> {
     let count = match wprs_options::get(ctx, "user_count", Some(Value::Int(-1)))? {
         Value::Int(count) => count,
         Value::String(count) => std::str::from_utf8(&count)

@@ -12,15 +12,19 @@ mod edit;
 mod edit_form_blocks;
 mod editor;
 mod iframe_assets;
+mod list_table;
 mod media;
 mod media_enqueue;
 mod menu;
 mod options;
 mod page;
+mod privacy;
 mod profile;
 mod screens;
 mod settings;
 mod terms;
+mod user_edit;
+mod users;
 
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -55,6 +59,11 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/options-general.php" => "options-general.php",
         "/wp-admin/options.php" => "options.php",
         "/wp-admin/options-reading.php" => "options-reading.php",
+        "/wp-admin/options-discussion.php" => "options-discussion.php",
+        "/wp-admin/options-media.php" => "options-media.php",
+        "/wp-admin/options-writing.php" => "options-writing.php",
+        "/wp-admin/options-permalink.php" => "options-permalink.php",
+        "/wp-admin/options-privacy.php" => "options-privacy.php",
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
@@ -62,6 +71,9 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/edit-comments.php" => "edit-comments.php",
         "/wp-admin/edit-tags.php" => "edit-tags.php",
         "/wp-admin/term.php" => "term.php",
+        "/wp-admin/users.php" => "users.php",
+        "/wp-admin/user-edit.php" => "user-edit.php",
+        "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,
     })
 }
@@ -74,7 +86,14 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         && !(ctx.method == "POST"
             && matches!(
                 pagenow,
-                "options.php" | "async-upload.php" | "edit-tags.php"
+                "options.php"
+                    | "async-upload.php"
+                    | "edit-tags.php"
+                    | "users.php"
+                    | "user-edit.php"
+                    | "user-new.php"
+                    | "profile.php"
+                    | "options-privacy.php"
             ))
     {
         return Ok(None);
