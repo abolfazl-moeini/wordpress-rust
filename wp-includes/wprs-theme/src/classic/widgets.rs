@@ -1,0 +1,377 @@
+//! widgets.php for classic themes on the front end: register_sidebar(),
+//! wp_widgets_init(), wp_get_sidebars_widgets(), is_active_sidebar() and
+//! dynamic_sidebar(), with WP_Widget_Block as the only ported widget.
+use super::{echo, take_hook_error};
+use crate::{ThemeContext, ThemeError};
+use wprs_hooks::{apply_filters, do_action};
+use wprs_php::{Key, PhpArray, Value};
+
+fn unsupported<T>(part: impl Into<String>) -> Result<T, ThemeError> {
+    Err(ThemeError::Unsupported(part.into()))
+}
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+fn text(value: &str) -> Value {
+    Value::String(value.as_bytes().to_vec())
+}
+
+/// $wp_registered_sidebars and the request's widget-system state.
+#[derive(Debug, Default)]
+pub struct WidgetState {
+    /// Registered sidebars by id, in registration order.
+    pub sidebars: Vec<(Vec<u8>, PhpArray)>,
+    /// wp_widgets_init() ran.
+    pub initialized: bool,
+}
+
+fn state<C: ThemeContext>(ctx: &mut C) -> &mut WidgetState {
+    &mut ctx.theme_state().classic.widgets
+}
+
+fn bytes(value: Option<&Value>) -> Vec<u8> {
+    match value {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Int(n)) => n.to_string().into_bytes(),
+        _ => Vec::new(),
+    }
+}
+
+/// register_sidebar( $args ).
+pub fn register_sidebar<C: ThemeContext>(
+    ctx: &mut C,
+    args: PhpArray,
+) -> Result<Vec<u8>, ThemeError> {
+    crate::comments::require_unhooked(ctx, &["register_sidebar_defaults"])?;
+    let i = state(ctx).sidebars.len() + 1;
+    let id_is_empty = !args.get(&key("id")).is_some_and(Value::to_bool);
+    if id_is_empty {
+        return unsupported("register_sidebar() without an id");
+    }
+    let defaults: [(&str, Value); 11] = [
+        ("name", text(&format!("Sidebar {i}"))),
+        ("id", text(&format!("sidebar-{i}"))),
+        ("description", text("")),
+        ("class", text("")),
+        (
+            "before_widget",
+            text("<li id=\"%1$s\" class=\"widget %2$s\">"),
+        ),
+        ("after_widget", text("</li>\n")),
+        ("before_title", text("<h2 class=\"widgettitle\">")),
+        ("after_title", text("</h2>\n")),
+        ("before_sidebar", text("")),
+        ("after_sidebar", text("")),
+        ("show_in_rest", Value::Bool(false)),
+    ];
+    // wp_parse_args( $args, $defaults ): the arguments, then the defaults
+    // they lack.
+    let mut sidebar = args;
+    for (name, value) in defaults {
+        if sidebar.get(&key(name)).is_none() {
+            sidebar.insert(key(name), value);
+        }
+    }
+    let id = bytes(sidebar.get(&key("id")));
+    let sidebars = &mut state(ctx).sidebars;
+    match sidebars.iter_mut().find(|(known, _)| *known == id) {
+        Some(entry) => entry.1 = sidebar.clone(),
+        None => sidebars.push((id.clone(), sidebar.clone())),
+    }
+    super::supports::add_theme_support(ctx, "widgets", Vec::new())?;
+    do_action(ctx, "register_sidebar", &[Value::Array(sidebar)]);
+    take_hook_error(ctx)?;
+    Ok(id)
+}
+
+/// wp_widgets_init(): the core widgets are registered (only the block
+/// widget renders), then `widgets_init`.
+pub fn wp_widgets_init<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if state(ctx).initialized {
+        return Ok(());
+    }
+    state(ctx).initialized = true;
+    do_action(ctx, "widgets_init", &[]);
+    take_hook_error(ctx)
+}
+
+/// sanitize_title() for a sidebar index.
+fn sanitize_title<C: ThemeContext>(ctx: &mut C, title: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    wprs_formatting::slug::sanitize_title::<C, ()>(ctx, title, b"")
+        .map_err(|e| ThemeError::Unsupported(format!("sanitize_title: {e:?}")))
+}
+
+/// wp_get_sidebars_widgets().
+pub fn wp_get_sidebars_widgets<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, ThemeError> {
+    let mut widgets =
+        match wprs_options::get(ctx, "sidebars_widgets", Some(Value::Array(PhpArray::new())))? {
+            Value::Array(widgets) => widgets,
+            other => {
+                let filtered = apply_filters(ctx, "sidebars_widgets", other, &[]);
+                take_hook_error(ctx)?;
+                return match filtered {
+                    Value::Array(array) => Ok(array),
+                    _ => unsupported("non-array sidebars_widgets"),
+                };
+            }
+        };
+    widgets.remove(&key("array_version"));
+    let filtered = apply_filters(ctx, "sidebars_widgets", Value::Array(widgets), &[]);
+    take_hook_error(ctx)?;
+    match filtered {
+        Value::Array(array) => Ok(array),
+        _ => unsupported("non-array sidebars_widgets filter results"),
+    }
+}
+
+/// is_active_sidebar( $index ) for a string index.
+pub fn is_active_sidebar<C: ThemeContext>(ctx: &mut C, index: &str) -> Result<bool, ThemeError> {
+    let index = sanitize_title(ctx, index.as_bytes())?;
+    let widgets = wp_get_sidebars_widgets(ctx)?;
+    let active = widgets
+        .get(&Key::from_bytes(index.clone()))
+        .is_some_and(Value::to_bool);
+    let filtered = apply_filters(
+        ctx,
+        "is_active_sidebar",
+        Value::Bool(active),
+        &[Value::String(index)],
+    );
+    take_hook_error(ctx)?;
+    Ok(filtered.to_bool())
+}
+
+/// The registered widget for an id: (name, classname, instance) of a block
+/// widget, None when no registered widget has the id.
+fn registered_widget<C: ThemeContext>(
+    ctx: &mut C,
+    id: &[u8],
+) -> Result<Option<PhpArray>, ThemeError> {
+    let id = String::from_utf8_lossy(id).into_owned();
+    let Some((base, number)) = id.rsplit_once('-') else {
+        return Ok(None);
+    };
+    let Ok(number) = number.parse::<i64>() else {
+        return Ok(None);
+    };
+    const CORE: &[&str] = &[
+        "pages",
+        "calendar",
+        "archives",
+        "links",
+        "media_audio",
+        "media_image",
+        "media_gallery",
+        "media_video",
+        "meta",
+        "search",
+        "text",
+        "categories",
+        "recent-posts",
+        "recent-comments",
+        "rss",
+        "tag_cloud",
+        "nav_menu",
+        "custom_html",
+        "block",
+    ];
+    if !CORE.contains(&base) {
+        return Ok(None);
+    }
+    let option = wprs_options::get(ctx, &format!("widget_{base}"), None)?;
+    let instance = match option {
+        Value::Array(instances) => instances.get(&Key::Int(number)).cloned(),
+        _ => None,
+    };
+    let Some(instance) = instance else {
+        return Ok(None);
+    };
+    if base != "block" {
+        return unsupported(format!("the {base} widget"));
+    }
+    match instance {
+        Value::Array(instance) => Ok(Some(instance)),
+        _ => unsupported("non-array block widget instance"),
+    }
+}
+
+/// WP_Widget_Block::get_dynamic_classname().
+fn dynamic_classname<C: ThemeContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    let blocks =
+        wprs_blocks::parse_blocks(ctx, content).map_err(|e| ThemeError::Unsupported(e.into()))?;
+    let name = blocks.first().and_then(|b| b.name.clone());
+    let classname = match name.as_deref() {
+        Some(b"core/paragraph") => "widget_block widget_text",
+        Some(b"core/calendar") => "widget_block widget_calendar",
+        Some(b"core/search") => "widget_block widget_search",
+        Some(b"core/html") => "widget_block widget_custom_html",
+        Some(b"core/archives") => "widget_block widget_archive",
+        Some(b"core/latest-posts") => "widget_block widget_recent_entries",
+        Some(b"core/latest-comments") => "widget_block widget_recent_comments",
+        Some(b"core/tag-cloud") => "widget_block widget_tag_cloud",
+        Some(b"core/categories") => "widget_block widget_categories",
+        Some(b"core/audio") => "widget_block widget_media_audio",
+        Some(b"core/video") => "widget_block widget_media_video",
+        Some(b"core/image") => "widget_block widget_media_image",
+        Some(b"core/gallery") => "widget_block widget_media_gallery",
+        Some(b"core/rss") => "widget_block widget_rss",
+        _ => "widget_block",
+    };
+    let filtered = apply_filters(
+        ctx,
+        "widget_block_dynamic_classname",
+        text(classname),
+        &[name.map_or(Value::Null, Value::String)],
+    );
+    take_hook_error(ctx)?;
+    match filtered {
+        Value::String(s) => Ok(s),
+        _ => unsupported("non-string widget_block_dynamic_classname results"),
+    }
+}
+
+/// sprintf() with `%1$s` and `%2$s` (the before_widget and before_sidebar
+/// substitutions).
+fn sprintf2(format: &[u8], first: &[u8], second: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    let mut next = 0;
+    while i < format.len() {
+        if format[i] != b'%' {
+            out.push(format[i]);
+            i += 1;
+            continue;
+        }
+        let rest = &format[i + 1..];
+        if rest.starts_with(b"%") {
+            out.push(b'%');
+            i += 2;
+        } else if rest.starts_with(b"1$s") {
+            out.extend(first);
+            i += 4;
+        } else if rest.starts_with(b"2$s") {
+            out.extend(second);
+            i += 4;
+        } else if rest.starts_with(b"s") {
+            out.extend(if next == 0 { first } else { second });
+            next += 1;
+            i += 2;
+        } else {
+            return unsupported("sprintf() conversions in sidebar markup");
+        }
+    }
+    Ok(out)
+}
+
+/// dynamic_sidebar( $index ) for a string index.
+pub fn dynamic_sidebar<C: ThemeContext>(ctx: &mut C, index: &str) -> Result<bool, ThemeError> {
+    let mut index = sanitize_title(ctx, index.as_bytes())?;
+    for (id, sidebar) in state(ctx).sidebars.clone() {
+        let name = bytes(sidebar.get(&key("name")));
+        if sanitize_title(ctx, &name)? == index {
+            index = id;
+            break;
+        }
+    }
+    let widgets = wp_get_sidebars_widgets(ctx)?;
+    let sidebar = state(ctx)
+        .sidebars
+        .iter()
+        .find(|(id, _)| *id == index)
+        .map(|(_, sidebar)| sidebar.clone());
+    let ids = match widgets.get(&Key::from_bytes(index.clone())) {
+        Some(Value::Array(ids)) if !ids.is_empty() => Some(ids.clone()),
+        _ => None,
+    };
+    let (Some(mut sidebar), Some(ids)) = (sidebar, ids) else {
+        for action in ["dynamic_sidebar_before", "dynamic_sidebar_after"] {
+            do_action(
+                ctx,
+                action,
+                &[Value::String(index.clone()), Value::Bool(false)],
+            );
+            take_hook_error(ctx)?;
+        }
+        let filtered = apply_filters(
+            ctx,
+            "dynamic_sidebar_has_widgets",
+            Value::Bool(false),
+            &[Value::String(index)],
+        );
+        take_hook_error(ctx)?;
+        return Ok(filtered.to_bool());
+    };
+    let before_sidebar = sprintf2(
+        &bytes(sidebar.get(&key("before_sidebar"))),
+        &bytes(sidebar.get(&key("id"))),
+        &bytes(sidebar.get(&key("class"))),
+    )?;
+    sidebar.insert(key("before_sidebar"), Value::String(before_sidebar.clone()));
+    do_action(
+        ctx,
+        "dynamic_sidebar_before",
+        &[Value::String(index.clone()), Value::Bool(true)],
+    );
+    take_hook_error(ctx)?;
+    echo(ctx, &before_sidebar);
+    crate::comments::require_unhooked(ctx, &["dynamic_sidebar_params", "dynamic_sidebar"])?;
+    let mut did_one = false;
+    for (_, id) in ids.iter() {
+        let id = match id {
+            Value::String(id) => id.clone(),
+            _ => continue,
+        };
+        let Some(instance) = registered_widget(ctx, &id)? else {
+            continue;
+        };
+        // WP_Widget_Block::widget(): wp_parse_args( $instance, array( 'content' => '' ) ).
+        let content = bytes(instance.get(&key("content")));
+        let classname = dynamic_classname(ctx, &content)?;
+        let before_widget = sprintf2(
+            &bytes(sidebar.get(&key("before_widget"))),
+            &wprs_feeds::content::replace(&id, b"\\", b"_"),
+            b"widget_block",
+        )?;
+        echo(
+            ctx,
+            wprs_feeds::content::replace(&before_widget, b"widget_block", &classname),
+        );
+        let mut instance_value = PhpArray::new();
+        instance_value.insert(key("content"), Value::String(content.clone()));
+        for (k, v) in instance.iter() {
+            if *k != key("content") {
+                instance_value.insert(k.clone(), v.clone());
+            }
+        }
+        let rendered = apply_filters(
+            ctx,
+            "widget_block_content",
+            Value::String(content),
+            &[Value::Array(instance_value), Value::Null],
+        );
+        take_hook_error(ctx)?;
+        match rendered {
+            Value::String(html) => echo(ctx, html),
+            _ => return unsupported("non-string widget_block_content results"),
+        }
+        echo(ctx, bytes(sidebar.get(&key("after_widget"))));
+        did_one = true;
+    }
+    echo(ctx, bytes(sidebar.get(&key("after_sidebar"))));
+    do_action(
+        ctx,
+        "dynamic_sidebar_after",
+        &[Value::String(index.clone()), Value::Bool(true)],
+    );
+    take_hook_error(ctx)?;
+    let filtered = apply_filters(
+        ctx,
+        "dynamic_sidebar_has_widgets",
+        Value::Bool(did_one),
+        &[Value::String(index)],
+    );
+    take_hook_error(ctx)?;
+    Ok(filtered.to_bool())
+}

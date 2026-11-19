@@ -379,3 +379,184 @@ pub fn current_theme_supports<C: ThemeContext>(
     super::take_hook_error(ctx)?;
     Ok(filtered.to_bool())
 }
+
+/// A PHP value as json_encode() shapes it: arrays with the keys 0..n in
+/// order are lists, every other array is an object.
+pub(crate) fn to_json(value: &Value) -> Result<serde_json::Value, ThemeError> {
+    use serde_json::Value as Json;
+    Ok(match value {
+        Value::Null => Json::Null,
+        Value::Bool(b) => Json::Bool(*b),
+        Value::Int(n) => Json::from(*n),
+        Value::Float(f) => serde_json::Number::from_f64(*f)
+            .map(Json::Number)
+            .ok_or_else(|| ThemeError::Unsupported("non-finite theme support numbers".into()))?,
+        Value::String(s) => Json::String(
+            String::from_utf8(s.clone())
+                .map_err(|_| ThemeError::Unsupported("non-UTF-8 theme support data".into()))?,
+        ),
+        Value::Array(array) => {
+            let is_list = array
+                .iter()
+                .enumerate()
+                .all(|(i, (k, _))| *k == Key::Int(i as i64));
+            if is_list {
+                Json::Array(
+                    array
+                        .iter()
+                        .map(|(_, v)| to_json(v))
+                        .collect::<Result<_, _>>()?,
+                )
+            } else {
+                let mut map = serde_json::Map::new();
+                for (k, v) in array.iter() {
+                    let k = match k {
+                        Key::Int(n) => n.to_string(),
+                        Key::String(s) => String::from_utf8(s.clone()).map_err(|_| {
+                            ThemeError::Unsupported("non-UTF-8 theme support keys".into())
+                        })?,
+                    };
+                    map.insert(k, to_json(v)?);
+                }
+                Json::Object(map)
+            }
+        }
+        _ => return unsupported("objects in theme support data"),
+    })
+}
+
+/// is_numeric() for a JSON scalar.
+fn is_numeric(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Number(_) => true,
+        serde_json::Value::String(s) => {
+            let t = s.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+            let t = t.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+            !t.is_empty()
+                && t.parse::<f64>().is_ok_and(f64::is_finite)
+                && !t.contains(['x', 'X', '_'])
+        }
+        _ => false,
+    }
+}
+
+/// `current( (array) get_theme_support( $feature ) )`: the first registered
+/// argument, or None for `false`.
+fn first_argument<C: ThemeContext>(ctx: &mut C, name: &str) -> Option<Value> {
+    match get_theme_support(ctx, name, &[]) {
+        Value::Bool(false) => None,
+        Value::Array(args) => args.iter().next().map(|(_, v)| v.clone()),
+        other => Some(other),
+    }
+}
+
+/// The theme origin data WP_Theme_JSON_Resolver::get_theme_data() builds from
+/// theme supports for a classic theme without theme.json:
+/// WP_Theme_JSON::get_from_editor_settings(
+/// get_classic_theme_supports_block_editor_settings() ) with the classic
+/// default-preset, link-color, border and appearance-tools adjustments.
+pub fn theme_json_data<C: ThemeContext>(ctx: &mut C) -> Result<serde_json::Value, ThemeError> {
+    use serde_json::{Value as Json, json};
+    let mut settings = serde_json::Map::new();
+    let support = |ctx: &mut C, name: &str| -> Result<Json, ThemeError> {
+        to_json(&get_theme_support(ctx, name, &[]))
+    };
+    let mut color = serde_json::Map::new();
+    let mut typography = serde_json::Map::new();
+    let mut spacing = serde_json::Map::new();
+    // isset() is true for every get_theme_support() result but null.
+    let not = |ctx: &mut C, name: &str| Json::Bool(!get_theme_support(ctx, name, &[]).to_bool());
+    color.insert("custom".into(), not(ctx, "disable-custom-colors"));
+    color.insert(
+        "customGradient".into(),
+        not(ctx, "disable-custom-gradients"),
+    );
+    typography.insert(
+        "customFontSize".into(),
+        not(ctx, "disable-custom-font-sizes"),
+    );
+    typography.insert("lineHeight".into(), support(ctx, "custom-line-height")?);
+    let units = support(ctx, "custom-units")?;
+    spacing.insert(
+        "units".into(),
+        if units == Json::Bool(true) {
+            json!(["px", "em", "rem", "vh", "vw", "%"])
+        } else {
+            units
+        },
+    );
+    if let Some(palette) = first_argument(ctx, "editor-color-palette") {
+        color.insert("palette".into(), to_json(&palette)?);
+    }
+    if let Some(gradients) = first_argument(ctx, "editor-gradient-presets") {
+        color.insert("gradients".into(), to_json(&gradients)?);
+    }
+    if let Some(font_sizes) = first_argument(ctx, "editor-font-sizes") {
+        let mut font_sizes = to_json(&font_sizes)?;
+        let entries: Vec<&mut Json> = match &mut font_sizes {
+            Json::Array(list) => list.iter_mut().collect(),
+            Json::Object(map) => map.values_mut().collect(),
+            _ => return unsupported("scalar editor-font-sizes"),
+        };
+        for entry in entries {
+            let size = entry.get("size").cloned().unwrap_or(Json::Null);
+            if is_numeric(&size) {
+                let text = match &size {
+                    Json::String(s) => s.clone(),
+                    other => other.to_string(),
+                };
+                entry["size"] = Json::String(format!("{text}px"));
+            }
+        }
+        typography.insert("fontSizes".into(), font_sizes);
+    }
+    spacing.insert("padding".into(), support(ctx, "custom-spacing")?);
+    if let Some(sizes) = first_argument(ctx, "editor-spacing-sizes") {
+        spacing.insert("spacingSizes".into(), to_json(&sizes)?);
+    }
+    if support(ctx, "disable-layout-styles")? != Json::Bool(false) {
+        return unsupported("disable-layout-styles theme support");
+    }
+    // Classic themes without theme.json disable default presets once custom
+    // presets are registered, unless the default-* support restores them.
+    let palette = color.contains_key("palette");
+    let gradients = color.contains_key("gradients");
+    let font_sizes = typography.contains_key("fontSizes");
+    let spacing_sizes = spacing.contains_key("spacingSizes");
+    color.insert(
+        "defaultPalette".into(),
+        Json::Bool(!palette || current_theme_supports(ctx, "default-color-palette", &[])?),
+    );
+    color.insert(
+        "defaultGradients".into(),
+        Json::Bool(!gradients || current_theme_supports(ctx, "default-gradient-presets", &[])?),
+    );
+    typography.insert(
+        "defaultFontSizes".into(),
+        Json::Bool(!font_sizes || current_theme_supports(ctx, "default-font-sizes", &[])?),
+    );
+    spacing.insert(
+        "defaultSpacingSizes".into(),
+        Json::Bool(!spacing_sizes || current_theme_supports(ctx, "default-spacing-sizes", &[])?),
+    );
+    if current_theme_supports(ctx, "link-color", &[])? {
+        color.insert("link".into(), Json::Bool(true));
+    }
+    let mut border = serde_json::Map::new();
+    if current_theme_supports(ctx, "border", &[])? {
+        for key in ["color", "radius", "style", "width"] {
+            border.insert(key.into(), Json::Bool(true));
+        }
+    }
+    settings.insert("color".into(), Json::Object(color));
+    settings.insert("typography".into(), Json::Object(typography));
+    settings.insert("spacing".into(), Json::Object(spacing));
+    settings.insert("shadow".into(), json!({"defaultPresets": false}));
+    if !border.is_empty() {
+        settings.insert("border".into(), Json::Object(border));
+    }
+    if current_theme_supports(ctx, "appearance-tools", &[])? {
+        settings.insert("appearanceTools".into(), Json::Bool(true));
+    }
+    Ok(json!({"version": 3, "settings": Json::Object(settings)}))
+}

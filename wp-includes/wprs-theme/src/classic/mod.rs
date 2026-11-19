@@ -10,10 +10,17 @@
 //! The paths passed to hooks (`{type}_template`, `template_include`,
 //! `wp_before_load_template`, ...) are the paths the template files would have
 //! under ABSPATH; no file is read from them.
+pub mod conditional;
+pub mod general;
+pub mod head;
 pub mod hierarchy;
 pub mod html;
+pub mod menus;
+pub mod mods;
+pub mod post;
 pub mod supports;
 pub mod tags;
+pub mod widgets;
 
 use crate::{ThemeContext, ThemeError};
 use wprs_hooks::do_action;
@@ -115,12 +122,27 @@ pub struct ClassicState {
     /// Template paths included so far (PHP's included-files list, which
     /// `require_once` consults).
     pub included: Vec<Vec<u8>>,
+    /// $editor_styles from add_editor_style().
+    pub editor_styles: Vec<String>,
+    /// $GLOBALS['content_width'] as the theme set it.
+    pub content_width: Option<i64>,
+    /// add_image_size() registrations: (name, width, height, crop).
+    pub image_sizes: Vec<(String, i64, i64, bool)>,
     /// functions.php files ran and `after_setup_theme` fired.
     pub loaded: bool,
+    /// The loaded classic theme's stylesheet and template, readable without
+    /// the theme registry.
+    pub theme: Option<(&'static str, &'static str)>,
     /// $_wp_theme_features, in registration order.
     pub supports: Vec<(String, Value)>,
     /// Constants defined by theme-support registration (BACKGROUND_COLOR, ...).
     pub constants: Vec<(String, Value)>,
+    /// $_wp_registered_nav_menus: (location, description).
+    pub nav_menus: Vec<(String, String)>,
+    /// Registered sidebars.
+    pub widgets: widgets::WidgetState,
+    /// The front-end style and script queues.
+    pub assets: head::Assets,
     /// A typed failure raised inside a hook callback; the hook dispatch was
     /// aborted and the caller turns it back into an error.
     pub error: Option<String>,
@@ -180,6 +202,10 @@ pub fn load_theme<C: ThemeContext>(ctx: &mut C) -> Result<Option<Active<C>>, The
         return Ok(Some(active));
     }
     ctx.theme_state().classic.loaded = true;
+    ctx.theme_state().classic.theme =
+        Some((active.stylesheet.stylesheet(), active.template.stylesheet()));
+    // default-filters.php ran before the theme's functions.php.
+    head::register_defaults(ctx);
     let mut themes = vec![active.stylesheet];
     if active.is_child_theme() {
         themes.push(active.template);
@@ -198,6 +224,115 @@ pub fn load_theme<C: ThemeContext>(ctx: &mut C) -> Result<Option<Active<C>>, The
     do_action(ctx, "after_setup_theme", &[]);
     take_hook_error(ctx)?;
     Ok(Some(active))
+}
+
+/// The `init` action for a classic theme, after the core init steps the
+/// caller ran: wp_widgets_init() at priority 1, then the theme's callbacks.
+pub fn init<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if loaded(ctx).is_none() {
+        return Ok(());
+    }
+    // check_theme_switched() runs after_switch_theme once after a switch.
+    if !option(ctx, "theme_switched")?.is_empty() {
+        return unsupported("the first request after a theme switch");
+    }
+    widgets::wp_widgets_init(ctx)?;
+    do_action(ctx, "init", &[]);
+    take_hook_error(ctx)
+}
+
+/// The (stylesheet, template) of the classic theme this request loaded, or
+/// None when a block theme serves it.
+pub fn loaded<C: ThemeContext>(ctx: &mut C) -> Option<(&'static str, &'static str)> {
+    ctx.theme_state().classic.theme
+}
+
+/// add_action( $hook, $callback, $priority ) for a Rust callback that
+/// takes no arguments. `id` names the PHP callable so has_action() and
+/// remove_action() find it. A failure aborts the dispatch and is returned
+/// by the code that fired the hook.
+pub fn add_action<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    hook: &str,
+    id: &str,
+    priority: i64,
+    f: fn(&mut C) -> Result<(), ThemeError>,
+) {
+    let function = std::sync::Arc::new(move |ctx: &mut C, _: &[Value]| {
+        if let Err(error) = f(ctx) {
+            hook_error(ctx, error);
+        }
+        Value::Null
+    });
+    ctx.hooks().add(
+        hook,
+        id,
+        priority,
+        wprs_hooks::Callback {
+            function,
+            accepted_args: 0,
+        },
+    );
+}
+
+/// add_filter( $hook, $callback, $priority, $accepted_args ) for a Rust
+/// callback. On failure the dispatch aborts and the first argument is
+/// returned unchanged.
+pub fn add_filter<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    hook: &str,
+    id: &str,
+    priority: i64,
+    accepted_args: i64,
+    f: fn(&mut C, &[Value]) -> Result<Value, ThemeError>,
+) {
+    let function = std::sync::Arc::new(move |ctx: &mut C, args: &[Value]| match f(ctx, args) {
+        Ok(value) => value,
+        Err(error) => {
+            hook_error(ctx, error);
+            args.first().cloned().unwrap_or(Value::Null)
+        }
+    });
+    ctx.hooks().add(
+        hook,
+        id,
+        priority,
+        wprs_hooks::Callback {
+            function,
+            accepted_args,
+        },
+    );
+}
+
+/// add_editor_style( $stylesheet ) for a left-to-right locale.
+pub fn add_editor_style<C: ThemeContext>(ctx: &mut C, stylesheet: &str) -> Result<(), ThemeError> {
+    supports::add_theme_support(ctx, "editor-style", Vec::new())?;
+    ctx.theme_state()
+        .classic
+        .editor_styles
+        .push(stylesheet.to_owned());
+    Ok(())
+}
+
+/// add_image_size( $name, $width, $height, $crop ).
+pub fn add_image_size<C: ThemeContext>(
+    ctx: &mut C,
+    name: &str,
+    width: i64,
+    height: i64,
+    crop: bool,
+) {
+    let size = (name.to_owned(), width.abs(), height.abs(), crop);
+    let sizes = &mut ctx.theme_state().classic.image_sizes;
+    match sizes.iter_mut().find(|(known, ..)| known == name) {
+        Some(entry) => *entry = size,
+        None => sizes.push(size),
+    }
+}
+
+/// set_post_thumbnail_size( $width, $height, $crop ).
+pub fn set_post_thumbnail_size<C: ThemeContext>(ctx: &mut C, width: i64, height: i64, crop: bool) {
+    add_image_size(ctx, "post-thumbnail", width, height, crop);
 }
 
 /// Records a failure raised inside a hook callback and stops the dispatch.
@@ -454,6 +589,7 @@ pub fn serve<C: ThemeContext>(
     ctx.theme_state().main = Some(main.clone());
     ctx.feed_state().post = main.posts.first().cloned();
     ctx.feed_state().wp_query = Some(std::sync::Arc::new(main.clone()));
+    ctx.theme_state().admin_bar = crate::admin_bar::showing(ctx)?;
     let template = hierarchy::template_loader(ctx, active, main)?;
     ctx.theme_state().classic.output = vec![Vec::new()];
     if let Some(path) = template
@@ -465,7 +601,7 @@ pub fn serve<C: ThemeContext>(
         include(ctx, active, &located, false, &PhpArray::new())?;
     }
     // Open buffers are flushed at shutdown.
-    let body = std::mem::take(&mut ctx.theme_state().classic.output).concat();
+    let body = head::flush_output(ctx)?;
     let headers = crate::document_headers(ctx, main)?;
     let status = if ctx.theme_state().sent_404 { 404 } else { 200 };
     Ok(crate::Response {

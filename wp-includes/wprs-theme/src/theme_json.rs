@@ -3,7 +3,7 @@
 use crate::ThemeError;
 use crate::bundled::Bundled;
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use wprs_blocks::registry;
 
 pub fn constants() -> Value {
@@ -506,44 +506,7 @@ fn merge(target: &mut Value, source: &Value, c: &Value) -> Result<(), ThemeError
 fn bundled(bundled: &Bundled) -> Result<Value, ThemeError> {
     let c = constants();
     let partials = partials(bundled);
-    let mut core = normalize(
-        serde_json::from_str(include_str!("../../theme.json")).expect("pinned core theme.json"),
-        "default",
-        &c,
-        &partials,
-    )?;
-    let scale = &core["settings"]["spacing"]["spacingScale"]["default"];
-    let sizes = spacing_sizes(scale)?;
-    set(
-        &mut core,
-        &["settings", "spacing", "spacingSizes", "default"],
-        sizes,
-    );
-    let mut blocks = json!({"version":3});
-    for block in registry::registration_order() {
-        let metadata = registry::metadata(block.name).unwrap_or(Value::Null);
-        if let Some(style) = metadata.pointer("/supports/__experimentalStyle") {
-            set(
-                &mut blocks,
-                &["styles", "blocks", block.name],
-                style.clone(),
-            );
-        }
-        if metadata
-            .pointer("/supports/spacing/blockGap/__experimentalDefault")
-            .is_some()
-            && blocks["styles"]["blocks"][block.name]["spacing"]
-                .get("blockGap")
-                .is_none()
-        {
-            set(
-                &mut blocks,
-                &["styles", "blocks", block.name, "spacing", "blockGap"],
-                Value::Null,
-            );
-        }
-    }
-    let blocks = normalize(blocks, "blocks", &c, &partials)?;
+    let (core, blocks) = core_and_blocks(&c, &partials)?;
     let mut theme: Value = serde_json::from_str(bundled.theme_json).expect("pinned theme.json");
     // Version 2 sources migrate before partials are merged into them.
     theme = migrate(theme, "theme")?;
@@ -578,6 +541,100 @@ fn bundled(bundled: &Bundled) -> Result<Value, ThemeError> {
         merge(&mut merged, layer, &c)?;
     }
     Ok(json!({"core":core,"blocks":blocks,"theme":supported,"merged":merged}))
+}
+
+/// The default (core theme.json) and blocks (block.json
+/// `__experimentalStyle`) origins.
+fn core_and_blocks(c: &Value, partials: &[Value]) -> Result<(Value, Value), ThemeError> {
+    let mut core = normalize(
+        serde_json::from_str(include_str!("../../theme.json")).expect("pinned core theme.json"),
+        "default",
+        c,
+        partials,
+    )?;
+    let scale = &core["settings"]["spacing"]["spacingScale"]["default"];
+    let sizes = spacing_sizes(scale)?;
+    set(
+        &mut core,
+        &["settings", "spacing", "spacingSizes", "default"],
+        sizes,
+    );
+    let mut blocks = json!({"version":3});
+    for block in registry::registration_order() {
+        let metadata = registry::metadata(block.name).unwrap_or(Value::Null);
+        if let Some(style) = metadata.pointer("/supports/__experimentalStyle") {
+            set(
+                &mut blocks,
+                &["styles", "blocks", block.name],
+                style.clone(),
+            );
+        }
+        if metadata
+            .pointer("/supports/spacing/blockGap/__experimentalDefault")
+            .is_some()
+            && blocks["styles"]["blocks"][block.name]["spacing"]
+                .get("blockGap")
+                .is_none()
+        {
+            set(
+                &mut blocks,
+                &["styles", "blocks", block.name, "spacing", "blockGap"],
+                Value::Null,
+            );
+        }
+    }
+    let blocks = normalize(blocks, "blocks", c, partials)?;
+    Ok((core, blocks))
+}
+
+/// WP_Theme_JSON_Resolver::get_merged_data() for a classic theme without
+/// theme.json: the theme origin is `get_theme_data()`, the theme supports
+/// converted by WP_Theme_JSON::get_from_editor_settings() (`supports`, already
+/// in theme.json shape) merged with an empty theme.json, followed by the
+/// user origin.
+pub(crate) fn resolve_classic(supports: Value, user: Value) -> Result<Arc<Value>, ThemeError> {
+    static CACHE: Mutex<Option<(String, Arc<Value>)>> = Mutex::new(None);
+    static ORIGINS: OnceLock<(Value, Value)> = OnceLock::new();
+    let input = format!(
+        "{}\n{}",
+        serde_json::to_string(&supports).expect("theme.json value serializes"),
+        serde_json::to_string(&user).expect("theme.json value serializes")
+    );
+    let mut cache = CACHE.lock().expect("classic theme.json cache");
+    if let Some((key, merged)) = cache.as_ref()
+        && key == &input
+    {
+        return Ok(Arc::clone(merged));
+    }
+    let c = constants();
+    let (core, blocks) = match ORIGINS.get() {
+        Some(origins) => origins.clone(),
+        None => {
+            let origins = core_and_blocks(&c, &[])?;
+            ORIGINS.get_or_init(|| origins).clone()
+        }
+    };
+    let theme = normalize(json!({"version":3}), "theme", &c, &[])?;
+    let mut supported = normalize(supports, "theme", &c, &[])?;
+    merge(&mut supported, &theme, &c)?;
+    let mut merged = core;
+    for layer in [&blocks, &supported] {
+        merge(&mut merged, layer, &c)?;
+    }
+    let user = normalize(
+        if user.is_null() {
+            json!({"version": 3})
+        } else {
+            user
+        },
+        "custom",
+        &c,
+        &[],
+    )?;
+    merge(&mut merged, &user, &c)?;
+    let merged = Arc::new(merged);
+    *cache = Some((input, Arc::clone(&merged)));
+    Ok(merged)
 }
 
 fn bundled_data(theme: &'static Bundled) -> &'static Value {

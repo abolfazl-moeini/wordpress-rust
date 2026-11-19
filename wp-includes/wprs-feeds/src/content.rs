@@ -513,6 +513,16 @@ fn array_string(args: &PhpArray, name: &str) -> Result<Vec<u8>, FeedError> {
 /// post-template.php::wp_link_pages(array('echo' => 0)) for the global
 /// `$post` (`post`).
 pub fn wp_link_pages<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    wp_link_pages_with(ctx, post, &[])
+}
+
+/// wp_link_pages( $args ) with `echo` off; `overrides` are the caller's
+/// arguments, merged over the defaults by wp_parse_args().
+pub fn wp_link_pages_with<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    overrides: &[(&str, Value)],
+) -> Result<Vec<u8>, FeedError> {
     let mut args = PhpArray::new();
     args.insert(Key::String(b"echo".to_vec()), Value::Int(0));
     // wp_parse_args($args, $defaults): array_merge keeps the defaults' order.
@@ -531,6 +541,9 @@ pub fn wp_link_pages<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
         ("echo", Value::Int(0)),
     ] {
         parsed.insert(Key::String(name.as_bytes().to_vec()), value);
+    }
+    for (name, value) in overrides {
+        parsed.insert(Key::String(name.as_bytes().to_vec()), value.clone());
     }
     let parsed = apply_filters(ctx, "wp_link_pages_args", Value::Array(parsed), &[]);
     take_error(ctx)?;
@@ -1380,6 +1393,31 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         20,
         1,
         smilies_cb::<C>,
+    );
+    // default-filters.php: block widget content.
+    add(
+        registry,
+        "widget_block_content",
+        "do_blocks",
+        9,
+        1,
+        do_blocks_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_block_content",
+        "do_shortcode",
+        11,
+        1,
+        do_shortcode_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_block_content",
+        "wp_filter_content_tags",
+        12,
+        1,
+        content_tags_cb::<C>,
     );
     add(
         registry,

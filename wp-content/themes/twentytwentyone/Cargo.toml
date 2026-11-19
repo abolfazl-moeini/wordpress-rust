@@ -1,0 +1,13 @@
+[package]
+name = "wprs-theme-twentytwentyone"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Twenty Twenty-One 2.9, a classic-style theme ported to Rust (ADR 0014)"
+
+[dependencies]
+serde_json.workspace = true
+wprs-php = { path = "../../../wp-includes/wprs-php" }
+wprs-hooks = { path = "../../../wp-includes/wprs-hooks" }
+wprs-options = { path = "../../../wp-includes/wprs-options" }
+wprs-theme = { path = "../../../wp-includes/wprs-theme" }

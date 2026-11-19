@@ -262,6 +262,14 @@ fn ruleset(selector: &str, declarations: &[(&str, String)]) -> String {
 /// Root layout rules for the block-theme canvas. Uses the same bounded CSS
 /// values as block layout rendering; unsupported values refuse explicitly.
 pub fn root_layout(data: &Value) -> Result<String, ThemeError> {
+    root_layout_with(data, false)
+}
+
+/// get_root_layout_rules() and the base layout styles of get_layout_styles()
+/// with the `base_layout_styles` option classic themes without theme.json
+/// get: no `.wp-site-blocks` alignment rules and no flow or constrained base
+/// rules.
+fn root_layout_with(data: &Value, base_layout_styles: bool) -> Result<String, ThemeError> {
     let settings = &data["settings"];
     let styles = &data["styles"];
     let mut css = String::new();
@@ -281,9 +289,11 @@ pub fn root_layout(data: &Value) -> Result<String, ThemeError> {
         css.push_str(".has-global-padding :where(:not(.alignfull.is-layout-flow) > .has-global-padding:not(.wp-block-block, .alignfull)) { padding-right: 0; padding-left: 0; }");
         css.push_str(".has-global-padding :where(:not(.alignfull.is-layout-flow) > .has-global-padding:not(.wp-block-block, .alignfull)) > .alignfull { margin-left: 0; margin-right: 0; }");
     }
-    css.push_str(".wp-site-blocks > .alignleft { float: left; margin-right: 2em; }");
-    css.push_str(".wp-site-blocks > .alignright { float: right; margin-left: 2em; }");
-    css.push_str(".wp-site-blocks > .aligncenter { justify-content: center; margin-left: auto; margin-right: auto; }");
+    if !base_layout_styles {
+        css.push_str(".wp-site-blocks > .alignleft { float: left; margin-right: 2em; }");
+        css.push_str(".wp-site-blocks > .alignright { float: right; margin-left: 2em; }");
+        css.push_str(".wp-site-blocks > .aligncenter { justify-content: center; margin-left: auto; margin-right: auto; }");
+    }
     let gap_support = !settings["spacing"]["blockGap"].is_null();
     let gap = &styles["spacing"]["blockGap"];
     if gap_support {
@@ -355,7 +365,12 @@ pub fn root_layout(data: &Value) -> Result<String, ThemeError> {
         }
     }
     // Static base layout definitions from block-supports/layout.php.
-    for kind in ["flow", "constrained"] {
+    let base_kinds: &[&str] = if base_layout_styles {
+        &[]
+    } else {
+        &["flow", "constrained"]
+    };
+    for &kind in base_kinds {
         let prefix = format!(".is-layout-{kind}");
         for (suffix, values) in [
             (
@@ -1350,6 +1365,26 @@ pub fn global_base(data: &Value) -> Result<String, ThemeError> {
     if let Some(custom) = data["styles"]["css"].as_str() {
         css.push_str(custom);
     }
+    Ok(css)
+}
+
+/// wp_get_global_stylesheet() for a classic theme without theme.json, with
+/// wp_filter_out_block_nodes active: variables, then the styles (with the
+/// `base_layout_styles` option) and presets of the default, theme and custom
+/// origins.
+pub fn classic_global(data: &Value) -> Result<String, ThemeError> {
+    let mut css = variables(data)?;
+    if data.get("styles").is_some() {
+        css.push_str(&root_layout_with(data, true)?);
+        css.push_str(&body(data)?);
+        for node in style_nodes(data)? {
+            if node.path.iter().any(|p| p == "blocks") {
+                continue;
+            }
+            css.push_str(&styles_for_node(&node, data)?);
+        }
+    }
+    css.push_str(&presets(data)?);
     Ok(css)
 }
 

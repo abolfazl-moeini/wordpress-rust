@@ -1816,6 +1816,11 @@ impl wprs_theme::ThemeContext for Ctx {
         )
         .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
     }
+    fn classic_themes(&self) -> &'static [&'static dyn wprs_theme::classic::Theme<Self>] {
+        static THEMES: [&dyn wprs_theme::classic::Theme<Ctx>; 1] =
+            [&wprs_theme_twentytwentyone::THEME];
+        &THEMES
+    }
     fn theme_hash(&mut self, data: &[u8]) -> Result<Vec<u8>, wprs_theme::ThemeError> {
         wprs_auth::cookie::wp_hash(self, data, "auth")
             .map(String::into_bytes)
@@ -1862,6 +1867,9 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
+    fn theme_has_theme_json(&mut self) -> bool {
+        wprs_theme::classic::loaded(self).is_none()
+    }
     fn render_typography_support(
         &mut self,
         block: &wprs_php::Value,
@@ -2448,6 +2456,7 @@ fn dispatch(
     // after_setup_theme run before init.
     wprs_theme::classic::load_theme(ctx).map_err(|error| error.to_string())?;
     wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
+    wprs_theme::classic::init(ctx).map_err(|error| error.to_string())?;
     let post = wprs_php::PhpArray::new();
     let s_nonempty = get
         .get(&wprs_php::Key::from_bytes(b"s".to_vec()))

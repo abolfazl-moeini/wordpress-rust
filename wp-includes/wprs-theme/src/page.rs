@@ -2,6 +2,7 @@
 //! get_the_block_template_html, with the wp_head and wp_footer output the
 //! bundled theme produces (styles queue, feeds, REST discovery, script
 //! modules, fonts and the emoji loader).
+use crate::styles::{Style, Styles, block_style, print_styles};
 use crate::{ThemeContext, ThemeError};
 use serde_json::Value as Json;
 use wprs_feeds::content;
@@ -20,7 +21,7 @@ fn require_unhooked<C: ThemeContext>(ctx: &mut C, hook: &str) -> Result<(), Them
     Ok(())
 }
 
-fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, ThemeError> {
     Ok(match wprs_options::get(ctx, name, None)? {
         Value::String(s) => s,
         Value::Int(i) => i.to_string().into_bytes(),
@@ -46,7 +47,7 @@ fn esc_url<C: ThemeContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, ThemeE
 }
 
 /// get_bloginfo( $show, 'display' ).
-fn bloginfo_display<C: ThemeContext>(
+pub(crate) fn bloginfo_display<C: ThemeContext>(
     ctx: &mut C,
     show: &str,
     option_name: &str,
@@ -60,11 +61,11 @@ fn bloginfo_display<C: ThemeContext>(
     ))
 }
 
-fn home<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn home<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeError> {
     Ok(content::home_url(ctx, path.as_bytes())?)
 }
 
-fn site_url<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn site_url<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "site_url")?;
     let mut url = option(ctx, "siteurl")?;
     if !url.starts_with(b"http://") {
@@ -78,7 +79,7 @@ fn site_url<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeEr
 }
 
 /// get_rest_url() on plain permalinks.
-fn rest_url<C: ThemeContext>(ctx: &mut C, route: &str) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn rest_url<C: ThemeContext>(ctx: &mut C, route: &str) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "rest_url")?;
     if !option(ctx, "permalink_structure")?.is_empty() {
         return Ok(wprs_feeds::permalinks::rest_url(ctx, route)?);
@@ -94,7 +95,7 @@ fn paged(main: &WpQuery, name: &str) -> i64 {
         .map_or(0, Value::to_int)
 }
 
-fn search_query<C: ThemeContext>(
+pub(crate) fn search_query<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     escape: bool,
@@ -149,7 +150,10 @@ fn user_display_name<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, T
         .unwrap_or_default())
 }
 
-fn user_nicename<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Vec<u8>>, ThemeError> {
+pub(crate) fn user_nicename<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
     let p = ctx.table_prefix();
     Ok(ctx
         .query_column(&format!(
@@ -213,7 +217,7 @@ pub(crate) fn is_front_page<C: ThemeContext>(
 }
 
 /// wp_get_document_title.
-fn document_title<C: ThemeContext>(
+pub(crate) fn document_title<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     queried: &Option<QueriedObject>,
@@ -322,7 +326,7 @@ fn document_title<C: ThemeContext>(
 }
 
 /// wp_robots with the default core filters.
-fn robots<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn robots<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "wp_robots")?;
     let public = wprs_options::get(ctx, "blog_public", None)?.to_bool();
     let mut directives: Vec<String> = Vec::new();
@@ -378,11 +382,18 @@ fn feed_link_tag<C: ThemeContext>(
 }
 
 /// feed_links and feed_links_extra on plain permalinks.
-fn feeds<C: ThemeContext>(
+pub(crate) fn feeds<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     queried: &Option<QueriedObject>,
 ) -> Result<Vec<u8>, ThemeError> {
+    let mut out = feed_links(ctx)?;
+    out.extend(feed_links_extra(ctx, main, queried)?);
+    Ok(out)
+}
+
+/// feed_links(): the posts and comments feeds.
+pub(crate) fn feed_links<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     for hook in [
         "feed_links_args",
         "feed_links_show_posts_feed",
@@ -407,6 +418,20 @@ fn feeds<C: ThemeContext>(
         &[name.as_slice(), b" &raquo; Comments Feed"].concat(),
         &comments,
     )?);
+    Ok(out)
+}
+
+/// feed_links_extra(): the feed of the current view.
+pub(crate) fn feed_links_extra<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<Vec<u8>, ThemeError> {
+    for hook in ["feed_links_extra_args", "default_feed", "feed_content_type"] {
+        require_unhooked(ctx, hook)?;
+    }
+    let name = option(ctx, "blogname")?;
+    let mut out = Vec::new();
     let f = main.flags;
     let extra: Option<(Vec<u8>, Vec<u8>)> = if f.is_singular {
         let Some(QueriedObject::Post(post)) = queried else {
@@ -513,202 +538,8 @@ fn feeds<C: ThemeContext>(
     Ok(out)
 }
 
-/// One registered stylesheet in the WP_Styles queue.
-struct Style {
-    handle: String,
-    /// The registered src (false/empty for inline-only handles).
-    src: Option<Vec<u8>>,
-    /// The embedded file wp_maybe_inline_styles may inline (the `path` data).
-    file: Option<&'static str>,
-    ver: String,
-    deps: Vec<String>,
-    after: Vec<String>,
-    inlined_src: Option<Vec<u8>>,
-}
-
-#[derive(Default)]
-struct Styles {
-    registered: Vec<Style>,
-    queue: Vec<String>,
-    done: Vec<String>,
-}
-
-impl Styles {
-    fn get(&mut self, handle: &str) -> Option<&mut Style> {
-        self.registered.iter_mut().find(|s| s.handle == handle)
-    }
-    fn register(&mut self, style: Style) {
-        if self.registered.iter().all(|s| s.handle != style.handle) {
-            self.registered.push(style);
-        }
-    }
-    fn enqueue(&mut self, handle: &str) {
-        if !self.queue.iter().any(|h| h == handle) {
-            self.queue.push(handle.to_owned());
-        }
-    }
-    fn inline_only(handle: &str) -> Style {
-        Style {
-            handle: handle.into(),
-            src: None,
-            file: None,
-            ver: String::new(),
-            deps: Vec::new(),
-            after: Vec::new(),
-            inlined_src: None,
-        }
-    }
-    /// wp_maybe_inline_styles.
-    fn maybe_inline(&mut self, limit: usize) {
-        let mut candidates: Vec<(usize, String)> = self
-            .queue
-            .iter()
-            .filter_map(|handle| {
-                let style = self.registered.iter().find(|s| &s.handle == handle)?;
-                match (&style.src, style.file) {
-                    (Some(src), Some(file)) if !src.is_empty() => {
-                        Some((file.len(), handle.clone()))
-                    }
-                    _ => None,
-                }
-            })
-            .collect();
-        candidates.sort_by_key(|(size, _)| *size);
-        let mut total = 0;
-        for (size, handle) in candidates {
-            if total + size > limit {
-                break;
-            }
-            let style = self.get(&handle).unwrap();
-            let css = style.file.unwrap().to_owned();
-            style.inlined_src = style.src.take();
-            style.after.insert(0, css);
-            total += size;
-        }
-    }
-}
-
-fn block_style(handle: &str, site: &[u8]) -> Option<Style> {
-    let name = handle.strip_prefix("wp-block-")?;
-    let Some((_, css)) = crate::assets::BLOCK_STYLES.iter().find(|(n, _)| *n == name) else {
-        // register_block_style_handle registers a core block without a
-        // style file with src false: enqueued, but it prints nothing.
-        wprs_blocks::registry::get_registered(format!("core/{name}").as_bytes())?;
-        return Some(Styles::inline_only(handle));
-    };
-    Some(Style {
-        handle: handle.into(),
-        src: Some(
-            [
-                site,
-                format!("/wp-includes/blocks/{name}/style.min.css").as_bytes(),
-            ]
-            .concat(),
-        ),
-        file: Some(css),
-        ver: "7.1.4".into(),
-        deps: Vec::new(),
-        after: Vec::new(),
-        inlined_src: None,
-    })
-}
-
-/// WP_Styles::do_item output for one handle (no concatenation).
-fn style_tag<C: ThemeContext>(ctx: &mut C, style: &Style) -> Result<Vec<u8>, ThemeError> {
-    let mut out = Vec::new();
-    if let Some(src) = &style.src {
-        require_unhooked(ctx, "style_loader_src")?;
-        require_unhooked(ctx, "style_loader_tag")?;
-        let href = [src.as_slice(), b"?ver=", style.ver.as_bytes()].concat();
-        let href = esc_url(ctx, &href)?;
-        let id = esc_attr(ctx, style.handle.as_bytes())?;
-        out.extend(
-            [
-                b"<link rel='stylesheet' id='".as_slice(),
-                &id,
-                b"-css' href='",
-                &href,
-                b"' media='all' />\n",
-            ]
-            .concat(),
-        );
-    }
-    if !style.after.is_empty() {
-        let source = match &style.inlined_src {
-            Some(src) if style.after.len() == 1 && !src.is_empty() => src.clone(),
-            _ => format!("{}-inline-css", style.handle).into_bytes(),
-        };
-        let body = [
-            style.after.join("\n").as_bytes(),
-            b"\n/*# sourceURL=",
-            &source,
-            b" */",
-        ]
-        .concat();
-        let mut processor =
-            wprs_html::tag_processor::TagProcessor::new(b"<style></style>".to_vec());
-        processor.next_tag(None);
-        processor.set_attribute(
-            b"id",
-            wprs_html::tag_processor::AttributeValue::Text(
-                format!("{}-inline-css", style.handle).into_bytes(),
-            ),
-        );
-        let tag = [
-            b"<style id=\"".as_slice(),
-            &esc_attr(ctx, format!("{}-inline-css", style.handle).as_bytes())?,
-            b"\">\n",
-            &body,
-            b"\n</style>\n",
-        ]
-        .concat();
-        if body.windows(8).any(|w| w.eq_ignore_ascii_case(b"</style>")) {
-            return unsupported("inline styles containing a style end tag");
-        }
-        let _ = processor;
-        out.extend(tag);
-    }
-    Ok(out)
-}
-
-/// WP_Dependencies::do_items for the queue (dependencies first, once each).
-fn print_styles<C: ThemeContext>(
-    ctx: &mut C,
-    styles: &mut Styles,
-    handles: &[String],
-) -> Result<Vec<u8>, ThemeError> {
-    fn visit(styles: &Styles, handle: &str, order: &mut Vec<String>) -> Result<(), ThemeError> {
-        if order.iter().any(|h| h == handle) || styles.done.iter().any(|h| h == handle) {
-            return Ok(());
-        }
-        let Some(style) = styles.registered.iter().find(|s| s.handle == handle) else {
-            return unsupported(&format!("unregistered style handle {handle}"));
-        };
-        for dep in &style.deps {
-            visit(styles, dep, order)?;
-        }
-        order.push(handle.to_owned());
-        Ok(())
-    }
-    let mut order = Vec::new();
-    for handle in handles {
-        visit(styles, handle, &mut order)?;
-    }
-    let mut out = Vec::new();
-    for handle in order {
-        let style = styles
-            .registered
-            .iter()
-            .find(|s| s.handle == handle)
-            .unwrap();
-        out.extend(style_tag(ctx, style)?);
-        styles.done.push(handle);
-    }
-    Ok(out)
-}
-
 /// The script modules the rendered blocks enqueued (navigation view only).
-fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
+pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
     if !ctx.theme_state().navigation_module {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -790,7 +621,10 @@ pub fn emoji_detection_script<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, T
 
 /// wp_print_font_faces for the theme.json font families
 /// (WP_Font_Face_Resolver::get_fonts_from_theme_json and WP_Font_Face).
-fn font_faces<C: ThemeContext>(ctx: &mut C, merged: &Json) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn font_faces<C: ThemeContext>(
+    ctx: &mut C,
+    merged: &Json,
+) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "wp_theme_json_get_font_families")?;
     let mut families = Vec::new();
     for origin in ["default", "theme", "custom"] {
@@ -1080,12 +914,25 @@ fn sanitize_class(value: &[u8]) -> Vec<u8> {
 }
 
 /// get_body_class() for the bundled block theme.
-fn body_class<C: ThemeContext>(
+pub(crate) fn body_class<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     queried: &Option<QueriedObject>,
 ) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "body_class")?;
+    Ok(body_classes(ctx, main, queried)?.join(&b' '))
+}
+
+/// get_body_class() without extra classes. The bundled block theme supports
+/// responsive-embeds and neither a custom background nor a custom logo; a
+/// classic theme reads its own supports and theme mods, and its
+/// `body_class` filter callbacks run.
+pub(crate) fn body_classes<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<Vec<Vec<u8>>, ThemeError> {
+    let classic = crate::classic::loaded(ctx);
     require_unhooked(ctx, "sanitize_html_class")?;
     let f = main.flags;
     let mut classes: Vec<Vec<u8>> = Vec::new();
@@ -1239,7 +1086,22 @@ fn body_class<C: ThemeContext>(
             classes.push(b"no-customize-support".to_vec());
         }
     }
-    classes.push(b"wp-embed-responsive".to_vec());
+    if classic.is_some() {
+        use crate::classic::supports::current_theme_supports;
+        if current_theme_supports(ctx, "custom-background", &[])?
+            && crate::classic::mods::has_custom_background(ctx)?
+        {
+            classes.push(b"custom-background".to_vec());
+        }
+        if crate::classic::mods::has_custom_logo(ctx)? {
+            classes.push(b"wp-custom-logo".to_vec());
+        }
+        if current_theme_supports(ctx, "responsive-embeds", &[])? {
+            classes.push(b"wp-embed-responsive".to_vec());
+        }
+    } else {
+        classes.push(b"wp-embed-responsive".to_vec());
+    }
     let mut page = paged(main, "page");
     if page < 2 {
         page = paged(main, "paged");
@@ -1269,14 +1131,51 @@ fn body_class<C: ThemeContext>(
     }
     let template = option(ctx, "template")?;
     classes.push([b"wp-theme-".as_slice(), &sanitize_class(&template)].concat());
-    let mut unique: Vec<Vec<u8>> = Vec::new();
+    if let Some((stylesheet, template)) = classic
+        && stylesheet != template
+    {
+        classes.push(
+            [
+                b"wp-child-theme-".as_slice(),
+                &sanitize_class(stylesheet.as_bytes()),
+            ]
+            .concat(),
+        );
+    }
+    let mut escaped = Vec::new();
     for class in classes {
-        let class = esc_attr(ctx, &class)?;
+        escaped.push(esc_attr(ctx, &class)?);
+    }
+    if classic.is_some() {
+        let mut list = wprs_php::PhpArray::new();
+        for (i, class) in escaped.into_iter().enumerate() {
+            list.insert(Key::Int(i as i64), Value::String(class));
+        }
+        let filtered = apply_filters(
+            ctx,
+            "body_class",
+            Value::Array(list),
+            &[Value::Array(wprs_php::PhpArray::new())],
+        );
+        crate::classic::take_hook_error(ctx)?;
+        let Value::Array(filtered) = filtered else {
+            return unsupported("non-array body_class filter results");
+        };
+        escaped = Vec::new();
+        for (_, class) in filtered.iter() {
+            match class {
+                Value::String(s) => escaped.push(s.clone()),
+                _ => return unsupported("non-string body classes"),
+            }
+        }
+    }
+    let mut unique: Vec<Vec<u8>> = Vec::new();
+    for class in escaped {
         if !unique.contains(&class) {
             unique.push(class);
         }
     }
-    Ok(unique.join(&b' '))
+    Ok(unique)
 }
 
 /// rest_get_queried_resource_route.
@@ -1369,6 +1268,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
                     deps: Vec::new(),
                     after: Vec::new(),
                     inlined_src: None,
+                    media: None,
                 });
                 styles.enqueue(sheet.handle);
             }
@@ -1401,6 +1301,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
                 deps,
                 after,
                 inlined_src: None,
+                media: None,
             });
         }
         styles.queue.insert(0, "admin-bar".into());
@@ -1453,6 +1354,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         deps: Vec::new(),
         after: Vec::new(),
         inlined_src: None,
+        media: None,
     });
     styles.enqueue("wp-block-library");
     // wp_enqueue_global_styles and wp_add_global_styles_for_blocks.
@@ -1514,6 +1416,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         deps: Vec::new(),
         after: Vec::new(),
         inlined_src: None,
+        media: None,
     });
     styles.enqueue("wp-block-template-skip-link");
     // The theme's own stylesheet (twentytwentyfive_enqueue_styles).
@@ -1527,6 +1430,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             deps: Vec::new(),
             after: Vec::new(),
             inlined_src: None,
+            media: None,
         });
         styles.enqueue(style.handle);
     }
@@ -1534,8 +1438,81 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     // Priority 2-3: feed links.
     head.extend(feeds(ctx, main, &queried)?);
     // Priority 4: oEmbed discovery for singular posts.
+    head.extend(oembed_discovery_links(ctx, main, &queried)?);
+    // Priority 8: wp_print_styles.
+    let queue = styles.queue.clone();
+    head.extend(print_styles(ctx, &mut styles, &queue)?);
+    // Priority 10.
+    head.extend(rest_output_link(ctx, main, &queried)?);
+    head.extend(rsd_link(ctx)?);
+    head.extend(generator(ctx)?);
+    head.extend(canonical_and_shortlink(ctx, main, &queried)?);
+    let (module_head, module_foot) = modules(ctx)?;
+    head.extend(module_head);
+    // Priority 50: fonts.
+    head.extend(font_faces(ctx, &merged)?);
+    if !option(ctx, "site_icon")?.is_empty() && option(ctx, "site_icon")? != b"0" {
+        return unsupported("site icons");
+    }
+
+    // wp_footer: late styles and footer scripts.
+    let mut foot = Vec::new();
+    let late: Vec<String> = styles
+        .queue
+        .iter()
+        .filter(|h| !styles.done.contains(h))
+        .cloned()
+        .collect();
+    if !late.is_empty() {
+        return unsupported("styles enqueued after wp_head");
+    }
+    // wp_footer priority 10, registered before the script-module hooks.
+    foot.extend(speculation_rules(ctx)?);
+    foot.extend(module_foot);
+    foot.extend(crate::admin_bar::scripts(ctx)?);
+    foot.extend(crate::comments::footer_scripts(ctx)?);
+    foot.extend(emoji_detection_script(ctx)?);
+
+    let toolbar = crate::admin_bar::render(ctx, main)?;
+    let charset = option(ctx, "blog_charset")?;
+    let lang = {
+        let locale = option(ctx, "WPLANG")?;
+        if !locale.is_empty() && locale != b"en_US" {
+            return unsupported("localized language attributes");
+        }
+        b"en-US".to_vec()
+    };
+    require_unhooked(ctx, "language_attributes")?;
+    let body_class = body_class(ctx, main, &queried)?;
+    let charset = esc_attr(ctx, &charset)?;
+    Ok([
+        b"<!DOCTYPE html>\n<html lang=\"".as_slice(),
+        &lang,
+        b"\">\n<head>\n\t<meta charset=\"",
+        &charset,
+        b"\" />\n\t",
+        &head,
+        b"</head>\n\n<body class=\"",
+        &body_class,
+        b"\">\n\n",
+        &toolbar,
+        &template_html,
+        b"\n",
+        &foot,
+        b"</body>\n</html>\n",
+    ]
+    .concat())
+}
+
+/// wp_oembed_add_discovery_links().
+pub(crate) fn oembed_discovery_links<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut head = Vec::new();
     if main.flags.is_singular
-        && let Some(QueriedObject::Post(post)) = &queried
+        && let Some(QueriedObject::Post(post)) = queried
     {
         require_unhooked(ctx, "oembed_discovery_links")?;
         require_unhooked(ctx, "is_post_embeddable")?;
@@ -1565,10 +1542,16 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             );
         }
     }
-    // Priority 8: wp_print_styles.
-    let queue = styles.queue.clone();
-    head.extend(print_styles(ctx, &mut styles, &queue)?);
-    // Priority 10.
+    Ok(head)
+}
+
+/// rest_output_link_wp_head().
+pub(crate) fn rest_output_link<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut head = Vec::new();
     let api = rest_url(ctx, "/")?;
     let api = esc_url(ctx, &api)?;
     head.extend(
@@ -1580,7 +1563,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         .concat(),
     );
     require_unhooked(ctx, "rest_queried_resource_route")?;
-    let route = resource_route(main, &queried)?;
+    let route = resource_route(main, queried)?;
     if !route.is_empty() {
         let href = rest_url(ctx, &route)?;
         let href = esc_url(ctx, &href)?;
@@ -1594,6 +1577,12 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             .concat(),
         );
     }
+    Ok(head)
+}
+
+/// rsd_link().
+pub(crate) fn rsd_link<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let mut head = Vec::new();
     let rsd = site_url(ctx, "xmlrpc.php?rsd")?;
     let rsd = esc_url(ctx, &rsd)?;
     head.extend(
@@ -1604,10 +1593,26 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         ]
         .concat(),
     );
+    Ok(head)
+}
+
+/// wp_generator().
+pub(crate) fn generator<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let mut head = Vec::new();
     require_unhooked(ctx, "get_the_generator_xhtml")?;
     head.extend(b"<meta name=\"generator\" content=\"WordPress 7.1.4\" />\n");
+    Ok(head)
+}
+
+/// rel_canonical() and wp_shortlink_wp_head().
+pub(crate) fn canonical_and_shortlink<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut head = Vec::new();
     if main.flags.is_singular
-        && let Some(QueriedObject::Post(post)) = &queried
+        && let Some(QueriedObject::Post(post)) = queried
     {
         require_unhooked(ctx, "get_canonical_url")?;
         require_unhooked(ctx, "pre_get_shortlink")?;
@@ -1667,61 +1672,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             .concat(),
         );
     }
-    let (module_head, module_foot) = modules(ctx)?;
-    head.extend(module_head);
-    // Priority 50: fonts.
-    head.extend(font_faces(ctx, &merged)?);
-    if !option(ctx, "site_icon")?.is_empty() && option(ctx, "site_icon")? != b"0" {
-        return unsupported("site icons");
-    }
-
-    // wp_footer: late styles and footer scripts.
-    let mut foot = Vec::new();
-    let late: Vec<String> = styles
-        .queue
-        .iter()
-        .filter(|h| !styles.done.contains(h))
-        .cloned()
-        .collect();
-    if !late.is_empty() {
-        return unsupported("styles enqueued after wp_head");
-    }
-    // wp_footer priority 10, registered before the script-module hooks.
-    foot.extend(speculation_rules(ctx)?);
-    foot.extend(module_foot);
-    foot.extend(crate::admin_bar::scripts(ctx)?);
-    foot.extend(crate::comments::footer_scripts(ctx)?);
-    foot.extend(emoji_detection_script(ctx)?);
-
-    let toolbar = crate::admin_bar::render(ctx, main)?;
-    let charset = option(ctx, "blog_charset")?;
-    let lang = {
-        let locale = option(ctx, "WPLANG")?;
-        if !locale.is_empty() && locale != b"en_US" {
-            return unsupported("localized language attributes");
-        }
-        b"en-US".to_vec()
-    };
-    require_unhooked(ctx, "language_attributes")?;
-    let body_class = body_class(ctx, main, &queried)?;
-    let charset = esc_attr(ctx, &charset)?;
-    Ok([
-        b"<!DOCTYPE html>\n<html lang=\"".as_slice(),
-        &lang,
-        b"\">\n<head>\n\t<meta charset=\"",
-        &charset,
-        b"\" />\n\t",
-        &head,
-        b"</head>\n\n<body class=\"",
-        &body_class,
-        b"\">\n\n",
-        &toolbar,
-        &template_html,
-        b"\n",
-        &foot,
-        b"</body>\n</html>\n",
-    ]
-    .concat())
+    Ok(head)
 }
 
 /// rest_output_link_header and wp_shortlink_header.
@@ -1818,7 +1769,7 @@ pub(crate) fn json_string(value: &[u8]) -> Result<String, ThemeError> {
 }
 
 /// wp_print_speculation_rules with the default configuration.
-fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     // wp_get_speculation_rules_configuration: logged-out pretty permalinks only.
     let permalinks = option(ctx, "permalink_structure")?;
     for hook in [
