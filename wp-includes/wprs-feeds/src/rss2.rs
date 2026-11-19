@@ -14,10 +14,10 @@ use wprs_query::wp_query::{WpQuery, post_id};
 
 pub use crate::Response;
 
-fn text(v: &[u8]) -> Value {
+pub(crate) fn text(v: &[u8]) -> Value {
     Value::String(v.to_vec())
 }
-fn bytes(v: &Value) -> Vec<u8> {
+pub(crate) fn bytes(v: &Value) -> Vec<u8> {
     match v {
         Value::String(s) => s.clone(),
         Value::Int(n) => n.to_string().into_bytes(),
@@ -25,10 +25,10 @@ fn bytes(v: &Value) -> Vec<u8> {
         _ => Vec::new(),
     }
 }
-fn option<C: FeedContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, FeedError> {
+pub(crate) fn option<C: FeedContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, FeedError> {
     Ok(bytes(&wprs_options::get(ctx, name, None)?))
 }
-fn take_error<C: FeedContext>(ctx: &mut C) -> Result<(), FeedError> {
+pub(crate) fn take_error<C: FeedContext>(ctx: &mut C) -> Result<(), FeedError> {
     if let Some(error) = ctx.feed_state().error.take() {
         return Err(error);
     }
@@ -48,11 +48,13 @@ fn bloginfo_raw<C: FeedContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, Feed
         "description" => option(ctx, "blogdescription")?,
         "version" => ctx.version().as_bytes().to_vec(),
         "language" => b"en-US".to_vec(),
+        "html_type" => option(ctx, "html_type")?,
+        "comments_atom_url" => crate::permalinks::get_feed_link(ctx, "comments_atom")?,
         _ => return unsupported(format!("get_bloginfo('{show}')")),
     })
 }
 /// feed.php::get_bloginfo_rss.
-fn get_bloginfo_rss<C: FeedContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, FeedError> {
+pub fn get_bloginfo_rss<C: FeedContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, FeedError> {
     let info = bloginfo_raw(ctx, show)?;
     let info = strip_convert(ctx, &info)?;
     Ok(bytes(&apply_filters(
@@ -71,7 +73,10 @@ pub fn bloginfo_rss<C: FeedContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, 
 }
 
 /// general-template.php::wp_get_document_title for a feed of the posts list.
-fn document_title<C: FeedContext>(ctx: &mut C, query: &WpQuery) -> Result<Vec<u8>, FeedError> {
+pub(crate) fn document_title<C: FeedContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+) -> Result<Vec<u8>, FeedError> {
     let pre = bytes(&apply_filters(
         ctx,
         "pre_get_document_title",
@@ -156,6 +161,89 @@ pub fn last_post_modified<C: FeedContext>(ctx: &mut C) -> Result<Vec<u8>, FeedEr
     )))
 }
 
+/// comment.php::get_lastcommentmodified('GMT').
+pub fn last_comment_modified<C: FeedContext>(ctx: &mut C) -> Result<Vec<u8>, FeedError> {
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_column(&format!(
+            "SELECT comment_date_gmt FROM {prefix}comments WHERE comment_approved = '1' ORDER BY comment_date_gmt DESC LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .unwrap_or_default())
+}
+
+/// The feed templates do_feed() loads for the posts feeds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FeedKind {
+    Rss2,
+    Atom,
+    Rdf,
+    Rss,
+}
+impl FeedKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Rss2 => "rss2",
+            Self::Atom => "atom",
+            Self::Rdf => "rdf",
+            Self::Rss => "rss",
+        }
+    }
+}
+
+/// feed.php::feed_content_type.
+pub fn feed_content_type<C: FeedContext>(ctx: &mut C, kind: FeedKind) -> Vec<u8> {
+    let mime: &[u8] = match kind {
+        FeedKind::Rss2 | FeedKind::Rss => b"application/rss+xml",
+        FeedKind::Atom => b"application/atom+xml",
+        FeedKind::Rdf => b"application/rdf+xml",
+    };
+    bytes(&apply_filters(
+        ctx,
+        "feed_content_type",
+        text(mime),
+        &[text(kind.name().as_bytes())],
+    ))
+}
+
+/// feed.php::get_feed_build_date for the global (feed) query.
+pub fn get_feed_build_date<C: FeedContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+    format: &str,
+) -> Result<Vec<u8>, FeedError> {
+    let modified = if query.posts.is_empty() {
+        last_post_modified(ctx)?
+    } else {
+        let mut times: Vec<Vec<u8>> = query
+            .posts
+            .iter()
+            .map(|p| field(p, "post_modified_gmt"))
+            .collect();
+        if query.flags.is_comment_feed && !query.comments.is_empty() {
+            let prefix = ctx.table_prefix();
+            for id in &query.comments {
+                let rows = ctx.query_column(&format!(
+                    "SELECT comment_date_gmt FROM {prefix}comments WHERE comment_ID = {id} LIMIT 1"
+                ))?;
+                times.extend(rows.into_iter().take(1));
+            }
+        }
+        times.into_iter().max().unwrap_or_default()
+    };
+    let value = match date::parse_mysql_gmt(&modified).and_then(|ts| date::gmdate(format, ts)) {
+        Some(s) => Value::String(s.into_bytes()),
+        None => Value::Bool(false),
+    };
+    Ok(bytes(&apply_filters(
+        ctx,
+        "get_feed_build_date",
+        value,
+        &[text(format.as_bytes())],
+    )))
+}
+
 /// The feed request's response for the non-comment RSS2 feed.
 pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Response, FeedError> {
     let f = query.flags;
@@ -164,8 +252,24 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
         .get(&wprs_php::Key::from_bytes(b"feed".to_vec()))
         .map(bytes)
         .unwrap_or_default();
-    if !f.is_feed || f.is_comment_feed || f.is_404 || !(feed == b"rss2" || feed == b"feed") {
-        return unsupported("feeds other than the posts RSS2 feed");
+    let kind = match feed.as_slice() {
+        b"rss2" | b"feed" => FeedKind::Rss2,
+        b"atom" => FeedKind::Atom,
+        b"rdf" => FeedKind::Rdf,
+        b"rss" => FeedKind::Rss,
+        _ => return unsupported("other feed types"),
+    };
+    if feed == b"feed" && ctx.hooks().has("default_feed", None, None).to_bool() {
+        return unsupported("default_feed callbacks");
+    }
+    // do_feed_rss2() and do_feed_atom() load their comment templates for
+    // comment feeds; do_feed_rdf() and do_feed_rss() always load the posts
+    // template.
+    if !f.is_feed
+        || (f.is_404 && wp.status != 404)
+        || (f.is_comment_feed && matches!(kind, FeedKind::Rss2 | FeedKind::Atom))
+    {
+        return unsupported("feeds other than the posts feeds");
     }
     if f.is_singular {
         return unsupported("singular feed headers");
@@ -177,8 +281,9 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
             .cloned()
     };
     let empty = |v: Option<Value>| v.is_none_or(|v| !v.to_bool() || v == text(b"0"));
-    if !empty(qv("withcomments"))
-        || feed.windows(9).any(|w| w == b"comments-")
+    let raw_feed = qv("feed").map(|v| bytes(&v)).unwrap_or_default();
+    let with_comments = !empty(qv("withcomments"))
+        || raw_feed.windows(9).any(|w| w == b"comments-")
         || [
             "p",
             "name",
@@ -189,22 +294,36 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
         ]
         .iter()
         .any(|n| !empty(qv(n)))
-            && empty(qv("withoutcomments"))
-    {
-        return unsupported("comment last-modified headers");
-    }
+            && empty(qv("withoutcomments"));
     let modified = last_post_modified(ctx)?;
-    let last_modified =
-        match date::parse_mysql_gmt(&modified).and_then(|ts| date::gmdate("D, d M Y H:i:s", ts)) {
-            Some(s) => s,
-            None => return unsupported("feeds without a last-modified post"),
-        };
+    let mut latest = date::parse_mysql_gmt(&modified);
+    if with_comments {
+        // max( get_lastpostmodified( 'GMT' ), get_lastcommentmodified( 'GMT' ) ).
+        let comment = last_comment_modified(ctx)?;
+        if let Some(c) = date::parse_mysql_gmt(&comment)
+            && latest.is_none_or(|p| p <= c)
+        {
+            latest = Some(c);
+        }
+    }
+    let last_modified = match latest.and_then(|ts| date::gmdate("D, d M Y H:i:s", ts)) {
+        Some(s) => s,
+        None => return unsupported("feeds without a last-modified post"),
+    };
     let last_modified = format!("{last_modified} GMT");
     let etag = format!("\"{}\"", md5_hex(last_modified.as_bytes()));
     let mut headers: Vec<(String, String)> = vec![
         ("Last-Modified".into(), last_modified),
         ("ETag".into(), etag),
     ];
+    if wp.status == 404 {
+        // WP::handle_404: status_header( 404 ) and nocache_headers().
+        headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+        headers.push((
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ));
+    }
     let filtered = apply_filters(
         ctx,
         "wp_headers",
@@ -280,12 +399,7 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
             }
         }
     }
-    let content_type = bytes(&apply_filters(
-        ctx,
-        "feed_content_type",
-        text(b"application/rss+xml"),
-        &[text(b"rss2")],
-    ));
+    let content_type = feed_content_type(ctx, kind);
     let charset = option(ctx, "blog_charset")?;
     headers.push((
         "Content-Type".into(),
@@ -295,7 +409,12 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
             String::from_utf8_lossy(&charset)
         ),
     ));
-    let body = render(ctx, query, &charset)?;
+    let body = match kind {
+        FeedKind::Rss2 => render(ctx, query, &charset)?,
+        FeedKind::Atom => crate::formats::atom(ctx, query, &charset)?,
+        FeedKind::Rdf => crate::formats::rdf(ctx, query, &charset)?,
+        FeedKind::Rss => crate::formats::rss(ctx, query, &charset)?,
+    };
     Ok(Response {
         status: wp.status,
         headers,
@@ -322,28 +441,79 @@ pub fn self_link<C: FeedContext>(ctx: &mut C) -> Result<Vec<u8>, FeedError> {
 
 /// general-template.php::the_generator('rss2') output, with its newline.
 pub fn the_generator<C: FeedContext>(ctx: &mut C) -> Result<Vec<u8>, FeedError> {
-    let version = get_bloginfo_rss(ctx, "version")?;
-    let generator_url = match wprs_formatting::url::sanitize_url(
-        ctx,
-        text(&[b"https://wordpress.org/?v=".as_slice(), &version].concat()),
-        Value::Null,
-    ) {
-        Ok(v) => bytes(&v),
-        Err(e) => return unsupported(e.to_string()),
+    the_generator_of(ctx, "rss2")
+}
+
+/// general-template.php::the_generator( $type ) output for the feed
+/// generator types, with its newline.
+pub fn the_generator_of<C: FeedContext>(ctx: &mut C, kind: &str) -> Result<Vec<u8>, FeedError> {
+    let sanitize = |ctx: &mut C, url: Vec<u8>| -> Result<Vec<u8>, FeedError> {
+        match wprs_formatting::url::sanitize_url(ctx, text(&url), Value::Null) {
+            Ok(v) => Ok(bytes(&v)),
+            Err(e) => unsupported(e.to_string()),
+        }
     };
-    let generator = [b"<generator>".as_slice(), &generator_url, b"</generator>"].concat();
+    let esc_attr = |ctx: &mut C, value: &[u8]| -> Result<Vec<u8>, FeedError> {
+        crate::content::esc_attr(ctx, value)
+    };
+    let generator = match kind {
+        "rss2" => {
+            let version = get_bloginfo_rss(ctx, "version")?;
+            let url = sanitize(
+                ctx,
+                [b"https://wordpress.org/?v=".as_slice(), &version].concat(),
+            )?;
+            [b"<generator>".as_slice(), &url, b"</generator>"].concat()
+        }
+        "atom" => {
+            let version = get_bloginfo_rss(ctx, "version")?;
+            let version = esc_attr(ctx, &version)?;
+            [
+                b"<generator uri=\"https://wordpress.org/\" version=\"".as_slice(),
+                &version,
+                b"\">WordPress</generator>",
+            ]
+            .concat()
+        }
+        "rdf" => {
+            let version = get_bloginfo_rss(ctx, "version")?;
+            let url = sanitize(
+                ctx,
+                [b"https://wordpress.org/?v=".as_slice(), &version].concat(),
+            )?;
+            [
+                b"<admin:generatorAgent rdf:resource=\"".as_slice(),
+                &url,
+                b"\" />",
+            ]
+            .concat()
+        }
+        "comment" => {
+            // get_bloginfo( 'version' ), raw.
+            let version = bloginfo_raw(ctx, "version")?;
+            let version = esc_attr(ctx, &version)?;
+            [
+                b"<!-- generator=\"WordPress/".as_slice(),
+                &version,
+                b"\" -->",
+            ]
+            .concat()
+        }
+        _ => return unsupported(format!("the_generator('{kind}')")),
+    };
     let generator = bytes(&apply_filters(
         ctx,
-        "get_the_generator_rss2",
+        &format!("get_the_generator_{kind}"),
         text(&generator),
-        &[text(b"rss2")],
+        &[text(kind.as_bytes())],
     ));
     let mut out = bytes(&apply_filters(
         ctx,
         "the_generator",
         text(&generator),
-        &[text(b"rss2")],
+        &[text(kind.as_bytes())],
     ));
+    take_error(ctx)?;
     out.push(b'\n');
     Ok(out)
 }
@@ -388,23 +558,7 @@ fn render<C: FeedContext>(
     out.extend_from_slice(b"</link>\n\t<description>");
     out.extend(bloginfo_rss(ctx, "description")?);
     out.extend_from_slice(b"</description>\n\t<lastBuildDate>");
-    let modified = query
-        .posts
-        .iter()
-        .map(|p| field(p, "post_modified_gmt"))
-        .max();
-    let build = match modified {
-        Some(m) => date::parse_mysql_gmt(&m)
-            .and_then(|ts| date::gmdate("r", ts))
-            .map(String::into_bytes),
-        None => return unsupported("empty feeds"),
-    };
-    let build = bytes(&apply_filters(
-        ctx,
-        "get_feed_build_date",
-        build.map_or(Value::Bool(false), Value::String),
-        &[text(b"r")],
-    ));
+    let build = get_feed_build_date(ctx, query, "r")?;
     out.extend_from_slice(&build);
     out.extend_from_slice(b"</lastBuildDate>\n\t<language>");
     out.extend(bloginfo_rss(ctx, "language")?);
@@ -432,18 +586,25 @@ fn render<C: FeedContext>(
     // The feed query's update_post_caches() primed its posts' terms.
     crate::terms::prime_post_terms(ctx, &query.posts)?;
     // while ( have_posts() ) : the_post();
-    for post in &query.posts {
-        ctx.feed_state().post = Some(post.clone());
-        crate::content::setup_postdata(ctx, query, post);
-        out.extend(item(ctx, post)?);
-        out.push(b'\t');
-    }
+    // the_post() sets in_the_loop; the loop's end clears it.
+    let result = (|| -> Result<(), FeedError> {
+        for post in &query.posts {
+            ctx.feed_state().media.in_the_loop = true;
+            ctx.feed_state().post = Some(post.clone());
+            crate::content::setup_postdata(ctx, query, post);
+            out.extend(item(ctx, post)?);
+            out.push(b'\t');
+        }
+        Ok(())
+    })();
+    ctx.feed_state().media.in_the_loop = false;
     ctx.feed_state().post = None;
+    result?;
     out.extend_from_slice(b"</channel>\n</rss>\n");
     Ok(out)
 }
 
-fn comments_number<C: FeedContext>(ctx: &mut C, post: &Row) -> i64 {
+pub(crate) fn comments_number<C: FeedContext>(ctx: &mut C, post: &Row) -> i64 {
     let count = Value::String(field(post, "comment_count")).to_int();
     apply_filters(
         ctx,
@@ -453,7 +614,7 @@ fn comments_number<C: FeedContext>(ctx: &mut C, post: &Row) -> i64 {
     )
     .to_int()
 }
-fn comments_open<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
+pub(crate) fn comments_open<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
     let open = field(post, "comment_status") == b"open";
     let out = apply_filters(
         ctx,
@@ -466,7 +627,12 @@ fn comments_open<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedEr
     Ok(out)
 }
 
-fn categories<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+/// feed.php::get_the_category_rss( $type ).
+pub(crate) fn categories<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    kind: FeedKind,
+) -> Result<Vec<u8>, FeedError> {
     let id = post_id(post);
     let mut names: Vec<Vec<u8>> = Vec::new();
     for taxonomy in ["category", "post_tag"] {
@@ -478,20 +644,25 @@ fn categories<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedEr
                 .find(|(n, _)| n == "name")
                 .and_then(|(_, v)| v.clone())
                 .unwrap_or_default();
-            // sanitize_term_field('name', ..., 'rss').
-            let name = apply_filters(
-                ctx,
-                "term_name_rss",
-                text(&name),
-                &[text(taxonomy.as_bytes())],
-            );
-            let name = bytes(&apply_filters(
-                ctx,
-                &format!("{taxonomy}_name_rss"),
-                name,
-                &[],
-            ));
-            take_error(ctx)?;
+            // sanitize_term_field('name', ..., 'rss'), or 'raw' for Atom.
+            let name = if kind == FeedKind::Atom {
+                name
+            } else {
+                let name = apply_filters(
+                    ctx,
+                    "term_name_rss",
+                    text(&name),
+                    &[text(taxonomy.as_bytes())],
+                );
+                let name = bytes(&apply_filters(
+                    ctx,
+                    &format!("{taxonomy}_name_rss"),
+                    name,
+                    &[],
+                ));
+                take_error(ctx)?;
+                name
+            };
             if !names.contains(&name) {
                 names.push(name);
             }
@@ -499,16 +670,94 @@ fn categories<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedEr
     }
     let mut list = Vec::new();
     for name in names {
-        list.extend_from_slice(b"\t\t<category><![CDATA[");
-        list.extend(html_entity_decode_compat(&name)?);
-        list.extend_from_slice(b"]]></category>\n");
+        match kind {
+            FeedKind::Rdf => {
+                list.extend_from_slice(b"\t\t<dc:subject><![CDATA[");
+                list.extend_from_slice(&name);
+                list.extend_from_slice(b"]]></dc:subject>\n");
+            }
+            FeedKind::Atom => {
+                let url = get_bloginfo_rss(ctx, "url")?;
+                let url = crate::content::esc_attr(ctx, &url)?;
+                let term = crate::content::esc_attr(ctx, &name)?;
+                list.extend_from_slice(b"<category scheme=\"");
+                list.extend_from_slice(&url);
+                list.extend_from_slice(b"\" term=\"");
+                list.extend_from_slice(&term);
+                list.extend_from_slice(b"\" />");
+            }
+            FeedKind::Rss2 | FeedKind::Rss => {
+                list.extend_from_slice(b"\t\t<category><![CDATA[");
+                list.extend(html_entity_decode_compat(&name)?);
+                list.extend_from_slice(b"]]></category>\n");
+            }
+        }
     }
     Ok(bytes(&apply_filters(
         ctx,
         "the_category_rss",
         text(&list),
-        &[text(b"rss2")],
+        &[text(kind.name().as_bytes())],
     )))
+}
+
+/// The display name of the post's author through 'the_author'.
+pub(crate) fn the_author<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let prefix = ctx.table_prefix();
+    let author = Value::String(field(post, "post_author")).to_int();
+    let display = ctx.query_column(&format!(
+        "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
+    ))?;
+    let display = display.into_iter().next().unwrap_or_default();
+    let display = bytes(&apply_filters(ctx, "the_author", text(&display), &[]));
+    take_error(ctx)?;
+    Ok(display)
+}
+
+/// the_permalink_rss() output.
+pub fn the_permalink_rss<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let permalink = get_permalink(ctx, post)?;
+    let permalink_rss = bytes(&apply_filters(
+        ctx,
+        "the_permalink_rss",
+        text(&permalink),
+        &[],
+    ));
+    esc_url(ctx, &permalink_rss)
+}
+
+/// the_guid() output as the RSS2 template prints it.
+pub fn the_guid<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let guid = apply_filters(
+        ctx,
+        "get_the_guid",
+        text(&field(post, "guid")),
+        &[Value::Int(post_id(post))],
+    );
+    let guid = bytes(&apply_filters(
+        ctx,
+        "the_guid",
+        guid,
+        &[Value::Int(post_id(post))],
+    ));
+    esc_url(ctx, &guid)
+}
+
+/// Refuses posts with enclosure metadata (rss_enclosure()/atom_enclosure()
+/// output is not ported); password-protected posts print nothing.
+pub(crate) fn require_no_enclosure<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+) -> Result<(), FeedError> {
+    if !content::post_password_required(ctx, post) {
+        let prefix = ctx.table_prefix();
+        let id = post_id(post);
+        let rows = ctx.query_column(&format!("SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' LIMIT 1"))?;
+        if !rows.is_empty() {
+            return unsupported("RSS enclosures");
+        }
+    }
+    Ok(())
 }
 
 fn item<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
@@ -568,7 +817,7 @@ fn item<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     };
     out.extend_from_slice(pub_date.as_bytes());
     out.extend_from_slice(b"</pubDate>\n\t\t");
-    out.extend(categories(ctx, post)?);
+    out.extend(categories(ctx, post, FeedKind::Rss2)?);
     out.extend_from_slice(b"\t\t<guid isPermaLink=\"false\">");
     let guid = apply_filters(
         ctx,

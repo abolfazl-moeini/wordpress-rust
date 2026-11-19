@@ -94,3 +94,34 @@ Generated image sub-sizes (owner-approved 2026-11-18):
   still be present on both sides; every other member (file names, dimensions,
   MIME types, `original_image`, `image_meta`, the original's `filesize`) and
   key order stay exact. Evidence: `harness/media_sizes_report.py`.
+
+Captured mail (owner-approved 2026-11-18):
+
+- Suites that trigger `wp_mail` compare every captured message: the reference
+  capture (`harness/php/mu-plugins/wprs-mail-capture.php`, PHPMailer's SMTP
+  form) against the target's `log` transport. The envelope sender, the
+  recipient list and order, the message count, every header (name, value,
+  order, multiplicity) and the body bytes are exact.
+- Three header values are random or wall-clock by construction and are
+  replaced by a marker on both sides after a shape check: `Date` (an RFC 2822
+  date within five seconds of the other side), `Message-ID` (`<id@host>`,
+  where id is PHPMailer's generateId(): base64 of a random SHA-256 with `=`,
+  `+` and `/` removed, so up to 43 alphanumerics) and MIME boundary
+  strings (`b1=_<id>`, `b2=_<id>`, `b3=_<id>`) wherever they occur. Nothing
+  else in a message is normalised.
+
+Personal data export archives (owner delegated to the integrator, approved
+2026-11-19):
+
+- `admin:privacy-requests` compares the zip that
+  wp_privacy_generate_personal_data_export_file() writes. Its file name is
+  `wp-personal-data-file-<wp_generate_password( 32, false, false )>.zip`, random
+  by construction: each side must hold exactly one archive whose name matches
+  `wp-personal-data-file-[A-Za-z0-9]{32}\.zip` (and nothing else but
+  `index.php`), and only that shape is proven. The archive bytes (entry
+  timestamps, compression) are not compared; the entry names and order and
+  the unzipped bytes of every entry (`export.json`, `index.html`) are exact.
+- The target's `_export_file_name` meta is aligned to the reference's after
+  each side's value is proven equal to its archive name, and the target's
+  name is replaced by the reference's in its export email and in the Ajax
+  response's `url`. Nothing else is normalised.

@@ -140,7 +140,10 @@ pub(crate) fn column_headers(
                 class.push("desc".into());
                 order_text = " <span class=\"screen-reader-text\">Sort ascending.</span>".into();
             }
-            abbr_attr = format!(" abbr=\"{}\"", s.abbr);
+            // $abbr ? ' abbr="..."' : ''.
+            if !s.abbr.is_empty() {
+                abbr_attr = format!(" abbr=\"{}\"", s.abbr);
+            }
             let url = wprs_formatting::query_arg::add_query_arg(
                 ctx,
                 &[

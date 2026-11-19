@@ -15,6 +15,7 @@ import time
 from urllib.parse import urlencode
 
 import instance
+import mail_capture
 from compare import differences, normalized
 
 SUITE = 'admin:comment-moderation'
@@ -78,7 +79,13 @@ PROGRAMS = [
     ('editor-trash', 'editor', 'trashcomment', 'delete', {}, None),
     ('trashed-post', 'administrator', 'trashcomment', 'delete', {}, None),
     ('unknown-action', 'administrator', 'frobcomment', 'delete', {}, None),
+    ('approve-notify', 'administrator', 'approvecomment', 'approve', {}, None),
+    ('approve-own-post-notify', 'administrator', 'approvecomment', 'approve', {}, None),
+    ('unapprove-notify', 'administrator', 'unapprovecomment', 'approve', {}, None),
 ]
+# Captured mail each program sends on both sides (wp_set_comment_status's
+# post author notification); every other program sends none.
+MAIL = {'approve-notify': 1, 'bulk-approve-notify': 2}
 
 # Bulk programs on edit-comments.php: (program, role, nonce kind or None, query
 # items with {t0}/{t1}/{t2} for the program's comments, Referer header).
@@ -121,6 +128,9 @@ BULK_PROGRAMS = [
      [('action', 'trash'), ('paged', '3'), ('delete_comments[]', '{t1}'), ('_wp_http_referer', LIST + '?paged=3')], None),
     ('bulk-no-action', 'administrator', 'bulk',
      [('comment_status', 'all'), ('action', '-1'), ('s', ''), ('_wp_http_referer', LIST)], None),
+    ('bulk-approve-notify', 'administrator', 'bulk',
+     [('action', 'approve'), ('delete_comments[]', '{t0}'), ('delete_comments[]', '{t1}'),
+      ('_wp_http_referer', LIST + '?comment_status=moderated')], None),
 ]
 
 
@@ -221,8 +231,13 @@ def cases(native, root, local, binary, config, selected, fetch):
                         headers = {'Cookie': users[role]['cookie']}
                         if referer:
                             headers['Referer'] = referer.replace('{home}', data['home'])
+                        mail_capture.reset()
                         errors, stable = send(fetch, base, path, headers)
                         if stable:
+                            errors.extend(mail_capture.compare())
+                            sent = mail_capture.count()
+                            if sent != MAIL.get(name, 0):
+                                errors.append({'field': 'mail-count', 'expected': MAIL.get(name, 0), 'reference': sent})
                             after = snapshot('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
@@ -249,6 +264,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             payload.unlink(missing_ok=True)
             admin_payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
+            mail_capture.reset()
     out = []
     if SUITE in suites:
         out.append({'id': SUITE, 'kind': 'admin', 'passed': all(row['passed'] for row in rows),

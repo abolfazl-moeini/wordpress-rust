@@ -211,7 +211,7 @@ pub fn get_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
         // Built-in post types other than page and attachment take the post
         // branch of get_permalink().
         b"post" | b"wp_block" | b"wp_template" | b"wp_template_part" | b"wp_global_styles"
-        | b"wp_navigation" => get_post_link(ctx, post),
+        | b"wp_navigation" | b"wp_font_family" | b"wp_font_face" => get_post_link(ctx, post),
         _ => unsupported("permalinks for other post types"),
     }
 }
@@ -823,6 +823,18 @@ pub fn get_post_comments_feed_link<C: FeedContext>(
     ctx: &mut C,
     post: &Row,
 ) -> Result<Vec<u8>, FeedError> {
+    get_post_comments_feed_link_for(ctx, post, DEFAULT_FEED)
+}
+
+/// get_post_comments_feed_link( $post_id, $feed ) for a non-empty `feed`.
+pub fn get_post_comments_feed_link_for<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    feed: &str,
+) -> Result<Vec<u8>, FeedError> {
+    if ctx.hooks().has("default_feed", None, None).to_bool() {
+        return unsupported("default_feed callbacks");
+    }
     let id = post_id(post);
     let rw = rewrite(ctx)?;
     let unattached = s(post, "post_type") == b"attachment" && int_of(&s(post, "post_parent")) == 0;
@@ -837,7 +849,11 @@ pub fn get_post_comments_feed_link<C: FeedContext>(
         } else {
             get_permalink(ctx, post)?
         };
-        let url = [trailingslashit(url).as_slice(), b"feed"].concat();
+        let mut url = [trailingslashit(url).as_slice(), b"feed"].concat();
+        if feed != DEFAULT_FEED {
+            url.push(b'/');
+            url.extend_from_slice(feed.as_bytes());
+        }
         user_trailingslashit(ctx, url, "single_feed")?
     } else {
         let var = if unattached {
@@ -847,7 +863,7 @@ pub fn get_post_comments_feed_link<C: FeedContext>(
         } else {
             "p"
         };
-        home(ctx, format!("/?feed={DEFAULT_FEED}&{var}={id}").as_bytes())?
+        home(ctx, format!("/?feed={feed}&{var}={id}").as_bytes())?
     };
     filter(ctx, "post_comments_feed_link", url, &[])
 }

@@ -11,3 +11,19 @@
  * same way, so pattern responses compare like for like.
  */
 add_filter( 'should_load_remote_block_patterns', '__return_false' );
+
+/*
+ * Integrator-approved 2026-11-19 under the owner's delegation
+ * (docs/DEVIATIONS.md, "The Google Fonts collection is not registered"):
+ * WordPress's default font collection loads its font families from s.w.org,
+ * which wprs never calls (SPEC 6.21), so wprs registers no font collection.
+ * The reference unregisters it after _wp_register_default_font_collections
+ * (init, priority 10), so the font library compares like for like.
+ */
+add_action(
+	'init',
+	static function () {
+		wp_unregister_font_collection( 'google-fonts' );
+	},
+	11
+);
