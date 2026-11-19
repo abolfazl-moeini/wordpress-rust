@@ -54,11 +54,11 @@ capabilities) and M5 (REST reads).
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
-- Media: REST upload (raw/multipart; GIF/JPEG/PNG/WebP without EXIF, plain
-  text), update and force delete; uploads dir, unique names, attachment meta;
-  front-end srcset/sizes; media-new.php and its async-upload.php POST
-  (`media:upload`, 55 programs). Sub-size bytes differ from Imagick (owner
-  decision pending). upload.php (library) and attachment post.php: not yet.
+- Media: REST upload (EXIF/IPTC, non-ASCII names), update, delete, post-process,
+  localhost sideload/finalize; media-new/async-upload (short, fetch=3, Ajax);
+  upload.php grid/list with bulk actions and notices; attachment post.php edit,
+  save, delete; media modal Ajax (`media:upload`, 161 programs). Refused: EXIF
+  rotation, image editing, audio/video edit screens, upload error notices.
 - Feeds: posts RSS2 with archive/search titles, post/page comment feeds, emoji
   staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
