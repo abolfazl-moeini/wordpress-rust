@@ -49,6 +49,17 @@ pub(crate) fn text(value: &[u8]) -> Value {
 }
 
 pub(crate) fn require_unhooked(ctx: &mut Ctx, hook: &str) -> Result<()> {
+    // default-filters.php's list_cats wptexturize is applied by the screens
+    // that print category names; only other callbacks refuse.
+    if hook == "list_cats"
+        && ctx.hooks().callback_count(hook) == 1
+        && ctx
+            .hooks()
+            .has(hook, Some("wptexturize"), Some(10))
+            .to_bool()
+    {
+        return Ok(());
+    }
     if ctx.hooks().has(hook, None, None).to_bool() {
         return unsupported(&format!("{hook} callbacks"));
     }
