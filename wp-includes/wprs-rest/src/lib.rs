@@ -32,6 +32,7 @@ mod media_edit;
 mod media_sideload;
 pub mod media_writes;
 pub mod navigation_fallback;
+mod oembed;
 mod options;
 mod params;
 mod post_deletes;
@@ -381,6 +382,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
                 | "/wp-block-editor/v1/navigation-fallback"
                 | "/wp/v2/view-config"
+                | oembed::EMBED
                 | "/wp/v2/users"
                 | templates::TEMPLATES_ITEM
                 | templates::PARTS_ITEM
@@ -526,6 +528,8 @@ fn permission<C: RestContext>(
         ("/wp/v2/themes", "GET") => themes::items_permission(ctx, q),
         ("/wp/v2/blocks", "GET") => posts::get_items_permission(ctx, &posts::WP_BLOCK, q),
         ("/wp/v2/view-config", "GET") => view_config::permission(ctx, q),
+        // WP_oEmbed_Controller: permission_callback __return_true.
+        (oembed::EMBED, "GET") => Ok(Ok(())),
         (route, "GET") if site_health::test_name(route).is_some() => {
             site_health::permission(ctx, site_health::test_name(route).unwrap_or_default())
         }
@@ -1207,6 +1211,25 @@ fn dispatch<C: RestContext + 'static>(
             return Ok(response);
         }
     }
+    if method == "GET"
+        && route_pattern == oembed::EMBED
+        && get.get(&Key::from_bytes(b"url".to_vec())).is_none()
+    {
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"rest_missing_callback_param")),
+            ("message", text(b"Missing parameter(s): url")),
+            (
+                "data",
+                assoc(vec![
+                    ("status", Value::Int(400)),
+                    ("params", list(vec![text(b"url")])),
+                ]),
+            ),
+        ]));
+        response.status = 400;
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
     if method == "GET" && route_pattern == "/wp/v2/view-config" {
         // WP_REST_Request::has_valid_params: required arguments come first.
         let missing: Vec<&str> = ["kind", "name"]
@@ -1454,6 +1477,7 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp/v2/navigation" => posts::get_items(ctx, &posts::WP_NAVIGATION, &query),
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
+                    oembed::EMBED => oembed::get_item(ctx, get),
                     route if site_health::test_name(route).is_some() => {
                         site_health::test(ctx, site_health::test_name(route).unwrap_or_default())
                     }

@@ -103,6 +103,20 @@ const PER_PAGE: (&str, Arg) = (
 fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let unported =
         |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
+    if route == crate::oembed::EMBED {
+        // url (required, format uri), format (json/xml), maxwidth (absint).
+        return Some(vec![
+            ("url", Arg::Str),
+            ("format", Enum(&["json", "xml"])),
+            (
+                "maxwidth",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ),
+        ]);
+    }
     if route == "/wp/v2/view-config" {
         // The context argument is not registered.
         return Some(vec![("kind", Arg::Str), ("name", Arg::Str)]);
