@@ -42,6 +42,8 @@ VARIANTS = {
         dict(PRETTY, name='locale-ar', locale='ar'),
         dict(PRETTY, name='theme-2024', theme='twentytwentyfour'),
         dict(PRETTY, name='theme-2023', theme='twentytwentythree'),
+        # Classic-style theme (ADR 0014): Twenty Twenty-One, pinned below.
+        dict(PRETTY, name='theme-2021', theme='twentytwentyone'),
     ],
     'scale': [dict(PRETTY, name='postname')],
 }
@@ -53,7 +55,11 @@ DEFAULT_LIMIT = {'unit': 25, 'scale': 60}
 DOWNLOADS = {
     'themeunittestdata.wordpress.xml': 'https://raw.githubusercontent.com/WordPress/theme-test-data/b47acf980696897936265182cb684dca648476c7/themeunittestdata.wordpress.xml',
     'wordpress-importer.0.9.7.zip': 'https://downloads.wordpress.org/plugin/wordpress-importer.0.9.7.zip',
+    # The classic theme compared against its Rust port (ADR 0014). Only the
+    # test reference downloads it; the product never contacts wordpress.org.
+    'twentytwentyone.2.9.zip': 'https://downloads.wordpress.org/theme/twentytwentyone.2.9.zip',
 }
+CLASSIC_THEMES = ('twentytwentyone.2.9.zip',)
 DIFF_LIMIT = 4000
 # Read-only corpus requests are independent, so both servers answer several at
 # once. Results keep corpus order. WPRS_HTTP_WORKERS=1 restores serial runs.
@@ -106,6 +112,12 @@ def prepare(runner):
             # Language packs come from wordpress.org. Only the test reference
             # downloads them; the product never contacts that service.
             print(native.wp('language', 'core', 'install', *missing))
+    if instance.FAMILY == 'unit':
+        # Pinned classic themes are unpacked into the reference only; switch_theme
+        # in variant.php activates them per variant.
+        for name in CLASSIC_THEMES:
+            with zipfile.ZipFile(download(runner, name)) as archive:
+                archive.extractall(native.SITE / 'wp-content/themes')
     print(native.wp('eval-file', str(runner.ROOT / f'harness/php/fixtures-{instance.FAMILY}.php')))
 
 

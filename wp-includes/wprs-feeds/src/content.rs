@@ -513,6 +513,16 @@ fn array_string(args: &PhpArray, name: &str) -> Result<Vec<u8>, FeedError> {
 /// post-template.php::wp_link_pages(array('echo' => 0)) for the global
 /// `$post` (`post`).
 pub fn wp_link_pages<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    wp_link_pages_with(ctx, post, &[])
+}
+
+/// wp_link_pages( $args ) with `echo` off; `overrides` are the caller's
+/// arguments, merged over the defaults by wp_parse_args().
+pub fn wp_link_pages_with<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    overrides: &[(&str, Value)],
+) -> Result<Vec<u8>, FeedError> {
     let mut args = PhpArray::new();
     args.insert(Key::String(b"echo".to_vec()), Value::Int(0));
     // wp_parse_args($args, $defaults): array_merge keeps the defaults' order.
@@ -531,6 +541,9 @@ pub fn wp_link_pages<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
         ("echo", Value::Int(0)),
     ] {
         parsed.insert(Key::String(name.as_bytes().to_vec()), value);
+    }
+    for (name, value) in overrides {
+        parsed.insert(Key::String(name.as_bytes().to_vec()), value.clone());
     }
     let parsed = apply_filters(ctx, "wp_link_pages_args", Value::Array(parsed), &[]);
     take_error(ctx)?;
@@ -1075,9 +1088,10 @@ fn embed_shortcode<C: FeedContext>(
         return Ok(Vec::new());
     }
     // wp_parse_args( $attr, wp_embed_defaults( $url ) ).
+    let (default_width, default_height) = embed_defaults(ctx)?;
     let mut attr = PhpArray::new();
-    attr.insert(key("width"), Value::Int(500));
-    attr.insert(key("height"), Value::Int(750));
+    attr.insert(key("width"), Value::Int(default_width));
+    attr.insert(key("height"), Value::Int(default_height));
     for (k, v) in rawattr.iter() {
         attr.insert(k.clone(), v.clone());
     }
@@ -1139,18 +1153,28 @@ pub fn autoembed<C: FeedContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>,
     Ok(replace(&content, b"<!-- wp-line-break -->", b"\n"))
 }
 
+/// wp_embed_defaults( $url ): `$content_width` or 500 wide, one and a half
+/// times as tall up to 1000.
+fn embed_defaults<C: FeedContext>(ctx: &mut C) -> Result<(i64, i64), FeedError> {
+    if ctx.hooks().has("embed_defaults", None, None).to_bool() {
+        return unsupported("embed_defaults filters");
+    }
+    let width = match ctx.feed_state().content_width {
+        Some(width) if width != 0 => width,
+        _ => 500,
+    };
+    let height = ((width as f64 * 1.5).ceil() as i64).min(1000);
+    Ok((width, height))
+}
+
 /// WP_Embed::shortcode( array(), $url ) for an auto-embedded URL: the
 /// internal handlers (wp_embed_handler_audio/video, which return a shortcode
 /// for do_shortcode() to render); YouTube embed URLs and oEmbed providers
 /// refuse.
 fn embed_url<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
-    embed_url_with(
-        ctx,
-        url,
-        "",
-        b"a:2:{s:5:\"width\";i:500;s:6:\"height\";i:750;}",
-        false,
-    )
+    let (width, height) = embed_defaults(ctx)?;
+    let serialized = format!("a:2:{{s:5:\"width\";i:{width};s:6:\"height\";i:{height};}}");
+    embed_url_with(ctx, url, "", serialized.as_bytes(), false)
 }
 
 /// WP_Embed::shortcode() from the handlers on: `video_dimensions` is the
@@ -1272,8 +1296,7 @@ fn oembed_offline<C: FeedContext>(
     if post_id == 0 {
         return unsupported("oEmbed caches outside a post (oembed_cache posts)");
     }
-    // md5( $url . serialize( wp_embed_defaults( $url ) ) ): 500 x 750 without
-    // a $content_width.
+    // md5( $url . serialize( wp_parse_args( $attr, wp_embed_defaults( $url ) ) ) ).
     let suffix = wprs_php::functions::md5_hex(&[url, serialized].concat());
     let cachekey = format!("_oembed_{suffix}");
     let prefix = ctx.table_prefix();
@@ -1394,6 +1417,14 @@ fn balance_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError
     Ok(text(&wprs_formatting::balance::force_balance_tags(&arg(
         a,
     ))?))
+}
+/// balanceTags( $text ): force_balance_tags() only when the use_balanceTags
+/// option is 1.
+fn balance_tags_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    if wprs_options::get(ctx, "use_balanceTags", None)?.to_int() == 1 {
+        return balance_cb(ctx, a);
+    }
+    Ok(text(&arg(a)))
 }
 fn smilies_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&smilies::convert_smilies(ctx, &arg(a))?))
@@ -1538,7 +1569,8 @@ fn excerpt_remove_blocks<C: FeedContext>(
                 .as_ref()
                 .is_some_and(|n| WRAPPERS.iter().any(|w| w.as_bytes() == n.as_slice()))
             {
-                return unsupported("excerpt wrapper block rendering");
+                output.extend(excerpt_render_inner_blocks(ctx, block, &allowed)?);
+                continue;
             }
             for inner in &block.inner_blocks {
                 let inner_ok = match &inner.name {
@@ -1551,6 +1583,34 @@ fn excerpt_remove_blocks<C: FeedContext>(
             }
         }
         output.extend(wprs_blocks::render::render_block(ctx, block)?);
+    }
+    Ok(output)
+}
+
+/// _excerpt_render_inner_blocks( $parsed_block, $allowed_blocks ).
+fn excerpt_render_inner_blocks<C: FeedContext>(
+    ctx: &mut C,
+    parsed: &Block,
+    allowed: &dyn Fn(&Option<Vec<u8>>) -> bool,
+) -> Result<Vec<u8>, FeedError> {
+    let mut output = Vec::new();
+    for inner in &parsed.inner_blocks {
+        if let Value::Array(attrs) = &inner.attrs
+            && matches!(
+                wprs_blocks::registry::array_get(attrs, &["metadata", "blockVisibility"]),
+                Some(Value::Bool(false))
+            )
+        {
+            continue;
+        }
+        if !allowed(&inner.name) {
+            continue;
+        }
+        if inner.inner_blocks.is_empty() {
+            output.extend(wprs_blocks::render::render_block(ctx, inner)?);
+        } else {
+            output.extend(excerpt_render_inner_blocks(ctx, inner, allowed)?);
+        }
     }
     Ok(output)
 }
@@ -1661,6 +1721,31 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         20,
         1,
         smilies_cb::<C>,
+    );
+    // default-filters.php: block widget content.
+    add(
+        registry,
+        "widget_block_content",
+        "do_blocks",
+        9,
+        1,
+        do_blocks_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_block_content",
+        "do_shortcode",
+        11,
+        1,
+        do_shortcode_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_block_content",
+        "wp_filter_content_tags",
+        12,
+        1,
+        content_tags_cb::<C>,
     );
     add(
         registry,
@@ -1910,6 +1995,110 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         convert_chars_cb::<C>,
     );
     add(registry, "bloginfo", "esc_html", 10, 1, esc_html_cb::<C>);
+    add(
+        registry,
+        "widget_title",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_title",
+        "convert_chars",
+        10,
+        1,
+        convert_chars_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_title",
+        "esc_html",
+        10,
+        1,
+        esc_html_cb::<C>,
+    );
+    add(
+        registry,
+        "list_cats",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text",
+        "balanceTags",
+        10,
+        1,
+        balance_tags_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "capital_P_dangit",
+        11,
+        1,
+        capital_p_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "convert_smilies",
+        20,
+        1,
+        smilies_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wpautop",
+        10,
+        1,
+        wpautop_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "shortcode_unautop",
+        10,
+        1,
+        shortcode_unautop_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wp_replace_insecure_home_url",
+        10,
+        1,
+        insecure_home_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "do_shortcode",
+        11,
+        1,
+        do_shortcode_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wp_filter_content_tags",
+        12,
+        1,
+        content_tags_cb::<C>,
+    );
     add(registry, "bloginfo_rss", "ent2ncr", 8, 1, ent2ncr_cb::<C>);
     add(
         registry,

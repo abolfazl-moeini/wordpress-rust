@@ -20,6 +20,8 @@ pub struct MediaState {
     pub omit_threshold: Option<Value>,
     /// in_the_loop() for the main query.
     pub in_the_loop: bool,
+    /// `! $wp_query->before_loop`: the_post() ran on the main query.
+    pub main_loop_started: bool,
 }
 impl Default for MediaState {
     fn default() -> Self {
@@ -28,6 +30,7 @@ impl Default for MediaState {
             high_priority_element: true,
             omit_threshold: None,
             in_the_loop: false,
+            main_loop_started: false,
         }
     }
 }
@@ -242,8 +245,14 @@ pub fn wp_get_loading_optimization_attributes<C: FeedContext>(
             let threshold = omit_loading_attr_threshold(ctx);
             maybe_in_viewport =
                 Some(count < int_value(&threshold, "wp_omit_loading_attr_threshold")?);
-        } else if ctx.hooks().did_action("get_header") > 0 {
-            return unsupported("loading optimization before the main loop in classic templates");
+        } else if !ctx.feed_state().media.main_loop_started
+            && ctx.feed_state().wp_query.is_some()
+            && ctx.hooks().did_action("get_header") > 0
+            && ctx.hooks().did_action("get_footer") == 0
+        {
+            // The main query before its loop, between get_header and get_footer.
+            maybe_in_viewport = Some(true);
+            maybe_increase_count = true;
         }
     }
     if maybe_in_viewport == Some(true) {

@@ -271,6 +271,18 @@ impl<C> Hooks<C> {
             .map_or(Value::Bool(false), |(priority, _)| Value::Int(*priority))
     }
 
+    /// The number of callbacks attached to a hook, over all priorities.
+    pub fn callback_count(&mut self, name: &str) -> usize {
+        let Some(id) = self.lookup(name) else {
+            return 0;
+        };
+        self.instances[id]
+            .callbacks
+            .values()
+            .map(|group| group.len())
+            .sum()
+    }
+
     /// wp-includes/plugin.php::current_filter / current_action.
     pub fn current(&self) -> Option<&str> {
         self.stack.last().map(String::as_str)

@@ -25,7 +25,7 @@ fn require_unhooked<C: ThemeContext>(ctx: &mut C, hooks: &[&str]) -> Result<(), 
     Ok(())
 }
 
-fn post_meta<C: ThemeContext>(
+pub(crate) fn post_meta<C: ThemeContext>(
     ctx: &mut C,
     id: i64,
     name: &str,
@@ -225,6 +225,23 @@ fn constrain_for_editor<C: ThemeContext>(
     size: &[u8],
 ) -> Result<(i64, i64), ThemeError> {
     require_unhooked(ctx, &["editor_max_image_size"])?;
+    // $content_width (a classic theme's) and the theme's add_image_size()
+    // registrations; the context is 'display' on the front end.
+    let content_width = ctx.feed_state().content_width.unwrap_or(0);
+    let theme_size = ctx
+        .theme_state()
+        .classic
+        .image_sizes
+        .iter()
+        .find(|(name, ..)| name.as_bytes() == size)
+        .map(|(_, w, h, _)| (*w, *h));
+    let limit = |max: i64| {
+        if content_width > 0 {
+            content_width.min(max)
+        } else {
+            max
+        }
+    };
     let (max_width, max_height) = match size {
         b"thumb" | b"thumbnail" => {
             let w = option_int(ctx, "thumbnail_size_w")?;
@@ -236,14 +253,16 @@ fn constrain_for_editor<C: ThemeContext>(
             option_int(ctx, "medium_size_h")?,
         ),
         b"medium_large" => (
-            option_int(ctx, "medium_large_size_w")?,
+            limit(option_int(ctx, "medium_large_size_w")?),
             option_int(ctx, "medium_large_size_h")?,
         ),
         b"large" => (
-            option_int(ctx, "large_size_w")?,
+            limit(option_int(ctx, "large_size_w")?),
             option_int(ctx, "large_size_h")?,
         ),
-        other => additional_size(other).unwrap_or((width, height)),
+        other => additional_size(other)
+            .or(theme_size)
+            .unwrap_or((width, height)),
     };
     constrain_dimensions(ctx, width, height, max_width, max_height)
 }
@@ -474,14 +493,43 @@ pub fn wp_get_attachment_image<C: ThemeContext>(
     attr: &[(Vec<u8>, Vec<u8>)],
     post_thumbnail: bool,
 ) -> Result<Vec<u8>, ThemeError> {
+    let attr: Vec<(Vec<u8>, Value)> = attr
+        .iter()
+        .map(|(name, value)| (name.clone(), text(value)))
+        .collect();
+    wp_get_attachment_image_with(ctx, id, size, &attr, post_thumbnail)
+}
+
+/// is_numeric() for an attribute value.
+fn numeric(value: &Value) -> Option<i64> {
+    match value {
+        Value::Int(n) => Some(*n),
+        Value::Float(f) => Some(*f as i64),
+        Value::String(_) => value.numeric_value().map(|v| v.to_int()),
+        _ => None,
+    }
+}
+
+/// wp_get_attachment_image( $id, $size, false, $attr ) with PHP-typed
+/// attribute values (`'loading' => false` omits the attribute). With
+/// `post_thumbnail`, _wp_post_thumbnail_class_filter (which
+/// get_the_post_thumbnail() adds for the call) runs after the other
+/// wp_get_attachment_image_attributes callbacks.
+pub fn wp_get_attachment_image_with<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+    attr: &[(Vec<u8>, Value)],
+    post_thumbnail: bool,
+) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(
         ctx,
         &[
             "wp_get_attachment_image_src",
             "wp_get_attachment_image_context",
             "wp_img_tag_add_auto_sizes",
-            "wp_get_attachment_image_attributes",
             "wp_get_attachment_image",
+            "wp_calculate_image_sizes",
         ],
     )?;
     let Some(attachment) = attachment(ctx, id)? else {
@@ -497,6 +545,7 @@ pub fn wp_get_attachment_image<C: ThemeContext>(
         &attachment,
         (src, width, height),
         size,
+        text(size),
         attr,
         post_thumbnail,
     )
@@ -638,7 +687,6 @@ pub fn wp_get_attachment_image_dims<C: ThemeContext>(
             "wp_get_attachment_image_src",
             "wp_get_attachment_image_context",
             "wp_img_tag_add_auto_sizes",
-            "wp_get_attachment_image_attributes",
             "wp_get_attachment_image",
         ],
     )?;
@@ -649,7 +697,24 @@ pub fn wp_get_attachment_image_dims<C: ThemeContext>(
         return Ok(Vec::new());
     };
     let class = format!("{}x{}", size.0, size.1);
-    image_tag(ctx, id, &attachment, image, class.as_bytes(), attr, false)
+    let attr: Vec<(Vec<u8>, Value)> = attr
+        .iter()
+        .map(|(name, value)| (name.clone(), text(value)))
+        .collect();
+    // $size is array( $width, $height ).
+    let mut size_arg = PhpArray::new();
+    size_arg.insert(Key::Int(0), Value::Int(size.0));
+    size_arg.insert(Key::Int(1), Value::Int(size.1));
+    image_tag(
+        ctx,
+        id,
+        &attachment,
+        image,
+        class.as_bytes(),
+        Value::Array(size_arg),
+        &attr,
+        false,
+    )
 }
 
 /// wp_get_attachment_image_src( $id, array( $width, $height ), $icon ):
@@ -691,13 +756,15 @@ fn image_src_dims<C: ThemeContext>(
 }
 
 /// The rest of wp_get_attachment_image() once the source is known.
+#[allow(clippy::too_many_arguments)]
 fn image_tag<C: ThemeContext>(
     ctx: &mut C,
     id: i64,
     attachment: &Attachment,
     (src, mut width, mut height): (Vec<u8>, i64, i64),
     size: &[u8],
-    attr: &[(Vec<u8>, Vec<u8>)],
+    size_arg: Value,
+    attr: &[(Vec<u8>, Value)],
     post_thumbnail: bool,
 ) -> Result<Vec<u8>, ThemeError> {
     let alt = post_meta(ctx, id, "_wp_attachment_image_alt")?.unwrap_or_default();
@@ -707,82 +774,85 @@ fn image_tag<C: ThemeContext>(
     let alt = wprs_formatting::protocols::trim(&alt).to_vec();
     let class = [b"attachment-".as_slice(), size, b" size-", size].concat();
     // wp_parse_args( $attr, $default_attr ): defaults first, then new keys.
-    let mut attrs: Vec<(Vec<u8>, Vec<u8>)> = vec![
-        (b"src".to_vec(), src.clone()),
-        (b"class".to_vec(), class),
-        (b"alt".to_vec(), alt),
-    ];
+    let mut attrs = PhpArray::new();
+    attrs.insert(key("src"), text(&src));
+    attrs.insert(key("class"), text(&class));
+    attrs.insert(key("alt"), text(&alt));
     for (name, value) in attr {
-        if matches!(
-            name.as_slice(),
-            b"width"
-                | b"height"
-                | b"loading"
-                | b"fetchpriority"
-                | b"decoding"
-                | b"srcset"
-                | b"sizes"
-        ) {
-            return unsupported("explicit attachment image dimensions or loading attributes");
-        }
-        if let Some(existing) = attrs.iter_mut().find(|(n, _)| n == name) {
-            existing.1 = value.clone();
-        } else {
-            attrs.push((name.clone(), value.clone()));
-        }
+        attrs.insert(Key::from_bytes(name.clone()), value.clone());
     }
-    let mut array = PhpArray::new();
-    for (name, value) in &attrs {
-        array.insert(Key::from_bytes(name.clone()), text(value));
+    if attrs.get(&key("width")).and_then(numeric).is_none() {
+        attrs.insert(key("width"), Value::Int(width));
     }
-    array.insert(key("width"), Value::Int(width));
-    array.insert(key("height"), Value::Int(height));
+    if attrs.get(&key("height")).and_then(numeric).is_none() {
+        attrs.insert(key("height"), Value::Int(height));
+    }
     let loading = wprs_feeds::media::wp_get_loading_optimization_attributes(
         ctx,
         "img",
-        &array,
+        &attrs,
         &text(b"wp_get_attachment_image"),
     )?;
-    for name in ["decoding", "loading", "fetchpriority"] {
-        let Some(value) = loading.get(&key(name)) else {
-            continue;
-        };
-        let value = match value {
-            Value::String(s) => s.clone(),
-            Value::Bool(false) | Value::Null => Vec::new(),
-            _ => return unsupported("non-string loading optimization attribute"),
-        };
-        let valid = match name {
-            "decoding" => matches!(value.as_slice(), b"async" | b"sync" | b"auto"),
-            _ => !value.is_empty() && value != b"0",
-        };
-        if valid {
-            attrs.push((name.as_bytes().to_vec(), value));
+    for (name, value) in loading.iter() {
+        attrs.insert(name.clone(), value.clone());
+    }
+    let decoding_ok = matches!(attrs.get(&key("decoding")), Some(Value::String(v)) if matches!(v.as_slice(), b"async" | b"sync" | b"auto"));
+    if !decoding_ok {
+        attrs.remove(&key("decoding"));
+    }
+    for name in ["loading", "fetchpriority"] {
+        if attrs.get(&key(name)).is_some_and(|v| !v.to_bool()) {
+            attrs.remove(&key(name));
         }
     }
-    if let Some(meta) = &attachment.meta {
+    if !attrs.get(&key("srcset")).is_some_and(Value::to_bool)
+        && let Some(meta) = &attachment.meta
+    {
         let size_array = (width.abs(), height.abs());
         let srcset = calculate_srcset(ctx, size_array, &src, meta)?;
-        require_unhooked(ctx, &["wp_calculate_image_sizes"])?;
         let sizes = (size_array.0 != 0)
             .then(|| format!("(max-width: {0}px) 100vw, {0}px", size_array.0).into_bytes());
-        if let (Some(srcset), Some(sizes)) = (srcset, sizes) {
-            attrs.push((b"srcset".to_vec(), srcset));
-            attrs.push((b"sizes".to_vec(), sizes));
+        let has_sizes = attrs.get(&key("sizes")).is_some_and(Value::to_bool);
+        if let Some(srcset) = srcset
+            && (sizes.is_some() || has_sizes)
+        {
+            attrs.insert(key("srcset"), text(&srcset));
+            if !has_sizes {
+                attrs.insert(key("sizes"), sizes.map_or(Value::Bool(false), |s| text(&s)));
+            }
         }
     }
-    let lazy = attrs.iter().any(|(n, v)| n == b"loading" && v == b"lazy");
+    let lazy = matches!(attrs.get(&key("loading")), Some(Value::String(v)) if v == b"lazy");
     if lazy
-        && let Some((_, sizes)) = attrs.iter_mut().find(|(n, _)| n == b"sizes")
+        && let Some(Value::String(sizes)) = attrs.get(&key("sizes"))
         && !wprs_feeds::media::sizes_includes_valid_auto(sizes)
     {
-        *sizes = [b"auto, ".as_slice(), sizes].concat();
+        let sizes = [b"auto, ".as_slice(), sizes].concat();
+        attrs.insert(key("sizes"), text(&sizes));
     }
-    // wp_get_attachment_image_attributes: inside get_the_post_thumbnail()
-    // _wp_post_thumbnail_class_filter appends the post image class.
-    if post_thumbnail && let Some((_, class)) = attrs.iter_mut().find(|(n, _)| n == b"class") {
-        class.extend(b" wp-post-image");
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_get_attachment_image_attributes",
+        Value::Array(attrs),
+        &[content::post_value(&attachment.post), size_arg],
+    );
+    crate::classic::take_hook_error(ctx)?;
+    let Value::Array(mut attrs) = filtered else {
+        return unsupported("non-array wp_get_attachment_image_attributes results");
+    };
+    // _wp_post_thumbnail_class_filter.
+    if post_thumbnail && let Some(Value::String(class)) = attrs.get(&key("class")) {
+        let class = [class.as_slice(), b" wp-post-image"].concat();
+        attrs.insert(key("class"), text(&class));
     }
+    if let Some(w) = attrs.get(&key("width")).and_then(numeric) {
+        width = w.abs();
+    }
+    if let Some(h) = attrs.get(&key("height")).and_then(numeric) {
+        height = h.abs();
+    }
+    attrs.remove(&key("width"));
+    attrs.remove(&key("height"));
     width = width.abs();
     height = height.abs();
     let mut html = b"<img".to_vec();
@@ -792,7 +862,19 @@ fn image_tag<C: ThemeContext>(
     if height != 0 {
         html.extend(format!(" height=\"{height}\"").as_bytes());
     }
-    for (name, value) in attrs {
+    for (name, value) in attrs.iter() {
+        let name = match name {
+            Key::String(s) => s.clone(),
+            Key::Int(n) => n.to_string().into_bytes(),
+        };
+        let value = match value {
+            Value::String(s) => s.clone(),
+            Value::Int(n) => n.to_string().into_bytes(),
+            Value::Bool(true) => b"1".to_vec(),
+            Value::Bool(false) | Value::Null => Vec::new(),
+            Value::Float(_) => return unsupported("float image attributes"),
+            _ => return unsupported("non-scalar image attributes"),
+        };
         html.extend(b" ");
         html.extend(&name);
         html.extend(b"=\"");

@@ -270,7 +270,7 @@ fn prepare(
         }
     }
     let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
-    let styles_id = user_global_styles_post_id(ctx, theme)?;
+    let styles_id = user_global_styles_post_id(ctx)?;
     let stylesheet = theme.stylesheet;
     let mut paths: Vec<(String, &str)> = vec![
         ("/wp/v2/media".into(), "OPTIONS"),

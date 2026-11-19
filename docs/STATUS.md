@@ -113,6 +113,13 @@ capabilities) and M5 (REST reads).
   admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
+- Classic themes (ADR 0014): Twenty Twenty-One as a compiled crate (theme-2021
+  dev corpus 671/698; the rest is theme-independent); core legacy widgets,
+  sidebars/widgets/widget-types and menu-location REST; wp-admin under TT1
+  (lists, media library, settings, dashboard, themes.php, block editor
+  and block widgets editor with the core widgets' admin scripts; themes,
+  global-styles and pattern-category REST). nav-menus.php, customize.php,
+  the block-types and block-patterns REST routes refuse for classic themes.
 
 ## Gate (smoke family)
 
@@ -141,8 +148,8 @@ capabilities) and M5 (REST reads).
   sampled corpus) and `scale` (10,000 posts, 50,000 comments, 2,000 terms);
   `WPRS_FAMILY=unit ./harness/run quick`, details in `harness/README.md`.
   Their baselines are proposals until the owner accepts them.
-- Latest unit run (2026-11-17): 3,785 of 7,678 HTTP cases pass, all 11
-  fixture transfers pass, zero regressions. Last scale run (2026-11-16): all
+- Latest unit run (2026-11-20, classic branch): 7,062 of 8,376 HTTP cases
+  pass (theme-2021 671 of 698), all fixture transfers pass. Last scale run (2026-11-16): all
   1,608 HTTP cases fail with 501; transfer passes.
 
 ## In progress

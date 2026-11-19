@@ -45,9 +45,12 @@ mod revisions;
 pub mod routes;
 mod search;
 mod settings;
+mod sidebars;
 mod site_terms;
 mod templates;
 mod term_writes;
+mod widget_types;
+mod widgets;
 pub use term_writes::{
     Deleted, TermError, TermUpdate, wp_delete_term, wp_insert_term, wp_update_term,
 };
@@ -371,6 +374,12 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
                 | "/wp-block-editor/v1/navigation-fallback"
                 | "/wp/v2/view-config"
+                | "/wp/v2/widget-types"
+                | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#
+                | "/wp/v2/widgets"
+                | r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#
+                | "/wp/v2/sidebars"
+                | r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#
                 | oembed::EMBED
                 | "/wp/v2/users"
                 | templates::TEMPLATES_ITEM
@@ -608,6 +617,25 @@ fn permission<C: RestContext>(
             font_families::write_permission(ctx, matched, true, true)
         }
         // WP_REST_Menus_Controller: the terms checks, then read-only access.
+        // WP_REST_Widget_Types_Controller.
+        ("/wp/v2/widget-types", "GET") => widget_types::read_permission(ctx),
+        (r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#, "GET") => {
+            widget_types::get_item_permission(ctx, matched)
+        }
+        // WP_REST_Widgets_Controller.
+        ("/wp/v2/widgets", "GET") => widgets::get_items_permission(ctx, q),
+        ("/wp/v2/widgets", "POST") => widgets::manage_permission(ctx),
+        (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "GET") => widgets::get_item_permission(ctx, matched),
+        (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "POST" | "PUT" | "PATCH" | "DELETE") => {
+            widgets::manage_permission(ctx)
+        }
+        // WP_REST_Sidebars_Controller.
+        ("/wp/v2/sidebars", "GET") => sidebars::get_items_permission(ctx),
+        (r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, "GET") => sidebars::get_item_permission(ctx, matched),
+        // update_item_permissions_check() (the Allow header's other methods).
+        (r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, "POST" | "PUT" | "PATCH") => {
+            sidebars::manage_permission(ctx)
+        }
         ("/wp/v2/menus", "GET") => match terms::get_items_permission(ctx, &terms::NAV_MENU, q)? {
             Ok(()) => terms::check_menu_read_access(ctx),
             denied => Ok(denied),
@@ -1483,9 +1511,9 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp/v2/users" => users::get_items(ctx, &query),
                     "/wp/v2/search" => search::get_items(ctx, &query),
                     "/wp/v2/settings" => settings::get_item(ctx),
-                    "/wp/v2/menu-locations" => registries::menu_locations(ctx),
+                    "/wp/v2/menu-locations" => registries::menu_locations(ctx, &query),
                     r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
-                        registries::menu_location(ctx, &matched)
+                        registries::menu_location(ctx, &matched, &query)
                     }
                     "/wp/v2/block-patterns/categories" => registries::pattern_categories(ctx),
                     "/wp/v2/block-patterns/patterns" => block_patterns::get_items(ctx),
@@ -1502,6 +1530,16 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
                     "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
+                    "/wp/v2/widget-types" => widget_types::get_items(ctx, &query),
+                    r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"# => {
+                        widget_types::get_item(ctx, &matched, &query)
+                    }
+                    "/wp/v2/widgets" => widgets::get_items(ctx, &query),
+                    r#"/wp/v2/widgets/(?P<id>[\w\-]+)"# => widgets::get_item(ctx, &matched, &query),
+                    "/wp/v2/sidebars" => sidebars::get_items(ctx, &query),
+                    r#"/wp/v2/sidebars/(?P<id>[\w-]+)"# => {
+                        sidebars::get_item(ctx, &matched, &query)
+                    }
                     "/wp/v2/menus" => terms::get_items(ctx, &terms::NAV_MENU, &query),
                     font_families::FAMILIES => font_families::get_families(ctx, &query),
                     font_families::FAMILY => font_families::get_family(ctx, &matched, &query),
