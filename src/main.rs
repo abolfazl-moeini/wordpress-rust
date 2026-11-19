@@ -2465,14 +2465,20 @@ fn dispatch(
     // rules; other PHP entry points (wp-login.php, xmlrpc.php, wp-admin/*)
     // are not served by this front controller. Public assets were handled
     // before database checkout.
-    let other_entry_point = (path.ends_with(".php") && path != "/index.php")
+    // wp-trackback.php runs wp( array( 'tb' => '1' ) ) itself, without the
+    // template loader.
+    let trackback_entry = path == "/wp-trackback.php" && ctx.method == "GET";
+    let other_entry_point = (path.ends_with(".php") && path != "/index.php" && !trackback_entry)
         || path.starts_with("/wp-admin")
         || path.starts_with("/wp-content/")
         || path.starts_with("/wp-includes/");
     if other_entry_point {
         return Ok(None);
     }
-    let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
+    let Some(mut get) = wprs_php::functions::parse_str(query.as_bytes()) else {
+        if trackback_entry {
+            return Ok(None);
+        }
         // Array query arguments (`status[0]=publish`) are ported only for
         // plain-permalink REST requests: rest_api_loaded reads rest_route.
         let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
@@ -2497,6 +2503,14 @@ fn dispatch(
         .is_some_and(|v| !matches!(v, wprs_php::Value::String(s) if s.is_empty() || s == b"0"));
     let mut wp = wprs_query::wp::Wp::default();
     let mut main = wprs_query::wp_query::WpQuery::new_main(s_nonempty);
+    if trackback_entry {
+        // $extra_query_vars take precedence over $_GET; with no $_POST the
+        // GET value is used the same way.
+        get.insert(
+            wprs_php::Key::from_bytes(b"tb".to_vec()),
+            wprs_php::Value::String(b"1".to_vec()),
+        );
+    }
     wp.parse_request(
         ctx,
         &wprs_query::wp::Request {
@@ -2570,6 +2584,11 @@ fn dispatch(
         }
         let state = wprs_theme::ThemeContext::theme_state(ctx);
         state.sent_404 = wp.status == 404 || error == 404;
+    }
+    if trackback_entry {
+        return wprs_theme::trackback_entry(ctx, &main)
+            .map(Some)
+            .map_err(|error| error.to_string());
     }
     if main.flags.is_home
         && query.is_empty()

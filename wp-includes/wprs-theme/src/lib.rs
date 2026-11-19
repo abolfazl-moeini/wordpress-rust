@@ -195,7 +195,18 @@ pub fn template_redirect<C: ThemeContext>(
 ) -> Result<Option<Response>, ThemeError> {
     // WP_Query::get_posts: update_post_caches() primes the main query's terms.
     wprs_feeds::terms::prime_post_terms(ctx, &main.posts)?;
-    redirect::redirect_canonical(ctx, main)
+    let Some(mut response) = redirect::redirect_canonical(ctx, main)? else {
+        return Ok(None);
+    };
+    // WP::send_headers ran before template_redirect: its X-Pingback stays.
+    if main.flags.is_singular
+        && !main.flags.is_404
+        && let Some(post) = main.posts.first().cloned()
+        && let Some(header) = comment_feed::pingback_header(ctx, &post)?
+    {
+        response.headers.push(header);
+    }
+    Ok(Some(response))
 }
 
 /// template-loader.php for the theme document, after template_redirect.
@@ -225,6 +236,40 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
 /// wp-trackback.php for a GET request (no trackback fields posted): the
 /// redirect to the post's permalink.
 pub fn trackback<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+    trackback_response(ctx, main, false)
+}
+
+/// wp-trackback.php requested directly: wp( array( 'tb' => '1' ) ) without
+/// template_redirect, so no Link headers.
+pub fn trackback_entry<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+) -> Result<Response, ThemeError> {
+    if ctx.hooks().has("wp", None, None).to_bool() {
+        return Err(ThemeError::Unsupported(
+            "wp action callbacks on wp-trackback.php".into(),
+        ));
+    }
+    trackback_response(ctx, main, true)
+}
+
+fn trackback_response<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    entry: bool,
+) -> Result<Response, ThemeError> {
+    let document_headers =
+        |ctx: &mut C, main: &WpQuery| -> Result<Vec<(String, String)>, ThemeError> {
+            let headers = document_headers(ctx, main)?;
+            Ok(if entry {
+                headers
+                    .into_iter()
+                    .filter(|(name, _)| name != "Link")
+                    .collect()
+            } else {
+                headers
+            })
+        };
     // Without $_GET['tb_id'] the post ID is the last REQUEST_URI segment.
     let uri = ctx.request_uri();
     let tb_id = wprs_php::functions::parse_str(
@@ -245,9 +290,26 @@ pub fn trackback<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Respons
         post_id = main.posts.first().map_or(0, wprs_query::wp_query::post_id);
     }
     if post_id == 0 {
-        return Err(ThemeError::Unsupported(
-            "trackback responses without a post ID".into(),
-        ));
+        // trackback_response( 1, __( 'I really need an ID for this to work.' ) ):
+        // its header() replaces send_headers' Content-Type in place.
+        ctx.theme_state().main = Some(main.clone());
+        let mut headers = document_headers(ctx, main)?;
+        let charset = match wprs_options::get(ctx, "blog_charset", None)? {
+            Value::String(s) => s,
+            _ => return Err(ThemeError::Unsupported("non-string blog_charset".into())),
+        };
+        let content_type = format!("text/xml; charset={}", String::from_utf8_lossy(&charset));
+        for header in headers.iter_mut() {
+            if header.0.eq_ignore_ascii_case("Content-Type") {
+                header.1 = content_type.clone();
+            }
+        }
+        let status = if ctx.theme_state().sent_404 { 404 } else { 200 };
+        return Ok(Response {
+            status,
+            headers,
+            body: b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<response>\n<error>1</error>\n<message>I really need an ID for this to work.</message>\n</response>".to_vec(),
+        });
     }
     let Some(post) = crate::comments::get_post(ctx, post_id)? else {
         return Err(ThemeError::Unsupported(
@@ -315,6 +377,14 @@ fn document_headers<C: ThemeContext>(
         "text/html; charset=UTF-8".to_string(),
     )];
     headers.extend(page::link_headers(ctx, main)?);
+    // WP::send_headers: X-Pingback for a singular post that allows pings.
+    if main.flags.is_singular
+        && !main.flags.is_404
+        && let Some(post) = main.posts.first()
+        && let Some(header) = comment_feed::pingback_header(ctx, post)?
+    {
+        headers.push(header);
+    }
     // WP::send_headers: nocache for logged-in viewers and protected singulars.
     let sent_404 = ctx.theme_state().sent_404;
     if sent_404
