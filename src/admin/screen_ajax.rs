@@ -11,11 +11,12 @@ use wprs_feeds::Response;
 use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, PhpArray, Value};
 
-const ACTIONS: [&str; 4] = [
+const ACTIONS: [&str; 5] = [
     "closed-postboxes",
     "hidden-columns",
     "meta-box-order",
     "update-welcome-panel",
+    "get-community-events",
 ];
 
 /// `$_POST['action']` when it names one of these core actions.
@@ -33,6 +34,13 @@ fn posted_action(ctx: &Ctx) -> Option<&'static str> {
 /// admin-ajax.php for these actions; None leaves the request to the other
 /// handlers.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
+    if ctx.method == "GET"
+        && let Some(get) = wprs_php::functions::parse_str(query.as_bytes())
+        && matches!(get.get(&Key::String(b"action".to_vec())), Some(Value::String(a)) if a == b"dashboard-widgets")
+    {
+        ajax_prelude(ctx, "dashboard-widgets")?;
+        return dashboard_widgets(ctx, &get).map(Some);
+    }
     let Some(action) = posted_action(ctx) else {
         return Ok(None);
     };
@@ -53,6 +61,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "closed-postboxes" => closed_postboxes(ctx, &request)?,
         "hidden-columns" => hidden_columns(ctx, &request)?,
         "meta-box-order" => meta_box_order(ctx, &request)?,
+        "get-community-events" => community_events(ctx, &request)?,
         _ => update_welcome_panel(ctx, &request)?,
     };
     Ok(Some(response))
@@ -251,4 +260,42 @@ fn update_welcome_panel(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     require_meta_hooks(ctx, "show_welcome_panel")?;
     update_user_meta(ctx, "show_welcome_panel", Value::Int(i64::from(visible)))?;
     ajax_die(ctx, 200, "1")
+}
+
+/// The error WordPress's HTTP API returns for a request it does not make:
+/// wprs never contacts wordpress.org (SPEC §6.21), which WordPress shows as
+/// a blocked request.
+pub(crate) fn blocked(url: &str) -> String {
+    format!("User has blocked requests through HTTP to the URL: {url}.")
+}
+
+/// wp_ajax_dashboard_widgets(): the Events and News widget's feeds.
+fn dashboard_widgets(ctx: &mut Ctx, get: &PhpArray) -> Result<Response> {
+    let widget = match get.get(&Key::String(b"widget".to_vec())) {
+        Some(Value::String(w)) => w.clone(),
+        _ => return unsupported("dashboard-widgets without a widget"),
+    };
+    let mut out = Vec::new();
+    if widget == b"dashboard_primary" {
+        out = super::dashboard::primary_feeds(ctx, true)?.into_bytes();
+    }
+    // wp_die(): an empty message.
+    ajax_response(ctx, 200, "text/html", out)
+}
+
+/// wp_ajax_get_community_events() with the events API out of reach.
+fn community_events(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "community_events", "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    let user = ctx.current_user;
+    if super::page::user_option(ctx, user, "community-events-location")?.to_bool() {
+        return unsupported("saved community event locations");
+    }
+    // get_events(): no cached events without a location; the request fails.
+    let error = blocked("https://api.wordpress.org/events/1.0/").replace('/', "\\/");
+    json(
+        ctx,
+        format!("{{\"success\":false,\"data\":{{\"error\":\"{error}\"}}}}").as_bytes(),
+    )
 }

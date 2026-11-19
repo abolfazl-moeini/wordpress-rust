@@ -179,6 +179,8 @@ def core_nonces(fetch, users, nonces):
                             ('welcome', 'welcomepanelnonce'), ('screen', 'screenoptionnonce')]:
             found = re.search(r'name="%s" value="([0-9a-f]+)"' % field, page)
             nonces[name + role] = found.group(1) if found else '0123456789'
+        events = re.search(r'communityEventsData = \{"nonce":"([0-9a-f]+)"', page)
+        nonces['events' + role] = events.group(1) if events else '0123456789'
         found = re.search(r'name="post_ID" value="(\d+)".*?name="_wpnonce" value="([0-9a-f]+)"', page, re.S)
         nonces['draft' + role], nonces['add' + role] = found.groups() if found else ('0', '0123456789')
     themes = fetch(instance.reference_base(), '/wp-admin/themes.php',
@@ -311,6 +313,21 @@ PROGRAMS = [
     # off: wprs refuses exports that would list shared terms.
     ('export-all', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=all', None, unshared_terms),
     ('export-default', 'administrator', 'GET', '/wp-admin/export.php?download=1', None, unshared_terms),
+    # The Events and News widget's Ajax calls, offline.
+    ('dashboard-news', 'administrator', 'GET',
+     '/wp-admin/admin-ajax.php?action=dashboard-widgets&widget=dashboard_primary&pagenow=dashboard', None),
+    ('dashboard-news-editor', 'editor', 'GET',
+     '/wp-admin/admin-ajax.php?action=dashboard-widgets&widget=dashboard_primary&pagenow=dashboard', None),
+    ('dashboard-news-cached', 'administrator', 'GET', '/wp-admin/', None,
+     {'setup': lambda native, users: native.wp('eval', 'set_transient("dash_v2_" . md5("dashboard_primary_en_US"), '
+                                               '"<div class=\\"rss-widget\\">cached</div>", 3600);')}),
+    ('community-events', 'administrator', 'POST', AJAX,
+     [('action', 'get-community-events'), ('_wpnonce', '{nonce:eventsadministrator}'), ('timezone', 'UTC')]),
+    ('community-events-search', 'author', 'POST', AJAX,
+     [('action', 'get-community-events'), ('_wpnonce', '{nonce:eventsauthor}'), ('location', 'Perth'),
+      ('timezone', 'Australia/Perth')]),
+    ('community-events-bad-nonce', 'author', 'POST', AJAX,
+     [('action', 'get-community-events'), ('_wpnonce', '0123456789')]),
     # Saved layouts read back by the dashboard.
     ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
 ]

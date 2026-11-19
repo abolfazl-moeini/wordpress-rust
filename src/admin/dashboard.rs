@@ -291,7 +291,11 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
                     "dashboard_right_now" => right_now(ctx, admin)?,
                     "dashboard_activity" => activity(ctx, admin)?,
                     "dashboard_quick_press" => quick_press(ctx, admin)?,
-                    "dashboard_primary" => fill(ctx, EVENTS)?,
+                    "dashboard_primary" => {
+                        let loading = "<p class=\"widget-loading hide-if-no-js\">Loading&hellip;</p><div class=\"notice notice-error inline hide-if-js\"><p>This widget requires JavaScript.</p></div>";
+                        let feeds = primary_feeds(ctx, false)?;
+                        fill(ctx, EVENTS)?.replace(loading, &feeds)
+                    }
                     _ => return unsupported("dashboard widget"),
                 };
                 out.push_str(&postbox(
@@ -1588,4 +1592,59 @@ pub(crate) fn quick_draft_save(
         Some(("Draft created successfully.", "success")),
     )?;
     Ok(respond(out, headers))
+}
+
+/// wp_dashboard_primary() through wp_dashboard_cached_rss_widget(): the
+/// cached output, else (outside Ajax) the loading notice, else the two
+/// feeds, which cannot be fetched (SPEC §6.21), as RSS errors, cached for
+/// twelve hours.
+pub(crate) fn primary_feeds(ctx: &mut Ctx, doing_ajax: bool) -> Result<String> {
+    for hook in [
+        "dashboard_primary_link",
+        "dashboard_primary_feed",
+        "dashboard_primary_title",
+        "dashboard_secondary_link",
+        "dashboard_secondary_feed",
+        "dashboard_secondary_title",
+        "dashboard_secondary_items",
+        "wp_feed_options",
+        "wp_feed_cache_transient_lifetime",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let key = format!(
+        "dash_v2_{}",
+        wprs_feeds::rss2::md5_hex(b"dashboard_primary_en_US")
+    );
+    let cached = wprs_options::transients::get(ctx, &key).map_err(|e| e.to_string())?;
+    match cached {
+        Value::Bool(false) => {}
+        Value::String(s) => return Ok(lossy(&s)),
+        _ => return unsupported("non-string cached dashboard feeds"),
+    }
+    if !doing_ajax {
+        return Ok("<p class=\"widget-loading hide-if-no-js\">Loading&hellip;</p><div class=\"notice notice-error inline hide-if-js\"><p>This widget requires JavaScript.</p></div>".into());
+    }
+    let mut out = String::new();
+    for url in [
+        "https://wordpress.org/news/feed/",
+        "https://planet.wordpress.org/feed/",
+    ] {
+        // wp_widget_rss_output(): fetch_feed()'s SimplePie error.
+        let message = esc_html(
+            ctx,
+            format!("WP HTTP Error: {}", super::screen_ajax::blocked(url)).as_bytes(),
+        )?;
+        out.push_str(&format!(
+            "<div class=\"rss-widget\"><p><strong>RSS Error:</strong> {message}</p></div>"
+        ));
+    }
+    wprs_options::transients::set(
+        ctx,
+        &key,
+        Value::String(out.clone().into_bytes()),
+        &Value::Int(12 * 3600),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(out)
 }

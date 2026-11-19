@@ -31,7 +31,10 @@ add_filter(
 	static function ( $response, $args, $url ) {
 		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
 		if ( preg_match( '/(^|\.)(wordpress\.org|w\.org)$/i', $host ) ) {
-			return new WP_Error( 'http_request_failed', 'wordpress.org is out of reach for the wprs reference (SPEC 6.21).' );
+			// The error WP_Http::request() returns for a blocked host
+			// (WP_HTTP_BLOCK_EXTERNAL), so the offline output is WordPress's own.
+			/* translators: %s: URL to which the HTTP request was blocked. */
+			return new WP_Error( 'http_request_not_executed', sprintf( __( 'User has blocked requests through HTTP to the URL: %s.' ), $url ) );
 		}
 		return $response;
 	},
