@@ -86,6 +86,13 @@ SCREENS = [
     ('posts-category-filter', 'administrator', '/wp-admin/edit.php?cat={beta}'),
     ('posts-category-name', 'administrator', '/wp-admin/edit.php?category_name=alpha'),
     ('posts-tag', 'administrator', '/wp-admin/edit.php?tag=salt-pepper'),
+    ('patterns-list', 'administrator', '/wp-admin/edit.php?post_type=wp_block'),
+    ('patterns-drafts', 'administrator', '/wp-admin/edit.php?post_type=wp_block&post_status=draft'),
+    ('patterns-search', 'administrator', '/wp-admin/edit.php?post_type=wp_block&s=hero'),
+    ('patterns-by-category', 'administrator', '/wp-admin/edit.php?taxonomy=wp_pattern_category&term=hero-sections&post_type=wp_block'),
+    ('patterns-editor', 'editor', '/wp-admin/edit.php?post_type=wp_block'),
+    ('patterns-author', 'author', '/wp-admin/edit.php?post_type=wp_block'),
+    ('patterns-contributor', 'contributor', '/wp-admin/edit.php?post_type=wp_block'),
     # Appearance screens the block theme does not support.
     ('nav-menus', 'administrator', '/wp-admin/nav-menus.php'),
     ('nav-menus-editor', 'editor', '/wp-admin/nav-menus.php'),
