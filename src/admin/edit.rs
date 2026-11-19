@@ -2227,7 +2227,22 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
         .first_post
         .as_ref()
         .ok_or("inline edit without posts")?;
-    let date = date_parts(first)?;
+    // touch_time( 1, 1, 0, 1 ): a draft or pending post without a GMT date
+    // (a floating date) shows the current site time.
+    let floating = matches!(
+        field(first, "post_status").as_slice(),
+        b"draft" | b"pending"
+    ) && matches!(
+        field(first, "post_date_gmt").as_slice(),
+        b"" | b"0" | b"0000-00-00 00:00:00"
+    );
+    let date = if floating {
+        let now = wprs_theme::date::current_time_mysql(ctx, false).map_err(|e| e.to_string())?;
+        chrono::NaiveDateTime::parse_from_str(&now, "%Y-%m-%d %H:%M:%S")
+            .map_err(|_| format!("unparseable current time {now}"))?
+    } else {
+        date_parts(first)?
+    };
     let month: u32 = date.format("%m").to_string().parse().unwrap_or(1);
     let mut months = String::new();
     for (i, name) in [
