@@ -578,6 +578,24 @@ def programs(data):
                                                   raw('wide.png', image['png-800x600'], 'image/png', user='author'),
                                                   ajax(data, {**GRID, 'query[post_parent]': str(ids['published'])}),
                                                   ajax(data, {**GRID, 'query[author]': str(data['users']['author']['id'])})]),
+        # POST /wp/v2/media/{id}/post-process (wp_update_image_subsizes): the
+        # sub-sizes a generate_sub_sizes=false upload skipped, a no-op for a
+        # complete upload, and the action argument's validation.
+        ('rest-post-process-missing-sizes', [{**raw('photo.jpg', medium, 'image/jpeg'),
+                                              'route': '/wp/v2/media&generate_sub_sizes=false'},
+                                             json_step('POST', '/wp/v2/media/{last}/post-process',
+                                                       {'action': 'create-image-subsizes'})]),
+        ('rest-post-process-complete', [raw('wide.png', image['png-800x600'], 'image/png'),
+                                        json_step('POST', '/wp/v2/media/{last}/post-process',
+                                                  {'action': 'create-image-subsizes'})]),
+        ('rest-post-process-text', [raw('notes.txt', prose, 'text/plain'),
+                                    json_step('POST', '/wp/v2/media/{last}/post-process', {'action': 'create-image-subsizes'})]),
+        ('rest-post-process-bad-action', [json_step('POST', '/wp/v2/media/' + str(ids['sized']) + '/post-process',
+                                                    {'action': 'other'}),
+                                          json_step('POST', '/wp/v2/media/' + str(ids['sized']) + '/post-process', {})]),
+        ('rest-post-process-missing', [json_step('POST', '/wp/v2/media/999999/post-process', {'action': 'create-image-subsizes'})]),
+        ('rest-post-process-author', [json_step('POST', '/wp/v2/media/' + str(ids['sized']) + '/post-process',
+                                                {'action': 'create-image-subsizes'}, user='author')]),
     ]
 
 

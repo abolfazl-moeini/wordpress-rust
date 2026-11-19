@@ -307,6 +307,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/media/(?P<id>[\d]+)"
                 | r"/wp/v2/media/(?P<id>[\d]+)/sideload"
                 | r"/wp/v2/media/(?P<id>[\d]+)/finalize"
+                | r"/wp/v2/media/(?P<id>[\d]+)/post-process"
                 | "/wp/v2/posts"
                 | "/wp/v2/pages"
                 | "/wp/v2/blocks"
@@ -647,6 +648,10 @@ fn permission<C: RestContext>(
         ("/wp/v2/media", "POST") => media_writes::create_permission(ctx, args, upload_type),
         (media_sideload::SIDELOAD_ROUTE | media_sideload::FINALIZE_ROUTE, "POST") => {
             media_sideload::permission(ctx, matched)
+        }
+        // post_process_item_permissions_check(): update_item_permissions_check().
+        (media_sideload::POST_PROCESS_ROUTE, "POST") => {
+            posts::write_permission(ctx, &posts::ATTACHMENT, matched, false)
         }
         (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
@@ -1172,7 +1177,9 @@ fn dispatch<C: RestContext + 'static>(
     if method == "POST"
         && matches!(
             route_pattern,
-            media_sideload::SIDELOAD_ROUTE | media_sideload::FINALIZE_ROUTE
+            media_sideload::SIDELOAD_ROUTE
+                | media_sideload::FINALIZE_ROUTE
+                | media_sideload::POST_PROCESS_ROUTE
         )
         && let Some(mut response) = media_sideload::validate_params(ctx, route_pattern, get)?
     {
@@ -1230,6 +1237,9 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     (media_sideload::FINALIZE_ROUTE, "POST") => {
                         media_sideload::finalize(ctx, &matched, get)
+                    }
+                    (media_sideload::POST_PROCESS_ROUTE, "POST") => {
+                        media_sideload::post_process(ctx, &matched)
                     }
                     (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         media_writes::update(ctx, &matched, get)

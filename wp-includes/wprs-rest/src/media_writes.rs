@@ -885,6 +885,130 @@ pub(crate) fn registered_subsizes<C: RestContext>(
     Ok(sizes)
 }
 
+/// wp_update_image_subsizes( $id ) for an attachment with metadata:
+/// wp_get_missing_image_subsizes(), then _wp_make_subsizes() for them and
+/// wp_update_attachment_metadata(). No missing size changes nothing.
+pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    for hook in [
+        "wp_get_missing_image_subsizes",
+        "wp_generate_attachment_metadata",
+        "wp_update_attachment_metadata",
+        "intermediate_image_sizes_advanced",
+        "wp_get_attachment_metadata",
+        "get_attached_file",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut meta = match meta_rows(ctx, id, "_wp_attachment_metadata")?
+        .into_iter()
+        .next()
+    {
+        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
+            Value::Array(meta) if !meta.is_empty() => meta,
+            _ => return unsupported("post-process for attachments without metadata"),
+        },
+        None => return unsupported("post-process for attachments without metadata"),
+    };
+    let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let file = meta_rows(ctx, id, "_wp_attached_file")?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    // wp_attachment_is_image().
+    if !field(&post, "post_mime_type").starts_with(b"image/") || file.is_empty() {
+        return Ok(());
+    }
+    let get = |meta: &PhpArray, name: &str| {
+        meta.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    if get(&meta, "original_image").is_some_and(|v| v.to_bool()) {
+        return unsupported("post-process for scaled originals");
+    }
+    if let Some(Value::Array(image_meta)) = get(&meta, "image_meta")
+        && image_meta
+            .get(&Key::from_bytes(b"orientation".to_vec()))
+            .is_some_and(|o| o.to_int() > 1)
+    {
+        return unsupported("post-process for EXIF-rotated images");
+    }
+    let full_width = get(&meta, "width").map_or(0, |v| v.to_int());
+    let full_height = get(&meta, "height").map_or(0, |v| v.to_int());
+    let existing: Vec<Vec<u8>> = match get(&meta, "sizes") {
+        Some(Value::Array(sizes)) => sizes
+            .iter()
+            .map(|(k, _)| match k {
+                Key::String(s) => s.clone(),
+                Key::Int(n) => n.to_string().into_bytes(),
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut missing: Vec<wprs_media::editor::SubSize> = registered_subsizes(ctx)?
+        .into_iter()
+        .filter(|size| {
+            wprs_media::editor::resize_dimensions(
+                full_width,
+                full_height,
+                size.width,
+                size.height,
+                size.crop,
+            )
+            .is_some()
+        })
+        .filter(|size| !existing.iter().any(|e| e == size.name.as_bytes()))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    if !matches!(get(&meta, "sizes"), Some(Value::Array(_))) {
+        meta.insert(
+            Key::from_bytes(b"sizes".to_vec()),
+            Value::Array(PhpArray::new()),
+        );
+    }
+    let Some(basedir) = ctx.uploads_basedir() else {
+        return unsupported("uploads without a configured content directory");
+    };
+    let relative = String::from_utf8_lossy(&file).into_owned();
+    if relative.starts_with('/') || relative.split('/').any(|part| part == "..") {
+        return unsupported("attachment paths outside the uploads directory");
+    }
+    let path = basedir.join(&relative);
+    let data = std::fs::read(&path).map_err(|e| RestError::from(MediaError::Io(e.to_string())))?;
+    let Some(size) = wprs_media::image::getimagesize(&data)? else {
+        return unsupported("post-process for unreadable images");
+    };
+    let editor = wprs_media::editor::Editor::load(&path, &data, size.mime)?;
+    // _wp_make_subsizes: medium, large, thumbnail, medium_large first.
+    let rank = |name: &str| match name {
+        "medium" => 0,
+        "large" => 1,
+        "thumbnail" => 2,
+        "medium_large" => 3,
+        _ => 4,
+    };
+    missing.sort_by_key(|s| rank(&s.name));
+    for sub in &missing {
+        if let Some(saved) = editor.make_subsize(sub)? {
+            if let Some(Value::Array(sizes)) = meta.get_mut(&Key::from_bytes(b"sizes".to_vec())) {
+                sizes.insert(
+                    Key::from_bytes(sub.name.as_bytes().to_vec()),
+                    saved_meta(&saved),
+                );
+            }
+            update_meta(
+                ctx,
+                id,
+                "_wp_attachment_metadata",
+                &Value::Array(meta.clone()),
+            )?;
+        }
+    }
+    update_meta(ctx, id, "_wp_attachment_metadata", &Value::Array(meta))?;
+    Ok(())
+}
+
 fn saved_meta(saved: &wprs_media::editor::Saved) -> Value {
     Value::Array(assoc_value(vec![
         ("file", Value::String(saved.file.clone())),
