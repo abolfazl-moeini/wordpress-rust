@@ -1263,3 +1263,64 @@ fn update_comment_count(ctx: &mut Ctx, post_id: i64) -> Result<()> {
     .map_err(|e| e.to_string())?;
     Ok(())
 }
+
+/// WP_REST_Comments_Controller::create_item's write: wp_allow_comment on
+/// the unslashed comment, then wp_filter_comment( wp_slash( ... ) ) and
+/// wp_insert_comment. No comment_post action runs, so no notification.
+pub(crate) fn insert_rest_comment(
+    ctx: &mut Ctx,
+    comment: &wprs_rest::NewRestComment,
+) -> Result<wprs_rest::CommentInsert> {
+    require_unhooked(ctx, OBJECT_HOOKS)?;
+    // REMOTE_ADDR when rest_is_ip_address accepts it, else 127.0.0.1.
+    let ip = ctx
+        .request_ip
+        .clone()
+        .filter(|ip| ip.parse::<std::net::IpAddr>().is_ok())
+        .unwrap_or_else(|| "127.0.0.1".into())
+        .into_bytes();
+    let date = wprs_theme::date::current_time_mysql(ctx, false)
+        .map_err(theme)?
+        .into_bytes();
+    let data = CommentData {
+        post_id: comment.post_id,
+        author: comment.author.clone(),
+        email: comment.email.clone(),
+        url: comment.url.clone(),
+        content: comment.content.clone(),
+        kind: b"comment".to_vec(),
+        parent: comment.parent,
+        user_id: comment.user_id,
+        ip,
+        // $request->get_header( 'user_agent' ).
+        agent: if comment.agent.is_empty() {
+            ctx.user_agent.clone().unwrap_or_default()
+        } else {
+            comment.agent.clone()
+        },
+        date,
+        date_gmt: comment.date_gmt.clone(),
+    };
+    let approved = match allow_comment(ctx, &data)? {
+        Ok(approved) => approved,
+        Err(failure) => {
+            return Ok(wprs_rest::CommentInsert::Refused {
+                code: failure.code,
+                message: failure.message,
+            });
+        }
+    };
+    let kses = !can(ctx, b"unfiltered_html", &[])?;
+    let slashed = CommentData {
+        author: addslashes(&data.author),
+        email: addslashes(&data.email),
+        url: addslashes(&data.url),
+        content: addslashes(&data.content),
+        ip: addslashes(&data.ip),
+        agent: addslashes(&data.agent),
+        ..data
+    };
+    let filtered = filter_comment(ctx, slashed, kses)?;
+    let id = insert_comment(ctx, &filtered, &approved)?;
+    Ok(wprs_rest::CommentInsert::Inserted(id))
+}

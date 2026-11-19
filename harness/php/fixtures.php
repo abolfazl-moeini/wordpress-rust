@@ -1075,5 +1075,24 @@ foreach ([
     $corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
 $add('rest-comment-item-edit-anonymous', $base . '/?rest_route=/wp/v2/comments/' . $fixture_comments[0] . '&context=edit');
+// REST comment creation by logged-in users.
+foreach ([
+    'rest-comment-create-admin' => [['post' => $ids['published'], 'content' => '  REST comment body  '], $logged_in_cookie, 1],
+    'rest-comment-create-admin-html' => [['post' => $ids['published'], 'content' => 'Hello <b>bold</b> <a href="http://example.com/">link</a>'], $logged_in_cookie, 1],
+    'rest-comment-create-subscriber' => [['post' => $ids['published'], 'content' => 'Subscriber <b>says</b> <script>x()</script> <a href="http://example.com/">hi</a>'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-editor-reply' => [['post' => $ids['published'], 'parent' => $fixture_comments[0], 'content' => 'Editor reply'], $editor_cookie, $editor_id],
+    'rest-comment-create-author-name-only' => [['post' => $ids['published'], 'content' => 'Named', 'author_name' => 'Somebody'], $logged_in_cookie, 1],
+    'rest-comment-create-empty' => [['post' => $ids['published'], 'content' => '   '], $logged_in_cookie, 1],
+    'rest-comment-create-no-content' => [['post' => $ids['published']], $logged_in_cookie, 1],
+    'rest-comment-create-no-post' => [['content' => 'Orphan'], $logged_in_cookie, 1],
+    'rest-comment-create-missing-post' => [['post' => 999999, 'content' => 'Missing'], $logged_in_cookie, 1],
+    'rest-comment-create-draft-post' => [['post' => $ids['draft'], 'content' => 'On a draft'], $logged_in_cookie, 1],
+    'rest-comment-create-private-subscriber' => [['post' => $ids['private'], 'content' => 'Private'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-page' => [['post' => $ids['page'], 'content' => 'On a page', 'type' => 'comment'], $author_cookie, $author_id],
+    'rest-comment-create-string-post' => [['post' => (string)$ids['published'], 'content' => 'String post ID'], $logged_in_cookie, 1],
+] as $case => [$body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/comments');
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

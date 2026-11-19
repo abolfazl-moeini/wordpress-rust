@@ -48,7 +48,7 @@ fn require_comment_filters_unhooked<C: RestContext>(ctx: &mut C) -> Result<(), R
     Ok(())
 }
 
-fn get_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, RestError> {
+pub(crate) fn get_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, RestError> {
     if id <= 0 {
         return Ok(None);
     }
@@ -83,7 +83,7 @@ fn password_access<C: RestContext>(
 
 /// WP_REST_Comments_Controller::check_read_post_permission; `access` is
 /// password_access (the post_password_required __return_false filter).
-fn check_read_post_permission_for<C: RestContext>(
+pub(crate) fn check_read_post_permission_for<C: RestContext>(
     ctx: &mut C,
     post: &Row,
     access: bool,

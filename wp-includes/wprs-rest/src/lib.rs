@@ -15,6 +15,7 @@ pub use comment_deletes::{
     delete_or_trash_comment, set_comment_status, spam_comment, trash_comment, unspam_comment,
     untrash_comment,
 };
+mod comment_writes;
 mod comments;
 mod cron;
 pub use cron::wp_cron;
@@ -151,6 +152,37 @@ pub trait RestContext:
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         Err("get_available_languages".into())
     }
+    /// The comment write of WP_REST_Comments_Controller::create_item:
+    /// wp_allow_comment( $comment, true ), then
+    /// wp_insert_comment( wp_filter_comment( wp_slash( $comment ) ) ).
+    fn insert_rest_comment(&mut self, _comment: &NewRestComment) -> Result<CommentInsert, String> {
+        Err("REST comment creation".into())
+    }
+}
+
+/// A REST comment ready for wp_allow_comment (unslashed values).
+#[derive(Debug, Clone, Default)]
+pub struct NewRestComment {
+    pub post_id: i64,
+    pub parent: i64,
+    pub user_id: i64,
+    pub author: Vec<u8>,
+    pub email: Vec<u8>,
+    pub url: Vec<u8>,
+    pub content: Vec<u8>,
+    pub agent: Vec<u8>,
+    pub date_gmt: Vec<u8>,
+}
+
+/// The outcome of insert_rest_comment.
+#[derive(Debug, Clone)]
+pub enum CommentInsert {
+    Inserted(i64),
+    /// wp_allow_comment's WP_Error: code and (filtered) message.
+    Refused {
+        code: &'static str,
+        message: Vec<u8>,
+    },
 }
 
 pub(crate) fn text(bytes: &[u8]) -> Value {
@@ -673,6 +705,12 @@ fn permission<C: RestContext>(
         }
         (r"/wp/v2/tags/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             term_writes::write_permission(ctx, &terms::POST_TAG, matched, method == "DELETE")
+        }
+        ("/wp/v2/comments", "POST")
+            if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
+                && ctx.request_method() == "POST" =>
+        {
+            comment_writes::create_permission(ctx, args)
         }
         ("/wp/v2/comments", "POST")
             if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 =>
@@ -1305,6 +1343,7 @@ fn dispatch<C: RestContext + 'static>(
                     (r"/wp/v2/comments/(?P<id>[\d]+)", "DELETE") => {
                         comments::delete_item(ctx, &matched, get)
                     }
+                    ("/wp/v2/comments", "POST") => comment_writes::create(ctx, get),
                     (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         term_writes::update(ctx, &terms::CATEGORY, &matched, get)
                     }
@@ -1597,11 +1636,18 @@ fn send_allow_header<C: RestContext + 'static>(
         let route_pattern = routes::ROUTES[matched.index].0;
         let term_route = route_pattern.starts_with("/wp/v2/categories")
             || route_pattern.starts_with("/wp/v2/tags");
+        // A comment create sets 'edit' only for moderators.
+        let comment_view = route_pattern == "/wp/v2/comments"
+            && method == "POST"
+            && !can(ctx, b"moderate_comments", &[])?;
         if !matches!(method, "GET" | "OPTIONS")
             && result.status < 300
             && !(term_route && method == "DELETE")
         {
-            allow_get.insert(Key::from_bytes(b"context".to_vec()), text(b"edit"));
+            allow_get.insert(
+                Key::from_bytes(b"context".to_vec()),
+                text(if comment_view { b"view" } else { b"edit" }),
+            );
         }
         let q = match params::validate(ctx, route_pattern, &allow_get)? {
             Ok(q) => q,
@@ -1616,7 +1662,14 @@ fn send_allow_header<C: RestContext + 'static>(
         } else {
             request_arguments(ctx, route, method, get)?.0
         };
-        let allowed = allowed_methods(ctx, &matched, &q, &arguments)?;
+        let mut allowed = allowed_methods(ctx, &matched, &q, &arguments)?;
+        // A comment POST request carries no GET defaults: without
+        // edit_posts, get_items_permissions_check finds `status` and `type`
+        // unset (not 'approve' / 'comment') and forbids GET.
+        if route_pattern == "/wp/v2/comments" && method == "POST" && !can(ctx, b"edit_posts", &[])?
+        {
+            allowed.retain(|m| *m != "GET");
+        }
         if !allowed.is_empty() {
             result.header("Allow", allowed.join(", "), true);
         }

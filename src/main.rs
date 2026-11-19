@@ -2038,6 +2038,12 @@ impl wprs_rest::RestContext for Ctx {
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
     }
+    fn insert_rest_comment(
+        &mut self,
+        comment: &wprs_rest::NewRestComment,
+    ) -> Result<wprs_rest::CommentInsert, String> {
+        comment_post::insert_rest_comment(self, comment)
+    }
 }
 
 impl wprs_auth::cookie::AuthContext for Ctx {

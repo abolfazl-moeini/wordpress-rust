@@ -614,7 +614,7 @@ pub(crate) fn comments_number<C: FeedContext>(ctx: &mut C, post: &Row) -> i64 {
     )
     .to_int()
 }
-pub(crate) fn comments_open<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
+pub fn comments_open<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
     let open = field(post, "comment_status") == b"open";
     let out = apply_filters(
         ctx,
