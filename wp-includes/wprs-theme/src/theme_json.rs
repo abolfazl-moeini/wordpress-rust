@@ -6,8 +6,13 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use wprs_blocks::registry;
 
-pub fn constants() -> Value {
-    serde_json::from_str(include_str!("../data/theme-json-constants.json")).expect("pinned schema")
+/// The pinned WP_Theme_JSON constants, parsed once per process.
+pub fn constants() -> &'static Value {
+    static PARSED: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    PARSED.get_or_init(|| {
+        serde_json::from_str(include_str!("../data/theme-json-constants.json"))
+            .expect("pinned schema")
+    })
 }
 
 pub(crate) fn replace(target: &mut Value, source: &Value) {
@@ -509,7 +514,7 @@ fn bundled(bundled: &Bundled) -> Result<Value, ThemeError> {
     let mut core = normalize(
         serde_json::from_str(include_str!("../../theme.json")).expect("pinned core theme.json"),
         "default",
-        &c,
+        c,
         &partials,
     )?;
     let scale = &core["settings"]["spacing"]["spacingScale"]["default"];
@@ -521,7 +526,7 @@ fn bundled(bundled: &Bundled) -> Result<Value, ThemeError> {
     );
     let mut blocks = json!({"version":3});
     for block in registry::registration_order() {
-        let metadata = registry::metadata(block.name).unwrap_or(Value::Null);
+        let metadata = registry::metadata(block.name).unwrap_or(&Value::Null);
         if let Some(style) = metadata.pointer("/supports/__experimentalStyle") {
             set(
                 &mut blocks,
@@ -543,7 +548,7 @@ fn bundled(bundled: &Bundled) -> Result<Value, ThemeError> {
             );
         }
     }
-    let blocks = normalize(blocks, "blocks", &c, &partials)?;
+    let blocks = normalize(blocks, "blocks", c, &partials)?;
     let mut theme: Value = serde_json::from_str(bundled.theme_json).expect("pinned theme.json");
     // Version 2 sources migrate before partials are merged into them.
     theme = migrate(theme, "theme")?;
@@ -565,17 +570,17 @@ fn bundled(bundled: &Bundled) -> Result<Value, ThemeError> {
             );
         }
     }
-    let theme = normalize(theme, "theme", &c, &partials)?;
+    let theme = normalize(theme, "theme", c, &partials)?;
     let mut supported = normalize(
         json!({"version":3,"settings":{"color":{"custom":true,"customGradient":true},"typography":{"customFontSize":true,"lineHeight":false},"spacing":{"units":false,"padding":false}}}),
         "theme",
-        &c,
+        c,
         &partials,
     )?;
-    merge(&mut supported, &theme, &c)?;
+    merge(&mut supported, &theme, c)?;
     let mut merged = core.clone();
     for layer in [&blocks, &supported] {
-        merge(&mut merged, layer, &c)?;
+        merge(&mut merged, layer, c)?;
     }
     Ok(json!({"core":core,"blocks":blocks,"theme":supported,"merged":merged}))
 }
@@ -598,10 +603,10 @@ pub fn resolve(user: Value) -> Result<Value, ThemeError> {
             user
         },
         "custom",
-        &c,
+        c,
         &partials(theme),
     )?;
-    merge(&mut result["merged"], &user, &c)?;
+    merge(&mut result["merged"], &user, c)?;
     result["user"] = user;
     Ok(result)
 }
@@ -637,10 +642,10 @@ impl MergedCache {
                 user.clone()
             },
             "custom",
-            &c,
+            c,
             &partials(theme),
         )?;
-        merge(&mut merged, &normalized, &c)?;
+        merge(&mut merged, &normalized, c)?;
         let merged = Arc::new(merged);
         self.0 = Some((input, Arc::clone(&merged)));
         Ok(merged)
@@ -744,7 +749,7 @@ pub fn theme_merged(theme: &'static Bundled) -> &'static Value {
 /// `( new WP_Theme_JSON( $config, 'custom' ) )->get_raw_data()` for a
 /// decoded user global styles post.
 pub fn user_raw_data(theme: &'static Bundled, config: Value) -> Result<Value, ThemeError> {
-    normalize(config, "custom", &constants(), &partials(theme))
+    normalize(config, "custom", constants(), &partials(theme))
 }
 
 /// WP_Theme_JSON_Resolver::get_style_variations( $scope ) for the bundled
@@ -754,6 +759,32 @@ pub fn user_raw_data(theme: &'static Bundled, config: Value) -> Result<Value, Th
 /// titled by its basename when untitled. Translation is the identity for
 /// the en_US locale; callers refuse other locales.
 pub fn style_variations(theme: &'static Bundled, scope: &str) -> Result<Vec<Value>, ThemeError> {
+    // A pure function of the compiled-in theme files: computed once per
+    // theme and scope for the process.
+    type Cache = Mutex<Vec<(usize, String, Vec<Value>)>>;
+    static CACHE: std::sync::OnceLock<Cache> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(Vec::new()));
+    let key = std::ptr::from_ref(theme) as usize;
+    if let Some((_, _, found)) = cache
+        .lock()
+        .expect("style variation cache")
+        .iter()
+        .find(|(t, s, _)| *t == key && s == scope)
+    {
+        return Ok(found.clone());
+    }
+    let computed = compute_style_variations(theme, scope)?;
+    cache
+        .lock()
+        .expect("style variation cache")
+        .push((key, scope.to_string(), computed.clone()));
+    Ok(computed)
+}
+
+fn compute_style_variations(
+    theme: &'static Bundled,
+    scope: &str,
+) -> Result<Vec<Value>, ThemeError> {
     let c = constants();
     let partials = partials(theme);
     let mut out = Vec::new();
@@ -776,7 +807,7 @@ pub fn style_variations(theme: &'static Bundled, scope: &str) -> Result<Vec<Valu
         if !in_scope {
             continue;
         }
-        let mut variation = normalize(decoded, "theme", &c, &partials)?;
+        let mut variation = normalize(decoded, "theme", c, &partials)?;
         let untitled = match variation.get("title") {
             None | Some(Value::Null) => true,
             Some(Value::String(s)) => s.is_empty() || s == "0",

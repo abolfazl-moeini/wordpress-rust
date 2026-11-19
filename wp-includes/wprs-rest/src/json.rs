@@ -16,6 +16,8 @@ pub struct Flags {
     pub hex_tag: bool,
     /// JSON_UNESCAPED_SLASHES.
     pub unescaped_slashes: bool,
+    /// JSON_HEX_AMP: `&` as \u0026.
+    pub hex_amp: bool,
 }
 
 /// wp_json_encode( $value, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ), as the
@@ -109,6 +111,7 @@ fn string(bytes: &[u8], out: &mut Vec<u8>, flags: Flags) -> Result<(), RestError
             '/' if !flags.unescaped_slashes => out.extend_from_slice(b"\\/"),
             '<' if flags.hex_tag => out.extend_from_slice(b"\\u003C"),
             '>' if flags.hex_tag => out.extend_from_slice(b"\\u003E"),
+            '&' if flags.hex_amp => out.extend_from_slice(b"\\u0026"),
             '\u{8}' => out.extend_from_slice(b"\\b"),
             '\u{c}' => out.extend_from_slice(b"\\f"),
             '\n' => out.extend_from_slice(b"\\n"),

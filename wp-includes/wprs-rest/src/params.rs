@@ -100,7 +100,12 @@ const PER_PAGE: (&str, Arg) = (
 fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let unported =
         |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
+    if route == "/wp/v2/view-config" {
+        // The context argument is not registered.
+        return Some(vec![("kind", Arg::Str), ("name", Arg::Str)]);
+    }
     if route == "/wp/v2/settings"
+        || route == "/wp-block-editor/v1/navigation-fallback"
         || route == "/wp/v2/block-patterns/categories"
         || route == "/wp/v2/block-patterns/patterns"
     {
@@ -114,16 +119,34 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     {
         return Some(vec![("stylesheet", Unported)]);
     }
+    if route == crate::global_styles::REVISIONS {
+        // get_collection_params without exclude, include, search, order and
+        // orderby; the context argument is read raw.
+        return Some(vec![
+            ("parent", Unported),
+            ("context", Arg::Free),
+            PAGE,
+            PER_PAGE,
+            ("offset", Unported),
+        ]);
+    }
     if route == r"/wp/v2/global-styles/(?P<id>[\/\d+]+)" {
         return Some(vec![("id", Unported)]);
     }
     if route == r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"# {
         return Some(vec![("stylesheet", Unported)]);
     }
-    if route == "/wp/v2/templates" {
-        // Only the empty query OPTIONS requests send is ported; the GET
-        // handler refuses.
-        return Some(vec![("context", Context)]);
+    if route == "/wp/v2/templates" || route == "/wp/v2/template-parts" {
+        let any_int = Int {
+            min: None,
+            max: None,
+        };
+        return Some(vec![
+            ("context", Context),
+            ("wp_id", any_int),
+            ("area", Arg::Str),
+            ("post_type", Arg::Str),
+        ]);
     }
     if route == "/wp/v2/templates/lookup" {
         return Some(vec![
@@ -132,8 +155,24 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             ("template_prefix", Arg::Str),
         ]);
     }
-    if route == r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"# {
-        return Some(vec![("id", Unported), ("context", Context)]);
+    if route == crate::templates::TEMPLATE_REVISIONS || route == crate::templates::PART_REVISIONS {
+        // Only the default collection parameters are ported.
+        let mut args = vec![("parent", Arg::Free), ("context", Context)];
+        args.extend(unported(&[
+            "page", "per_page", "search", "exclude", "include", "offset", "order", "orderby",
+        ]));
+        return Some(args);
+    }
+    if route == crate::templates::TEMPLATE_REVISION || route == crate::templates::PART_REVISION {
+        return Some(vec![
+            ("parent", Arg::Free),
+            ("id", Unported),
+            ("context", Context),
+        ]);
+    }
+    if route == crate::templates::TEMPLATES_ITEM || route == crate::templates::PARTS_ITEM {
+        // `id` is read and sanitized by the handler (_sanitize_template_id).
+        return Some(vec![("id", Arg::Free), ("context", Context)]);
     }
     if route == "/wp/v2/themes" {
         // get_collection_params registers only `status` (no context).
@@ -172,10 +211,39 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.push(("status", Arg::MediaStatuses));
             args.extend(unported(&["media_type", "mime_type"]));
         }
-        "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/blocks" => {
+        // The posts collection parameters without dates, search, search
+        // columns and status; orderby id or include; faces also drop slug.
+        crate::font_families::FAMILIES | crate::font_families::FACES => {
+            if route == crate::font_families::FACES {
+                args.insert(0, ("font_family_id", Unported));
+            }
+            args.extend([PAGE, PER_PAGE]);
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+            args.extend(unported(&["search_semantics"]));
+            args.push((
+                "offset",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push(("orderby", Enum(&["id", "include"])));
+            if route == crate::font_families::FAMILIES {
+                args.push(("slug", Arg::Slugs));
+            }
+        }
+        crate::font_families::FAMILY => {
+            args.insert(0, ("id", Unported));
+        }
+        crate::font_families::FACE => {
+            args.insert(0, ("id", Unported));
+            args.insert(0, ("font_family_id", Unported));
+        }
+        "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/blocks" | "/wp/v2/navigation" => {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.extend([("after", Arg::DateTime), ("modified_after", Arg::DateTime)]);
-            if route != "/wp/v2/blocks" {
+            if route != "/wp/v2/blocks" && route != "/wp/v2/navigation" {
                 args.extend([("author", IntArray), ("author_exclude", IntArray)]);
             }
             args.extend([
@@ -267,7 +335,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.push(("who", Enum(&["authors"])));
             args.extend(unported(&["has_published_posts", "search_columns"]));
         }
-        "/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/wp_pattern_category" => {
+        "/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/wp_pattern_category" | "/wp/v2/menus" => {
             let any_int = Int {
                 min: None,
                 max: None,
@@ -326,7 +394,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         }
         r"/wp/v2/posts/(?P<id>[\d]+)"
         | r"/wp/v2/pages/(?P<id>[\d]+)"
-        | r"/wp/v2/blocks/(?P<id>[\d]+)" => {
+        | r"/wp/v2/blocks/(?P<id>[\d]+)"
+        | r"/wp/v2/navigation/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
             args.extend(unported(&["excerpt_length", "password"]));
         }
@@ -340,7 +409,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         r"/wp/v2/users/(?P<id>[\d]+)"
         | r"/wp/v2/categories/(?P<id>[\d]+)"
         | r"/wp/v2/tags/(?P<id>[\d]+)"
-        | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)" => {
+        | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
+        | r"/wp/v2/menus/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
         }
         "/wp/v2/search" => {
@@ -373,7 +443,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
             args.insert(0, ("location", Unported));
         }
-        "/wp/v2/taxonomies" => args.extend(unported(&["type"])),
+        "/wp/v2/taxonomies" => args.push(("type", Arg::Str)),
         r"/wp/v2/types/(?P<type>[\w-]+)" => args.insert(0, ("type", Unported)),
         r"/wp/v2/statuses/(?P<status>[\w-]+)" => args.insert(0, ("status", Unported)),
         r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)" => args.insert(0, ("taxonomy", Unported)),
@@ -468,6 +538,10 @@ fn parse_list_values(value: &Value) -> Result<Vec<Value>, RestError> {
             .map(|p| Value::String(p.to_vec()))
             .collect(),
         Value::Int(_) => vec![value.clone()],
+        // wp_parse_list( $array ): the values, reindexed.
+        Value::Array(items) if items.iter().all(|(_, v)| matches!(v, Value::String(_))) => {
+            items.iter().map(|(_, v)| v.clone()).collect()
+        }
         _ => return unsupported("array-valued list arguments"),
     })
 }
@@ -635,6 +709,12 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | "/wp/v2/categories"
                                 | "/wp/v2/tags"
                                 | "/wp/v2/wp_pattern_category"
+                                | "/wp/v2/menus"
+                                | r"/wp/v2/menus/(?P<id>[\d]+)"
+                                | crate::font_families::FAMILIES
+                                | crate::font_families::FAMILY
+                                | crate::font_families::FACES
+                                | crate::font_families::FACE
                                 | "/wp/v2/comments"
                                 | "/wp/v2/users/me"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"
@@ -651,6 +731,16 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
                                 | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves"
                                 | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                                | "/wp/v2/templates"
+                                | "/wp/v2/template-parts"
+                                | "/wp/v2/navigation"
+                                | r"/wp/v2/navigation/(?P<id>[\d]+)"
+                                | crate::templates::TEMPLATES_ITEM
+                                | crate::templates::PARTS_ITEM
+                                | crate::templates::TEMPLATE_REVISIONS
+                                | crate::templates::TEMPLATE_REVISION
+                                | crate::templates::PART_REVISIONS
+                                | crate::templates::PART_REVISION
                         ) =>
                 {
                     query.edit = true
@@ -802,6 +892,14 @@ pub(crate) fn validate<C: crate::RestContext>(
                         .map(|p| Value::String(p.to_vec()))
                         .collect(),
                     Value::Int(_) => vec![value.clone()],
+                    // wp_parse_list( $array ): its values.
+                    Value::Array(items)
+                        if items
+                            .iter()
+                            .all(|(_, v)| matches!(v, Value::String(_) | Value::Int(_))) =>
+                    {
+                        items.iter().map(|(_, v)| v.clone()).collect()
+                    }
                     _ => return unsupported("non-scalar post filters"),
                 };
                 if items.iter().any(|item| integer(item).is_none()) {

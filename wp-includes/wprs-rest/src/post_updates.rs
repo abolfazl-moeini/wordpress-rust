@@ -6,19 +6,69 @@ use wprs_db::Field;
 use wprs_php::Value;
 use wprs_query::Row;
 
+/// wp_post_revision_meta_keys( $post_type ): the registered meta keys with
+/// revisions enabled (footnotes, for the REST types that support the
+/// editor, custom fields and revisions).
+pub(crate) fn revisioned_meta_keys(post_type: &str) -> &'static [&'static str] {
+    match post_type {
+        "post" | "page" | "wp_block" => &["footnotes"],
+        _ => &[],
+    }
+}
+
+fn meta_values<C: RestContext>(ctx: &mut C, id: i64, key: &str) -> Result<Vec<Vec<u8>>, RestError> {
+    let prefix = ctx.table_prefix();
+    Ok(ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '{key}' ORDER BY meta_id"
+    ))?)
+}
+
 pub(crate) fn save_revision<C: RestContext>(
     ctx: &mut C,
     id: i64,
     post: &Row,
 ) -> Result<(), RestError> {
+    let post_type = String::from_utf8_lossy(&field(post, "post_type")).into_owned();
+    let meta_keys = revisioned_meta_keys(&post_type);
+    if !meta_keys.is_empty() {
+        crate::require_unhooked(ctx, "wp_post_revision_meta_keys")?;
+        crate::require_unhooked(ctx, "_wp_post_revision_field_footnotes")?;
+    }
     let prefix = ctx.table_prefix();
     let latest = ctx.query_rows(&format!("SELECT * FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision' AND post_status = 'inherit' AND post_name LIKE '{id}-revision%' ORDER BY post_date DESC, ID DESC LIMIT 1"))?;
-    if let Some(latest) = latest.first()
-        && ["post_title", "post_content", "post_excerpt"]
+    if let Some(latest) = latest.first() {
+        let latest_id = Value::String(field(latest, "ID")).to_int();
+        // _wp_post_revision_fields: title, content, excerpt and (filtered in
+        // by wp_add_footnotes_to_revision) footnotes, read as single meta.
+        let mut changed = ["post_title", "post_content", "post_excerpt"]
             .iter()
-            .all(|name| normalize(&field(latest, name)) == normalize(&field(post, name)))
-    {
-        return Ok(());
+            .any(|name| normalize(&field(latest, name)) != normalize(&field(post, name)));
+        for key in meta_keys {
+            if changed {
+                break;
+            }
+            // get_post_meta( ..., true ) decodes the stored value (SPEC 5.3).
+            let single = |values: Vec<Vec<u8>>| match values.into_iter().next() {
+                Some(raw) => match wprs_php::decode_stored(&raw) {
+                    Value::String(text) => Ok(text),
+                    _ => Err(RestError::Unsupported("non-string revisioned meta".into())),
+                },
+                None => Ok(Vec::new()),
+            };
+            let ours = single(meta_values(ctx, id, key)?)?;
+            let theirs = single(meta_values(ctx, latest_id, key)?)?;
+            changed = normalize(&ours) != normalize(&theirs);
+        }
+        // wp_check_revisioned_meta_fields_have_changed: every value.
+        for key in meta_keys {
+            if changed {
+                break;
+            }
+            changed = meta_values(ctx, id, key)? != meta_values(ctx, latest_id, key)?;
+        }
+        if !changed {
+            return Ok(());
+        }
     }
     let mut revision: Row = Vec::new();
     for name in ["post_title", "post_content", "post_excerpt"] {
@@ -68,6 +118,21 @@ pub(crate) fn save_revision<C: RestContext>(
         &[("ID", Field::Int(revision_id))],
     )
     .map_err(model_error)?;
+    // _wp_put_post_revision: wp_save_revisioned_meta_fields copies each
+    // revisioned key's values (_wp_copy_post_meta through add_metadata).
+    for key in meta_keys {
+        for value in meta_values(ctx, id, key)? {
+            ctx.insert_row(
+                "postmeta",
+                &[
+                    ("post_id", Field::Int(revision_id)),
+                    ("meta_key", Field::text(key)),
+                    ("meta_value", Field::Text(value)),
+                ],
+            )
+            .map_err(model_error)?;
+        }
+    }
     Ok(())
 }
 

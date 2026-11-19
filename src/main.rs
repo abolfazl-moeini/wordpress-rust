@@ -1193,7 +1193,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         &wprs_theme::theme_json::resolve(input_json)?["merged"]
                     )?),
                     "theme-json" => wprs_theme::theme_json::resolve(input_json)?,
-                    "theme-json-constants" => wprs_theme::theme_json::constants(),
+                    "theme-json-constants" => wprs_theme::theme_json::constants().clone(),
                     "theme-pattern" => {
                         let slug = input_json
                             .as_str()
@@ -1806,6 +1806,14 @@ impl wprs_theme::ThemeContext for Ctx {
     fn theme_state(&mut self) -> &mut wprs_theme::ThemeState {
         &mut self.theme
     }
+    fn navigation_fallback(&mut self) -> Result<Option<i64>, wprs_theme::ThemeError> {
+        wprs_rest::navigation_fallback::get_fallback(self).map_err(|error| match error {
+            wprs_rest::RestError::Unsupported(part) => wprs_theme::ThemeError::Unsupported(part),
+            wprs_rest::RestError::Database => wprs_theme::ThemeError::Unsupported(
+                "database error creating the navigation fallback".into(),
+            ),
+        })
+    }
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
         self.cookies.clone()
     }
@@ -2296,8 +2304,10 @@ fn auth_check(secrets: Arc<wprs_auth::cookie::Secrets>) -> Result<(), Box<dyn st
     Ok(())
 }
 
-/// wp-admin/admin-ajax.php for anonymous GET requests whose action has no
-/// wp_ajax_nopriv_ handler: wp_die( '0', 400 ) through _ajax_wp_die_handler.
+/// wp-admin/admin-ajax.php: requests with auth cookies (src/admin), logged-out
+/// POST requests (src/admin/ajax.rs), and anonymous GET requests whose action
+/// has no wp_ajax_nopriv_ handler: wp_die( '0', 400 ) through
+/// _ajax_wp_die_handler.
 fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>, String> {
     // A logged-in request dispatches wp_ajax_{action} after admin_init.
     if ctx.cookies.iter().any(|(name, _)| {
@@ -2306,6 +2316,10 @@ fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>
             || name.starts_with(b"wordpress_")
     }) {
         return admin::ajax(ctx, query).map(Some);
+    }
+    // Logged-out POST requests: wp_ajax_nopriv_heartbeat (src/admin/ajax.rs).
+    if ctx.method == "POST" {
+        return admin::ajax_logged_out_post(ctx, query).map(Some);
     }
     if ctx.method != "GET" {
         return Ok(None);
@@ -2515,6 +2529,21 @@ fn dispatch(
         return Ok(None);
     }
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
+        // Array query arguments (`status[0]=publish`) are ported only for
+        // plain-permalink REST requests: rest_api_loaded reads rest_route.
+        let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+        if let Some(wprs_php::Value::String(route)) =
+            get.get(&wprs_php::Key::from_bytes(b"rest_route".to_vec()))
+            && !route.is_empty()
+            && route != b"0"
+            && (path == "/" || path == "/index.php")
+        {
+            wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
+            let route = wprs_php::Value::String(route.clone());
+            return wprs_rest::serve(ctx, &route, &get)
+                .map(Some)
+                .map_err(|error| error.to_string());
+        }
         return Ok(None);
     };
     wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
