@@ -865,25 +865,51 @@ fn register_default_styles<C: ThemeContext>(ctx: &mut C) {
     );
 }
 
+/// wp_custom_css_cb(): the Additional CSS of the active stylesheet.
 fn custom_css_cb<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    crate::comments::require_unhooked(ctx, &["wp_get_custom_css"])?;
     let Some((stylesheet, _)) = super::loaded(ctx) else {
         return Ok(());
     };
-    let mods = super::mods::get_theme_mods(ctx)?;
-    let post_id = mods
-        .get(&wprs_php::Key::from_bytes(b"custom_css_post_id".to_vec()))
-        .map(Value::to_int);
-    if post_id == Some(-1) {
+    // wp_get_custom_css_post( get_stylesheet() ).
+    let post_id = super::mods::get_theme_mod(ctx, "custom_css_post_id", Value::Bool(false))?;
+    let mut post = None;
+    if post_id.to_int() > 0 {
+        post = crate::comments::get_post(ctx, post_id.to_int())?;
+    }
+    if post.is_none() && post_id != Value::Int(-1) {
+        // The WP_Query lookup is followed by set_theme_mod(), a write.
+        return unsupported("custom CSS post lookups that update the custom_css_post_id theme mod");
+    }
+    let css = post
+        .map(|post| wprs_feeds::content::field(&post, "post_content"))
+        .unwrap_or_default();
+    let css = apply_filters(
+        ctx,
+        "wp_get_custom_css",
+        Value::String(css),
+        &[Value::String(stylesheet.as_bytes().to_vec())],
+    );
+    take_hook_error(ctx)?;
+    let Value::String(css) = css else {
+        return unsupported("non-string wp_get_custom_css results");
+    };
+    if css.is_empty() || css == b"0" {
         return Ok(());
     }
-    let p = ctx.table_prefix();
-    let rows = ctx.query_column(&format!(
-        "SELECT ID FROM {p}posts WHERE post_type = 'custom_css' AND post_name = '{stylesheet}' LIMIT 1"
-    ))?;
-    if !rows.is_empty() || post_id.is_some_and(|id| id > 0) {
-        return unsupported("Customizer custom CSS");
+    // WP_HTML_Tag_Processor::set_modifiable_text() rejects a closing tag.
+    let lower = css.to_ascii_lowercase();
+    if lower.windows(7).any(|w| w == b"</style") {
+        return unsupported("custom CSS containing a closing style tag");
     }
+    echo(
+        ctx,
+        [
+            b"<style id=\"wp-custom-css\">\n".as_slice(),
+            &css,
+            b"\n</style>\n",
+        ]
+        .concat(),
+    );
     Ok(())
 }
 
