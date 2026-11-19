@@ -80,7 +80,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         && !(ctx.method == "POST"
             && matches!(
                 pagenow,
-                "options.php" | "async-upload.php" | "edit-tags.php"
+                "options.php" | "async-upload.php" | "edit-tags.php" | "post.php"
             ))
     {
         return Ok(None);

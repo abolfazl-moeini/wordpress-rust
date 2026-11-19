@@ -122,6 +122,30 @@ def upload_attachment(data, name, body, mime, user='administrator', post_id=None
     return {**step, 'path': '/wp-admin/async-upload.php', 'timed': True,
             'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
 
+def admin_form(data, path, fields, user='administrator'):
+    """A logged-in wp-admin form POST (application/x-www-form-urlencoded)."""
+    from urllib.parse import urlencode
+    return {'method': 'POST', 'path': path, 'timed': True,
+            'headers': {'Content-Type': 'application/x-www-form-urlencoded'},
+            'body': urlencode(fields).encode(), 'user': None,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
+
+
+def attachment_form(data, ids, user='administrator', **changes):
+    """The attachment edit screen's Update submission for the sized fixture."""
+    sized = str(ids['sized'])
+    fields = {'_wpnonce': data['users'][user]['sized_update_nonce'], '_wp_http_referer': f'/wp-admin/post.php?post={sized}&action=edit',
+              'user_ID': str(data['users'][user]['id']), 'action': 'editpost', 'originalaction': 'editpost',
+              'post_author': '0', 'post_type': 'attachment', 'original_post_status': 'inherit', 'referredby': '',
+              '_wp_original_http_referer': '', 'post_ID': sized, 'post_title': 'Sized fixture',
+              '_wp_attachment_image_alt': 'A sized fixture', 'excerpt': '', 'content': '',
+              'attachment_url': 'http://127.0.0.1:8081/wp-content/uploads/2020/01/sized.jpg',
+              'original_publish': 'Update', 'save': 'Update', 'advanced_view': '1', 'comment_status': 'open',
+              'post_name': 'sized-fixture'}
+    fields.update(changes)
+    return admin_form(data, '/wp-admin/post.php', {k: v for k, v in fields.items() if v is not None}, user=user)
+
+
 def json_step(method, route, body=None, user='administrator'):
     return {'method': method, 'route': route, 'headers': {'Content-Type': 'application/json'} if body is not None else {},
             'body': json.dumps(body).encode() if body is not None else None, 'user': user}
@@ -452,6 +476,55 @@ def programs(data):
                                               'body': upload_attachment(data, 'pixel.png', png, 'image/png',
                                                                         nonce='')['body']}]),
         ('ajax-upload-attachment-subscriber', [upload_attachment(data, 'pixel.png', png, 'image/png', user='subscriber')]),
+        # The media modal's save-attachment (wp_ajax_save_attachment).
+        ('ajax-save-attachment', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                              'nonce': data['users']['administrator']['sized_update_nonce'],
+                                              'changes[title]': 'Renamed fixture', 'changes[caption]': 'New caption',
+                                              'changes[description]': 'New description', 'changes[alt]': '  Spaced   alt  '}),
+                                  get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('ajax-save-attachment-parent', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                                     'nonce': data['users']['administrator']['sized_update_nonce'],
+                                                     'changes[parent]': str(ids['published'])}),
+                                         get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('ajax-save-attachment-same-alt', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                                       'nonce': data['users']['administrator']['sized_update_nonce'],
+                                                       'changes[alt]': 'A sized fixture', 'changes[status]': 'trash'})]),
+        ('ajax-save-attachment-bad-nonce', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                                        'changes[title]': 'Nope'})]),
+        ('ajax-save-attachment-no-changes', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                                         'nonce': data['users']['administrator']['sized_update_nonce']})]),
+        ('ajax-save-attachment-author', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                                     'nonce': data['users']['author']['sized_update_nonce'],
+                                                     'changes[title]': 'Not mine'}, user='author')]),
+        ('ajax-save-attachment-not-attachment', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized_post']),
+                                                             'nonce': data['users']['administrator']['sized_update_nonce'],
+                                                             'changes[title]': 'Nope'})]),
+        # post.php?action=delete for attachments (wp_delete_attachment, force).
+        ('post-delete-attachment', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=delete&_wpnonce='
+                                               + data['users']['administrator']['sized_delete_nonce']),
+                                    get('/wp/v2/media/' + str(ids['sized']))]),
+        ('post-delete-attachment-referer', [{**admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized'])
+                                                          + '&action=delete&_wpnonce='
+                                                          + data['users']['administrator']['sized_delete_nonce']),
+                                             'headers': {'Referer': 'http://127.0.0.1:8081/wp-admin/upload.php?mode=list'}}]),
+        ('post-delete-attachment-bad-nonce', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized'])
+                                                         + '&action=delete&_wpnonce=0123456789')]),
+        ('post-delete-attachment-author', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=delete&_wpnonce='
+                                                      + data['users']['author']['sized_delete_nonce'], user='author')]),
+        # post.php editpost for attachments (edit_post, redirect_post) and
+        # the edit screen's "Media file updated." notice.
+        ('post-editpost-attachment', [attachment_form(data, ids, post_title='Renamed fixture', excerpt='A caption',
+                                                      content='A description', _wp_attachment_image_alt='  New   alt ',
+                                                      comment_status=None, ping_status='open'),
+                                      get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('post-editpost-attachment-slug-author', [attachment_form(data, ids, post_name='renamed-slug',
+                                                                  post_author_override=str(data['users']['author']['id'])),
+                                                  get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('post-editpost-attachment-bad-nonce', [attachment_form(data, ids, _wpnonce='0123456789')]),
+        ('post-editpost-attachment-author', [attachment_form(data, ids, user='author', post_title='Not mine')]),
+        ('post-edit-attachment-message', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=edit&message=1')]),
+        ('post-edit-attachment-message-out-of-range', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized'])
+                                                                  + '&action=edit&message=11')]),
     ]
 
 

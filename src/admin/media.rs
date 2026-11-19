@@ -406,11 +406,7 @@ fn upload_attachment(
     let nonce = field("_ajax_nonce")
         .or_else(|| field("_wpnonce"))
         .unwrap_or_default();
-    let valid = ctx.theme_nonce(b"media-form").map_err(|e| e.to_string())?;
-    if nonce.is_empty() || nonce != valid {
-        if !nonce.is_empty() {
-            return super::unsupported("previous-tick media-form nonces");
-        }
+    if !super::ajax::verify_nonce(ctx, &nonce, "media-form")? {
         // wp_die( -1, 403 ).
         return text_response(ctx, admin, None, b"-1".to_vec(), 403);
     }

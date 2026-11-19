@@ -78,7 +78,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     }
     if !peeked
         .as_deref()
-        .is_some_and(|a| matches!(a, b"query-attachments"))
+        .is_some_and(|a| matches!(a, b"query-attachments" | b"save-attachment"))
     {
         return Ok(None);
     }
@@ -107,7 +107,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     if action.is_empty() || action == b"0" {
         return unsupported("logged-in admin-ajax.php without an action");
     }
-    if action != b"query-attachments" {
+    if !matches!(action.as_slice(), b"query-attachments" | b"save-attachment") {
         return unsupported(&format!("admin-ajax.php action {}", lossy(&action)));
     }
     if let Some(constant) = ctx.unported_login_constant {
@@ -122,6 +122,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "nocache_headers",
         "admin_init",
         "wp_ajax_query-attachments",
+        "wp_ajax_save-attachment",
         "ajax_query_attachments_args",
         "wp_prepare_attachment_for_js",
     ] {
@@ -163,6 +164,21 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             "strict-origin-when-cross-origin".into(),
         ),
     ];
+    if action == b"save-attachment" {
+        let (status, body) = save_attachment(ctx, &request)?;
+        let content_type = if status == 403 {
+            // wp_die( -1, 403 ): admin-ajax.php's text/html.
+            format!("text/html; charset={charset}")
+        } else {
+            format!("application/json; charset={charset}")
+        };
+        headers.insert(0, ("Content-Type".into(), content_type));
+        return Ok(Some(Response {
+            status,
+            headers,
+            body,
+        }));
+    }
     let query: Vec<(Vec<u8>, Vec<u8>)> = request
         .iter()
         .filter(|f| f.name == b"query")
@@ -188,6 +204,149 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         headers,
         body: serde_json::to_vec(&body).map_err(|e| e.to_string())?,
     }))
+}
+
+/// wp_verify_nonce( $nonce, $action ) for the logged-in user (either tick).
+pub(crate) fn verify_nonce(ctx: &mut Ctx, nonce: &[u8], action: &str) -> Result<bool> {
+    let siteurl = option_bytes(ctx, "siteurl")?;
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+    let cookie = ctx
+        .cookies
+        .iter()
+        .find(|(n, _)| n == names.logged_in.as_bytes())
+        .map(|(_, v)| v.clone());
+    let token = wprs_auth::cookie::session_token(cookie.as_deref());
+    let user = ctx.current_user;
+    let result = wprs_auth::cookie::wp_verify_nonce(
+        ctx,
+        nonce,
+        &Value::String(action.as_bytes().to_vec()),
+        user,
+        &token,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(result.is_some())
+}
+
+/// wp_ajax_save_attachment() (MEDIA_TRASH is off, so `status` changes are
+/// ignored): the status and body it sends.
+fn save_attachment(ctx: &mut Ctx, request: &[Field]) -> Result<(u16, Vec<u8>)> {
+    let scalar = |name: &str| {
+        request
+            .iter()
+            .find(|f| f.name == name.as_bytes() && f.sub.is_none())
+            .map(|f| f.value.clone())
+    };
+    let failure = Ok((200, b"{\"success\":false}".to_vec()));
+    let has_changes = request.iter().any(|f| f.name == b"changes");
+    let Some(id) = scalar("id") else {
+        return failure;
+    };
+    if !has_changes {
+        return failure;
+    }
+    if request
+        .iter()
+        .any(|f| f.name == b"changes" && f.sub.is_none())
+    {
+        return unsupported("save-attachment with scalar changes");
+    }
+    // absint().
+    let id = Value::String(id).to_int().abs();
+    if id == 0 {
+        return failure;
+    }
+    // check_ajax_referer( "update-post_$id", 'nonce' ).
+    require_unhooked(ctx, "check_ajax_referer")?;
+    let sent = scalar("nonce").unwrap_or_default();
+    if !verify_nonce(ctx, &sent, &format!("update-post_{id}"))? {
+        return Ok((403, b"-1".to_vec()));
+    }
+    if !can(ctx, "edit_post", &[Value::Int(id)])? {
+        return failure;
+    }
+    let Some(before) = wprs_theme::comments::get_post(ctx, id).map_err(|e| e.to_string())? else {
+        return failure;
+    };
+    if field(&before, "post_type") != b"attachment" {
+        return failure;
+    }
+    let mime = field(&before, "post_mime_type");
+    if mime.starts_with(b"audio/") {
+        return unsupported("save-attachment ID3 fields for audio");
+    }
+    let change = |key: &str| {
+        request
+            .iter()
+            .find(|f| f.name == b"changes" && f.sub.as_deref() == Some(key.as_bytes()))
+            .map(|f| f.value.clone())
+    };
+    let mut title = field(&before, "post_title");
+    let mut excerpt = field(&before, "post_excerpt");
+    let mut content = field(&before, "post_content");
+    let mut parent = Value::String(field(&before, "post_parent")).to_int();
+    // wp_update_post() unslashes the stored fields along with the slashed
+    // request values.
+    if [&title, &excerpt, &content]
+        .iter()
+        .any(|v| v.contains(&b'\\'))
+    {
+        return unsupported("save-attachment on stored text with backslashes");
+    }
+    for key in ["title", "caption", "description", "alt", "parent"] {
+        if change(key).is_some_and(|v| v.contains(&b'\\')) {
+            return unsupported("save-attachment changes with backslashes");
+        }
+    }
+    if let Some(value) = change("parent") {
+        if value.is_empty() || !value.iter().all(u8::is_ascii_digit) {
+            return unsupported("non-numeric save-attachment parents");
+        }
+        parent = Value::String(value).to_int();
+    }
+    if let Some(value) = change("title") {
+        title = value;
+    }
+    if let Some(value) = change("caption") {
+        excerpt = value;
+    }
+    if let Some(value) = change("description") {
+        content = value;
+    }
+    if let Some(alt) = change("alt") {
+        let current = meta(ctx, id, "_wp_attachment_image_alt")?;
+        // get_post_meta( ..., true ) is '' without a row.
+        let same = match &current {
+            Some(Value::String(v)) => *v == alt,
+            None => alt.is_empty(),
+            Some(_) => false,
+        };
+        if !same {
+            // wp_strip_all_tags( $alt, true ).
+            if alt.contains(&b'<') {
+                return unsupported("save-attachment alt text with tags");
+            }
+            let text = lossy(&alt);
+            let collapsed = text
+                .split([' ', '\t', '\r', '\n'])
+                .filter(|w| !w.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            wprs_rest::media_writes::set_meta(
+                ctx,
+                id,
+                "_wp_attachment_image_alt",
+                &Value::String(collapsed.trim().as_bytes().to_vec()),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    let slug = field(&before, "post_name");
+    wprs_rest::media_writes::update_attachment_post(
+        ctx, id, &before, title, excerpt, content, parent, slug,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok((200, b"{\"success\":true}".to_vec()))
 }
 
 /// wp_ajax_query_attachments().

@@ -92,7 +92,12 @@ fn edit_field(ctx: &mut Ctx, post: &Row, name: &str, short: &str) -> Result<Vec<
 
 /// post.php's edit action from the post lock on, then
 /// edit-form-advanced.php before admin-header.php; returns the page markup.
-pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<String> {
+pub(crate) fn build(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    post: &Row,
+    message: Option<&[u8]>,
+) -> Result<String> {
     let id = wprs_query::wp_query::post_id(post);
     let uid = admin.user_id;
     for hook in [
@@ -267,7 +272,16 @@ pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<Stri
             " <a href=\"{new}\" class=\"page-title-action\">Add Media File</a>"
         ));
     }
-    out.push_str("\n<hr class=\"wp-header-end\">\n\n<div id=\"lost-connection-notice\" class=\"notice error hidden\"><p><span class=\"spinner\"></span> <strong>Connection lost.</strong> Saving has been disabled until you are reconnected. <span class=\"hide-if-no-sessionstorage\">This post is being backed up in your browser, just in case.</span></p></div><form name=\"post\" action=\"post.php\" method=\"post\" id=\"post\"\n>\n");
+    out.push_str("\n<hr class=\"wp-header-end\">\n\n");
+    // $messages['attachment'] = array_fill( 1, 10, 'Media file updated.' ),
+    // keyed by absint( $_GET['message'] ).
+    if let Some(message) = message {
+        let n = Value::String(message.to_vec()).to_int().abs();
+        if (1..=10).contains(&n) {
+            out.push_str("<div id=\"message\" class=\"notice notice-success is-dismissible updated\"><p>Media file updated.</p></div>");
+        }
+    }
+    out.push_str("<div id=\"lost-connection-notice\" class=\"notice error hidden\"><p><span class=\"spinner\"></span> <strong>Connection lost.</strong> Saving has been disabled until you are reconnected. <span class=\"hide-if-no-sessionstorage\">This post is being backed up in your browser, just in case.</span></p></div><form name=\"post\" action=\"post.php\" method=\"post\" id=\"post\"\n>\n");
     out.push_str(&super::profile::nonce_field(
         ctx,
         &format!("update-post_{id}"),
@@ -345,7 +359,15 @@ pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<Stri
         };
         out.push_str(&postbox(meta_box, &hidden, &closed, &content));
     }
-    out.push_str("</div><div id=\"advanced-sortables\" class=\"meta-box-sortables\"></div></div>\n</div><!-- /post-body -->\n<br class=\"clear\" />\n</div><!-- /poststuff -->\n</form>\n</div>\n\n");
+    out.push_str("</div>");
+    // edit_form_advanced: WP_Embed::maybe_run_ajax_cache() when
+    // $_GET['message'] is not empty().
+    if message.is_some_and(|m| !m.is_empty() && m != b"0") {
+        let ajax = login::admin_url(ctx, "admin-ajax.php", "relative")?;
+        let ajax = esc_url(ctx, &ajax)?;
+        out.push_str(&format!("<script>\n\tjQuery( function($) {{\n\t\t$.get(\"{ajax}?action=oembed-cache&post={id}\");\n\t}} );\n</script>\n\t\t"));
+    }
+    out.push_str("<div id=\"advanced-sortables\" class=\"meta-box-sortables\"></div></div>\n</div><!-- /post-body -->\n<br class=\"clear\" />\n</div><!-- /poststuff -->\n</form>\n</div>\n\n");
     // wp_comment_reply(): _WP_Editors' quicktags editor for replycontent;
     // its scripts are enqueued in the footer.
     admin.quicktags_editors.push("replycontent");
@@ -873,4 +895,207 @@ fn user_option_html(ctx: &mut Ctx, user: &Row, selected: i64) -> Result<String> 
         ""
     };
     Ok(format!("\t<option value='{uid}'{sel}>{label}</option>\n"))
+}
+
+/// The fields the attachment edit form posts (edit-form-advanced.php with
+/// the attachment meta boxes); anything else refuses.
+const FORM_FIELDS: &[&str] = &[
+    "_wpnonce",
+    "_wp_http_referer",
+    "user_ID",
+    "action",
+    "originalaction",
+    "post_author",
+    "post_type",
+    "original_post_status",
+    "referredby",
+    "_wp_original_http_referer",
+    "post_ID",
+    "meta-box-order-nonce",
+    "closedpostboxesnonce",
+    "post_title",
+    "samplepermalinknonce",
+    "_wp_attachment_image_alt",
+    "excerpt",
+    "content",
+    "attachment_url",
+    "original_publish",
+    "save",
+    "advanced_view",
+    "comment_status",
+    "ping_status",
+    "add_comment_nonce",
+    "_ajax_fetch_list_nonce",
+    "post_name",
+    "post_author_override",
+];
+
+/// The outcome of post.php's editpost action.
+pub(crate) enum Saved {
+    /// redirect_post(): the location.
+    Redirect(String),
+    /// wp_die( message, '', status ).
+    Die(String, u16),
+    /// check_admin_referer()'s wp_nonce_ays().
+    Ays,
+}
+
+/// post.php's `editpost` action for an attachment: check_admin_referer(),
+/// edit_post() (_wp_translate_postdata(), the alt text, _edit_last,
+/// wp_update_post(), wp_set_post_lock()) and redirect_post().
+pub(crate) fn edit_post(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    request: &super::options::Request,
+    post: &Row,
+) -> Result<Saved> {
+    use super::options::unslash;
+    let id = wprs_query::wp_query::post_id(post);
+    let uid = admin.user_id;
+    for (key, _) in request.post.iter().chain(request.get.iter()) {
+        let name = match key {
+            wprs_php::Key::String(s) => lossy(s),
+            wprs_php::Key::Int(n) => n.to_string(),
+        };
+        if name != "post" && !FORM_FIELDS.contains(&name.as_str()) {
+            return unsupported(&format!("post.php editpost field {name}"));
+        }
+    }
+    for hook in [
+        "check_admin_referer",
+        "attachment_fields_to_save",
+        "redirect_post_location",
+        "edit_post",
+        "post_updated",
+        "edit_attachment",
+        "attachment_updated",
+        "wp_insert_post_data",
+        "wp_insert_attachment_data",
+        "pre_post_update",
+        "save_post",
+        "save_post_attachment",
+        "wp_insert_post",
+        "add_meta_boxes",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let field_of = |name: &str| request.request(name).map(|v| unslash(&v));
+    // check_admin_referer( 'update-post_' . $post_id ).
+    let nonce = field_of("_wpnonce").unwrap_or_default();
+    if !super::ajax::verify_nonce(ctx, &nonce, &format!("update-post_{id}"))? {
+        return Ok(Saved::Ays);
+    }
+    if ctx
+        .cookies
+        .iter()
+        .any(|(name, _)| name == b"wp-saving-post")
+    {
+        return unsupported("the wp-saving-post cookie");
+    }
+    // edit_post().
+    if !can(ctx, "edit_post", &[Value::Int(id)])? {
+        return Ok(Saved::Die(
+            "Sorry, you are not allowed to edit this post.".into(),
+            500,
+        ));
+    }
+    // _wp_translate_postdata( true ): the author.
+    let override_author = field_of("post_author_override").filter(|v| !v.is_empty() && v != b"0");
+    let posted_author = field_of("post_author").filter(|v| !v.is_empty() && v != b"0");
+    let author = match override_author.or(posted_author) {
+        Some(v) => Value::String(v).to_int(),
+        None => i64::try_from(uid).map_err(|_| "user IDs past i64")?,
+    };
+    if u64::try_from(author).ok() != Some(uid) && !admin.can(ctx, "edit_others_posts")? {
+        return Ok(Saved::Die(
+            "Sorry, you are not allowed to edit posts as this user.".into(),
+            500,
+        ));
+    }
+    let open = |name: &str| match field_of(name) {
+        Some(v) => v,
+        None => b"closed".to_vec(),
+    };
+    let comment_status = open("comment_status");
+    let ping_status = open("ping_status");
+    for value in [&comment_status, &ping_status] {
+        if value != b"open" && value != b"closed" {
+            return unsupported("comment and ping statuses other than open and closed");
+        }
+    }
+    // The alt text: wp_strip_all_tags( $alt, true ) when it changed.
+    if let Some(alt) = field_of("_wp_attachment_image_alt") {
+        let current = attachment_alt(ctx, id)?;
+        if current != alt {
+            if alt.contains(&b'<') {
+                return unsupported("attachment alt text with tags");
+            }
+            let text = lossy(&alt);
+            let collapsed = text
+                .split([' ', '\t', '\r', '\n'])
+                .filter(|w| !w.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            wprs_rest::media_writes::set_meta(
+                ctx,
+                id,
+                "_wp_attachment_image_alt",
+                &Value::String(collapsed.into_bytes()),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    // update_post_meta( $post_id, '_edit_last', get_current_user_id() ).
+    wprs_rest::media_writes::set_meta(
+        ctx,
+        id,
+        "_edit_last",
+        &Value::String(uid.to_string().into_bytes()),
+    )
+    .map_err(|e| e.to_string())?;
+    let title = field_of("post_title").unwrap_or_else(|| field(post, "post_title"));
+    let excerpt = field_of("excerpt").unwrap_or_else(|| field(post, "post_excerpt"));
+    let content = field_of("content").unwrap_or_else(|| field(post, "post_content"));
+    let slug = field_of("post_name").unwrap_or_else(|| field(post, "post_name"));
+    for value in [&title, &excerpt, &content] {
+        if value.contains(&b'\\') {
+            return unsupported("attachment edits with backslashes");
+        }
+    }
+    let parent = int(&field(post, "post_parent"));
+    wprs_rest::media_writes::update_attachment_post_with(
+        ctx,
+        id,
+        post,
+        title,
+        excerpt,
+        content,
+        parent,
+        slug,
+        &[
+            ("post_author", author.to_string().into_bytes()),
+            ("comment_status", comment_status),
+            ("ping_status", ping_status),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    // _fix_attachment_links() returns early for the inherit status.
+    super::edit_form_blocks::set_post_lock(ctx, id, uid)?;
+    // redirect_post(): $_POST['save'] is set.
+    let status =
+        lossy(&wprs_feeds::permalinks::get_post_status(ctx, post).map_err(|e| e.to_string())?);
+    let message = if request.request("save").is_none() && request.request("publish").is_none() {
+        4
+    } else {
+        match status.as_str() {
+            "pending" => 8,
+            "future" => 9,
+            "draft" => 10,
+            _ if request.request("publish").is_some() => 6,
+            _ => 1,
+        }
+    };
+    let link = login::admin_url(ctx, &format!("post.php?post={id}&action=edit"), "admin")?;
+    let location = login::add_query_arg(ctx, &[("message", Value::Int(message))], &link)?;
+    Ok(Saved::Redirect(lossy(&location)))
 }

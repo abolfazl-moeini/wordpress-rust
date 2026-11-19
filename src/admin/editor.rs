@@ -59,6 +59,10 @@ pub(crate) struct Request {
     /// post.php's `(int) $_GET['post']`.
     pub post_id: i64,
     pub action: Vec<u8>,
+    /// post.php's `$_REQUEST['_wpnonce']` (the delete action).
+    pub nonce: Vec<u8>,
+    /// post.php's `$_GET['message']` (edit-form-advanced.php's notice).
+    pub message: Option<Vec<u8>>,
 }
 
 impl Request {
@@ -69,6 +73,8 @@ impl Request {
             post_type: None,
             post_id: 0,
             action: Vec::new(),
+            nonce: Vec::new(),
+            message: None,
         };
         for (key, value) in get.iter() {
             let name = match key {
@@ -82,11 +88,16 @@ impl Request {
                 ("post-new.php", "post_type") => request.post_type = Some(value.clone()),
                 ("post.php", "post") => request.post_id = text(value).to_int(),
                 ("post.php", "action") => request.action = value.clone(),
+                ("post.php", "_wpnonce") => request.nonce = value.clone(),
+                ("post.php", "message") => request.message = Some(value.clone()),
                 _ => return unsupported(&format!("{pagenow} with the {name} argument")),
             }
         }
-        if pagenow == "post.php" && request.action != b"edit" {
-            return unsupported("post.php actions other than edit");
+        if pagenow == "post.php" && request.action != b"edit" && request.action != b"delete" {
+            return unsupported("post.php actions other than edit and delete");
+        }
+        if !request.nonce.is_empty() && request.action != b"delete" {
+            return unsupported("post.php edit with a nonce argument");
         }
         Ok(request)
     }
@@ -136,6 +147,8 @@ pub(crate) enum Denied {
     Die(String, Option<String>, u16),
     /// wp_redirect( $location ).
     Redirect(String),
+    /// check_admin_referer()'s wp_nonce_ays().
+    Ays,
 }
 
 /// post-new.php up to edit-form-blocks.php.
@@ -236,6 +249,9 @@ pub(crate) fn prepare_edit(
     }
     admin.title = ty.edit_item.into();
     require_unhooked(ctx, "replace_editor")?;
+    if request.message.is_some() && ty.name != "attachment" {
+        return unsupported("post.php message notices for the block editor");
+    }
     if ty.name == "attachment" {
         // use_block_editor_for_post(): false for attachments, so
         // edit-form-advanced.php.
@@ -245,7 +261,8 @@ pub(crate) fn prepare_edit(
         ] {
             require_unhooked(ctx, hook)?;
         }
-        let content = super::edit_form_attachment::build(ctx, admin, &post)?;
+        let content =
+            super::edit_form_attachment::build(ctx, admin, &post, request.message.as_deref())?;
         return Ok(Ok(Editor { ty, post, content }));
     }
     editor(ctx, admin, ty, post).map(Ok)
@@ -304,4 +321,59 @@ pub(crate) fn toolbar_edit_node(
         lossy(&permalink),
         String::new(),
     )))
+}
+
+/// post.php's `delete` action for attachments: check_admin_referer(), the
+/// wp_die() outcomes, wp_delete_attachment( $id, ! MEDIA_TRASH ) and the
+/// redirect to the referer (or upload.php) with `deleted=1`.
+pub(crate) fn delete(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    request: &Request,
+) -> Result<std::result::Result<String, Denied>> {
+    let id = request.post_id;
+    require_unhooked(ctx, "check_admin_referer")?;
+    if !super::ajax::verify_nonce(ctx, &request.nonce, &format!("delete-post_{id}"))? {
+        if ctx.http_referer.is_some() {
+            return unsupported("post.php nonce failures with a referer");
+        }
+        return Ok(Err(Denied::Ays));
+    }
+    let Some(post) = load_post(ctx, id)? else {
+        return Ok(Err(Denied::Die(
+            "This item has already been deleted.".into(),
+            None,
+            410,
+        )));
+    };
+    if field(&post, "post_type") != b"attachment" {
+        return unsupported("post.php delete for other post types");
+    }
+    if !wprs_auth::capabilities::current_user_can(ctx, b"delete_post", &[Value::Int(id)])
+        .map_err(|e| e.to_string())?
+    {
+        return Ok(Err(Denied::Die(
+            "Sorry, you are not allowed to delete this item.".into(),
+            None,
+            403,
+        )));
+    }
+    // $sendback = wp_get_referer(), else upload.php for attachments.
+    let referer = super::edit_form_blocks::wp_get_referer(ctx)?;
+    let sendback = match referer {
+        Some(r) if !r.contains("post.php") && !r.contains("post-new.php") => {
+            if ["trashed=", "untrashed=", "deleted=", "ids="]
+                .iter()
+                .any(|arg| r.contains(arg))
+            {
+                return unsupported("post.php referers with result arguments");
+            }
+            r.into_bytes()
+        }
+        _ => login::admin_url(ctx, "upload.php", "admin")?,
+    };
+    let _ = admin;
+    wprs_rest::media_writes::wp_delete_attachment(ctx, id).map_err(|e| e.to_string())?;
+    let location = login::add_query_arg(ctx, &[("deleted", Value::Int(1))], &sendback)?;
+    Ok(Ok(lossy(&location)))
 }

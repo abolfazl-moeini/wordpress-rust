@@ -23,6 +23,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         };
         return super::comment::handle(ctx, &mut admin, &request);
     }
+    if pagenow == "post.php" && ctx.method == "POST" {
+        return post_php_post(ctx, query);
+    }
     if matches!(pagenow, "post-new.php" | "post.php") {
         return editor_screen(ctx, pagenow, query);
     }
@@ -428,6 +431,84 @@ fn tools(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     Ok(out)
 }
 
+/// A POST to post.php: the editpost action for attachments.
+fn post_php_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let request = super::options::Request::parse(ctx, query)?;
+    let int = |v: Option<Vec<u8>>| v.map(|v| Value::String(v).to_int());
+    let get_post = request
+        .get
+        .get(&wprs_php::Key::from_bytes(b"post".to_vec()))
+        .map(|v| v.to_int());
+    let post_id_field = int(request
+        .post
+        .get(&wprs_php::Key::from_bytes(b"post_ID".to_vec()))
+        .and_then(|v| match v {
+            Value::String(s) => Some(s.clone()),
+            _ => None,
+        }));
+    if let (Some(a), Some(b)) = (get_post, post_id_field)
+        && a != b
+    {
+        return unsupported("post.php with mismatched post IDs");
+    }
+    let id = get_post.or(post_id_field).unwrap_or(0);
+    let action = request.request("action").unwrap_or_default();
+    if action != b"editpost" {
+        return unsupported("post.php POST actions other than editpost");
+    }
+    if request.request("deletepost").is_some() || request.request("wp-preview").is_some() {
+        return unsupported("post.php deletepost and preview submissions");
+    }
+    let post = if id > 0 {
+        ctx.query_rows(&format!(
+            "SELECT * FROM {}posts WHERE ID = {id} LIMIT 1",
+            ctx.table_prefix()
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next()
+    } else {
+        None
+    };
+    let Some(post) = post else {
+        return unsupported("post.php editpost for missing posts");
+    };
+    let post_type = lossy(&wprs_feeds::content::field(&post, "post_type"));
+    if post_type != "attachment" {
+        return unsupported("post.php editpost for other post types");
+    }
+    let mut admin = match bootstrap(ctx, "post.php", &post_type)? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    if let Some(posted) = request
+        .post
+        .get(&wprs_php::Key::from_bytes(b"post_type".to_vec()))
+        && !matches!(posted, Value::String(s) if *s == post_type.as_bytes())
+    {
+        return die(
+            ctx,
+            &admin,
+            "A post type mismatch has been detected.",
+            Some("Sorry, you are not allowed to edit this item."),
+            400,
+        );
+    }
+    match super::edit_form_attachment::edit_post(ctx, &mut admin, &request, &post)? {
+        super::edit_form_attachment::Saved::Redirect(location) => {
+            let headers = page::response_headers(ctx, &admin)?;
+            login::redirect(ctx, headers, location.into_bytes(), 302)
+        }
+        super::edit_form_attachment::Saved::Die(message, status) => {
+            die(ctx, &admin, &message, None, status)
+        }
+        super::edit_form_attachment::Saved::Ays => {
+            let referer = request.request("_wp_http_referer");
+            super::options::nonce_ays(ctx, &admin, referer.as_deref())
+        }
+    }
+}
+
 /// post-new.php and post.php?action=edit: the block editor screen.
 fn editor_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
     let request = super::editor::Request::parse(pagenow, query)?;
@@ -436,6 +517,22 @@ fn editor_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Re
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
+    if request.action == b"delete" {
+        return match super::editor::delete(ctx, &mut admin, &request)? {
+            Ok(location) => {
+                let headers = page::response_headers(ctx, &admin)?;
+                login::redirect(ctx, headers, location.into_bytes(), 302)
+            }
+            Err(super::editor::Denied::Die(message, title, status)) => {
+                die(ctx, &admin, &message, title.as_deref(), status)
+            }
+            Err(super::editor::Denied::Ays) => super::options::nonce_ays(ctx, &admin, None),
+            Err(super::editor::Denied::Redirect(location)) => {
+                let headers = page::response_headers(ctx, &admin)?;
+                login::redirect(ctx, headers, location.into_bytes(), 302)
+            }
+        };
+    }
     // load-post.php / load-post-new.php: wp_set_up_cross_origin_isolation.
     let isolate = cross_origin_isolation(ctx, &mut admin, &typenow, query)?;
     let mut response = editor_response(ctx, &mut admin, pagenow, &request)?;
@@ -502,6 +599,7 @@ fn editor_response(
             let headers = page::response_headers(ctx, admin)?;
             return login::redirect(ctx, headers, location.into_bytes(), 302);
         }
+        Err(super::editor::Denied::Ays) => return super::options::nonce_ays(ctx, admin, None),
     };
     if pagenow == "post.php" {
         admin.edit_title = super::editor::post_title_for_admin_title(ctx, editor.ty, &editor.post)?;

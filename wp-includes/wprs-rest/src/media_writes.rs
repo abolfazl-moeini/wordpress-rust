@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use wprs_db::Field;
 use wprs_media::MediaError;
 use wprs_php::{Key, PhpArray, Value};
+use wprs_query::Row;
 
 impl From<MediaError> for RestError {
     fn from(error: MediaError) -> Self {
@@ -616,6 +617,16 @@ fn meta_hooks<C: RestContext>(ctx: &mut C, key: &str) -> Result<(), RestError> {
 }
 
 /// update_post_meta( $id, $key, $value ) for any storable value.
+/// update_post_meta( $id, $key, $value ) for callers outside the REST crate.
+pub fn set_meta<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    key: &str,
+    value: &Value,
+) -> Result<(), RestError> {
+    update_meta(ctx, id, key, value)
+}
+
 pub(crate) fn update_meta<C: RestContext>(
     ctx: &mut C,
     id: i64,
@@ -1538,6 +1549,58 @@ pub(crate) fn update<C: RestContext + 'static>(
     if let Some(value) = rich_text(args, "description", false)? {
         content = value;
     }
+    let mut parent = Value::String(field(&before, "post_parent")).to_int();
+    if let Some(value) = post {
+        parent = value;
+    }
+    let mut slug = field(&before, "post_name");
+    if let Some(Value::String(value)) = param(args, "slug") {
+        slug = value.clone();
+    }
+    update_attachment_post(ctx, id, &before, title, excerpt, content, parent, slug)?;
+    if let Some(Value::String(alt)) = param(args, "alt_text") {
+        update_meta(
+            ctx,
+            id,
+            "_wp_attachment_image_alt",
+            &Value::String(alt.clone()),
+        )?;
+    }
+    posts::written_response(ctx, &posts::ATTACHMENT, id).map(Ok)
+}
+
+/// wp_update_post() of an existing inherit-status attachment: the save
+/// filters, the parent loop check, the slug, post_modified and
+/// wp_check_for_changed_slugs. `slug` is the post_name to keep (empty to
+/// derive one from the title).
+#[allow(clippy::too_many_arguments)]
+pub fn update_attachment_post<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    before: &Row,
+    title: Vec<u8>,
+    excerpt: Vec<u8>,
+    content: Vec<u8>,
+    parent: i64,
+    slug: Vec<u8>,
+) -> Result<(), RestError> {
+    update_attachment_post_with(ctx, id, before, title, excerpt, content, parent, slug, &[])
+}
+
+/// update_attachment_post() with new values for other stored columns
+/// (post_author, comment_status, ping_status).
+#[allow(clippy::too_many_arguments)]
+pub fn update_attachment_post_with<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    before: &Row,
+    title: Vec<u8>,
+    excerpt: Vec<u8>,
+    content: Vec<u8>,
+    mut parent: i64,
+    mut slug: Vec<u8>,
+    overrides: &[(&str, Vec<u8>)],
+) -> Result<(), RestError> {
     let title = sanitize_saved_text("title", &title);
     let content = sanitize_saved_text("content", &content);
     let excerpt = sanitize_saved_text("excerpt", &excerpt);
@@ -1550,10 +1613,6 @@ pub(crate) fn update<C: RestContext + 'static>(
         if !(inert(&title) && inert(&content) && inert(&excerpt)) {
             return unsupported("attachment writes without unfiltered_html (kses save filters)");
         }
-    }
-    let mut parent = Value::String(field(&before, "post_parent")).to_int();
-    if let Some(value) = post {
-        parent = value;
     }
     // wp_check_post_hierarchy_for_loops: a post cannot be its own parent.
     if parent == id {
@@ -1568,10 +1627,6 @@ pub(crate) fn update<C: RestContext + 'static>(
             .is_empty()
     {
         return unsupported("attachment parents that form a loop");
-    }
-    let mut slug = field(&before, "post_name");
-    if let Some(Value::String(value)) = param(args, "slug") {
-        slug = value.clone();
     }
     if slug.is_empty() {
         slug = title_slug(ctx, &title, b"")?;
@@ -1601,7 +1656,10 @@ pub(crate) fn update<C: RestContext + 'static>(
         "post_mime_type",
         "guid",
     ] {
-        let value = field(&before, name);
+        let value = match overrides.iter().find(|(n, _)| *n == name) {
+            Some((_, value)) => value.clone(),
+            None => field(before, name),
+        };
         row.push((
             name,
             if matches!(name, "post_author" | "menu_order") {
@@ -1611,10 +1669,10 @@ pub(crate) fn update<C: RestContext + 'static>(
             },
         ));
     }
-    if field(&before, "post_date_gmt") == b"0000-00-00 00:00:00" {
+    if field(before, "post_date_gmt") == b"0000-00-00 00:00:00" {
         return unsupported("attachments with a zero GMT date");
     }
-    if !field(&before, "to_ping").is_empty() {
+    if !field(before, "to_ping").is_empty() {
         return unsupported("attachments with trackback URLs to ping");
     }
     row.extend([
@@ -1640,7 +1698,7 @@ pub(crate) fn update<C: RestContext + 'static>(
     }
     // attachment_updated: wp_check_for_changed_slugs (dates are unchanged).
     let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
-    let (new, old) = (field(&after, "post_name"), field(&before, "post_name"));
+    let (new, old) = (field(&after, "post_name"), field(before, "post_name"));
     if new != old {
         meta_hooks(ctx, "_wp_old_slug")?;
         let old_slugs = meta_rows(ctx, id, "_wp_old_slug")?;
@@ -1663,65 +1721,12 @@ pub(crate) fn update<C: RestContext + 'static>(
             ))?;
         }
     }
-    if let Some(Value::String(alt)) = param(args, "alt_text") {
-        update_meta(
-            ctx,
-            id,
-            "_wp_attachment_image_alt",
-            &Value::String(alt.clone()),
-        )?;
-    }
-    posts::written_response(ctx, &posts::ATTACHMENT, id).map(Ok)
+    Ok(())
 }
 
-/// WP_REST_Posts_Controller::delete_item for an attachment: MEDIA_TRASH is
-/// off, so only `force=true` deletes (wp_delete_attachment).
-pub(crate) fn delete<C: RestContext + 'static>(
-    ctx: &mut C,
-    matched: &crate::Matched,
-    args: &PhpArray,
-) -> Outcome {
-    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
-    let force = match param(args, "force") {
-        None | Some(Value::Bool(false)) => false,
-        Some(Value::Bool(true)) => true,
-        Some(Value::String(v)) if v == b"1" || v.eq_ignore_ascii_case(b"true") => true,
-        Some(Value::String(v)) if v == b"0" || v.eq_ignore_ascii_case(b"false") || v.is_empty() => {
-            false
-        }
-        _ => return unsupported("REST force argument outside booleans"),
-    };
-    for hook in [
-        "rest_attachment_trashable",
-        "rest_delete_attachment",
-        "pre_delete_attachment",
-        "delete_attachment",
-        "delete_post",
-        "deleted_post",
-        "delete_postmeta",
-        "deleted_postmeta",
-        "delete_post_meta",
-        "deleted_post_meta",
-        "delete_term_relationships",
-        "deleted_term_relationships",
-        "wp_delete_file",
-        "get_attached_file",
-        "wp_get_attachment_metadata",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    if !force {
-        return error(
-            "rest_trash_not_supported",
-            "The post does not support trashing. Set 'force=true' to delete.",
-            501,
-        );
-    }
+/// wp_delete_attachment( $id, true ): the branches this port refuses.
+fn delete_attachment_checks<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
-    let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
-    if field(&post, "post_type") != b"attachment" {
-        return unsupported("deleting non-attachments through the media route");
-    }
     // _delete_attachment_theme_mod.
     if wprs_options::get(ctx, "site_logo", None)?.to_int() == id {
         return unsupported("deleting the site logo attachment");
@@ -1768,7 +1773,13 @@ pub(crate) fn delete<C: RestContext + 'static>(
             return unsupported(format!("deleting {what}"));
         }
     }
-    let previous = posts::written_response(ctx, &posts::ATTACHMENT, id)?.data;
+    Ok(())
+}
+
+/// wp_delete_attachment( $id, true ) once checked: the rows, then
+/// wp_delete_attachment_files().
+fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
     let file = meta_rows(ctx, id, "_wp_attached_file")?
         .into_iter()
         .next()
@@ -1829,6 +1840,88 @@ pub(crate) fn delete<C: RestContext + 'static>(
         }
         let _ = std::fs::remove_file(main);
     }
+    Ok(())
+}
+
+/// wp_delete_attachment( $id, true ) for an existing attachment, with the
+/// hooks it runs required to be unhooked.
+pub fn wp_delete_attachment<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    for hook in DELETE_HOOKS {
+        require_unhooked(ctx, hook)?;
+    }
+    delete_attachment_checks(ctx, id)?;
+    delete_attachment_rows_and_files(ctx, id)
+}
+
+const DELETE_HOOKS: [&str; 13] = [
+    "pre_delete_attachment",
+    "delete_attachment",
+    "delete_post",
+    "deleted_post",
+    "delete_postmeta",
+    "deleted_postmeta",
+    "delete_post_meta",
+    "deleted_post_meta",
+    "delete_term_relationships",
+    "deleted_term_relationships",
+    "wp_delete_file",
+    "get_attached_file",
+    "wp_get_attachment_metadata",
+];
+
+/// WP_REST_Posts_Controller::delete_item for an attachment: MEDIA_TRASH is
+/// off, so only `force=true` deletes (wp_delete_attachment).
+pub(crate) fn delete<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &crate::Matched,
+    args: &PhpArray,
+) -> Outcome {
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    let force = match param(args, "force") {
+        None | Some(Value::Bool(false)) => false,
+        Some(Value::Bool(true)) => true,
+        Some(Value::String(v)) if v == b"1" || v.eq_ignore_ascii_case(b"true") => true,
+        Some(Value::String(v)) if v == b"0" || v.eq_ignore_ascii_case(b"false") || v.is_empty() => {
+            false
+        }
+        _ => return unsupported("REST force argument outside booleans"),
+    };
+    for hook in [
+        "rest_attachment_trashable",
+        "rest_delete_attachment",
+        "pre_delete_attachment",
+        "delete_attachment",
+        "delete_post",
+        "deleted_post",
+        "delete_postmeta",
+        "deleted_postmeta",
+        "delete_post_meta",
+        "deleted_post_meta",
+        "delete_term_relationships",
+        "deleted_term_relationships",
+        "wp_delete_file",
+        "get_attached_file",
+        "wp_get_attachment_metadata",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if !force {
+        return error(
+            "rest_trash_not_supported",
+            "The post does not support trashing. Set 'force=true' to delete.",
+            501,
+        );
+    }
+    if field(
+        &posts::get_post(ctx, id)?.ok_or(RestError::Database)?,
+        "post_type",
+    ) != b"attachment"
+    {
+        return unsupported("deleting non-attachments through the media route");
+    }
+    delete_attachment_checks(ctx, id)?;
+    let previous = posts::written_response(ctx, &posts::ATTACHMENT, id)?.data;
+    delete_attachment_rows_and_files(ctx, id)?;
     Ok(Ok(crate::RestResponse::new(crate::assoc(vec![
         ("deleted", Value::Bool(true)),
         ("previous", previous),
