@@ -596,6 +596,12 @@ def programs(data):
         ('rest-post-process-missing', [json_step('POST', '/wp/v2/media/999999/post-process', {'action': 'create-image-subsizes'})]),
         ('rest-post-process-author', [json_step('POST', '/wp/v2/media/' + str(ids['sized']) + '/post-process',
                                                 {'action': 'create-image-subsizes'}, user='author')]),
+        # query-attachments post__in / post__not_in lists (the gallery
+        # frame's selection order) and orderby=post__in.
+        ('ajax-query-attachments-post-in', [raw('pixel.png', png, 'image/png'),
+                                            ajax(data, {**GRID, 'query[post__in][]': str(ids['sized']),
+                                                        'query[orderby]': 'post__in'}),
+                                            ajax(data, {**GRID, 'query[post__not_in][]': str(ids['sized'])})]),
     ]
 
 

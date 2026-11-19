@@ -11,11 +11,13 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{QueryContext as _, Row};
 use wprs_rest::RestContext as _;
 
-/// One `$_REQUEST` entry: `name` or `name[sub]`.
+/// One `$_REQUEST` entry: `name`, `name[sub]`, or a list item
+/// `query[post__in][]` / `query[post__not_in][]` (`list`).
 struct Field {
     name: Vec<u8>,
     sub: Option<Vec<u8>>,
     value: Vec<u8>,
+    list: bool,
 }
 
 /// application/x-www-form-urlencoded pairs with at most one `[sub]` level.
@@ -31,6 +33,28 @@ fn form(bytes: &[u8]) -> Result<Vec<Field>> {
         };
         let key = wprs_php::functions::urldecode(k);
         let value = wprs_php::functions::urldecode(v);
+        // query[post__in][] and query[post__not_in][]: the ID lists.
+        let mut listed = false;
+        for list in [&b"query[post__in]"[..], &b"query[post__not_in]"[..]] {
+            if let Some(rest) = key.strip_prefix(list)
+                && (rest == b"[]"
+                    || (rest.len() > 2
+                        && rest.starts_with(b"[")
+                        && rest.ends_with(b"]")
+                        && rest[1..rest.len() - 1].iter().all(u8::is_ascii_digit)))
+            {
+                out.push(Field {
+                    name: b"query".to_vec(),
+                    sub: Some(list[6..list.len() - 1].to_vec()),
+                    value: value.clone(),
+                    list: true,
+                });
+                listed = true;
+            }
+        }
+        if listed {
+            continue;
+        }
         let (name, sub) = match key.iter().position(|c| *c == b'[') {
             Some(open) if key.ends_with(b"]") && !key[open + 1..key.len() - 1].contains(&b'[') => (
                 key[..open].to_vec(),
@@ -42,7 +66,12 @@ fn form(bytes: &[u8]) -> Result<Vec<Field>> {
         if name.is_empty() || name.iter().any(|b| matches!(b, b'.' | b' ' | b']')) {
             return unsupported("admin-ajax.php request names PHP rewrites");
         }
-        out.push(Field { name, sub, value });
+        out.push(Field {
+            name,
+            sub,
+            value,
+            list: false,
+        });
     }
     Ok(out)
 }
@@ -209,7 +238,12 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     }
     let query: Vec<(Vec<u8>, Vec<u8>)> = request
         .iter()
-        .filter(|f| f.name == b"query")
+        .filter(|f| f.name == b"query" && !f.list)
+        .filter_map(|f| f.sub.clone().map(|s| (s, f.value.clone())))
+        .collect();
+    let lists: Vec<(Vec<u8>, Vec<u8>)> = request
+        .iter()
+        .filter(|f| f.name == b"query" && f.list)
         .filter_map(|f| f.sub.clone().map(|s| (s, f.value.clone())))
         .collect();
     if request
@@ -218,7 +252,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     {
         return unsupported("query-attachments with a scalar query");
     }
-    let body = query_attachments(ctx, &query, &mut headers)?;
+    let body = query_attachments(ctx, &query, &lists, &mut headers)?;
     // wp_send_json(): the JSON Content-Type replaces the text/html one.
     headers.insert(
         0,
@@ -444,6 +478,7 @@ fn save_attachment(ctx: &mut Ctx, request: &[Field]) -> Result<(u16, Vec<u8>)> {
 fn query_attachments(
     ctx: &mut Ctx,
     query: &[(Vec<u8>, Vec<u8>)],
+    lists: &[(Vec<u8>, Vec<u8>)],
     headers: &mut Vec<(String, String)>,
 ) -> Result<Json> {
     if !can(ctx, "upload_files", &[])? {
@@ -474,7 +509,7 @@ fn query_attachments(
                 vars.insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
             }
             b"post__in" | b"post__not_in" => {
-                return unsupported(&format!("query-attachments argument {}", lossy(name)));
+                return unsupported(&format!("scalar query-attachments {}", lossy(name)));
             }
             _ => {}
         }
@@ -492,6 +527,21 @@ fn query_attachments(
         Key::from_bytes(b"post_status".to_vec()),
         Value::String(status.into_bytes()),
     );
+    for name in [&b"post__in"[..], &b"post__not_in"[..]] {
+        let items: Vec<&Vec<u8>> = lists
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, v)| v)
+            .collect();
+        if items.is_empty() {
+            continue;
+        }
+        let mut list = PhpArray::new();
+        for (index, item) in items.into_iter().enumerate() {
+            list.insert(Key::Int(index as i64), Value::String(item.clone()));
+        }
+        vars.insert(Key::from_bytes(name.to_vec()), Value::Array(list));
+    }
     // isset( $query['s'] ): wp_allow_query_attachment_by_filename.
     let by_filename = vars.get(&Key::from_bytes(b"s".to_vec())).is_some();
     let mut q = wprs_query::wp_query::WpQuery::new_main(false);
