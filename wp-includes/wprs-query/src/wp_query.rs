@@ -2799,17 +2799,21 @@ fn parse_tax_query<C: QueryContext>(
         _ => TaxQuery::from_array(&PhpArray::new())?,
     };
     let mut clauses: Vec<Clause> = Vec::new();
+    // `taxonomy` and `term`: one slug clause after the tax_query ones.
     if !var_empty(q, "taxonomy") && !var_empty(q, "term") {
-        let taxonomy = match get(q, "taxonomy") {
-            Some(Value::String(t)) => String::from_utf8_lossy(t).into_owned(),
-            _ => {
-                return Err(QueryError::Unsupported(
-                    "non-string taxonomy query variables",
-                ));
-            }
+        let (Some(Value::String(taxonomy)), Some(Value::String(term))) =
+            (get(q, "taxonomy").cloned(), get(q, "term").cloned())
+        else {
+            return Err(QueryError::Unsupported(
+                "non-string taxonomy/term query variables",
+            ));
         };
-        let term = get(q, "term").cloned().unwrap_or(Value::Null);
-        clauses.push(Clause::new(&taxonomy, vec![term]).field("slug"));
+        let Some(registered) = registry::taxonomy(&taxonomy) else {
+            return Err(QueryError::Unsupported(
+                "taxonomy/term for unregistered taxonomies",
+            ));
+        };
+        clauses.push(Clause::new(registered.name, vec![Value::String(term)]).field("slug"));
     }
     for t in registry::TAXONOMIES {
         if t.name == "post_tag" {

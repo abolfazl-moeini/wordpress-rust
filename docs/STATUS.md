@@ -57,8 +57,9 @@ capabilities) and M5 (REST reads).
   front-end srcset/sizes; media-new.php and its async-upload.php POST
   (`media:upload`, 55 programs). Sub-size bytes differ from Imagick (owner
   decision pending). upload.php (library) and attachment post.php: not yet.
-- Feeds: posts RSS2 with archive/search titles, post/page comment feeds, emoji
-  staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
+- Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
+  and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
+  feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
   comment, auto-draft and recovery-key cleanup; update-check events run with
@@ -75,8 +76,9 @@ capabilities) and M5 (REST reads).
   and the `same` notice refuse.
 - Term screens (category, post_tag, link_category, wp_pattern_category): list,
   form/Ajax actions, term.php (`admin:edit-tags` 66 + 15 unit screens,
-  `admin:term-writes` 80); edit.php nested category filters, post formats;
-  nav-menus.php/widgets.php die pages. Shared term IDs refuse.
+  `admin:term-writes` 80); edit.php nested category filters, post formats,
+  the Patterns list (wp_block, taxonomy/term filter); nav-menus.php and
+  widgets.php die pages. Shared term IDs refuse.
 - Users: users.php list (role views, search, sorting, paging, messages,
   hidden columns, per-page), bulk role change and the delete confirmation
   and dodelete flows with reassignment; user-edit.php and profile.php

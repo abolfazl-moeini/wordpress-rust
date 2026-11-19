@@ -88,7 +88,7 @@ pub fn post_password_required<C: FeedContext>(ctx: &mut C, post: &Row) -> bool {
 }
 
 /// post-template.php::get_the_password_form for an anonymous visitor.
-fn password_form<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+pub fn password_form<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     let id = post_id(post);
     let field_id = format!("pwbox-{id}");
     let permalink = get_permalink(ctx, post)?;
