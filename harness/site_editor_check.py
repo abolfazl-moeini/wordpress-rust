@@ -255,6 +255,23 @@ SAVES = [
           'content': '<!-- wp:paragraph -->\n<p>Promo</p>\n<!-- /wp:paragraph -->'}),
         ('GET', '/?rest_route=/wp/v2/template-parts&context=edit&per_page=-1', None),
     ]),
+    # The templates' has_valid_params (slug required, minLength 1, pattern),
+    # a slug wp_insert_post sanitizes, and revisions in the embed context.
+    ('template-slug-validation', [
+        ('POST', '/?rest_route=/wp/v2/templates', {'title': 'No slug'}),
+        ('POST', '/?rest_route=/wp/v2/templates', {'slug': ''}),
+        ('POST', '/?rest_route=/wp/v2/template-parts', {'slug': '!!!', 'title': 'Bad'}),
+        ('GET', '/?rest_route=/wp/v2/templates/lookup', None),
+        ('POST', '/?rest_route=/wp/v2/templates', {'slug': 'Page-Sample-Page', 'title': 'Upper', 'content': ''}),
+        ('GET', '/?rest_route=/wp/v2/templates/lookup&slug=page-sample-page', None),
+        ('DELETE', '/?rest_route=/wp/v2/templates/twentytwentyfive//page-sample-page&force=true', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'text': '#222222'}}}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&context=embed', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'status': 'draft', 'slug': 'x', 'author': 999, 'content': 'ignored', 'title': 'Kept'}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&context=embed&_embed=true', None),
+    ]),
     ('save-global-styles', [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'background': '#ff0000'}}}),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&per_page=100&page=1', None),
@@ -473,6 +490,27 @@ PREFERENCE_SAVES = [
     ('POST', '/?rest_route=/wp/v2/users/me&_fields=id,meta', {'meta': {'persisted_preferences': {'core': {'a': 1}}}}),
 ]
 
+# The Patterns screens (site editor and post editor): a new category, an
+# unsynced and a synced pattern, rename, recategorise, force delete.
+# `{patcat}` and `{pattern}` resolve after the steps that create them.
+PATTERN_CONTENT = '<!-- wp:paragraph -->\n<p>Sale</p>\n<!-- /wp:paragraph -->'
+PATTERN_SAVES = [
+    ('POST', '/?rest_route=/wp/v2/wp_pattern_category&_locale=user', {'name': 'Promos'}),
+    ('POST', '/?rest_route=/wp/v2/blocks&_locale=user',
+     {'title': 'Promo banner', 'content': PATTERN_CONTENT, 'status': 'publish',
+      'meta': {'wp_pattern_sync_status': 'unsynced'}, 'wp_pattern_category': ['{patcat}']}),
+    ('GET', '/?rest_route=/wp/v2/blocks/{pattern}&context=edit', None),
+    ('GET', '/?rest_route=/wp/v2/wp_pattern_category&slug=promos&_fields=id,name,description,slug,count,link', None),
+    ('POST', '/?rest_route=/wp/v2/blocks/{pattern}&_locale=user', {'id': '{pattern}', 'title': 'Renamed promo', 'wp_pattern_category': []}),
+    ('GET', '/?rest_route=/wp/v2/blocks&context=edit&per_page=100', None),
+    ('POST', '/?rest_route=/wp/v2/blocks&_locale=user',
+     {'title': 'Synced footer', 'content': PATTERN_CONTENT, 'status': 'publish', 'wp_pattern_category': ['{patcat}']}),
+    ('PUT', '/?rest_route=/wp/v2/blocks/{pattern}', {'meta': {'wp_pattern_sync_status': 'partial'}, 'wp_pattern_category': ['{patcat}']}),
+    ('DELETE', '/?rest_route=/wp/v2/blocks/{pattern}&force=true', None),
+    ('GET', '/?rest_route=/wp/v2/wp_pattern_category&slug=promos&_fields=id,name,description,slug,count,link', None),
+    ('GET', '/?rest_route=/wp/v2/blocks&context=edit&per_page=100', None),
+]
+
 # The heartbeat (wp-admin/admin-ajax.php) a browser session sends from the
 # post editor, the site editor and the posts list (recorded with headless
 # Chrome), with `{hb}` the actor's heartbeat nonce and `{hb-old}` the one of
@@ -535,6 +573,8 @@ PLACEHOLDERS = {
     '{menu}': 'echo (int) get_term_by( "slug", "wprs-cap-menu", "nav_menu" )->term_id;',
     '{font}': 'echo (int) get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID;',
     '{font2}': 'echo (int) get_page_by_path( "wprs-serif", OBJECT, "wp_font_family" )->ID;',
+    '{patcat}': 'echo (int) ( get_term_by( "slug", "promos", "wp_pattern_category" )->term_id ?? 0 );',
+    '{pattern}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Promo banner", "numberposts" => 1, "fields" => "ids" ) )[0] ?? get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Renamed promo", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
     '{font3}': 'echo (int) get_page_by_path( "wprs-mono", OBJECT, "wp_font_family" )->ID;',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
@@ -631,11 +671,17 @@ def site_editor_requests():
     out.append(('editor:save-header', 'editor', 'STEPS', '', SAVES[0][1][:1], 'site-editor'))
     for role in ['administrator', 'editor', 'author']:
         out.append((f'{role}:preferences', role, 'STEPS', '', PREFERENCE_SAVES, 'site-editor'))
+        out.append((f'{role}:patterns', role, 'STEPS', '', PATTERN_SAVES, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),
                         ('post-only-route', '/wp/v2/media/1/sideload')]:
         out.append((f'administrator:head-{name}', 'administrator', 'HEAD', '/?rest_route=' + route, None, 'site-editor'))
+    for name, route in [('styles', '/wp/v2/global-styles/{gs}&context=edit'), ('styles-view', '/wp/v2/global-styles/{gs}')]:
+        out.append((f'administrator:private-styles:{name}', 'administrator', 'GET', '/?rest_route=' + route, None,
+                    'private-styles'))
+    out.append(('administrator:other-theme-template:template', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/templates/twentytwentyfour//home&context=edit', None, 'other-theme-template'))
     out.append(('anonymous:head-users', 'anonymous', 'HEAD', '/?rest_route=/wp/v2/users', None, 'site-editor'))
     for name, steps in FONT_SAVES + FONT_UPLOADS:
         out.append((f'administrator:fonts:{name}', 'administrator', 'STEPS', '', steps, 'fonts'))
@@ -728,6 +774,11 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 raise RuntimeError('Site editor state transfer differs')
                         styles = native.wp('eval', 'echo (int) WP_Theme_JSON_Resolver::get_user_global_styles_post_id();') \
                             if state == 'site-editor' else ''
+                        if state == 'private-styles':
+                            # The resolver looks up published posts only (and
+                            # would create one): read the private post's ID.
+                            styles = native.wp('eval', 'echo (int) ( get_posts( array( "post_type" => "wp_global_styles", '
+                                               '"post_status" => "private", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );')
                         steps = body if method == 'STEPS' else [(method, path, body)]
                         for step_method, step_path, step_body in steps:
                             step_path = step_path.replace('{gs}', styles)
@@ -735,7 +786,11 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 if placeholder in step_path:
                                     step_path = step_path.replace(placeholder, native.wp('eval', php))
                             if step_body is not None and not isinstance(step_body, Form):
-                                step_body = json.loads(json.dumps(step_body).replace('"{gs}"', styles or '0'))
+                                text_body = json.dumps(step_body).replace('"{gs}"', styles or '0')
+                                for placeholder, php in PLACEHOLDERS.items():
+                                    if f'"{placeholder}"' in text_body:
+                                        text_body = text_body.replace(f'"{placeholder}"', str(int(native.wp('eval', php))))
+                                step_body = json.loads(text_body)
                             # The front end is read logged out.
                             actor = user if step_path.startswith(('/?rest_route=', '/wp-admin/')) \
                                 else data['users']['anonymous']

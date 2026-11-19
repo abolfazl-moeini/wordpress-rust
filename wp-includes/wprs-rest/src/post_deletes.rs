@@ -61,6 +61,8 @@ pub(crate) fn delete<C: RestContext + 'static>(
             status: 410,
         }));
     }
+    // Published and private posts (and published patterns, deleted with
+    // force from the Patterns screens) are deleted or trashed too.
     if !matches!(
         status.as_slice(),
         b"draft" | b"pending" | b"trash" | b"publish" | b"private"
@@ -80,6 +82,7 @@ pub(crate) fn delete<C: RestContext + 'static>(
     }
     if force {
         let previous = posts::written_response(ctx, ty, id)?.data;
+        // delete_rows() recounts the terms the post leaves.
         delete_rows(ctx, id)?;
         return Ok(Ok(RestResponse::new(assoc(vec![
             ("deleted", Value::Bool(true)),

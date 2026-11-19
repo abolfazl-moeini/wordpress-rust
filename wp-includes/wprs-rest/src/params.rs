@@ -726,6 +726,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | r"/wp/v2/media/(?P<id>[\d]+)"
                                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                                 | r"/wp/v2/pages/(?P<id>[\d]+)"
+                                | r"/wp/v2/blocks/(?P<id>[\d]+)"
                                 | "/wp/v2/categories"
                                 | "/wp/v2/tags"
                                 | "/wp/v2/wp_pattern_category"
