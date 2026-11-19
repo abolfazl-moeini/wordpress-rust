@@ -55,12 +55,10 @@ capabilities) and M5 (REST reads).
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
 - Media: REST upload (EXIF/IPTC, non-ASCII names, untagged CBR MP3), update,
-  delete, post-process, localhost sideload/finalize; media-new/async-upload
-  (short, fetch=3, Ajax); upload.php grid/list with bulk actions and notices;
-  attachment post.php edit, save, delete; media modal Ajax; [gallery], [audio]
-  and [video] shortcodes with mediaelement assets (`media:upload`, 180 programs).
-  Refused: EXIF rotation, image editing, video uploads, audio/video edit
-  screens, YouTube/Vimeo sources, upload error notices.
+  delete, post-process, sideload; media-new/async-upload; upload.php grid/list;
+  attachment post.php; media modal Ajax; [gallery]/[audio]/[video] with
+  mediaelement (`media:upload`, 180 programs). Refused: EXIF rotation, image
+  editing, video uploads, audio/video edit screens, YouTube/Vimeo sources.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
