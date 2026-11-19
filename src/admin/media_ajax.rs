@@ -76,10 +76,12 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             }
         }
     }
-    if !peeked
-        .as_deref()
-        .is_some_and(|a| matches!(a, b"query-attachments" | b"save-attachment"))
-    {
+    if !peeked.as_deref().is_some_and(|a| {
+        matches!(
+            a,
+            b"query-attachments" | b"save-attachment" | b"get-attachment" | b"delete-post"
+        )
+    }) {
         return Ok(None);
     }
     let mut request = form(query.as_bytes())?;
@@ -107,7 +109,10 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     if action.is_empty() || action == b"0" {
         return unsupported("logged-in admin-ajax.php without an action");
     }
-    if !matches!(action.as_slice(), b"query-attachments" | b"save-attachment") {
+    if !matches!(
+        action.as_slice(),
+        b"query-attachments" | b"save-attachment" | b"get-attachment" | b"delete-post"
+    ) {
         return unsupported(&format!("admin-ajax.php action {}", lossy(&action)));
     }
     if let Some(constant) = ctx.unported_login_constant {
@@ -123,6 +128,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "admin_init",
         "wp_ajax_query-attachments",
         "wp_ajax_save-attachment",
+        "wp_ajax_get-attachment",
+        "wp_ajax_delete-post",
         "ajax_query_attachments_args",
         "wp_prepare_attachment_for_js",
     ] {
@@ -164,6 +171,27 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             "strict-origin-when-cross-origin".into(),
         ),
     ];
+    if action == b"get-attachment" || action == b"delete-post" {
+        let (json, status, body) = if action == b"get-attachment" {
+            let body = get_attachment(ctx, &request)?;
+            (true, 200, body)
+        } else {
+            let (status, body) = delete_post(ctx, &request)?;
+            (false, status, body)
+        };
+        let content_type = if json {
+            format!("application/json; charset={charset}")
+        } else {
+            // wp_die( $n ): admin-ajax.php's text/html.
+            format!("text/html; charset={charset}")
+        };
+        headers.insert(0, ("Content-Type".into(), content_type));
+        return Ok(Some(Response {
+            status,
+            headers,
+            body,
+        }));
+    }
     if action == b"save-attachment" {
         let (status, body) = save_attachment(ctx, &request)?;
         let content_type = if status == 403 {
@@ -226,6 +254,69 @@ pub(crate) fn verify_nonce(ctx: &mut Ctx, nonce: &[u8], action: &str) -> Result<
     )
     .map_err(|e| e.to_string())?;
     Ok(result.is_some())
+}
+
+/// $_REQUEST[ $name ] as a scalar.
+fn scalar(request: &[Field], name: &str) -> Option<Vec<u8>> {
+    request
+        .iter()
+        .find(|f| f.name == name.as_bytes() && f.sub.is_none())
+        .map(|f| f.value.clone())
+}
+
+/// wp_ajax_get_attachment(): the attachment's JS object, or
+/// {"success":false}.
+fn get_attachment(ctx: &mut Ctx, request: &[Field]) -> Result<Vec<u8>> {
+    let failure = b"{\"success\":false}".to_vec();
+    let Some(id) = scalar(request, "id") else {
+        return Ok(failure);
+    };
+    let id = Value::String(id).to_int().abs();
+    if id == 0 {
+        return Ok(failure);
+    }
+    let Some(post) = wprs_theme::comments::get_post(ctx, id).map_err(|e| e.to_string())? else {
+        return Ok(failure);
+    };
+    if field(&post, "post_type") != b"attachment" || !can(ctx, "upload_files", &[])? {
+        return Ok(failure);
+    }
+    let Some(attachment) = prepare_attachment_for_js(ctx, &post)? else {
+        return Ok(failure);
+    };
+    serde_json::to_vec(&json!({"success": true, "data": attachment})).map_err(|e| e.to_string())
+}
+
+/// wp_ajax_delete_post( 'delete-post' ) for attachments: the status and
+/// the wp_die() body.
+fn delete_post(ctx: &mut Ctx, request: &[Field]) -> Result<(u16, Vec<u8>)> {
+    if ctx.method != "POST" {
+        return unsupported("delete-post without a POST body");
+    }
+    // (int) $_POST['id'].
+    let id = scalar(request, "id").map_or(0, |v| Value::String(v).to_int());
+    // check_ajax_referer( "delete-post_$id" ): _ajax_nonce, then _wpnonce.
+    require_unhooked(ctx, "check_ajax_referer")?;
+    let sent = scalar(request, "_ajax_nonce")
+        .or_else(|| scalar(request, "_wpnonce"))
+        .unwrap_or_default();
+    if !verify_nonce(ctx, &sent, &format!("delete-post_{id}"))? {
+        return Ok((403, b"-1".to_vec()));
+    }
+    if !can(ctx, "delete_post", &[Value::Int(id)])? {
+        return Ok((200, b"-1".to_vec()));
+    }
+    let Some(post) = wprs_theme::comments::get_post(ctx, id).map_err(|e| e.to_string())? else {
+        return Ok((200, b"1".to_vec()));
+    };
+    if field(&post, "post_type") != b"attachment" {
+        return unsupported("delete-post for other post types");
+    }
+    // wp_delete_post() of an attachment: wp_delete_attachment( $id ), which
+    // deletes (MEDIA_TRASH is off).
+    require_unhooked(ctx, "pre_delete_post")?;
+    wprs_rest::media_writes::wp_delete_attachment(ctx, id).map_err(|e| e.to_string())?;
+    Ok((200, b"1".to_vec()))
 }
 
 /// wp_ajax_save_attachment() (MEDIA_TRASH is off, so `status` changes are
@@ -379,7 +470,10 @@ fn query_attachments(
             // Ignored by array_intersect_key() unless it is a listed key;
             // post_status only matters for MEDIA_TRASH (false).
             b"post_status" => trash = value == b"trash",
-            b"s" | b"post_parent" | b"author" | b"post__in" | b"post__not_in" => {
+            b"s" | b"post_parent" | b"author" => {
+                vars.insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
+            }
+            b"post__in" | b"post__not_in" => {
                 return unsupported(&format!("query-attachments argument {}", lossy(name)));
             }
             _ => {}
@@ -398,8 +492,11 @@ fn query_attachments(
         Key::from_bytes(b"post_status".to_vec()),
         Value::String(status.into_bytes()),
     );
+    // isset( $query['s'] ): wp_allow_query_attachment_by_filename.
+    let by_filename = vars.get(&Key::from_bytes(b"s".to_vec())).is_some();
     let mut q = wprs_query::wp_query::WpQuery::new_main(false);
     q.admin = true;
+    q.allow_query_attachment_by_filename = by_filename;
     q.query(ctx, vars.clone()).map_err(|e| e.to_string())?;
     let posts = q.posts.clone();
     let mut total = q.found_posts;
@@ -412,6 +509,7 @@ fn query_attachments(
         vars.remove(&Key::from_bytes(b"paged".to_vec()));
         let mut count = wprs_query::wp_query::WpQuery::new_main(false);
         count.admin = true;
+        count.allow_query_attachment_by_filename = by_filename;
         count.query(ctx, vars).map_err(|e| e.to_string())?;
         total = count.found_posts;
     }

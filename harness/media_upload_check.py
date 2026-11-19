@@ -557,6 +557,27 @@ def programs(data):
         ('upload-list-message-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&message=1')]),
         ('upload-grid-attached-notice', [admin_page(data, '/wp-admin/upload.php?mode=grid&attached=1203')]),
         ('upload-grid-posted-notice', [admin_page(data, '/wp-admin/upload.php?mode=grid&posted=1')]),
+        # The media modal's get-attachment and delete-post actions, and the
+        # query-attachments search, parent and author arguments.
+        ('ajax-get-attachment', [ajax(data, {'action': 'get-attachment', 'id': str(ids['sized'])})]),
+        ('ajax-get-attachment-missing', [ajax(data, {'action': 'get-attachment', 'id': '999999'}),
+                                         ajax(data, {'action': 'get-attachment', 'id': str(ids['sized_post'])}),
+                                         ajax(data, {'action': 'get-attachment'})]),
+        ('ajax-get-attachment-subscriber', [ajax(data, {'action': 'get-attachment', 'id': str(ids['sized'])}, user='subscriber')]),
+        ('ajax-delete-post-attachment', [ajax(data, {'action': 'delete-post', 'id': str(ids['sized']),
+                                                     '_wpnonce': data['users']['administrator']['sized_delete_nonce']}),
+                                         get('/wp/v2/media/' + str(ids['sized']))]),
+        ('ajax-delete-post-bad-nonce', [ajax(data, {'action': 'delete-post', 'id': str(ids['sized']), '_wpnonce': '0123456789'})]),
+        ('ajax-delete-post-author', [ajax(data, {'action': 'delete-post', 'id': str(ids['sized']),
+                                                 '_ajax_nonce': data['users']['author']['sized_delete_nonce']}, user='author')]),
+        ('ajax-query-attachments-search', [raw('harbour-view.png', png, 'image/png'),
+                                           ajax(data, {**GRID, 'query[s]': 'harbour'}),
+                                           ajax(data, {**GRID, 'query[s]': 'sized'}),
+                                           ajax(data, {**GRID, 'query[s]': 'no-such-media'})]),
+        ('ajax-query-attachments-parent-author', [async_upload(data, 'pixel.png', png, 'image/png', post_id=str(ids['published'])),
+                                                  raw('wide.png', image['png-800x600'], 'image/png', user='author'),
+                                                  ajax(data, {**GRID, 'query[post_parent]': str(ids['published'])}),
+                                                  ajax(data, {**GRID, 'query[author]': str(data['users']['author']['id'])})]),
     ]
 
 
