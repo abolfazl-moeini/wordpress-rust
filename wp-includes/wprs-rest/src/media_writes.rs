@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use wprs_db::Field;
 use wprs_media::MediaError;
 use wprs_php::{Key, PhpArray, Value};
+use wprs_query::Row;
 
 impl From<MediaError> for RestError {
     fn from(error: MediaError) -> Self {
@@ -123,11 +124,16 @@ pub fn parse_multipart_files(
         let Some(name) = header_param(&disposition, "name") else {
             return unsupported("multipart parts without a name");
         };
-        if name.is_empty()
-            || name
-                .iter()
-                .any(|b| matches!(b, b'[' | b']' | b'.' | b' ' | b'\\' | b'/'))
-        {
+        // A plain identifier, or `name[N]` (FormData's flattened arrays,
+        // which PHP parses into $_POST['name'][N]) for non-file fields.
+        let (base, index) = split_indexed_field(&name);
+        let plain = |n: &[u8]| {
+            !n.is_empty()
+                && !n
+                    .iter()
+                    .any(|b| matches!(b, b'[' | b']' | b'.' | b' ' | b'\\' | b'/'))
+        };
+        if !plain(base) || (index.is_some() && header_param(&disposition, "filename").is_some()) {
             return unsupported("multipart field names outside plain identifiers");
         }
         match header_param(&disposition, "filename") {
@@ -153,6 +159,26 @@ pub fn parse_multipart_files(
         }
     }
     Ok(out)
+}
+
+/// `name[N]` as ( name, Some(N) ); any other name as ( name, None ).
+pub(crate) fn split_indexed_field(name: &[u8]) -> (&[u8], Option<i64>) {
+    if let Some(open) = name.iter().position(|b| *b == b'[')
+        && name.ends_with(b"]")
+    {
+        let digits = &name[open + 1..name.len() - 1];
+        if !digits.is_empty()
+            && digits.len() <= 9
+            && digits.iter().all(u8::is_ascii_digit)
+            && (digits == b"0" || digits[0] != b'0')
+        {
+            let index = std::str::from_utf8(digits)
+                .ok()
+                .and_then(|d| d.parse().ok());
+            return (&name[..open], index);
+        }
+    }
+    (name, None)
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -422,6 +448,63 @@ fn check_filetype_and_ext(
     Ok((ext, mime, proper))
 }
 
+/// The attachment a sideloaded file extends: its uploads subdirectory and
+/// its attached file's base name.
+pub struct SideloadTarget {
+    pub subdir: Vec<u8>,
+    pub attachment_filename: Vec<u8>,
+}
+
+/// WP_REST_Attachments_Controller::filter_wp_unique_filename: drop the
+/// `-N` that wp_unique_filename() adds to a sub-size-looking name derived
+/// from the attachment's own file, when no file of that name exists.
+fn sideload_unique_filename(
+    filename: &[u8],
+    dir: &Path,
+    number: Option<i64>,
+    attachment_filename: &[u8],
+) -> Vec<u8> {
+    let Some(number) = number else {
+        return filename.to_vec();
+    };
+    if attachment_filename.is_empty() || attachment_filename == b"0" {
+        return filename.to_vec();
+    }
+    let ext = wprs_media::filename::extension(filename);
+    let name = wprs_media::filename::filename_stem(filename);
+    let orig_name = wprs_media::filename::filename_stem(attachment_filename);
+    if ext.is_empty() || ext == b"0" || name.is_empty() || name == b"0" {
+        return filename.to_vec();
+    }
+    // preg_match( '/(.*)-(\d+x\d+|scaled)-' . $number . '$/', $name ).
+    let suffix = format!("-{number}");
+    let Some(rest) = name.strip_suffix(suffix.as_bytes()) else {
+        return filename.to_vec();
+    };
+    let Some(dash) = rest.iter().rposition(|b| *b == b'-') else {
+        return filename.to_vec();
+    };
+    let (prefix, size) = (&rest[..dash], &rest[dash + 1..]);
+    let is_size = size == b"scaled"
+        || size.iter().position(|b| *b == b'x').is_some_and(|x| {
+            x > 0
+                && x + 1 < size.len()
+                && size[..x].iter().all(u8::is_ascii_digit)
+                && size[x + 1..].iter().all(u8::is_ascii_digit)
+        });
+    if !is_size {
+        return filename.to_vec();
+    }
+    let without = [prefix, b"-", size, b".", ext].concat();
+    let exists = dir
+        .join(String::from_utf8_lossy(&without).into_owned())
+        .exists();
+    if prefix == orig_name && !exists {
+        return without;
+    }
+    filename.to_vec()
+}
+
 /// A file moved into the uploads directory ( file, url, type ).
 pub struct Handled {
     pub file: PathBuf,
@@ -437,6 +520,7 @@ pub fn handle_upload<C: RestContext>(
     name: &[u8],
     data: &[u8],
     time: Option<&[u8]>,
+    target: Option<&SideloadTarget>,
 ) -> Result<Result<Handled, &'static str>, RestError> {
     for hook in UPLOAD_HOOKS {
         require_unhooked(ctx, hook)?;
@@ -456,10 +540,27 @@ pub fn handle_upload<C: RestContext>(
         }
         return Ok(Err("Sorry, you are not allowed to upload this file type."));
     };
-    let dir = upload_dir(ctx, time)?;
+    let mut dir = upload_dir(ctx, time)?;
+    if let Some(target) = target {
+        // The sideload's upload_dir filter pins the attachment's directory.
+        dir.subdir = target.subdir.clone();
+        let sub = String::from_utf8_lossy(&dir.subdir).into_owned();
+        dir.path = PathBuf::from(format!("{}{sub}", dir.basedir.display()));
+        dir.url = [dir.baseurl.as_slice(), &dir.subdir].concat();
+    }
     std::fs::create_dir_all(&dir.path)
         .map_err(|e| RestError::Unsupported(format!("upload directory creation failed: {e}")))?;
-    let filename = wprs_media::filename::unique_filename(&dir.path, &name, &dir.basedir, &allowed)?;
+    let (mut filename, number) = wprs_media::filename::unique_filename_numbered(
+        &dir.path,
+        &name,
+        &dir.basedir,
+        &allowed,
+        &crate::post_writes::site_locale(ctx)?,
+    )?;
+    if let Some(target) = target {
+        filename =
+            sideload_unique_filename(&filename, &dir.path, number, &target.attachment_filename);
+    }
     let filename_text = String::from_utf8(filename.clone())
         .map_err(|_| RestError::Unsupported("non-UTF-8 upload file names".into()))?;
     let new_file = PathBuf::from(format!("{}/{filename_text}", dir.path.display()));
@@ -516,6 +617,16 @@ fn meta_hooks<C: RestContext>(ctx: &mut C, key: &str) -> Result<(), RestError> {
 }
 
 /// update_post_meta( $id, $key, $value ) for any storable value.
+/// update_post_meta( $id, $key, $value ) for callers outside the REST crate.
+pub fn set_meta<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    key: &str,
+    value: &Value,
+) -> Result<(), RestError> {
+    update_meta(ctx, id, key, value)
+}
+
 pub(crate) fn update_meta<C: RestContext>(
     ctx: &mut C,
     id: i64,
@@ -604,6 +715,41 @@ fn unique_attachment_slug<C: RestContext>(
         }
         suffix += 1;
     }
+}
+
+/// (title, caption) defaults from an upload's image metadata.
+pub type MetaDefaults = (Option<Vec<u8>>, Option<Vec<u8>>);
+
+/// wp_read_image_metadata( $file )'s defaults for a new upload: the title
+/// (when trim()med non-empty and sanitize_title() of it is not numeric) and
+/// the caption (when trim()med non-empty). Non-images read as false.
+pub fn upload_meta_defaults(file: &Path) -> Result<MetaDefaults, RestError> {
+    let data = std::fs::read(file).map_err(|e| RestError::from(MediaError::Io(e.to_string())))?;
+    let Some(size) = wprs_media::image::getimagesize(&data)? else {
+        return Ok((None, None));
+    };
+    let mut title = None;
+    let mut caption = None;
+    for (name, value) in wprs_media::image::default_image_meta(&data, &size)? {
+        let wprs_media::image::MetaValue::Text(value) = value else {
+            continue;
+        };
+        let trimmed = value.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']);
+        match name {
+            "title" if !trimmed.is_empty() => {
+                if !value.bytes().any(|b| b.is_ascii_alphabetic()) {
+                    return unsupported("image metadata titles sanitize_title() may make numeric");
+                }
+                title = Some(value.into_bytes());
+            }
+            "caption" if !trimmed.is_empty() => caption = Some(value.into_bytes()),
+            "alt" if !trimmed.is_empty() => {
+                return unsupported("image metadata alternative text");
+            }
+            _ => {}
+        }
+    }
+    Ok((title, caption))
 }
 
 /// The attachment fields of prepare_item_for_database.
@@ -757,6 +903,7 @@ fn create_image_subsizes<C: RestContext>(
     data: &[u8],
     size: &wprs_media::image::ImageSize,
     basedir: &Path,
+    generate_sub_sizes: bool,
 ) -> Result<PhpArray, RestError> {
     let mut meta = assoc_value(vec![
         ("width", Value::Int(size.width)),
@@ -767,6 +914,12 @@ fn create_image_subsizes<C: RestContext>(
     ]);
     let mut image_meta = PhpArray::new();
     for (name, value) in wprs_media::image::default_image_meta(data, size)? {
+        if name == "orientation"
+            && matches!(&value, wprs_media::image::MetaValue::Text(o) if o != "0" && o != "1")
+        {
+            // wp_image_maybe_exif_rotate() rotates the original first.
+            return unsupported("EXIF-rotated uploads (wp_image_maybe_exif_rotate)");
+        }
         image_meta.insert(
             Key::from_bytes(name.as_bytes().to_vec()),
             match value {
@@ -785,8 +938,10 @@ fn create_image_subsizes<C: RestContext>(
         Value::Array(image_meta),
     );
     let editor = wprs_media::editor::Editor::load(file, data, size.mime)?;
+    // generate_sub_sizes=false: big_image_size_threshold returns false.
     let threshold = 2560;
-    if (size.width > threshold || size.height > threshold)
+    if generate_sub_sizes
+        && (size.width > threshold || size.height > threshold)
         && let Some(saved) = editor.scale_down(threshold)?
     {
         {
@@ -823,6 +978,11 @@ fn create_image_subsizes<C: RestContext>(
         "_wp_attachment_metadata",
         &Value::Array(meta.clone()),
     )?;
+    // generate_sub_sizes=false: intermediate_image_sizes_advanced returns
+    // an empty array, and _wp_make_subsizes returns the meta unchanged.
+    if !generate_sub_sizes {
+        return Ok(meta);
+    }
     // _wp_make_subsizes: medium, large, thumbnail, medium_large first.
     let mut sizes = registered_subsizes(ctx)?;
     let rank = |name: &str| match name {
@@ -861,6 +1021,19 @@ pub fn generate_attachment_metadata<C: RestContext>(
     mime: &str,
     basedir: &Path,
 ) -> Result<PhpArray, RestError> {
+    generate_attachment_metadata_with(ctx, id, file, mime, basedir, true)
+}
+
+/// wp_generate_attachment_metadata, with the REST create route's
+/// `generate_sub_sizes` filters (no sub-sizes, no big-image scaling).
+pub fn generate_attachment_metadata_with<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    file: &Path,
+    mime: &str,
+    basedir: &Path,
+    generate_sub_sizes: bool,
+) -> Result<PhpArray, RestError> {
     let data = std::fs::read(file)
         .map_err(|e| RestError::Unsupported(format!("reading the uploaded file: {e}")))?;
     if mime.starts_with("image/") {
@@ -870,7 +1043,7 @@ pub fn generate_attachment_metadata<C: RestContext>(
         if let Some(size) = wprs_media::image::getimagesize(&data)?
             && wprs_media::image::is_displayable(&size)
         {
-            return create_image_subsizes(ctx, id, file, &data, &size, basedir);
+            return create_image_subsizes(ctx, id, file, &data, &size, basedir, generate_sub_sizes);
         }
     }
     if mime.starts_with("video/") || mime.starts_with("audio/") {
@@ -944,7 +1117,18 @@ pub(crate) fn check_supported_args(args: &PhpArray) -> Result<(), RestError> {
         };
         if !matches!(
             name.as_slice(),
-            b"rest_route" | b"title" | b"caption" | b"description" | b"alt_text" | b"post"
+            b"rest_route"
+                | b"title"
+                | b"caption"
+                | b"description"
+                | b"alt_text"
+                | b"post"
+                | b"generate_sub_sizes"
+                | b"convert_format"
+                // Server-level arguments: the response's embeds and the
+                // `_locale=user` apiFetch adds (checked by params::validate).
+                | b"_embed"
+                | b"_locale"
         ) {
             return unsupported(format!(
                 "REST attachment argument {}",
@@ -958,7 +1142,43 @@ pub(crate) fn check_supported_args(args: &PhpArray) -> Result<(), RestError> {
         return unsupported("alt text that sanitize_text_field changes");
     }
     post_arg(args)?;
+    // convert_format=false makes image_editor_output_format return an empty
+    // array; the default mapping converts no type wprs accepts (HEIC is
+    // refused), so it changes nothing here.
+    flag_arg(args, "convert_format")?;
+    flag_arg(args, "generate_sub_sizes")?;
     Ok(())
+}
+
+/// A boolean create argument with `'default' => true`: rest_is_boolean
+/// values sanitized by rest_sanitize_boolean. Other values (a
+/// rest_invalid_param error) are refused.
+pub(crate) fn flag_arg(args: &PhpArray, name: &str) -> Result<bool, RestError> {
+    match param(args, name) {
+        None => Ok(true),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(Value::Int(n)) if *n == 0 || *n == 1 => Ok(*n == 1),
+        Some(Value::String(s)) => match s.to_ascii_lowercase().as_slice() {
+            b"true" | b"1" => Ok(true),
+            b"false" | b"0" => Ok(false),
+            _ => unsupported(format!("invalid boolean REST attachment argument {name}")),
+        },
+        Some(_) => unsupported(format!("invalid boolean REST attachment argument {name}")),
+    }
+}
+
+/// simple_text() that also accepts valid UTF-8 beyond ASCII, which
+/// sanitize_text_field() keeps (its whitespace rules are ASCII-only).
+pub fn simple_utf8_text(s: &[u8]) -> bool {
+    std::str::from_utf8(s).is_ok_and(|text| {
+        let ascii: Vec<u8> = text.bytes().filter(u8::is_ascii).collect();
+        ascii.iter().all(|b| b.is_ascii_graphic() || *b == b' ')
+            && !s.contains(&b'<')
+            && !s.contains(&b'%')
+            && !s.windows(2).any(|w| w == b"  ")
+            && !s.starts_with(b" ")
+            && !s.ends_with(b" ")
+    })
 }
 
 /// Text that sanitize_text_field leaves unchanged.
@@ -1002,58 +1222,9 @@ pub(crate) fn create<C: RestContext + 'static>(
             time = Some(date);
         }
     }
-    let (name, data, multipart) = match file {
-        Some(file) => (file.name.clone(), file.data.clone(), true),
-        None => {
-            if raw.body.is_empty() {
-                return error("rest_upload_no_data", "No data supplied.", 400);
-            }
-            if raw.content_type.is_none_or(|t| t.is_empty()) {
-                return error(
-                    "rest_upload_no_content_type",
-                    "No Content-Type supplied.",
-                    400,
-                );
-            }
-            let Some(disposition) = raw
-                .disposition
-                .clone()
-                .filter(|d| !d.is_empty() && d != b"0")
-            else {
-                return error(
-                    "rest_upload_no_content_disposition",
-                    "No Content-Disposition supplied.",
-                    400,
-                );
-            };
-            let filename = filename_from_disposition(&[disposition]);
-            let Some(filename) = filename.filter(|f| !f.is_empty() && f != b"0") else {
-                return error(
-                    "rest_upload_invalid_disposition",
-                    "Invalid Content-Disposition supplied. Content-Disposition needs to be formatted as `attachment; filename=\"image.png\"` or similar.",
-                    400,
-                );
-            };
-            (filename, raw.body.to_vec(), false)
-        }
-    };
-    if let Some(md5) = raw.md5.as_ref().filter(|m| !m.is_empty() && *m != b"0") {
-        let _ = md5;
-        return unsupported("Content-MD5 upload checks");
-    }
-    let handled = match handle_upload(ctx, &name, &data, time.as_deref())? {
-        Ok(handled) => handled,
-        Err(message) => {
-            return error(
-                if multipart {
-                    "rest_upload_unknown_error"
-                } else {
-                    "rest_upload_sideload_error"
-                },
-                message,
-                500,
-            );
-        }
+    let (handled, multipart) = match receive_upload(ctx, &raw, file, time.as_deref(), None)? {
+        Ok(received) => received,
+        Err(error) => return Ok(Err(error)),
     };
     let stored_name =
         wprs_media::filename::basename(handled.file.to_string_lossy().as_bytes()).to_vec();
@@ -1063,6 +1234,19 @@ pub(crate) fn create<C: RestContext + 'static>(
         content: rich_text(args, "description", false)?,
         parent: post,
     };
+    // Image EXIF/IPTC data for the title and caption defaults.
+    let (meta_title, meta_caption) = upload_meta_defaults(&handled.file)?;
+    let empty = |v: &Option<Vec<u8>>| v.as_ref().is_none_or(|t| t.is_empty() || t == b"0");
+    if empty(&fields.title)
+        && let Some(title) = meta_title
+    {
+        fields.title = Some(title);
+    }
+    if empty(&fields.excerpt)
+        && let Some(caption) = meta_caption
+    {
+        fields.excerpt = Some(caption);
+    }
     if fields
         .title
         .as_ref()
@@ -1105,8 +1289,14 @@ pub(crate) fn create<C: RestContext + 'static>(
             &Value::String(alt.clone()),
         )?;
     }
-    let meta =
-        generate_attachment_metadata(ctx, id, &handled.file, handled.mime, &handled.dir.basedir)?;
+    let meta = generate_attachment_metadata_with(
+        ctx,
+        id,
+        &handled.file,
+        handled.mime,
+        &handled.dir.basedir,
+        flag_arg(args, "generate_sub_sizes")?,
+    )?;
     update_attachment_metadata(ctx, id, meta)?;
     let mut response = posts::written_response(ctx, &posts::ATTACHMENT, id)?;
     response.status = 201;
@@ -1121,6 +1311,83 @@ pub(crate) fn create<C: RestContext + 'static>(
         true,
     );
     Ok(Ok(response))
+}
+
+/// upload_from_file / upload_from_data: the uploaded or raw-body file moved
+/// into the uploads directory, and whether it came from a multipart form.
+pub(crate) fn receive_upload<C: RestContext>(
+    ctx: &mut C,
+    raw: &RawUpload<'_>,
+    file: Option<&UploadedFile>,
+    time: Option<&[u8]>,
+    target: Option<&SideloadTarget>,
+) -> Result<Result<(Handled, bool), RestErrorResponse>, RestError> {
+    let (name, data, multipart) = match file {
+        Some(file) => (file.name.clone(), file.data.clone(), true),
+        None => {
+            if raw.body.is_empty() {
+                return Ok(Err(error_response(
+                    "rest_upload_no_data",
+                    "No data supplied.",
+                    400,
+                )));
+            }
+            if raw.content_type.is_none_or(|t| t.is_empty()) {
+                return Ok(Err(error_response(
+                    "rest_upload_no_content_type",
+                    "No Content-Type supplied.",
+                    400,
+                )));
+            }
+            let Some(disposition) = raw
+                .disposition
+                .clone()
+                .filter(|d| !d.is_empty() && d != b"0")
+            else {
+                return Ok(Err(error_response(
+                    "rest_upload_no_content_disposition",
+                    "No Content-Disposition supplied.",
+                    400,
+                )));
+            };
+            let filename = filename_from_disposition(&[disposition]);
+            let Some(filename) = filename.filter(|f| !f.is_empty() && f != b"0") else {
+                return Ok(Err(error_response(
+                    "rest_upload_invalid_disposition",
+                    "Invalid Content-Disposition supplied. Content-Disposition needs to be formatted as `attachment; filename=\"image.png\"` or similar.",
+                    400,
+                )));
+            };
+            (filename, raw.body.to_vec(), false)
+        }
+    };
+    if let Some(md5) = raw.md5.as_ref().filter(|m| !m.is_empty() && *m != b"0") {
+        let _ = md5;
+        return unsupported("Content-MD5 upload checks");
+    }
+    let handled = match handle_upload(ctx, &name, &data, time, target)? {
+        Ok(handled) => handled,
+        Err(message) => {
+            return Ok(Err(error_response(
+                if multipart {
+                    "rest_upload_unknown_error"
+                } else {
+                    "rest_upload_sideload_error"
+                },
+                message,
+                500,
+            )));
+        }
+    };
+    Ok(Ok((handled, multipart)))
+}
+
+fn error_response(code: &'static str, message: &'static str, status: u16) -> RestErrorResponse {
+    RestErrorResponse {
+        code,
+        message,
+        status,
+    }
 }
 
 /// WP_REST_Attachments_Controller::create_item_permissions_check.
@@ -1154,7 +1421,12 @@ pub(crate) fn create_permission<C: RestContext>(
         }));
     }
     require_unhooked(ctx, "wp_prevent_unsupported_mime_type_uploads")?;
-    if let Some(mime) = upload_type
+    // When the client generates the sub-sizes, the server-side image editor
+    // support check is skipped.
+    let client_processing =
+        crate::index::client_side_media_processing(ctx)? && !flag_arg(args, "generate_sub_sizes")?;
+    if !client_processing
+        && let Some(mime) = upload_type
         && mime.starts_with(b"image/")
         && !matches!(
             mime,
@@ -1217,6 +1489,7 @@ fn check_update_args(args: &PhpArray) -> Result<(), RestError> {
                 | b"alt_text"
                 | b"post"
                 | b"slug"
+                | b"_locale"
         ) {
             return unsupported(format!(
                 "REST attachment update argument {}",
@@ -1276,6 +1549,58 @@ pub(crate) fn update<C: RestContext + 'static>(
     if let Some(value) = rich_text(args, "description", false)? {
         content = value;
     }
+    let mut parent = Value::String(field(&before, "post_parent")).to_int();
+    if let Some(value) = post {
+        parent = value;
+    }
+    let mut slug = field(&before, "post_name");
+    if let Some(Value::String(value)) = param(args, "slug") {
+        slug = value.clone();
+    }
+    update_attachment_post(ctx, id, &before, title, excerpt, content, parent, slug)?;
+    if let Some(Value::String(alt)) = param(args, "alt_text") {
+        update_meta(
+            ctx,
+            id,
+            "_wp_attachment_image_alt",
+            &Value::String(alt.clone()),
+        )?;
+    }
+    posts::written_response(ctx, &posts::ATTACHMENT, id).map(Ok)
+}
+
+/// wp_update_post() of an existing inherit-status attachment: the save
+/// filters, the parent loop check, the slug, post_modified and
+/// wp_check_for_changed_slugs. `slug` is the post_name to keep (empty to
+/// derive one from the title).
+#[allow(clippy::too_many_arguments)]
+pub fn update_attachment_post<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    before: &Row,
+    title: Vec<u8>,
+    excerpt: Vec<u8>,
+    content: Vec<u8>,
+    parent: i64,
+    slug: Vec<u8>,
+) -> Result<(), RestError> {
+    update_attachment_post_with(ctx, id, before, title, excerpt, content, parent, slug, &[])
+}
+
+/// update_attachment_post() with new values for other stored columns
+/// (post_author, comment_status, ping_status).
+#[allow(clippy::too_many_arguments)]
+pub fn update_attachment_post_with<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    before: &Row,
+    title: Vec<u8>,
+    excerpt: Vec<u8>,
+    content: Vec<u8>,
+    mut parent: i64,
+    mut slug: Vec<u8>,
+    overrides: &[(&str, Vec<u8>)],
+) -> Result<(), RestError> {
     let title = sanitize_saved_text("title", &title);
     let content = sanitize_saved_text("content", &content);
     let excerpt = sanitize_saved_text("excerpt", &excerpt);
@@ -1288,10 +1613,6 @@ pub(crate) fn update<C: RestContext + 'static>(
         if !(inert(&title) && inert(&content) && inert(&excerpt)) {
             return unsupported("attachment writes without unfiltered_html (kses save filters)");
         }
-    }
-    let mut parent = Value::String(field(&before, "post_parent")).to_int();
-    if let Some(value) = post {
-        parent = value;
     }
     // wp_check_post_hierarchy_for_loops: a post cannot be its own parent.
     if parent == id {
@@ -1306,10 +1627,6 @@ pub(crate) fn update<C: RestContext + 'static>(
             .is_empty()
     {
         return unsupported("attachment parents that form a loop");
-    }
-    let mut slug = field(&before, "post_name");
-    if let Some(Value::String(value)) = param(args, "slug") {
-        slug = value.clone();
     }
     if slug.is_empty() {
         slug = title_slug(ctx, &title, b"")?;
@@ -1339,7 +1656,10 @@ pub(crate) fn update<C: RestContext + 'static>(
         "post_mime_type",
         "guid",
     ] {
-        let value = field(&before, name);
+        let value = match overrides.iter().find(|(n, _)| *n == name) {
+            Some((_, value)) => value.clone(),
+            None => field(before, name),
+        };
         row.push((
             name,
             if matches!(name, "post_author" | "menu_order") {
@@ -1349,10 +1669,10 @@ pub(crate) fn update<C: RestContext + 'static>(
             },
         ));
     }
-    if field(&before, "post_date_gmt") == b"0000-00-00 00:00:00" {
+    if field(before, "post_date_gmt") == b"0000-00-00 00:00:00" {
         return unsupported("attachments with a zero GMT date");
     }
-    if !field(&before, "to_ping").is_empty() {
+    if !field(before, "to_ping").is_empty() {
         return unsupported("attachments with trackback URLs to ping");
     }
     row.extend([
@@ -1378,7 +1698,7 @@ pub(crate) fn update<C: RestContext + 'static>(
     }
     // attachment_updated: wp_check_for_changed_slugs (dates are unchanged).
     let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
-    let (new, old) = (field(&after, "post_name"), field(&before, "post_name"));
+    let (new, old) = (field(&after, "post_name"), field(before, "post_name"));
     if new != old {
         meta_hooks(ctx, "_wp_old_slug")?;
         let old_slugs = meta_rows(ctx, id, "_wp_old_slug")?;
@@ -1401,65 +1721,12 @@ pub(crate) fn update<C: RestContext + 'static>(
             ))?;
         }
     }
-    if let Some(Value::String(alt)) = param(args, "alt_text") {
-        update_meta(
-            ctx,
-            id,
-            "_wp_attachment_image_alt",
-            &Value::String(alt.clone()),
-        )?;
-    }
-    posts::written_response(ctx, &posts::ATTACHMENT, id).map(Ok)
+    Ok(())
 }
 
-/// WP_REST_Posts_Controller::delete_item for an attachment: MEDIA_TRASH is
-/// off, so only `force=true` deletes (wp_delete_attachment).
-pub(crate) fn delete<C: RestContext + 'static>(
-    ctx: &mut C,
-    matched: &crate::Matched,
-    args: &PhpArray,
-) -> Outcome {
-    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
-    let force = match param(args, "force") {
-        None | Some(Value::Bool(false)) => false,
-        Some(Value::Bool(true)) => true,
-        Some(Value::String(v)) if v == b"1" || v.eq_ignore_ascii_case(b"true") => true,
-        Some(Value::String(v)) if v == b"0" || v.eq_ignore_ascii_case(b"false") || v.is_empty() => {
-            false
-        }
-        _ => return unsupported("REST force argument outside booleans"),
-    };
-    for hook in [
-        "rest_attachment_trashable",
-        "rest_delete_attachment",
-        "pre_delete_attachment",
-        "delete_attachment",
-        "delete_post",
-        "deleted_post",
-        "delete_postmeta",
-        "deleted_postmeta",
-        "delete_post_meta",
-        "deleted_post_meta",
-        "delete_term_relationships",
-        "deleted_term_relationships",
-        "wp_delete_file",
-        "get_attached_file",
-        "wp_get_attachment_metadata",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    if !force {
-        return error(
-            "rest_trash_not_supported",
-            "The post does not support trashing. Set 'force=true' to delete.",
-            501,
-        );
-    }
+/// wp_delete_attachment( $id, true ): the branches this port refuses.
+fn delete_attachment_checks<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
-    let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
-    if field(&post, "post_type") != b"attachment" {
-        return unsupported("deleting non-attachments through the media route");
-    }
     // _delete_attachment_theme_mod.
     if wprs_options::get(ctx, "site_logo", None)?.to_int() == id {
         return unsupported("deleting the site logo attachment");
@@ -1506,7 +1773,13 @@ pub(crate) fn delete<C: RestContext + 'static>(
             return unsupported(format!("deleting {what}"));
         }
     }
-    let previous = posts::written_response(ctx, &posts::ATTACHMENT, id)?.data;
+    Ok(())
+}
+
+/// wp_delete_attachment( $id, true ) once checked: the rows, then
+/// wp_delete_attachment_files().
+fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
     let file = meta_rows(ctx, id, "_wp_attached_file")?
         .into_iter()
         .next()
@@ -1567,6 +1840,88 @@ pub(crate) fn delete<C: RestContext + 'static>(
         }
         let _ = std::fs::remove_file(main);
     }
+    Ok(())
+}
+
+/// wp_delete_attachment( $id, true ) for an existing attachment, with the
+/// hooks it runs required to be unhooked.
+pub fn wp_delete_attachment<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    for hook in DELETE_HOOKS {
+        require_unhooked(ctx, hook)?;
+    }
+    delete_attachment_checks(ctx, id)?;
+    delete_attachment_rows_and_files(ctx, id)
+}
+
+const DELETE_HOOKS: [&str; 13] = [
+    "pre_delete_attachment",
+    "delete_attachment",
+    "delete_post",
+    "deleted_post",
+    "delete_postmeta",
+    "deleted_postmeta",
+    "delete_post_meta",
+    "deleted_post_meta",
+    "delete_term_relationships",
+    "deleted_term_relationships",
+    "wp_delete_file",
+    "get_attached_file",
+    "wp_get_attachment_metadata",
+];
+
+/// WP_REST_Posts_Controller::delete_item for an attachment: MEDIA_TRASH is
+/// off, so only `force=true` deletes (wp_delete_attachment).
+pub(crate) fn delete<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &crate::Matched,
+    args: &PhpArray,
+) -> Outcome {
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    let force = match param(args, "force") {
+        None | Some(Value::Bool(false)) => false,
+        Some(Value::Bool(true)) => true,
+        Some(Value::String(v)) if v == b"1" || v.eq_ignore_ascii_case(b"true") => true,
+        Some(Value::String(v)) if v == b"0" || v.eq_ignore_ascii_case(b"false") || v.is_empty() => {
+            false
+        }
+        _ => return unsupported("REST force argument outside booleans"),
+    };
+    for hook in [
+        "rest_attachment_trashable",
+        "rest_delete_attachment",
+        "pre_delete_attachment",
+        "delete_attachment",
+        "delete_post",
+        "deleted_post",
+        "delete_postmeta",
+        "deleted_postmeta",
+        "delete_post_meta",
+        "deleted_post_meta",
+        "delete_term_relationships",
+        "deleted_term_relationships",
+        "wp_delete_file",
+        "get_attached_file",
+        "wp_get_attachment_metadata",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if !force {
+        return error(
+            "rest_trash_not_supported",
+            "The post does not support trashing. Set 'force=true' to delete.",
+            501,
+        );
+    }
+    if field(
+        &posts::get_post(ctx, id)?.ok_or(RestError::Database)?,
+        "post_type",
+    ) != b"attachment"
+    {
+        return unsupported("deleting non-attachments through the media route");
+    }
+    delete_attachment_checks(ctx, id)?;
+    let previous = posts::written_response(ctx, &posts::ATTACHMENT, id)?.data;
+    delete_attachment_rows_and_files(ctx, id)?;
     Ok(Ok(crate::RestResponse::new(crate::assoc(vec![
         ("deleted", Value::Bool(true)),
         ("previous", previous),

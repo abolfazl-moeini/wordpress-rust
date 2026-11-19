@@ -11,10 +11,28 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import subprocess
+import re
 import time
 
 import instance
 from compare import differences, normalized
+
+
+POST_LOCK = re.compile(r'"activePostLock":"(\d+):(\d+)"')
+
+
+def align_post_lock(responses):
+    """Live-clock contract (NORMALISE.md): the editor settings embed
+    wp_set_post_lock()'s "time:user" stamp. Both sides start on the same
+    second boundary, but a slow response can land one second later. When
+    both bodies carry exactly one lock for the same user, at most two
+    seconds apart, the wprs stamp is aligned to the reference; anything
+    else stays exact."""
+    ref, rs = (POST_LOCK.findall(responses[side].get('body') or '') for side in ('reference', 'wprs'))
+    if len(ref) != 1 or len(rs) != 1 or ref[0][1] != rs[0][1] or abs(int(ref[0][0]) - int(rs[0][0])) > 2:
+        return responses
+    body = POST_LOCK.sub(f'"activePostLock":"{ref[0][0]}:{ref[0][1]}"', responses['wprs']['body'])
+    return dict(responses, wprs=dict(responses['wprs'], body=body))
 
 PREFIX = 'editor:'
 
@@ -77,6 +95,22 @@ def requests(data):
     for slug in ['page', 'single-post-hello-world', 'page-no-title', 'page-sample-page', 'single-page', 'index',
                  'archive', 'category-news', 'taxonomy-post_format', 'author-admin', 'date', 'search', '404', 'bogus']:
         get(f'administrator:template-lookup-{slug}', 'administrator', lookup + slug)
+    # The "Add template" modal's lookups: is_custom and template_prefix.
+    for name, query in [
+        ('custom', 'wp-custom-template-landing&is_custom=true'),
+        ('custom-1', 'wp-custom-template-landing&is_custom=1'),
+        ('custom-false', 'page-sample-page&is_custom=false'),
+        ('prefix-category', 'category-news&is_custom=false&template_prefix=category'),
+        ('prefix-single-post', 'single-post-hello-world&template_prefix=single-post'),
+        ('prefix-single-page', 'single-page-sample-page&template_prefix=single-page'),
+        ('prefix-taxonomy', 'taxonomy-post_format-post-format-aside&template_prefix=taxonomy-post_format'),
+        ('prefix-author', 'author-admin&template_prefix=author'),
+        ('prefix-same-as-slug', 'category&template_prefix=category'),
+        ('prefix-zero', 'category-news&template_prefix=0'),
+        ('prefix-empty', 'category-news&template_prefix='),
+        ('custom-and-prefix', 'front-page&is_custom=true&template_prefix=page'),
+    ]:
+        get(f'administrator:template-lookup-{name}', 'administrator', lookup + query)
     # OPTIONS route descriptions with schemas (the preloaded ones).
     for role in ['administrator', 'author', 'contributor', 'subscriber', 'anonymous']:
         for route in ['posts', 'pages', 'media', 'blocks', 'templates', 'settings', f'global-styles/{styles}']:
@@ -189,6 +223,32 @@ def requests(data):
     for agent in USER_AGENTS:
         out.append((f'administrator:screen-post-new-{agent}', 'administrator', 'GET', '/wp-admin/post-new.php', None, agent))
         out.append((f'author:screen-edit-published-{agent}', 'author', 'GET', f'/wp-admin/post.php?post={published}&action=edit', None, agent))
+    # Client-side media processing (WP 7.1) is enabled for a localhost
+    # Host: the REST index media settings and sideload/finalize routes, the
+    # editor flag scripts, and cross-origin isolation for Chromium 137+.
+    preload = ('/?rest_route=/&_fields=description,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,'
+               'image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front')
+    for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        out.append((f'{role}:localhost-index-preload', role, 'GET', preload, None, None, 'localhost'))
+    for role in ['administrator', 'subscriber', 'anonymous']:
+        out.append((f'{role}:localhost-index', role, 'GET', '/?rest_route=/', None, None, 'localhost'))
+    out.append(('administrator:localhost-namespace-wp-v2', 'administrator', 'GET', '/?rest_route=/wp/v2', None, None, 'localhost'))
+    out.append(('administrator:sub-localhost-index-preload', 'administrator', 'GET', preload, None, None, 'media.localhost:8080'))
+    out.append(('administrator:sideload-not-registered', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/media/{published}/sideload', {'image_size': 'thumbnail'}))
+    for role in ['administrator', 'author', 'contributor']:
+        out.append((f'{role}:localhost-screen-post-new', role, 'GET', '/wp-admin/post-new.php', None, None, 'localhost'))
+        out.append((f'{role}:localhost-screen-post-new-chrome', role, 'GET', '/wp-admin/post-new.php', None, 'chrome', 'localhost'))
+    out.append(('administrator:localhost-screen-edit-published-chrome', 'administrator', 'GET',
+                f'/wp-admin/post.php?post={published}&action=edit', None, 'chrome', 'localhost'))
+    out.append(('editor:localhost-screen-edit-page-chrome', 'editor', 'GET',
+                f'/wp-admin/post.php?post={page}&action=edit', None, 'chrome', 'localhost'))
+    out.append(('administrator:localhost-screen-post-new-chrome-136', 'administrator', 'GET', '/wp-admin/post-new.php', None,
+                'chrome136', 'localhost'))
+    out.append(('administrator:localhost-screen-post-new-firefox', 'administrator', 'GET', '/wp-admin/post-new.php', None,
+                'firefox', 'localhost'))
+    out.append(('subscriber:localhost-screen-post-new-chrome', 'subscriber', 'GET', '/wp-admin/post-new.php', None,
+                'chrome', 'localhost'))
     return out
 
 
@@ -197,13 +257,16 @@ CHROME = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (K
 FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'
 SAFARI = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) '
           'Version/18.0 Safari/605.1.15')
-USER_AGENTS = {'chrome': CHROME, 'firefox': FIREFOX, 'safari': SAFARI}
+CHROME_136 = CHROME.replace('Chrome/140.', 'Chrome/136.')
+USER_AGENTS = {'chrome': CHROME, 'firefox': FIREFOX, 'safari': SAFARI, 'chrome136': CHROME_136}
 
 
-def fetch_as(fetch, base, path, user, method, body, agent=None):
+def fetch_as(fetch, base, path, user, method, body, agent=None, host=None):
     headers = {}
     if agent:
         headers['User-Agent'] = USER_AGENTS[agent]
+    if host:
+        headers['Host'] = host
     if path.startswith('/wp-admin/'):
         # wp-admin screens authenticate with the `auth` cookie.
         if user.get('admin_cookie'):
@@ -230,7 +293,7 @@ def flow(fetch, origins, data, user, steps):
         futures = {side: pool.submit(fetch_as, fetch, origins[side], '/wp-admin/post-new.php', user, 'GET', None)
                    for side in origins}
         responses = {side: future.result() for side, future in futures.items()}
-    diffs = [dict(d, step='post-new.php') for d in differences(normalized(responses['reference']), normalized(responses['wprs']))]
+    diffs = [dict(d, step='post-new.php') for d in differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))]
     found = re.search(r"id='post_ID' name='post_ID' value='(\d+)'", responses['reference']['body'])
     if not found:
         return diffs + [{'field': 'flow', 'diff': 'no auto-draft ID in the reference editor screen'}], responses
@@ -245,7 +308,7 @@ def flow(fetch, origins, data, user, steps):
         with ThreadPoolExecutor(2) as pool:
             futures = {side: pool.submit(fetch_as, fetch, origins[side], path, actor, method, body) for side in origins}
             responses = {side: future.result() for side, future in futures.items()}
-        diffs += [dict(d, step=f'{method} {path}') for d in differences(normalized(responses['reference']), normalized(responses['wprs']))]
+        diffs += [dict(d, step=f'{method} {path}') for d in differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))]
     return diffs, responses
 
 
@@ -304,6 +367,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             for request in requests(data):
                 name, role, method, path, body = request[:5]
                 agent = request[5] if len(request) > 5 else None
+                host = request[6] if len(request) > 6 else None
                 case_id = PREFIX + name
                 if selected not in (None, PREFIX, case_id):
                     continue
@@ -313,38 +377,39 @@ def cases(native, root, local, binary, config, selected, fetch):
                 # boundary, as admin_screens_check does.
                 screen = path.startswith('/wp-admin/')
                 write = screen or method not in ('GET', 'OPTIONS')
-                # Screens embed time() (edit locks): when the two requests straddle
-                # a second boundary under load, restore and send them again.
-                for attempt in range(3):
-                    diffs = []
+                diffs = []
+                if write:
+                    native.wp('eval-file', checkpoint_php, 'save', str(prepared))
+                    time.sleep(1.05 - time.time() % 1)
+                try:
+                    if method == 'FLOW':
+                        diffs, responses = flow(fetch, origins, data, user, body)
+                    elif screen or write:
+                        with ThreadPoolExecutor(2) as pool:
+                            futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body, agent, host)
+                                       for side in origins}
+                            responses = {side: future.result() for side, future in futures.items()}
+                    else:
+                        responses = {side: fetch_as(fetch, origins[side], path, user, method, body, agent, host)
+                                     for side in origins}
+                    if method != 'FLOW':
+                        diffs = differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))
+                        # The cross-origin isolation header is outside the
+                        # shared header set; the editor screens must agree on it.
+                        policy = {side: [v for k, v in responses[side]['headers'] if k.lower() == 'document-isolation-policy']
+                                  for side in responses}
+                        if policy['reference'] != policy['wprs']:
+                            diffs.append({'field': 'document-isolation-policy', 'reference': policy['reference'],
+                                          'wprs': policy['wprs']})
                     if write:
-                        native.wp('eval-file', checkpoint_php, 'save', str(prepared))
-                        time.sleep(1.05 - time.time() % 1)
-                        started = int(time.time())
-                    try:
-                        if method == 'FLOW':
-                            diffs, responses = flow(fetch, origins, data, user, body)
-                        elif screen or write:
-                            with ThreadPoolExecutor(2) as pool:
-                                futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body, agent)
-                                           for side in origins}
-                                responses = {side: future.result() for side, future in futures.items()}
-                        else:
-                            responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
-                        ended = int(time.time())
-                        if method != 'FLOW':
-                            diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
-                        if write:
-                            after = snapshot('compare')
-                            if not after['passed']:
-                                diffs.append({'field': 'database-state', 'differences': after['differences']})
-                    finally:
-                        if write:
-                            native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
-                            if not snapshot('transfer')['passed']:
-                                raise RuntimeError('Editor state restore differs')
-                    if not write or method == 'FLOW' or ended == started or attempt == 2:
-                        break
+                        after = snapshot('compare')
+                        if not after['passed']:
+                            diffs.append({'field': 'database-state', 'differences': after['differences']})
+                finally:
+                    if write:
+                        native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
+                        if not snapshot('transfer')['passed']:
+                            raise RuntimeError('Editor state restore differs')
                 results.append({'id': case_id, 'kind': 'editor', 'path': path, 'passed': not diffs,
                                 'differences': diffs, 'reference_status': responses['reference']['status'],
                                 'wprs_status': responses['wprs']['status'],

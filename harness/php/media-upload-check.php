@@ -14,6 +14,7 @@ if ($mode === 'setup') {
     $data['ids']['attachment'] = $attachment ? (int)$attachment[0] : 0;
     $data['uploads'] = wp_get_upload_dir()['basedir'];
     $data['users'] = [];
+    $logged_in = [];
     foreach (['administrator', 'author', 'subscriber'] as $role) {
         $user = get_user_by('login', 'wprs_' . $role);
         if (!$user) { throw new RuntimeException('Missing role fixture'); }
@@ -23,6 +24,7 @@ if ($mode === 'setup') {
         $sessions[hash('sha256', $token)] = ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000];
         update_user_meta($user->ID, 'session_tokens', $sessions);
         $cookie = wp_generate_auth_cookie($user->ID, 2000000000, 'logged_in', $token);
+        $logged_in[$role] = [$user->ID, $cookie];
         wp_set_current_user($user->ID);
         $_COOKIE[LOGGED_IN_COOKIE] = $cookie;
         $data['users'][$role] = ['id' => $user->ID, 'cookie' => LOGGED_IN_COOKIE . '=' . rawurlencode($cookie), 'nonce' => wp_create_nonce('wp_rest'),
@@ -61,10 +63,19 @@ if ($mode === 'setup') {
     $shown = wp_insert_post(['post_title' => 'Sized image post', 'post_status' => 'publish', 'post_content' => $blocks, 'post_date' => '2020-01-16 10:00:00']);
     set_post_thumbnail($shown, $sized);
     $data['ids']['sized'] = $sized;
+    // The media modal's save-attachment nonce for the sized fixture, per user.
+    foreach ($logged_in as $role => [$user_id, $cookie]) {
+        wp_set_current_user($user_id);
+        $_COOKIE[LOGGED_IN_COOKIE] = $cookie;
+        $data['users'][$role]['sized_update_nonce'] = wp_create_nonce('update-post_' . $sized);
+        $data['users'][$role]['sized_delete_nonce'] = wp_create_nonce('delete-post_' . $sized);
+    }
+    wp_set_current_user(0);
+    unset($_COOKIE[LOGGED_IN_COOKIE]);
     $data['ids']['sized_post'] = $shown;
     // Test images drawn with GD: no EXIF, IPTC or XMP segments.
     $images = [];
-    foreach ([['jpeg', 120, 90], ['png', 64, 48], ['gif', 40, 30], ['webp', 100, 100], ['png', 150, 150], ['png', 800, 600], ['jpeg', 1600, 1200], ['jpeg', 3000, 2000]] as [$type, $w, $h]) {
+    foreach ([['jpeg', 120, 90], ['png', 64, 48], ['gif', 40, 30], ['webp', 100, 100], ['png', 150, 150], ['png', 800, 600], ['jpeg', 1600, 1200], ['jpeg', 3000, 2000], ['jpeg', 150, 150], ['jpeg', 300, 225]] as [$type, $w, $h]) {
         $image = imagecreatetruecolor($w, $h);
         for ($x = 0; $x < $w; $x += 10) {
             imagefilledrectangle($image, $x, 0, min($x + 9, $w - 1), $h - 1, imagecolorallocate($image, ($x * 7) % 256, ($x * 3) % 256, 200));

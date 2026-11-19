@@ -53,20 +53,57 @@ pub fn filename_stem(path: &[u8]) -> &[u8] {
     }
 }
 
+/// Unicode general category Zs.
+fn is_zs(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x202f | 0x205f | 0x3000
+    )
+}
+
 const SPECIAL_CHARS: &[u8] = b"?[]/\\=<>:;,'\"&$#*()|~`!{}%+\0";
 
 /// sanitize_file_name( $filename ) with no `sanitize_file_name_chars` or
-/// `sanitize_file_name` callbacks, for ASCII names (remove_accents and the
-/// Unicode space class are identities on ASCII; other names refuse).
+/// `sanitize_file_name` callbacks. Non-ASCII names go through
+/// normalizer_normalize() (they must already be NFC here),
+/// remove_accents( $filename ) for the site `locale`, the \p{Zs} to space
+/// replacement and the multibyte special characters; names that are still
+/// not ASCII afterwards refuse.
 pub fn sanitize_file_name(
     filename: &[u8],
     allowed: &[(&str, &str)],
+    locale: &str,
 ) -> Result<Vec<u8>, MediaError> {
-    if !filename.is_ascii() {
-        return Err(MediaError::Unsupported(
-            "file names outside ASCII (remove_accents)".into(),
-        ));
-    }
+    let unsupported = |what: &str| Err(MediaError::Unsupported(what.into()));
+    let folded;
+    let filename = if filename.is_ascii() {
+        filename
+    } else {
+        let Ok(text) = std::str::from_utf8(filename) else {
+            return unsupported("non-UTF-8 file names (sanitize_title_with_dashes)");
+        };
+        if !crate::accents::known_nfc(text) {
+            return unsupported("file names normalizer_normalize() may change");
+        }
+        let Some(text) = crate::accents::remove_accents(text, locale) else {
+            return unsupported("the Catalan remove_accents rule");
+        };
+        let spaced: String = text
+            .chars()
+            .map(|c| if is_zs(c) { ' ' } else { c })
+            .filter(|c| {
+                !matches!(
+                    c,
+                    '\u{2019}' | '\u{ab}' | '\u{bb}' | '\u{201d}' | '\u{201c}'
+                )
+            })
+            .collect();
+        if !spaced.is_ascii() {
+            return unsupported("upload names that stay non-ASCII after remove_accents");
+        }
+        folded = spaced.into_bytes();
+        &folded
+    };
     let mut name: Vec<u8> = filename
         .iter()
         .copied()
@@ -198,8 +235,21 @@ pub fn unique_filename(
     filename: &[u8],
     basedir: &Path,
     allowed: &[(&str, &str)],
+    locale: &str,
 ) -> Result<Vec<u8>, MediaError> {
-    let mut filename = sanitize_file_name(filename, allowed)?;
+    Ok(unique_filename_numbered(dir, filename, basedir, allowed, locale)?.0)
+}
+
+/// wp_unique_filename, with the `$number` it passes to the
+/// `wp_unique_filename` filter: None when no number was used.
+pub fn unique_filename_numbered(
+    dir: &Path,
+    filename: &[u8],
+    basedir: &Path,
+    allowed: &[(&str, &str)],
+    locale: &str,
+) -> Result<(Vec<u8>, Option<i64>), MediaError> {
+    let mut filename = sanitize_file_name(filename, allowed, locale)?;
     let mut number = String::new();
     let raw_ext = extension(&filename).to_vec();
     let ext = if raw_ext.is_empty() {
@@ -294,7 +344,7 @@ pub fn unique_filename(
             }
         }
     }
-    Ok(filename)
+    Ok((filename, number.parse::<i64>().ok()))
 }
 
 #[cfg(test)]
@@ -303,8 +353,10 @@ mod tests {
     use crate::mime::allowed_mime_types;
 
     fn clean(name: &str) -> String {
-        String::from_utf8(sanitize_file_name(name.as_bytes(), &allowed_mime_types(true)).unwrap())
-            .unwrap()
+        String::from_utf8(
+            sanitize_file_name(name.as_bytes(), &allowed_mime_types(true), "en_US").unwrap(),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -312,6 +364,8 @@ mod tests {
         assert_eq!(clean("My File (1).PNG"), "My-File-1.PNG");
         assert_eq!(clean("..a..b..png"), "a.b.png");
         assert_eq!(clean("png"), "unnamed-file.png");
+        assert_eq!(clean("Café crème.jpg"), "Cafe-creme.jpg");
+        assert_eq!(clean("“Quoted” Ånd.png"), "Quoted-And.png");
         assert_eq!(clean("archive.tar.gz"), "archive.tar.gz");
         assert_eq!(clean("evil.php.png"), "evil.php_.png");
         assert_eq!(clean("a.b.c.txt"), "a.b.c.txt");

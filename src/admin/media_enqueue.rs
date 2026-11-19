@@ -39,7 +39,7 @@ const AUDIO: [&str; 5] = ["mp3", "ogg", "flac", "m4a", "wav"];
 const VIDEO: [&str; 5] = ["mp4", "m4v", "webm", "ogv", "flv"];
 
 /// get_post_mime_types() labels (wp_list_pluck( ..., 0 )).
-const POST_MIME_TYPES: &[(&str, &str)] = &[
+pub(crate) const POST_MIME_TYPES: &[(&str, &str)] = &[
     ("image", "Images"),
     ("audio", "Audio"),
     ("video", "Video"),
@@ -80,7 +80,7 @@ fn allowed_mimes(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<(String, String
 }
 
 /// wp_enqueue_media( array( 'post' => $post_id ) ).
-pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post_id: i64) -> Result<()> {
+pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i64>) -> Result<()> {
     for hook in [
         "media_upload_tabs",
         "media_library_show_audio_playlist",
@@ -163,16 +163,27 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post_id: i64) -
     }
     let send = nonce(ctx, "media-send-to-editor")?;
     let thumb = nonce(ctx, "set-attachment-thumbnail")?;
-    let update = nonce(ctx, &format!("update-post_{post_id}"))?;
-    // Posts and pages support thumbnails, as the theme does.
-    let featured = ctx
-        .query_column(&format!(
-            "SELECT meta_value FROM {p}postmeta WHERE post_id = {post_id} AND meta_key = '_thumbnail_id' ORDER BY meta_id LIMIT 1"
-        ))
-        .map_err(|e| e.to_string())?;
-    let featured = match featured.first() {
-        Some(v) if text(v).to_bool() => text(v),
-        _ => Value::Int(-1),
+    // $settings['post'] only for a post argument.
+    let post_settings = match post {
+        Some(post_id) => {
+            let update = nonce(ctx, &format!("update-post_{post_id}"))?;
+            // Posts and pages support thumbnails, as the theme does.
+            let featured = ctx
+                .query_column(&format!(
+                    "SELECT meta_value FROM {p}postmeta WHERE post_id = {post_id} AND meta_key = '_thumbnail_id' ORDER BY meta_id LIMIT 1"
+                ))
+                .map_err(|e| e.to_string())?;
+            let featured = match featured.first() {
+                Some(v) if text(v).to_bool() => text(v),
+                _ => Value::Int(-1),
+            };
+            Some(assoc(vec![
+                ("id", Value::Int(post_id)),
+                ("nonce", text(update.as_bytes())),
+                ("featuredImageId", featured),
+            ]))
+        }
+        None => None,
     };
     let proxy = login::admin_url(ctx, "", "admin")?;
     let _ = proxy;
@@ -195,11 +206,9 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post_id: i64) -
         ),
         (
             "post",
-            assoc(vec![
-                ("id", Value::Int(post_id)),
-                ("nonce", text(update.as_bytes())),
-                ("featuredImageId", featured),
-            ]),
+            post_settings
+                .clone()
+                .unwrap_or_else(|| assoc(vec![("id", Value::Int(0))])),
         ),
         ("defaultProps", props),
         (
@@ -367,7 +376,12 @@ pub(crate) fn print_media_templates(ctx: &mut Ctx) -> Result<String> {
     } else {
         "View media file"
     };
-    Ok(MEDIA_TEMPLATES
+    let html = MEDIA_TEMPLATES
         .replace("{site}", &site)
-        .replace("{view_media_text}", view))
+        .replace("{view_media_text}", view);
+    if !super::cross_origin::enabled(ctx) {
+        return Ok(html);
+    }
+    let html = super::cross_origin::media_templates(html.as_bytes());
+    String::from_utf8(html).map_err(|e| e.to_string())
 }

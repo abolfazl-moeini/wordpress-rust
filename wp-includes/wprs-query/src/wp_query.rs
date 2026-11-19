@@ -81,6 +81,10 @@ pub struct WpQuery {
     pub get_s_nonempty: bool,
     /// is_admin(): the query runs inside a wp-admin screen.
     pub admin: bool,
+    /// The caller's add_filter( 'wp_allow_query_attachment_by_filename',
+    /// '__return_true' ) before this query; get_posts() consumes it, as
+    /// remove_all_filters() does.
+    pub allow_query_attachment_by_filename: bool,
     query_vars_changed: bool,
 }
 
@@ -219,10 +223,12 @@ impl WpQuery {
         vars: PhpArray,
     ) -> Result<(), QueryError> {
         let (main, get_s, admin) = (self.main, self.get_s_nonempty, self.admin);
+        let by_filename = self.allow_query_attachment_by_filename;
         *self = Self {
             main,
             get_s_nonempty: get_s,
             admin,
+            allow_query_attachment_by_filename: by_filename,
             query: vars.clone(),
             vars,
             ..Self::default()
@@ -452,7 +458,8 @@ impl WpQuery {
                 f.is_date = true;
             }
             let m = s(q, "m")?;
-            if !m.is_empty() {
+            // `if ( $query_vars['m'] )`: "0" is false.
+            if !m.is_empty() && m != b"0" {
                 f.is_date = true;
                 match m.len() {
                     10.. => f.is_time = true,
@@ -730,7 +737,6 @@ impl WpQuery {
             "meta_key",
             "meta_value",
             "meta_query",
-            "post_mime_type",
             "comment_count",
             "post_password",
             "has_password",
@@ -742,6 +748,18 @@ impl WpQuery {
                 return Err(QueryError::Unsupported("advanced WP_Query arguments"));
             }
         }
+        // apply_filters( 'wp_allow_query_attachment_by_filename', false ),
+        // then remove_all_filters().
+        if ctx
+            .hooks()
+            .has("wp_allow_query_attachment_by_filename", None, None)
+            .to_bool()
+        {
+            return Err(QueryError::Unsupported(
+                "wp_allow_query_attachment_by_filename callbacks",
+            ));
+        }
+        let by_filename = std::mem::take(&mut self.allow_query_attachment_by_filename);
         let q = &mut self.vars;
         let f = self.flags;
         let mut where_ = String::new();
@@ -854,7 +872,7 @@ impl WpQuery {
             where_ += &format!(" AND {posts}.menu_order = {}", int(get(q, "menu_order")));
         }
         let m = s(q, "m")?;
-        if !m.is_empty() {
+        if !m.is_empty() && m != b"0" {
             let part = |start: usize, len: usize| {
                 String::from_utf8_lossy(&m[start.min(m.len())..(start + len).min(m.len())])
                     .into_owned()
@@ -1082,7 +1100,7 @@ impl WpQuery {
         }
         let mut search = String::new();
         if !s(&self.vars, "s")?.is_empty() {
-            search = self.parse_search(ctx, &posts)?;
+            search = self.parse_search(ctx, &posts, by_filename)?;
         }
         if !get(&self.vars, "suppress_filters").is_some_and(Value::to_bool) {
             search = match apply_filters(ctx, "posts_search", text(search.as_bytes()), &[]) {
@@ -1179,7 +1197,7 @@ impl WpQuery {
                 set(&mut self.vars, "tag_id", Value::Int(term_id));
             }
         }
-        if !self.tax_query.queries.is_empty() {
+        if !self.tax_query.queries.is_empty() || by_filename {
             groupby = format!("{posts}.ID");
         }
         let q = &mut self.vars;
@@ -1276,6 +1294,18 @@ impl WpQuery {
         }
         where_ += &search;
         where_ += &whichauthor;
+        // MIME-Type stuff for attachment browsing.
+        match get(&self.vars, "post_mime_type") {
+            None => {}
+            Some(Value::String(m)) if m.is_empty() => {}
+            Some(Value::String(m)) => where_ += &post_mime_type_where(&m.clone(), &posts),
+            Some(_) => return Err(QueryError::Unsupported("non-string post_mime_type")),
+        }
+        if by_filename {
+            join += &format!(
+                " LEFT JOIN {prefix}postmeta AS sq1 ON ( {posts}.ID = sq1.post_id AND sq1.meta_key = '_wp_attached_file' )"
+            );
+        }
 
         // Order.
         let q = &mut self.vars;
@@ -1946,6 +1976,7 @@ impl WpQuery {
         &mut self,
         ctx: &mut C,
         posts: &str,
+        by_filename: bool,
     ) -> Result<String, QueryError> {
         let q = &mut self.vars;
         let mut s_value = stripslashes(&s(q, "s")?);
@@ -2010,10 +2041,13 @@ impl WpQuery {
                 );
             }
             let like = [n, &esc_like(&term), n].concat();
-            let parts: Vec<String> = columns
+            let mut parts: Vec<String> = columns
                 .iter()
                 .map(|c| Ok(format!("({posts}.{c} {like_op} {})", quote(&like)?)))
                 .collect::<Result<_, QueryError>>()?;
+            if by_filename {
+                parts.push(format!("(sq1.meta_value {like_op} {})", quote(&like)?));
+            }
             search += &format!("{searchand}({})", parts.join(&format!(" {andor_op} ")));
             searchand = " AND ";
         }
@@ -3010,4 +3044,71 @@ fn set_preview<C: QueryContext>(ctx: &mut C, post: &mut Row) -> Result<(), Query
         }
     }
     Ok(())
+}
+
+/// wp_post_mime_type_where( $post_mime_types, $table_alias ) for a
+/// comma-separated string.
+pub fn post_mime_type_where(types: &[u8], table: &str) -> String {
+    let keep = |s: &[u8], extra: &[u8]| -> String {
+        s.iter()
+            .filter(|c| c.is_ascii_alphanumeric() || b"-*.".contains(c) || extra.contains(c))
+            .map(|c| *c as char)
+            .collect()
+    };
+    let mut clauses = Vec::new();
+    for part in types.split(|c| *c == b',') {
+        // array_map( 'trim' ), then preg_replace( '/\s/', '' ).
+        let mime: Vec<u8> = part
+            .iter()
+            .copied()
+            .filter(|c| !matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c | 0))
+            .collect();
+        let pattern = match mime.iter().position(|c| *c == b'/') {
+            Some(at) => {
+                let group = keep(&mime[..at], b"");
+                let mut sub = keep(&mime[at + 1..], b"+");
+                if sub.is_empty() {
+                    sub = "*".into();
+                }
+                format!("{group}/{sub}")
+            }
+            None => {
+                let mut p = keep(&mime, b"");
+                if !p.contains('*') {
+                    p.push_str("/*");
+                }
+                p
+            }
+        };
+        // preg_replace( '/\*+/', '%' ).
+        let collapsed = {
+            let mut out = String::new();
+            let mut prev_star = false;
+            for c in pattern.chars() {
+                if c == '*' {
+                    if !prev_star {
+                        out.push('%');
+                    }
+                    prev_star = true;
+                } else {
+                    out.push(c);
+                    prev_star = false;
+                }
+            }
+            out
+        };
+        if mime.is_empty() || mime == b"%" || mime == b"%/%" {
+            return String::new();
+        }
+        if collapsed.contains('%') {
+            clauses.push(format!("{table}.post_mime_type LIKE '{collapsed}'"));
+        } else {
+            clauses.push(format!("{table}.post_mime_type = '{collapsed}'"));
+        }
+    }
+    if clauses.is_empty() {
+        String::new()
+    } else {
+        format!(" AND ({}) ", clauses.join(" OR "))
+    }
 }

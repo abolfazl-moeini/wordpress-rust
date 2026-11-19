@@ -36,6 +36,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     let Some(meta) = meta.into_iter().next() else {
         return Ok(Vec::new());
     };
+    // get_post_meta(): the stored value as PHP reads it (SPEC 5.3).
+    let meta = match wprs_php::storage::decode_stored(&meta) {
+        Value::String(text) => text,
+        _ => return Err(ThemeError::Unsupported("non-string footnotes meta".into())),
+    };
     if !Value::String(meta.clone()).to_bool() {
         return Ok(Vec::new());
     }

@@ -72,10 +72,10 @@ pub fn default_template_types() -> Vec<(String, String, String)> {
         ("page", "Pages", "Displays a static page unless a custom template has been applied to that page or a dedicated template exists."),
         ("archive", "All Archives", "Displays any archive, including posts by a single author, category, tag, taxonomy, custom post type, and date. This template will serve as a fallback when more specific templates (e.g. Category or Tag) cannot be found."),
         ("author", "Author Archives", "Displays a single author's post archive. This template will serve as a fallback when a more specific template (e.g. Author: Admin) cannot be found."),
-        ("category", "Category Archives", "Displays a post category archive. This template will serve as a fallback when more specific templates (e.g. Category: Recipes) cannot be found."),
-        ("taxonomy", "Taxonomy", "Displays a custom taxonomy archive. Like categories and tags, taxonomies have terms which you use to classify things. For example: a taxonomy named \"Art\" can have multiple terms, such as \"Modern\" and \"18th Century.\" This template will serve as a fallback when a more specific template (e.g. Taxonomy: Art) is not found."),
+        ("category", "Category Archives", "Displays a post category archive. This template will serve as a fallback when a more specific template (e.g. Category: Recipes) cannot be found."),
+        ("taxonomy", "Taxonomy", "Displays a custom taxonomy archive. Like categories and tags, taxonomies have terms which you use to classify things. For example: a taxonomy named \"Art\" can have multiple terms, such as \"Modern\" and \"18th Century.\" This template will serve as a fallback when a more specific template (e.g. Taxonomy: Art) cannot be found."),
         ("date", "Date Archives", "Displays a post archive when a specific date is visited (e.g., example.com/2023/)."),
-        ("tag", "Tag Archives", "Displays a post tag archive. This template will serve as a fallback when more specific templates (e.g. Tag: Pizza) cannot be found."),
+        ("tag", "Tag Archives", "Displays a post tag archive. This template will serve as a fallback when a more specific template (e.g. Tag: Pizza) cannot be found."),
         ("attachment", "Attachment Pages", "Displays when a visitor views the dedicated page that exists for any media attachment."),
         ("search", "Search Results", "Displays when a visitor performs a search on your website."),
         ("privacy-policy", "Privacy Policy", "Displays your site's Privacy Policy page."),
@@ -345,23 +345,42 @@ pub fn from_post<C: QueryContext>(
     let id: i64 = field(post, "ID")
         .parse()
         .map_err(|_| ThemeError::Unsupported("non-numeric template ID".into()))?;
-    let kind = field(post, "post_type");
-    if kind != "wp_template" && kind != "wp_template_part" {
-        return unsupported("revisions or other post types as block templates");
+    // A revision takes its parent's post_name and post_type, and the
+    // parent's terms and meta.
+    let mut kind = field(post, "post_type");
+    let mut slug = field(post, "post_name");
+    let mut source = id;
+    if kind == "revision" {
+        let parent: i64 = field(post, "post_parent").parse().unwrap_or(0);
+        let p = ctx.table_prefix();
+        let Some(parent_row) = ctx
+            .query_rows(&format!(
+                "SELECT {POST_COLUMNS} FROM {p}posts WHERE ID = {parent} LIMIT 1"
+            ))?
+            .into_iter()
+            .next()
+        else {
+            return unsupported("template revisions without a parent");
+        };
+        kind = field(&parent_row, "post_type");
+        slug = field(&parent_row, "post_name");
+        source = parent;
     }
-    let Some(theme_term) = term_names(ctx, id, "wp_theme")?.into_iter().next() else {
+    if kind != "wp_template" && kind != "wp_template_part" {
+        return unsupported("other post types as block templates");
+    }
+    let Some(theme_term) = term_names(ctx, source, "wp_theme")?.into_iter().next() else {
         return Ok(None);
     };
     let area = if kind == "wp_template_part" {
-        term_names(ctx, id, "wp_template_part_area")?
+        term_names(ctx, source, "wp_template_part_area")?
             .into_iter()
             .next()
     } else {
         None
     };
-    let origin = single_meta(ctx, id, "origin")?;
-    let suggestion = single_meta(ctx, id, "is_wp_suggestion")?;
-    let slug = field(post, "post_name");
+    let origin = single_meta(ctx, source, "origin")?;
+    let suggestion = single_meta(ctx, source, "is_wp_suggestion")?;
     let has_theme_file =
         theme.stylesheet == theme_term && template_file(theme, &kind, &slug)?.is_some();
     let mut template = BlockTemplate {
@@ -412,7 +431,8 @@ pub fn from_post<C: QueryContext>(
     } else {
         template.area = area;
     }
-    if kind == "wp_template_part" && !single_meta(ctx, id, "_wp_ignored_hooked_blocks")?.is_empty()
+    if kind == "wp_template_part"
+        && !single_meta(ctx, source, "_wp_ignored_hooked_blocks")?.is_empty()
     {
         return unsupported("template parts with ignored hooked blocks metadata");
     }

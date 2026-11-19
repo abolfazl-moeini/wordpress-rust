@@ -1,6 +1,6 @@
 //! Image sniffing: PHP getimagesize()/exif_imagetype() for the formats the
 //! port handles, wp_get_image_mime, and the parts of wp_read_image_metadata
-//! that apply to images without EXIF, IPTC or XMP data.
+//! (crate::exif reads the embedded EXIF, IPTC and XMP data).
 use crate::MediaError;
 
 /// PHP IMAGETYPE_* constants.
@@ -177,65 +177,12 @@ pub fn wp_get_image_mime(data: &[u8]) -> Result<Option<&'static str>, MediaError
     Ok(image_type(data)?.map(type_mime))
 }
 
-/// Whether any EXIF, IPTC or XMP metadata is present that
-/// wp_read_image_metadata would read; such images refuse.
-fn has_embedded_metadata(data: &[u8], kind: i64) -> bool {
-    if data.windows(10).any(|w| w == b"<x:xmpmeta") {
-        return true;
-    }
-    match kind {
-        IMAGETYPE_JPEG => {
-            // APP1 (EXIF/XMP) or APP13 (IPTC) segments before the scan.
-            let mut at = 2;
-            while at + 4 <= data.len() && data[at] == 0xff {
-                let marker = data[at + 1];
-                if marker == 0xe1 || marker == 0xed {
-                    return true;
-                }
-                if marker == 0xda || marker == 0xd9 {
-                    return false;
-                }
-                let Some(length) = be16(data, at + 2) else {
-                    return true;
-                };
-                at += 2 + length as usize;
-            }
-            false
-        }
-        IMAGETYPE_PNG => data.windows(4).any(|w| w == b"eXIf"),
-        IMAGETYPE_WEBP => data.windows(4).any(|w| w == b"EXIF"),
-        _ => false,
-    }
-}
-
-/// wp_read_image_metadata( $file ) for an image without embedded EXIF, IPTC
-/// or XMP data: the default meta array after wp_kses_post_deep (every
-/// scalar becomes a string), in PHP key order. JPEG files without EXIF also
-/// go through exif_read_data, which finds no tags.
+/// wp_read_image_metadata( $file ): see crate::exif.
 pub fn default_image_meta(
     data: &[u8],
     size: &ImageSize,
 ) -> Result<Vec<(&'static str, MetaValue)>, MediaError> {
-    if has_embedded_metadata(data, size.image_type) {
-        return Err(MediaError::Unsupported(
-            "images with EXIF, IPTC or XMP metadata".into(),
-        ));
-    }
-    Ok(vec![
-        ("aperture", MetaValue::Text("0".into())),
-        ("credit", MetaValue::Text(String::new())),
-        ("camera", MetaValue::Text(String::new())),
-        ("caption", MetaValue::Text(String::new())),
-        ("created_timestamp", MetaValue::Text("0".into())),
-        ("copyright", MetaValue::Text(String::new())),
-        ("focal_length", MetaValue::Text("0".into())),
-        ("iso", MetaValue::Text("0".into())),
-        ("shutter_speed", MetaValue::Text("0".into())),
-        ("title", MetaValue::Text(String::new())),
-        ("orientation", MetaValue::Text("0".into())),
-        ("keywords", MetaValue::List(Vec::new())),
-        ("alt", MetaValue::Text(String::new())),
-    ])
+    crate::exif::read_image_metadata(data, size)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,7 +1,6 @@
 //! get_block_editor_settings() (wp-includes/block-editor.php) for the post
 //! editor context, with get_default_block_editor_settings(),
 //! get_allowed_mime_types() and get_block_editor_theme_styles().
-use super::editor::EditorType;
 use super::page::{Admin, lossy, option, option_bytes};
 use super::{Result, require_unhooked, text, unsupported};
 use crate::{Ctx, login};
@@ -195,11 +194,18 @@ fn default_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<Settings> {
 }
 
 /// get_block_editor_settings( $custom_settings, $block_editor_context ).
+/// A WP_Block_Editor_Context, with the `$post_ID` global the post editor
+/// sets (wp_get_post_content_block_attributes reads it).
+pub(crate) struct EditorContext<'a> {
+    pub name: &'static str,
+    pub post: Option<&'a Row>,
+    pub post_id: Option<&'a Row>,
+}
+
 pub(crate) fn get_block_editor_settings(
     ctx: &mut Ctx,
     admin: &mut Admin,
-    _ty: &EditorType,
-    post: &Row,
+    context: &EditorContext<'_>,
     custom: Vec<(String, Value)>,
 ) -> Result<Value> {
     for hook in [
@@ -353,13 +359,22 @@ pub(crate) fn get_block_editor_settings(
         "__experimentalDiscussionSettings",
         discussion_settings(ctx)?,
     );
-    if let Some(attributes) = post_content_attributes(ctx, post)? {
+    if let Some(post) = context.post_id
+        && let Some(attributes) = post_content_attributes(ctx, post)?
+    {
         settings.set("postContentAttributes", attributes);
     }
-    let id = wprs_query::wp_query::post_id(post);
-    // edit_block_binding for a post context maps to edit_post.
-    let can_bind = wprs_auth::capabilities::current_user_can(ctx, b"edit_post", &[Value::Int(id)])
-        .map_err(|e| e.to_string())?;
+    // edit_block_binding: edit_post for a post context, edit_theme_options
+    // in the site editor, do_not_allow otherwise.
+    let can_bind = match context.post {
+        Some(post) => {
+            let id = wprs_query::wp_query::post_id(post);
+            wprs_auth::capabilities::current_user_can(ctx, b"edit_post", &[Value::Int(id)])
+                .map_err(|e| e.to_string())?
+        }
+        None if context.name == "core/edit-site" => admin.can(ctx, "edit_theme_options")?,
+        None => false,
+    };
     settings.set("canUpdateBlockBindings", Value::Bool(can_bind));
     settings.set("canEditCSS", Value::Bool(admin.can(ctx, "edit_css")?));
     let _ = settings.get("styles");
@@ -387,7 +402,7 @@ fn custom_css(ctx: &mut Ctx) -> Result<Vec<u8>> {
 }
 
 /// get_block_editor_theme_styles(): the theme's add_editor_style() sheets.
-fn theme_styles(ctx: &mut Ctx) -> Result<Vec<Value>> {
+pub(crate) fn theme_styles(ctx: &mut Ctx) -> Result<Vec<Value>> {
     let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
     for path in theme.editor_styles {

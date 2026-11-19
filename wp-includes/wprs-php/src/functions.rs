@@ -91,6 +91,196 @@ pub fn parse_str(query: &[u8]) -> Option<crate::PhpArray> {
     Some(out)
 }
 
+/// PHP parse_str/$_GET population including bracketed array keys
+/// (php_register_variable_ex): `a[]=1&a[x][y]=2`. Names are urldecoded,
+/// leading spaces dropped, and ` `/`.` before the first `[` become `_`; an
+/// unterminated first `[` also becomes `_`; text after an unterminated later
+/// `[` or after a closing `]` not followed by `[` is ignored.
+pub fn parse_str_arrays(query: &[u8]) -> crate::PhpArray {
+    use crate::{Key, PhpArray, Value};
+    fn next_index(array: &PhpArray) -> i64 {
+        array
+            .iter()
+            .filter_map(|(k, _)| match k {
+                Key::Int(n) => Some(*n + 1),
+                Key::String(_) => None,
+            })
+            .max()
+            .unwrap_or(0)
+            .max(0)
+    }
+    fn assign(array: &mut PhpArray, path: &[Option<Vec<u8>>], value: Value) {
+        let (first, rest) = path.split_first().expect("non-empty path");
+        let key = match first {
+            Some(name) => Key::from_bytes(name.clone()),
+            None => Key::Int(next_index(array)),
+        };
+        if rest.is_empty() {
+            array.insert(key, value);
+            return;
+        }
+        if !matches!(array.get(&key), Some(Value::Array(_))) {
+            array.insert(key.clone(), Value::Array(PhpArray::new()));
+        }
+        if let Some(Value::Array(inner)) = array.get_mut(&key) {
+            assign(inner, rest, value);
+        }
+    }
+    let mut out = PhpArray::new();
+    for pair in query.split(|c| *c == b'&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (name, value) = match pair.iter().position(|c| *c == b'=') {
+            Some(at) => (&pair[..at], &pair[at + 1..]),
+            None => (pair, &b""[..]),
+        };
+        let mut name = urldecode(name);
+        while name.first() == Some(&b' ') {
+            name.remove(0);
+        }
+        let open = name.iter().position(|c| *c == b'[');
+        let base_end = open.unwrap_or(name.len());
+        let mut base: Vec<u8> = name[..base_end]
+            .iter()
+            .map(|c| if matches!(*c, b' ' | b'.') { b'_' } else { *c })
+            .collect();
+        if base.is_empty() {
+            continue;
+        }
+        let mut path: Vec<Option<Vec<u8>>> = Vec::new();
+        if let Some(open) = open {
+            let mut at = open;
+            loop {
+                // name[at] is '['.
+                let Some(close) = name[at + 1..].iter().position(|c| *c == b']') else {
+                    if path.is_empty() {
+                        // Not an index: the '[' becomes '_' and the rest stays.
+                        base.push(b'_');
+                        base.extend_from_slice(&name[at + 1..]);
+                    }
+                    break;
+                };
+                let index = &name[at + 1..at + 1 + close];
+                path.push(if index.is_empty() {
+                    None
+                } else {
+                    Some(index.to_vec())
+                });
+                let after = at + 1 + close + 1;
+                if name.get(after) != Some(&b'[') {
+                    break;
+                }
+                at = after;
+            }
+        }
+        let value = Value::String(urldecode(value));
+        let mut full = vec![Some(base)];
+        full.extend(path);
+        assign(&mut out, &full, value);
+    }
+    out
+}
+
+/// json_encode( json_decode( $text, true ) ) with PHP's default flags for a
+/// decoded JSON value: `/` escaped, non-ASCII as \uXXXX, empty objects as
+/// `[]` (they decode to empty arrays) and lists packed. Numbers keep their
+/// decoded form; None for a number PHP would print differently (exponents,
+/// fractions with trailing zeros) so callers can refuse.
+pub fn json_encode_decoded(value: &serde_json::Value) -> Option<String> {
+    fn number(n: &serde_json::Number, out: &mut String) -> Option<()> {
+        let text = n.to_string();
+        let float = text.contains(['.', 'e', 'E']);
+        if !float {
+            // Integers beyond i64 decode to floats in PHP.
+            text.parse::<i64>().ok()?;
+            out.push_str(&text);
+            return Some(());
+        }
+        if text.contains(['e', 'E']) {
+            return None;
+        }
+        let (int, frac) = text.split_once('.')?;
+        let frac = frac.trim_end_matches('0');
+        if frac.is_empty() {
+            // PHP prints integral floats with a ".0".
+            out.push_str(int);
+            out.push_str(".0");
+        } else {
+            out.push_str(int);
+            out.push('.');
+            out.push_str(frac);
+        }
+        Some(())
+    }
+    fn string(s: &str, out: &mut String) {
+        out.push('"');
+        for c in s.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '/' => out.push_str("\\/"),
+                '\u{8}' => out.push_str("\\b"),
+                '\u{c}' => out.push_str("\\f"),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c if c.is_ascii() => out.push(c),
+                c => {
+                    let mut units = [0u16; 2];
+                    for unit in c.encode_utf16(&mut units) {
+                        out.push_str(&format!("\\u{unit:04x}"));
+                    }
+                }
+            }
+        }
+        out.push('"');
+    }
+    fn write(value: &serde_json::Value, out: &mut String) -> Option<()> {
+        match value {
+            serde_json::Value::Null => out.push_str("null"),
+            serde_json::Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+            serde_json::Value::Number(n) => number(n, out)?,
+            serde_json::Value::String(s) => string(s, out),
+            serde_json::Value::Array(items) => {
+                out.push('[');
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    write(item, out)?;
+                }
+                out.push(']');
+            }
+            serde_json::Value::Object(map) => {
+                // An object whose keys are 0..n decodes to a packed list.
+                let packed = map.keys().enumerate().all(|(i, k)| *k == i.to_string());
+                if packed {
+                    out.push('[');
+                } else {
+                    out.push('{');
+                }
+                for (i, (key, item)) in map.iter().enumerate() {
+                    if i > 0 {
+                        out.push(',');
+                    }
+                    if !packed {
+                        string(key, out);
+                        out.push(':');
+                    }
+                    write(item, out)?;
+                }
+                out.push(if packed { ']' } else { '}' });
+            }
+        }
+        Some(())
+    }
+    let mut out = String::new();
+    write(value, &mut out)?;
+    Some(out)
+}
+
 /// parse_str() that also accepts the plain list form `name[]=value`
 /// (appended to `$name`, replacing a string value) and the integer-keyed
 /// form `name[5]=value` (a canonical decimal key). Every other bracketed
@@ -176,6 +366,59 @@ pub fn md5_hex(data: &[u8]) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Key, Value};
+
+    fn get<'a>(array: &'a crate::PhpArray, key: &str) -> &'a Value {
+        array
+            .get(&Key::from_bytes(key.as_bytes().to_vec()))
+            .expect("key")
+    }
+
+    #[test]
+    fn parse_str_arrays_matches_php_register_variable() {
+        let out = parse_str_arrays(
+            b"status%5B0%5D=publish&status%5B1%5D=draft&a[]=x&a[]=y&b[k][j]=1&c[d=2&e.f=3&g[h]x=4",
+        );
+        let Value::Array(status) = get(&out, "status") else {
+            panic!()
+        };
+        assert_eq!(
+            status.get(&Key::Int(1)),
+            Some(&Value::String(b"draft".to_vec()))
+        );
+        let Value::Array(a) = get(&out, "a") else {
+            panic!()
+        };
+        assert_eq!(a.get(&Key::Int(1)), Some(&Value::String(b"y".to_vec())));
+        let Value::Array(b) = get(&out, "b") else {
+            panic!()
+        };
+        let Value::Array(k) = get(b, "k") else {
+            panic!()
+        };
+        assert_eq!(get(k, "j"), &Value::String(b"1".to_vec()));
+        assert_eq!(get(&out, "c_d"), &Value::String(b"2".to_vec()));
+        assert_eq!(get(&out, "e_f"), &Value::String(b"3".to_vec()));
+        let Value::Array(g) = get(&out, "g") else {
+            panic!()
+        };
+        assert_eq!(get(g, "h"), &Value::String(b"4".to_vec()));
+    }
+
+    #[test]
+    fn json_encode_decoded_uses_php_defaults() {
+        let value: serde_json::Value =
+            serde_json::from_str(r#"{"a":"x/y","b":[1,2.50,{}],"c":"é","d":{"0":"z"}}"#).unwrap();
+        assert_eq!(
+            json_encode_decoded(&value).unwrap(),
+            r#"{"a":"x\/y","b":[1,2.5,[]],"c":"\u00e9","d":["z"]}"#
+        );
+    }
 }
 
 #[cfg(test)]

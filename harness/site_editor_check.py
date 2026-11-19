@@ -45,6 +45,370 @@ def requests(data):
     for state in ['no-template-parts', 'custom-header']:
         out.append((f'administrator:{state}:post-new', 'administrator', 'GET', '/wp-admin/post-new.php', None, state))
         out.append((f'author:{state}:post-new', 'author', 'GET', '/wp-admin/post-new.php', None, state))
+    out.extend(site_editor_requests())
+    return out
+
+
+# The requests a browser session in the reference site editor made
+# (recorded with headless Chrome): the screen for each sidebar section and
+# canvas, the REST reads each one sends after load, and the saves. `{gs}`
+# is the active theme's user global styles post.
+SCREENS = [
+    ('root', ''),
+    ('styles', '?p=%2Fstyles'),
+    ('navigation', '?p=%2Fnavigation'),
+    ('pages', '?p=%2Fpage'),
+    ('templates', '?p=%2Ftemplate'),
+    ('patterns', '?p=%2Fpattern'),
+    ('template-parts', '?p=%2Fpattern&postType=wp_template_part'),
+    ('template-home', '?p=%2Fwp_template%2Ftwentytwentyfive%2F%2Fhome&canvas=edit'),
+    ('part-header', '?p=%2Fwp_template_part%2Ftwentytwentyfive%2F%2Fheader&canvas=edit'),
+    ('page-2', '?p=%2Fpage%2F2&canvas=edit'),
+    ('legacy-styles', '?path=%2Fwp_global_styles'),
+    ('legacy-navigation', '?postType=wp_navigation'),
+    ('legacy-template', '?postType=wp_template&postId=twentytwentyfive%2F%2Fhome'),
+]
+READS = [
+    ('templates', '/wp/v2/templates&context=edit&per_page=-1'),
+    ('template-parts', '/wp/v2/template-parts&context=edit&per_page=-1'),
+    ('template-parts-100', '/wp/v2/template-parts&context=edit&per_page=100'),
+    ('template-parts-author-text', '/wp/v2/template-parts&context=edit&per_page=100&_fields=id%2Cauthor_text'),
+    ('template-parts-header-area', '/wp/v2/template-parts&area=header'),
+    ('template-home', '/wp/v2/templates/twentytwentyfive//home&context=edit'),
+    ('template-home-theme', '/wp/v2/templates/twentytwentyfive//home&context=edit&source=theme'),
+    ('template-custom', '/wp/v2/templates/twentytwentyfive//wprs-cap-template&context=edit'),
+    ('template-missing', '/wp/v2/templates/twentytwentyfive//nothing&context=edit'),
+    ('template-view', '/wp/v2/templates/twentytwentyfive//page'),
+    ('part-header', '/wp/v2/template-parts/twentytwentyfive//header&context=edit'),
+    ('part-footer', '/wp/v2/template-parts/twentytwentyfive//footer&context=edit'),
+    ('part-draft', '/wp/v2/template-parts/twentytwentyfive//wprs-cap-template-part&context=edit'),
+    ('lookup-home', '/wp/v2/templates/lookup&slug=home'),
+    ('lookup-front-page', '/wp/v2/templates/lookup&slug=front-page'),
+    ('lookup-page-sample', '/wp/v2/templates/lookup&slug=page-sample-page'),
+    ('types-wp-template', '/wp/v2/types/wp_template&context=edit'),
+    ('types-wp-template-part', '/wp/v2/types/wp_template_part&context=edit'),
+    ('types-wp-block', '/wp/v2/types/wp_block&context=edit'),
+    ('types-page', '/wp/v2/types/page&context=edit'),
+    ('global-styles', '/wp/v2/global-styles/{gs}&context=edit'),
+    ('global-styles-revisions', '/wp/v2/global-styles/{gs}/revisions&per_page=100&page=1'),
+    ('global-styles-theme', '/wp/v2/global-styles/themes/twentytwentyfive&context=view'),
+    ('global-styles-variations', '/wp/v2/global-styles/themes/twentytwentyfive/variations&context=view'),
+    ('navigation', '/wp/v2/navigation&context=edit'),
+    ('navigation-preload', '/wp/v2/navigation&context=edit&per_page=100&order=desc&orderby=date&status%5B0%5D=publish&status%5B1%5D=draft'),
+    ('navigation-4', '/wp/v2/navigation/4&context=edit'),
+    ('navigation-fallback', '/wp-block-editor/v1/navigation-fallback&_embed=true'),
+    ('view-config-page', '/wp/v2/view-config&kind=postType&name=page'),
+    ('view-config-template', '/wp/v2/view-config&kind=postType&name=wp_template&_fields=default_layouts%2Cdefault_view%2Cview_list'),
+    ('view-config-part', '/wp/v2/view-config&kind=postType&name=wp_template_part&_fields=view_list'),
+    ('view-config-block', '/wp/v2/view-config&kind=postType&name=wp_block&_fields=default_layouts%2Cdefault_view'),
+    ('view-config-post', '/wp/v2/view-config&kind=postType&name=post'),
+    ('view-config-category', '/wp/v2/view-config&kind=taxonomy&name=category'),
+    ('view-config-root', '/wp/v2/view-config&kind=root&name=site'),
+    ('view-config-unknown-type', '/wp/v2/view-config&kind=postType&name=nothing'),
+    ('view-config-missing', '/wp/v2/view-config&kind=postType'),
+    ('post-taxonomies', '/wp/v2/taxonomies&context=edit&type=post&per_page=100'),
+    ('page-taxonomies', '/wp/v2/taxonomies&type=page'),
+    ('theme-editors', '/wp/v2/users&context=view&per_page=100&_fields=id%2Cname%2Cavatar_urls&capabilities%5B0%5D=edit_theme_options'),
+    ('pages-notes', '/wp/v2/comments&context=edit&post%5B0%5D=28&post%5B1%5D=2&type=note&status=all&per_page=100&_fields=id%2Cpost'),
+    ('blocks', '/wp/v2/blocks&context=edit&per_page=100'),
+    ('pattern-categories', '/wp/v2/wp_pattern_category&context=view&per_page=100&_fields=id%2Cname%2Cdescription%2Cslug'),
+    ('pages-menu-order', '/wp/v2/pages&context=edit&per_page=100&_fields=id%2Clink%2Cmenu_order%2Cparent%2Ctitle%2Ctype&orderby=menu_order&order=asc'),
+    ('page-notes', '/wp/v2/comments&context=edit&post=2&type=note&status=all&per_page=100'),
+    ('latest-posts', '/wp/v2/posts&context=edit&offset=0&order=desc&orderby=date&per_page=3&ignore_sticky=false'),
+    ('page-2-autosaves', '/wp/v2/pages/2/autosaves&context=edit'),
+    ('settings', '/wp/v2/settings'),
+]
+# The site editor's navigation sidebar lists classic menus (recorded on
+# every site editor load). `{menu}` is the fixture's classic menu term ID.
+MENU_READS = [
+    ('menus', '/wp/v2/menus&context=view&per_page=100&_locale=user'),
+    ('menus-edit', '/wp/v2/menus&context=edit'),
+    ('menus-embed', '/wp/v2/menus&context=embed'),
+    ('menus-fields', '/wp/v2/menus&_fields=id%2Clocations%2Cauto_add'),
+    ('menus-slug', '/wp/v2/menus&slug=wprs-cap-menu&orderby=slug&order=desc'),
+    ('menu', '/wp/v2/menus/{menu}'),
+    ('menu-edit', '/wp/v2/menus/{menu}&context=edit'),
+    ('menu-embed', '/wp/v2/menus/{menu}&context=embed'),
+    ('menu-missing', '/wp/v2/menus/999999'),
+]
+# The Typography styles' font library (Manage fonts): `{font}`/`{font2}`
+# are the fonts state's font families, `{face}` the first face of `{font}`.
+FONT_READS = [
+    ('font-library', '/wp/v2/font-families&context=edit&_embed=true&_locale=user'),
+    ('font-families', '/wp/v2/font-families'),
+    ('font-families-embed', '/wp/v2/font-families&context=embed'),
+    ('font-families-slug', '/wp/v2/font-families&slug=wprs-sans&per_page=1&_embed=true'),
+    ('font-families-page-2', '/wp/v2/font-families&per_page=1&page=2&order=asc'),
+    ('font-families-page-9', '/wp/v2/font-families&page=9'),
+    ('font-families-orderby-include', '/wp/v2/font-families&orderby=include'),
+    ('font-families-include', '/wp/v2/font-families&include%5B0%5D={font2}&include%5B1%5D={font}&orderby=include'),
+    ('font-families-fields', '/wp/v2/font-families&_fields=id%2Cfont_faces'),
+    ('font-family', '/wp/v2/font-families/{font}&context=edit'),
+    ('font-family-missing', '/wp/v2/font-families/999999'),
+    ('font-family-not-font', '/wp/v2/font-families/1'),
+    ('font-faces', '/wp/v2/font-families/{font}/font-faces&context=edit'),
+    ('font-faces-bad-parent', '/wp/v2/font-families/999999/font-faces'),
+    ('font-face', '/wp/v2/font-families/{font}/font-faces/{face}'),
+    ('font-face-mismatch', '/wp/v2/font-families/{font2}/font-faces/{face}'),
+    ('font-face-fields', '/wp/v2/font-families/{font}/font-faces/{face}&_fields=parent%2Cfont_face_settings'),
+]
+OPTIONS = [
+    ('templates', '/wp/v2/templates'),
+    ('template-parts', '/wp/v2/template-parts'),
+    ('navigation', '/wp/v2/navigation'),
+    ('navigation-4', '/wp/v2/navigation/4'),
+    ('global-styles', '/wp/v2/global-styles/{gs}'),
+    ('settings', '/wp/v2/settings'),
+    ('blocks', '/wp/v2/blocks'),
+    ('menus', '/wp/v2/menus'),
+    ('menu', '/wp/v2/menus/{menu}'),
+    ('font-families', '/wp/v2/font-families'),
+    ('font-family', '/wp/v2/font-families/{font}'),
+    ('font-faces', '/wp/v2/font-families/{font}/font-faces'),
+]
+HEADER = ('<!-- wp:group {"layout":{"type":"constrained"}} -->\n<div class="wp-block-group">'
+          '<!-- wp:site-title /-->\n\n<!-- wp:paragraph -->\n<p>Edited header</p>\n<!-- /wp:paragraph --></div>\n'
+          '<!-- /wp:group -->')
+NAV_ITEMS = ('<!-- wp:navigation-link {"label":"Home","url":"http://127.0.0.1:8081/","kind":"custom","isTopLevelLink":true} /-->\n\n'
+             '<!-- wp:navigation-link {"label":"Sample Page","type":"page","id":2,"url":"http://127.0.0.1:8081/?page_id=2","kind":"post-type","isTopLevelLink":true} /-->\n\n'
+             '<!-- wp:navigation-submenu {"label":"More","url":"http://127.0.0.1:8081/?cat=1","kind":"custom"} -->'
+             '<!-- wp:navigation-link {"label":"Elsewhere","url":"https://example.org/","kind":"custom","opensInNewTab":true} /-->'
+             '<!-- /wp:navigation-submenu -->')
+HEADER_WITH_NAV = ('<!-- wp:group {"align":"full","layout":{"type":"default"}} -->\n<div class="wp-block-group alignfull">'
+                   '<!-- wp:site-title {"level":0} /-->\n'
+                   '<!-- wp:navigation {"ref":4,"overlayBackgroundColor":"base","overlayTextColor":"contrast","layout":{"type":"flex","justifyContent":"right","flexWrap":"wrap"}} /-->'
+                   '</div>\n<!-- /wp:group -->')
+FOOTNOTE_CONTENT = ('<!-- wp:paragraph -->\n<p>Footnoted text<sup data-fn="f1a2b3c4-0000-4000-8000-000000000001" class="fn">'
+                    '<a href="#f1a2b3c4-0000-4000-8000-000000000001" id="f1a2b3c4-0000-4000-8000-000000000001-link">1</a></sup></p>\n'
+                    '<!-- /wp:paragraph -->\n\n<!-- wp:footnotes /-->')
+FOOTNOTES = '[{"content":"A note","id":"f1a2b3c4-0000-4000-8000-000000000001"}]'
+# Saves, each with the reads that show their effect (`steps`).
+SAVES = [
+    ('save-header', [
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header', {'id': 'twentytwentyfive//header', 'content': HEADER}),
+        ('GET', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header/revisions&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header',
+         {'id': 'twentytwentyfive//header', 'content': HEADER.replace('Edited header', 'Edited again'), 'title': 'My header'}),
+        ('GET', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header/revisions&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/template-parts&context=edit&per_page=-1', None),
+        ('GET', '/', None),
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header&source=theme', {}),
+        ('GET', '/?p=1', None),
+    ]),
+    ('save-home-template', [
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//home',
+         {'id': 'twentytwentyfive//home', 'content': '<!-- wp:template-part {"slug":"header"} /-->\n\n<!-- wp:paragraph -->\n<p>Edited home</p>\n<!-- /wp:paragraph -->'}),
+        ('GET', '/?rest_route=/wp/v2/templates&context=edit&per_page=-1', None),
+        ('GET', '/', None),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//home&source=theme', {}),
+        ('GET', '/', None),
+    ]),
+    ('create-template', [
+        ('POST', '/?rest_route=/wp/v2/templates',
+         {'slug': 'page-sample-page', 'title': 'Sample page template', 'content': '<!-- wp:paragraph -->\n<p>Custom</p>\n<!-- /wp:paragraph -->'}),
+        ('GET', '/?rest_route=/wp/v2/templates/lookup&slug=page-sample-page', None),
+        ('GET', '/?page_id=2', None),
+        ('DELETE', '/?rest_route=/wp/v2/templates/twentytwentyfive//page-sample-page&force=true', None),
+        ('GET', '/?page_id=2', None),
+    ]),
+    ('save-global-styles', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'background': '#ff0000'}}}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&per_page=100&page=1', None),
+        ('GET', '/', None),
+    ]),
+    ('save-style-variation', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'color': {'palette': {'theme': [{'color': '#111111', 'name': 'Base', 'slug': 'base'}]}}},
+          'styles': {'typography': {'fontSize': '20px'}}, 'title': 'Evening'}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > Typography: text and heading fonts, sizes, a block's size and a
+    # custom font size preset, then the front end.
+    ('save-typography', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {
+            'id': '{gs}',
+            'settings': {'typography': {'fontSizes': {'custom': [
+                {'name': 'Huge', 'slug': 'huge', 'size': '4rem'}]}}},
+            'styles': {
+                'typography': {'fontFamily': 'var:preset|font-family|fira-code', 'fontSize': 'var:preset|font-size|large',
+                               'lineHeight': '1.6', 'letterSpacing': '0.02em'},
+                'elements': {
+                    'heading': {'typography': {'fontFamily': 'var:preset|font-family|manrope', 'fontWeight': '700'}},
+                    'link': {'typography': {'textDecoration': 'none'}},
+                    'h1': {'typography': {'fontSize': 'var:preset|font-size|huge'}},
+                },
+                'blocks': {'core/paragraph': {'typography': {'fontSize': '18px', 'fontStyle': 'italic'}}},
+            },
+        }),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('GET', '/', None),
+        ('GET', '/?p=1', None),
+    ]),
+    ('save-site-identity', [
+        ('POST', '/?rest_route=/wp/v2/settings', {'title': 'Edited Title', 'description': 'Edited tagline'}),
+        ('GET', '/', None),
+    ]),
+    ('save-site-logo', [
+        ('POST', '/?rest_route=/wp/v2/settings', {'site_logo': 32, 'site_icon': 32}),
+        ('GET', '/?rest_route=/&_fields=description,gmt_offset,home,image_max_bit_depth,image_sizes,image_size_threshold,image_strip_meta,name,site_icon,site_icon_url,site_logo,timezone_string,url,page_for_posts,page_on_front,show_on_front', None),
+        ('GET', '/', None),
+        ('POST', '/?rest_route=/wp/v2/settings', {'site_logo': 0}),
+        ('GET', '/?p=1', None),
+    ]),
+    ('footnotes-post', [
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': FOOTNOTE_CONTENT, 'meta': {'footnotes': FOOTNOTES}}),
+        ('GET', '/?rest_route=/wp/v2/posts/1/revisions&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'meta': {'footnotes': FOOTNOTES.replace('A note', 'An edited note')}}),
+        ('GET', '/?rest_route=/wp/v2/posts/1/revisions&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': FOOTNOTE_CONTENT, 'meta': {'footnotes': FOOTNOTES.replace('A note', 'An edited note')}}),
+        ('GET', '/?rest_route=/wp/v2/posts/1&context=edit', None),
+        ('GET', '/?p=1', None),
+    ]),
+    ('footnotes-page-create', [
+        ('POST', '/?rest_route=/wp/v2/pages',
+         {'title': 'Footnoted', 'status': 'publish', 'content': FOOTNOTE_CONTENT, 'meta': {'footnotes': FOOTNOTES}}),
+        ('GET', '/?pagename=footnoted', None),
+    ]),
+    ('create-navigation', [
+        ('POST', '/?rest_route=/wp/v2/navigation',
+         {'title': 'Main menu', 'status': 'publish', 'content': '<!-- wp:navigation-link {"label":"Home","url":"/","kind":"custom"} /-->'}),
+        ('GET', '/?rest_route=/wp/v2/navigation&context=edit&per_page=100&order=desc&orderby=date&status%5B0%5D=publish&status%5B1%5D=draft', None),
+        ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': '<!-- wp:navigation-link {"label":"About","url":"/about","kind":"custom"} /-->'}),
+        ('GET', '/?rest_route=/wp/v2/navigation/4&context=edit', None),
+        ('GET', '/', None),
+    ]),
+    ('navigation-ref', [
+        ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': NAV_ITEMS}),
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header',
+         {'id': 'twentytwentyfive//header', 'content': HEADER_WITH_NAV}),
+        ('GET', '/', None),
+        ('GET', '/?page_id=2', None),
+    ]),
+]
+
+# The heartbeat (wp-admin/admin-ajax.php) a browser session sends from the
+# post editor, the site editor and the posts list (recorded with headless
+# Chrome), with `{hb}` the actor's heartbeat nonce and `{hb-old}` the one of
+# the previous nonce tick. Bodies are form-encoded strings.
+HB = '&interval=10&_nonce={hb}&action=heartbeat&has_focus=true'
+LOCKED = '&'.join(f'data%5Bwp-check-locked-posts%5D%5B%5D=post-{i}' for i in (11, 1, 10, 9, 0)) \
+    + '&data%5Bwp-check-locked-posts%5D%5B%5D=xyz'
+AJAX = [
+    ('heartbeat-post-lock', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1' + HB + '&screen_id=post'),
+    ]),
+    ('heartbeat-site-editor', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'interval=60&_nonce={hb}&action=heartbeat&screen_id=site-editor&has_focus=true'),
+    ]),
+    ('heartbeat-locked-posts', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', LOCKED + HB + '&screen_id=edit-post'),
+    ]),
+    ('post-locked:heartbeat-lock-error', 'administrator', 'post-locked', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1' + HB + '&screen_id=post'),
+        ('POST', '/wp-admin/admin-ajax.php', LOCKED + HB + '&screen_id=edit-post'),
+    ]),
+    ('post-locked:heartbeat-own-lock', 'editor', 'post-locked', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1' + HB + '&screen_id=post'),
+        ('POST', '/wp-admin/admin-ajax.php', LOCKED + HB + '&screen_id=edit-post'),
+    ]),
+    ('heartbeat-old-nonce', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-nonces%5D%5Bpost_id%5D=1'
+         '&data%5Bwp-refresh-metabox-loader-nonces%5D%5Bpost_id%5D=1'
+         '&data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1&interval=10&_nonce={hb-old}&action=heartbeat&screen_id=post'),
+    ]),
+    ('heartbeat-expired-nonce', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-nonces%5D%5Bpost_id%5D=1'
+         '&data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1&interval=10&_nonce=0123456789&action=heartbeat&screen_id=post'),
+    ]),
+    ('heartbeat-no-nonce', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'interval=60&action=heartbeat&screen_id=site-editor'),
+    ]),
+    ('heartbeat-scalar-data', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data=text' + HB + '&screen_id=Post%20Screen'),
+    ]),
+    ('heartbeat-no-action', 'administrator', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'interval=60&_nonce={hb}'),
+    ]),
+    ('heartbeat-post-lock', 'author', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1' + HB + '&screen_id=post'),
+    ]),
+    ('heartbeat-post-lock', 'editor', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1' + HB + '&screen_id=post'),
+    ]),
+    ('heartbeat', 'anonymous', 'site-editor', [
+        ('POST', '/wp-admin/admin-ajax.php', 'data%5Bwp-refresh-post-lock%5D%5Bpost_id%5D=1&interval=60&_nonce=x&action=heartbeat&screen_id=front'),
+        ('POST', '/wp-admin/admin-ajax.php', 'interval=60'),
+    ]),
+]
+
+
+# Path placeholders resolved on the reference by slug, because fixture IDs
+# differ between harness instances.
+PLACEHOLDERS = {
+    '{menu}': 'echo (int) get_term_by( "slug", "wprs-cap-menu", "nav_menu" )->term_id;',
+    '{font}': 'echo (int) get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID;',
+    '{font2}': 'echo (int) get_page_by_path( "wprs-serif", OBJECT, "wp_font_family" )->ID;',
+    '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
+}
+
+
+def ajax_fetch(fetch, base, path, user, body):
+    """A browser's form POST to admin-ajax.php with the wp-admin cookies."""
+    headers = {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}
+    if user.get('admin_cookie'):
+        headers['Cookie'] = user['admin_cookie']
+    return fetch(base, path, headers, 'POST', body.encode())
+
+
+def site_editor_requests():
+    out = []
+    for name, role, state, steps in AJAX:
+        out.append((f'{role}:{name}', role, 'STEPS', '', steps, state))
+    for name, query in SCREENS:
+        out.append((f'administrator:screen-{name}', 'administrator', 'GET', '/wp-admin/site-editor.php' + query, None, 'site-editor'))
+    out.append(('administrator:fresh-theme:screen-root', 'administrator', 'GET', '/wp-admin/site-editor.php', None, 'fresh-theme'))
+    for role in ['editor', 'author', 'subscriber']:
+        out.append((f'{role}:screen-root', role, 'GET', '/wp-admin/site-editor.php', None, 'site-editor'))
+    for name, route in READS:
+        out.append((f'administrator:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'site-editor'))
+    for name, route in MENU_READS:
+        out.append((f'administrator:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'site-editor'))
+        out.append((f'administrator:menu-options:{name}', 'administrator', 'GET', '/?rest_route=' + route, None,
+                    'menu-options'))
+    for name, route in FONT_READS:
+        out.append((f'administrator:fonts:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'fonts'))
+    for role in ['editor', 'author', 'subscriber', 'anonymous']:
+        out.append((f'{role}:fonts:font-library', role, 'GET', '/?rest_route=' + FONT_READS[0][1], None, 'fonts'))
+        out.append((f'{role}:fonts:font-family', role, 'GET', '/?rest_route=/wp/v2/font-families/{font}', None, 'fonts'))
+        out.append((f'{role}:fonts:font-face', role, 'GET', '/?rest_route=' + FONT_READS[14][1], None, 'fonts'))
+    for role in ['editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        out.append((f'{role}:menus', role, 'GET', '/?rest_route=' + MENU_READS[0][1], None, 'site-editor'))
+        out.append((f'{role}:menu', role, 'GET', '/?rest_route=/wp/v2/menus/{menu}', None, 'site-editor'))
+        out.append((f'{role}:menus-edit', role, 'GET', '/?rest_route=/wp/v2/menus&context=edit', None, 'site-editor'))
+    for role in ['editor', 'author', 'subscriber']:
+        out.append((f'{role}:theme-editors', role, 'GET', '/?rest_route=/wp/v2/users&context=view&per_page=100&_fields=id%2Cname%2Cavatar_urls&capabilities%5B0%5D=edit_theme_options', None, 'site-editor'))
+        out.append((f'{role}:users', role, 'GET', '/?rest_route=/wp/v2/users&per_page=100', None, 'site-editor'))
+    for role in ['author', 'subscriber', 'anonymous']:
+        out.append((f'{role}:view-config-page', role, 'GET', '/?rest_route=/wp/v2/view-config&kind=postType&name=page', None, 'site-editor'))
+        out.append((f'{role}:view-config-root', role, 'GET', '/?rest_route=/wp/v2/view-config&kind=root&name=site', None, 'site-editor'))
+    for role in ['editor', 'author', 'contributor', 'anonymous']:
+        out.append((f'{role}:templates', role, 'GET', '/?rest_route=/wp/v2/templates&context=edit&per_page=-1', None, 'site-editor'))
+        out.append((f'{role}:navigation', role, 'GET', '/?rest_route=/wp/v2/navigation&context=edit', None, 'site-editor'))
+    out.append(('administrator:no-navigation:navigation-fallback', 'administrator', 'GET',
+                '/?rest_route=/wp-block-editor/v1/navigation-fallback&_embed=true', None, 'no-navigation'))
+    # The front end creates the fallback menu when none is published.
+    out.append(('anonymous:no-navigation:front-page', 'anonymous', 'GET', '/', None, 'no-navigation'))
+    for name, route in OPTIONS:
+        state = 'fonts' if name.startswith('font') else 'site-editor'
+        out.append((f'administrator:options-{name}', 'administrator', 'OPTIONS', '/?rest_route=' + route, None, state))
+    for role in ['author', 'subscriber']:
+        out.append((f'{role}:options-font-families', role, 'OPTIONS', '/?rest_route=/wp/v2/font-families', None, 'fonts'))
+        out.append((f'{role}:options-menus', role, 'OPTIONS', '/?rest_route=/wp/v2/menus', None, 'site-editor'))
+    for name, steps in SAVES:
+        out.append((f'administrator:{name}', 'administrator', 'STEPS', '', steps, 'site-editor'))
+    out.append(('editor:save-header', 'editor', 'STEPS', '', SAVES[0][1][:1], 'site-editor'))
     return out
 
 
@@ -82,6 +446,9 @@ def cases(native, root, local, binary, config, selected, fetch):
         for role, user in admin['users'].items():
             data['users'][role]['admin_cookie'] = user['cookie']
         data['users']['anonymous']['admin_cookie'] = ''
+        nonces = json.loads(native.wp('eval-file', state_php, 'nonces'))
+        for role, user in data['users'].items():
+            user['heartbeat'] = nonces.get(role, {'current': '', 'previous': ''})
         if not snapshot('transfer')['passed']:
             raise RuntimeError('Site editor fixture transfer differs')
         with (local / 'site-editor-server.log').open('w') as log:
@@ -101,46 +468,66 @@ def cases(native, root, local, binary, config, selected, fetch):
             origins = {'reference': instance.reference_base(), 'wprs': base}
             for name, role, method, path, body, state in requests(data):
                 case_id = PREFIX + name
-                if selected not in (None, PREFIX, case_id):
+                # A selection ending in `*` runs every case with that prefix.
+                if selected not in (None, PREFIX, case_id) and not (
+                        selected.endswith('*') and case_id.startswith(selected[:-1])):
                     continue
                 user = data['users'][role]
                 # Reads without a state compare responses only; screens,
                 # writes and states also compare the database state.
                 write = bool(state) or method != 'GET' or path.startswith('/wp-admin/')
                 diffs = []
+                responses = None
                 if not write:
                     responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
                     diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
                 else:
-                    # Screens embed time() (edit locks): when the two requests straddle
-                    # a second boundary under load, restore and send them again.
-                    for attempt in range(3):
-                        native.wp('eval-file', checkpoint_php, 'save', str(prepared))
-                        try:
-                            if state:
-                                native.wp('eval-file', state_php, 'state', state)
-                                if not snapshot('transfer')['passed']:
-                                    raise RuntimeError('Site editor state transfer differs')
+                    native.wp('eval-file', checkpoint_php, 'save', str(prepared))
+                    try:
+                        if state:
+                            native.wp('eval-file', state_php, 'state', state)
+                            if not snapshot('transfer')['passed']:
+                                raise RuntimeError('Site editor state transfer differs')
+                        styles = native.wp('eval', 'echo (int) WP_Theme_JSON_Resolver::get_user_global_styles_post_id();') \
+                            if state == 'site-editor' else ''
+                        steps = body if method == 'STEPS' else [(method, path, body)]
+                        for step_method, step_path, step_body in steps:
+                            step_path = step_path.replace('{gs}', styles)
+                            for placeholder, php in PLACEHOLDERS.items():
+                                if placeholder in step_path:
+                                    step_path = step_path.replace(placeholder, native.wp('eval', php))
+                            if step_body is not None:
+                                step_body = json.loads(json.dumps(step_body).replace('"{gs}"', styles or '0'))
+                            # The front end is read logged out.
+                            actor = user if step_path.startswith(('/?rest_route=', '/wp-admin/')) \
+                                else data['users']['anonymous']
                             # Screens and writes stamp the current time: start both
                             # sides together after a second boundary.
                             time.sleep(1.05 - time.time() % 1)
-                            started = int(time.time())
                             with ThreadPoolExecutor(2) as pool:
-                                futures = {side: pool.submit(fetch_as, fetch, origins[side], path, user, method, body)
-                                           for side in origins}
+                                if isinstance(step_body, str):
+                                    form = step_body.replace('{hb}', actor['heartbeat']['current']) \
+                                        .replace('{hb-old}', actor['heartbeat']['previous'])
+                                    futures = {side: pool.submit(ajax_fetch, fetch, origins[side], step_path,
+                                                                 actor, form)
+                                               for side in origins}
+                                else:
+                                    futures = {side: pool.submit(fetch_as, fetch, origins[side], step_path, actor,
+                                                                 step_method, step_body)
+                                               for side in origins}
                                 responses = {side: future.result() for side, future in futures.items()}
-                            ended = int(time.time())
-                            diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
-                            after = snapshot('compare')
-                            if not after['passed']:
-                                diffs.append({'field': 'database-state', 'differences': after['differences']})
-                        finally:
-                            native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
-                            prepared.unlink(missing_ok=True)
-                            if not snapshot('transfer')['passed']:
-                                raise RuntimeError('Site editor state restore differs')
-                        if ended == started or attempt == 2:
-                            break
+                            found = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                            if method == 'STEPS':
+                                found = [dict(d, step=f'{step_method} {step_path}') for d in found]
+                            diffs += found
+                        after = snapshot('compare')
+                        if not after['passed']:
+                            diffs.append({'field': 'database-state', 'differences': after['differences']})
+                    finally:
+                        native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
+                        prepared.unlink(missing_ok=True)
+                        if not snapshot('transfer')['passed']:
+                            raise RuntimeError('Site editor state restore differs')
                 results.append({'id': case_id, 'kind': 'site-editor', 'path': path, 'passed': not diffs,
                                 'differences': diffs, 'reference_status': responses['reference']['status'],
                                 'wprs_status': responses['wprs']['status'],

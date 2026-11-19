@@ -2,6 +2,13 @@
 //! rest_api_init callbacks in the pinned WordPress 7.1.4 source, in registration
 //! order, with each route's handler methods. Generated from
 //! `rest_get_server()->get_routes()` on the reference installation.
+/// Routes WP_REST_Attachments_Controller registers only while
+/// wp_is_client_side_media_processing_enabled().
+pub const CLIENT_MEDIA_ROUTES: &[&str] = &[
+    r#"/wp/v2/media/(?P<id>[\d]+)/sideload"#,
+    r#"/wp/v2/media/(?P<id>[\d]+)/finalize"#,
+];
+
 pub const ROUTES: &[(&str, &[&str])] = &[
     (r#"/"#, &["GET"]),
     (r#"/batch/v1"#, &["POST"]),
@@ -46,6 +53,8 @@ pub const ROUTES: &[(&str, &[&str])] = &[
     ),
     (r#"/wp/v2/media/(?P<id>[\d]+)/post-process"#, &["POST"]),
     (r#"/wp/v2/media/(?P<id>[\d]+)/edit"#, &["POST"]),
+    (r#"/wp/v2/media/(?P<id>[\d]+)/sideload"#, &["POST"]),
+    (r#"/wp/v2/media/(?P<id>[\d]+)/finalize"#, &["POST"]),
     (r#"/wp/v2/menu-items"#, &["GET", "POST"]),
     (
         r#"/wp/v2/menu-items/(?P<id>[\d]+)"#,

@@ -6,9 +6,37 @@
 //   state fresh-theme       ... and no wp_theme term (a fresh install)
 //   state no-template-parts no stored wp_template_part posts at all
 //   state custom-header     a published, customised header template part
+//   state no-navigation     ... and no wp_navigation posts or classic menus
+//   state site-editor       the state after an administrator first opened the
+//                           site editor: the active theme's user global
+//                           styles post exists
+//   state post-locked       ... and the editor holds the edit lock on post 1
+//   state fonts             ... and two installed font families (wprs-sans with
+//                           three faces, one with invalid settings JSON;
+//                           wprs-serif with one)
+//   state menu-options      ... and the classic menu is auto-add and assigned
+//                           to two theme locations
+//   nonces                  prints {role: {current, previous}} heartbeat
+//                           nonces for the admin-screens sessions
 global $wpdb;
 if (strpos($wpdb->dbname, 'wprs_reference') !== 0 || $wpdb->prefix !== 'wp_') { throw new RuntimeException('Site editor contract requires the disposable reference'); }
 $mode = $args[0];
+if ($mode === 'nonces') {
+    // The heartbeat nonce for the current and the previous tick (age 2),
+    // bound to admin-screens-check.php's session tokens.
+    $out = [];
+    foreach (['administrator', 'editor', 'author', 'contributor', 'subscriber'] as $role) {
+        $user = $role === 'administrator' ? get_user_by('id', 1) : get_user_by('login', 'wprs_' . $role);
+        $token = 'wprs-admin-screen-' . $role . '-token-' . str_repeat('0', 16);
+        $tick = wp_nonce_tick('heartbeat-nonce');
+        $nonce = static function ($tick) use ($user, $token) {
+            return substr(wp_hash($tick . '|heartbeat-nonce|' . $user->ID . '|' . $token, 'nonce'), -12, 10);
+        };
+        $out[$role] = ['current' => $nonce($tick), 'previous' => $nonce($tick - 1)];
+    }
+    echo json_encode($out);
+    return;
+}
 if ($mode !== 'state') { throw new RuntimeException('Unknown site editor contract mode'); }
 $state = $args[1];
 $stylesheet = get_stylesheet();
@@ -37,6 +65,58 @@ switch ($state) {
             'tax_input' => ['wp_theme' => [$stylesheet], 'wp_template_part_area' => ['header']], 'meta_input' => ['origin' => 'theme']], true);
         if (is_wp_error($id)) { throw new RuntimeException('Custom header fixture failed'); }
         wp_set_current_user(0);
+        break;
+    case 'no-navigation':
+        if ($state === 'no-navigation') {
+            foreach (get_posts(['post_type' => 'wp_navigation', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']) as $id) { wp_delete_post($id, true); }
+            foreach (wp_get_nav_menus() as $menu) { wp_delete_nav_menu($menu->term_id); }
+        }
+        // Fall through: the post-locked and site editor states too.
+    case 'fonts':
+        if ($state === 'fonts') {
+            $family = static function ($slug, $name, $settings) {
+                $id = wp_insert_post(['post_type' => 'wp_font_family', 'post_status' => 'publish', 'post_name' => $slug,
+                    'post_title' => $name, 'post_content' => wp_json_encode($settings)], true);
+                if (is_wp_error($id)) { throw new RuntimeException('Font family fixture failed'); }
+                return $id;
+            };
+            $face = static function ($parent, $content) {
+                $id = wp_insert_post(['post_type' => 'wp_font_face', 'post_status' => 'publish', 'post_parent' => $parent,
+                    'post_title' => 'face', 'post_content' => $content], true);
+                if (is_wp_error($id)) { throw new RuntimeException('Font face fixture failed'); }
+                return $id;
+            };
+            $sans = $family('wprs-sans', 'Wprs Sans', ['fontFamily' => '"Wprs Sans", sans-serif', 'preview' => 'http://127.0.0.1:8081/preview.svg']);
+            $serif = $family('wprs-serif', 'Wprs Serif', ['fontFamily' => 'Wprs Serif, serif']);
+            $face($sans, wp_slash(wp_json_encode(['src' => 'http://127.0.0.1:8081/wp-content/fonts/wprs-sans-400.woff2', 'fontWeight' => '400',
+                'fontFamily' => 'Wprs Sans', 'fontStyle' => 'normal', 'unknownSetting' => 'dropped', 'unicodeRange' => 'U+0000-00FF'])));
+            $face($sans, wp_slash(wp_json_encode(['fontFamily' => 'Wprs Sans', 'fontStyle' => 'italic', 'fontWeight' => '700',
+                'src' => ['http://127.0.0.1:8081/a.woff2', 'http://127.0.0.1:8081/a.woff']])));
+            $face($sans, 'not json');
+            $face($serif, wp_slash(wp_json_encode(['fontFamily' => 'Wprs Serif', 'src' => 'http://127.0.0.1:8081/s.woff2'])));
+        }
+        // Fall through: the site editor state too.
+    case 'menu-options':
+        if ($state === 'menu-options') {
+            $menu = get_term_by('slug', 'wprs-cap-menu', 'nav_menu');
+            if (!$menu) { throw new RuntimeException('Missing fixture classic menu'); }
+            update_option('nav_menu_options', ['auto_add' => [(int) $menu->term_id]]);
+            set_theme_mod('nav_menu_locations', ['primary' => (int) $menu->term_id, 'footer' => (int) $menu->term_id, 'other' => 999]);
+        }
+        // Fall through: the post-locked check is false; the site editor state too.
+    case 'post-locked':
+        if ($state === 'post-locked') {
+            $editor = get_user_by('login', 'wprs_editor');
+            if (!$editor) { throw new RuntimeException('Missing fixture editor'); }
+            // A lock far in the future stays current whatever the clock.
+            update_post_meta(1, '_edit_lock', '9999999999:' . $editor->ID);
+        }
+        // Fall through: the site editor state too.
+    case 'site-editor':
+        wp_set_current_user(1);
+        $id = WP_Theme_JSON_Resolver::get_user_global_styles_post_id();
+        wp_set_current_user(0);
+        if (!$id) { throw new RuntimeException('Site editor global styles post failed'); }
         break;
     default:
         throw new RuntimeException('Unknown site editor state');

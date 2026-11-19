@@ -175,9 +175,23 @@ pub fn registration_order() -> impl Iterator<Item = &'static BlockType> {
         .filter_map(|name| get_registered(name.as_bytes()))
 }
 
-pub fn metadata(name: &str) -> Option<serde_json::Value> {
-    CORE_BLOCK_JSON
+/// A core block's pinned block.json, parsed once per process.
+pub fn metadata(name: &str) -> Option<&'static serde_json::Value> {
+    static PARSED: std::sync::OnceLock<Vec<(&'static str, serde_json::Value)>> =
+        std::sync::OnceLock::new();
+    PARSED
+        .get_or_init(|| {
+            CORE_BLOCK_JSON
+                .iter()
+                .map(|(name, source)| {
+                    (
+                        *name,
+                        serde_json::from_str(source).expect("pinned block metadata"),
+                    )
+                })
+                .collect()
+        })
         .iter()
         .find(|(registered, _)| *registered == name)
-        .map(|(_, source)| serde_json::from_str(source).expect("pinned block metadata"))
+        .map(|(_, value)| value)
 }

@@ -57,6 +57,28 @@ Focused live-clock contracts:
   their previous comparison rules. This adds coverage of new reauth responses;
   it does not relax any existing case or failure baseline.
 
+- `media:upload` starts each step on the same second boundary for both
+  servers. An upload step (a POST to `/wp/v2/media`, a `/sideload` route or
+  `wp-admin/async-upload.php` without `fetch`) may take longer than a second
+  while sub-sizes are generated. When such a step's requests straddle a
+  second, only the new attachment's upload-time values are aligned: the
+  response's `date`, `date_gmt`, `modified` and `modified_gmt` (and the
+  `date`/`modified` millisecond timestamps inside an Ajax `data` object), and
+  the same four `post_*` columns of its `wp_posts` row in the target database,
+  each only when both values parse and lie within two seconds of each other;
+  the reference value is then copied onto the wprs side before comparison.
+  Every other field, header, file and row stays exact, and other timed steps
+  that straddle are retried as before. (Owner delegated harness decisions to
+  the integrator, 2026-11-19.)
+
+- `editor:*` block editor screens embed `wp_set_post_lock()`'s `activePostLock`
+  ("time:user") in the editor settings. Both sides start on the same second
+  boundary, but a slow response can stamp one second later. When each body
+  carries exactly one lock for the same user and the times differ by at most two
+  seconds, the Rust stamp is aligned to the reference before comparison. The
+  user, the lock's presence and every other byte remain exact
+  (owner-delegated 2026-11-19).
+
 Generated image sub-sizes (owner-approved 2026-11-18):
 
 - `media:upload` compares every new file under `wp-content/uploads` by name.

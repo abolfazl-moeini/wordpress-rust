@@ -360,10 +360,11 @@ pub(crate) fn create_permission<C: RestContext>(
     ctx: &mut C,
     tax: &Taxonomy,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
+    // edit_terms for hierarchical taxonomies, assign_terms otherwise.
     let cap: &[u8] = if tax.hierarchical {
-        b"manage_categories"
+        tax.edit_terms
     } else {
-        b"edit_posts"
+        tax.assign_terms
     };
     if crate::can(ctx, cap, &[])? {
         return Ok(Ok(()));

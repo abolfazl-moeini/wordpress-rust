@@ -1,20 +1,25 @@
 //! wp-admin entry: admin.php's bootstrap checks, auth_redirect() and the
 //! authenticated screens that are ported (wp-admin/admin.php,
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
+mod ajax;
 mod anonymous;
 mod block_editor_settings;
 mod comment;
 mod comments_bulk;
 mod comments_list;
 mod cron;
+mod cross_origin;
 mod dashboard;
 mod edit;
+mod edit_form_attachment;
 mod edit_form_blocks;
 mod editor;
 mod iframe_assets;
 mod list_table;
 mod media;
+mod media_ajax;
 mod media_enqueue;
+mod media_list;
 mod menu;
 mod options;
 mod page;
@@ -22,7 +27,9 @@ mod privacy;
 mod profile;
 mod screens;
 mod settings;
+mod site_editor;
 mod terms;
+mod upload;
 mod user_edit;
 mod users;
 
@@ -66,7 +73,9 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/options-privacy.php" => "options-privacy.php",
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
+        "/wp-admin/upload.php" => "upload.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
+        "/wp-admin/site-editor.php" => "site-editor.php",
         "/wp-admin/comment.php" => "comment.php",
         "/wp-admin/edit-comments.php" => "edit-comments.php",
         "/wp-admin/edit-tags.php" => "edit-tags.php",
@@ -80,6 +89,11 @@ fn pagenow(path: &str) -> Option<&'static str> {
     })
 }
 
+/// wp-admin/admin-ajax.php POST requests without auth cookies.
+pub fn ajax_logged_out_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    ajax::serve(ctx, query)
+}
+
 pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>> {
     let Some(pagenow) = pagenow(path) else {
         return Ok(None);
@@ -91,6 +105,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                 "options.php"
                     | "async-upload.php"
                     | "edit-tags.php"
+                    | "post.php"
                     | "users.php"
                     | "user-edit.php"
                     | "user-new.php"
@@ -125,6 +140,17 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         return anonymous::redirect(ctx);
     };
     ctx.current_user = user_id;
+    // blocks/post-excerpt.php: `if ( is_admin() )` adds
+    // block_core_post_excerpt_excerpt_length (101) at PHP_INT_MAX.
+    ctx.hooks().add(
+        "excerpt_length",
+        "block_core_post_excerpt_excerpt_length",
+        i64::MAX,
+        wprs_hooks::Callback {
+            function: std::sync::Arc::new(|_: &mut Ctx, _: &[Value]| Value::Int(101)),
+            accepted_args: 1,
+        },
+    );
     wprs_hooks::do_action(
         ctx,
         "auth_redirect",
@@ -159,6 +185,11 @@ fn auth_cookie_user(ctx: &mut Ctx) -> Result<Option<u64>> {
 
 /// wp-admin/admin-ajax.php for a request carrying an auth cookie.
 pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    // The heartbeat runs the whole admin-ajax.php flow in ajax.rs: it
+    // authenticates with the logged-in cookie too, within the grace hour.
+    if ajax::is_heartbeat(ctx, query) {
+        return ajax::serve(ctx, query);
+    }
     if wprs_options::get(ctx, "db_upgraded", None)
         .map_err(|e| e.to_string())?
         .to_bool()
@@ -173,5 +204,10 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return unsupported("admin-ajax.php with an invalid auth cookie");
     };
     ctx.current_user = user_id;
+    // The media actions (query-attachments, save-attachment); every other
+    // action goes to the term actions.
+    if let Some(response) = media_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
     terms::ajax(ctx, query)
 }

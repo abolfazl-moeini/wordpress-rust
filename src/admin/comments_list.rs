@@ -156,10 +156,15 @@ fn status_where(status: &str, post: i64, user: Option<i64>) -> String {
 
 /// wp_html_excerpt( $str, 50, '&hellip;' ).
 fn html_excerpt(text: &[u8]) -> Result<String> {
+    html_excerpt_len(text, 50)
+}
+
+/// wp_html_excerpt( $str, $count, '&hellip;' ).
+pub(crate) fn html_excerpt_len(text: &[u8], count: usize) -> Result<String> {
     let text = wprs_formatting::text::strip_all_tags::<String>(&Value::String(text.to_vec()), true)
         .map_err(|e| format!("{e:?}"))?;
     let text = lossy(&text);
-    let mut excerpt: String = text.chars().take(50).collect();
+    let mut excerpt: String = text.chars().take(count).collect();
     if let Some(at) = excerpt.rfind('&') {
         let tail = &excerpt[at + 1..];
         if tail.chars().count() <= 6 && !tail.contains([';', ' ', '\t', '\n', '\r', '\x0b', '\x0c'])
