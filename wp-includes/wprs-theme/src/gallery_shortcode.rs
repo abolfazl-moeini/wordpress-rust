@@ -125,6 +125,7 @@ pub fn render<C: ThemeContext>(
     let mut sql = format!(
         "SELECT * FROM {p}posts WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_mime_type LIKE 'image/%'"
     );
+    let mut unordered = false;
     let parent_check = if !empty(&include) {
         // get_posts( include ): post__in, posts_per_page = count( $include ).
         let list = id_list(&include);
@@ -137,20 +138,21 @@ pub fn render<C: ThemeContext>(
             .collect::<Vec<_>>()
             .join(",");
         sql.push_str(&format!(" AND ID IN ({joined})"));
-        sql.push_str(&match get("orderby").as_slice() {
-            b"post__in" => format!(" ORDER BY FIELD( ID, {joined} )"),
-            b"menu_order ID" => format!(" ORDER BY menu_order {order}, ID {order}"),
-            _ => return unsupported("gallery shortcode orderings"),
-        });
+        match get("orderby").as_slice() {
+            b"post__in" => sql.push_str(&format!(" ORDER BY FIELD( ID, {joined} )")),
+            b"menu_order ID" => sql.push_str(&format!(" ORDER BY menu_order {order}, ID {order}")),
+            // Other orderings (rand, ...) only matter when images match.
+            _ => unordered = true,
+        }
         sql.push_str(&format!(" LIMIT 0, {}", list.len()));
         0
     } else {
         // get_children( post_parent ).
         sql.push_str(&format!(" AND post_parent = {id}"));
-        sql.push_str(&match get("orderby").as_slice() {
-            b"menu_order ID" => format!(" ORDER BY menu_order {order}, ID {order}"),
-            _ => return unsupported("gallery shortcode orderings"),
-        });
+        match get("orderby").as_slice() {
+            b"menu_order ID" => sql.push_str(&format!(" ORDER BY menu_order {order}, ID {order}")),
+            _ => unordered = true,
+        }
         id
     };
     if parent_check != 0 {
@@ -167,6 +169,9 @@ pub fn render<C: ThemeContext>(
     let attachments = ctx.query_rows(&sql)?;
     if attachments.is_empty() {
         return Ok(Vec::new());
+    }
+    if unordered {
+        return unsupported("gallery shortcode orderings");
     }
     if ctx
         .feed_state()

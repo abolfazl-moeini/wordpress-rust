@@ -617,7 +617,8 @@ def programs(data):
                                                'route': '/wp/v2/media&post={last}'},
                                               page('/?name=gallery-children')]),
         ('front-gallery-shortcode-empty', [json_step('POST', '/wp/v2/posts', {
-                                               'title': 'Gallery empty', 'status': 'publish', 'content': '[gallery ids="999999"]'}),
+                                               'title': 'Gallery empty', 'status': 'publish',
+                                               'content': '[gallery ids="999999"]\n\n[gallery ids="999998" orderby="rand"]'}),
                                            page('/?p={last}')]),
     ]
 
