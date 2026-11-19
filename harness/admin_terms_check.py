@@ -86,6 +86,11 @@ SCREENS = [
     ('posts-category-filter', 'administrator', '/wp-admin/edit.php?cat={beta}'),
     ('posts-category-name', 'administrator', '/wp-admin/edit.php?category_name=alpha'),
     ('posts-tag', 'administrator', '/wp-admin/edit.php?tag=salt-pepper'),
+    # Appearance screens the block theme does not support.
+    ('nav-menus', 'administrator', '/wp-admin/nav-menus.php'),
+    ('nav-menus-editor', 'editor', '/wp-admin/nav-menus.php'),
+    ('widgets', 'administrator', '/wp-admin/widgets.php'),
+    ('widgets-author', 'author', '/wp-admin/widgets.php'),
     ('term-quoted', 'administrator', '/wp-admin/term.php?taxonomy=post_tag&tag_ID={quoted}'),
     ('edit-action', 'administrator', '/wp-admin/edit-tags.php?action=edit&taxonomy=category&tag_ID={alpha}'),
     ('edit-action-missing', 'administrator', '/wp-admin/edit-tags.php?action=edit&taxonomy=category&tag_ID=9999'),

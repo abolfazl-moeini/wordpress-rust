@@ -75,13 +75,10 @@ capabilities) and M5 (REST reads).
   moderation result and error notices, and every role's row rules
   (`admin:edit-comments`, 29 screens); search, type filter, sorting, paging
   and the `same` notice refuse.
-- Term screens (category, post_tag, link_category, wp_pattern_category):
-  edit-tags.php list, form actions, term.php and the add-tag/delete-tag/
-  inline-save-tax Ajax actions over shared term write cores (slashing,
-  parent-suffix slugs, loops, term meta, menu items). `admin:edit-tags` 58
-  screens (plus 15 on the unit fixture), `admin:term-writes` 80 programs.
-  Shared term IDs, post types other than post/page/wp_block refuse. edit.php
-  has nested category filters/checklists and the post format filter.
+- Term screens (category, post_tag, link_category, wp_pattern_category): list,
+  form/Ajax actions, term.php (`admin:edit-tags` 66 + 15 unit screens,
+  `admin:term-writes` 80); edit.php nested category filters, post formats;
+  nav-menus.php/widgets.php die pages. Shared term IDs refuse.
 - Users: users.php list (role views, search, sorting, paging, messages,
   hidden columns, per-page), bulk role change and the delete confirmation
   and dodelete flows with reassignment; user-edit.php and profile.php
@@ -147,13 +144,11 @@ Missing-static-path fallthrough is deferred (asset checks require 404).
 
 ## Local performance check
 
-`harness/bench/compare.py` (release, smoke, c=10, local only): home 84.15,
-single 65.21, REST posts 244.64 requests/sec.
+`harness/bench/compare.py` (release, smoke, c=10): home 84.15, single 65.21, REST posts 244.64 req/s.
 
 ## Not yet covered by any test
 
-- Process-wide object cache (SPEC §5.5) is not built; add restart-free
-  multi-request state tests when it lands.
+- Process-wide object cache (SPEC §5.5) is not built (needs restart-free tests).
 - Browser suites (SPEC §11.5), PHPUnit ports (§11.7), performance acceptance (§12).
 - MariaDB 10.6+ untested live; CI `differential` never ran on Linux.
 
