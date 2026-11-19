@@ -212,6 +212,20 @@ SAVES = [
         ('DELETE', '/?rest_route=/wp/v2/templates/twentytwentyfive//page-sample-page&force=true', None),
         ('GET', '/?page_id=2', None),
     ]),
+    # Delete without force: the template goes to the trash (as a post), a
+    # second delete reports it already trashed, then force removes it.
+    ('trash-template', [
+        ('POST', '/?rest_route=/wp/v2/templates',
+         {'slug': 'page-sample-page', 'title': 'Sample page template', 'content': '<!-- wp:paragraph -->\n<p>Custom</p>\n<!-- /wp:paragraph -->'}),
+        ('DELETE', '/?rest_route=/wp/v2/templates/twentytwentyfive//page-sample-page', None),
+        ('GET', '/?rest_route=/wp/v2/templates&context=edit&per_page=-1', None),
+        ('GET', '/?page_id=2', None),
+        ('DELETE', '/?rest_route=/wp/v2/templates/twentytwentyfive//page-sample-page&force=false', None),
+        ('POST', '/?rest_route=/wp/v2/templates',
+         {'slug': 'wp-custom-template-landing', 'title': 'Landing', 'content': '<!-- wp:paragraph -->\n<p>Landing</p>\n<!-- /wp:paragraph -->'}),
+        ('DELETE', '/?rest_route=/wp/v2/templates/twentytwentyfive//wp-custom-template-landing', None),
+        ('GET', '/?rest_route=/wp/v2/templates/twentytwentyfive//wp-custom-template-landing&context=edit', None),
+    ]),
     ('save-global-styles', [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'background': '#ff0000'}}}),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&per_page=100&page=1', None),

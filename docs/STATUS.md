@@ -78,8 +78,9 @@ capabilities) and M5 (REST reads).
   and the `same` notice refuse.
 - Term screens (category, post_tag, link_category, wp_pattern_category): list,
   form/Ajax actions, term.php (`admin:edit-tags` 66 + 15 unit screens,
-  `admin:term-writes` 80); edit.php nested category filters, post formats;
-  nav-menus.php/widgets.php die pages. Shared term IDs refuse.
+  `admin:term-writes` 80); edit.php nested category filters, post formats,
+  the Patterns list (wp_block, taxonomy/term filter); nav-menus.php and
+  widgets.php die pages. Shared term IDs refuse.
 - Users: users.php list (role views, search, sorting, paging, messages,
   hidden columns, per-page), bulk role change and the delete confirmation
   and dodelete flows with reassignment; user-edit.php and profile.php
