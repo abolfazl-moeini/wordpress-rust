@@ -428,8 +428,10 @@ fn img_caption_shortcode<C: FeedContext>(
     {
         return unsupported("current_theme_supports-html5 callbacks");
     }
-    if !ctx.is_block_theme() {
-        return unsupported("classic theme caption HTML5 support");
+    match ctx.theme_supports_html5("caption") {
+        Some(true) => {}
+        Some(false) => return unsupported("captions without HTML5 caption support"),
+        None => return unsupported("the theme's HTML5 caption support"),
     }
     let classes = trim(
         &[

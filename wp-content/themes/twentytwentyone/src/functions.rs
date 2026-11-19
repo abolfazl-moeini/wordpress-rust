@@ -581,7 +581,7 @@ fn template_functions<C: ThemeContext + 'static>(ctx: &mut C) {
         "twenty_twenty_one_password_form",
         10,
         2,
-        |_, _| unsupported("twenty_twenty_one_password_form"),
+        password_form,
     );
     add_filter(
         ctx,
@@ -591,6 +591,45 @@ fn template_functions<C: ThemeContext + 'static>(ctx: &mut C) {
         3,
         crate::template_tags::attachment_image_attributes,
     );
+}
+
+/// twenty_twenty_one_password_form( $output, $post ).
+fn password_form<C: ThemeContext>(ctx: &mut C, args: &[Value]) -> Result<Value, ThemeError> {
+    let id = match args.get(1) {
+        Some(Value::Object { properties, .. }) => properties
+            .get(&Key::from_bytes(b"ID".to_vec()))
+            .map_or(0, Value::to_int),
+        _ => 0,
+    };
+    if id == 0 {
+        // wp_rand() labels.
+        return unsupported("password forms without a post");
+    }
+    if ctx.hooks().has("site_url", None, None).to_bool() {
+        return unsupported("site_url callbacks");
+    }
+    let Value::String(siteurl) = wprs_options::get(ctx, "siteurl", None)? else {
+        return unsupported("non-string siteurl");
+    };
+    if !siteurl.starts_with(b"http://") {
+        return unsupported("non-HTTP siteurl for the password form");
+    }
+    let action = wprs_theme::classic::general::esc_url(
+        ctx,
+        &[siteurl.as_slice(), b"/wp-login.php?action=postpass"].concat(),
+    )?;
+    let label = wprs_theme::classic::general::esc_attr(ctx, format!("pwbox-{id}").as_bytes())?;
+    let output = [
+        b"<p class=\"post-password-message\">This content is password protected. Please enter a password to view.</p>\n\t<form action=\"".as_slice(),
+        &action,
+        b"\" class=\"post-password-form\" method=\"post\">\n\t<label class=\"post-password-form__label\" for=\"",
+        &label,
+        b"\">Password</label><input class=\"post-password-form__input\" name=\"post_password\" id=\"",
+        &label,
+        b"\" type=\"password\" spellcheck=\"false\" size=\"20\" /><input type=\"submit\" class=\"post-password-form__submit\" name=\"Submit\" value=\"Enter\" /></form>\n\t",
+    ]
+    .concat();
+    Ok(Value::String(output))
 }
 
 /// twenty_twenty_one_body_classes().

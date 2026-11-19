@@ -1951,7 +1951,19 @@ impl wprs_feeds::FeedContext for Ctx {
     }
     /// The only bundled theme is the block theme Twenty Twenty-Five.
     fn is_block_theme(&self) -> bool {
-        true
+        self.theme.classic.theme.is_none()
+    }
+    fn theme_supports_html5(&mut self, kind: &str) -> Option<bool> {
+        if wprs_theme::classic::loaded(self).is_none() {
+            // _add_default_theme_supports() for block themes.
+            return Some(true);
+        }
+        wprs_theme::classic::supports::current_theme_supports(
+            self,
+            "html5",
+            &[wprs_php::Value::String(kind.as_bytes().to_vec())],
+        )
+        .ok()
     }
     fn version(&self) -> &'static str {
         "7.1.4"

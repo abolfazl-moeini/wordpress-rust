@@ -106,6 +106,11 @@ pub trait FeedContext:
     fn request_host(&self) -> Vec<u8>;
     /// wp_is_block_theme() for the active theme.
     fn is_block_theme(&self) -> bool;
+    /// current_theme_supports( 'html5', $kind ); None when it cannot be
+    /// answered.
+    fn theme_supports_html5(&mut self, _kind: &str) -> Option<bool> {
+        Some(self.is_block_theme())
+    }
     /// get_bloginfo('version').
     fn version(&self) -> &'static str;
     /// is_admin(): the request loaded wp-admin/admin.php (internal REST
