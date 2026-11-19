@@ -11,6 +11,8 @@
 //                           site editor: the active theme's user global
 //                           styles post exists
 //   state post-locked       ... and the editor holds the edit lock on post 1
+//   state menu-options      ... and the classic menu is auto-add and assigned
+//                           to two theme locations
 //   nonces                  prints {role: {current, previous}} heartbeat
 //                           nonces for the admin-screens sessions
 global $wpdb;
@@ -67,6 +69,14 @@ switch ($state) {
             foreach (wp_get_nav_menus() as $menu) { wp_delete_nav_menu($menu->term_id); }
         }
         // Fall through: the post-locked and site editor states too.
+    case 'menu-options':
+        if ($state === 'menu-options') {
+            $menu = get_term_by('slug', 'wprs-cap-menu', 'nav_menu');
+            if (!$menu) { throw new RuntimeException('Missing fixture classic menu'); }
+            update_option('nav_menu_options', ['auto_add' => [(int) $menu->term_id]]);
+            set_theme_mod('nav_menu_locations', ['primary' => (int) $menu->term_id, 'footer' => (int) $menu->term_id, 'other' => 999]);
+        }
+        // Fall through: the post-locked check is false; the site editor state too.
     case 'post-locked':
         if ($state === 'post-locked') {
             $editor = get_user_by('login', 'wprs_editor');

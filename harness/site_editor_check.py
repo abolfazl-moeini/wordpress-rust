@@ -118,6 +118,19 @@ READS = [
     ('page-2-autosaves', '/wp/v2/pages/2/autosaves&context=edit'),
     ('settings', '/wp/v2/settings'),
 ]
+# The site editor's navigation sidebar lists classic menus (recorded on
+# every site editor load). `{menu}` is the fixture's classic menu term ID.
+MENU_READS = [
+    ('menus', '/wp/v2/menus&context=view&per_page=100&_locale=user'),
+    ('menus-edit', '/wp/v2/menus&context=edit'),
+    ('menus-embed', '/wp/v2/menus&context=embed'),
+    ('menus-fields', '/wp/v2/menus&_fields=id%2Clocations%2Cauto_add'),
+    ('menus-slug', '/wp/v2/menus&slug=wprs-cap-menu&orderby=slug&order=desc'),
+    ('menu', '/wp/v2/menus/{menu}'),
+    ('menu-edit', '/wp/v2/menus/{menu}&context=edit'),
+    ('menu-embed', '/wp/v2/menus/{menu}&context=embed'),
+    ('menu-missing', '/wp/v2/menus/999999'),
+]
 OPTIONS = [
     ('templates', '/wp/v2/templates'),
     ('template-parts', '/wp/v2/template-parts'),
@@ -302,6 +315,14 @@ def site_editor_requests():
         out.append((f'{role}:screen-root', role, 'GET', '/wp-admin/site-editor.php', None, 'site-editor'))
     for name, route in READS:
         out.append((f'administrator:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'site-editor'))
+    for name, route in MENU_READS:
+        out.append((f'administrator:{name}', 'administrator', 'GET', '/?rest_route=' + route, None, 'site-editor'))
+        out.append((f'administrator:menu-options:{name}', 'administrator', 'GET', '/?rest_route=' + route, None,
+                    'menu-options'))
+    for role in ['editor', 'author', 'contributor', 'subscriber', 'anonymous']:
+        out.append((f'{role}:menus', role, 'GET', '/?rest_route=' + MENU_READS[0][1], None, 'site-editor'))
+        out.append((f'{role}:menu', role, 'GET', '/?rest_route=/wp/v2/menus/{menu}', None, 'site-editor'))
+        out.append((f'{role}:menus-edit', role, 'GET', '/?rest_route=/wp/v2/menus&context=edit', None, 'site-editor'))
     for role in ['editor', 'author', 'subscriber']:
         out.append((f'{role}:theme-editors', role, 'GET', '/?rest_route=/wp/v2/users&context=view&per_page=100&_fields=id%2Cname%2Cavatar_urls&capabilities%5B0%5D=edit_theme_options', None, 'site-editor'))
         out.append((f'{role}:users', role, 'GET', '/?rest_route=/wp/v2/users&per_page=100', None, 'site-editor'))
@@ -404,6 +425,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                         steps = body if method == 'STEPS' else [(method, path, body)]
                         for step_method, step_path, step_body in steps:
                             step_path = step_path.replace('{gs}', styles)
+                            if '{menu}' in step_path:
+                                menu = native.wp('eval', 'echo (int) get_term_by( "slug", "wprs-cap-menu", "nav_menu" )->term_id;')
+                                step_path = step_path.replace('{menu}', menu)
                             if step_body is not None:
                                 step_body = json.loads(json.dumps(step_body).replace('"{gs}"', styles or '0'))
                             # The front end is read logged out.

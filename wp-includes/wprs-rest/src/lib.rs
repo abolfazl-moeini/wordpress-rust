@@ -310,6 +310,8 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp/v2/categories"
                 | "/wp/v2/tags"
                 | "/wp/v2/wp_pattern_category"
+                | "/wp/v2/menus"
+                | r"/wp/v2/menus/(?P<id>[\d]+)"
                 | "/wp/v2/comments"
                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                 | r"/wp/v2/tags/(?P<id>[\d]+)"
@@ -530,6 +532,21 @@ fn permission<C: RestContext>(
         (r"/wp/v2/statuses/(?P<status>[\w-]+)", "GET") => Ok(discovery::status_permission(matched)),
         ("/wp/v2/comments", "GET") => comments::get_items_permission(ctx, q),
         ("/wp/v2/categories", "GET") => terms::get_items_permission(ctx, &terms::CATEGORY, q),
+        // WP_REST_Menus_Controller: the terms checks, then read-only access.
+        ("/wp/v2/menus", "GET") => match terms::get_items_permission(ctx, &terms::NAV_MENU, q)? {
+            Ok(()) => terms::check_menu_read_access(ctx),
+            denied => Ok(denied),
+        },
+        (r"/wp/v2/menus/(?P<id>[\d]+)", "GET") => {
+            match terms::get_item_permission(ctx, &terms::NAV_MENU, matched, q)? {
+                Ok(()) => terms::check_menu_read_access(ctx),
+                denied => Ok(denied),
+            }
+        }
+        ("/wp/v2/menus", "POST") => term_writes::create_permission(ctx, &terms::NAV_MENU),
+        (r"/wp/v2/menus/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            term_writes::write_permission(ctx, &terms::NAV_MENU, matched, method == "DELETE")
+        }
         ("/wp/v2/tags", "GET") => terms::get_items_permission(ctx, &terms::POST_TAG, q),
         ("/wp/v2/wp_pattern_category", "GET") => {
             terms::get_items_permission(ctx, &terms::WP_PATTERN_CATEGORY, q)
@@ -1248,6 +1265,10 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
                     "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
+                    "/wp/v2/menus" => terms::get_items(ctx, &terms::NAV_MENU, &query),
+                    r"/wp/v2/menus/(?P<id>[\d]+)" => {
+                        terms::get_item(ctx, &terms::NAV_MENU, &matched, &query)
+                    }
                     "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG, &query),
                     "/wp/v2/wp_pattern_category" => {
                         terms::get_items(ctx, &terms::WP_PATTERN_CATEGORY, &query)

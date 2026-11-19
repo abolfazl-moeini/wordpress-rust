@@ -306,7 +306,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.push(("who", Enum(&["authors"])));
             args.extend(unported(&["has_published_posts", "search_columns"]));
         }
-        "/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/wp_pattern_category" => {
+        "/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/wp_pattern_category" | "/wp/v2/menus" => {
             let any_int = Int {
                 min: None,
                 max: None,
@@ -380,7 +380,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         r"/wp/v2/users/(?P<id>[\d]+)"
         | r"/wp/v2/categories/(?P<id>[\d]+)"
         | r"/wp/v2/tags/(?P<id>[\d]+)"
-        | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)" => {
+        | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
+        | r"/wp/v2/menus/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
         }
         "/wp/v2/search" => {
@@ -679,6 +680,8 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | "/wp/v2/categories"
                                 | "/wp/v2/tags"
                                 | "/wp/v2/wp_pattern_category"
+                                | "/wp/v2/menus"
+                                | r"/wp/v2/menus/(?P<id>[\d]+)"
                                 | "/wp/v2/comments"
                                 | "/wp/v2/users/me"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"
