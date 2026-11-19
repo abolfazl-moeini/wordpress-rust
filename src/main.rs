@@ -1952,6 +1952,20 @@ impl wprs_feeds::FeedContext for Ctx {
     fn is_admin(&self) -> bool {
         self.request_uri.starts_with(b"/wp-admin/")
     }
+    fn gallery_shortcode(
+        &mut self,
+        attr: &wprs_php::PhpArray,
+        instance: i64,
+    ) -> Option<Result<Vec<u8>, wprs_feeds::FeedError>> {
+        Some(
+            wprs_theme::gallery_shortcode::render(self, attr, instance).map_err(|e| match e {
+                wprs_theme::ThemeError::Unsupported(what) => {
+                    wprs_feeds::FeedError::Unsupported(what)
+                }
+                other => wprs_feeds::FeedError::Unsupported(other.to_string()),
+            }),
+        )
+    }
 }
 
 impl wprs_rest::RestContext for Ctx {

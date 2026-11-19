@@ -23,6 +23,7 @@ mod excerpt;
 pub mod files;
 mod footnotes;
 mod gallery;
+pub mod gallery_shortcode;
 pub mod global_styles;
 mod latest_comments;
 mod latest_posts;

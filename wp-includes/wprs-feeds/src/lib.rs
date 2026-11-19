@@ -92,6 +92,8 @@ pub struct FeedState {
     pub link_headers: Option<Vec<(String, String)>>,
 }
 
+use wprs_php::PhpArray;
+
 pub trait FeedContext:
     wprs_query::QueryContext
     + wprs_formatting::smilies::SmiliesContext
@@ -110,5 +112,14 @@ pub trait FeedContext:
     /// requests such as the block editor's preloads run inside it).
     fn is_admin(&self) -> bool {
         false
+    }
+    /// gallery_shortcode( $attr ), rendered by the theme layer (its image
+    /// and link helpers live there); None refuses.
+    fn gallery_shortcode(
+        &mut self,
+        _attr: &PhpArray,
+        _instance: i64,
+    ) -> Option<Result<Vec<u8>, FeedError>> {
+        None
     }
 }

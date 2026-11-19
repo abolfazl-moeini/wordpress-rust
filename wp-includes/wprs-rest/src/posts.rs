@@ -723,6 +723,21 @@ fn prepare_item<C: RestContext + 'static>(
     } else {
         excerpt
     };
+    // insert_hooked_blocks_into_rest_response() for the content-like post
+    // types: with content.raw in the response (the edit context) and a
+    // non-empty rendered content, the_content runs again on the raw content
+    // after the rest of the response, and its output replaces the first
+    // render (counters such as gallery instances advance twice).
+    let rendered_content = if edit
+        && matches!(ty.name, "post" | "page" | "wp_block" | "wp_navigation")
+        && !ty.synced_pattern
+        && !field(post, "post_content").is_empty()
+        && !rendered_content.is_empty()
+    {
+        content::the_content(ctx, &field(post, "post_content"))?
+    } else {
+        rendered_content
+    };
     if password_filter {
         ctx.hooks().remove(
             "post_password_required",

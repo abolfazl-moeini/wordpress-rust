@@ -9,6 +9,8 @@ use wprs_php::{Key, PhpArray, Value, pcre};
 #[derive(Debug, Default)]
 pub struct State {
     pub prefixed_ids: HashMap<Vec<u8>, i64>,
+    /// gallery_shortcode()'s `static $instance`.
+    pub gallery_instance: i64,
 }
 fn key(s: &str) -> Key {
     Key::from_bytes(s.as_bytes().to_vec())
@@ -202,11 +204,14 @@ fn matches<C: FeedContext>(
             b"caption" | b"wp_caption" => {
                 img_caption_shortcode(ctx, atts, content.unwrap_or(b""), state)?
             }
-            b"gallery" => {
-                return unsupported(
-                    "gallery shortcode: attachment-image/link helpers are theme-owned",
-                );
-            }
+            b"gallery" => match gallery(ctx, &atts, state) {
+                Some(rendered) => rendered?,
+                None => {
+                    return unsupported(
+                        "gallery shortcode: attachment-image/link helpers are theme-owned",
+                    );
+                }
+            },
             b"audio" => audio_shortcode(ctx, &atts, content)?,
             _ => {
                 return unsupported(format!(
@@ -267,6 +272,26 @@ pub fn do_shortcodes_in_html_tags<C: FeedContext>(
 pub fn unescape_invalid_shortcodes(input: &[u8]) -> Vec<u8> {
     super::replace(&super::replace(input, b"&#91;", b"["), b"&#93;", b"]")
 }
+/// gallery_shortcode() through the host, with its `static $instance`
+/// kept in the request's shortcode state.
+fn gallery<C: FeedContext>(
+    ctx: &mut C,
+    atts: &PhpArray,
+    state: &mut Option<&mut State>,
+) -> Option<Result<Vec<u8>, FeedError>> {
+    let instance = match state {
+        Some(state) => {
+            state.gallery_instance += 1;
+            state.gallery_instance
+        }
+        None => {
+            ctx.feed_state().shortcodes.gallery_instance += 1;
+            ctx.feed_state().shortcodes.gallery_instance
+        }
+    };
+    ctx.gallery_shortcode(atts, instance)
+}
+
 pub fn do_shortcode<C: FeedContext>(
     ctx: &mut C,
     input: &[u8],

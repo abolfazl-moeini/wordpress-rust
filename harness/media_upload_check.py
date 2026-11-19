@@ -602,6 +602,23 @@ def programs(data):
                                             ajax(data, {**GRID, 'query[post__in][]': str(ids['sized']),
                                                         'query[orderby]': 'post__in'}),
                                             ajax(data, {**GRID, 'query[post__not_in][]': str(ids['sized'])})]),
+        # The [gallery] shortcode on the front end (gallery_shortcode, html5):
+        # explicit ids with each link mode, and the post's attached images.
+        ('front-gallery-shortcode-ids', [json_step('POST', '/wp/v2/posts', {
+                                             'title': 'Gallery ids', 'status': 'publish',
+                                             'content': '[gallery ids="' + str(ids['sized']) + '" columns="2"]\n\n'
+                                                        '[gallery ids="' + str(ids['sized']) + '" link="file" size="medium"]\n\n'
+                                                        '[gallery ids="' + str(ids['sized']) + '" link="none"]'}),
+                                         page('/?p={last}')]),
+        ('front-gallery-shortcode-children', [json_step('POST', '/wp/v2/posts', {
+                                                  'title': 'Gallery children', 'status': 'publish',
+                                                  'content': '[gallery]'}),
+                                              {**raw('wide.png', image['png-800x600'], 'image/png'),
+                                               'route': '/wp/v2/media&post={last}'},
+                                              page('/?name=gallery-children')]),
+        ('front-gallery-shortcode-empty', [json_step('POST', '/wp/v2/posts', {
+                                               'title': 'Gallery empty', 'status': 'publish', 'content': '[gallery ids="999999"]'}),
+                                           page('/?p={last}')]),
     ]
 
 
