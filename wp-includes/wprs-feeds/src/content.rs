@@ -1182,7 +1182,29 @@ fn trim_excerpt_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result
         .iter()
         .all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b))
     {
-        let Some(post) = current_post(ctx) else {
+        // get_post( $post ): the WP_Post passed to get_the_excerpt, else
+        // the global post.
+        let passed = match a.get(1) {
+            Some(Value::Object { class, properties }) if class == "WP_Post" => {
+                let mut row: Row = Vec::new();
+                for (k, v) in properties.iter() {
+                    let name = match k {
+                        Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    let value = match v {
+                        Value::Null => None,
+                        Value::String(s) => Some(s.clone()),
+                        _ => return unsupported("WP_Post objects with non-string fields"),
+                    };
+                    row.push((name, value));
+                }
+                Some(row)
+            }
+            None | Some(Value::Null) => None,
+            Some(_) => return unsupported("excerpts of posts passed by ID"),
+        };
+        let Some(post) = passed.or_else(|| current_post(ctx)) else {
             return unsupported("excerpts outside the loop");
         };
         let mut content = get_the_content_with(ctx, Some(b""), false, &post, true)?;
@@ -1231,7 +1253,35 @@ fn trim_excerpt_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result
     ))
 }
 
-/// blocks.php::excerpt_remove_blocks without wrapper inner-block rendering.
+/// blocks.php::_excerpt_render_inner_blocks.
+fn excerpt_render_inner_blocks<C: FeedContext>(
+    ctx: &mut C,
+    block: &Block,
+    allowed: &dyn Fn(&Option<Vec<u8>>) -> bool,
+) -> Result<Vec<u8>, FeedError> {
+    let mut output = Vec::new();
+    for inner in &block.inner_blocks {
+        if let Value::Array(attrs) = &inner.attrs
+            && matches!(
+                wprs_blocks::registry::array_get(attrs, &["metadata", "blockVisibility"]),
+                Some(Value::Bool(false))
+            )
+        {
+            continue;
+        }
+        if !allowed(&inner.name) {
+            continue;
+        }
+        if inner.inner_blocks.is_empty() {
+            output.extend(wprs_blocks::render::render_block(ctx, inner)?);
+        } else {
+            output.extend(excerpt_render_inner_blocks(ctx, inner, allowed)?);
+        }
+    }
+    Ok(output)
+}
+
+/// blocks.php::excerpt_remove_blocks.
 fn excerpt_remove_blocks<C: FeedContext>(
     ctx: &mut C,
     content: &[u8],
@@ -1292,7 +1342,8 @@ fn excerpt_remove_blocks<C: FeedContext>(
                 .as_ref()
                 .is_some_and(|n| WRAPPERS.iter().any(|w| w.as_bytes() == n.as_slice()))
             {
-                return unsupported("excerpt wrapper block rendering");
+                output.extend(excerpt_render_inner_blocks(ctx, block, &allowed)?);
+                continue;
             }
             for inner in &block.inner_blocks {
                 let inner_ok = match &inner.name {

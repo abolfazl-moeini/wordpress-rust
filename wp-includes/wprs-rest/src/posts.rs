@@ -557,8 +557,23 @@ fn post_class<C: RestContext>(
     } else if !field(post, "post_password").is_empty() {
         classes.push(b"post-password-protected".to_vec());
     }
-    if thumbnail_id(ctx, post, data)? != 0 {
-        return unsupported("post classes for posts with thumbnails");
+    // current_theme_supports( 'post-thumbnails' ) (block themes add it in
+    // _add_default_theme_supports()) && has_post_thumbnail(), and
+    // is_attachment() is false outside an attachment page.
+    let thumbnail = thumbnail_id(ctx, post, data)?;
+    if !ctx.is_block_theme() {
+        return unsupported("post-thumbnails support of classic themes");
+    }
+    require_unhooked(ctx, "current_theme_supports-post-thumbnails")?;
+    let has_thumbnail = apply_filters(
+        ctx,
+        "has_post_thumbnail",
+        Value::Bool(thumbnail != 0),
+        &[Value::Int(id), Value::Int(thumbnail)],
+    )
+    .to_bool();
+    if has_thumbnail && !password_required {
+        classes.push(b"has-post-thumbnail".to_vec());
     }
     // is_sticky adds a class on the home page (never a REST request) or,
     // as status-sticky, in the admin.
@@ -1124,7 +1139,23 @@ fn prepare_links<C: RestContext>(
         );
     }
     if featured != 0 {
-        return unsupported("featured media links");
+        // rest_url( rest_get_route_for_post( $featured_media ) ): '' (the
+        // index URL) when the thumbnail post does not exist.
+        require_unhooked(ctx, "rest_route_for_post")?;
+        let route = match get_post(ctx, featured)? {
+            None => Vec::new(),
+            Some(media) if field(&media, "post_type") == b"attachment" => {
+                format!("/wp/v2/media/{featured}").into_bytes()
+            }
+            Some(_) => return unsupported("featured media of other post types"),
+        };
+        let href = rest_url(ctx, &route)?;
+        add_link(
+            &mut links,
+            "https://api.w.org/featuredmedia",
+            href,
+            vec![("embeddable".into(), Value::Bool(true))],
+        );
     }
     if ty.media {
         crate::media::attached_to_link(ctx, post, &mut links)?;

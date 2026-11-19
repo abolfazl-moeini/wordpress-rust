@@ -38,9 +38,11 @@ fn require_unhooked<C: ThemeContext>(ctx: &mut C, hook: &str) -> Result<(), Them
 }
 
 fn main_query<C: ThemeContext>(ctx: &mut C) -> Result<wprs_query::wp_query::WpQuery, ThemeError> {
+    // REST requests end in parse_request, before WP::query_posts, so the
+    // global $wp_query stays the fresh WP_Query from wp-settings.php.
     match ctx.theme_state().main.clone() {
         Some(main) => Ok(main),
-        None => unsupported("query blocks without a main query"),
+        None => Ok(wprs_query::wp_query::WpQuery::default()),
     }
 }
 
