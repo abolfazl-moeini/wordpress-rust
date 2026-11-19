@@ -13,9 +13,10 @@ Uploaded originals must match byte for byte. Generated image sub-sizes
 owner-approved rule in harness/NORMALISE.md): their names, dimensions and
 MIME types must match, and the `filesize` values recorded for them in
 `_wp_attachment_metadata` and REST `media_details` are masked.
-Uploads past the 2560px big-image threshold are not gated yet: the REST
-response's own `filesize` field (outside `media_details`) is the `-scaled`
-copy's size, and masking it awaits the owner's decision.
+When the attachment's file is a generated copy (`original_image` is set:
+`-scaled` or `-rotated`), the REST response's own `filesize` and the media
+modal's `filesizeInBytes`/`filesizeHumanReadable` are that copy's size and are
+masked too (integrator decision 2026-11-20, harness/NORMALISE.md).
 All mutation is restricted to the named disposable fixture databases.
 """
 import base64
@@ -755,6 +756,31 @@ def programs(data):
         ('rest-post-featured-media', [get(f'/wp/v2/posts/{ids["sized_post"]}', user=None),
                                       get(f'/wp/v2/posts/{ids["sized_post"]}&context=edit'),
                                       get(f'/wp/v2/posts&include={ids["sized_post"]}&_fields=id,class_list,_links', user=None)]),
+        # A big upload: the -scaled copy in REST and in the media modal
+        # (originalImageURL/Name; the copy's sizes masked).
+        ('raw-jpeg-3000-scaled', [raw('huge.jpg', image['jpeg-3000x2000'], 'image/jpeg'),
+                                  get('/wp/v2/media/{last}&context=edit'),
+                                  ajax(data, {**GRID, 'query[post_mime_type]': 'image'})]),
+        ('attachment-edit-scaled', [raw('huge.jpg', image['jpeg-3000x2000'], 'image/jpeg'),
+                                    admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        # post-process for a big upload without sub-sizes (no -scaled copy:
+        # generate_sub_sizes=0 also disables the threshold), and for one with
+        # a sideloaded -scaled copy: the sub-sizes come from the original.
+        ('rest-post-process-big', [{**raw('band.jpg', image['jpeg-2600x400'], 'image/jpeg'),
+                                    'route': '/wp/v2/media&generate_sub_sizes=0'},
+                                   json_step('POST', '/wp/v2/media/{last}/post-process',
+                                             {'action': 'create-image-subsizes'})]),
+        ('rest-post-process-scaled-copy', [
+            local(raw_route('band.jpg', image['jpeg-2600x400'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('band-scaled.jpg', image['jpeg-300x225'], 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=scaled')),
+            local(json_step('POST', '/wp/v2/media/{last}/post-process', {'action': 'create-image-subsizes'}))]),
+        ('rest-post-process-finalized-copy', [
+            local(raw_route('band.jpg', image['jpeg-2600x400'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('band-scaled.jpg', image['jpeg-300x225'], 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=scaled')),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
+                {'image_size': 'scaled', 'width': 300, 'height': 225, 'file': 'band-scaled.jpg',
+                 'filesize': len(image['jpeg-300x225']), 'original_image': 'band.jpg'}]})),
+            local(json_step('POST', '/wp/v2/media/{last}/post-process', {'action': 'create-image-subsizes'}))]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
@@ -908,8 +934,9 @@ def option_differences(native):
     return result
 
 
-# Generated image sub-sizes: `name-300x225.jpg`, `name-scaled.jpg`.
-GENERATED = re.compile(r'-(?:[0-9]+x[0-9]+|scaled)\.[A-Za-z0-9]+$')
+# Generated image files: `name-300x225.jpg`, `name-scaled.jpg`,
+# `name-rotated.jpg`.
+GENERATED = re.compile(r'-(?:[0-9]+x[0-9]+|scaled|rotated)\.[A-Za-z0-9]+$')
 
 
 def image_type(data):
@@ -973,14 +1000,27 @@ def compare_files(uploads, before):
 
 def mask_media_filesizes(value):
     """REST `media_details`: `filesize` inside `sizes.*`, and the top-level
-    `filesize` when `original_image` is set (a `-scaled` copy), are encoder
-    output and replaced by a marker on both sides (harness/NORMALISE.md)."""
+    `filesize` when `original_image` is set (a `-scaled` or `-rotated` copy),
+    are encoder output and replaced by a marker on both sides, as are the
+    attachment's own REST `filesize` and the media modal's
+    `filesizeInBytes`/`filesizeHumanReadable` for such a copy
+    (harness/NORMALISE.md)."""
     if isinstance(value, list):
         return [mask_media_filesizes(item) for item in value]
     if not isinstance(value, dict):
         return value
     result = {}
+    details = value.get('media_details')
+    generated_copy = isinstance(details, dict) and 'original_image' in details
     for key, item in value.items():
+        if key == 'filesize' and generated_copy:
+            # The REST attachment's own filesize: the generated copy's.
+            result[key] = '<filesize>'
+            continue
+        if key in ('filesizeInBytes', 'filesizeHumanReadable') and 'originalImageURL' in value:
+            # wp_prepare_attachment_for_js() for a generated copy.
+            result[key] = '<filesize>'
+            continue
         if key == 'media_details' and isinstance(item, dict):
             item = dict(item)
             if 'filesize' in item and 'original_image' in item:
@@ -994,7 +1034,20 @@ def mask_media_filesizes(value):
     return result
 
 
+FILESIZE_ROW = re.compile(rb'(<div class="misc-pub-section misc-pub-filesize">\s*File size: <strong>)[^<]*(</strong>)')
+
+
 def masked_response(response):
+    body = response.get('body')
+    if isinstance(body, str):
+        body = body.encode()
+        masked = FILESIZE_ROW.sub(rb'\1<filesize>\2', body).decode() if b'misc-pub-original-image' in body else None
+    else:
+        masked = FILESIZE_ROW.sub(rb'\1<filesize>\2', body) if isinstance(body, bytes) and b'misc-pub-original-image' in body else None
+    if masked is not None:
+        # The attachment edit screen of a generated copy: its File size row
+        # is the copy's size (harness/NORMALISE.md).
+        response = {**response, 'body': masked}
     result = normalized(response)
     if isinstance(result['body'], (dict, list)):
         result['body'] = mask_media_filesizes(result['body'])

@@ -97,7 +97,8 @@ Generated image sub-sizes (owner-approved 2026-11-18):
 
 - `media:upload` compares every new file under `wp-content/uploads` by name.
   Uploaded originals and all other files must match byte for byte. A file whose
-  name ends in `-WxH.<ext>` or `-scaled.<ext>` is a generated sub-size, encoded
+  name ends in `-WxH.<ext>`, `-scaled.<ext>` or `-rotated.<ext>` is a generated
+  image, encoded
   by Imagick on the reference and by the `image` crate in wprs (SPEC.md §2.3,
   `docs/DEVIATIONS.md`): for it, the MIME type and the width and height read
   from the image header must match instead of the bytes.
@@ -108,6 +109,15 @@ Generated image sub-sizes (owner-approved 2026-11-18):
   still be present on both sides; every other member (file names, dimensions,
   MIME types, `original_image`, `image_meta`, the original's `filesize`) and
   key order stay exact. Evidence: `harness/media_sizes_report.py`.
+- Integrator decision 2026-11-20 (owner delegated harness decisions): when the
+  attachment's file is such a generated copy (`original_image` set in
+  `media_details`), the REST attachment's own top-level `filesize`, and in
+  wp_prepare_attachment_for_js() output with `originalImageURL` the
+  `filesizeInBytes` and `filesizeHumanReadable` members, are that copy's size
+  and are masked the same way, as is the attachment edit screen's File size
+  row (`misc-pub-filesize`) when it shows the Original image row. `-rotated`
+  copies come from
+  wp_maybe_exif_rotate() through the same encoder.
 
 Captured mail (owner-approved 2026-11-18):
 

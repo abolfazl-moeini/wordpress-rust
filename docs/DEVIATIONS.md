@@ -34,6 +34,10 @@ attachment) in `_wp_attachment_metadata` and REST `media_details`
 stored metadata must still match. User-visible effect: generated files and the
 sizes shown for them differ in bytes. Evidence: `harness/media_sizes_report.py`;
 pinned by the `media:upload` image sub-size programs.
+Integrator decision 2026-11-20 (owner delegated): the same applies to the
+generated `-scaled` and EXIF `-rotated` copies an attachment's file can be,
+so the attachment's own REST `filesize` and the media modal's
+`filesizeInBytes`/`filesizeHumanReadable` are masked for them as well.
 
 ## Fixed 2 MiB upload limit
 

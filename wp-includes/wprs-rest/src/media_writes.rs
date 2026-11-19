@@ -986,9 +986,22 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
         meta.get(&Key::from_bytes(name.as_bytes().to_vec()))
             .cloned()
     };
-    if get(&meta, "original_image").is_some_and(|v| v.to_bool()) {
-        return unsupported("post-process for scaled originals");
-    }
+    // wp_get_original_image_path(): the original beside a -scaled copy.
+    let original = match get(&meta, "original_image") {
+        Some(Value::String(name)) if !name.is_empty() && name != b"0" => {
+            if name.contains(&b'/')
+                || ctx
+                    .hooks()
+                    .has("wp_get_original_image_path", None, None)
+                    .to_bool()
+            {
+                return unsupported("original images outside the attachment's directory");
+            }
+            Some(name)
+        }
+        Some(v) if v.to_bool() => return unsupported("non-string original_image metadata"),
+        _ => None,
+    };
     if let Some(Value::Array(image_meta)) = get(&meta, "image_meta")
         && image_meta
             .get(&Key::from_bytes(b"orientation".to_vec()))
@@ -996,8 +1009,33 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
     {
         return unsupported("post-process for EXIF-rotated images");
     }
-    let full_width = get(&meta, "width").map_or(0, |v| v.to_int());
-    let full_height = get(&meta, "height").map_or(0, |v| v.to_int());
+    let Some(basedir) = ctx.uploads_basedir() else {
+        return unsupported("uploads without a configured content directory");
+    };
+    let relative = String::from_utf8_lossy(&file).into_owned();
+    if relative.starts_with('/') || relative.split('/').any(|part| part == "..") {
+        return unsupported("attachment paths outside the uploads directory");
+    }
+    let mut path = basedir.join(&relative);
+    if let Some(name) = &original {
+        path = path.with_file_name(String::from_utf8_lossy(name).into_owned());
+    }
+    // The editor's source decides which sizes can be made; for an upload
+    // without a copy it is the attachment's file and its stored size.
+    let source_size = if original.is_some() {
+        let data =
+            std::fs::read(&path).map_err(|e| RestError::from(MediaError::Io(e.to_string())))?;
+        match wprs_media::image::getimagesize(&data)? {
+            Some(size) => Some((size.width, size.height)),
+            None => return unsupported("post-process for unreadable originals"),
+        }
+    } else {
+        None
+    };
+    let (full_width, full_height) = source_size.unwrap_or((
+        get(&meta, "width").map_or(0, |v| v.to_int()),
+        get(&meta, "height").map_or(0, |v| v.to_int()),
+    ));
     let existing: Vec<Vec<u8>> = match get(&meta, "sizes") {
         Some(Value::Array(sizes)) => sizes
             .iter()
@@ -1031,14 +1069,6 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
             Value::Array(PhpArray::new()),
         );
     }
-    let Some(basedir) = ctx.uploads_basedir() else {
-        return unsupported("uploads without a configured content directory");
-    };
-    let relative = String::from_utf8_lossy(&file).into_owned();
-    if relative.starts_with('/') || relative.split('/').any(|part| part == "..") {
-        return unsupported("attachment paths outside the uploads directory");
-    }
-    let path = basedir.join(&relative);
     let data = std::fs::read(&path).map_err(|e| RestError::from(MediaError::Io(e.to_string())))?;
     let Some(size) = wprs_media::image::getimagesize(&data)? else {
         return unsupported("post-process for unreadable images");
