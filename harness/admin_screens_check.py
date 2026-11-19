@@ -62,6 +62,16 @@ FORMS = [('general', ROLES, True), ('general-bad-nonce', ['administrator'], Fals
 # The address the new-admin-email form requests (a reserved test domain;
 # mail is only captured, never sent).
 NEW_ADMIN_EMAIL = 'wprs-new-admin@example.test'
+# After the forms: (case name, method, path, mail expected). The wrong hash
+# and the dismissal change nothing visible but the options; the second
+# request mails a fresh hash (proven as above) that the confirmation then
+# uses, which mails the old address.
+ADMIN_EMAIL_STEPS = [
+    ('confirm-wrong-hash', 'GET', '/wp-admin/options.php?adminhash=0123456789abcdef0123456789abcdef', None),
+    ('dismiss', 'GET', '/wp-admin/options.php?dismiss=new_admin_email&_wpnonce={nonce}', None),
+    ('request-again', 'POST', '/wp-admin/options.php', 'hash'),
+    ('confirm', 'GET', '/wp-admin/options.php?adminhash={hash}', 'notice'),
+]
 ADMINHASH = re.compile(rb'options\.php\?adminhash=([0-9a-f]{32})')
 # Screens compared after the form posts: the settings-updated notice reads and
 # deletes the settings_errors transient the save left.
@@ -87,7 +97,7 @@ def general_form(options, nonce, admin_email=None):
                       'time_format_custom': 'H:i', 'start_of_week': '0', 'submit': 'Save Changes'}).encode()
 
 
-def admin_email_mail(native, root, local, expected):
+def admin_email_mail(native, root, local, expected, hashes_out=None):
     """Compare the mail a settings save sent. The admin email change mails
     a random confirmation hash: each side's emailed hash is proven against
     its stored adminhash (harness/php/admin-email-check.php), the target's
@@ -95,7 +105,7 @@ def admin_email_mail(native, root, local, expected):
     the reference's in its message before comparison."""
     errors = []
     hashes = {}
-    if expected:
+    if expected == 'hash':
         for side, path in (('reference', mail_capture.REFERENCE), ('wprs', mail_capture.TARGET)):
             found = [ADMINHASH.search(entry['message']) for entry in mail_capture.read(path)]
             found = [match.group(1).decode() for match in found if match]
@@ -127,6 +137,8 @@ def admin_email_mail(native, root, local, expected):
     if counts != ((1, 1) if expected else (0, 0)):
         errors.append({'field': 'mail-count', 'diff': f'reference {counts[0]}, wprs {counts[1]}'})
     mail_capture.reset()
+    if hashes_out is not None:
+        hashes_out.update(hashes)
     return errors
 
 
@@ -135,6 +147,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     ids += [f'admin:hierarchy:{role}:{path}' for path in HIERARCHY_PATHS for role in ROLES]
     ids += [f'admin:form:{role}:{name}' for name, roles, _ in FORMS for role in roles]
     ids += [f'admin:screen:{role}:{path}' for path, roles in AFTER_FORMS_PATHS for role in roles]
+    ids += [f'admin:email:administrator:{name}' for name, *_ in ADMIN_EMAIL_STEPS]
     if selected is not None and selected not in ids:
         return []
     port = instance.ports()[1]
@@ -220,6 +233,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 results.extend(second)
             forms = [f'admin:form:{role}:{name}' for name, roles, _ in FORMS for role in roles]
             forms += [f'admin:screen:{role}:{path}' for path, roles in AFTER_FORMS_PATHS for role in roles]
+            forms += [f'admin:email:administrator:{name}' for name, *_ in ADMIN_EMAIL_STEPS]
             if selected is None or selected in forms:
                 options = json.loads(payload.read_text())['options']
                 third = []
@@ -243,7 +257,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 lambda origin: fetch(origin, '/wp-admin/options.php', headers, 'POST', body),
                                 [instance.reference_base(), base])
                             diffs = differences(normalized(reference), normalized(actual))
-                            diffs += admin_email_mail(native, root, local, name == 'general-new-admin-email')
+                            diffs += admin_email_mail(native, root, local,
+                                                      'hash' if name == 'general-new-admin-email' else None)
                             third.append({'id': case_id, 'kind': 'admin', 'passed': not diffs, 'path': '/wp-admin/options.php',
                                           'reference_status': reference['status'], 'wprs_status': actual['status'],
                                           'differences': diffs})
@@ -260,6 +275,31 @@ def cases(native, root, local, binary, config, selected, fetch):
                             third.append({'id': case_id, 'kind': 'admin', 'passed': not diffs, 'path': path,
                                           'reference_status': reference['status'], 'wprs_status': actual['status'],
                                           'differences': diffs})
+                    # The admin email change link (options.php?adminhash) and
+                    # its dismissal, after the request above.
+                    hashes = {}
+                    for name, method, path, mail in ADMIN_EMAIL_STEPS:
+                        case_id = f'admin:email:administrator:{name}'
+                        # The steps depend on each other: a selected step runs them all.
+                        if selected is not None and not selected.startswith('admin:email:'):
+                            continue
+                        role = 'administrator'
+                        body = None
+                        headers = {'Cookie': users[role]['cookie'], 'User-Agent': 'wprs-harness-admin'}
+                        if method == 'POST':
+                            body = general_form(options, users[role]['nonces']['general-options'], NEW_ADMIN_EMAIL)
+                            headers['Content-Type'] = 'application/x-www-form-urlencoded'
+                        path = path.replace('{hash}', hashes.get('reference') or 'missing').replace(
+                            '{nonce}', users[role]['nonces']['dismiss-new-admin-email'])
+                        mail_capture.reset()
+                        time.sleep(1.02 - time.time() % 1)
+                        reference, actual = pool.map(lambda origin: fetch(origin, path, headers, method, body),
+                                                     [instance.reference_base(), base])
+                        diffs = differences(normalized(reference), normalized(actual))
+                        diffs += admin_email_mail(native, root, local, mail, hashes if mail == 'hash' else None)
+                        third.append({'id': case_id, 'kind': 'admin', 'passed': not diffs, 'path': path.split('?')[0],
+                                      'reference_status': reference['status'], 'wprs_status': actual['status'],
+                                      'differences': diffs})
                 native.wp('eval-file', str(root / 'harness/php/snapshot.php'), 'compare', str(state))
                 snapshot = json.loads(state.read_text())
                 if not snapshot['passed']:
