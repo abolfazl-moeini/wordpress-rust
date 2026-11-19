@@ -45,6 +45,8 @@ pub(crate) fn classname(id_base: &str) -> Option<&'static str> {
         "categories" => "widget_categories",
         "nav_menu" => "widget_nav_menu",
         "pages" => "widget_pages",
+        "text" => "widget_text",
+        "custom_html" => "widget_custom_html",
         _ => return None,
     })
 }
@@ -68,6 +70,8 @@ pub(crate) fn widget<C: ThemeContext + 'static>(
         "categories" => categories(ctx, args, instance),
         "nav_menu" => nav_menu(ctx, args, instance),
         "pages" => pages(ctx, args, instance),
+        "text" => text_widget(ctx, args, instance),
+        "custom_html" => custom_html(ctx, args, instance),
         _ => unsupported(format!("the {id_base} widget")),
     }
 }
@@ -697,6 +701,228 @@ fn pages<C: ThemeContext>(
     if html5 {
         echo(ctx, b"</nav>");
     }
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}
+
+/// The `$post` override of the Text and Custom HTML widgets: the queried
+/// post on singular requests, else null. Returns the previous global.
+fn override_post<C: ThemeContext>(ctx: &mut C) -> Result<Option<wprs_query::Row>, ThemeError> {
+    let main = super::conditional::main_query(ctx)?;
+    let post = if main.flags.is_singular {
+        match wprs_query::wp_query::get_queried_object(ctx, &main)?.0 {
+            Some(wprs_query::wp_query::QueriedObject::Post(post)) => Some(post),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    Ok(std::mem::replace(&mut ctx.feed_state().post, post))
+}
+
+/// Shortcodes and embeds whose output the widgets would rewrite
+/// (the gallery attribute filter, inject_video_max_width_style()).
+fn require_plain_widget_text(text: &[u8]) -> Result<(), ThemeError> {
+    if wprs_php::pcre::preg_match(b"#<(video|iframe|object|embed)\\s[^>]*>#i", text)
+        .map_err(|e| ThemeError::Unsupported(format!("regular expression failure: {e:?}")))?
+        .is_some()
+    {
+        return unsupported("text widgets with video, iframe, object or embed tags");
+    }
+    if text.windows(8).any(|w| w.eq_ignore_ascii_case(b"[gallery")) {
+        return unsupported("gallery shortcodes in text widgets");
+    }
+    Ok(())
+}
+
+fn filter_string<C: ThemeContext>(
+    ctx: &mut C,
+    hook: &str,
+    value: Vec<u8>,
+    extra: &[Value],
+) -> Result<Vec<u8>, ThemeError> {
+    let filtered = apply_filters(ctx, hook, text(&value), extra);
+    take_hook_error(ctx)?;
+    match filtered {
+        Value::String(s) => Ok(s),
+        _ => unsupported(format!("non-string {hook} results")),
+    }
+}
+
+/// WP_Widget_Text::widget().
+fn text_widget<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    let title = instance_title(instance, b"")?;
+    let title = widget_title(ctx, title, instance, "text")?;
+    let body = match instance.get(&key("text")) {
+        Some(value) if value.to_bool() => match value {
+            Value::String(s) => s.clone(),
+            _ => return unsupported("non-string text widget text"),
+        },
+        _ => Vec::new(),
+    };
+    require_plain_widget_text(&body)?;
+    let mut instance = instance.clone();
+    let mut visual = set(&instance, "visual") && set(&instance, "filter");
+    if !visual {
+        visual = matches!(instance.get(&key("filter")), Some(Value::String(f)) if f == b"content");
+    }
+    if visual {
+        instance.insert(key("filter"), Value::Bool(true));
+        instance.insert(key("visual"), Value::Bool(true));
+    }
+    let legacy_shortcodes = ctx.hooks().has("widget_text", Some("do_shortcode"), None);
+    if legacy_shortcodes.to_bool() {
+        return unsupported("do_shortcode on widget_text");
+    }
+    if ctx
+        .hooks()
+        .has("shortcode_atts_gallery", None, None)
+        .to_bool()
+    {
+        return unsupported("shortcode_atts_gallery callbacks");
+    }
+    let original = override_post(ctx)?;
+    let instance_value = Value::Array(instance.clone());
+    let result = (|| -> Result<Vec<u8>, ThemeError> {
+        let mut body = filter_string(
+            ctx,
+            "widget_text",
+            body,
+            std::slice::from_ref(&instance_value),
+        )?;
+        if visual {
+            body = filter_string(
+                ctx,
+                "widget_text_content",
+                body,
+                std::slice::from_ref(&instance_value),
+            )?;
+        } else {
+            let filter = set(&instance, "filter");
+            if filter {
+                body = wprs_formatting::autop::wpautop(&body, true)
+                    .map_err(|e| ThemeError::Unsupported(format!("wpautop: {e:?}")))?;
+            }
+            // Legacy mode runs widget_text_content's do_shortcode itself.
+            if ctx
+                .hooks()
+                .has("widget_text_content", Some("do_shortcode"), None)
+                .to_bool()
+            {
+                if filter {
+                    body = wprs_formatting::autop::shortcode_unautop(ctx, &body).map_err(|e| {
+                        ThemeError::Unsupported(format!("shortcode_unautop: {e:?}"))
+                    })?;
+                }
+                let mut state = std::mem::take(&mut ctx.feed_state().shortcodes);
+                let done = wprs_feeds::content::shortcodes::do_shortcode_with_state(
+                    ctx, &body, false, &mut state,
+                );
+                ctx.feed_state().shortcodes = state;
+                body = done?;
+            }
+        }
+        Ok(body)
+    })();
+    ctx.feed_state().post = original;
+    let body = result?;
+    echo(ctx, arg(args, "before_widget"));
+    if !title.is_empty() && title != b"0" {
+        echo(
+            ctx,
+            [
+                arg(args, "before_title").as_slice(),
+                &title,
+                &arg(args, "after_title"),
+            ]
+            .concat(),
+        );
+    }
+    require_plain_widget_text(&body)?;
+    echo(ctx, b"\t\t\t<div class=\"textwidget\">");
+    echo(ctx, body);
+    echo(ctx, b"</div>\n\t\t");
+    echo(ctx, arg(args, "after_widget"));
+    Ok(())
+}
+
+/// WP_Widget_Custom_HTML::widget().
+fn custom_html<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    if ctx
+        .hooks()
+        .has("shortcode_atts_gallery", None, None)
+        .to_bool()
+    {
+        return unsupported("shortcode_atts_gallery callbacks");
+    }
+    // array_merge( $this->default_instance, $instance ).
+    let mut merged = PhpArray::new();
+    merged.insert(key("title"), text(b""));
+    merged.insert(key("content"), text(b""));
+    for (k, v) in instance.iter() {
+        merged.insert(k.clone(), v.clone());
+    }
+    let title = match merged.get(&key("title")) {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Null) | None => Vec::new(),
+        _ => return unsupported("non-string custom HTML widget titles"),
+    };
+    let original = override_post(ctx)?;
+    let result = (|| -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
+        let title = widget_title(ctx, title, &merged, "custom_html")?;
+        let content = match merged.get(&key("content")) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Null) | None => Vec::new(),
+            _ => return unsupported("non-string custom HTML widget content"),
+        };
+        let mut simulated = merged.clone();
+        simulated.insert(key("text"), text(&content));
+        simulated.insert(key("filter"), Value::Bool(false));
+        simulated.insert(key("visual"), Value::Bool(false));
+        simulated.remove(&key("content"));
+        let content = filter_string(ctx, "widget_text", content, &[Value::Array(simulated)])?;
+        let content = filter_string(
+            ctx,
+            "widget_custom_html_content",
+            content,
+            &[Value::Array(merged.clone())],
+        )?;
+        Ok((title, content))
+    })();
+    ctx.feed_state().post = original;
+    let (title, content) = result?;
+    // preg_replace( '/(?<=\\sclass=["\'])/', 'widget_text ', $before_widget ).
+    let before = wprs_php::pcre::preg_replace(
+        b"/(?<=\\sclass=[\"'])/",
+        b"widget_text ",
+        &arg(args, "before_widget"),
+        None,
+    )
+    .map_err(|e| ThemeError::Unsupported(format!("regular expression failure: {e:?}")))?
+    .0;
+    echo(ctx, before);
+    if !title.is_empty() && title != b"0" {
+        echo(
+            ctx,
+            [
+                arg(args, "before_title").as_slice(),
+                &title,
+                &arg(args, "after_title"),
+            ]
+            .concat(),
+        );
+    }
+    echo(ctx, b"<div class=\"textwidget custom-html-widget\">");
+    echo(ctx, content);
+    echo(ctx, b"</div>");
     echo(ctx, arg(args, "after_widget"));
     Ok(())
 }

@@ -1238,6 +1238,14 @@ fn balance_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError
         a,
     ))?))
 }
+/// balanceTags( $text ): force_balance_tags() only when the use_balanceTags
+/// option is 1.
+fn balance_tags_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    if wprs_options::get(ctx, "use_balanceTags", None)?.to_int() == 1 {
+        return balance_cb(ctx, a);
+    }
+    Ok(text(&arg(a)))
+}
 fn smilies_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&smilies::convert_smilies(ctx, &arg(a))?))
 }
@@ -1830,6 +1838,78 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         10,
         1,
         esc_html_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text",
+        "balanceTags",
+        10,
+        1,
+        balance_tags_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "capital_P_dangit",
+        11,
+        1,
+        capital_p_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "convert_smilies",
+        20,
+        1,
+        smilies_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wpautop",
+        10,
+        1,
+        wpautop_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "shortcode_unautop",
+        10,
+        1,
+        shortcode_unautop_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wp_replace_insecure_home_url",
+        10,
+        1,
+        insecure_home_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "do_shortcode",
+        11,
+        1,
+        do_shortcode_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wp_filter_content_tags",
+        12,
+        1,
+        content_tags_cb::<C>,
     );
     add(registry, "bloginfo_rss", "ent2ncr", 8, 1, ent2ncr_cb::<C>);
     add(
