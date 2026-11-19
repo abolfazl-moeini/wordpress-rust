@@ -691,8 +691,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                             # Uploaded font files: both sides start without any.
                             fonts_dirs = {'reference': Path(native.wp('eval', 'echo wp_get_font_dir()["basedir"];')),
                                           'wprs': root / 'wp-content/uploads/fonts'}
-                            for path in fonts_dirs.values():
-                                shutil.rmtree(path, ignore_errors=True)
+                            for fonts_dir in fonts_dirs.values():
+                                shutil.rmtree(fonts_dir, ignore_errors=True)
                         if state:
                             native.wp('eval-file', state_php, 'state', state)
                             if not snapshot('transfer')['passed']:
@@ -743,8 +743,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                             diffs.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
                         if state == 'fonts':
-                            for path in fonts_dirs.values():
-                                shutil.rmtree(path, ignore_errors=True)
+                            for fonts_dir in fonts_dirs.values():
+                                shutil.rmtree(fonts_dir, ignore_errors=True)
                         native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
                         prepared.unlink(missing_ok=True)
                         if not snapshot('transfer')['passed']:
