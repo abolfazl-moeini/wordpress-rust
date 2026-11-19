@@ -1,0 +1,2106 @@
+//! wp-admin/edit-tags.php for categories and tags: WP_Terms_List_Table
+//! (search box, pagination, sortable headers, the hierarchical _rows walk,
+//! row actions), the Add form with its parent dropdown, the term messages
+//! (edit-tag-messages.php) and the Quick Edit row.
+use super::options::{Request, unslash};
+use super::page::{self, Admin, esc_attr, esc_html, esc_url, lossy, nonce, option};
+use super::profile::nonce_field;
+use super::{Result, require_unhooked, unsupported};
+use crate::{Ctx, login};
+use wprs_feeds::Response;
+use wprs_php::Value;
+use wprs_query::{QueryContext as _, Row};
+use wprs_theme::ThemeContext as _;
+
+pub(crate) fn field(row: &Row, name: &str) -> Vec<u8> {
+    row.iter()
+        .find(|(column, _)| column == name)
+        .and_then(|(_, value)| value.clone())
+        .unwrap_or_default()
+}
+pub(crate) fn int(bytes: &[u8]) -> i64 {
+    Value::String(bytes.to_vec()).to_int()
+}
+fn can(ctx: &mut Ctx, cap: &str, args: &[Value]) -> Result<bool> {
+    wprs_auth::capabilities::current_user_can(ctx, cap.as_bytes(), args).map_err(|e| e.to_string())
+}
+fn s(value: &str) -> Value {
+    Value::String(value.as_bytes().to_vec())
+}
+
+/// number_format_i18n() for the default locale.
+fn number(n: i64) -> String {
+    let digits = n.abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+/// The two taxonomies whose screens are ported: their labels and caps.
+pub(crate) struct Tax {
+    pub name: &'static str,
+    pub hierarchical: bool,
+    pub query_var: &'static str,
+    pub label: &'static str,
+    pub search_items: &'static str,
+    pub add_new_item: &'static str,
+    pub edit_item: &'static str,
+    pub update_item: &'static str,
+    pub back_to_items: &'static str,
+    pub not_found: &'static str,
+    pub items_list_navigation: &'static str,
+    pub items_list: &'static str,
+    pub manage_terms: &'static str,
+    pub edit_terms: &'static str,
+    pub delete_terms: &'static str,
+    /// edit-tag-messages.php, indexes 1 to 6.
+    pub messages: [&'static str; 6],
+}
+
+pub(crate) const CATEGORY: Tax = Tax {
+    name: "category",
+    hierarchical: true,
+    query_var: "category_name",
+    label: "Categories",
+    search_items: "Search Categories",
+    add_new_item: "Add Category",
+    edit_item: "Edit Category",
+    update_item: "Update Category",
+    back_to_items: "&larr; Go to Categories",
+    not_found: "No categories found.",
+    items_list_navigation: "Categories list navigation",
+    items_list: "Categories list",
+    manage_terms: "manage_categories",
+    edit_terms: "edit_categories",
+    delete_terms: "delete_categories",
+    messages: [
+        "Category added.",
+        "Category deleted.",
+        "Category updated.",
+        "Category not added.",
+        "Category not updated.",
+        "Categories deleted.",
+    ],
+};
+
+pub(crate) const POST_TAG: Tax = Tax {
+    name: "post_tag",
+    hierarchical: false,
+    query_var: "tag",
+    label: "Tags",
+    search_items: "Search Tags",
+    add_new_item: "Add Tag",
+    edit_item: "Edit Tag",
+    update_item: "Update Tag",
+    back_to_items: "&larr; Go to Tags",
+    not_found: "No tags found.",
+    items_list_navigation: "Tags list navigation",
+    items_list: "Tags list",
+    manage_terms: "manage_post_tags",
+    edit_terms: "edit_post_tags",
+    delete_terms: "delete_post_tags",
+    messages: [
+        "Tag added.",
+        "Tag deleted.",
+        "Tag updated.",
+        "Tag not added.",
+        "Tag not updated.",
+        "Tags deleted.",
+    ],
+};
+
+pub(crate) const NAME_FIELD_DESCRIPTION: &str = "The name is how it appears on your site.";
+pub(crate) const SLUG_FIELD_DESCRIPTION: &str = "The &#8220;slug&#8221; is the URL-friendly version of the name. It is usually all lowercase and contains only letters, numbers, and hyphens.";
+pub(crate) const DESC_FIELD_DESCRIPTION: &str =
+    "The description is not prominent by default; however, some themes may show it.";
+
+/// The taxonomy of the current screen (WP_Screen::get): None for a
+/// requested taxonomy that does not exist (the 'Invalid taxonomy.' die),
+/// Err for registered taxonomies whose screens are not ported.
+pub(crate) fn screen_taxonomy(request: &Request) -> Result<Option<&'static Tax>> {
+    let Some(name) = request.request("taxonomy") else {
+        return Ok(Some(&POST_TAG));
+    };
+    match name.as_slice() {
+        b"category" => Ok(Some(&CATEGORY)),
+        b"post_tag" => Ok(Some(&POST_TAG)),
+        other if wprs_model::registry::taxonomy(other).is_some() => {
+            unsupported("term screens for taxonomies other than categories and tags")
+        }
+        _ => Ok(None),
+    }
+}
+
+/// The term hooks whose default callbacks are inlined here.
+pub(crate) fn require_term_hooks_unhooked(ctx: &mut Ctx, tax: &Tax) -> Result<()> {
+    let t = tax.name;
+    for hook in [
+        "get_term".to_string(),
+        format!("get_{t}"),
+        "get_terms".into(),
+        "get_terms_args".into(),
+        "get_terms_defaults".into(),
+        "get_terms_orderby".into(),
+        "get_terms_fields".into(),
+        "terms_clauses".into(),
+        "terms_pre_query".into(),
+        "pre_get_terms".into(),
+        "parse_term_query".into(),
+        "get_terms_sql".into(),
+        "list_terms_exclusions".into(),
+        "wp_count_terms".into(),
+        "term_name".into(),
+        "term_description".into(),
+        "term_slug".into(),
+        format!("{t}_name"),
+        format!("{t}_description"),
+        format!("{t}_slug"),
+        "edit_term_name".into(),
+        "edit_term_slug".into(),
+        "edit_term_description".into(),
+        "edit_term_parent".into(),
+        format!("edit_{t}_name"),
+        format!("edit_{t}_slug"),
+        format!("edit_{t}_description"),
+        format!("edit_{t}_parent"),
+        "editable_slug".into(),
+        "get_edit_term_link".into(),
+        "term_link".into(),
+        "pre_term_link".into(),
+        "category_link".into(),
+        "tag_link".into(),
+        "wp_admin_notice_args".into(),
+        "wp_admin_notice_markup".into(),
+        "wp_admin_notice".into(),
+        "term_updated_messages".into(),
+        "redirect_term_location".into(),
+        "taxonomy_parent_dropdown_args".into(),
+        "wp_dropdown_cats".into(),
+        "list_cats".into(),
+        "quick_edit_enabled_for_taxonomy".into(),
+    ] {
+        require_unhooked(ctx, &hook)?;
+    }
+    Ok(())
+}
+
+/// The term_name display filters in wp-admin: sanitize_text_field,
+/// wp_kses_data, wptexturize, convert_chars, esc_html, _wp_specialchars.
+pub(crate) fn display_name(ctx: &mut Ctx, name: &[u8]) -> Result<Vec<u8>> {
+    let e = |e: &dyn std::fmt::Debug| format!("term name display filters: {e:?}");
+    let Value::String(value) =
+        wprs_formatting::text::sanitize_text_field(ctx, Value::String(name.to_vec()))
+            .map_err(|x| e(&x))?
+    else {
+        return unsupported("non-string sanitize_text_field result");
+    };
+    let value =
+        wprs_formatting::kses::kses_context(ctx, &value, &s("term_name")).map_err(|x| e(&x))?;
+    let value = wprs_formatting::texturize::wptexturize(ctx, &value).map_err(|x| e(&x))?;
+    let value = wprs_formatting::chars::convert_chars(&value).map_err(|x| e(&x))?;
+    let value = esc_html(ctx, &value)?.into_bytes();
+    wprs_formatting::escaping::specialchars(ctx, &value, &Value::Int(0), &Value::Bool(false), false)
+        .map_err(|x| e(&x))
+}
+
+/// The term_description display filters in wp-admin: wp_kses_data,
+/// wptexturize, convert_chars, wpautop, shortcode_unautop.
+fn display_description(ctx: &mut Ctx, description: &[u8]) -> Result<Vec<u8>> {
+    let e = |e: &dyn std::fmt::Debug| format!("term description display filters: {e:?}");
+    let value = wprs_formatting::kses::kses_context(ctx, description, &s("term_description"))
+        .map_err(|x| e(&x))?;
+    let value = wprs_formatting::texturize::wptexturize(ctx, &value).map_err(|x| e(&x))?;
+    let value = wprs_formatting::chars::convert_chars(&value).map_err(|x| e(&x))?;
+    let value = wprs_formatting::autop::wpautop(&value, true).map_err(|x| e(&x))?;
+    wprs_formatting::autop::shortcode_unautop(ctx, &value).map_err(|x| e(&x))
+}
+
+/// The editable_slug filters: urldecode, then esc_textarea.
+pub(crate) fn editable_slug(slug: &[u8]) -> Result<String> {
+    let decoded = wprs_php::functions::urldecode(slug);
+    Ok(lossy(&super::edit::esc_textarea(&decoded)?))
+}
+
+/// get_term( $id ) restricted to the taxonomy.
+pub(crate) fn get_term(ctx: &mut Ctx, tax: &Tax, id: i64) -> Result<Option<Row>> {
+    if id <= 0 {
+        return Ok(None);
+    }
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_rows(&format!(
+            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id} AND tt.taxonomy = '{}' LIMIT 1",
+            tax.name
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next())
+}
+
+/// get_ancestors( $id, $taxonomy, 'taxonomy' ).
+fn ancestors(ctx: &mut Ctx, tax: &Tax, term: &Row) -> Result<Vec<i64>> {
+    let mut out: Vec<i64> = Vec::new();
+    let mut parent = int(&field(term, "parent"));
+    while parent > 0 && !out.contains(&parent) {
+        out.push(parent);
+        parent = match get_term(ctx, tax, parent)? {
+            Some(row) => int(&field(&row, "parent")),
+            None => break,
+        };
+    }
+    Ok(out)
+}
+
+/// _get_term_hierarchy( $taxonomy ) from its `{$taxonomy}_children` option,
+/// rebuilt and stored when the option holds no array.
+fn term_hierarchy(ctx: &mut Ctx, tax: &Tax) -> Result<Vec<(i64, Vec<i64>)>> {
+    let option_name = format!("{}_children", tax.name);
+    let Value::Array(children) = option(ctx, &option_name)? else {
+        return unsupported("rebuilding a missing term hierarchy option");
+    };
+    Ok(children
+        .iter()
+        .map(|(parent, kids)| {
+            let parent = match parent {
+                wprs_php::Key::Int(n) => *n,
+                wprs_php::Key::String(s) => int(s),
+            };
+            let kids = match kids {
+                Value::Array(kids) => kids.iter().map(|(_, k)| k.to_int()).collect(),
+                _ => Vec::new(),
+            };
+            (parent, kids)
+        })
+        .collect())
+}
+
+/// The screen's request arguments, with plain values.
+pub(crate) struct Args {
+    /// trim( wp_unslash( $_REQUEST['s'] ) ) when not empty().
+    pub search: Vec<u8>,
+    /// wp_unslash( $_REQUEST['s'] ) when set.
+    pub s: Option<Vec<u8>>,
+    /// empty( $_REQUEST['s'] ).
+    pub s_empty: bool,
+    pub paged: Option<i64>,
+    pub orderby: Option<Vec<u8>>,
+    pub order: Option<Vec<u8>>,
+    /// $_GET['orderby'] is set (get_sortable_columns, print_column_headers).
+    pub get_orderby: Option<Vec<u8>>,
+    pub get_order: Option<Vec<u8>>,
+    pub message: i64,
+    pub error: bool,
+}
+
+fn plain(value: &[u8]) -> bool {
+    value
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b' '))
+}
+
+/// The request arguments edit-tags.php, its list table and its forms read.
+const KNOWN: [&str; 24] = [
+    "taxonomy",
+    "post_type",
+    "s",
+    "paged",
+    "orderby",
+    "order",
+    "message",
+    "error",
+    "action",
+    "action2",
+    "screen",
+    "_wpnonce",
+    "_wpnonce_add-tag",
+    "_wp_http_referer",
+    "_wp_original_http_referer",
+    "tag-name",
+    "name",
+    "slug",
+    "parent",
+    "description",
+    "submit",
+    "tag_ID",
+    "delete_tags",
+    "bulk_action",
+];
+
+/// The arguments the list renders back into the page.
+const SHOWN: [&str; 7] = [
+    "s",
+    "paged",
+    "orderby",
+    "order",
+    "message",
+    "error",
+    "post_type",
+];
+
+fn parse_args(request: &Request) -> Result<Args> {
+    for array in [&request.get, &request.post] {
+        for (key, value) in array.iter() {
+            let key = match key {
+                wprs_php::Key::String(k) => lossy(k),
+                wprs_php::Key::Int(n) => n.to_string(),
+            };
+            if !KNOWN.contains(&key.as_str()) {
+                return unsupported("edit-tags.php with other request arguments");
+            }
+            if let Value::String(v) = value
+                && SHOWN.contains(&key.as_str())
+                && !plain(v)
+            {
+                return unsupported("edit-tags.php request values that need decoding");
+            }
+        }
+    }
+    if request
+        .request("post_type")
+        .is_some_and(|post_type| post_type != b"post")
+    {
+        return unsupported("term screens for other post types");
+    }
+    let non_empty = |name: &str| {
+        request
+            .request(name)
+            .filter(|v| !v.is_empty() && v.as_slice() != b"0")
+    };
+    let digits = |value: &[u8]| value.iter().all(u8::is_ascii_digit) && value.len() < 10;
+    let paged = match request.request("paged") {
+        None => None,
+        Some(value) if digits(&value) && !value.is_empty() => Some(int(&value)),
+        Some(_) => return unsupported("edit-tags.php with a non-numeric paged"),
+    };
+    let message = match request.request("message") {
+        None => 0,
+        Some(value) if digits(&value) && !value.is_empty() => int(&value),
+        Some(_) => return unsupported("edit-tags.php with a non-numeric message"),
+    };
+    let search = non_empty("s")
+        .map(|v| v.trim_ascii().to_vec())
+        .unwrap_or_default();
+    let get_string = |name: &str| match request
+        .get
+        .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+    {
+        Some(Value::String(v)) => Some(v.clone()),
+        _ => None,
+    };
+    Ok(Args {
+        s: request.request("s"),
+        s_empty: non_empty("s").is_none(),
+        search,
+        paged,
+        orderby: non_empty("orderby").map(|v| v.trim_ascii().to_vec()),
+        order: non_empty("order").map(|v| v.trim_ascii().to_vec()),
+        get_orderby: get_string("orderby"),
+        get_order: get_string("order"),
+        message,
+        error: request.request("error").is_some(),
+    })
+}
+
+pub(crate) struct TermsTable {
+    tax: &'static Tax,
+    args: Args,
+    items: Vec<Row>,
+    /// callback_args 'number' and 'offset'.
+    number: i64,
+    offset: i64,
+    per_page: i64,
+    total_items: i64,
+    total_pages: i64,
+    /// get_pagenum() after set_pagination_args().
+    pagenum: i64,
+    /// posts_list_mode is 'excerpt'.
+    excerpt_mode: bool,
+}
+
+/// WP_Term_Query's ORDER BY for an `orderby` argument.
+fn order_clause(orderby: Option<&[u8]>, order: Option<&[u8]>) -> String {
+    let orderby = orderby.map(|o| lossy(o).to_ascii_lowercase());
+    let column = match orderby.as_deref() {
+        None | Some("name") => "t.name",
+        Some("term_id" | "id") => "t.term_id",
+        Some("slug") => "t.slug",
+        Some("term_group") => "t.term_group",
+        Some("count") => "tt.count",
+        Some("parent") => "tt.parent",
+        Some("taxonomy") => "tt.taxonomy",
+        Some("term_taxonomy_id") => "tt.term_taxonomy_id",
+        Some("description") => "tt.description",
+        Some("none") => return String::new(),
+        Some(_) => "t.name",
+    };
+    let order = match order {
+        None => "ASC",
+        Some(order) if order.eq_ignore_ascii_case(b"asc") => "ASC",
+        Some(_) => "DESC",
+    };
+    format!(" ORDER BY {column} {order}")
+}
+
+fn search_where(search: &[u8]) -> Result<String> {
+    if search.is_empty() {
+        return Ok(String::new());
+    }
+    let like = format!("%{}%", lossy(search));
+    let like = lossy(&wprs_db::esc_sql(like.as_bytes()));
+    Ok(format!(
+        " AND ((t.name LIKE '{like}') OR (t.slug LIKE '{like}'))"
+    ))
+}
+
+/// The list table and the edit-tags.php checks before admin-header.php.
+/// Ok(Err(response)) is a die page or a redirect.
+fn prepare(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    tax: &'static Tax,
+    request: &Request,
+) -> Result<std::result::Result<TermsTable, Response>> {
+    let args = parse_args(request)?;
+    require_term_hooks_unhooked(ctx, tax)?;
+    let t = tax.name;
+    for hook in [
+        "edit_tags_per_page".to_string(),
+        "tagsperpage".into(),
+        "edit_categories_per_page".into(),
+        format!("edit_{t}_per_page"),
+        format!("manage_edit-{t}_columns"),
+        format!("manage_edit-{t}_sortable_columns"),
+        format!("manage_{t}_custom_column"),
+        format!("views_edit-{t}"),
+        format!("bulk_actions-edit-{t}"),
+        "tag_row_actions".into(),
+        format!("{t}_row_actions"),
+        "list_table_primary_column".into(),
+        "default_hidden_columns".into(),
+        "hidden_columns".into(),
+        "the_category".into(),
+        format!("{t}_pre_add_form"),
+        format!("{t}_term_new_form_tag"),
+        "add_tag_form_fields".into(),
+        format!("{t}_add_form_fields"),
+        format!("{t}_add_form"),
+        format!("after-{t}-table"),
+        "add_category_form_pre".into(),
+        "add_tag_form_pre".into(),
+        "edit_category_form".into(),
+        "add_tag_form".into(),
+        "quick_edit_custom_box".into(),
+        "load-categories.php".into(),
+        "load-edit-link-categories.php".into(),
+        "is_plugin_active".into(),
+    ] {
+        require_unhooked(ctx, &hook)?;
+    }
+    if !admin.can(ctx, tax.manage_terms)? {
+        let message = "<h1>You need a higher level of permission.</h1><p>Sorry, you are not allowed to manage terms in this taxonomy.</p>";
+        return Ok(Err(super::screens::die(ctx, admin, message, None, 403)?));
+    }
+    // The list table's get_pagenum() before the pagination arguments.
+    let pagenum = args.paged.unwrap_or(0).max(1);
+    admin.title = tax.label.into();
+    admin.parent_file = "edit.php".into();
+    admin.submenu_file = Some(format!("edit-tags.php?taxonomy={t}"));
+    if let Some(response) = actions(ctx, admin, tax, request, pagenum)? {
+        return Ok(Err(response));
+    }
+    // get_items_per_page( "edit_{$taxonomy}_per_page" ).
+    let stored = page::user_option(ctx, ctx.current_user, &format!("edit_{t}_per_page"))?;
+    let per_page = match stored {
+        Value::Bool(false) | Value::Null => 20,
+        Value::String(s) if s.is_empty() => 20,
+        other => {
+            let n = other.to_int();
+            if n < 1 { 20 } else { n }
+        }
+    };
+    let hidden = page::user_option(
+        ctx,
+        ctx.current_user,
+        &format!("manageedit-{t}columnshidden"),
+    )?;
+    if !matches!(hidden, Value::Bool(false) | Value::Null)
+        && !matches!(&hidden, Value::Array(a) if a.is_empty())
+    {
+        return unsupported("term screens with hidden columns");
+    }
+    // prepare_items(): get_terms() and wp_count_terms().
+    let prefix = ctx.table_prefix();
+    let search = search_where(&args.search)?;
+    let offset = (pagenum - 1) * per_page;
+    let (number, query_offset) = if tax.hierarchical && args.orderby.is_none() {
+        (0, 0)
+    } else {
+        (per_page, offset)
+    };
+    let mut sql = format!(
+        "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('{t}'){search}{}",
+        order_clause(args.orderby.as_deref(), args.order.as_deref())
+    );
+    if number > 0 {
+        sql.push_str(&format!(" LIMIT {query_offset},{number}"));
+    }
+    let items = ctx.query_rows(&sql).map_err(|e| e.to_string())?;
+    let total_items = ctx
+        .query_column(&format!(
+            "SELECT COUNT(*) FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('{t}'){search}"
+        ))
+        .map_err(|e| e.to_string())?
+        .first()
+        .map_or(0, |n| int(n));
+    // set_pagination_args(): a page past the end redirects.
+    let total_pages = if per_page > 0 {
+        (total_items + per_page - 1) / per_page
+    } else {
+        0
+    };
+    if total_pages > 0 && args.paged.is_some_and(|p| p > total_pages) {
+        let uri = ctx.request_uri.clone();
+        let location = wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"paged".to_vec(), Value::Int(total_pages))],
+            &uri,
+        )
+        .map_err(|e| e.to_string())?;
+        let headers = page::response_headers(ctx, admin)?;
+        return Ok(Err(login::redirect(ctx, headers, location, 302)?));
+    }
+    let pagenum = if total_pages > 0 {
+        pagenum.min(total_pages)
+    } else {
+        pagenum
+    };
+    admin.enqueue_script("admin-tags")?;
+    if admin.can(ctx, tax.edit_terms)? {
+        admin.enqueue_script("inline-edit-tax")?;
+    }
+    help(admin, tax);
+    Ok(Ok(TermsTable {
+        tax,
+        args,
+        items,
+        number: per_page,
+        offset,
+        per_page,
+        total_items,
+        total_pages,
+        pagenum,
+        excerpt_mode: false,
+    }))
+}
+
+fn help(admin: &mut Admin, tax: &Tax) {
+    let category = tax.name == "category";
+    let mut overview = if category {
+        "<p>You can use categories to define sections of your site and group related posts. The default category is &#8220;Uncategorized&#8221; until you change it in your <a href=\"options-writing.php\">writing settings</a>.</p>".to_string()
+    } else {
+        "<p>You can assign keywords to your posts using <strong>tags</strong>. Unlike categories, tags have no hierarchy, meaning there is no relationship from one tag to another.</p>".to_string()
+    };
+    overview.push_str("<p>What&#8217;s the difference between categories and tags? Normally, tags are ad-hoc keywords that identify important information in your post (names, subjects, etc) that may or may not recur in other posts, while categories are pre-determined sections. If you think of your site like a book, the categories are like the Table of Contents and the tags are like the terms in the index.</p>");
+    admin
+        .screen
+        .help_tabs
+        .push(("overview".into(), "Overview".into(), overview));
+    let mut adding = if category {
+        "<p>When adding a new category on this screen, you&#8217;ll fill in the following fields:</p>".to_string()
+    } else {
+        "<p>When adding a new tag on this screen, you&#8217;ll fill in the following fields:</p>"
+            .to_string()
+    };
+    adding.push_str("<ul><li><strong>Name</strong> &mdash; The name is how it appears on your site.</li><li><strong>Slug</strong> &mdash; The &#8220;slug&#8221; is the URL-friendly version of the name. It is usually all lowercase and contains only letters, numbers, and hyphens.</li>");
+    if category {
+        adding.push_str("<li><strong>Parent</strong> &mdash; Categories, unlike tags, can have a hierarchy. You might have a Jazz category, and under that have child categories for Bebop and Big Band. Totally optional. To create a subcategory, just choose another category from the Parent dropdown.</li>");
+    }
+    adding.push_str("<li><strong>Description</strong> &mdash; The description is not prominent by default; however, some themes may display it.</li></ul><p>You can change the display of this screen using the Screen Options tab to set how many items are displayed per screen and to display/hide columns in the table.</p>");
+    admin.screen.help_tabs.push((
+        "adding-terms".into(),
+        if category {
+            "Adding Categories"
+        } else {
+            "Adding Tags"
+        }
+        .into(),
+        adding,
+    ));
+    let docs = if category {
+        "<a href=\"https://wordpress.org/documentation/article/posts-categories-screen/\">Documentation on Categories</a>"
+    } else {
+        "<a href=\"https://wordpress.org/documentation/article/posts-tags-screen/\">Documentation on Tags</a>"
+    };
+    admin.screen.help_sidebar = format!(
+        "<p><strong>For more information:</strong></p><p>{docs}</p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>"
+    );
+}
+
+/// The screen options: the hidable columns and the per_page option.
+fn screen_options(table: &TermsTable) -> String {
+    let t = table.tax.name;
+    format!(
+        "\t\t<fieldset class=\"metabox-prefs\">\n\t\t<legend>Columns</legend>\n\t\t<label><input class=\"hide-column-tog\" name=\"description-hide\" type=\"checkbox\" id=\"description-hide\" value=\"description\" checked='checked' />Description</label>\n<label><input class=\"hide-column-tog\" name=\"slug-hide\" type=\"checkbox\" id=\"slug-hide\" value=\"slug\" checked='checked' />Slug</label>\n<label><input class=\"hide-column-tog\" name=\"posts-hide\" type=\"checkbox\" id=\"posts-hide\" value=\"posts\" checked='checked' />Count</label>\n\t\t</fieldset>\n\t\t\t\t<fieldset class=\"screen-options\">\n\t\t<legend>Pagination</legend>\n\t\t\t\t\t\t\t<label for=\"edit_{t}_per_page\">Number of items per page:</label>\n\t\t\t\t<input type=\"number\" step=\"1\" min=\"1\" max=\"999\" class=\"screen-per-page small-text\" name=\"wp_screen_options[value]\"\n\t\t\t\t\tid=\"edit_{t}_per_page\"\n\t\t\t\t\tvalue=\"{}\" />\n\t\t\t\t\t\t\t<input type=\"hidden\" name=\"wp_screen_options[option]\" value=\"edit_{t}_per_page\" />\n\t\t</fieldset>\n\t\t<p class=\"submit\"><input type=\"submit\" name=\"screen-options-apply\" id=\"screen-options-apply\" class=\"button button-primary\" value=\"Apply\"  /></p>",
+        table.per_page
+    )
+}
+
+/// edit-tags.php: the list screen, with its redirects and die pages.
+pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let request = Request::parse_with_lists(ctx, query, &["delete_tags"])?;
+    let tax = screen_taxonomy(&request)?;
+    let typenow = if request.request("post_type").is_some() {
+        "post"
+    } else {
+        ""
+    };
+    let mut admin = match super::screens::bootstrap(ctx, "edit-tags.php", typenow)? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    admin.screen.base = "edit-tags".into();
+    admin.screen.post_type = "post".into();
+    let Some(tax) = tax else {
+        admin.screen.id = "edit-".into();
+        return super::screens::die(ctx, &admin, "Invalid taxonomy.", None, 500);
+    };
+    admin.screen.id = format!("edit-{}", tax.name);
+    admin.screen.taxonomy = tax.name.into();
+    let mut table = match prepare(ctx, &mut admin, tax, &request)? {
+        Ok(table) => table,
+        Err(response) => return Ok(response),
+    };
+    admin.screen.options = Some(screen_options(&table));
+    let menu_html = super::menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    let settings = page::parse_user_settings(&admin.user_settings);
+    table.excerpt_mode = settings
+        .get("posts_list_mode")
+        .is_some_and(|m| m == "excerpt");
+    let content = render(ctx, &mut admin, &table)?;
+    body.extend(content.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
+
+fn render(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<String> {
+    let tax = table.tax;
+    let t = tax.name;
+    let mut out = format!(
+        "<div class=\"wrap nosubsub\">\n<h1 class=\"wp-heading-inline\">{}</h1>\n\n",
+        esc_html(ctx, tax.label.as_bytes())?
+    );
+    if let Some(search) = table.args.s.as_ref().filter(|s| !s.is_empty()) {
+        let search = esc_html(ctx, search)?;
+        out.push_str(&format!(
+            "<span class=\"subtitle\">Search results for: <strong>{search}</strong></span>"
+        ));
+    }
+    out.push_str("\n<hr class=\"wp-header-end\">\n\n");
+    let message = match table.args.message {
+        n @ 1..=6 => Some(tax.messages[usize::try_from(n - 1).unwrap_or(0)]),
+        _ => None,
+    };
+    if let Some(message) = message {
+        let class = if table.args.error { "error" } else { "updated" };
+        out.push_str(&format!(
+            "<div id=\"message\" class=\"notice is-dismissible {class}\"><p>{message}</p></div>"
+        ));
+        // $_SERVER['REQUEST_URI'] = remove_query_arg( array( 'message', 'error' ) ).
+        let uri = ctx.request_uri.clone();
+        ctx.request_uri = wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[
+                (b"message".to_vec(), Value::Bool(false)),
+                (b"error".to_vec(), Value::Bool(false)),
+            ],
+            &uri,
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    out.push_str("<div id=\"ajax-response\"></div>\n\n<form class=\"search-form wp-clearfix\" method=\"get\">\n");
+    out.push_str(&format!(
+        "<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"post\" />\n\n"
+    ));
+    out.push_str(&search_box(ctx, table)?);
+    out.push_str("\n</form>\n\n");
+    let can_edit_terms = admin.can(ctx, tax.edit_terms)?;
+    if can_edit_terms {
+        out.push_str(&add_form(ctx, admin, tax)?);
+    }
+    out.push_str("\n<form id=\"posts-filter\" method=\"post\">\n");
+    out.push_str(&format!(
+        "<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"post\" />\n\n"
+    ));
+    out.push_str(&display(ctx, table)?);
+    out.push_str("\n</form>\n\n");
+    let import_link = login::admin_url(ctx, "import.php", "admin")?;
+    let import_link = esc_url(ctx, &import_link)?;
+    if t == "category" {
+        let default = option(ctx, "default_category")?.to_int();
+        let name = get_term(ctx, tax, default)?.map_or(Vec::new(), |row| field(&row, "name"));
+        out.push_str(&format!(
+            "<div class=\"form-wrap edit-term-notes\">\n<p>\n\tDeleting a category does not delete the posts in that category. Instead, posts that were only assigned to the deleted category are set to the default category <strong>{}</strong>. The default category cannot be deleted.</p>\n",
+            lossy(&name)
+        ));
+        if admin.can(ctx, "import")? {
+            out.push_str(&format!("\t<p>\n\t\tCategories can be selectively converted to tags using the <a href=\"{import_link}\">category to tag converter</a>.\t</p>\n\t"));
+        }
+        out.push_str("</div>\n");
+    } else if admin.can(ctx, "import")? {
+        out.push_str(&format!("<div class=\"form-wrap edit-term-notes\">\n<p>\n\tTags can be selectively converted to categories using the <a href=\"{import_link}\">tag to category converter</a>.\t</p>\n</div>\n\t"));
+    }
+    if can_edit_terms {
+        out.push_str("</div>\n</div><!-- /col-right -->\n\n</div><!-- /col-container -->\n");
+    }
+    out.push_str("\n</div><!-- /wrap -->\n\n");
+    if !ctx.theme_state().mobile {
+        out.push_str(
+            "<script>\ntry{document.forms.addtag['tag-name'].focus();}catch(e){}\n</script>\n\t",
+        );
+    }
+    out.push_str(&inline_edit(ctx, admin, table)?);
+    Ok(out)
+}
+
+/// WP_List_Table::search_box( $tax->labels->search_items, 'tag' ).
+fn search_box(ctx: &mut Ctx, table: &TermsTable) -> Result<String> {
+    if table.args.s_empty && table.items.is_empty() {
+        return Ok(String::new());
+    }
+    let mut out = String::new();
+    if let Some(orderby) = &table.args.orderby {
+        out.push_str(&format!(
+            "<input type=\"hidden\" name=\"orderby\" value=\"{}\" />",
+            esc_attr(ctx, orderby)?
+        ));
+    }
+    if let Some(order) = &table.args.order {
+        out.push_str(&format!(
+            "<input type=\"hidden\" name=\"order\" value=\"{}\" />",
+            esc_attr(ctx, order)?
+        ));
+    }
+    let text = table.tax.search_items;
+    let value = match &table.args.s {
+        Some(s) => esc_attr(ctx, s)?,
+        None => String::new(),
+    };
+    out.push_str(&format!("<p class=\"search-box\">\n\t<label class=\"screen-reader-text\" for=\"tag-search-input\">{text}:</label>\n\t<input type=\"search\" id=\"tag-search-input\" name=\"s\" value=\"{value}\" />\n\t\t<input type=\"submit\" id=\"search-submit\" class=\"button button-compact\" value=\"{text}\"  /></p>\n\t\t"));
+    Ok(out)
+}
+
+/// The Add form (col-left) up to the opening of col-right.
+fn add_form(ctx: &mut Ctx, admin: &mut Admin, tax: &Tax) -> Result<String> {
+    let t = tax.name;
+    let mut out = String::from(
+        "<div id=\"col-container\" class=\"wp-clearfix\">\n\n<div id=\"col-left\">\n<div class=\"col-wrap\">\n\n\t\n<div class=\"form-wrap\">\n",
+    );
+    out.push_str(&format!(
+        "<h2>{}</h2>\n<form id=\"addtag\" method=\"post\" action=\"edit-tags.php\" class=\"validate\"\n\t>\n<input type=\"hidden\" name=\"action\" value=\"add-tag\" />\n<input type=\"hidden\" name=\"screen\" value=\"{}\" />\n<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"post\" />\n\t",
+        tax.add_new_item,
+        esc_attr(ctx, admin.screen.id.as_bytes())?
+    ));
+    out.push_str(&nonce_field(ctx, "add-tag", "_wpnonce_add-tag")?);
+    out.push_str(&format!("\n<div class=\"form-field form-required term-name-wrap\">\n\t<label for=\"tag-name\">Name</label>\n\t<input name=\"tag-name\" id=\"tag-name\" type=\"text\" value=\"\" size=\"40\" aria-required=\"true\" aria-describedby=\"name-description\" />\n\t<p id=\"name-description\">{NAME_FIELD_DESCRIPTION}</p>\n</div>\n<div class=\"form-field term-slug-wrap\">\n\t<label for=\"tag-slug\">Slug</label>\n\t<input name=\"slug\" id=\"tag-slug\" type=\"text\" value=\"\" size=\"40\" aria-describedby=\"slug-description\" />\n\t<p id=\"slug-description\">{SLUG_FIELD_DESCRIPTION}</p>\n</div>\n\t"));
+    if tax.hierarchical {
+        out.push_str("<div class=\"form-field term-parent-wrap\">\n\t<label for=\"parent\">Parent Category</label>\n\t\t");
+        out.push_str(&dropdown_categories(
+            ctx,
+            tax,
+            "parent",
+            "parent",
+            Some("parent-description"),
+            None,
+        )?);
+        out.push_str("\t\t\t\t<p id=\"parent-description\">Categories, unlike tags, can have a hierarchy. You might have a Jazz category, and under that have children categories for Bebop and Big Band. Totally optional.</p>\n\t</div>\n\t");
+    }
+    out.push_str(&format!("<div class=\"form-field term-description-wrap\">\n\t<label for=\"tag-description\">Description</label>\n\t<textarea name=\"description\" id=\"tag-description\" rows=\"5\" cols=\"40\" aria-describedby=\"description-description\"></textarea>\n\t<p id=\"description-description\">{DESC_FIELD_DESCRIPTION}</p>\n</div>\n\n\t\t<p class=\"submit\">\n\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"{}\"  />\t\t<span class=\"spinner\"></span>\n\t</p>\n\t</form></div>\n</div>\n</div><!-- /col-left -->\n\n<div id=\"col-right\">\n<div class=\"col-wrap\">\n", tax.add_new_item));
+    Ok(out)
+}
+
+/// wp_dropdown_categories() with hide_empty 0, orderby name, hierarchical
+/// and show_option_none 'None', for the term forms' parent field.
+/// `exclude_tree` drops a term and its descendants (the edit form).
+pub(crate) fn dropdown_categories(
+    ctx: &mut Ctx,
+    tax: &Tax,
+    name: &str,
+    id: &str,
+    describedby: Option<&str>,
+    selected_and_exclude: Option<(i64, i64)>,
+) -> Result<String> {
+    let prefix = ctx.table_prefix();
+    let mut terms = ctx
+        .query_rows(&format!(
+            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('{}') ORDER BY t.name ASC",
+            tax.name
+        ))
+        .map_err(|e| e.to_string())?;
+    let (selected, exclude) = selected_and_exclude.unwrap_or((0, 0));
+    if exclude > 0 {
+        // exclude_tree: the term and get_term_children().
+        let hierarchy = term_hierarchy(ctx, tax)?;
+        let mut excluded = vec![exclude];
+        let mut i = 0;
+        while i < excluded.len() {
+            if let Some((_, kids)) = hierarchy.iter().find(|(p, _)| *p == excluded[i]) {
+                for kid in kids {
+                    if !excluded.contains(kid) {
+                        excluded.push(*kid);
+                    }
+                }
+            }
+            i += 1;
+        }
+        terms.retain(|row| !excluded.contains(&int(&field(row, "term_id"))));
+    }
+    let aria = match describedby {
+        Some(d) => format!(" aria-describedby=\"{d}\""),
+        None => String::new(),
+    };
+    let mut out = format!("<select  name='{name}' id='{id}' class='postform'{aria}>\n");
+    let none_selected = if selected == -1 || (terms.is_empty() && selected == 0) {
+        " selected='selected'"
+    } else {
+        ""
+    };
+    out.push_str(&format!(
+        "\t<option value='-1'{none_selected}>None</option>\n"
+    ));
+    // Walker_CategoryDropdown through Walker::walk( $terms, 0 ).
+    let mut lines: Vec<(Row, i64)> = Vec::new();
+    walk(&terms, &mut lines);
+    for (row, depth) in lines {
+        let term_id = int(&field(&row, "term_id"));
+        let pad = "&nbsp;".repeat(usize::try_from(depth * 3).unwrap_or(0));
+        let label = wprs_formatting::texturize::wptexturize(ctx, &field(&row, "name"))
+            .map_err(|e| format!("list_cats: {e:?}"))?;
+        let sel = if selected > 0 && term_id == selected {
+            " selected=\"selected\""
+        } else {
+            ""
+        };
+        out.push_str(&format!(
+            "\t<option class=\"level-{depth}\" value=\"{term_id}\"{sel}>{pad}{}</option>\n",
+            lossy(&label)
+        ));
+    }
+    out.push_str("</select>\n");
+    Ok(out)
+}
+
+/// Walker::walk() with max_depth 0: top-level elements and their children
+/// depth first, then orphans at depth 0 without their children.
+fn walk(elements: &[Row], out: &mut Vec<(Row, i64)>) {
+    if elements.is_empty() {
+        return;
+    }
+    let parent_of = |row: &Row| int(&field(row, "parent"));
+    let mut root = 0;
+    if !elements.iter().any(|e| parent_of(e) == 0) {
+        root = parent_of(&elements[0]);
+    }
+    let mut children: Vec<(i64, Vec<&Row>)> = Vec::new();
+    let mut top: Vec<&Row> = Vec::new();
+    for e in elements {
+        if parent_of(e) == root {
+            top.push(e);
+        } else {
+            let parent = parent_of(e);
+            match children.iter_mut().find(|(p, _)| *p == parent) {
+                Some((_, list)) => list.push(e),
+                None => children.push((parent, vec![e])),
+            }
+        }
+    }
+    fn display<'a>(
+        element: &'a Row,
+        children: &mut Vec<(i64, Vec<&'a Row>)>,
+        depth: i64,
+        out: &mut Vec<(Row, i64)>,
+    ) {
+        let id = int(&field(element, "term_id"));
+        out.push((element.clone(), depth));
+        if let Some(at) = children.iter().position(|(p, _)| *p == id) {
+            let kids = children[at].1.clone();
+            for child in kids {
+                display(child, children, depth + 1, out);
+            }
+            children.retain(|(p, _)| *p != id);
+        }
+    }
+    for e in top {
+        display(e, &mut children, 0, out);
+    }
+    for (_, orphans) in std::mem::take(&mut children) {
+        for orphan in orphans {
+            out.push((orphan.clone(), 0));
+        }
+    }
+}
+
+/// WP_List_Table::display().
+fn display(ctx: &mut Ctx, table: &TermsTable) -> Result<String> {
+    let mut out = tablenav(ctx, table, "top")?;
+    out.push_str(&format!(
+        "<h2 class='screen-reader-text'>{}</h2><table class=\"wp-list-table widefat fixed striped {} tags\">\n\t\t",
+        table.tax.items_list,
+        if table.excerpt_mode {
+            "table-view-excerpt"
+        } else {
+            "table-view-list"
+        }
+    ));
+    out.push_str(&table_description(table));
+    out.push_str("\t<thead>\n\t<tr>\n\t\t");
+    out.push_str(&column_headers(ctx, table, 1)?);
+    out.push_str("\t</tr>\n\t</thead>\n\n\t<tbody id=\"the-list\"\n\t\t data-wp-lists='list:tag'\t\t>\n\t\t\t");
+    out.push_str(&rows_or_placeholder(ctx, table)?);
+    out.push_str("\t\t</tbody>\n\n\t<tfoot>\n\t<tr>\n\t\t");
+    out.push_str(&column_headers(ctx, table, 2)?);
+    out.push_str("\t</tr>\n\t</tfoot>\n\n</table>\n\t\t\t");
+    if !table.items.is_empty() {
+        out.push_str(&tablenav(ctx, table, "bottom")?);
+    }
+    Ok(out)
+}
+
+fn tablenav(ctx: &mut Ctx, table: &TermsTable, which: &str) -> Result<String> {
+    let mut out = String::new();
+    if which == "top" {
+        out.push_str(&nonce_field(ctx, "bulk-tags", "_wpnonce")?);
+    }
+    out.push_str(&format!("\t<div class=\"tablenav {which}\">\n\n"));
+    let visibility = if table.items.is_empty() {
+        " hidden"
+    } else {
+        ""
+    };
+    out.push_str(&format!(
+        "\t\t\t\t<div class=\"alignleft actions bulkactions{visibility}\">\n\t\t\t"
+    ));
+    if can(ctx, table.tax.delete_terms, &[])? {
+        let (suffix, name, id) = if which == "top" {
+            ("top", "action", "doaction")
+        } else {
+            ("bottom", "action2", "doaction2")
+        };
+        out.push_str(&format!("<label for=\"bulk-action-selector-{suffix}\" class=\"screen-reader-text\">Select bulk action</label><select name=\"{name}\" id=\"bulk-action-selector-{suffix}\">\n<option value=\"-1\">Bulk actions</option>\n\t<option value=\"delete\">Delete</option>\n</select>\n<input type=\"submit\" name=\"bulk_action\" id=\"{id}\" class=\"button action button-compact\" value=\"Apply\"  />\n"));
+    }
+    out.push_str("\t\t</div>\n\t\t");
+    out.push_str(&pagination(ctx, table, which)?);
+    out.push_str("\n\t\t<br class=\"clear\" />\n\t</div>\n\t\t");
+    Ok(out)
+}
+
+/// WP_List_Table::pagination().
+fn pagination(ctx: &mut Ctx, table: &TermsTable, which: &str) -> Result<String> {
+    let total = table.total_items;
+    if total == 0 {
+        return Ok("<div class=\"tablenav-pages no-pages\"><span class=\"displaying-num\">0 items</span></div>".into());
+    }
+    let pages = table.total_pages;
+    let mut out = String::new();
+    if which == "top" && pages > 1 {
+        out.push_str(&format!(
+            "<h2 class='screen-reader-text'>{}</h2>",
+            table.tax.items_list_navigation
+        ));
+    }
+    let items = if total == 1 {
+        "1 item".to_string()
+    } else {
+        format!("{} items", number(total))
+    };
+    let current = table.pagenum;
+    require_unhooked(ctx, "removable_query_args")?;
+    let host = lossy(&ctx.request_host.clone());
+    let uri = lossy(&ctx.request_uri.clone());
+    let current_url = format!("http://{host}{uri}");
+    let removable: Vec<(Vec<u8>, Value)> = page::REMOVABLE_QUERY_ARGS
+        .iter()
+        .map(|a| (a.as_bytes().to_vec(), Value::Bool(false)))
+        .collect();
+    let current_url = if uri.contains('?') {
+        wprs_formatting::query_arg::add_query_arg(ctx, &removable, current_url.as_bytes())
+            .map_err(|e| e.to_string())?
+    } else {
+        current_url.into_bytes()
+    };
+    let link = |ctx: &mut Ctx, page: Option<i64>| -> Result<String> {
+        let value = page.map_or(Value::Bool(false), Value::Int);
+        let url = wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"paged".to_vec(), value)],
+            &current_url,
+        )
+        .map_err(|e| e.to_string())?;
+        esc_url(ctx, &url)
+    };
+    let mut links = Vec::new();
+    if current == 1 {
+        links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&laquo;</span>".to_string());
+        links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&lsaquo;</span>".to_string());
+    } else {
+        links.push(format!("<a class='first-page button' href='{}'><span class='screen-reader-text'>First page</span><span aria-hidden='true'>&laquo;</span></a>", link(ctx, None)?));
+        links.push(format!("<a class='prev-page button' href='{}'><span class='screen-reader-text'>Previous page</span><span aria-hidden='true'>&lsaquo;</span></a>", link(ctx, Some((current - 1).max(1)))?));
+    }
+    let total_pages = format!("<span class='total-pages'>{}</span>", number(pages));
+    if which == "bottom" {
+        links.push(format!("<span class=\"screen-reader-text\">Current Page</span><span id=\"table-paging\" class=\"paging-input\"><span class=\"tablenav-paging-text\">{current} of {total_pages}</span></span>"));
+    } else {
+        links.push(format!("<span class=\"paging-input\"><label for=\"current-page-selector\" class=\"screen-reader-text\">Current Page</label><input class='current-page' id='current-page-selector' type='text'\n\t\t\t\t\tname='paged' value='{current}' size='{}' aria-describedby='table-paging' /><span class='tablenav-paging-text'> of {total_pages}</span></span>", pages.to_string().len()));
+    }
+    if current == pages {
+        links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&rsaquo;</span>".to_string());
+        links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&raquo;</span>".to_string());
+    } else {
+        links.push(format!("<a class='next-page button' href='{}'><span class='screen-reader-text'>Next page</span><span aria-hidden='true'>&rsaquo;</span></a>", link(ctx, Some((current + 1).min(pages)))?));
+        links.push(format!("<a class='last-page button' href='{}'><span class='screen-reader-text'>Last page</span><span aria-hidden='true'>&raquo;</span></a>", link(ctx, Some(pages))?));
+    }
+    let class = if pages < 2 { " one-page" } else { "" };
+    out.push_str(&format!(
+        "<div class='tablenav-pages{class}'><span class=\"displaying-num\">{items}</span>\n<span class='pagination-links'>{}</span></div>",
+        links.join("\n")
+    ));
+    Ok(out)
+}
+
+/// A column: key, label, sortable (orderby, abbr, orderby text, initial order).
+type Column = (
+    &'static str,
+    &'static str,
+    Option<(&'static str, &'static str, &'static str, &'static str)>,
+);
+
+fn columns(table: &TermsTable) -> Vec<Column> {
+    let name_text = if table.args.get_orderby.is_none() && table.tax.hierarchical {
+        "Table ordered hierarchically."
+    } else {
+        "Table ordered by Name."
+    };
+    vec![
+        ("cb", "", None),
+        ("name", "Name", Some(("name", "Name", name_text, "asc"))),
+        (
+            "description",
+            "Description",
+            Some((
+                "description",
+                "Description",
+                "Table ordered by Description.",
+                "",
+            )),
+        ),
+        (
+            "slug",
+            "Slug",
+            Some(("slug", "Slug", "Table ordered by Slug.", "")),
+        ),
+        (
+            "posts",
+            "Count",
+            Some(("count", "Count", "Table ordered by Posts Count.", "")),
+        ),
+    ]
+}
+
+/// The `$current_orderby` and `$current_order` of the column headers.
+fn current_sort(table: &TermsTable) -> (String, String) {
+    let orderby = table
+        .args
+        .get_orderby
+        .as_ref()
+        .map_or(String::new(), |o| lossy(o));
+    let order = if table.args.get_order.as_deref() == Some(b"desc") {
+        "desc"
+    } else {
+        "asc"
+    };
+    (orderby, order.to_string())
+}
+
+/// print_table_description().
+fn table_description(table: &TermsTable) -> String {
+    let (mut current_orderby, mut current_order) = current_sort(table);
+    for (_, _, sort) in columns(table) {
+        let Some((orderby, _, text, initial)) = sort else {
+            continue;
+        };
+        if current_orderby.is_empty() && !initial.is_empty() {
+            current_orderby = orderby.into();
+            current_order = initial.into();
+        }
+        if current_orderby == orderby {
+            let order = if current_order == "asc" {
+                "Ascending."
+            } else {
+                "Descending."
+            };
+            return format!("<caption class=\"screen-reader-text\">{text} {order}</caption>");
+        }
+    }
+    String::new()
+}
+
+/// print_column_headers( $with_id ).
+fn column_headers(ctx: &mut Ctx, table: &TermsTable, cb_id: u32) -> Result<String> {
+    let with_id = cb_id == 1;
+    let host = lossy(&ctx.request_host.clone());
+    let uri = lossy(&ctx.request_uri.clone());
+    let current_url = format!("http://{host}{uri}");
+    let current_url = wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[(b"paged".to_vec(), Value::Bool(false))],
+        current_url.as_bytes(),
+    )
+    .map_err(|e| e.to_string())?;
+    let (mut current_orderby, mut current_order) = current_sort(table);
+    let mut out = String::new();
+    for (key, label, sort) in columns(table) {
+        let mut class = vec!["manage-column".to_string(), format!("column-{key}")];
+        let (mut aria, mut abbr_attr, mut order_text) =
+            (String::new(), String::new(), String::new());
+        let mut display = label.to_string();
+        if key == "cb" {
+            class.push("check-column".into());
+            display = format!(
+                "<input id=\"cb-select-all-{cb_id}\" type=\"checkbox\" />\n\t\t\t<label for=\"cb-select-all-{cb_id}\"><span class=\"screen-reader-text\">Select All</span></label>"
+            );
+        } else if key == "posts" {
+            class.push("num".into());
+        }
+        if key == "name" {
+            class.push("column-primary".into());
+        }
+        if let Some((orderby, abbr, _, initial)) = sort {
+            if current_orderby.is_empty() && !initial.is_empty() {
+                current_orderby = orderby.into();
+                current_order = initial.into();
+            }
+            let order;
+            if current_orderby == orderby {
+                if current_order == "asc" {
+                    order = "desc";
+                    aria = " aria-sort=\"ascending\"".into();
+                } else {
+                    order = "asc";
+                    aria = " aria-sort=\"descending\"".into();
+                }
+                class.push("sorted".into());
+                class.push(current_order.clone());
+            } else {
+                order = "asc";
+                class.push("sortable".into());
+                class.push("desc".into());
+                order_text = " <span class=\"screen-reader-text\">Sort ascending.</span>".into();
+            }
+            abbr_attr = format!(" abbr=\"{abbr}\"");
+            let url = wprs_formatting::query_arg::add_query_arg(
+                ctx,
+                &[
+                    (b"orderby".to_vec(), s(orderby)),
+                    (b"order".to_vec(), s(order)),
+                ],
+                &current_url,
+            )
+            .map_err(|e| e.to_string())?;
+            let url = esc_url(ctx, &url)?;
+            display = format!(
+                "<a href=\"{url}\"><span>{display}</span><span class=\"sorting-indicators\"><span class=\"sorting-indicator asc\" aria-hidden=\"true\"></span><span class=\"sorting-indicator desc\" aria-hidden=\"true\"></span></span>{order_text}</a>"
+            );
+        }
+        let tag = if key == "cb" { "td" } else { "th" };
+        let scope = if tag == "th" { "scope=\"col\"" } else { "" };
+        let id = if with_id {
+            format!("id='{key}'")
+        } else {
+            String::new()
+        };
+        out.push_str(&format!(
+            "<{tag} {scope} {id} class='{}' {aria} {abbr_attr}>{display}</{tag}>",
+            class.join(" ")
+        ));
+    }
+    Ok(out)
+}
+
+/// display_rows_or_placeholder().
+fn rows_or_placeholder(ctx: &mut Ctx, table: &TermsTable) -> Result<String> {
+    if table.items.is_empty() {
+        return Ok(format!(
+            "<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"5\">{}</td></tr>",
+            table.tax.not_found
+        ));
+    }
+    let mut out = String::new();
+    if table.tax.hierarchical && table.args.orderby.is_none() {
+        let children = if table.args.search.is_empty() {
+            term_hierarchy(ctx, table.tax)?
+        } else {
+            Vec::new()
+        };
+        let mut count = 0;
+        let terms: Vec<Option<Row>> = table.items.iter().cloned().map(Some).collect();
+        rows(
+            ctx,
+            table,
+            terms,
+            &children,
+            table.offset,
+            table.number,
+            &mut count,
+            0,
+            0,
+            &mut out,
+        )?;
+    } else {
+        for term in &table.items {
+            out.push_str(&single_row(ctx, table, term, 0)?);
+        }
+    }
+    Ok(out)
+}
+
+/// WP_Terms_List_Table::_rows().
+#[allow(clippy::too_many_arguments)]
+fn rows(
+    ctx: &mut Ctx,
+    table: &TermsTable,
+    mut terms: Vec<Option<Row>>,
+    children: &[(i64, Vec<i64>)],
+    start: i64,
+    per_page: i64,
+    count: &mut i64,
+    parent_term: i64,
+    level: i64,
+    out: &mut String,
+) -> Result<()> {
+    let end = start + per_page;
+    let searching = !table.args.s_empty;
+    for key in 0..terms.len() {
+        let Some(term) = terms[key].clone() else {
+            continue;
+        };
+        if *count >= end {
+            break;
+        }
+        let parent = int(&field(&term, "parent"));
+        if parent != parent_term && !searching {
+            continue;
+        }
+        // If the page starts in a subtree, print the parents.
+        if *count == start && parent > 0 && !searching {
+            let mut my_parents = Vec::new();
+            let mut parent_ids: Vec<i64> = Vec::new();
+            let mut p = parent;
+            while p != 0 {
+                let Some(my_parent) = get_term(ctx, table.tax, p)? else {
+                    return unsupported("term list pages that start below a missing parent");
+                };
+                p = int(&field(&my_parent, "parent"));
+                my_parents.push(my_parent);
+                if parent_ids.contains(&p) {
+                    break;
+                }
+                parent_ids.push(p);
+            }
+            let mut num_parents = my_parents.len() as i64;
+            while let Some(my_parent) = my_parents.pop() {
+                out.push('\t');
+                out.push_str(&single_row(ctx, table, &my_parent, level - num_parents)?);
+                num_parents -= 1;
+            }
+        }
+        if *count >= start {
+            out.push('\t');
+            out.push_str(&single_row(ctx, table, &term, level)?);
+        }
+        *count += 1;
+        terms[key] = None;
+        let term_id = int(&field(&term, "term_id"));
+        if children.iter().any(|(p, _)| *p == term_id) && !searching {
+            rows(
+                ctx,
+                table,
+                terms.clone(),
+                children,
+                start,
+                per_page,
+                count,
+                term_id,
+                level + 1,
+                out,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// WP_Terms_List_Table::single_row() after sanitize_term( 'display' ).
+fn single_row(ctx: &mut Ctx, table: &TermsTable, term: &Row, level: i64) -> Result<String> {
+    let tax = table.tax;
+    let t = tax.name;
+    let term_id = int(&field(term, "term_id"));
+    let name = display_name(ctx, &field(term, "name"))?;
+    let slug = field(term, "slug");
+    let class_level = if int(&field(term, "parent")) > 0 {
+        ancestors(ctx, tax, term)?.len()
+    } else {
+        0
+    };
+    let mut out = format!("<tr id=\"tag-{term_id}\" class=\"level-{class_level}\">");
+    // column_cb.
+    out.push_str("<td class=\"check-column\">");
+    if can(ctx, "delete_term", &[Value::Int(term_id)])? {
+        out.push_str(&format!("<input type=\"checkbox\" name=\"delete_tags[]\" value=\"{term_id}\" id=\"cb-select-{term_id}\" /><label for=\"cb-select-{term_id}\"><span class=\"screen-reader-text\">Select {}</span></label>", lossy(&name)));
+    } else {
+        out.push_str("&nbsp;");
+    }
+    out.push_str("</td>");
+    // column_name.
+    let aria = esc_attr(ctx, &name)?;
+    out.push_str(&format!("<th class='name column-name has-row-actions column-primary' data-colname=\"Name\" scope=\"row\" aria-label=\"{aria}\">"));
+    let pad = "&#8212; ".repeat(usize::try_from(level.max(0)).unwrap_or(0));
+    let padded = [pad.as_bytes(), b" ", &name].concat();
+    let padded = lossy(&display_name(ctx, &padded)?);
+    let uri = ctx.request_uri.clone();
+    let referer = wprs_formatting::query_arg::urlencode(&uri);
+    let edit_link = edit_term_link(ctx, tax, term_id)?;
+    let edit_link = wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[(b"wp_http_referer".to_vec(), Value::String(referer))],
+        &edit_link,
+    )
+    .map_err(|e| e.to_string())?;
+    let edit_url = esc_url(ctx, &edit_link)?;
+    out.push_str(&format!(
+        "<strong><a class=\"row-title\" href=\"{edit_url}\">{padded}</a></strong><br />"
+    ));
+    // Quick Edit data: get_term( 'edit' ).
+    let qe_name = esc_attr(ctx, &field(term, "name"))?;
+    let qe_slug = esc_attr(ctx, &slug)?;
+    let qe_slug = editable_slug(qe_slug.as_bytes())?;
+    out.push_str(&format!(
+        "<div class=\"hidden\" id=\"inline_{term_id}\"><div class=\"name\">{qe_name}</div><div class=\"slug\">{qe_slug}</div><div class=\"parent\">{}</div></div>",
+        int(&field(term, "parent")).max(0)
+    ));
+    // handle_row_actions.
+    let mut actions: Vec<(&str, String)> = Vec::new();
+    let quoted = lossy(&name);
+    if can(ctx, "edit_term", &[Value::Int(term_id)])? {
+        let label = esc_attr(ctx, format!("Edit &#8220;{quoted}&#8221;").as_bytes())?;
+        actions.push((
+            "edit",
+            format!("<a href=\"{edit_url}\" aria-label=\"{label}\">Edit</a>"),
+        ));
+        let label = esc_attr(
+            ctx,
+            format!("Quick edit &#8220;{quoted}&#8221; inline").as_bytes(),
+        )?;
+        actions.push(("inline hide-if-no-js", format!("<button type=\"button\" class=\"button-link editinline\" aria-label=\"{label}\" aria-expanded=\"false\">Quick&nbsp;Edit</button>")));
+    }
+    if can(ctx, "delete_term", &[Value::Int(term_id)])? {
+        let nonce = nonce(ctx, &format!("delete-tag_{term_id}"))?;
+        let url = format!(
+            "edit-tags.php?action=delete&amp;taxonomy={t}&amp;tag_ID={term_id}&amp;_wpnonce={nonce}"
+        );
+        let label = esc_attr(ctx, format!("Delete &#8220;{quoted}&#8221;").as_bytes())?;
+        actions.push(("delete", format!("<a href=\"{url}\" class=\"delete-tag aria-button-if-js\" aria-label=\"{label}\">Delete</a>")));
+    }
+    // is_term_publicly_viewable(): both taxonomies are publicly queryable.
+    let link = wprs_feeds::permalinks::get_term_link(ctx, term).map_err(|e| e.to_string())?;
+    let label = esc_attr(
+        ctx,
+        format!("View &#8220;{quoted}&#8221; archive").as_bytes(),
+    )?;
+    actions.push((
+        "view",
+        format!(
+            "<a href=\"{}\" aria-label=\"{label}\">View</a>",
+            lossy(&link)
+        ),
+    ));
+    let visible = if table.excerpt_mode {
+        "row-actions visible"
+    } else {
+        "row-actions"
+    };
+    out.push_str(&format!("<div class=\"{visible}\">"));
+    let n = actions.len();
+    for (i, (action, link)) in actions.iter().enumerate() {
+        let separator = if i + 1 < n { " | " } else { "" };
+        out.push_str(&format!("<span class='{action}'>{link}{separator}</span>"));
+    }
+    out.push_str("</div><button type=\"button\" class=\"toggle-row\"><span class=\"screen-reader-text\">Show more details</span></button></th>");
+    // column_description.
+    let description = display_description(ctx, &field(term, "description"))?;
+    out.push_str("<td class='description column-description' data-colname=\"Description\">");
+    if Value::String(description.clone()).to_bool() {
+        out.push_str(&lossy(&description));
+    } else {
+        out.push_str("<span aria-hidden=\"true\">&#8212;</span><span class=\"screen-reader-text\">No description</span>");
+    }
+    out.push_str("</td>");
+    // column_slug: editable_slug of the display slug.
+    out.push_str(&format!(
+        "<td class='slug column-slug' data-colname=\"Slug\">{}</td>",
+        editable_slug(&slug)?
+    ));
+    // column_posts.
+    let count = number(int(&field(term, "count")).max(0));
+    let href = wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[(
+            tax.query_var.as_bytes().to_vec(),
+            Value::String(slug.clone()),
+        )],
+        b"edit.php",
+    )
+    .map_err(|e| e.to_string())?;
+    let href = esc_url(ctx, &href)?;
+    out.push_str(&format!(
+        "<td class='posts column-posts' data-colname=\"Count\"><a href='{href}'>{count}</a></td>"
+    ));
+    out.push_str("</tr>");
+    Ok(out)
+}
+
+/// get_edit_term_link( $term, $taxonomy, 'post' ) for a user who can edit
+/// the term.
+pub(crate) fn edit_term_link(ctx: &mut Ctx, tax: &Tax, term_id: i64) -> Result<Vec<u8>> {
+    let url = login::admin_url(ctx, "term.php", "admin")?;
+    wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[
+            (b"taxonomy".to_vec(), s(tax.name)),
+            (b"tag_ID".to_vec(), Value::Int(term_id)),
+            (b"post_type".to_vec(), s("post")),
+        ],
+        &url,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// WP_Terms_List_Table::inline_edit().
+fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<String> {
+    let tax = table.tax;
+    if !admin.can(ctx, tax.edit_terms)? {
+        return Ok(String::new());
+    }
+    let nonce = nonce(ctx, "taxinlineeditnonce")?;
+    Ok(format!(
+        "\n\t\t<form method=\"get\">\n\t\t<table style=\"display: none\"><tbody id=\"inlineedit\">\n\n\t\t\t<tr id=\"inline-edit\" class=\"inline-edit-row\" style=\"display: none\">\n\t\t\t<td colspan=\"5\" class=\"colspanchange\">\n\t\t\t<div class=\"inline-edit-wrapper\">\n\n\t\t\t<fieldset>\n\t\t\t\t<legend class=\"inline-edit-legend\">Quick Edit</legend>\n\t\t\t\t<div class=\"inline-edit-col\">\n\t\t\t\t<label>\n\t\t\t\t\t<span class=\"title\">Name</span>\n\t\t\t\t\t<span class=\"input-text-wrap\"><input type=\"text\" name=\"name\" class=\"ptitle\" value=\"\" /></span>\n\t\t\t\t</label>\n\n\t\t\t\t<label>\n\t\t\t\t\t<span class=\"title\">Slug</span>\n\t\t\t\t\t<span class=\"input-text-wrap\"><input type=\"text\" name=\"slug\" class=\"ptitle\" value=\"\" /></span>\n\t\t\t\t</label>\n\t\t\t\t</div>\n\t\t\t</fieldset>\n\n\t\t\t\n\t\t\t<div class=\"inline-edit-save submit\">\n\t\t\t\t<button type=\"button\" class=\"save button button-primary\">{}</button>\n\t\t\t\t<button type=\"button\" class=\"cancel button\">Cancel</button>\n\t\t\t\t<span class=\"spinner\"></span>\n\n\t\t\t\t<input type=\"hidden\" id=\"_inline_edit\" name=\"_inline_edit\" value=\"{nonce}\" />\t\t\t\t<input type=\"hidden\" name=\"taxonomy\" value=\"{}\" />\n\t\t\t\t<input type=\"hidden\" name=\"post_type\" value=\"post\" />\n\n\t\t\t\t<div class=\"notice notice-error notice-alt inline hidden\"><p class=\"error\"></p></div>\t\t\t</div>\n\t\t\t</div>\n\n\t\t\t</td></tr>\n\n\t\t</tbody></table>\n\t\t</form>\n\t\t",
+        tax.update_item, tax.name
+    ))
+}
+
+/// wp_validate_redirect( $location, false ) for the referers the term forms
+/// carry: a root-relative path, or an absolute URL on the site's host.
+fn validated(ctx: &mut Ctx, location: Vec<u8>) -> Result<Vec<u8>> {
+    let home = page::option_bytes(ctx, "home")?;
+    let origin_end = home
+        .iter()
+        .enumerate()
+        .skip(8)
+        .find(|(_, b)| **b == b'/')
+        .map_or(home.len(), |(at, _)| at);
+    let origin = &home[..origin_end];
+    let path = if location.starts_with(b"/") && !location.starts_with(b"//") {
+        &location[..]
+    } else if location.starts_with(origin) && location[origin.len()..].starts_with(b"/") {
+        &location[origin.len()..]
+    } else {
+        return unsupported("term screen referers outside the site");
+    };
+    let lower = String::from_utf8_lossy(path).to_ascii_lowercase();
+    if !path
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || b"-~+_.?#=&;,/:%!*[]()@".contains(b))
+        || lower.contains("%0d")
+        || lower.contains("%0a")
+    {
+        return unsupported("term screen referers that wp_sanitize_redirect changes");
+    }
+    Ok(location)
+}
+
+/// wp_get_referer(): `_wp_http_referer`, else the Referer header, unless it
+/// is the current request.
+fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<Vec<u8>>> {
+    let raw = match request.request_value("_wp_http_referer") {
+        Some(Value::String(value)) if !value.is_empty() && value != b"0" => unslash(&value),
+        _ => match ctx
+            .http_referer
+            .clone()
+            .filter(|v| !v.is_empty() && v != b"0")
+        {
+            Some(value) => value,
+            None => return Ok(None),
+        },
+    };
+    let home = page::option_bytes(ctx, "home")?;
+    let uri = ctx.request_uri.clone();
+    if raw == uri || raw == [home.as_slice(), &uri].concat() {
+        return Ok(None);
+    }
+    validated(ctx, raw).map(Some)
+}
+
+/// remove_query_arg( $keys, $url ).
+fn remove_args(ctx: &mut Ctx, keys: &[&str], url: &[u8]) -> Result<Vec<u8>> {
+    let removed: Vec<(Vec<u8>, Value)> = keys
+        .iter()
+        .map(|key| (key.as_bytes().to_vec(), Value::Bool(false)))
+        .collect();
+    wprs_formatting::query_arg::add_query_arg(ctx, &removed, url).map_err(|e| e.to_string())
+}
+
+fn add_args(ctx: &mut Ctx, args: &[(&str, Value)], url: &[u8]) -> Result<Vec<u8>> {
+    let added: Vec<(Vec<u8>, Value)> = args
+        .iter()
+        .map(|(key, value)| (key.as_bytes().to_vec(), value.clone()))
+        .collect();
+    wprs_formatting::query_arg::add_query_arg(ctx, &added, url).map_err(|e| e.to_string())
+}
+
+/// check_admin_referer( $action, $field ): None when the nonce verifies,
+/// otherwise the wp_nonce_ays() page.
+fn check_admin_referer(
+    ctx: &mut Ctx,
+    admin: &Admin,
+    request: &Request,
+    action: &str,
+    field: &str,
+) -> Result<Option<Response>> {
+    require_unhooked(ctx, "check_admin_referer")?;
+    if super::options::verify_nonce_field(ctx, request, field, action)? {
+        return Ok(None);
+    }
+    let referer = wp_get_referer(ctx, request)?;
+    Ok(Some(super::options::nonce_ays(
+        ctx,
+        admin,
+        referer.as_deref(),
+    )?))
+}
+
+fn permission_die(ctx: &mut Ctx, admin: &Admin, message: &str) -> Result<Response> {
+    let html = format!("<h1>You need a higher level of permission.</h1><p>{message}</p>");
+    super::screens::die(ctx, admin, &html, None, 403)
+}
+
+/// A form field as wp_insert_term()/wp_update_term() read it: unslashed.
+fn form_text(request: &Request, name: &str) -> Result<Option<Vec<u8>>> {
+    match request.request_value(name) {
+        None => Ok(None),
+        Some(Value::String(value)) => Ok(Some(unslash(&value))),
+        Some(_) => unsupported("term form fields outside strings"),
+    }
+}
+
+fn term_failure(error: wprs_rest::RestError) -> String {
+    error.to_string()
+}
+
+/// The current_action() switch of edit-tags.php and the redirect after it.
+/// None continues to the list screen.
+fn actions(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    tax: &'static Tax,
+    request: &Request,
+    pagenum: i64,
+) -> Result<Option<Response>> {
+    let t = tax.name;
+    let action = request.request_value("action");
+    let delete_tags = request.request_value("delete_tags");
+    // WP_Terms_List_Table::current_action().
+    let current: Option<Vec<u8>> = match &action {
+        Some(Value::String(a)) if delete_tags.is_some() && a == b"delete" => {
+            Some(b"bulk-delete".to_vec())
+        }
+        _ if request
+            .request("filter_action")
+            .is_some_and(|f| !f.is_empty() && f != b"0") =>
+        {
+            None
+        }
+        Some(Value::String(a)) if a != b"-1" => Some(a.clone()),
+        Some(Value::String(_)) | None => None,
+        Some(_) => return unsupported("edit-tags.php with a non-string action"),
+    };
+    let current = current.filter(|a| !a.is_empty() && a != b"0");
+    let Some(current) = current else {
+        return redirect_after(ctx, admin, tax, request, None, pagenum);
+    };
+    let referer = match wp_get_referer(ctx, request)? {
+        Some(referer) => referer,
+        None => ctx.request_uri.clone(),
+    };
+    let referer = remove_args(
+        ctx,
+        &["_wp_http_referer", "_wpnonce", "error", "message", "paged"],
+        &referer,
+    )?;
+    for hook in [
+        format!("handle_bulk_actions-edit-{t}"),
+        "redirect_term_location".to_string(),
+    ] {
+        require_unhooked(ctx, &hook)?;
+    }
+    let location = match current.as_slice() {
+        b"add-tag" => {
+            if let Some(ays) =
+                check_admin_referer(ctx, admin, request, "add-tag", "_wpnonce_add-tag")?
+            {
+                return Ok(Some(ays));
+            }
+            if !admin.can(ctx, tax.edit_terms)? {
+                return Ok(Some(permission_die(
+                    ctx,
+                    admin,
+                    "Sorry, you are not allowed to create terms in this taxonomy.",
+                )?));
+            }
+            let name = form_text(request, "tag-name")?.unwrap_or_default();
+            let slug = form_text(request, "slug")?.unwrap_or_default();
+            let description = form_text(request, "description")?.unwrap_or_default();
+            let parent = form_text(request, "parent")?.map_or(0, |p| Value::String(p).to_int());
+            let result = wprs_rest::wp_insert_term(ctx, t, &name, &slug, &description, parent)
+                .map_err(term_failure)?;
+            match result {
+                Ok(_) => add_args(ctx, &[("message", Value::Int(1))], &referer)?,
+                Err(_) => add_args(
+                    ctx,
+                    &[("error", Value::Bool(true)), ("message", Value::Int(4))],
+                    &referer,
+                )?,
+            }
+        }
+        b"delete" => {
+            let Some(id) = form_text(request, "tag_ID")? else {
+                return redirect_after(ctx, admin, tax, request, None, pagenum);
+            };
+            let id = Value::String(id).to_int();
+            if let Some(ays) =
+                check_admin_referer(ctx, admin, request, &format!("delete-tag_{id}"), "_wpnonce")?
+            {
+                return Ok(Some(ays));
+            }
+            if !can(ctx, "delete_term", &[Value::Int(id)])? {
+                return Ok(Some(permission_die(
+                    ctx,
+                    admin,
+                    "Sorry, you are not allowed to delete this item.",
+                )?));
+            }
+            wprs_rest::wp_delete_term(ctx, t, id).map_err(term_failure)?;
+            let location = add_args(ctx, &[("message", Value::Int(2))], &referer)?;
+            remove_args(ctx, &["tag_ID", "action"], &location)?
+        }
+        b"bulk-delete" => {
+            if let Some(ays) = check_admin_referer(ctx, admin, request, "bulk-tags", "_wpnonce")? {
+                return Ok(Some(ays));
+            }
+            if !admin.can(ctx, tax.delete_terms)? {
+                return Ok(Some(permission_die(
+                    ctx,
+                    admin,
+                    "Sorry, you are not allowed to delete these items.",
+                )?));
+            }
+            let ids: Vec<i64> = match delete_tags {
+                Some(Value::Array(items)) => items.iter().map(|(_, v)| v.to_int()).collect(),
+                Some(Value::String(one)) => vec![Value::String(one).to_int()],
+                _ => Vec::new(),
+            };
+            for id in ids {
+                wprs_rest::wp_delete_term(ctx, t, id).map_err(term_failure)?;
+            }
+            add_args(ctx, &[("message", Value::Int(6))], &referer)?
+        }
+        b"edit" => {
+            let Some(id) = form_text(request, "tag_ID")? else {
+                return redirect_after(ctx, admin, tax, request, None, pagenum);
+            };
+            let id = Value::String(id).to_int();
+            let Some(term) = any_term(ctx, id)? else {
+                return Ok(Some(super::screens::die(
+                    ctx,
+                    admin,
+                    MISSING_TERM,
+                    None,
+                    500,
+                )?));
+            };
+            // get_edit_term_link( $term_id, $taxonomy, 'post' ).
+            if field(&term, "taxonomy") != t.as_bytes()
+                || !can(ctx, "edit_term", &[Value::Int(id)])?
+            {
+                return unsupported("the edit-tags.php edit action without an edit link");
+            }
+            let location = edit_term_link(ctx, tax, id)?;
+            let headers = page::response_headers(ctx, admin)?;
+            return login::redirect(ctx, headers, location, 302).map(Some);
+        }
+        b"editedtag" => {
+            let id = match request
+                .post
+                .get(&wprs_php::Key::from_bytes(b"tag_ID".to_vec()))
+            {
+                Some(value) => value.to_int(),
+                None => 0,
+            };
+            if let Some(ays) =
+                check_admin_referer(ctx, admin, request, &format!("update-tag_{id}"), "_wpnonce")?
+            {
+                return Ok(Some(ays));
+            }
+            if !can(ctx, "edit_term", &[Value::Int(id)])? {
+                return Ok(Some(permission_die(
+                    ctx,
+                    admin,
+                    "Sorry, you are not allowed to edit this item.",
+                )?));
+            }
+            if get_term(ctx, tax, id)?.is_none() {
+                return Ok(Some(super::screens::die(
+                    ctx,
+                    admin,
+                    MISSING_TERM,
+                    None,
+                    500,
+                )?));
+            }
+            let parent = form_text(request, "parent")?.map(|parent| Value::String(parent).to_int());
+            let update = wprs_rest::TermUpdate {
+                name: form_text(request, "name")?,
+                slug: form_text(request, "slug")?,
+                description: form_text(request, "description")?,
+                parent,
+            };
+            match wprs_rest::wp_update_term(ctx, t, id, &update).map_err(term_failure)? {
+                Ok(_) => add_args(ctx, &[("message", Value::Int(3))], &referer)?,
+                Err(_) => add_args(
+                    ctx,
+                    &[("error", Value::Bool(true)), ("message", Value::Int(5))],
+                    &referer,
+                )?,
+            }
+        }
+        _ => {
+            if delete_tags.is_none() {
+                return redirect_after(ctx, admin, tax, request, None, pagenum);
+            }
+            if let Some(ays) = check_admin_referer(ctx, admin, request, "bulk-tags", "_wpnonce")? {
+                return Ok(Some(ays));
+            }
+            // handle_bulk_actions-{$screen} leaves $location false.
+            return redirect_after(ctx, admin, tax, request, None, pagenum);
+        }
+    };
+    redirect_after(ctx, admin, tax, request, Some(location), pagenum)
+}
+
+/// The end of the action switch: a location, or the form's referer field,
+/// redirects with the page number.
+fn redirect_after(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    tax: &Tax,
+    request: &Request,
+    location: Option<Vec<u8>>,
+    pagenum: i64,
+) -> Result<Option<Response>> {
+    let _ = tax;
+    let location = match location {
+        Some(location) => location,
+        None if request
+            .request("_wp_http_referer")
+            .is_some_and(|r| !r.is_empty() && r != b"0") =>
+        {
+            let uri = unslash(&ctx.request_uri.clone());
+            remove_args(ctx, &["_wp_http_referer", "_wpnonce"], &uri)?
+        }
+        None => return Ok(None),
+    };
+    require_unhooked(ctx, "redirect_term_location")?;
+    let location = if pagenum > 1 {
+        add_args(ctx, &[("paged", Value::Int(pagenum))], &location)?
+    } else {
+        remove_args(ctx, &["paged"], &location)?
+    };
+    let headers = page::response_headers(ctx, admin)?;
+    login::redirect(ctx, headers, location, 302).map(Some)
+}
+
+const MISSING_TERM: &str =
+    "You attempted to edit an item that does not exist. Perhaps it was deleted?";
+
+/// get_term( $id ) in any taxonomy.
+fn any_term(ctx: &mut Ctx, id: i64) -> Result<Option<Row>> {
+    if id <= 0 {
+        return Ok(None);
+    }
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_rows(&format!(
+            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id} LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next())
+}
+
+/// wp-admin/term.php: the Edit Category / Edit Tag form.
+pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let request = Request::parse(ctx, query)?;
+    for (key, _) in request.get.iter() {
+        let known = matches!(key, wprs_php::Key::String(k) if [
+            b"taxonomy".as_slice(), b"tag_ID", b"post_type", b"wp_http_referer", b"message", b"error",
+        ].contains(&k.as_slice()));
+        if !known {
+            return unsupported("term.php with other request arguments");
+        }
+    }
+    if request
+        .request("post_type")
+        .is_some_and(|post_type| post_type != b"post")
+    {
+        return unsupported("term screens for other post types");
+    }
+    // WP_Screen::get(): the taxonomy defaults to post_tag; a requested one
+    // that does not exist leaves $taxnow empty.
+    let screen_tax = screen_taxonomy(&request)?;
+    let typenow = if request.request("post_type").is_some() {
+        "post"
+    } else {
+        ""
+    };
+    let mut admin = match super::screens::bootstrap(ctx, "term.php", typenow)? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    admin.screen.base = "term".into();
+    admin.screen.post_type = "post".into();
+    admin.screen.id = match screen_tax {
+        Some(tax) => format!("edit-{}", tax.name),
+        None => "edit-".into(),
+    };
+    admin.screen.taxonomy = screen_tax.map_or(String::new(), |tax| tax.name.into());
+    for hook in [
+        "load-edit-tags.php",
+        "edit_category_form_pre",
+        "edit_tag_form_pre",
+        "edit_category_form_fields",
+        "edit_tag_form_fields",
+        "edit_category_form",
+        "edit_tag_form",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let tag_id = request
+        .request("tag_ID")
+        .filter(|v| !v.is_empty() && v != b"0");
+    let Some(tag_id) = tag_id else {
+        // No term: back to the list screen.
+        let mut sendback = login::admin_url(ctx, "edit-tags.php", "admin")?;
+        if let Some(tax) = screen_tax {
+            sendback = add_args(ctx, &[("taxonomy", s(tax.name))], &sendback)?;
+        }
+        let headers = page::response_headers(ctx, &admin)?;
+        return login::redirect(ctx, headers, sendback, 302);
+    };
+    let tag_id = Value::String(tag_id).to_int().saturating_abs();
+    let term = match screen_tax {
+        Some(tax) => get_term(ctx, tax, tag_id)?,
+        None => any_term(ctx, tag_id)?,
+    };
+    let Some(term) = term else {
+        return super::screens::die(ctx, &admin, MISSING_TERM, None, 500);
+    };
+    let tax: &'static Tax = match field(&term, "taxonomy").as_slice() {
+        b"category" => &CATEGORY,
+        b"post_tag" => &POST_TAG,
+        _ => return unsupported("term.php for other taxonomies"),
+    };
+    let t = tax.name;
+    require_term_hooks_unhooked(ctx, tax)?;
+    for hook in [
+        format!("{t}_pre_edit_form"),
+        format!("{t}_term_edit_form_tag"),
+        format!("{t}_term_edit_form_top"),
+        format!("{t}_edit_form_fields"),
+        format!("{t}_edit_form"),
+    ] {
+        require_unhooked(ctx, &hook)?;
+    }
+    if !can(ctx, "edit_term", &[Value::Int(tag_id)])? {
+        return permission_die(ctx, &admin, "Sorry, you are not allowed to edit this item.");
+    }
+    admin.title = tax.edit_item.into();
+    admin.parent_file = "edit.php".into();
+    admin.submenu_file = Some(format!("edit-tags.php?taxonomy={t}"));
+    admin.enqueue_script("admin-tags")?;
+    // wp_admin_bar_edit_menu(): the term archive's View node.
+    let link = wprs_feeds::permalinks::get_term_link(ctx, &term).map_err(|e| e.to_string())?;
+    let view_item = if t == "category" {
+        "View Category"
+    } else {
+        "View Tag"
+    };
+    admin.toolbar_edit_node = Some(("view".into(), view_item.into(), lossy(&link), String::new()));
+    let menu_html = super::menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    let content = edit_form(ctx, &request, tax, &term)?;
+    body.extend(content.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
+
+/// wp-admin/edit-tag-form.php for a term read in the 'edit' context.
+fn edit_form(ctx: &mut Ctx, request: &Request, tax: &Tax, term: &Row) -> Result<String> {
+    let t = tax.name;
+    let term_id = int(&field(term, "term_id"));
+    let wp_http_referer = match request
+        .request("wp_http_referer")
+        .filter(|v| !v.is_empty() && v != b"0")
+    {
+        Some(value) => {
+            let value = validated_url(&value)?;
+            remove_args(ctx, &["action", "message", "tag_ID"], &value)?
+        }
+        None => Vec::new(),
+    };
+    let mut out = format!("\n<div class=\"wrap\">\n<h1>{}</h1>\n\n", tax.edit_item);
+    let message = match request.request("message") {
+        None => None,
+        Some(value)
+            if value.iter().all(u8::is_ascii_digit) && !value.is_empty() && value.len() < 10 =>
+        {
+            match int(&value) {
+                n @ 1..=6 => Some(tax.messages[usize::try_from(n - 1).unwrap_or(0)]),
+                _ => None,
+            }
+        }
+        Some(_) => return unsupported("term.php with a non-numeric message"),
+    };
+    if let Some(message) = message {
+        let class = if request.request("error").is_some() {
+            "error"
+        } else {
+            "success"
+        };
+        let mut html = format!("<p><strong>{message}</strong></p>");
+        if !wp_http_referer.is_empty() {
+            let back = validated(ctx, wp_http_referer.clone())?;
+            let back = esc_url(ctx, &back)?;
+            html.push_str(&format!(
+                "<p><a href=\"{back}\">{}</a></p>",
+                tax.back_to_items
+            ));
+        }
+        out.push_str(&format!(
+            "<div id=\"message\" class=\"notice notice-{class}\">{html}</div>"
+        ));
+    }
+    out.push_str("\n<div id=\"ajax-response\"></div>\n\n<form name=\"edittag\" id=\"edittag\" method=\"post\" action=\"edit-tags.php\" class=\"validate\"\n>\n<input type=\"hidden\" name=\"action\" value=\"editedtag\" />\n");
+    out.push_str(&format!(
+        "<input type=\"hidden\" name=\"tag_ID\" value=\"{term_id}\" />\n<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n"
+    ));
+    // wp_original_referer_field( true, 'previous' ): the Referer header.
+    let original = match ctx
+        .http_referer
+        .clone()
+        .filter(|v| !v.is_empty() && v != b"0")
+    {
+        Some(referer) => {
+            let home = page::option_bytes(ctx, "home")?;
+            let uri = ctx.request_uri.clone();
+            if referer == uri || referer == [home.as_slice(), &uri].concat() {
+                String::new()
+            } else {
+                let referer = validated(ctx, referer)?;
+                esc_attr(ctx, &referer)?
+            }
+        }
+        None => String::new(),
+    };
+    out.push_str(&format!(
+        "<input type=\"hidden\" name=\"_wp_original_http_referer\" value=\"{original}\" />"
+    ));
+    out.push_str(&nonce_field(
+        ctx,
+        &format!("update-tag_{term_id}"),
+        "_wpnonce",
+    )?);
+    // get_term( 'edit' ): esc_attr() of the name, esc_html() of the description.
+    let name = esc_attr(ctx, &field(term, "name"))?;
+    let name = esc_attr(ctx, name.as_bytes())?;
+    let slug = esc_attr(ctx, &field(term, "slug"))?;
+    let slug = editable_slug(slug.as_bytes())?;
+    let slug = esc_attr(ctx, slug.as_bytes())?;
+    let description = esc_html(ctx, &field(term, "description"))?;
+    out.push_str(&format!("\n\t<table class=\"form-table\" role=\"presentation\">\n\t\t<tr class=\"form-field form-required term-name-wrap\">\n\t\t\t<th scope=\"row\"><label for=\"name\">Name</label></th>\n\t\t\t<td><input name=\"name\" id=\"name\" type=\"text\" value=\"{name}\" size=\"40\" aria-required=\"true\" aria-describedby=\"name-description\" />\n\t\t\t<p class=\"description\" id=\"name-description\">{NAME_FIELD_DESCRIPTION}</p></td>\n\t\t</tr>\n\t\t<tr class=\"form-field term-slug-wrap\">\n\t\t\t<th scope=\"row\"><label for=\"slug\">Slug</label></th>\n\t\t\t<td><input name=\"slug\" id=\"slug\" type=\"text\" value=\"{slug}\" size=\"40\" aria-describedby=\"slug-description\" />\n\t\t\t<p class=\"description\" id=\"slug-description\">{SLUG_FIELD_DESCRIPTION}</p></td>\n\t\t</tr>\n"));
+    if tax.hierarchical {
+        out.push_str("\t\t<tr class=\"form-field term-parent-wrap\">\n\t\t\t<th scope=\"row\"><label for=\"parent\">Parent Category</label></th>\n\t\t\t<td>\n\t\t\t\t");
+        let parent = int(&field(term, "parent")).max(0);
+        out.push_str(&dropdown_categories(
+            ctx,
+            tax,
+            "parent",
+            "parent",
+            Some("parent-description"),
+            Some((parent, term_id)),
+        )?);
+        out.push_str("\t\t\t\t\t\t\t\t\t<p class=\"description\" id=\"parent-description\">Categories, unlike tags, can have a hierarchy. You might have a Jazz category, and under that have children categories for Bebop and Big Band. Totally optional.</p>\n\t\t\t\t\t\t\t</td>\n\t\t</tr>\n");
+    }
+    out.push_str(&format!("\t\t<tr class=\"form-field term-description-wrap\">\n\t\t\t<th scope=\"row\"><label for=\"description\">Description</label></th>\n\t\t\t<td><textarea name=\"description\" id=\"description\" rows=\"5\" cols=\"50\" class=\"large-text\" aria-describedby=\"description-description\">{description}</textarea>\n\t\t\t<p class=\"description\" id=\"description-description\">{DESC_FIELD_DESCRIPTION}</p></td>\n\t\t</tr>\n\t\t\t</table>\n\n<div class=\"edit-tag-actions\">\n\n\t<input type=\"submit\" class=\"button button-primary\" value=\"Update\"  />\n"));
+    if can(ctx, "delete_term", &[Value::Int(term_id)])? {
+        let nonce = nonce(ctx, &format!("delete-tag_{term_id}"))?;
+        let url = login::admin_url(
+            ctx,
+            &format!(
+                "edit-tags.php?action=delete&amp;taxonomy={t}&amp;tag_ID={term_id}&amp;_wpnonce={nonce}"
+            ),
+            "admin",
+        )?;
+        let url = esc_url(ctx, &url)?;
+        out.push_str(&format!("\n\t\t\t<span id=\"delete-link\">\n\t\t\t<a class=\"delete\" href=\"{url}\">Delete</a>\n\t\t</span>\n\t"));
+    }
+    out.push_str("\n</div>\n\n</form>\n</div>\n\n");
+    if !ctx.theme_state().mobile {
+        out.push_str(
+            "<script>\ntry{document.forms.edittag.name.focus();}catch(e){}\n</script>\n\t",
+        );
+    }
+    Ok(out)
+}
+
+/// sanitize_url() of a plain site URL: refuses values it would change.
+fn validated_url(value: &[u8]) -> Result<Vec<u8>> {
+    if !value
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || b"-~+_.?#=&;,/:%!*[]()@".contains(b))
+    {
+        return unsupported("term.php wp_http_referer values that sanitize_url changes");
+    }
+    Ok(value.to_vec())
+}

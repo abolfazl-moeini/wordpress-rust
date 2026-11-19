@@ -20,6 +20,7 @@ mod page;
 mod profile;
 mod screens;
 mod settings;
+mod terms;
 
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -59,6 +60,8 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/async-upload.php" => "async-upload.php",
         "/wp-admin/comment.php" => "comment.php",
         "/wp-admin/edit-comments.php" => "edit-comments.php",
+        "/wp-admin/edit-tags.php" => "edit-tags.php",
+        "/wp-admin/term.php" => "term.php",
         _ => return None,
     })
 }
@@ -68,7 +71,11 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         return Ok(None);
     };
     if ctx.method != "GET"
-        && !(ctx.method == "POST" && matches!(pagenow, "options.php" | "async-upload.php"))
+        && !(ctx.method == "POST"
+            && matches!(
+                pagenow,
+                "options.php" | "async-upload.php" | "edit-tags.php"
+            ))
     {
         return Ok(None);
     }

@@ -134,9 +134,11 @@ fn sanitize_name<C: RestContext>(ctx: &mut C, name: &[u8]) -> Result<Vec<u8>, Re
         .map_err(escape_error)
 }
 
-/// pre_term_description: wp_filter_kses.
+/// pre_term_description: wp_filter_kses, whose context is the current
+/// filter (the anchor policy adds rel and target).
 fn sanitize_description<C: RestContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, RestError> {
-    wprs_formatting::kses::data(ctx, value).map_err(escape_error)
+    wprs_formatting::kses::kses_context(ctx, value, &text(b"pre_term_description"))
+        .map_err(escape_error)
 }
 
 fn sanitize_slug<C: RestContext>(
@@ -374,41 +376,85 @@ fn term_exists_error(message: &str, term_id: i64) -> RestResponse {
     response
 }
 
-pub(crate) fn create<C: RestContext>(ctx: &mut C, tax: &Taxonomy, args: &PhpArray) -> Outcome {
-    check_args(args)?;
+/// A WP_Error a term write returns: code, message and the term_exists
+/// error's term ID.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TermError {
+    pub code: &'static str,
+    pub message: String,
+    pub term_id: Option<i64>,
+}
+
+fn term_error(code: &'static str, message: &str) -> TermError {
+    TermError {
+        code,
+        message: message.into(),
+        term_id: None,
+    }
+}
+
+/// PHP trim()'s default character list.
+fn php_trim(value: &[u8]) -> &[u8] {
+    let ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0B);
+    let start = value.iter().position(|b| !ws(b)).unwrap_or(value.len());
+    let end = value.iter().rposition(|b| !ws(b)).map_or(start, |e| e + 1);
+    &value[start..end]
+}
+
+/// term_exists( (int) $id ) in any taxonomy.
+fn term_id_exists<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+    let prefix = ctx.table_prefix();
+    Ok(!ctx
+        .query_column(&format!(
+            "SELECT term_id FROM {prefix}terms WHERE term_id = {id}"
+        ))?
+        .is_empty())
+}
+
+/// The slashing the callers' magic-quoted values went through is the
+/// identity only without backslashes.
+fn require_no_backslashes(values: &[&[u8]]) -> Result<(), RestError> {
+    if values.iter().any(|value| value.contains(&b'\\')) {
+        return unsupported("term fields with backslashes (slashing filters)");
+    }
+    Ok(())
+}
+
+/// taxonomy.php::wp_insert_term( $name, $taxonomy, array( slug,
+/// description, parent ) ) for unslashed values: the new term ID.
+pub(crate) fn insert_term<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    name: &[u8],
+    slug: &[u8],
+    description: &[u8],
+    parent: i64,
+) -> Result<Result<i64, TermError>, RestError> {
     require_term_write_hooks(ctx, tax)?;
-    let parent = match check_parent(ctx, tax, args)? {
-        Ok(parent) => parent.unwrap_or(0),
-        Err(error) => return Ok(Err(error)),
-    };
-    // The schema's sanitize callbacks: sanitize_text_field and sanitize_title.
-    let raw_name = string_arg(args, "name").unwrap_or_default();
-    let Value::String(name) =
-        wprs_formatting::text::sanitize_text_field(ctx, Value::String(raw_name))
-            .map_err(escape_error)?
-    else {
-        return unsupported("non-string sanitize_text_field result");
-    };
-    let slug_arg = match string_arg(args, "slug") {
-        Some(slug) => sanitize_slug(ctx, &slug, b"")?,
-        None => Vec::new(),
-    };
-    // wp_insert_term.
-    if name.trim_ascii().is_empty() {
-        return Ok(Ok(bare_error(
+    require_no_backslashes(&[name, slug, description])?;
+    if php_trim(name).is_empty() {
+        return Ok(Err(term_error(
             "empty_term_name",
             "A name is required for this term.",
         )));
     }
-    let name = sanitize_name(ctx, &name)?;
-    let description =
-        sanitize_description(ctx, &string_arg(args, "description").unwrap_or_default())?;
+    if parent > 0 && !term_id_exists(ctx, parent)? {
+        return Ok(Err(term_error(
+            "missing_parent",
+            "Parent term does not exist.",
+        )));
+    }
+    // sanitize_term( $args, $taxonomy, 'db' ).
+    let name = sanitize_name(ctx, name)?;
+    let description = sanitize_description(ctx, description)?;
+    let parent = parent.max(0);
+    let slug_arg = sanitize_slug(ctx, slug, b"")?;
     if name.is_empty() {
-        return Ok(Ok(bare_error("invalid_term_name", "Invalid term name.")));
+        return Ok(Err(term_error("invalid_term_name", "Invalid term name.")));
     }
     let slug_provided = !slug_arg.is_empty() && slug_arg != b"0";
     let slug = if slug_provided {
-        sanitize_slug(ctx, &slug_arg, b"")?
+        slug_arg
     } else {
         sanitize_slug(ctx, &name, b"")?
     };
@@ -426,10 +472,12 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, tax: &Taxonomy, args: &PhpArra
         if !slug_provided || field(name_match, "slug") == slug || slug_match.is_some() {
             let match_id = int(&field(name_match, "term_id"));
             if !tax.hierarchical {
-                return Ok(Ok(term_exists_error(
-                    "A term with the name provided already exists in this taxonomy.",
-                    match_id,
-                )));
+                return Ok(Err(TermError {
+                    code: "term_exists",
+                    message: "A term with the name provided already exists in this taxonomy."
+                        .into(),
+                    term_id: Some(match_id),
+                }));
             }
             let siblings = ctx.query_rows(&format!(
                 "SELECT t.term_id, t.name, t.slug FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('{}') AND tt.parent = {parent}",
@@ -447,10 +495,12 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, tax: &Taxonomy, args: &PhpArra
                 None
             };
             if let Some(existing) = existing {
-                return Ok(Ok(term_exists_error(
-                    "A term with the name provided already exists with this parent.",
-                    existing,
-                )));
+                return Ok(Err(TermError {
+                    code: "term_exists",
+                    message: "A term with the name provided already exists with this parent."
+                        .into(),
+                    term_id: Some(existing),
+                }));
             }
         }
     }
@@ -494,6 +544,33 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, tax: &Taxonomy, args: &PhpArra
         return unsupported("wp_insert_term duplicate-term rollback");
     }
     clean_taxonomy_cache(ctx, tax)?;
+    Ok(Ok(term_id))
+}
+
+pub(crate) fn create<C: RestContext>(ctx: &mut C, tax: &Taxonomy, args: &PhpArray) -> Outcome {
+    check_args(args)?;
+    require_term_write_hooks(ctx, tax)?;
+    let parent = match check_parent(ctx, tax, args)? {
+        Ok(parent) => parent.unwrap_or(0),
+        Err(error) => return Ok(Err(error)),
+    };
+    // The schema's sanitize callbacks: sanitize_text_field and sanitize_title.
+    let raw_name = string_arg(args, "name").unwrap_or_default();
+    let Value::String(name) =
+        wprs_formatting::text::sanitize_text_field(ctx, Value::String(raw_name))
+            .map_err(escape_error)?
+    else {
+        return unsupported("non-string sanitize_text_field result");
+    };
+    let slug_arg = match string_arg(args, "slug") {
+        Some(slug) => sanitize_slug(ctx, &slug, b"")?,
+        None => Vec::new(),
+    };
+    let description = string_arg(args, "description").unwrap_or_default();
+    let term_id = match insert_term(ctx, tax, &name, &slug_arg, &description, parent)? {
+        Ok(term_id) => term_id,
+        Err(error) => return Ok(Ok(rest_term_error(&error))),
+    };
     let mut response = written(ctx, tax, term_id)?;
     response.status = 201;
     response.header(
@@ -508,6 +585,159 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, tax: &Taxonomy, args: &PhpArra
     Ok(Ok(response))
 }
 
+/// A term write's WP_Error as the REST server sends it.
+fn rest_term_error(error: &TermError) -> RestResponse {
+    match error.term_id {
+        Some(term_id) => term_exists_error(&error.message, term_id),
+        None => bare_error(error.code, &error.message),
+    }
+}
+
+/// The wp_update_term() arguments a caller passes: None keeps the stored
+/// value.
+#[derive(Debug, Clone, Default)]
+pub struct TermUpdate {
+    pub name: Option<Vec<u8>>,
+    pub slug: Option<Vec<u8>>,
+    pub description: Option<Vec<u8>>,
+    pub parent: Option<i64>,
+}
+
+/// wp_check_term_hierarchy_for_loops(), the default wp_update_term_parent
+/// callback.
+fn check_hierarchy_for_loops<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    parent: i64,
+    term_id: i64,
+) -> Result<i64, RestError> {
+    if parent == 0 || parent == term_id {
+        return Ok(0);
+    }
+    let mut seen = vec![parent];
+    let mut current = parent;
+    loop {
+        let Some(row) = terms::get_term(ctx, tax, current)? else {
+            return Ok(parent);
+        };
+        let next = int(&field(&row, "parent"));
+        if next == 0 {
+            return Ok(parent);
+        }
+        if next == term_id || seen.contains(&next) {
+            return unsupported("wp_check_term_hierarchy_for_loops breaking a loop");
+        }
+        seen.push(next);
+        current = next;
+    }
+}
+
+/// taxonomy.php::wp_update_term( $term_id, $taxonomy, $args ) for an
+/// existing term of the taxonomy and unslashed values.
+pub(crate) fn update_term<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    id: i64,
+    update: &TermUpdate,
+) -> Result<Result<i64, TermError>, RestError> {
+    require_term_write_hooks(ctx, tax)?;
+    let Some(term) = terms::get_term(ctx, tax, id)? else {
+        return Ok(Err(term_error("invalid_term", "Empty Term.")));
+    };
+    let stored = |name: &str| field(&term, name);
+    let name = update.name.clone().unwrap_or_else(|| stored("name"));
+    let slug_arg = update.slug.clone().unwrap_or_else(|| stored("slug"));
+    let description = update
+        .description
+        .clone()
+        .unwrap_or_else(|| stored("description"));
+    require_no_backslashes(&[&name, &slug_arg, &description])?;
+    let prefix = ctx.table_prefix();
+    if ctx
+        .query_column(&format!(
+            "SELECT COUNT(*) FROM {prefix}term_taxonomy WHERE term_id = {id}"
+        ))?
+        .first()
+        .is_some_and(|count| count != b"1")
+    {
+        return unsupported("updating shared terms (_split_shared_term)");
+    }
+    // sanitize_term( $args, $taxonomy, 'db' ) on the merged arguments.
+    let name = sanitize_name(ctx, &name)?;
+    let description = sanitize_description(ctx, &description)?;
+    let slug_arg = sanitize_slug(ctx, &slug_arg, b"")?;
+    let old_parent = int(&stored("parent"));
+    let parent = update.parent.unwrap_or(old_parent).max(0);
+    if php_trim(&name).is_empty() {
+        return Ok(Err(term_error(
+            "empty_term_name",
+            "A name is required for this term.",
+        )));
+    }
+    if parent > 0 && !term_id_exists(ctx, parent)? {
+        return Ok(Err(term_error(
+            "missing_parent",
+            "Parent term does not exist.",
+        )));
+    }
+    let empty_slug = slug_arg.is_empty() || slug_arg == b"0";
+    let mut slug = if empty_slug {
+        sanitize_slug(ctx, &name, b"")?
+    } else {
+        slug_arg
+    };
+    let parent = check_hierarchy_for_loops(ctx, tax, parent, id)?;
+    if let Some(duplicate) = term_by_slug(ctx, tax, &slug)?
+        && int(&field(&duplicate, "term_id")) != id
+    {
+        if empty_slug || parent != old_parent {
+            slug = unique_term_slug(ctx, tax, slug, parent, id)?;
+        } else {
+            let message = format!(
+                "The slug &#8220;{}&#8221; is already in use by another term.",
+                String::from_utf8_lossy(&slug)
+            );
+            return Ok(Err(TermError {
+                code: "duplicate_term_slug",
+                message,
+                term_id: None,
+            }));
+        }
+    }
+    let tt_id = int(&stored("term_taxonomy_id"));
+    ctx.update_rows(
+        "terms",
+        &[
+            ("name", Field::Text(name)),
+            ("slug", Field::Text(slug.clone())),
+            ("term_group", Field::Int(int(&stored("term_group")))),
+        ],
+        &[("term_id", Field::Int(id))],
+    )
+    .map_err(model_error)?;
+    if slug.is_empty() {
+        ctx.update_rows(
+            "terms",
+            &[("slug", Field::Text(id.to_string().into_bytes()))],
+            &[("term_id", Field::Int(id))],
+        )
+        .map_err(model_error)?;
+    }
+    ctx.update_rows(
+        "term_taxonomy",
+        &[
+            ("term_id", Field::Int(id)),
+            ("taxonomy", Field::text(tax.name)),
+            ("description", Field::Text(description)),
+            ("parent", Field::Int(parent)),
+        ],
+        &[("term_taxonomy_id", Field::Int(tt_id))],
+    )
+    .map_err(model_error)?;
+    clean_taxonomy_cache(ctx, tax)?;
+    Ok(Ok(id))
+}
+
 pub(crate) fn update<C: RestContext>(
     ctx: &mut C,
     tax: &Taxonomy,
@@ -517,7 +747,7 @@ pub(crate) fn update<C: RestContext>(
     check_args(args)?;
     require_term_write_hooks(ctx, tax)?;
     let id = int(matched.param("id").unwrap_or_default());
-    let term = terms::get_term(ctx, tax, id)?.ok_or(RestError::Database)?;
+    terms::get_term(ctx, tax, id)?.ok_or(RestError::Database)?;
     let requested_parent = match check_parent(ctx, tax, args)? {
         Ok(parent) => parent,
         Err(error) => return Ok(Err(error)),
@@ -526,17 +756,7 @@ pub(crate) fn update<C: RestContext>(
         .iter()
         .any(|name| param(args, name).is_some());
     if prepared {
-        let prefix = ctx.table_prefix();
-        if ctx
-            .query_column(&format!(
-                "SELECT COUNT(*) FROM {prefix}term_taxonomy WHERE term_id = {id}"
-            ))?
-            .first()
-            .is_some_and(|count| count != b"1")
-        {
-            return unsupported("updating shared terms (_split_shared_term)");
-        }
-        // wp_update_term merges the stored term and sanitizes every field.
+        // The schema's sanitize callbacks.
         let name = match string_arg(args, "name") {
             Some(name) => {
                 let Value::String(name) =
@@ -545,123 +765,57 @@ pub(crate) fn update<C: RestContext>(
                 else {
                     return unsupported("non-string sanitize_text_field result");
                 };
-                name
+                Some(name)
             }
-            None => field(&term, "name"),
+            None => None,
         };
-        let name = sanitize_name(ctx, &name)?;
-        let description = sanitize_description(
-            ctx,
-            &string_arg(args, "description").unwrap_or_else(|| field(&term, "description")),
-        )?;
-        if name.trim_ascii().is_empty() {
-            return Ok(Ok(bare_error(
-                "empty_term_name",
-                "A name is required for this term.",
-            )));
-        }
-        let old_parent = int(&field(&term, "parent"));
-        let parent = requested_parent.unwrap_or(old_parent);
-        let slug_arg = match string_arg(args, "slug") {
-            Some(slug) => sanitize_slug(ctx, &slug, b"")?,
-            None => field(&term, "slug"),
+        let slug = match string_arg(args, "slug") {
+            Some(slug) => Some(sanitize_slug(ctx, &slug, b"")?),
+            None => None,
         };
-        let slug_arg = sanitize_slug(ctx, &slug_arg, b"")?;
-        let empty_slug = slug_arg.is_empty() || slug_arg == b"0";
-        let mut slug = if empty_slug {
-            sanitize_slug(ctx, &name, b"")?
-        } else {
-            slug_arg
+        let update = TermUpdate {
+            name,
+            slug,
+            description: string_arg(args, "description"),
+            parent: requested_parent,
         };
-        if let Some(duplicate) = term_by_slug(ctx, tax, &slug)?
-            && int(&field(&duplicate, "term_id")) != id
-        {
-            if empty_slug || parent != old_parent {
-                slug = unique_term_slug(ctx, tax, slug, parent, id)?;
-            } else {
-                let message = format!(
-                    "The slug &#8220;{}&#8221; is already in use by another term.",
-                    String::from_utf8_lossy(&slug)
-                );
-                return Ok(Ok(bare_error("duplicate_term_slug", &message)));
-            }
+        if let Err(error) = update_term(ctx, tax, id, &update)? {
+            return Ok(Ok(rest_term_error(&error)));
         }
-        let tt_id = int(&field(&term, "term_taxonomy_id"));
-        ctx.update_rows(
-            "terms",
-            &[
-                ("name", Field::Text(name)),
-                ("slug", Field::Text(slug.clone())),
-                ("term_group", Field::Int(int(&field(&term, "term_group")))),
-            ],
-            &[("term_id", Field::Int(id))],
-        )
-        .map_err(model_error)?;
-        if slug.is_empty() {
-            ctx.update_rows(
-                "terms",
-                &[("slug", Field::Text(id.to_string().into_bytes()))],
-                &[("term_id", Field::Int(id))],
-            )
-            .map_err(model_error)?;
-        }
-        ctx.update_rows(
-            "term_taxonomy",
-            &[
-                ("term_id", Field::Int(id)),
-                ("taxonomy", Field::text(tax.name)),
-                ("description", Field::Text(description)),
-                ("parent", Field::Int(parent)),
-            ],
-            &[("term_taxonomy_id", Field::Int(tt_id))],
-        )
-        .map_err(model_error)?;
-        clean_taxonomy_cache(ctx, tax)?;
     }
     Ok(Ok(written(ctx, tax, id)?))
 }
 
-fn force(args: &PhpArray) -> Result<bool, RestError> {
-    match param(args, "force") {
-        None => Ok(false),
-        Some(Value::Bool(value)) => Ok(*value),
-        Some(Value::String(value)) if value == b"true" || value == b"1" => Ok(true),
-        Some(Value::String(value)) if value == b"false" || value == b"0" => Ok(false),
-        _ => unsupported("REST force argument outside booleans"),
-    }
+/// What wp_delete_term() returned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Deleted {
+    /// false: the term does not exist in the taxonomy.
+    Missing,
+    /// 0: the default category is never deleted.
+    Default,
+    /// true.
+    Deleted,
 }
 
-pub(crate) fn delete<C: RestContext>(
+/// taxonomy.php::wp_delete_term( $term, $taxonomy ) without arguments.
+pub(crate) fn delete_term<C: RestContext>(
     ctx: &mut C,
     tax: &Taxonomy,
-    matched: &Matched,
-    args: &PhpArray,
-) -> Outcome {
+    id: i64,
+) -> Result<Deleted, RestError> {
     require_term_write_hooks(ctx, tax)?;
-    let id = int(matched.param("id").unwrap_or_default());
-    let term = terms::get_term(ctx, tax, id)?.ok_or(RestError::Database)?;
-    if !force(args)? {
-        return Ok(Err(RestErrorResponse {
-            code: "rest_trash_not_supported",
-            message: "Terms do not support trashing. Set 'force=true' to delete.",
-            status: 501,
-        }));
-    }
-    let previous = terms::prepare_item(ctx, tax, &term, None)?;
-    // wp_delete_term.
+    let Some(term) = terms::get_term(ctx, tax, id)? else {
+        return Ok(Deleted::Missing);
+    };
     let tt_id = int(&field(&term, "term_taxonomy_id"));
     let prefix = ctx.table_prefix();
     let mut default = None;
     if tax.name == "category" {
         let default_id = wprs_options::get(ctx, "default_category", None)?.to_int();
         if default_id == id {
-            return Ok(Err(RestErrorResponse {
-                code: "rest_cannot_delete",
-                message: "The term cannot be deleted.",
-                status: 500,
-            }));
+            return Ok(Deleted::Default);
         }
-        if terms::get_term(ctx, tax, default_id)?.is_some() {
+        if term_id_exists_in(ctx, tax, default_id)? {
             default = Some(default_id);
         }
     }
@@ -726,6 +880,95 @@ pub(crate) fn delete<C: RestContext>(
         ctx.query_column(&format!("DELETE FROM {prefix}terms WHERE term_id = {id}"))?;
     }
     clean_taxonomy_cache(ctx, tax)?;
+    Ok(Deleted::Deleted)
+}
+
+/// term_exists( $id, $taxonomy ).
+fn term_id_exists_in<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    id: i64,
+) -> Result<bool, RestError> {
+    Ok(terms::get_term(ctx, tax, id)?.is_some())
+}
+
+/// The taxonomies whose term writes are ported.
+fn core_taxonomy(name: &str) -> Result<&'static Taxonomy, RestError> {
+    match name {
+        "category" => Ok(&terms::CATEGORY),
+        "post_tag" => Ok(&terms::POST_TAG),
+        _ => unsupported(format!("term writes in the {name} taxonomy")),
+    }
+}
+
+/// wp_insert_term() for categories and tags, from unslashed values.
+pub fn wp_insert_term<C: RestContext>(
+    ctx: &mut C,
+    taxonomy: &str,
+    name: &[u8],
+    slug: &[u8],
+    description: &[u8],
+    parent: i64,
+) -> Result<Result<i64, TermError>, RestError> {
+    let tax = core_taxonomy(taxonomy)?;
+    insert_term(ctx, tax, name, slug, description, parent)
+}
+
+/// wp_update_term() for categories and tags, from unslashed values.
+pub fn wp_update_term<C: RestContext>(
+    ctx: &mut C,
+    taxonomy: &str,
+    id: i64,
+    update: &TermUpdate,
+) -> Result<Result<i64, TermError>, RestError> {
+    let tax = core_taxonomy(taxonomy)?;
+    update_term(ctx, tax, id, update)
+}
+
+/// wp_delete_term() for categories and tags.
+pub fn wp_delete_term<C: RestContext>(
+    ctx: &mut C,
+    taxonomy: &str,
+    id: i64,
+) -> Result<Deleted, RestError> {
+    let tax = core_taxonomy(taxonomy)?;
+    delete_term(ctx, tax, id)
+}
+
+fn force(args: &PhpArray) -> Result<bool, RestError> {
+    match param(args, "force") {
+        None => Ok(false),
+        Some(Value::Bool(value)) => Ok(*value),
+        Some(Value::String(value)) if value == b"true" || value == b"1" => Ok(true),
+        Some(Value::String(value)) if value == b"false" || value == b"0" => Ok(false),
+        _ => unsupported("REST force argument outside booleans"),
+    }
+}
+
+pub(crate) fn delete<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    matched: &Matched,
+    args: &PhpArray,
+) -> Outcome {
+    require_term_write_hooks(ctx, tax)?;
+    let id = int(matched.param("id").unwrap_or_default());
+    let term = terms::get_term(ctx, tax, id)?.ok_or(RestError::Database)?;
+    if !force(args)? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_trash_not_supported",
+            message: "Terms do not support trashing. Set 'force=true' to delete.",
+            status: 501,
+        }));
+    }
+    let previous = terms::prepare_item(ctx, tax, &term, None)?;
+    if delete_term(ctx, tax, id)? != Deleted::Deleted {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_delete",
+            message: "The term cannot be deleted.",
+            status: 500,
+        }));
+    }
     let mut response = RestResponse::new(assoc(vec![
         ("deleted", Value::Bool(true)),
         ("previous", previous.data),

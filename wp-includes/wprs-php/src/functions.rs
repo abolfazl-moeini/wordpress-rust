@@ -91,6 +91,62 @@ pub fn parse_str(query: &[u8]) -> Option<crate::PhpArray> {
     Some(out)
 }
 
+/// parse_str() that also accepts the plain list form `name[]=value`
+/// (appended to `$name`, replacing a string value). Every other bracketed
+/// name is refused with None, as in [`parse_str`].
+pub fn parse_str_lists(query: &[u8]) -> Option<crate::PhpArray> {
+    let mut out = crate::PhpArray::new();
+    for pair in query.split(|c| *c == b'&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (name, value) = match pair.iter().position(|c| *c == b'=') {
+            Some(at) => (&pair[..at], &pair[at + 1..]),
+            None => (pair, &b""[..]),
+        };
+        let mut name = urldecode(name);
+        while name.first() == Some(&b' ') {
+            name.remove(0);
+        }
+        if name.is_empty() {
+            continue;
+        }
+        let list = name.ends_with(b"[]");
+        if list {
+            name.truncate(name.len() - 2);
+        }
+        if name.is_empty() || name.contains(&b'[') || name.contains(&b']') {
+            return None;
+        }
+        for c in name.iter_mut() {
+            if matches!(*c, b' ' | b'.') {
+                *c = b'_';
+            }
+        }
+        let key = crate::Key::from_bytes(name);
+        let value = crate::Value::String(urldecode(value));
+        if list {
+            let mut items = match out.get(&key) {
+                Some(crate::Value::Array(items)) => items.clone(),
+                _ => crate::PhpArray::new(),
+            };
+            let next = items
+                .iter()
+                .filter_map(|(k, _)| match k {
+                    crate::Key::Int(n) => Some(*n + 1),
+                    crate::Key::String(_) => None,
+                })
+                .max()
+                .unwrap_or(0);
+            items.insert(crate::Key::Int(next), value);
+            out.insert(key, crate::Value::Array(items));
+        } else {
+            out.insert(key, value);
+        }
+    }
+    Some(out)
+}
+
 /// PHP md5() as lowercase hex.
 pub fn md5_hex(data: &[u8]) -> String {
     use md5::Digest;

@@ -40,6 +40,12 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "edit-comments.php" {
         return edit_comments(ctx, query);
     }
+    if pagenow == "edit-tags.php" {
+        return super::terms::serve(ctx, query);
+    }
+    if pagenow == "term.php" {
+        return super::terms::term_screen(ctx, query);
+    }
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {
@@ -157,7 +163,7 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
 
 /// admin.php up to `load-{$pagenow}`: cron events, the admin menu, admin_init
 /// and the current screen. Err(response) is the access-denied wp_die().
-fn bootstrap(
+pub(crate) fn bootstrap(
     ctx: &mut Ctx,
     pagenow: &'static str,
     typenow: &str,

@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-18 (wp-cron.php runner; media uploads, srcset, media-new.php).
+Updated: 2026-11-19 (edit-tags.php and term.php for categories and tags).
 
 ## Scope and priority
 
@@ -75,6 +75,12 @@ capabilities) and M5 (REST reads).
   moderation result and error notices, and every role's row rules
   (`admin:edit-comments`, 29 screens); search, type filter, sorting, paging
   and the `same` notice refuse.
+- Categories and tags: edit-tags.php list (search, paging, orderby, hierarchical
+  rows, messages, Add form), its add-tag, delete, bulk-delete, edit and
+  editedtag actions with redirects, and term.php's edit form, through shared
+  wp_insert_term/wp_update_term/wp_delete_term cores in wprs-rest
+  (`admin:edit-tags` 44 screens, `admin:term-writes` 34 state programs, all
+  roles). Other taxonomies/post types, hidden columns, Quick Edit refuse.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 
@@ -83,55 +89,38 @@ capabilities) and M5 (REST reads).
 `./harness/run quick` exits 0 when the failing set equals
 `harness/known-failures/smoke.json`.
 
-- Latest smoke run exits 0: 107,377 cases, three known failures, zero new
-  failures. `Gate: PASS` and `Oracle guard: PASS`; formatting, Clippy, workspace
-  tests, build and harness comparator tests pass. No baseline additions.
+- Latest smoke run (2026-11-19): 107,654 cases, three known failures; the only
+  new one is the owner-accepted machine-only `media:upload` raw-jpeg timing.
+  Oracle guard passes; fmt, Clippy, tests and build pass. No baseline additions.
 - HTTP: 495 of 495 pass, including the four-role front-end matrix. The baseline
   lists only two native-storage option cases and their suite (SPEC §5.3).
-- Tied-timestamp comment-feed ordering: the owner-approved target-side
-  `ANALYZE TABLE` after each fixture table load refreshes optimizer
-  statistics so both databases pick the same plan.
+- Tied-timestamp ordering: owner-approved target-side `ANALYZE TABLE` after
+  each fixture table load.
 - Native PHP-storage options: 990 of 992. Two cases and their suite differ by
   design (SPEC §5.3; `docs/DEVIATIONS.md`).
 - Everything else passes: 63,851 golden vectors in 52 suites, 2,048 storage,
   1,072 database, 212 hook, 256 cache, 992 option, 192 autoload, 2,976
   sanitizer and 303 transient programs; 37,585 capability and 151 auth
   vectors; 87 query cases; schema, installer, block registry, theme checks.
-- Ledger: 394 of 4,383 functions, 217 of 7,528 methods and 18 of 257 REST
-  routes verified. `docs/PARITY.md` has the full list.
+- Ledger (`docs/PARITY.md`): 394 of 4,383 functions, 217 of 7,528 methods,
+  18 of 257 REST routes verified.
 
 ## Larger fixture families
 
-- `unit`: official theme unit test data plus generated content (every role,
-  statuses, threaded and paged comments, sticky/password/private/scheduled
-  posts, static and dynamic core blocks, media, database templates, edited
-  global styles). HTTP corpus generated from the fixture under 11 settings
-  variants (permalink structures, time zones, static front page, de_DE and ar
-  locales, three bundled block themes). Sampled by default, about 700 URLs
-  per variant; `WPRS_CORPUS_LIMIT=0` requests all of about 1,900.
-- `scale`: 10,000 posts, 50,000 comments, 2,000 terms, 1,000 users, 50,000
-  post meta rows. Sampled corpus by default (`WPRS_CORPUS_LIMIT=0` for all).
-- Run with `WPRS_FAMILY=unit ./harness/run quick`. See `harness/README.md`.
-- Their baselines are proposals until the owner accepts them
-  (`./harness/run baseline-propose`).
-- Latest unit run (2026-11-17): 3,785 of 7,678 HTTP cases pass across all
-  11 variants; all 11 fixture transfers pass. Zero regressions against the
-  previous run. Gate exits 1 with 3,893 failures and no accepted unit baseline;
-  oracle guard passes. Unit ~3.5 min, smoke ~5 min (parallel harness).
-- Last scale run (2026-11-16): all 1,608 HTTP cases fail with HTTP 501;
-  fixture transfer passes. Neither family gained a failure baseline.
-- The reference cron entry point is excluded from the read-only corpus:
-  it executes scheduled writes and belongs in the write-path state suite.
-  Malformed XML/JSON responses stay observable without aborting a run.
+- `unit` (theme unit test data plus generated content, 11 settings variants,
+  sampled corpus) and `scale` (10,000 posts, 50,000 comments, 2,000 terms);
+  `WPRS_FAMILY=unit ./harness/run quick`, details in `harness/README.md`.
+  Their baselines are proposals until the owner accepts them.
+- Latest unit run (2026-11-17): 3,785 of 7,678 HTTP cases pass, all 11
+  fixture transfers pass, zero regressions. Last scale run (2026-11-16): all
+  1,608 HTTP cases fail with 501; transfer passes.
 
 ## In progress
 
-REST terms, lost-password POST, comment submission and authenticated admin
-screens. Draft/future previews and remaining theme branches remain unfinished.
-Caption shortcodes and no-source audio render; galleries, media playback and
-shortcodes in HTML attributes still refuse. Non-hover navigation/item colors refuse.
-Missing-static-path fallthrough is deferred: existing asset checks require 404.
-Theme.json uses Arc-shared trees and one content-keyed process cache revision.
+Lost-password POST, comment submission, authenticated admin screens, draft
+and future previews, remaining theme branches. Galleries, media playback,
+shortcodes in HTML attributes and non-hover navigation colors refuse.
+Missing-static-path fallthrough is deferred (asset checks require 404).
 
 ## Next tasks
 
@@ -143,27 +132,18 @@ Theme.json uses Arc-shared trees and one content-keyed process cache revision.
 
 ## Local performance check
 
-Release builds, smoke fixture, ApacheBench (`harness/bench/compare.py`): median
-requests/sec at concurrency 10, home 84.15, single 65.21, REST posts 244.64.
-Local comparison only, not the SPEC §12 acceptance benchmark.
+`harness/bench/compare.py` (release, smoke, c=10, local only): home 84.15,
+single 65.21, REST posts 244.64 requests/sec.
 
 ## Not yet covered by any test
 
-- Process-wide object cache and its invalidation (SPEC §5.5) are not built.
-  The harness starts a fresh Rust server per run, so nothing yet exercises
-  state that outlives a request. Add multi-request, restart-free state tests
-  when that cache lands.
+- Process-wide object cache (SPEC §5.5) is not built; add restart-free
+  multi-request state tests when it lands.
 - Browser suites (SPEC §11.5), PHPUnit ports (§11.7), performance acceptance (§12).
-- MariaDB 10.6+ is accepted by the version gate but not live-tested.
-- The CI `differential` job has never run on a Linux runner.
+- MariaDB 10.6+ is not live-tested; CI `differential` never ran on Linux.
 
 ## Environment
 
-- Native PHP 8.3.20 + OPcache (Herd `php83`), MySQL 8.0.40 on 127.0.0.1:3307,
-  WordPress 7.1.4 (db_version 61833). Docker is deferred.
-- Each worktree and fixture family has its own harness instance. The main
-  checkout's smoke instance uses ports 8081 (PHP) and 8080 (Rust).
-- `./harness/native check` verifies the instance; `harness/README.md` has
-  setup and reconstruction commands. Credentials are in the ignored
-  `harness/.local/credentials.json`; never print or commit them.
-- The PHP development server is not the performance baseline.
+- PHP 8.3.20 + OPcache (Herd), MySQL 8.0.40 on 127.0.0.1:3307, WordPress 7.1.4
+  (db_version 61833); one harness instance per worktree and fixture family.
+  Setup, checks and credentials handling: `harness/README.md`.
