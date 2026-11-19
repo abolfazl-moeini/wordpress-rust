@@ -865,6 +865,17 @@ def programs(data):
                                             'title': 'Embeds', 'status': 'publish',
                                             'content': 'Watch:\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=5\n\n<p>https://example.org/article</p>'}),
                                         page('/?p={last}')]),
+        # The post embed template (?embed=true): wp_rand() ids and the embed
+        # code's secret are masked (harness/NORMALISE.md).
+        ('front-embed-post', [page(f'/?p={ids["published"]}&embed=true')]),
+        ('front-embed-long-excerpt', [json_step('POST', '/wp/v2/posts', {
+                                          'title': 'Long "quoted" story', 'status': 'publish',
+                                          'content': '<!-- wp:paragraph -->\n<p>word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 word58 word59 word60 word61 word62 word63 word64 word65 word66 word67 word68 word69</p>\n<!-- /wp:paragraph -->'}),
+                                      page('/?p={last}&embed=true')]),
+        ('front-embed-closed-page', [json_step('POST', '/wp/v2/pages', {
+                                         'title': 'Quiet page', 'status': 'publish', 'comment_status': 'closed',
+                                         'content': 'A short page.'}),
+                                     page('/?page_id={last}&embed=true')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
