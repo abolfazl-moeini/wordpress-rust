@@ -479,7 +479,38 @@ fn process_bulk_action(
                 kind: "success",
             });
         }
-        b"delete" => return unsupported("deleting privacy requests (wp_delete_post)"),
+        b"delete" => {
+            let (mut count, mut failures) = (0, 0);
+            for id in ids {
+                if wprs_rest::wp_delete_user_request(ctx, id).map_err(rest)? {
+                    count += 1;
+                } else {
+                    failures += 1;
+                }
+            }
+            if failures != 0 {
+                notices.push(Notice {
+                    code: "bulk_action",
+                    message: plural(
+                        failures,
+                        "%d request failed to delete.",
+                        "%d requests failed to delete.",
+                    ),
+                    kind: "error",
+                });
+            }
+            if count != 0 {
+                notices.push(Notice {
+                    code: "bulk_action",
+                    message: plural(
+                        count,
+                        "%d request deleted successfully.",
+                        "%d requests deleted successfully.",
+                    ),
+                    kind: "success",
+                });
+            }
+        }
         _ => {}
     }
     Ok(())

@@ -411,3 +411,52 @@ pub fn wp_privacy_completed_request<C: RestContext + wprs_options::transients::T
     update_status(ctx, id, b"request-completed", None)?;
     Ok(true)
 }
+
+/// wp_delete_post( $request_id, true ) for a user_request (the requests
+/// tables' delete action): false when it is not one; refuses comments,
+/// children, site-setting IDs and hooked delete actions, as the REST
+/// delete does; then the meta, term relationships and row.
+pub fn wp_delete_user_request<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+    let Some(post) = posts::get_post(ctx, id)? else {
+        return Ok(false);
+    };
+    if field(&post, "post_type") != b"user_request" {
+        return unsupported("deleting other post types from the privacy requests table");
+    }
+    for option in [
+        "page_on_front",
+        "page_for_posts",
+        "wp_page_for_privacy_policy",
+    ] {
+        if wprs_options::get(ctx, option, None)?.to_int() == id {
+            return unsupported("deleting site-setting pages");
+        }
+    }
+    let prefix = ctx.table_prefix();
+    let related = ctx.query_column(&format!(
+        "SELECT ID FROM {prefix}posts WHERE post_parent = {id} UNION SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
+    ))?;
+    if !related.is_empty() {
+        return unsupported("deleting privacy requests with children or comments");
+    }
+    for hook in [
+        "pre_delete_post",
+        "before_delete_post",
+        "delete_post",
+        "delete_post_user_request",
+        "deleted_post",
+        "deleted_post_user_request",
+        "after_delete_post",
+        "delete_postmeta",
+        "deleted_postmeta",
+        "delete_post_meta",
+        "deleted_post_meta",
+        "delete_term_relationships",
+        "deleted_term_relationships",
+        "clean_post_cache",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    crate::post_deletes::delete_rows(ctx, id)?;
+    Ok(true)
+}

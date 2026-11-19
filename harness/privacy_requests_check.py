@@ -63,6 +63,11 @@ PROGRAMS = [
     ('bulk-complete', 'administrator', [('confirmed@example.test', 'confirmed')], bulk('complete', 1), 0),
     ('row-complete-link', 'administrator', [('confirmed@example.test', 'confirmed')],
      SCREEN + '?action=complete&request_id%5B0%5D={id0}&_wpnonce={bulk}', 0),
+    ('bulk-delete', 'administrator', [('pending@example.test', 'pending'), ('confirmed@example.test', 'confirmed')],
+     bulk('delete', 2), 0),
+    ('bulk-delete-missing', 'administrator', [('pending@example.test', 'pending')],
+     [('_wpnonce', '{bulk}'), ('_wp_http_referer', SCREEN), ('action', 'delete'), ('request_id[]', '{id0}'),
+      ('request_id[]', '999999'), ('action2', '-1')], 0),
 ]
 # The same programs on erase-personal-data.php (remove_personal_data).
 ERASE = 'remove_personal_data'
