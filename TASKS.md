@@ -79,7 +79,8 @@ Security and data integrity still apply to every implemented path.
 - [x] Media admin: media-new.php (all roles) and async-upload.php short-form uploads.
 - [ ] Media admin: upload.php (grid default and list mode), post.php for attachments, async-upload.php fetch/long forms and errors.
 - [ ] Image sub-size comparison rule (owner decision; evidence from `harness/media_sizes_report.py`).
-- [ ] Remaining query branches (category__*/tag__* done): date queries, page paths, attachments, meta queries, rewrite rules, logged-in visibility.
+- [x] Query branches: date queries, page paths, attachments, rewrite rules, logged-in visibility, WP_Tax_Query relations/nesting/EXISTS, taxonomy/term variables.
+- [ ] Meta queries (meta_key/meta_value/meta_query), comment_count, post_password/has_password and title query variables.
 - [x] WP_HTML_Tag_Processor port (tokenizer, attributes, classes, lexical updates, bookmarks, text): 2,048 golden programs match PHP.
 - [x] Core block registry (115 block.json + legacy post-comments) and static-block do_blocks/render_block with default render hooks: 1,024 golden programs match PHP.
 - [ ] Block supports that generate styles (layout, typography, colors via theme.json, duotone, states, presets), dynamic block render callbacks, bindings and interactivity.
@@ -130,8 +131,9 @@ Security and data integrity still apply to every implemented path.
       /wp/v2/users and rest_no_route matching PHP.
 - [x] Single-site capabilities: map_meta_cap, WP_User::has_cap, user_can/current_user_can
       (`suite:caps`, 36,480 live vectors). Wire into REST permission checks next.
-- [ ] Remaining public REST reads (pages, terms, comments, types, taxonomies,
-      index), collection parameters, `_embed`/`_fields`, then auth and writes.
+- [ ] Remaining public REST reads: users who=authors and list_users collections,
+      the object form of taxonomy filters, media search/mime filters (media
+      owner), block-types, comment writes.
 - [ ] Owner requirement 2026-11-16: launch is Rust-only, so wp-admin must reach
       parity too. Order: login/auth cookies and nonces, REST writes, admin shell
       (menu, list tables, post/site editor hosts, settings, media library), then
