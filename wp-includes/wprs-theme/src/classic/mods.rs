@@ -4,6 +4,10 @@ use crate::{ThemeContext, ThemeError};
 use wprs_hooks::apply_filters;
 use wprs_php::{Key, PhpArray, Value};
 
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
 fn unsupported<T>(part: impl Into<String>) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
 }
@@ -60,13 +64,120 @@ pub fn get_theme_mod<C: ThemeContext>(
     Ok(filtered)
 }
 
-/// has_custom_logo().
+/// has_custom_logo(): the custom_logo theme mod names an image attachment.
 pub fn has_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
     let id = get_theme_mod(ctx, "custom_logo", Value::Bool(false))?;
-    if id.to_bool() {
-        return unsupported("custom logos");
+    if !id.to_bool() {
+        return Ok(false);
     }
-    Ok(false)
+    crate::attachment::wp_attachment_is_image(ctx, id.to_int())
+}
+
+/// get_custom_logo() for the current site.
+pub fn get_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let mut html = Vec::new();
+    if has_custom_logo(ctx)? {
+        let id = get_theme_mod(ctx, "custom_logo", Value::Bool(false))?.to_int();
+        let mut attrs = PhpArray::new();
+        attrs.insert(key("class"), Value::String(b"custom-logo".to_vec()));
+        attrs.insert(key("loading"), Value::Bool(false));
+        let unlink = super::supports::get_theme_support(
+            ctx,
+            "custom-logo",
+            &[Value::String(b"unlink-homepage-logo".to_vec())],
+        )
+        .to_bool();
+        let front = super::conditional::is_front_page(ctx)?;
+        let paged = super::conditional::is_paged(ctx)?;
+        if unlink && front && !paged {
+            attrs.insert(key("alt"), Value::String(Vec::new()));
+        } else {
+            let alt = crate::attachment::post_meta(ctx, id, "_wp_attachment_image_alt")?
+                .unwrap_or_default();
+            if alt.is_empty() || alt == b"0" {
+                let name = super::general::get_bloginfo(ctx, "name")?;
+                attrs.insert(key("alt"), Value::String(name));
+            }
+        }
+        let attrs = apply_filters(
+            ctx,
+            "get_custom_logo_image_attributes",
+            Value::Array(attrs),
+            &[Value::Int(id), Value::Int(0)],
+        );
+        super::take_hook_error(ctx)?;
+        let Value::Array(attrs) = attrs else {
+            return unsupported("non-array get_custom_logo_image_attributes results");
+        };
+        let attrs: Vec<(Vec<u8>, Value)> = attrs
+            .iter()
+            .map(|(k, v)| {
+                let name = match k {
+                    Key::String(s) => s.clone(),
+                    Key::Int(n) => n.to_string().into_bytes(),
+                };
+                (name, v.clone())
+            })
+            .collect();
+        let image =
+            crate::attachment::wp_get_attachment_image_with(ctx, id, b"full", &attrs, false)?;
+        if !image.is_empty() {
+            if unlink && front && !paged {
+                html = [
+                    b"<span class=\"custom-logo-link\">".as_slice(),
+                    &image,
+                    b"</span>",
+                ]
+                .concat();
+            } else {
+                let home = super::conditional::is_home(ctx)?;
+                let aria_current = if !paged
+                    && (front
+                        || home && {
+                            let posts_page =
+                                wprs_options::get(ctx, "page_for_posts", None)?.to_int();
+                            let main = super::conditional::main_query(ctx)?;
+                            let (_, queried) =
+                                wprs_query::wp_query::get_queried_object(ctx, &main)?;
+                            posts_page != queried
+                        }) {
+                    b" aria-current=\"page\"".as_slice()
+                } else {
+                    b""
+                };
+                let url = super::general::home_url(ctx, "/")?;
+                let url = super::general::esc_url(ctx, &url)?;
+                html = [
+                    b"<a href=\"".as_slice(),
+                    &url,
+                    b"\" class=\"custom-logo-link\" rel=\"home\"",
+                    aria_current,
+                    b">",
+                    &image,
+                    b"</a>",
+                ]
+                .concat();
+            }
+        }
+    }
+    let html = apply_filters(
+        ctx,
+        "get_custom_logo",
+        Value::String(html),
+        &[Value::Int(0)],
+    );
+    super::take_hook_error(ctx)?;
+    match html {
+        Value::String(html) => Ok(html),
+        _ => unsupported("non-string get_custom_logo results"),
+    }
+}
+
+/// the_custom_logo().
+pub fn the_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let html = get_custom_logo(ctx)?;
+    super::echo(ctx, html);
+    Ok(())
 }
 
 /// get_background_color() and get_background_image() differ from the

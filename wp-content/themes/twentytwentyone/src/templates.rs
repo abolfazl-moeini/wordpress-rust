@@ -167,11 +167,12 @@ fn footer<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), Th
         ctx,
         "<div class=\"site-info\">\n\t\t\t<div class=\"site-name\">\n\t\t\t\t",
     );
-    if mods::has_custom_logo(ctx)? {
-        return unsupported("custom logos");
-    }
     let name = general::get_bloginfo_raw(ctx, "name")?;
-    if !name.is_empty()
+    if mods::has_custom_logo(ctx)? {
+        echo(ctx, "\t<div class=\"site-logo\">");
+        mods::the_custom_logo(ctx)?;
+        echo(ctx, "</div>\n\t\t\t\t");
+    } else if !name.is_empty()
         && mods::get_theme_mod(ctx, "display_title_and_tagline", Value::Bool(true))?.to_bool()
     {
         if conditional::is_front_page(ctx)? && !conditional::is_paged(ctx)? {
@@ -267,10 +268,18 @@ fn site_branding<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result
         "screen-reader-text"
     };
     let header_class = general::esc_attr(ctx, header_class.as_bytes())?;
-    if mods::has_custom_logo(ctx)? {
-        return unsupported("custom logos");
+    echo(ctx, "\n");
+    if mods::has_custom_logo(ctx)? && show_title {
+        echo(ctx, "\t<div class=\"site-logo\">");
+        mods::the_custom_logo(ctx)?;
+        echo(ctx, "</div>\n");
     }
-    echo(ctx, "\n\n<div class=\"site-branding\">\n\n\t");
+    echo(ctx, "\n<div class=\"site-branding\">\n\n\t");
+    if mods::has_custom_logo(ctx)? && !show_title {
+        echo(ctx, "\t<div class=\"site-logo\">");
+        mods::the_custom_logo(ctx)?;
+        echo(ctx, "</div>\n\t");
+    }
     if !blog_info.is_empty() {
         let front = conditional::is_front_page(ctx)?;
         let paged = conditional::is_paged(ctx)?;

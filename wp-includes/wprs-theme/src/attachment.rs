@@ -25,7 +25,7 @@ fn require_unhooked<C: ThemeContext>(ctx: &mut C, hooks: &[&str]) -> Result<(), 
     Ok(())
 }
 
-fn post_meta<C: ThemeContext>(
+pub(crate) fn post_meta<C: ThemeContext>(
     ctx: &mut C,
     id: i64,
     name: &str,
