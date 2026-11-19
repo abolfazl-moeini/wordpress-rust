@@ -415,51 +415,8 @@ pub fn dynamic_sidebar<C: ThemeContext + 'static>(
         let Some((base, number, instance)) = registered_widget(ctx, &id)? else {
             continue;
         };
-        if let Some(classname) = super::legacy_widgets::classname(&base) {
-            // WP_Widget::display_callback( $params[0], array( 'number' => $number ) ).
-            let mut args = sidebar.clone();
-            let before_widget = sprintf2(
-                &bytes(sidebar.get(&key("before_widget"))),
-                &wprs_feeds::content::replace(&id, b"\\", b"_"),
-                classname.as_bytes(),
-            )?;
-            args.insert(key("widget_id"), Value::String(id.clone()));
-            args.insert(key("before_widget"), Value::String(before_widget));
-            super::legacy_widgets::widget(ctx, &base, number, &args, &instance)?;
-            did_one = true;
-            continue;
-        }
-        // WP_Widget_Block::widget(): wp_parse_args( $instance, array( 'content' => '' ) ).
-        let content = bytes(instance.get(&key("content")));
-        let classname = dynamic_classname(ctx, &content)?;
-        let before_widget = sprintf2(
-            &bytes(sidebar.get(&key("before_widget"))),
-            &wprs_feeds::content::replace(&id, b"\\", b"_"),
-            b"widget_block",
-        )?;
-        echo(
-            ctx,
-            wprs_feeds::content::replace(&before_widget, b"widget_block", &classname),
-        );
-        let mut instance_value = PhpArray::new();
-        instance_value.insert(key("content"), Value::String(content.clone()));
-        for (k, v) in instance.iter() {
-            if *k != key("content") {
-                instance_value.insert(k.clone(), v.clone());
-            }
-        }
-        let rendered = apply_filters(
-            ctx,
-            "widget_block_content",
-            Value::String(content),
-            &[Value::Array(instance_value), Value::Null],
-        );
-        take_hook_error(ctx)?;
-        match rendered {
-            Value::String(html) => echo(ctx, html),
-            _ => return unsupported("non-string widget_block_content results"),
-        }
-        echo(ctx, bytes(sidebar.get(&key("after_widget"))));
+        let attr_id = wprs_feeds::content::replace(&id, b"\\", b"_");
+        display_widget(ctx, &sidebar, &id, &attr_id, &base, number, &instance)?;
         did_one = true;
     }
     echo(ctx, bytes(sidebar.get(&key("after_sidebar"))));
@@ -477,6 +434,97 @@ pub fn dynamic_sidebar<C: ThemeContext + 'static>(
     );
     take_hook_error(ctx)?;
     Ok(filtered.to_bool())
+}
+
+/// The registered widget's callback with the sidebar's params:
+/// WP_Widget::display_callback() for the ported core widgets, and
+/// WP_Widget_Block::widget(). `attr_id` is the id substituted into
+/// before_widget.
+fn display_widget<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    sidebar: &PhpArray,
+    id: &[u8],
+    attr_id: &[u8],
+    base: &str,
+    number: i64,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    if let Some(classname) = super::legacy_widgets::classname(base) {
+        let mut args = sidebar.clone();
+        let before_widget = sprintf2(
+            &bytes(sidebar.get(&key("before_widget"))),
+            attr_id,
+            classname.as_bytes(),
+        )?;
+        args.insert(key("widget_id"), Value::String(id.to_vec()));
+        args.insert(key("before_widget"), Value::String(before_widget));
+        return super::legacy_widgets::widget(ctx, base, number, &args, instance);
+    }
+    // WP_Widget_Block::widget(): wp_parse_args( $instance, array( 'content' => '' ) ).
+    let content = bytes(instance.get(&key("content")));
+    let classname = dynamic_classname(ctx, &content)?;
+    let before_widget = sprintf2(
+        &bytes(sidebar.get(&key("before_widget"))),
+        attr_id,
+        b"widget_block",
+    )?;
+    echo(
+        ctx,
+        wprs_feeds::content::replace(&before_widget, b"widget_block", &classname),
+    );
+    let mut instance_value = PhpArray::new();
+    instance_value.insert(key("content"), Value::String(content.clone()));
+    for (k, v) in instance.iter() {
+        if *k != key("content") {
+            instance_value.insert(k.clone(), v.clone());
+        }
+    }
+    let rendered = apply_filters(
+        ctx,
+        "widget_block_content",
+        Value::String(content),
+        &[Value::Array(instance_value), Value::Null],
+    );
+    take_hook_error(ctx)?;
+    match rendered {
+        Value::String(html) => echo(ctx, html),
+        _ => return unsupported("non-string widget_block_content results"),
+    }
+    echo(ctx, bytes(sidebar.get(&key("after_widget"))));
+    Ok(())
+}
+
+/// wp_render_widget( $widget_id, $sidebar_id ): the widget's output with
+/// its sidebar's args (empty ones for wp_inactive_widgets), '' for an
+/// unknown widget or sidebar.
+pub fn wp_render_widget<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    widget_id: &[u8],
+    sidebar_id: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let Some((base, number, instance)) = registered_widget(ctx, widget_id)? else {
+        return Ok(Vec::new());
+    };
+    let sidebar = match state(ctx).sidebars.iter().find(|(id, _)| id == sidebar_id) {
+        Some((_, sidebar)) => sidebar.clone(),
+        None if sidebar_id == b"wp_inactive_widgets" => PhpArray::new(),
+        None => return Ok(Vec::new()),
+    };
+    crate::comments::require_unhooked(
+        ctx,
+        &[
+            "dynamic_sidebar_params",
+            "dynamic_sidebar",
+            "widget_display_callback",
+        ],
+    )?;
+    super::ob_start(ctx);
+    let result = display_widget(
+        ctx, &sidebar, widget_id, widget_id, &base, number, &instance,
+    );
+    let output = super::ob_get_clean(ctx).unwrap_or_default();
+    result?;
+    Ok(output)
 }
 
 /// wp_use_widgets_block_editor(): whether the widgets screens and the

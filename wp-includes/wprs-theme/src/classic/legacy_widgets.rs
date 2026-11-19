@@ -216,7 +216,7 @@ fn archives<C: ThemeContext>(
     if html5 {
         open_nav(ctx, &title, default_title)?;
     }
-    echo(ctx, b"\n\n\t\t\t<ul>\n\t\t\t\t");
+    echo(ctx, b"\n\t\t\t<ul>\n\t\t\t\t");
     if ctx
         .hooks()
         .has("widget_archives_args", None, None)
@@ -249,32 +249,54 @@ fn meta<C: ThemeContext>(
     if html5 {
         open_nav(ctx, &title, default_title)?;
     }
-    if ctx.current_user_id() != 0 {
-        return unsupported("the meta widget for logged-in users");
-    }
-    for hook in ["register", "loginout", "login_url", "site_url"] {
+    for hook in ["register", "loginout", "login_url", "site_url", "admin_url"] {
         if ctx.hooks().has(hook, None, None).to_bool() {
             return unsupported(format!("{hook} callbacks"));
         }
     }
-    // wp_register(): the registration link when anyone can register.
-    if wprs_options::get(ctx, "users_can_register", None)?.to_bool() {
-        return unsupported("the meta widget's registration link");
-    }
-    echo(ctx, b"\n\t\t<ul>\n\t\t\t\t\t\t<li>");
-    // wp_loginout(): wp_login_url() is site_url( 'wp-login.php', 'login' ).
-    let Value::String(mut login) = wprs_options::get(ctx, "siteurl", None)? else {
+    let Value::String(site) = wprs_options::get(ctx, "siteurl", None)? else {
         return unsupported("non-string siteurl");
     };
-    if !login.starts_with(b"http://") {
-        return unsupported("non-HTTP siteurl for the login link");
+    if !site.starts_with(b"http://") {
+        return unsupported("non-HTTP siteurl for the meta widget links");
     }
-    login.extend(b"/wp-login.php");
-    let login = super::general::esc_url(ctx, &login)?;
-    echo(
-        ctx,
-        [b"<a href=\"".as_slice(), &login, b"\">Log in</a>"].concat(),
-    );
+    let logged_in = ctx.current_user_id() != 0;
+    echo(ctx, b"\n\t\t<ul>\n\t\t\t");
+    // wp_register( '<li>', '</li>' ): the admin link for users who can read,
+    // the registration link for visitors when anyone can register.
+    if logged_in {
+        if ctx.theme_can("read", &[])? {
+            echo(
+                ctx,
+                [
+                    b"<li><a href=\"".as_slice(),
+                    &site,
+                    b"/wp-admin/\">Site Admin</a></li>",
+                ]
+                .concat(),
+            );
+        }
+    } else if wprs_options::get(ctx, "users_can_register", None)?.to_bool() {
+        return unsupported("the meta widget's registration link");
+    }
+    echo(ctx, b"\t\t\t<li>");
+    // wp_loginout(): the log-out link, or wp_login_url() (site_url(
+    // 'wp-login.php', 'login' )).
+    if logged_in {
+        let logout = crate::admin_bar::logout_url(ctx, b"")?;
+        let logout = super::general::esc_url(ctx, &logout)?;
+        echo(
+            ctx,
+            [b"<a href=\"".as_slice(), &logout, b"\">Log out</a>"].concat(),
+        );
+    } else {
+        let login = [site.as_slice(), b"/wp-login.php"].concat();
+        let login = super::general::esc_url(ctx, &login)?;
+        echo(
+            ctx,
+            [b"<a href=\"".as_slice(), &login, b"\">Log in</a>"].concat(),
+        );
+    }
     echo(ctx, b"</li>\n\t\t\t<li><a href=\"");
     let entries = wprs_feeds::permalinks::get_feed_link(ctx, "rss2")?;
     let entries = super::general::esc_url(ctx, &entries)?;
@@ -347,7 +369,7 @@ fn recent_posts<C: ThemeContext>(
     if query.posts.is_empty() {
         return Ok(());
     }
-    echo(ctx, b"\n\n\t\t");
+    echo(ctx, b"\n\t\t");
     echo(ctx, arg(args, "before_widget"));
     echo(ctx, b"\n\t\t");
     title_markup(ctx, args, &title);
@@ -387,7 +409,7 @@ fn recent_posts<C: ThemeContext>(
         echo(
             ctx,
             [
-                b"\t\t\t\t<li>\n\t\t\t\t\t<a href=\"".as_slice(),
+                b"\t\t\t\t\t\t\t\t<li>\n\t\t\t\t\t<a href=\"".as_slice(),
                 &permalink,
                 b"\"",
                 aria_current,
@@ -404,14 +426,14 @@ fn recent_posts<C: ThemeContext>(
                 [
                     b"\t\t\t\t\t\t<span class=\"post-date\">".as_slice(),
                     &date,
-                    b"</span>\n\t\t\t\t\t\t\t\t\t",
+                    b"</span>\n\t\t\t\t\t",
                 ]
                 .concat(),
             );
         }
-        echo(ctx, b"</li>\n\t\t\t\t\t");
+        echo(ctx, b"\t\t\t\t</li>\n\t\t\t");
     }
-    echo(ctx, b"</ul>\n\n\t\t");
+    echo(ctx, b"\t\t</ul>\n\n\t\t");
     if html5 {
         echo(ctx, b"</nav>");
     }

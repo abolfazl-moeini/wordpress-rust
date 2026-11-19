@@ -1,0 +1,271 @@
+//! WP_REST_Widgets_Controller reads in the view and embed contexts.
+use crate::sidebars::{registered_widget_ids, retrieve_widgets};
+use crate::url::rest_url;
+use crate::{
+    Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
+    assoc, list, require_unhooked, text,
+};
+use wprs_php::{Key, Value};
+
+fn unsupported<T>(part: impl Into<String>) -> Result<T, RestError> {
+    Err(RestError::Unsupported(part.into()))
+}
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+fn key_bytes(key: &Key) -> Vec<u8> {
+    match key {
+        Key::String(s) => s.clone(),
+        Key::Int(n) => n.to_string().into_bytes(),
+    }
+}
+
+fn value_bytes(value: &Value) -> Option<Vec<u8>> {
+    match value {
+        Value::String(s) => Some(s.clone()),
+        Value::Int(n) => Some(n.to_string().into_bytes()),
+        _ => None,
+    }
+}
+
+/// The ported contexts: `edit` adds the widget form and instance.
+fn require_view_context(q: &crate::params::Query) -> Result<(), RestError> {
+    if q.edit {
+        return unsupported("widgets in the edit context (forms and instances)");
+    }
+    if q.raw.get(&key("_embed")).is_some() {
+        return unsupported("embedded widget types and sidebars");
+    }
+    Ok(())
+}
+
+/// WP_REST_Widgets_Controller::permissions_check().
+pub(crate) fn manage_permission<C: RestContext>(
+    ctx: &mut C,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if crate::can(ctx, b"edit_theme_options", &[])? {
+        return Ok(Ok(()));
+    }
+    Ok(Err(RestErrorResponse {
+        code: "rest_cannot_manage_widgets",
+        message: "Sorry, you are not allowed to manage widgets on this site.",
+        status: crate::auth_required_code(ctx),
+    }))
+}
+
+/// check_read_sidebar_permission(): the sidebar shows in REST.
+fn sidebar_readable<C: RestContext>(ctx: &mut C, sidebar_id: &[u8]) -> Result<bool, RestError> {
+    Ok(crate::sidebars::sidebar(ctx, sidebar_id)?
+        .is_some_and(|s| s.get(&key("show_in_rest")).is_some_and(Value::to_bool)))
+}
+
+/// get_items_permissions_check().
+pub(crate) fn get_items_permission<C: RestContext>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    retrieve_widgets(ctx)?;
+    if let Some(sidebar) = q.string("sidebar")
+        && sidebar_readable(ctx, sidebar)?
+    {
+        return Ok(Ok(()));
+    }
+    for (sidebar_id, _) in crate::sidebars::wp_get_sidebars_widgets(ctx)?.iter() {
+        if sidebar_readable(ctx, &key_bytes(sidebar_id))? {
+            return Ok(Ok(()));
+        }
+    }
+    manage_permission(ctx)
+}
+
+/// wp_find_widgets_sidebar( $widget_id ).
+fn find_widgets_sidebar<C: RestContext>(
+    ctx: &mut C,
+    widget_id: &[u8],
+) -> Result<Option<Vec<u8>>, RestError> {
+    for (sidebar_id, widgets) in crate::sidebars::wp_get_sidebars_widgets(ctx)?.iter() {
+        if let Value::Array(widgets) = widgets
+            && widgets
+                .iter()
+                .any(|(_, w)| value_bytes(w).as_deref() == Some(widget_id))
+        {
+            return Ok(Some(key_bytes(sidebar_id)));
+        }
+    }
+    Ok(None)
+}
+
+/// get_item_permissions_check().
+pub(crate) fn get_item_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    retrieve_widgets(ctx)?;
+    let widget_id = matched.param("id").unwrap_or_default().to_vec();
+    if let Some(sidebar_id) = find_widgets_sidebar(ctx, &widget_id)?
+        && sidebar_readable(ctx, &sidebar_id)?
+    {
+        return Ok(Ok(()));
+    }
+    manage_permission(ctx)
+}
+
+/// wp_parse_widget_id(): ( id_base, number ).
+fn parse_widget_id(id: &[u8]) -> (Vec<u8>, Option<i64>) {
+    if let Some(at) = id.iter().rposition(|c| *c == b'-')
+        && at > 0
+        && at + 1 < id.len()
+        && id[at + 1..].iter().all(u8::is_ascii_digit)
+    {
+        let number = Value::String(id[at + 1..].to_vec()).to_int();
+        return (id[..at].to_vec(), Some(number));
+    }
+    (id.to_vec(), None)
+}
+
+/// prepare_item_for_response() for the view context; Err for
+/// rest_invalid_widget.
+fn prepare<C: RestContext + 'static>(
+    ctx: &mut C,
+    widget_id: &[u8],
+    sidebar_id: &[u8],
+    requested: Option<&[Vec<u8>]>,
+) -> Result<Result<RestResponse, RestErrorResponse>, RestError> {
+    if !registered_widget_ids(ctx)?.iter().any(|id| id == widget_id) {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_invalid_widget",
+            message: "The requested widget is invalid.",
+            status: 500,
+        }));
+    }
+    require_unhooked(ctx, "rest_prepare_widget")?;
+    let (id_base, _) = parse_widget_id(widget_id);
+    let included = |name: &[u8]| requested.is_none_or(|f| crate::index::field_included(name, f));
+    let mut rendered = Vec::new();
+    if included(b"rendered") && sidebar_id != b"wp_inactive_widgets" {
+        rendered = render(ctx, widget_id, sidebar_id)?;
+        rendered = wprs_formatting::protocols::trim(&rendered).to_vec();
+    }
+    let mut response = RestResponse::new(assoc(vec![
+        ("id", text(widget_id)),
+        ("id_base", text(&id_base)),
+        ("sidebar", text(sidebar_id)),
+        ("rendered", text(&rendered)),
+    ]));
+    if requested.is_none_or(|f| {
+        f.is_empty()
+            || crate::index::field_included(b"_links", f)
+            || crate::index::field_included(b"_embedded", f)
+    }) {
+        let about_base = if id_base.is_empty() || id_base == b"0" {
+            widget_id.to_vec()
+        } else {
+            id_base.clone()
+        };
+        let mut links = Links::new();
+        let href = rest_url(
+            ctx,
+            [b"/wp/v2/widgets/".as_slice(), widget_id]
+                .concat()
+                .as_slice(),
+        )?;
+        add_link(&mut links, "self", href, Vec::new());
+        let href = rest_url(ctx, b"/wp/v2/widgets")?;
+        add_link(&mut links, "collection", href, Vec::new());
+        let href = rest_url(
+            ctx,
+            [b"/wp/v2/widget-types/".as_slice(), &about_base]
+                .concat()
+                .as_slice(),
+        )?;
+        add_link(
+            &mut links,
+            "about",
+            href,
+            vec![("embeddable".into(), Value::Bool(true))],
+        );
+        let href = rest_url(
+            ctx,
+            [b"/wp/v2/sidebars/".as_slice(), sidebar_id, b"/"]
+                .concat()
+                .as_slice(),
+        )?;
+        add_link(&mut links, "https://api.w.org/sidebar", href, Vec::new());
+        response.links = links;
+    }
+    Ok(Ok(response))
+}
+
+/// wp_render_widget() on a REST request, where the main query never ran.
+fn render<C: RestContext + 'static>(
+    ctx: &mut C,
+    widget_id: &[u8],
+    sidebar_id: &[u8],
+) -> Result<Vec<u8>, RestError> {
+    if wprs_theme::classic::loaded(ctx).is_none() {
+        return unsupported("rendering widgets for a block theme");
+    }
+    let saved = ctx.theme_state().main.clone();
+    if saved.is_none() {
+        ctx.theme_state().main = Some(wprs_query::wp_query::WpQuery::default());
+    }
+    let result = wprs_theme::classic::widgets::wp_render_widget(ctx, widget_id, sidebar_id);
+    ctx.theme_state().main = saved;
+    Ok(result?)
+}
+
+/// WP_REST_Widgets_Controller::get_items().
+pub(crate) fn get_items<C: RestContext + 'static>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Outcome {
+    require_view_context(q)?;
+    retrieve_widgets(ctx)?;
+    let requested = crate::params::requested_fields(&q.raw)?;
+    let manage = crate::can(ctx, b"edit_theme_options", &[])?;
+    let filter = q.string("sidebar").map(<[u8]>::to_vec);
+    let mut prepared = Vec::new();
+    for (sidebar_id, widgets) in crate::sidebars::wp_get_sidebars_widgets(ctx)?.iter() {
+        let sidebar_id = key_bytes(sidebar_id);
+        if filter.as_ref().is_some_and(|f| *f != sidebar_id) {
+            continue;
+        }
+        if !manage && !sidebar_readable(ctx, &sidebar_id)? {
+            continue;
+        }
+        let Value::Array(widgets) = widgets else {
+            return unsupported("non-array sidebar widget lists");
+        };
+        for (_, widget_id) in widgets.iter() {
+            let Some(widget_id) = value_bytes(widget_id) else {
+                continue;
+            };
+            if let Ok(response) = prepare(ctx, &widget_id, &sidebar_id, requested.as_deref())? {
+                prepared.push(crate::for_collection(ctx, response)?);
+            }
+        }
+    }
+    Ok(Ok(RestResponse::new(list(prepared))))
+}
+
+/// WP_REST_Widgets_Controller::get_item().
+pub(crate) fn get_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    require_view_context(q)?;
+    retrieve_widgets(ctx)?;
+    let widget_id = matched.param("id").unwrap_or_default().to_vec();
+    let Some(sidebar_id) = find_widgets_sidebar(ctx, &widget_id)? else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_widget_not_found",
+            message: "No widget was found with that id.",
+            status: 404,
+        }));
+    };
+    let requested = crate::params::requested_fields(&q.raw)?;
+    prepare(ctx, &widget_id, &sidebar_id, requested.as_deref())
+}

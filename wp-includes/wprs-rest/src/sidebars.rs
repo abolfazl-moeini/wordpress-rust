@@ -469,7 +469,7 @@ pub(crate) fn retrieve_widgets<C: RestContext>(ctx: &mut C) -> Result<(), RestEr
 
 /// wp_get_sidebars_widgets() on a REST (non-admin) request after
 /// retrieve_widgets().
-fn wp_get_sidebars_widgets<C: RestContext>(ctx: &mut C) -> Result<PhpArray, RestError> {
+pub(crate) fn wp_get_sidebars_widgets<C: RestContext>(ctx: &mut C) -> Result<PhpArray, RestError> {
     let sidebars = sidebars_widgets_global(ctx)?;
     let filtered = apply_filters(ctx, "sidebars_widgets", Value::Array(sidebars), &[]);
     match filtered {
@@ -479,6 +479,13 @@ fn wp_get_sidebars_widgets<C: RestContext>(ctx: &mut C) -> Result<PhpArray, Rest
 }
 
 /// wp_get_sidebar( $id ).
+pub(crate) fn sidebar<C: RestContext>(
+    ctx: &mut C,
+    id: &[u8],
+) -> Result<Option<PhpArray>, RestError> {
+    get_sidebar(ctx, id)
+}
+
 fn get_sidebar<C: RestContext>(ctx: &mut C, id: &[u8]) -> Result<Option<PhpArray>, RestError> {
     for (registered, sidebar) in registered_sidebars(ctx)? {
         if registered == id {
