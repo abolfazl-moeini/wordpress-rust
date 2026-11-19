@@ -664,6 +664,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             wprs_blocks::render::register_defaults(&mut hooks);
             wprs_feeds::content::register_defaults(&mut hooks);
             wprs_auth::capabilities::register_defaults(&mut hooks, database.prefix());
+            // user_register's wp_maybe_update_user_counts (registration).
+            wprs_model::user::register_defaults(&mut hooks);
             let secrets = Arc::new(config.secrets());
             let unported_login_constant = LOGIN_CONSTANTS
                 .iter()

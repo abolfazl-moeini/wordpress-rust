@@ -3,8 +3,8 @@
 //! (wp_set_password, the default_password_nag meta and the administrator
 //! notification email, wp_password_change_notification).
 use super::{
-    Ctx, Login, Result, WpError, admin_notice, esc_attr, esc_url, filter, lossy, option,
-    option_bytes, require_unhooked, site_url, unsupported, wp_login_url,
+    Ctx, Login, Result, WpError, admin_notice, esc_attr, esc_url, filter, lossy, option_bytes,
+    require_unhooked, site_url, unsupported, wp_login_url,
 };
 use wprs_feeds::Response;
 use wprs_hooks::apply_filters;
@@ -446,9 +446,7 @@ impl Login {
         let login_url = esc_url(ctx, &login_url)?;
         self.wb(&login_url);
         self.w("\">Log in</a>\n\t\t\t");
-        if option(ctx, "users_can_register")?.to_bool() {
-            return unsupported("registration links with users_can_register");
-        }
+        self.register_nav(ctx)?;
         self.w("\t\t</p>\n\t\t");
         self.footer(ctx, "pass1")
     }

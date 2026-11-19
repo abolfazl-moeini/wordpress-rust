@@ -12,6 +12,7 @@
 use crate::Ctx;
 use wprs_feeds::Response;
 
+mod register;
 mod reset;
 use wprs_hooks::{HookContext, apply_filters, do_action};
 use wprs_php::{Key, PhpArray, Value};
@@ -309,6 +310,66 @@ impl WpError {
     }
 }
 
+/// user.php::get_password_reset_key( $user ): Ok(None) when
+/// allow_password_reset refuses (the WP_Error), else the plain key after the
+/// hashed key is stored in user_activation_key.
+pub(crate) fn get_password_reset_key(
+    ctx: &mut Ctx,
+    user_id: u64,
+    user_login: &[u8],
+) -> Result<Option<Vec<u8>>> {
+    do_action(
+        ctx,
+        "retrieve_password",
+        &[Value::String(user_login.to_vec())],
+    );
+    // wp_is_password_reset_allowed_for_user(): single site, so only the filter.
+    if !apply_filters(
+        ctx,
+        "allow_password_reset",
+        Value::Bool(true),
+        &[Value::Int(user_id as i64)],
+    )
+    .to_bool()
+    {
+        return Ok(None);
+    }
+    let key = wprs_auth::pluggable::generate_password(20).map_err(|e| e.to_string())?;
+    let key = key.into_bytes();
+    do_action(
+        ctx,
+        "retrieve_password_key",
+        &[
+            Value::String(user_login.to_vec()),
+            Value::String(key.clone()),
+        ],
+    );
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let hashed = [
+        now.to_string().into_bytes(),
+        b":".to_vec(),
+        wprs_auth::fast_hash::wp_fast_hash(&key),
+    ]
+    .concat();
+    wprs_model::user::update_activation_key(ctx, user_id, &hashed).map_err(|e| e.to_string())?;
+    Ok(Some(key))
+}
+
+/// wp-login.php's Register link: the 'register' filter of
+/// <a class="wp-login-register" href="esc_url( wp_registration_url() )">.
+fn registration_link(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let url = site_url(ctx, "wp-login.php?action=register", Some("login"))?;
+    let url = filter(ctx, "register_url", &url, &[])?;
+    let url = esc_url(ctx, &url)?;
+    let link = [
+        b"<a class=\"wp-login-register\" href=\"".as_slice(),
+        &url,
+        b"\">Register</a>",
+    ]
+    .concat();
+    filter(ctx, "register", &link, &[])
+}
+
 /// wp_get_admin_notice without custom attributes or dismissal.
 fn admin_notice(
     message: &[u8],
@@ -344,6 +405,8 @@ fn admin_notice(
 struct Login {
     action: String,
     interim_login: bool,
+    /// $login_link_separator ('login_link_separator' filter of " | ").
+    separator: Vec<u8>,
     get: PhpArray,
     /// $_GET after wp_magic_quotes, without the POST fields of $_REQUEST.
     query_get: PhpArray,
@@ -359,6 +422,17 @@ struct Login {
 impl Login {
     fn w(&mut self, value: &str) {
         self.out.extend(value.as_bytes());
+    }
+    /// The nav paragraphs' tail: with users_can_register, the separator and
+    /// the Register link.
+    fn register_nav(&mut self, ctx: &mut Ctx) -> Result<()> {
+        if option(ctx, "users_can_register")?.to_bool() {
+            let separator = esc_html(ctx, &self.separator.clone())?;
+            self.wb(&separator);
+            let link = registration_link(ctx)?;
+            self.wb(&link);
+        }
+        Ok(())
     }
     fn wb(&mut self, value: &[u8]) {
         self.out.extend(value);
@@ -847,7 +921,10 @@ impl Login {
         if !self.interim_login {
             self.w("\t\t\t<p id=\"nav\">\n\t\t\t\t");
             if option(ctx, "users_can_register")?.to_bool() {
-                return unsupported("registration links with users_can_register");
+                let link = registration_link(ctx)?;
+                self.wb(&link);
+                let separator = esc_html(ctx, &self.separator.clone())?;
+                self.wb(&separator);
             }
             let lost = wp_lostpassword_url(ctx)?;
             let lost = esc_url(ctx, &lost)?;
@@ -941,9 +1018,7 @@ impl Login {
         let login = esc_url(ctx, &login)?;
         self.wb(&login);
         self.w("\">Log in</a>\n\t\t\t");
-        if option(ctx, "users_can_register")?.to_bool() {
-            return unsupported("registration links with users_can_register");
-        }
+        self.register_nav(ctx)?;
         self.w("\t\t</p>\n\t\t");
         self.footer(ctx, "user_login")
     }
@@ -1063,46 +1138,14 @@ impl Login {
         let user_email = column("user_email");
 
         // get_password_reset_key().
-        do_action(
-            ctx,
-            "retrieve_password",
-            &[Value::String(user_login.clone())],
-        );
-        // wp_is_password_reset_allowed_for_user(): single site, so only the filter.
-        if !apply_filters(
-            ctx,
-            "allow_password_reset",
-            Value::Bool(true),
-            &[Value::Int(user_id as i64)],
-        )
-        .to_bool()
-        {
+        let Some(key) = get_password_reset_key(ctx, user_id, &user_login)? else {
             errors.add(
                 "no_password_reset",
                 b"Password reset is not allowed for this user".to_vec(),
                 false,
             );
             return Ok(Some(errors));
-        }
-        let key = wprs_auth::pluggable::generate_password(20).map_err(|e| e.to_string())?;
-        let key = key.into_bytes();
-        do_action(
-            ctx,
-            "retrieve_password_key",
-            &[
-                Value::String(user_login.clone()),
-                Value::String(key.clone()),
-            ],
-        );
-        let now = wprs_auth::cookie::AuthContext::now(ctx);
-        let hashed = [
-            now.to_string().into_bytes(),
-            b":".to_vec(),
-            wprs_auth::fast_hash::wp_fast_hash(&key),
-        ]
-        .concat();
-        wprs_model::user::update_activation_key(ctx, user_id, &hashed)
-            .map_err(|e| e.to_string())?;
+        };
         ctx.cache.flush();
 
         // get_user_locale() and switch_to_user_locale(): only the site locale
@@ -1595,7 +1638,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             return unsupported("array-valued login form fields");
         };
         for (key, _) in post.iter() {
-            if !matches!(key,Key::String(name) if [b"log".as_slice(),b"pwd",b"user_login",b"rememberme",b"redirect_to",b"testcookie",b"wp-submit",b"action",b"reauth",b"interim-login",b"customize-login",b"pass1",b"pass2",b"rp_key",b"pw_weak"].contains(&name.as_slice()))
+            if !matches!(key,Key::String(name) if [b"log".as_slice(),b"pwd",b"user_login",b"rememberme",b"redirect_to",b"testcookie",b"wp-submit",b"action",b"reauth",b"interim-login",b"customize-login",b"pass1",b"pass2",b"rp_key",b"pw_weak",b"user_email"].contains(&name.as_slice()))
             {
                 return unsupported("additional login form fields");
             }
@@ -1743,12 +1786,8 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     do_action(ctx, &format!("login_form_{action}"), &[]);
     let interim_login = get.get(&key("interim-login")).is_some();
     let separator = filter(ctx, "login_link_separator", b" | ", &[])?;
-    let _ = separator;
 
-    if action == "register" {
-        if option(ctx, "users_can_register")?.to_bool() {
-            return unsupported("the registration form");
-        }
+    if action == "register" && !option(ctx, "users_can_register")?.to_bool() {
         let location = site_url(ctx, "wp-login.php?registration=disabled", None)?;
         return redirect(ctx, headers, location, 302).map(Some);
     }
@@ -1767,7 +1806,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     if ctx.method == "POST"
         && !matches!(
             action.as_str(),
-            "login" | "lostpassword" | "retrievepassword" | "resetpass" | "rp"
+            "login" | "lostpassword" | "retrievepassword" | "resetpass" | "rp" | "register"
         )
     {
         return unsupported("non-login POST action");
@@ -1821,6 +1860,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     let mut page = Login {
         action: action.clone(),
         interim_login,
+        separator,
         get,
         query_get,
         scripts,
@@ -1859,6 +1899,35 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
                 }
             }
             page.lost_password(ctx, errors)?
+        }
+        "register" => {
+            // is_string( $_POST[...] ), then wp_unslash().
+            let field = |name: &str| match page.post.get(&key(name)) {
+                Some(Value::String(v)) if ctx.method == "POST" => {
+                    wprs_formatting::comment::stripslashes(v)
+                }
+                _ => Vec::new(),
+            };
+            let (user_login, user_email) = (field("user_login"), field("user_email"));
+            let mut errors = WpError::default();
+            if ctx.method == "POST" {
+                match register::register_new_user(ctx, &user_login, &user_email)? {
+                    register::Registered::Errors(failed) => errors = failed,
+                    register::Registered::User => {
+                        let location = match page.post.get(&key("redirect_to")) {
+                            Some(Value::String(v)) if !v.is_empty() && v != b"0" => v.clone(),
+                            Some(Value::String(_)) | None => {
+                                b"wp-login.php?checkemail=registered".to_vec()
+                            }
+                            Some(_) => return unsupported("non-string redirect_to"),
+                        };
+                        let admin = admin_url(ctx, "", "admin")?;
+                        let location = crate::login_post::safe_redirect(ctx, &location, &admin)?;
+                        return redirect(ctx, headers, location, 302).map(Some);
+                    }
+                }
+            }
+            page.register(ctx, &user_login, &user_email, errors)?
         }
         "checkemail" => page.check_email(ctx)?,
         "resetpass" | "rp" => page.reset_password(ctx, reset_state.take().ok_or("reset state")?)?,
@@ -2131,6 +2200,8 @@ pub(crate) fn die_page(
     let mut page = Login {
         action: "logout".into(),
         interim_login: false,
+        // The log-out confirmation has no nav links.
+        separator: Vec::new(),
         get: PhpArray::new(),
         query_get: PhpArray::new(),
         scripts: Dependencies::new(wprs_scripts::Kind::Scripts, "", "", &[]),

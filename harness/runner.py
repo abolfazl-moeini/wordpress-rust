@@ -1057,14 +1057,14 @@ def parity():
 # Self-contained state suites: each sets up, transfers and restores its own
 # fixture state, so they need no earlier suite. In report order.
 STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check', 'login_reset_check',
-                'login_mail_check', 'preview_check', 'editor_check', 'site_editor_check', 'media_upload_check', 'cron_check',
+                'login_mail_check', 'register_check', 'preview_check', 'editor_check', 'site_editor_check', 'media_upload_check', 'cron_check',
                 'admin_comment_check', 'admin_terms_check']
 # A complete quick gate runs them on helper instances of this checkout (their
 # own databases, reference server and ports, named <instance>s1..s3) while
 # this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
 SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check'],
               ['admin_screens_check', 'cron_check', 'site_editor_check', 'login_post_check', 'login_mail_check'],
-              ['comment_post_check', 'admin_terms_check', 'admin_comment_check', 'login_reset_check']]
+              ['comment_post_check', 'admin_terms_check', 'admin_comment_check', 'login_reset_check', 'register_check']]
 
 
 def state_suite(module, selected):
