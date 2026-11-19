@@ -45,6 +45,8 @@ pub struct Assets {
     /// The output buffer level wp_start_template_enhancement_output_buffer()
     /// opened.
     enhancement_level: Option<usize>,
+    /// wp_admin_bar_render()'s static $rendered.
+    admin_bar_rendered: bool,
 }
 
 /// wp_hoist_late_printed_styles(): the placeholder comment and the styles
@@ -311,14 +313,14 @@ pub fn register_defaults<C: ThemeContext + 'static>(ctx: &mut C) {
         "wp_enqueue_scripts",
         "wp_enqueue_admin_bar_bump_styles",
         10,
-        admin_bar_styles,
+        admin_bar_bump_styles,
     );
     add(
         ctx,
         "wp_enqueue_scripts",
         "wp_enqueue_admin_bar_header_styles",
         10,
-        admin_bar_styles,
+        admin_bar_header_styles,
     );
     add(
         ctx,
@@ -822,6 +824,33 @@ fn rest_output_link<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 
 /// wp_default_styles() for the handles classic documents enqueue.
 fn register_default_styles<C: ThemeContext>(ctx: &mut C) {
+    let ver = ctx.version().to_owned();
+    // WP_Styles prefixes relative sources with its base URL (siteurl).
+    let site = match wprs_options::get(ctx, "siteurl", None) {
+        Ok(Value::String(site)) => site,
+        _ => Vec::new(),
+    };
+    for (handle, deps) in [
+        ("dashicons", Vec::new()),
+        ("admin-bar", vec!["dashicons".to_string()]),
+    ] {
+        assets(ctx).styles.register(Style {
+            handle: handle.into(),
+            src: Some(
+                [
+                    site.as_slice(),
+                    format!("/wp-includes/css/{handle}.min.css").as_bytes(),
+                ]
+                .concat(),
+            ),
+            file: None,
+            ver: ver.clone(),
+            deps,
+            after: Vec::new(),
+            inlined_src: None,
+            media: None,
+        });
+    }
     register_default_style(
         ctx,
         "wp-block-library",
@@ -1021,17 +1050,57 @@ fn maybe_inline_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     Ok(())
 }
 
-fn admin_bar_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+/// _wp_admin_bar_init() at template_redirect priority 0, when the toolbar
+/// shows: WP_Admin_Bar::initialize() enqueues the admin-bar script and
+/// style and hooks wp_admin_bar_header and _admin_bar_bump_cb on wp_head
+/// (both removed again by the wp_enqueue_scripts callbacks below).
+pub fn admin_bar_init<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if !ctx.theme_state().admin_bar {
+        return Ok(());
+    }
+    if super::supports::current_theme_supports(ctx, "admin-bar", &[])? {
+        return unsupported("admin-bar theme support callbacks");
+    }
+    enqueue_style(ctx, "admin-bar")
+}
+
+/// wp_enqueue_admin_bar_bump_styles().
+fn admin_bar_bump_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     if ctx.theme_state().admin_bar {
-        return unsupported("the admin bar in classic themes");
+        wp_add_inline_style(
+            ctx,
+            "admin-bar",
+            "\n\t\t@media screen { html { margin-top: 32px !important; } }\n\t\t@media screen and ( max-width: 782px ) { html { margin-top: 46px !important; } }\n\t",
+        );
     }
     Ok(())
 }
 
-fn admin_bar_render<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+/// wp_enqueue_admin_bar_header_styles().
+fn admin_bar_header_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     if ctx.theme_state().admin_bar {
-        return unsupported("the admin bar in classic themes");
+        wp_add_inline_style(
+            ctx,
+            "admin-bar",
+            "@media print { #wpadminbar { display:none; } }",
+        );
     }
+    Ok(())
+}
+
+/// wp_admin_bar_render(), once per request.
+fn admin_bar_render<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if !ctx.theme_state().admin_bar || assets(ctx).admin_bar_rendered {
+        return Ok(());
+    }
+    // WP_Admin_Bar::_render() adds a skip link when wp_body_open did not run.
+    if ctx.hooks().did_action("wp_body_open") == 0 {
+        return unsupported("the toolbar skip link for themes without wp_body_open");
+    }
+    assets(ctx).admin_bar_rendered = true;
+    let main = main_query(ctx)?;
+    let html = crate::admin_bar::render(ctx, &main)?;
+    echo(ctx, html);
     Ok(())
 }
 
@@ -1210,6 +1279,9 @@ fn assets_done<C: ThemeContext>(ctx: &mut C, handle: &str) -> bool {
 /// print_footer_scripts().
 fn print_footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     crate::comments::require_unhooked(ctx, &["print_footer_scripts"])?;
+    // The admin-bar script was enqueued first, at template_redirect.
+    let toolbar = crate::admin_bar::scripts(ctx)?;
+    echo(ctx, toolbar);
     print_scripts(ctx, true)?;
     let core = crate::comments::footer_scripts(ctx)?;
     echo(ctx, core);

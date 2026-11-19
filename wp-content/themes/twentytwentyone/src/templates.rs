@@ -920,8 +920,14 @@ fn content_page<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<
     post::the_content(ctx, None)?;
     link_pages(ctx)?;
     echo(ctx, "\t</div><!-- .entry-content -->\n\n\t");
-    // get_edit_post_link(): only for users who can edit the post.
-    post::edit_post_link(ctx)?;
+    if post::get_edit_post_link(ctx)?.is_some() {
+        echo(
+            ctx,
+            "\t<footer class=\"entry-footer default-max-width\">\n\t\t\t",
+        );
+        crate::template_tags::edit_link(ctx, "</span>")?;
+        echo(ctx, "\t\t</footer><!-- .entry-footer -->\n\t");
+    }
     let id = post::get_the_id(ctx)?;
     echo(ctx, format!("</article><!-- #post-{id} -->\n"));
     Ok(())
@@ -1157,7 +1163,7 @@ fn image<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), The
                 .concat(),
             );
         } else {
-            post::edit_post_link(ctx)?;
+            crate::template_tags::edit_link(ctx, "</span>")?;
         }
         if let Some((width, height)) = post::attachment_dimensions(ctx, id)? {
             let url = post::wp_get_attachment_url(ctx, id)?.unwrap_or_default();
@@ -1173,7 +1179,7 @@ fn image<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), The
             );
         }
         if parent != 0 {
-            post::edit_post_link(ctx)?;
+            crate::template_tags::edit_link(ctx, "</span><br>")?;
         }
         echo(
             ctx,

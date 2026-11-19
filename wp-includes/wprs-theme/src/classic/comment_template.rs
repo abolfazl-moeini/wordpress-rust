@@ -5,6 +5,7 @@ use super::{echo, take_hook_error};
 use crate::comments::{self as c, Thread};
 use crate::{ThemeContext, ThemeError};
 use wprs_feeds::content;
+use wprs_hooks::apply_filters;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
 
@@ -287,10 +288,13 @@ fn html5_comment<C: ThemeContext>(
         ]
         .concat(),
     );
-    // edit_comment_link(): only for users who can edit the comment.
-    if ctx.theme_can("edit_comment", &[Value::Int(c::int(&id))])? {
-        return unsupported("edit_comment_link() for users who can edit");
-    }
+    edit_comment_link(
+        ctx,
+        comment,
+        b"Edit",
+        b" <span class=\"edit-link\">",
+        b"</span>",
+    )?;
     echo(
         ctx,
         "\t\t\t\t\t</div><!-- .comment-metadata -->\n\n\t\t\t\t\t",
@@ -342,14 +346,59 @@ fn html5_comment<C: ThemeContext>(
     Ok(())
 }
 
+/// edit_comment_link( $text, $before, $after ) for a comment.
+fn edit_comment_link<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    text: &[u8],
+    before: &[u8],
+    after: &[u8],
+) -> Result<(), ThemeError> {
+    let id = c::int(&c::field(comment, "comment_ID"));
+    if !ctx.theme_can("edit_comment", &[Value::Int(id)])? {
+        return Ok(());
+    }
+    // get_edit_comment_link( $comment ) in the display context.
+    let mut location = super::post::admin_url(ctx, "comment.php?action=editcomment&amp;c=")?;
+    location.extend(id.to_string().as_bytes());
+    let location = apply_filters(
+        ctx,
+        "get_edit_comment_link",
+        Value::String(location),
+        &[Value::Int(id), Value::String(b"display".to_vec())],
+    );
+    take_hook_error(ctx)?;
+    let Value::String(location) = location else {
+        return unsupported("non-string get_edit_comment_link results");
+    };
+    let href = content::esc_url(ctx, &location)?;
+    let link = [
+        b"<a class=\"comment-edit-link\" href=\"".as_slice(),
+        &href,
+        b"\">",
+        text,
+        b"</a>",
+    ]
+    .concat();
+    let link = apply_filters(
+        ctx,
+        "edit_comment_link",
+        Value::String(link),
+        &[Value::Int(id), Value::String(text.to_vec())],
+    );
+    take_hook_error(ctx)?;
+    let Value::String(link) = link else {
+        return unsupported("non-string edit_comment_link results");
+    };
+    echo(ctx, [before, link.as_slice(), after].concat());
+    Ok(())
+}
+
 /// Walker_Comment::ping().
 fn ping<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<(), ThemeError> {
     let id = c::field(comment, "comment_ID");
     let classes = c::comment_classes(ctx, comment, None)?;
     let author = comment_author_link(ctx, comment)?;
-    if ctx.theme_can("edit_comment", &[Value::Int(c::int(&id))])? {
-        return unsupported("edit_comment_link() for users who can edit");
-    }
     echo(
         ctx,
         [
@@ -359,10 +408,18 @@ fn ping<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<(), ThemeError> {
             &classes.join(&b' '),
             b"\">\n\t\t\t<div class=\"comment-body\">\n\t\t\t\tPingback: ",
             &author,
-            b" \t\t\t</div>\n\t\t",
+            b" ",
         ]
         .concat(),
     );
+    edit_comment_link(
+        ctx,
+        comment,
+        b"Edit",
+        b"<span class=\"edit-link\">",
+        b"</span>",
+    )?;
+    echo(ctx, "\t\t\t</div>\n\t\t");
     Ok(())
 }
 

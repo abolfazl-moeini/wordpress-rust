@@ -46,6 +46,7 @@ pub fn each_post<C: ThemeContext>(
     // update_post_author_caches() and the term caches: cache warming only.
     for post in &main.posts {
         ctx.feed_state().media.in_the_loop = true;
+        ctx.feed_state().media.main_loop_started = true;
         ctx.feed_state().post = Some(post.clone());
         content::setup_postdata(ctx, &main, post);
         body(ctx)?;
@@ -325,12 +326,74 @@ pub fn get_the_tag_list<C: ThemeContext>(
 }
 
 /// edit_post_link(): printed only for users who can edit the post.
-pub fn edit_post_link<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+pub fn edit_post_link<C: ThemeContext>(
+    ctx: &mut C,
+    text: &[u8],
+    before: &[u8],
+    after: &[u8],
+) -> Result<(), ThemeError> {
+    let Some(url) = get_edit_post_link(ctx)? else {
+        return Ok(());
+    };
     let id = get_the_id(ctx)?;
-    if ctx.theme_can("edit_post", &[Value::Int(id)])? {
-        return unsupported("edit_post_link() for users who can edit");
-    }
+    let href = content::esc_url(ctx, &url)?;
+    let link = [
+        b"<a class=\"post-edit-link\" href=\"".as_slice(),
+        &href,
+        b"\">",
+        text,
+        b"</a>",
+    ]
+    .concat();
+    let link = apply_filters(
+        ctx,
+        "edit_post_link",
+        Value::String(link),
+        &[Value::Int(id), Value::String(text.to_vec())],
+    );
+    take_hook_error(ctx)?;
+    let link = string(link, "edit_post_link")?;
+    echo(ctx, [before, link.as_slice(), after].concat());
     Ok(())
+}
+
+/// admin_url( $path ) on an http site, with no site_url/admin_url filters.
+pub fn admin_url<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeError> {
+    crate::comments::require_unhooked(ctx, &["site_url", "admin_url"])?;
+    let Value::String(site) = wprs_options::get(ctx, "siteurl", None)? else {
+        return unsupported("non-string siteurl");
+    };
+    if !site.starts_with(b"http://") {
+        return unsupported("non-HTTP siteurl for admin URLs");
+    }
+    Ok([site.as_slice(), b"/wp-admin/", path.as_bytes()].concat())
+}
+
+/// get_edit_post_link( $post, 'display' ) for the global post: None for
+/// users who cannot edit it.
+pub fn get_edit_post_link<C: ThemeContext>(ctx: &mut C) -> Result<Option<Vec<u8>>, ThemeError> {
+    let post = the_post_row(ctx)?;
+    let id = post_id(&post);
+    let post_type = content::field(&post, "post_type");
+    if !matches!(post_type.as_slice(), b"post" | b"page" | b"attachment") {
+        return unsupported("edit links for other post types");
+    }
+    if !ctx.theme_can("edit_post", &[Value::Int(id)])? {
+        return Ok(None);
+    }
+    let link = admin_url(ctx, &format!("post.php?post={id}&amp;action=edit"))?;
+    let link = apply_filters(
+        ctx,
+        "get_edit_post_link",
+        Value::String(link),
+        &[Value::Int(id), Value::String(b"display".to_vec())],
+    );
+    take_hook_error(ctx)?;
+    match link {
+        Value::String(link) if !link.is_empty() => Ok(Some(link)),
+        Value::String(_) | Value::Null | Value::Bool(false) => Ok(None),
+        _ => unsupported("non-string get_edit_post_link results"),
+    }
 }
 
 /// get_post_thumbnail_id() for the global post: 0 without one.

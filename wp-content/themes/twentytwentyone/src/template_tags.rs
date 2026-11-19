@@ -150,13 +150,13 @@ pub fn entry_meta_footer<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError>
             );
         }
         posted_on(ctx)?;
-        post::edit_post_link(ctx)?;
+        edit_link(ctx, "</span><br>")?;
         taxonomies(ctx)
     } else {
         echo(ctx, "<div class=\"posted-by\">");
         posted_on(ctx)?;
         posted_by(ctx)?;
-        post::edit_post_link(ctx)?;
+        edit_link(ctx, "</span>")?;
         echo(ctx, "</div>");
         taxonomies(ctx)
     }
@@ -345,4 +345,18 @@ pub fn attachment_image_attributes<C: ThemeContext>(
         attr.insert(key("style"), Value::String(style));
     }
     Ok(Value::Array(attr))
+}
+
+/// edit_post_link( sprintf( esc_html__( 'Edit %s' ), '<span
+/// class="screen-reader-text">' . get_the_title() . '</span>' ),
+/// '<span class="edit-link">', $after ), as the theme's templates call it.
+pub(crate) fn edit_link<C: ThemeContext>(ctx: &mut C, after: &str) -> Result<(), ThemeError> {
+    let title = post::get_the_title(ctx)?;
+    let text = [
+        b"Edit <span class=\"screen-reader-text\">".as_slice(),
+        &title,
+        b"</span>",
+    ]
+    .concat();
+    post::edit_post_link(ctx, &text, b"<span class=\"edit-link\">", after.as_bytes())
 }

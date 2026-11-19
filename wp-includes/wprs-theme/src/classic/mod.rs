@@ -621,6 +621,8 @@ pub fn serve<C: ThemeContext>(
     ctx.feed_state().post = main.posts.first().cloned();
     ctx.feed_state().wp_query = Some(std::sync::Arc::new(main.clone()));
     ctx.theme_state().admin_bar = crate::admin_bar::showing(ctx)?;
+    // template_redirect priority 0: _wp_admin_bar_init().
+    head::admin_bar_init(ctx)?;
     let template = hierarchy::template_loader(ctx, active, main)?;
     ctx.theme_state().classic.output = vec![Vec::new()];
     if let Some(path) = template
