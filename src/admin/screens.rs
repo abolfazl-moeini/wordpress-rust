@@ -71,7 +71,7 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
         return super::misc::link_screen(ctx, pagenow);
     }
     if pagenow == "revision.php" {
-        return super::misc::revision(ctx, query);
+        return super::revision::serve(ctx, query);
     }
     if pagenow == "import.php" {
         return super::importers::serve(ctx, query);

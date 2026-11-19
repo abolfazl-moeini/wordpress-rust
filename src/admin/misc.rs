@@ -121,45 +121,6 @@ pub(crate) fn link_screen(ctx: &mut Ctx, pagenow: &'static str) -> Result<Respon
     Ok(response)
 }
 
-/// revision.php for a request whose revision does not exist: the redirect to
-/// edit.php. The revisions screen itself is not ported.
-pub(crate) fn revision(ctx: &mut Ctx, query: &str) -> Result<Response> {
-    let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
-    let admin = match super::screens::bootstrap(ctx, "revision.php", "")? {
-        Ok(admin) => admin,
-        Err(denied) => return Ok(denied),
-    };
-    let int = |name: &str| -> i64 {
-        match get.get(&Key::from_bytes(name.as_bytes().to_vec())) {
-            Some(v) if v.to_bool() => v.to_int().abs(),
-            _ => 0,
-        }
-    };
-    let mut id = int("revision");
-    if id == 0 {
-        let to = get.get(&Key::from_bytes(b"to".to_vec()));
-        if matches!(to, Some(Value::String(s)) if !s.is_empty() && s.iter().all(u8::is_ascii_digit))
-        {
-            id = int("to");
-        }
-    }
-    use wprs_query::QueryContext as _;
-    let p = ctx.table_prefix();
-    let is_revision = id > 0
-        && !ctx
-            .query_column(&format!(
-                "SELECT ID FROM {p}posts WHERE ID = {id} AND post_type = 'revision' LIMIT 1"
-            ))
-            .map_err(|e| e.to_string())?
-            .is_empty();
-    if is_revision {
-        return unsupported("the revisions screen");
-    }
-    // wp_get_post_revision() finds nothing: every action redirects.
-    let headers = page::response_headers(ctx, &admin)?;
-    crate::login::redirect(ctx, headers, b"edit.php".to_vec(), 302)
-}
-
 /// admin-post.php for a logged-in user with no admin_post handlers
 /// registered: an empty answer without an action, wp_die( '', 400 ) for any
 /// named one.
