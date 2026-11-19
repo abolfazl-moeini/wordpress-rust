@@ -64,15 +64,70 @@ fn author_rss<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, Th
     filter_string(ctx, "comment_author_rss", &author, &[])
 }
 
-fn item<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+/// printf( ent2ncr( __( $format ) ), ...$args ) for a format of `%s` or
+/// `%1$s`/`%2$s` placeholders.
+fn printf_ncr<C: ThemeContext>(
+    ctx: &mut C,
+    format: &[u8],
+    args: &[&[u8]],
+) -> Result<Vec<u8>, ThemeError> {
+    let format = wprs_formatting::chars::ent2ncr(ctx, format);
+    let mut out = Vec::new();
+    let mut next = 0;
+    let mut i = 0;
+    while i < format.len() {
+        if format[i] == b'%' {
+            let rest = &format[i + 1..];
+            if rest.starts_with(b"s") {
+                out.extend_from_slice(args.get(next).copied().unwrap_or_default());
+                next += 1;
+                i += 2;
+                continue;
+            }
+            if rest.len() >= 3 && rest[0].is_ascii_digit() && rest[1] == b'$' && rest[2] == b's' {
+                let n = usize::from(rest[0] - b'0');
+                if n == 0 || n > args.len() {
+                    return unsupported("comment feed formats with missing arguments");
+                }
+                out.extend_from_slice(args[n - 1]);
+                i += 4;
+                continue;
+            }
+            return unsupported("comment feed formats with other conversions");
+        }
+        out.push(format[i]);
+        i += 1;
+    }
+    Ok(out)
+}
+
+fn item<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    singular: bool,
+) -> Result<Vec<u8>, ThemeError> {
     let post_id_value = int(&field(comment, "comment_post_ID"));
     let Some(post) = get_post(ctx, post_id_value)? else {
         return unsupported("comment feed items without a post");
     };
     ctx.feed_state().post = Some(post.clone());
-    let mut out = b"\t<item>\n\t\t<title>\n\t\tBy: ".to_vec();
-    let author = author_rss(ctx, comment)?;
-    out.extend(&author);
+    let mut out = b"\t<item>\n\t\t<title>\n\t\t".to_vec();
+    let author = if singular {
+        let author = author_rss(ctx, comment)?;
+        out.extend(printf_ncr(ctx, b"By: %s", &[&author])?);
+        author
+    } else {
+        // get_the_title( $comment_post->ID ), then the_title_rss.
+        let title = content::get_the_title(ctx, &post)?;
+        let title = filter_string(ctx, "the_title_rss", &title, &[])?;
+        let author = author_rss(ctx, comment)?;
+        out.extend(printf_ncr(
+            ctx,
+            b"Comment on %1$s by %2$s",
+            &[&title, &author],
+        )?);
+        author
+    };
     out.extend(b"\t\t</title>\n\t\t<link>");
     let link = comment_link(ctx, comment)?;
     let link = filter_string(ctx, "comment_link", &link, &[])?;
@@ -104,7 +159,18 @@ fn item<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeErr
     out.extend(content::esc_url(ctx, &guid)?);
     out.extend(b"</guid>\n\n\t\t");
     if content::post_password_required(ctx, &post) {
-        return unsupported("comment feeds of password-protected posts");
+        if singular {
+            return unsupported("comment feeds of password-protected posts");
+        }
+        out.extend(b"\t\t\t<description>");
+        out.extend(wprs_formatting::chars::ent2ncr(
+            ctx,
+            b"Protected Comments: Please enter your password to view comments.",
+        ));
+        out.extend(b"</description>\n\t\t\t<content:encoded><![CDATA[");
+        out.extend(content::password_form(ctx, &post)?);
+        out.extend(b"]]></content:encoded>\n\t\t\n\t\t\t</item>\n\t");
+        return Ok(out);
     }
     let raw = comment_text_raw(ctx, comment)?;
     let rss = filter_string(ctx, "comment_text_rss", &raw, &[])?;
@@ -133,17 +199,19 @@ pub fn serve<C: ThemeContext>(
     if !f.is_feed || !f.is_comment_feed || f.is_404 || !(feed == b"rss2" || feed == b"feed") {
         return unsupported("comment feeds other than RSS2");
     }
-    if !f.is_singular {
-        return unsupported("site-wide and search comment feeds");
-    }
-    if !f.is_single && !f.is_page {
-        return unsupported("attachment comment feeds");
-    }
     // An empty singular query (no matching post) still renders the feed.
-    let post = match query.posts.as_slice() {
-        [post] => Some(post),
-        [] => None,
-        _ => return unsupported("singular comment feeds with more than one post"),
+    // Non-singular feeds list the comments of several posts.
+    let post = if f.is_singular {
+        if !f.is_single && !f.is_page {
+            return unsupported("attachment comment feeds");
+        }
+        match query.posts.as_slice() {
+            [post] => Some(post),
+            [] => None,
+            _ => return unsupported("singular comment feeds with more than one post"),
+        }
+    } else {
+        None
     };
     if ctx.current_user_id() != 0 {
         return unsupported("logged-in comment feeds");
@@ -159,7 +227,11 @@ pub fn serve<C: ThemeContext>(
         ],
     )?;
     ctx.theme_state().main = Some(query.clone());
-    ctx.feed_state().post = post.cloned();
+    ctx.feed_state().post = if f.is_singular {
+        post.cloned()
+    } else {
+        query.posts.first().cloned()
+    };
 
     // WP::send_headers, feed branch with comments.
     let post_modified = rss2::last_post_modified(ctx)?;
@@ -258,19 +330,30 @@ pub fn serve<C: ThemeContext>(
         b"\"?><rss version=\"2.0\"\n\txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\txmlns:atom=\"http://www.w3.org/2005/Atom\"\n\txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\t\n\t>\n<channel>\n\t<title>\n\t",
     ]
     .concat();
-    let format = wprs_formatting::chars::ent2ncr(ctx, b"Comments on: %s");
-    let Some(at) = format.windows(2).position(|w| w == b"%s") else {
-        return unsupported("translated comment feed titles");
-    };
-    let title = match post {
-        Some(post) => content::get_the_title_rss(ctx, post)?,
-        // get_the_title_rss() without a global post: get_the_title() is ''.
-        None => {
-            let title = filter_string(ctx, "the_title", b"", &[Value::Int(0)])?;
-            filter_string(ctx, "the_title_rss", &title, &[])?
-        }
-    };
-    out.extend([&format[..at], title.as_slice(), &format[at + 2..]].concat());
+    if f.is_singular {
+        let title = match post {
+            Some(post) => content::get_the_title_rss(ctx, post)?,
+            // get_the_title_rss() without a global post: get_the_title() is ''.
+            None => {
+                let title = filter_string(ctx, "the_title", b"", &[Value::Int(0)])?;
+                filter_string(ctx, "the_title_rss", &title, &[])?
+            }
+        };
+        out.extend(printf_ncr(ctx, b"Comments on: %s", &[&title])?);
+    } else if f.is_search {
+        let name = rss2::get_bloginfo_rss(ctx, "name")?;
+        let search = crate::page::search_query(ctx, query, true)?;
+        out.extend(printf_ncr(
+            ctx,
+            b"Comments for %1$s searching on %2$s",
+            &[&name, &search],
+        )?);
+    } else {
+        // get_wp_title_rss(): wp_get_document_title() through get_wp_title_rss.
+        let title = crate::page::feed_document_title(ctx, query)?;
+        let title = filter_string(ctx, "get_wp_title_rss", &title, &[text(b"&#8211;")])?;
+        out.extend(printf_ncr(ctx, b"Comments for %s", &[&title])?);
+    }
     out.extend(b"\t</title>\n\t<atom:link href=\"");
     out.extend(rss2::self_link(ctx)?);
     out.extend(b"\" rel=\"self\" type=\"application/rss+xml\" />\n\t<link>");
@@ -297,12 +380,16 @@ pub fn serve<C: ThemeContext>(
     }
     // get_feed_build_date: the posts (and comments) when the query has
     // posts, else get_lastpostmodified( 'GMT' ).
-    let modified = match post {
-        Some(post) => std::iter::once(field(post, "post_modified_gmt"))
+    let modified = if query.posts.is_empty() {
+        post_modified.clone()
+    } else {
+        query
+            .posts
+            .iter()
+            .map(|p| field(p, "post_modified_gmt"))
             .chain(comments.iter().map(|c| field(c, "comment_date_gmt")))
             .max()
-            .unwrap_or_default(),
-        None => post_modified.clone(),
+            .unwrap_or_default()
     };
     let build = date::parse_mysql_gmt(&modified)
         .and_then(|ts| date::gmdate("r", ts))
@@ -324,7 +411,7 @@ pub fn serve<C: ThemeContext>(
     let result = (|| -> Result<Vec<u8>, ThemeError> {
         let mut items = Vec::new();
         for comment in &comments {
-            items.extend(item(ctx, comment)?);
+            items.extend(item(ctx, comment, f.is_singular)?);
         }
         Ok(items)
     })();

@@ -84,6 +84,7 @@ Security and data integrity still apply to every implemented path.
 - [x] Core block registry (115 block.json + legacy post-comments) and static-block do_blocks/render_block with default render hooks: 1,024 golden programs match PHP.
 - [ ] Block supports that generate styles (layout, typography, colors via theme.json, duotone, states, presets), dynamic block render callbacks, bindings and interactivity.
 - [ ] Content filters (wptexturize, convert_smilies, capital_P_dangit, excerpts) and the RSS2 feed route.
+      Done: posts RSS2/Atom/RDF/RSS 0.92 feeds and RSS2 comment feeds. Next: Atom comment feeds.
 - [ ] Rendered page serving for the installed site (template loading, theme.json, block templates).
 - [ ] Remaining invalid-text/settings diagnostics after the working core path.
 - [ ] Remaining dependent core option sanitizers and invalid-setting diagnostics.

@@ -87,6 +87,13 @@ $add('date', get_month_link(2024, 2));
 $add('search', get_search_link('fixture'));
 $add('feed', get_feed_link('rss2'));
 $add('comments-feed', get_post_comments_feed_link($ids['published']));
+foreach (['atom', 'rdf'] as $feed) { $add("feed-$feed", get_feed_link($feed)); }
+$add('comments-feed-site', get_feed_link('comments_rss2'));
+$add('comments-feed-rdf', get_feed_link('comments_rdf'));
+$add('comments-feed-rss', get_feed_link('comments_rss'));
+$add('comments-feed-category', $base . '/?cat=' . (int)$category['term_id'] . '&feed=comments-rss2');
+$add('comments-feed-search', $base . '/?s=fixture&feed=comments-rss2');
+$add('feed-atom-category', $base . '/?cat=' . (int)$category['term_id'] . '&feed=atom');
 $add('page-two', add_query_arg('paged', 2, $base . '/'));
 $add('sitemap', get_sitemap_url('index'));
 $add('sitemap-posts', get_sitemap_url('posts', 'post', 1));
