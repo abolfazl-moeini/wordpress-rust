@@ -1301,22 +1301,61 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             if block_name(block).as_deref() != Some(b"core/tabs") {
                 return Ok(a.first().cloned().unwrap_or(Value::Null));
             }
-            // block_core_tabs_generate_tabs_list() over the inner blocks:
-            // tabs with inner blocks render tab lists and panels, not ported.
-            if matches!(block, Value::Array(fields) if matches!(fields.get(&key("innerBlocks")), Some(Value::Array(inner)) if !inner.is_empty()))
-            {
-                return unsupported("tabs with inner blocks");
-            }
             let tabs_id = match attr(block, &["anchor"]) {
-                None | Some(Value::Null) => Value::String(ctx.wp_unique_id(b"tabs_")?),
-                Some(Value::String(anchor)) => Value::String(anchor.clone()),
+                None | Some(Value::Null) => ctx.wp_unique_id(b"tabs_")?,
+                Some(Value::String(anchor)) => anchor.clone(),
                 Some(_) => return unsupported("non-string tabs anchor"),
             };
+            // block_core_tabs_generate_tabs_list(): the first tab-panels
+            // block's tab-panel children, by anchor or position.
+            let mut list = PhpArray::new();
+            let inner = match block {
+                Value::Array(fields) => match fields.get(&key("innerBlocks")) {
+                    Some(Value::Array(inner)) => inner.clone(),
+                    _ => PhpArray::new(),
+                },
+                _ => PhpArray::new(),
+            };
+            for (_, panels) in inner.iter() {
+                if block_name(panels).as_deref() != Some(b"core/tab-panels") {
+                    continue;
+                }
+                let tabs = match panels {
+                    Value::Array(fields) => match fields.get(&key("innerBlocks")) {
+                        Some(Value::Array(tabs)) => tabs.clone(),
+                        _ => PhpArray::new(),
+                    },
+                    _ => PhpArray::new(),
+                };
+                let mut index = 0;
+                for (_, tab) in tabs.iter() {
+                    if block_name(tab).as_deref() != Some(b"core/tab-panel") {
+                        continue;
+                    }
+                    let anchor = attr(tab, &["anchor"]).filter(|v| v.to_bool());
+                    let id = match anchor {
+                        Some(Value::String(a)) => a.clone(),
+                        Some(_) => return unsupported("non-string tab panel anchor"),
+                        None if !tabs_id.is_empty() && tabs_id != b"0" => {
+                            [tabs_id.as_slice(), format!("-tab-{index}").as_bytes()].concat()
+                        }
+                        None => format!("tab-{index}").into_bytes(),
+                    };
+                    // esc_attr( $tab_id ).
+                    if id.iter().any(|c| b"&<>\"'".contains(c)) {
+                        return unsupported("tab ids changed by esc_attr");
+                    }
+                    list.insert(Key::Int(index), Value::String(id));
+                    index += 1;
+                }
+                break;
+            }
+            let tabs_id = Value::String(tabs_id);
             let mut context = match a.first() {
                 Some(Value::Array(c)) => c.clone(),
                 _ => PhpArray::new(),
             };
-            context.insert(key("core/tabs-list"), Value::Array(PhpArray::new()));
+            context.insert(key("core/tabs-list"), Value::Array(list));
             context.insert(key("core/tabs-id"), tabs_id);
             Ok(Value::Array(context))
         },

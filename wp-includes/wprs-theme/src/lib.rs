@@ -48,6 +48,7 @@ mod search;
 pub mod style_engine;
 pub mod stylesheet;
 pub mod supports;
+mod tabs;
 mod tag_cloud;
 pub mod template;
 mod term_blocks;
@@ -127,6 +128,8 @@ pub struct ThemeState {
     pub interactivity_state: wprs_php::PhpArray,
     /// WP_Interactivity_API::$derived_state_closures, ( namespace, path ).
     pub interactivity_derived: Vec<(String, String)>,
+    /// block_core_tab_panel_render's static $tab_counters.
+    pub tab_counters: Vec<(Vec<u8>, i64)>,
     /// render_block_core_categories' static $block_id.
     pub categories_block_id: usize,
     /// wp_unique_prefixed_id() counters, keyed by prefix.

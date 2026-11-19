@@ -1,8 +1,9 @@
 //! WP_Interactivity_API::process_directives() for an interactive root.
 //!
 //! The PHP pass restricted to the stores the port renders: core/accordion
-//! (whose only state is the item's derived `isOpen` closure) and
-//! core/navigation (no server state, so every state reference is null).
+//! (whose only state is the item's derived `isOpen` closure),
+//! core/navigation (no server state, so every state reference is null) and
+//! core/tabs (state keyed by tabs id).
 //! data-wp-interactive, data-wp-context (objects), data-wp-bind and
 //! data-wp-class run; the style, text, each and router-region directives,
 //! other namespaces and other state refuse. Event, init and watch
@@ -16,7 +17,7 @@ fn unsupported<T>(what: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(what.into()))
 }
 
-const NAMESPACES: &[&str] = &["core/accordion", "core/navigation"];
+const NAMESPACES: &[&str] = &["core/accordion", "core/navigation", "core/tabs"];
 
 const VOID: &[&[u8]] = &[
     b"AREA",
