@@ -1461,9 +1461,9 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp/v2/users" => users::get_items(ctx, &query),
                     "/wp/v2/search" => search::get_items(ctx, &query),
                     "/wp/v2/settings" => settings::get_item(ctx),
-                    "/wp/v2/menu-locations" => registries::menu_locations(ctx),
+                    "/wp/v2/menu-locations" => registries::menu_locations(ctx, &query),
                     r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
-                        registries::menu_location(ctx, &matched)
+                        registries::menu_location(ctx, &matched, &query)
                     }
                     "/wp/v2/block-patterns/categories" => registries::pattern_categories(ctx),
                     "/wp/v2/block-patterns/patterns" => block_patterns::get_items(ctx),
