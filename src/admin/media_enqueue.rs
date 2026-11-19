@@ -185,9 +185,11 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
         }
         None => None,
     };
-    // rest_url( 'oembed/1.0/proxy' ).
+    let proxy = login::admin_url(ctx, "", "admin")?;
+    let _ = proxy;
+    // rest_url( 'oembed/1.0/proxy' ): /wp-json/ under pretty permalinks.
     let oembed =
-        wprs_rest::url::rest_url(ctx, b"oembed/1.0/proxy").map_err(|e| format!("{e:?}"))?;
+        wprs_feeds::permalinks::rest_url(ctx, "oembed/1.0/proxy").map_err(|e| e.to_string())?;
     // The $content_width global a classic theme sets.
     let content_width = match wprs_feeds::FeedContext::feed_state(ctx).content_width {
         Some(width) => Value::Int(width),
@@ -216,7 +218,7 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
             "attachmentCounts",
             assoc(vec![("audio", Value::Int(1)), ("video", Value::Int(1))]),
         ),
-        ("oEmbedProxyUrl", text(&oembed)),
+        ("oEmbedProxyUrl", Value::String(oembed)),
         (
             "embedExts",
             list(

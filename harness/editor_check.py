@@ -37,6 +37,30 @@ def align_post_lock(responses):
 PREFIX = 'editor:'
 
 
+def align_edit_locks(native):
+    """The `_edit_lock` rows ("time:user") a screen or flow wrote: when both
+    databases hold exactly one lock per post, for the same user, with times at
+    most two seconds apart, the target's is set to the reference's value.
+    Everything else in the state comparison stays exact (NORMALISE.md)."""
+    def locks(database):
+        rows = native.sql(f"SELECT post_id, meta_value FROM `{database}`.wp_postmeta WHERE meta_key = '_edit_lock' ORDER BY meta_id")
+        out = {}
+        for line in rows.splitlines():
+            post_id, _, value = line.partition('\t')
+            out.setdefault(post_id, []).append(value)
+        return out
+    reference, target = locks(instance.REFERENCE_DB), locks(instance.TARGET_DB)
+    for post_id, values in reference.items():
+        other = target.get(post_id)
+        if len(values) != 1 or not other or len(other) != 1 or values == other:
+            continue
+        a, b = values[0].split(':'), other[0].split(':')
+        if (len(a) == 2 and len(b) == 2 and a[1] == b[1] and a[0].isdigit() and b[0].isdigit()
+                and abs(int(a[0]) - int(b[0])) <= 2 and post_id.isdigit()):
+            native.sql(f"UPDATE `{instance.TARGET_DB}`.wp_postmeta SET meta_value = '{values[0]}' "
+                       f"WHERE post_id = {int(post_id)} AND meta_key = '_edit_lock'")
+
+
 def requests(data):
     """(case name, role, method, path, JSON body or None)."""
     ids = data['ids']
@@ -129,6 +153,23 @@ def requests(data):
     get('administrator:screen-edit-missing', 'administrator', '/wp-admin/post.php?post=999999&action=edit')
     get('administrator:screen-edit-no-id', 'administrator', '/wp-admin/post.php?action=edit')
     get('anonymous:screen-post-new', 'anonymous', '/wp-admin/post-new.php')
+    # The block editor persists its preferences in the registered user meta
+    # (PUT /wp/v2/users/me, WP_REST_Meta_Fields).
+    preferences = {'meta': {'persisted_preferences': {
+        'core/edit-post': {'welcomeGuide': False, 'fullscreenMode': True},
+        'core': {'editorMode': 'visual'}, '_modified': '2026-11-19T18:00:00.000Z'}}}
+    me = '/?rest_route=/wp/v2/users/me&_locale=user'
+    for role in ['administrator', 'contributor', 'subscriber', 'anonymous']:
+        out.append((f'{role}:users-me-preferences', role, 'PUT', me, preferences))
+    out.append(('administrator:users-me-preferences-empty', 'administrator', 'PUT', me,
+                {'meta': {'persisted_preferences': {}}}))
+    # Under pretty permalinks (as wp-env runs the Gutenberg e2e suite): the
+    # REST root (wpApiSettings, api-fetch) and the media settings' oEmbed
+    # proxy use /wp-json/.
+    for name, path in [('screen-upload', '/wp-admin/upload.php'),
+                       ('screen-dashboard', '/wp-admin/index.php')]:
+        out.append((f'administrator:{name}-pretty-permalinks', 'administrator', 'GET', path, None, None, None,
+                    '/%postname%/'))
     # Write, save a draft, publish, then read it on the front end.
     content = '<!-- wp:paragraph -->\n<p>Written in the block editor &amp; saved.</p>\n<!-- /wp:paragraph -->'
     for role in ['administrator', 'editor']:
@@ -368,6 +409,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 name, role, method, path, body = request[:5]
                 agent = request[5] if len(request) > 5 else None
                 host = request[6] if len(request) > 6 else None
+                permalinks = request[7] if len(request) > 7 else None
                 case_id = PREFIX + name
                 if selected not in (None, PREFIX, case_id):
                     continue
@@ -380,6 +422,12 @@ def cases(native, root, local, binary, config, selected, fetch):
                 diffs = []
                 if write:
                     native.wp('eval-file', checkpoint_php, 'save', str(prepared))
+                    if permalinks:
+                        # Set on the reference, then carried to the target;
+                        # the checkpoint restore below undoes both.
+                        native.wp('rewrite', 'structure', permalinks)
+                        if not snapshot('transfer')['passed']:
+                            raise RuntimeError('Editor permalink setup differs')
                     time.sleep(1.05 - time.time() % 1)
                 try:
                     if method == 'FLOW':
@@ -402,6 +450,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             diffs.append({'field': 'document-isolation-policy', 'reference': policy['reference'],
                                           'wprs': policy['wprs']})
                     if write:
+                        align_edit_locks(native)
                         after = snapshot('compare')
                         if not after['passed']:
                             diffs.append({'field': 'database-state', 'differences': after['differences']})

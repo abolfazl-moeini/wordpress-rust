@@ -266,8 +266,19 @@ fn wp_logout_url(ctx: &mut Ctx, redirect: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// wp_create_nonce( $action ) for the logged-out visitor.
+/// wp_create_nonce() for a logged-out visitor. wp_get_session_token() reads
+/// the logged-in cookie without validating it, so a stale cookie's token
+/// still enters the nonce.
 fn nonce(ctx: &mut Ctx, action: &str) -> Result<Vec<u8>> {
-    wprs_auth::cookie::wp_create_nonce(ctx, &s(action), 0, b"").map_err(|e| e.to_string())
+    let siteurl = option_bytes(ctx, "siteurl")?;
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+    let token = wprs_auth::cookie::session_token(
+        ctx.cookies
+            .iter()
+            .find(|(name, _)| *name == names.logged_in.as_bytes())
+            .map(|(_, value)| value.as_slice()),
+    );
+    wprs_auth::cookie::wp_create_nonce(ctx, &s(action), 0, &token).map_err(|e| e.to_string())
 }
 
 /// wp_sanitize_redirect for URLs it leaves unchanged.
@@ -1737,8 +1748,41 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     ) {
         return unsupported(&format!("the {action} action"));
     }
-    if auth_cookies && action != "logout" {
+    // wp_signon() with a username and a password authenticates them alone:
+    // wp_authenticate_cookie() only applies when both are empty, so a login
+    // POST with credentials does not depend on existing auth cookies.
+    let credentials = |name: &str| {
+        raw_post
+            .get(&key(name))
+            .is_some_and(|value| matches!(value, Value::String(v) if !v.is_empty()))
+    };
+    let credential_login =
+        ctx.method == "POST" && action == "login" && credentials("log") && credentials("pwd");
+    if auth_cookies && action != "logout" && !credential_login {
         return unsupported("wp-login.php screens with authentication cookies");
+    }
+    let mut cookie_user = 0;
+    if auth_cookies && credential_login {
+        // A failed login renders as the cookie's user: only stale cookies
+        // (no current user) are ported for that. A successful one does not
+        // depend on them.
+        let names = wprs_auth::cookie::CookieNames::new(&option_bytes(ctx, "siteurl")?);
+        let cookie = |name: &str| {
+            ctx.cookies
+                .iter()
+                .find(|(n, _)| n == name.as_bytes())
+                .map(|(_, v)| v.clone())
+        };
+        let (auth, logged) = (cookie(&names.auth), cookie(&names.logged_in));
+        let user = wprs_auth::cookie::determine_current_user(
+            ctx,
+            auth.as_deref(),
+            logged.as_deref(),
+            false,
+            false,
+        )
+        .map_err(|e| e.to_string())?;
+        cookie_user = user;
     }
 
     let html_type = option_bytes(ctx, "html_type")?;
@@ -1829,6 +1873,9 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     }
     if ctx.method == "POST" && action == "login" {
         match crate::login_post::authenticate(ctx, &raw_post, &post, &get)? {
+            crate::login_post::Outcome::Failure(_) if cookie_user != 0 => {
+                return unsupported("failed login POSTs from a logged-in session");
+            }
             crate::login_post::Outcome::Failure(errors) => failures = errors,
             crate::login_post::Outcome::CookieError {
                 user,

@@ -60,7 +60,10 @@ pub(crate) fn delete<C: RestContext + 'static>(
             status: 410,
         }));
     }
-    if !matches!(status.as_slice(), b"draft" | b"pending" | b"trash") {
+    // A published pattern is deleted with force (the Patterns screens);
+    // wp_delete_object_term_relationships then recounts its categories.
+    let published_pattern = force && ty.synced_pattern && status == b"publish";
+    if !matches!(status.as_slice(), b"draft" | b"pending" | b"trash") && !published_pattern {
         return unsupported("REST deletion outside draft/pending/trash posts");
     }
     delete_checks(ctx, ty, id, &status)?;
@@ -76,7 +79,19 @@ pub(crate) fn delete<C: RestContext + 'static>(
     }
     if force {
         let previous = posts::written_response(ctx, ty, id)?.data;
+        let mut recount = Vec::new();
+        for (taxonomy, _) in ty.taxonomies {
+            recount.push((
+                *taxonomy,
+                crate::post_save::object_tt_ids(ctx, id, taxonomy)?,
+            ));
+        }
         delete_rows(ctx, id)?;
+        for (taxonomy, tt_ids) in recount {
+            if !tt_ids.is_empty() {
+                crate::post_save::update_term_count(ctx, &tt_ids, taxonomy)?;
+            }
+        }
         return Ok(Ok(RestResponse::new(assoc(vec![
             ("deleted", Value::Bool(true)),
             ("previous", previous),

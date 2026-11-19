@@ -125,6 +125,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     if route == crate::media_sideload::SIDELOAD_ROUTE
         || route == crate::media_sideload::FINALIZE_ROUTE
         || route == crate::media_sideload::POST_PROCESS_ROUTE
+        || route == crate::media_edit::EDIT_ROUTE
     {
         // id, image_size, convert_format and sub_sizes are validated by
         // media_sideload::validate_params; no query arguments are registered.
@@ -737,6 +738,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | r"/wp/v2/media/(?P<id>[\d]+)"
                                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                                 | r"/wp/v2/pages/(?P<id>[\d]+)"
+                                | r"/wp/v2/blocks/(?P<id>[\d]+)"
                                 | "/wp/v2/categories"
                                 | "/wp/v2/tags"
                                 | "/wp/v2/wp_pattern_category"

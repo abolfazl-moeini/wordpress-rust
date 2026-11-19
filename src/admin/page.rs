@@ -743,7 +743,7 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         &format!("{{\"user_id\":\"0\",\"nonce\":\"{reset}\"}}"),
     );
     let rest_nonce = nonce(ctx, "wp_rest")?;
-    // sanitize_url( get_rest_url() ).
+    // 'root' => sanitize_url( get_rest_url() ).
     let root = rest_url(ctx)?;
     admin.scripts.localize_raw(
         "wp-api-request",

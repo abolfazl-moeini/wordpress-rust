@@ -28,6 +28,7 @@ pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};
 pub use post_save::{wp_insert_draft_page, wp_update_post_fields};
 pub mod json;
 mod media;
+mod media_edit;
 mod media_sideload;
 pub mod media_writes;
 pub mod navigation_fallback;
@@ -341,9 +342,11 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/media/(?P<id>[\d]+)/sideload"
                 | r"/wp/v2/media/(?P<id>[\d]+)/finalize"
                 | r"/wp/v2/media/(?P<id>[\d]+)/post-process"
+                | r"/wp/v2/media/(?P<id>[\d]+)/edit"
                 | "/wp/v2/posts"
                 | "/wp/v2/pages"
                 | "/wp/v2/blocks"
+                | r"/wp/v2/blocks/(?P<id>[\d]+)"
                 | r"/wp/v2/users/(?P<id>[\d]+)"
                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                 | r"/wp/v2/pages/(?P<id>[\d]+)"
@@ -716,6 +719,7 @@ fn permission<C: RestContext>(
         (media_sideload::POST_PROCESS_ROUTE, "POST") => {
             posts::write_permission(ctx, &posts::ATTACHMENT, matched, false)
         }
+        (media_edit::EDIT_ROUTE, "POST") => media_sideload::permission(ctx, matched),
         (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
         }
@@ -1159,6 +1163,7 @@ fn dispatch<C: RestContext + 'static>(
             "sticky",
             "categories",
             "tags",
+            "wp_pattern_category",
             "meta",
             "featured_media",
             "format",
@@ -1282,6 +1287,10 @@ fn dispatch<C: RestContext + 'static>(
     }
     let files: &[(Vec<u8>, media_writes::UploadedFile)] =
         multipart.as_ref().map_or(&[], |m| m.files.as_slice());
+    if let Some(mut response) = templates::validate_params(route_pattern, method, get)? {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
     if let Some(mut response) =
         font_families::validate_params(ctx, route_pattern, method, get, files)?
     {
@@ -1343,11 +1352,22 @@ fn dispatch<C: RestContext + 'static>(
                     (media_sideload::POST_PROCESS_ROUTE, "POST") => {
                         media_sideload::post_process(ctx, &matched)
                     }
+                    (media_edit::EDIT_ROUTE, "POST") => media_edit::edit(ctx, &matched, get),
                     (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         media_writes::update(ctx, &matched, get)
                     }
                     (r"/wp/v2/media/(?P<id>[\d]+)", "DELETE") => {
                         media_writes::delete(ctx, &matched, get)
+                    }
+                    ("/wp/v2/blocks", "POST") => post_save::create(ctx, &posts::WP_BLOCK, get),
+                    (r"/wp/v2/blocks/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        post_save::update(ctx, &posts::WP_BLOCK, &matched, get)
+                    }
+                    (r"/wp/v2/blocks/(?P<id>[\d]+)", "DELETE") => {
+                        post_deletes::delete(ctx, &posts::WP_BLOCK, &matched, get)
+                    }
+                    ("/wp/v2/wp_pattern_category", "POST") => {
+                        term_writes::create(ctx, &terms::WP_PATTERN_CATEGORY, get)
                     }
                     ("/wp/v2/posts", "POST") => post_save::create(ctx, &posts::POST, get),
                     ("/wp/v2/pages", "POST") => post_save::create(ctx, &posts::PAGE, get),
@@ -1412,6 +1432,9 @@ fn dispatch<C: RestContext + 'static>(
                     (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         post_save::update(ctx, &posts::PAGE, &matched, get)
                     }
+                    ("/wp/v2/users/me", "POST" | "PUT" | "PATCH") => {
+                        users::update_current_item(ctx, get)
+                    }
                     ("/wp/v2/settings", "POST" | "PUT" | "PATCH") => {
                         settings::update_item(ctx, get)
                     }
@@ -1457,6 +1480,9 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/pages/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::PAGE, &matched, &query)
+                    }
+                    r"/wp/v2/blocks/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::WP_BLOCK, &matched, &query)
                     }
                     "/wp/v2/users" => users::get_items(ctx, &query),
                     "/wp/v2/search" => search::get_items(ctx, &query),
@@ -1886,10 +1912,14 @@ pub fn serve<C: RestContext + 'static>(
     };
     if !matches!(
         method.as_str(),
-        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
+        "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
     ) {
         return unsupported(format!("REST {method} requests"));
     }
+    // A HEAD request runs the route's GET handler (no core route registers
+    // HEAD) and is served without a body.
+    let head = method == "HEAD";
+    let method = if head { "GET".to_string() } else { method };
     let mut headers: Vec<(String, String)> = Vec::new();
     let charset = string_of(
         wprs_options::get(ctx, "blog_charset", None)?,
@@ -2052,6 +2082,14 @@ pub fn serve<C: RestContext + 'static>(
         None => {}
     }
     let status = result.status;
+    if head {
+        // serve_request returns before response_to_data and the echo.
+        return Ok(Response {
+            status,
+            headers,
+            body: Vec::new(),
+        });
+    }
     let data = response_to_data(ctx, get, result)?;
     require_unhooked(ctx, "rest_pre_echo_response")?;
     let body = json::encode(&data)?;
