@@ -9,8 +9,9 @@ Carry the next task forward through automatic continuations until the spec's
 acceptance criteria are met. Commit verified slices regularly.
 
 This is an active implementation goal, not a claim that the app can run while
-closed or that the machine will remain awake. A genuine blocker may need owner
-input; continue any independent authorized work while that question is open.
+closed or that the machine will remain awake. Owner instruction 2026-11-20: no
+questions go to the owner. Every decision is delegated, so decide it, record it
+and continue (see AGENTS.md).
 Never hide parity failures or claim unfinished milestones are complete.
 
 Docker remains deferred. Use the native PHP/MySQL reference. Read `AGENTS.md`
