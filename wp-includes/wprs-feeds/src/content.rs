@@ -1017,16 +1017,89 @@ pub fn run_shortcode<C: FeedContext>(ctx: &mut C, content: Vec<u8>) -> Result<Ve
     }
     Ok(content)
 }
-fn autoembed_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
-    Ok(text(&autoembed(&arg(a))?))
+fn autoembed_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&autoembed(ctx, &arg(a))?))
 }
-/// WP_Embed::autoembed for content without URLs to embed.
-pub fn autoembed(content: &[u8]) -> Result<Vec<u8>, FeedError> {
-    let content = autop::replace_in_html_tags(content, b"\n", b"<!-- wp-line-break -->")?;
+/// WP_Embed::autoembed: URLs on their own line or in their own paragraph go
+/// through WP_Embed::shortcode() (autoembed_callback, linkifunknown off).
+pub fn autoembed<C: FeedContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let mut content = autop::replace_in_html_tags(content, b"\n", b"<!-- wp-line-break -->")?;
     if pcre::preg_match(b"#(^|\\s|>)https?://#i", &content)?.is_some() {
-        return unsupported("oEmbed auto-embeds");
+        for pattern in [
+            b"|^(\\s*)(https?://[^\\s<>\"]+)(\\s*)$|im".as_slice(),
+            b"|(<p(?: [^>]*)?>\\s*)(https?://[^\\s<>\"]+)(\\s*<\\/p>)|i".as_slice(),
+        ] {
+            let mut urls = Vec::new();
+            pcre::preg_replace_callback(pattern, &content, None, |subject, g, _| {
+                let part = |i: usize| {
+                    g.get(i)
+                        .copied()
+                        .flatten()
+                        .map_or(&b""[..], |(a, b)| &subject[a..b])
+                };
+                urls.push(part(2).to_vec());
+            })?;
+            let mut embedded = Vec::new();
+            for url in urls {
+                embedded.push(embed_url(ctx, &url)?);
+            }
+            let mut next = embedded.into_iter();
+            content = pcre::preg_replace_callback(pattern, &content, None, |subject, g, out| {
+                let part = |i: usize| {
+                    g.get(i)
+                        .copied()
+                        .flatten()
+                        .map_or(&b""[..], |(a, b)| &subject[a..b])
+                };
+                out.extend_from_slice(part(1));
+                out.extend(next.next().unwrap_or_default());
+                out.extend_from_slice(part(3));
+            })?
+            .0;
+        }
     }
     Ok(replace(&content, b"<!-- wp-line-break -->", b"\n"))
+}
+
+/// WP_Embed::shortcode( array(), $url ) for an auto-embedded URL: the
+/// internal handlers (wp_embed_handler_audio/video, which return a shortcode
+/// for do_shortcode() to render); YouTube embed URLs and oEmbed providers
+/// refuse.
+fn embed_url<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
+    for hook in [
+        "embed_handler_html",
+        "wp_embed_handler_audio",
+        "wp_embed_handler_video",
+        "wp_audio_embed_handler",
+        "wp_video_embed_handler",
+        "wp_audio_extensions",
+        "wp_video_extensions",
+        "embed_defaults",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
+        }
+    }
+    let url = replace(url, b"&amp;", b"&");
+    // Handlers by priority: youtube_embed_url (10), then audio and video
+    // (9999).
+    if pcre::preg_match(
+        b"#https?://(www\\.)?youtube\\.com/(?:v|embed)/([^/]+)#i",
+        &url,
+    )?
+    .is_some()
+    {
+        return unsupported("YouTube embed URLs");
+    }
+    if pcre::preg_match(b"#^https?://.+?\\.(mp3|ogg|flac|m4a|wav)$#i", &url)?.is_some() {
+        let src = esc_url(ctx, &url)?;
+        return Ok([b"[audio src=\"".as_slice(), &src, b"\" /]"].concat());
+    }
+    if pcre::preg_match(b"#^https?://.+?\\.(mp4|m4v|webm|ogv|flv)$#i", &url)?.is_some() {
+        let src = esc_url(ctx, &url)?;
+        return Ok([b"[video  src=\"".as_slice(), &src, b"\" /]"].concat());
+    }
+    unsupported("oEmbed auto-embeds")
 }
 fn do_blocks_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     let content = arg(a);

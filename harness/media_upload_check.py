@@ -850,6 +850,13 @@ def programs(data):
         ('rest-edit-text', [raw('notes.txt', prose, 'text/plain'),
                             json_step('POST', '/wp/v2/media/{last}/edit', {
                                 'src': upload_url('notes.txt'), 'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]})]),
+        # Auto-embeds through the internal handlers: audio and video file
+        # URLs on their own line or in their own paragraph become [audio] /
+        # [video] shortcodes; a URL inside a sentence stays text.
+        ('front-media-autoembed-files', [json_step('POST', '/wp/v2/posts', {
+                                             'title': 'Auto-embeds', 'status': 'publish',
+                                             'content': 'Listen:\n\nhttp://example.org/song.mp3\n\n<p>https://example.org/clip.mp4</p>\n\n<p> http://example.org/CLIP.WEBM </p>\n\nSee http://example.org/a.mp3 here.'}),
+                                         page('/?p={last}')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
