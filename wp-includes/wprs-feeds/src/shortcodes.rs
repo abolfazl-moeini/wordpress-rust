@@ -535,9 +535,6 @@ fn video_shortcode<C: FeedContext>(
             "wp_video_shortcode",
         ],
     )?;
-    if ctx.is_admin() {
-        return unsupported("video shortcode in wp-admin");
-    }
     let types = ["mp4", "m4v", "webm", "ogv", "flv"];
     let mut defaults = PhpArray::new();
     for (name, value) in [
@@ -556,7 +553,28 @@ fn video_shortcode<C: FeedContext>(
     for ext in types {
         defaults.insert(key(ext), text(b""));
     }
-    let atts = shortcode_atts(ctx, defaults, attr, "video")?;
+    let mut atts = shortcode_atts(ctx, defaults, attr, "video")?;
+    if ctx.is_admin() {
+        // Shrink the video so it isn't huge in the admin.
+        let numeric = |v: Option<&Value>| match v {
+            Some(Value::Int(n)) => Some(*n as f64),
+            Some(Value::String(s)) => std::str::from_utf8(s)
+                .ok()
+                .and_then(|t| t.trim().parse::<f64>().ok()),
+            _ => None,
+        };
+        let (Some(width), Some(height)) = (
+            numeric(atts.get(&key("width"))),
+            numeric(atts.get(&key("height"))),
+        ) else {
+            return unsupported("non-numeric video sizes in wp-admin");
+        };
+        if width > 640.0 {
+            let shrunk = (height * 640.0 / width).round();
+            atts.insert(key("height"), Value::Float(shrunk));
+            atts.insert(key("width"), Value::Int(640));
+        }
+    }
     // global $content_width: no bundled block theme sets it.
     let get = |name: &str| atts.get(&key(name)).cloned().unwrap_or(Value::Null);
     let mut sources: Vec<&str> = types.to_vec();
@@ -577,17 +595,20 @@ fn video_shortcode<C: FeedContext>(
         if !media_type_matches(&src, &types) {
             return embedded_link(ctx, b"wp-embedded-video", &src);
         }
-        sources.insert(0, "src");
         true
     } else {
         typed_source(&get, &types)
     };
-    if !primary {
-        if attached_media(ctx, post_id, "video")?.is_none() {
+    if src.to_bool() {
+        sources.insert(0, "src");
+    } else if !primary {
+        let Some(url) = attached_media(ctx, post_id, "video")? else {
             return Ok(Vec::new());
-        }
-        return unsupported("video shortcode for attached video");
+        };
+        atts.insert(key("src"), Value::String(url));
+        sources.insert(0, "src");
     }
+    let get = |name: &str| atts.get(&key(name)).cloned().unwrap_or(Value::Null);
     ctx.enqueue_mediaelement(true)?;
     let mut attrs: Vec<Vec<u8>> = Vec::new();
     let class = bytes(&get("class"));

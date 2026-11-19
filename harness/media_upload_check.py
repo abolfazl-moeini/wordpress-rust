@@ -730,6 +730,12 @@ def programs(data):
         ('raw-mp4-h264', [raw('clip.mp4', video['64x48'], 'video/mp4'), get('/wp/v2/media/{last}')]),
         ('raw-mp4-sizes', [raw('wide.mp4', video['320x240'], 'video/mp4'), raw('short.mp4', video['160x90'], 'video/mp4'),
                            raw('tall.mp4', video['48x64'], 'video/mp4')]),
+        # [video] without a source on a post with attached video.
+        ('front-media-video-attached', [json_step('POST', '/wp/v2/posts', {
+                                            'title': 'Attached video', 'slug': 'attached-video-shortcode', 'status': 'publish',
+                                            'content': '[video]\n\n[video width="320" height="180" autoplay="1"]'}),
+                                        raw_route('clip.mp4', video['320x240'], 'video/mp4', '/wp/v2/media&post={last}'),
+                                        page('/?name=attached-video-shortcode')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
