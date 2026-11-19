@@ -540,10 +540,21 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
     let Some(old) = old else {
         return super::screens::die(ctx, &admin, "Invalid user ID.", None, 500);
     };
+    // sanitize_url( $_REQUEST['wp_http_referer'] ), then remove_query_arg(
+    // array( 'update', 'delete_count', 'user_id' ) ).
     let referer = request_text("wp_http_referer")?;
-    if !empty(&referer) {
-        return unsupported("user-edit.php with a wp_http_referer argument");
-    }
+    let referer = if empty(&referer) {
+        Vec::new()
+    } else {
+        let clean =
+            match wprs_formatting::url::esc_url_raw(ctx, Value::String(referer), Value::Null)
+                .map_err(|e| format!("sanitize_url: {e:?}"))?
+            {
+                Value::String(s) => s,
+                _ => Vec::new(),
+            };
+        super::terms::remove_args(ctx, &["update", "delete_count", "user_id"], &clean)?
+    };
     if profile
         && (request
             .get
@@ -596,7 +607,15 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
             let base = login::admin_url(ctx, "user-edit.php", "admin")?;
             super::terms::add_args(ctx, &[("user_id", Value::Int(user_id))], &base)?
         };
-        let location = super::terms::add_args(ctx, &[("updated", Value::Bool(true))], &link)?;
+        let mut location = super::terms::add_args(ctx, &[("updated", Value::Bool(true))], &link)?;
+        if !referer.is_empty() {
+            let encoded = wprs_formatting::query_arg::urlencode(&referer);
+            location = super::terms::add_args(
+                ctx,
+                &[("wp_http_referer", Value::String(encoded))],
+                &location,
+            )?;
+        }
         let headers = page::response_headers(ctx, &admin)?;
         return login::redirect(ctx, headers, location, 302);
     }

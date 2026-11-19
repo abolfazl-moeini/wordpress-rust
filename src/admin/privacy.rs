@@ -31,7 +31,7 @@ pub(crate) fn prepare(
     ctx: &mut Ctx,
     admin: &mut Admin,
     query: &str,
-) -> Result<std::result::Result<(), Response>> {
+) -> Result<std::result::Result<bool, Response>> {
     let request = Request::parse(ctx, query)?;
     if !admin.can(ctx, "manage_privacy_options")? {
         return Ok(Err(super::screens::die(
@@ -42,11 +42,19 @@ pub(crate) fn prepare(
             500,
         )?));
     }
-    if let Some((key, _)) = request.get.iter().next() {
-        if matches!(key, wprs_php::Key::String(k) if k == b"tab") {
-            return unsupported("the privacy policy guide");
-        }
+    let guide = matches!(
+        request.get.get(&wprs_php::Key::from_bytes(b"tab".to_vec())),
+        Some(Value::String(t)) if t == b"policyguide"
+    );
+    if request.get.iter().count() != usize::from(guide) {
         return unsupported("options-privacy.php with query arguments");
+    }
+    if guide {
+        // privacy-policy-guide.php: no help tabs and no parent file.
+        admin.title = "Privacy Policy Guide".into();
+        admin.admin_body_class = " privacy-settings ".into();
+        admin.enqueue_script("privacy-tools")?;
+        return Ok(Ok(true));
     }
     for hook in ["wp_dropdown_pages", "get_pages", "list_pages", "page_link"] {
         require_unhooked(ctx, hook)?;
@@ -83,7 +91,7 @@ pub(crate) fn prepare(
         match action.as_str() {
             "set-privacy-page" => set_privacy_page(ctx, admin, &request)?,
             "create-privacy-page" => {
-                return unsupported("creating the privacy policy page (its default content)");
+                return create_privacy_page(ctx, admin).map(Err);
             }
             _ => {}
         }
@@ -107,7 +115,7 @@ pub(crate) fn prepare(
     }
     admin.parent_file = "options-general.php".into();
     admin.enqueue_script("privacy-tools")?;
-    Ok(Ok(()))
+    Ok(Ok(false))
 }
 
 /// The set-privacy-page action.
@@ -144,14 +152,142 @@ fn set_privacy_page(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Resu
 }
 
 /// options-privacy.php after admin-header.php.
-pub(crate) fn render(ctx: &mut Ctx) -> Result<String> {
+/// The header both privacy tabs print, with the active tab.
+fn tabs(ctx: &mut Ctx, guide_active: bool) -> Result<String> {
     let settings = login::admin_url(ctx, "options-privacy.php", "admin")?;
     let settings = esc_url(ctx, &settings)?;
     let guide = login::admin_url(ctx, "options-privacy.php?tab=policyguide", "admin")?;
     let guide = esc_url(ctx, &guide)?;
-    let mut out = format!(
-        "<div class=\"privacy-settings-header\">\n\t<div class=\"privacy-settings-title-section\">\n\t\t<h1>\n\t\t\tPrivacy\t\t</h1>\n\t</div>\n\n\t<nav class=\"privacy-settings-tabs-wrapper hide-if-no-js\" aria-label=\"Secondary menu\">\n\t\t<a href=\"{settings}\" class=\"privacy-settings-tab active\" aria-current=\"true\">\n\t\t\tSettings\t\t</a>\n\n\t\t<a href=\"{guide}\" class=\"privacy-settings-tab\">\n\t\t\tPolicy Guide\t\t</a>\n\t</nav>\n</div>\n\n<hr class=\"wp-header-end\">\n\n<div class=\"notice notice-error hide-if-js\"><p>The Privacy Settings require JavaScript.</p></div>\n<div class=\"privacy-settings-body hide-if-no-js\">\n\t<h2>Privacy Settings</h2>\n\t<p>\n\t\tAs a website owner, you may need to follow national or international privacy laws. For example, you may need to create and display a privacy policy.\t\tIf you already have a Privacy Policy page, please select it below. If not, please create one.\t</p>\n\t<p>\n\t\tThe new page will include help and suggestions for your privacy policy.\t\tHowever, it is your responsibility to use those resources correctly, to provide the information that your privacy policy requires, and to keep that information current and accurate.\t</p>\n\t<p>\n\t\tAfter your Privacy Policy page is set, you should edit it.\t\tYou should also review your privacy policy from time to time, especially after installing or updating any themes or plugins. There may be changes or new suggested information for you to consider adding to your policy.\t</p>\n\t<p>\n\t\t"
+    let header = format!(
+        "<div class=\"privacy-settings-header\">\n\t<div class=\"privacy-settings-title-section\">\n\t\t<h1>\n\t\t\tPrivacy\t\t</h1>\n\t</div>\n\n\t<nav class=\"privacy-settings-tabs-wrapper hide-if-no-js\" aria-label=\"Secondary menu\">\n\t\t<a href=\"{settings}\" class=\"privacy-settings-tab active\" aria-current=\"true\">\n\t\t\tSettings\t\t</a>\n\n\t\t<a href=\"{guide}\" class=\"privacy-settings-tab\">\n\t\t\tPolicy Guide\t\t</a>\n\t</nav>\n</div>\n\n<hr class=\"wp-header-end\">\n\n<div class=\"notice notice-error hide-if-js\"><p>The Privacy Settings require JavaScript.</p></div>\n"
     );
+    Ok(if guide_active {
+        header
+            .replace(
+                "privacy-settings-tab active\" aria-current=\"true\"",
+                "privacy-settings-tab\"",
+            )
+            .replace(
+                &format!("href=\"{guide}\" class=\"privacy-settings-tab\""),
+                &format!(
+                    "href=\"{guide}\" class=\"privacy-settings-tab active\" aria-current=\"true\""
+                ),
+            )
+    } else {
+        header
+    })
+}
+
+/// privacy-policy-guide.php after admin-header.php: the description-mode
+/// default content and WP_Privacy_Policy_Content::privacy_policy_guide()
+/// with the core "WordPress" section (no plugin sections; the suggested
+/// content meta that marks updates or removals refuses at admin_init).
+fn render_guide(ctx: &mut Ctx) -> Result<String> {
+    for hook in [
+        "wp_get_default_privacy_policy_content",
+        "bloginfo_url",
+        "home_url",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let home = super::page::option_bytes(ctx, "home")?;
+    if !home
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || b":/.-_".contains(b))
+    {
+        return unsupported("privacy policy content for site URLs the display filters change");
+    }
+    let text = wprs_admin::upgrade::privacy_policy_text(&home);
+    suggested_policy_text(ctx, &text)?;
+    let mut out = tabs(ctx, true)?;
+    out.push_str(
+        &include_str!("templates/privacy_policy_guide.html")
+            .replace("{policy_text}", &super::page::lossy(&text)),
+    );
+    Ok(out)
+}
+
+/// The `_wp_suggested_privacy_policy_content` rows of the policy page.
+pub(crate) fn suggested_meta(ctx: &mut Ctx, page: i64) -> Result<Vec<Value>> {
+    let p = ctx.table_prefix();
+    Ok(ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {p}postmeta WHERE post_id = {page} AND meta_key = '_wp_suggested_privacy_policy_content' ORDER BY meta_id"
+        ))
+        .map_err(|e| e.to_string())?
+        .iter()
+        .map(|v| wprs_php::storage::decode_stored(v))
+        .collect())
+}
+
+/// Whether a cached entry is the core "WordPress" text, unchanged and not
+/// marked removed.
+pub(crate) fn is_core_entry(entry: &Value, text: &[u8]) -> bool {
+    let Value::Array(entry) = entry else {
+        return false;
+    };
+    let get = |k: &str| entry.get(&wprs_php::Key::from_bytes(k.as_bytes().to_vec()));
+    matches!(get("plugin_name"), Some(Value::String(n)) if n == b"WordPress")
+        && matches!(get("policy_text"), Some(Value::String(t)) if t == text)
+        && get("removed").is_none_or(|r| !r.to_bool())
+}
+
+/// WP_Privacy_Policy_Content::get_suggested_policy_text() with only the
+/// core section: the first visit caches it on the policy page with its
+/// `added` time; an unchanged cache is left alone. Other states refuse.
+fn suggested_policy_text(ctx: &mut Ctx, text: &[u8]) -> Result<()> {
+    let page = option(ctx, "wp_page_for_privacy_policy")?.to_int();
+    if page == 0 {
+        return Ok(());
+    }
+    let old = suggested_meta(ctx, page)?;
+    match old.as_slice() {
+        [] => {
+            for hook in [
+                "add_post_metadata",
+                "add_post_meta",
+                "added_post_meta",
+                "delete_post_metadata",
+                "sanitize_post_meta__wp_suggested_privacy_policy_content",
+                "sanitize_post_meta__wp_suggested_privacy_policy_content_for_page",
+            ] {
+                require_unhooked(ctx, hook)?;
+            }
+            let now = wprs_auth::cookie::AuthContext::now(ctx);
+            let mut entry = wprs_php::PhpArray::new();
+            for (key, value) in [
+                ("plugin_name", Value::String(b"WordPress".to_vec())),
+                ("policy_text", Value::String(text.to_vec())),
+                ("added", Value::Int(now)),
+            ] {
+                entry.insert(wprs_php::Key::from_bytes(key.as_bytes().to_vec()), value);
+            }
+            let page = u64::try_from(page).map_err(|_| "negative page ID")?;
+            wprs_model::meta::add(
+                ctx,
+                wprs_model::meta::MetaType::Post,
+                page,
+                b"_wp_suggested_privacy_policy_content",
+                Value::Array(entry),
+                false,
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(())
+        }
+        [entry] if is_core_entry(entry, text) => Ok(()),
+        _ => unsupported("privacy policy suggestions that changed or come from plugins"),
+    }
+}
+
+/// options-privacy.php after admin-header.php.
+pub(crate) fn render(ctx: &mut Ctx, guide: bool) -> Result<String> {
+    if guide {
+        return render_guide(ctx);
+    }
+    let guide = login::admin_url(ctx, "options-privacy.php?tab=policyguide", "admin")?;
+    let guide = esc_url(ctx, &guide)?;
+    let mut out = tabs(ctx, false)?;
+    out.push_str("<div class=\"privacy-settings-body hide-if-no-js\">\n\t<h2>Privacy Settings</h2>\n\t<p>\n\t\tAs a website owner, you may need to follow national or international privacy laws. For example, you may need to create and display a privacy policy.\t\tIf you already have a Privacy Policy page, please select it below. If not, please create one.\t</p>\n\t<p>\n\t\tThe new page will include help and suggestions for your privacy policy.\t\tHowever, it is your responsibility to use those resources correctly, to provide the information that your privacy policy requires, and to keep that information current and accurate.\t</p>\n\t<p>\n\t\tAfter your Privacy Policy page is set, you should edit it.\t\tYou should also review your privacy policy from time to time, especially after installing or updating any themes or plugins. There may be changes or new suggested information for you to consider adding to your policy.\t</p>\n\t<p>\n\t\t");
     let id = option(ctx, "wp_page_for_privacy_policy")?.to_int();
     let page = if id != 0 { post_row(ctx, id)? } else { None };
     let exists = page
@@ -207,4 +343,43 @@ pub(crate) fn render(ctx: &mut Ctx) -> Result<String> {
     }
     out.push_str("</table>\n</div>\n\n");
     Ok(out)
+}
+
+/// The create-privacy-page action: a draft page with the default policy
+/// content, then the editor. A failed insert is not ported.
+fn create_privacy_page(ctx: &mut Ctx, admin: &mut Admin) -> Result<Response> {
+    for hook in [
+        "wp_get_default_privacy_policy_content",
+        "bloginfo_url",
+        "home_url",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    // get_bloginfo( 'url', 'display' ): home_url() through the bloginfo
+    // display filters, which leave a plain site URL unchanged.
+    let home = super::page::option_bytes(ctx, "home")?;
+    if !home
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || b":/.-_".contains(b))
+    {
+        return unsupported("privacy policy content for site URLs the display filters change");
+    }
+    let content = wprs_admin::upgrade::default_privacy_policy_content(&home);
+    let author = i64::try_from(admin.user_id).map_err(|_| "user IDs past i64")?;
+    let Some(id) = wprs_rest::wp_insert_draft_page(ctx, author, b"Privacy Policy", &content)
+        .map_err(|e| e.to_string())?
+    else {
+        return unsupported("the privacy page creation error");
+    };
+    require_unhooked(ctx, "update_option_wp_page_for_privacy_policy")?;
+    wprs_options::update(
+        ctx,
+        "wp_page_for_privacy_policy",
+        Value::Int(id),
+        &Value::Null,
+    )
+    .map_err(|e| e.to_string())?;
+    let location = login::admin_url(ctx, &format!("post.php?post={id}&action=edit"), "admin")?;
+    let headers = super::page::response_headers(ctx, admin)?;
+    login::redirect(ctx, headers, location, 302)
 }

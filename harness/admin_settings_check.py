@@ -23,6 +23,11 @@ SCREENS = [
     ('writing-subscriber', 'subscriber', '/wp-admin/options-writing.php'),
     ('privacy', 'administrator', '/wp-admin/options-privacy.php'),
     ('privacy-editor', 'editor', '/wp-admin/options-privacy.php'),
+    ('privacy-guide', 'administrator', '/wp-admin/options-privacy.php?tab=policyguide'),
+    ('privacy-guide-author', 'author', '/wp-admin/options-privacy.php?tab=policyguide'),
+    # After the guide cached core's text: the next screens check it again.
+    ('privacy-guide-again', 'administrator', '/wp-admin/options-privacy.php?tab=policyguide'),
+    ('media-after-guide', 'administrator', '/wp-admin/options-media.php'),
 ]
 
 # Compared after changing the options both screens print.
@@ -96,6 +101,9 @@ PROGRAMS = [
     ('privacy-set-draft', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('52')),
     ('privacy-unset', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('0')),
     ('privacy-set-missing', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('9999')),
+    ('privacy-create', 'administrator', 'POST', '/wp-admin/options-privacy.php',
+     [('action', 'create-privacy-page'), ('_wpnonce', '{nonce:createprivacy}'),
+      ('_wp_http_referer', '/wp-admin/options-privacy.php'), ('submit', 'Create')]),
     ('privacy-bad-nonce', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('2', '0123456789')),
     ('privacy-editor', 'editor', 'POST', '/wp-admin/options-privacy.php', privacy('2')),
 ]

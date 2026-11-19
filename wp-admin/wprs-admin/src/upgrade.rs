@@ -255,6 +255,24 @@ fn now<C: SiteInstallContext>(ctx: &mut C) -> Result<(String, String), ModelErro
 }
 
 const PRIVACY_POLICY: &str = include_str!("privacy-policy-content.html");
+
+/// WP_Privacy_Policy_Content::get_default_content( false, false ): the
+/// core text add_suggested_content() registers as "WordPress".
+pub fn privacy_policy_text(url: &[u8]) -> Vec<u8> {
+    let (before, after) = include_str!("privacy-policy-text.html")
+        .split_once("{home_url}")
+        .expect("privacy policy text placeholder");
+    [before.as_bytes(), url, after.as_bytes()].concat()
+}
+
+/// WP_Privacy_Policy_Content::get_default_content() (blocks, no
+/// descriptions) for the site URL get_bloginfo( 'url', 'display' ) returned.
+pub fn default_privacy_policy_content(url: &[u8]) -> Vec<u8> {
+    let (before, after) = PRIVACY_POLICY
+        .split_once("{home_url}")
+        .expect("privacy policy template placeholder");
+    [before.as_bytes(), url, after.as_bytes()].concat()
+}
 const FIRST_POST: &str = "<!-- wp:paragraph -->\n<p>Welcome to WordPress. This is your first post. Edit or delete it, then start writing!</p>\n<!-- /wp:paragraph -->";
 const FIRST_COMMENT: &str = "Hi, this is a comment.\nTo get started with moderating, editing, and deleting comments, please visit the Comments screen in the dashboard.\nCommenter avatars come from <a href=\"https://gravatar.com/\">Gravatar</a>.";
 
@@ -424,10 +442,7 @@ fn install_defaults<C: SiteInstallContext>(
             "deprecated wp_get_default_privacy_policy_content adapter",
         ));
     }
-    let (before, after) = PRIVACY_POLICY
-        .split_once("{home_url}")
-        .expect("privacy policy template placeholder");
-    let content = [before.as_bytes(), &url, after.as_bytes()].concat();
+    let content = default_privacy_policy_content(&url);
     let home = option_bytes(ctx, "home")?;
     let mut fields = post_fields(
         user_id,
