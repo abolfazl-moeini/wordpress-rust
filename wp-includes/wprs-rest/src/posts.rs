@@ -493,6 +493,22 @@ fn thumbnail_id<C: RestContext>(
     .to_int())
 }
 
+/// has_post_thumbnail( $post ).
+fn has_post_thumbnail<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    data: &PostData,
+) -> Result<bool, RestError> {
+    let id = thumbnail_id(ctx, post, data)?;
+    Ok(apply_filters(
+        ctx,
+        "has_post_thumbnail",
+        Value::Bool(id != 0),
+        &[content::post_value(post), Value::Int(id)],
+    )
+    .to_bool())
+}
+
 /// get_post_format (false when the post has no post_format term).
 fn post_format(data: &PostData) -> Option<Vec<u8>> {
     data.terms(b"post_format").next().map(|t| {
@@ -557,8 +573,12 @@ fn post_class<C: RestContext>(
     } else if !field(post, "post_password").is_empty() {
         classes.push(b"post-password-protected".to_vec());
     }
-    if thumbnail_id(ctx, post, data)? != 0 {
-        return unsupported("post classes for posts with thumbnails");
+    // is_attachment() is false: the main query has not run.
+    if wprs_theme::theme_info::current_theme_supports(ctx, "post-thumbnails")?
+        && has_post_thumbnail(ctx, post, data)?
+        && field(post, "post_password").is_empty()
+    {
+        classes.push(b"has-post-thumbnail".to_vec());
     }
     // is_sticky adds a class on the home page (never a REST request) or,
     // as status-sticky, in the admin.

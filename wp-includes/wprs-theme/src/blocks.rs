@@ -293,7 +293,13 @@ pub fn render<C: ThemeContext>(
         Some(b"core/comments-pagination-numbers") => crate::comments::numbers(ctx, block)?,
         Some(b"core/post-comments-form") => crate::comments::form(ctx, block)?,
         Some(b"core/site-logo") => {
-            let stylesheet = crate::bundled::active(ctx)?.stylesheet;
+            // get_theme_mod() reads the mods of get_stylesheet(), bundled
+            // or classic.
+            let stylesheet = match wprs_options::get(ctx, "stylesheet", None)? {
+                Value::String(stylesheet) => stylesheet,
+                _ => return unsupported("non-string stylesheet option"),
+            };
+            let stylesheet = String::from_utf8_lossy(&stylesheet).into_owned();
             let mods = wprs_options::get(ctx, &format!("theme_mods_{stylesheet}"), None)?;
             let logo = if let Value::Array(mods) = mods {
                 registry::array_get(&mods, &["custom_logo"])

@@ -151,3 +151,24 @@ pub const TAG_NAMES: &[(&str, &str)] = &[
     ("right-sidebar", "Right Sidebar"),
     ("wide-blocks", "Wide Blocks"),
 ];
+
+/// current_theme_supports( $feature ) without arguments, for the active
+/// theme: a loaded classic theme's registered supports, else the bundled
+/// block theme's.
+pub fn current_theme_supports<C: crate::ThemeContext>(
+    ctx: &mut C,
+    feature: &str,
+) -> Result<bool, crate::ThemeError> {
+    if crate::classic::loaded(ctx).is_some() {
+        return crate::classic::supports::current_theme_supports(ctx, feature, &[]);
+    }
+    let theme = crate::bundled::active(ctx)?;
+    if theme_support(theme, feature).is_none() {
+        return Ok(false);
+    }
+    let hook = format!("current_theme_supports-{feature}");
+    if ctx.hooks().has(&hook, None, None).to_bool() {
+        return Err(crate::ThemeError::Unsupported(format!("{hook} filters")));
+    }
+    Ok(true)
+}

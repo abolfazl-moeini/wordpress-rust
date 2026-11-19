@@ -2473,7 +2473,9 @@ fn dispatch(
             && route != b"0"
             && (path == "/" || path == "/index.php")
         {
+            wprs_theme::classic::load_theme(ctx).map_err(|error| error.to_string())?;
             wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
+            wprs_theme::classic::init(ctx).map_err(|error| error.to_string())?;
             let route = wprs_php::Value::String(route.clone());
             return wprs_rest::serve(ctx, &route, &get)
                 .map(Some)
