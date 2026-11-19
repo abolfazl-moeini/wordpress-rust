@@ -33,13 +33,17 @@ if ($mode === 'screens') {
     }
     // Tags: one with an ampersand, one with a description, enough for two pages.
     $salt = $term('Salt & Pepper', 'post_tag', ['description' => 'Seasoning <em>tags</em>']);
+    // Quotes and backslashes, slashed as wp_insert_term() expects.
+    $quoted = $term(wp_slash('Quote\'s "double" C:\\dir'), 'post_tag', wp_slash(['description' => 'Path C:\\x\\y and "it\'s"']));
     for ($i = 1; $i <= 21; $i++) {
         $term(sprintf('Tag %02d', $i), 'post_tag');
     }
     wp_set_post_terms($data['ids']['published'], [$salt], 'post_tag', true);
     wp_set_post_terms($data['ids']['second'], [$salt], 'post_tag', true);
     wp_set_post_terms($data['ids']['second'], [$alpha, $beta], 'category', true);
-    $data['terms'] = ['alpha' => $alpha, 'beta' => $beta, 'zeta' => $zeta, 'salt' => $salt, 'default' => 1];
+    // The editor hides two tag columns.
+    update_user_option(get_user_by('login', 'wprs_editor')->ID, 'manageedit-post_tagcolumnshidden', ['description', 'posts'], true);
+    $data['terms'] = ['alpha' => $alpha, 'beta' => $beta, 'zeta' => $zeta, 'salt' => $salt, 'quoted' => $quoted, 'default' => 1];
     $write();
     return;
 }
@@ -52,6 +56,9 @@ $terms['beta'] = $term('Beta child', 'category', ['parent' => $terms['alpha'], '
 $terms['gamma'] = $term('Gamma other', 'category');
 $terms['salt'] = $term('Salt & Pepper', 'post_tag', ['description' => 'Seasoning']);
 $terms['pepper'] = $term('Pepper only', 'post_tag');
+$terms['quoted'] = $term(wp_slash('Back\\slash "tag"'), 'post_tag', wp_slash(['description' => 'Keeps C:\\temp']));
+add_term_meta($terms['gamma'], 'wprs_note', 'deleted with the term');
+add_term_meta($terms['gamma'], 'wprs_note', 'second row');
 $terms['default'] = (int)get_option('default_category');
 $terms['tag'] = (int)get_term_by('slug', 'wprs-tag', 'post_tag')->term_id;
 wp_set_post_terms($ids['published'], [$terms['salt'], $terms['pepper']], 'post_tag', true);
@@ -64,7 +71,7 @@ foreach (['administrator', 'editor', 'author'] as $role) {
     $token = 'wprs-admin-screen-' . $role . '-token-' . str_repeat('0', 16);
     $_COOKIE[LOGGED_IN_COOKIE] = wp_generate_auth_cookie($user->ID, 2000000000, 'logged_in', $token);
     wp_set_current_user($user->ID);
-    $nonces = ['add' => wp_create_nonce('add-tag'), 'bulk' => wp_create_nonce('bulk-tags')];
+    $nonces = ['add' => wp_create_nonce('add-tag'), 'bulk' => wp_create_nonce('bulk-tags'), 'inline' => wp_create_nonce('taxinlineeditnonce')];
     foreach ($terms as $name => $id) {
         $nonces['delete:' . $name] = wp_create_nonce('delete-tag_' . $id);
         $nonces['update:' . $name] = wp_create_nonce('update-tag_' . $id);

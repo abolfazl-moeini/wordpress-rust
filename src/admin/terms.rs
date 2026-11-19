@@ -136,6 +136,31 @@ pub(crate) fn screen_taxonomy(request: &Request) -> Result<Option<&'static Tax>>
     }
 }
 
+/// $_REQUEST['post_type'] for a term screen: the screen's post type and
+/// the admin.php $typenow. Unknown types print PHP warnings into the page.
+fn request_post_type(request: &Request) -> Result<(&'static str, &'static str)> {
+    match request.request("post_type").as_deref() {
+        None => Ok(("post", "")),
+        Some(b"post") => Ok(("post", "post")),
+        Some(b"page") => Ok(("page", "page")),
+        Some(_) => unsupported("term screens for other post types"),
+    }
+}
+
+/// edit-tags.php and term.php's $parent_file and $submenu_file.
+fn menu_files(admin: &mut Admin, tax: &Tax, post_type: &str) {
+    let t = tax.name;
+    if post_type == "post" {
+        admin.parent_file = "edit.php".into();
+        admin.submenu_file = Some(format!("edit-tags.php?taxonomy={t}"));
+    } else {
+        admin.parent_file = format!("edit.php?post_type={post_type}");
+        admin.submenu_file = Some(format!(
+            "edit-tags.php?taxonomy={t}&amp;post_type={post_type}"
+        ));
+    }
+}
+
 /// The term hooks whose default callbacks are inlined here.
 pub(crate) fn require_term_hooks_unhooked(ctx: &mut Ctx, tax: &Tax) -> Result<()> {
     let t = tax.name;
@@ -360,12 +385,7 @@ fn parse_args(request: &Request) -> Result<Args> {
             }
         }
     }
-    if request
-        .request("post_type")
-        .is_some_and(|post_type| post_type != b"post")
-    {
-        return unsupported("term screens for other post types");
-    }
+    request_post_type(request)?;
     let non_empty = |name: &str| {
         request
             .request(name)
@@ -420,6 +440,45 @@ pub(crate) struct TermsTable {
     pagenum: i64,
     /// posts_list_mode is 'excerpt'.
     excerpt_mode: bool,
+    /// get_hidden_columns( $screen ).
+    hidden: Vec<String>,
+    /// The screen's post type.
+    post_type: &'static str,
+}
+
+/// get_hidden_columns() for a term screen: the stored list, else none.
+fn hidden_columns(ctx: &mut Ctx, tax: &Tax) -> Result<Vec<String>> {
+    for hook in ["default_hidden_columns", "hidden_columns"] {
+        require_unhooked(ctx, hook)?;
+    }
+    let stored = page::user_option(
+        ctx,
+        ctx.current_user,
+        &format!("manageedit-{}columnshidden", tax.name),
+    )?;
+    let Value::Array(items) = stored else {
+        return Ok(Vec::new());
+    };
+    let mut hidden = Vec::new();
+    for (_, item) in items.iter() {
+        match item {
+            Value::String(name) => hidden.push(lossy(name)),
+            _ => return unsupported("hidden term columns outside strings"),
+        }
+    }
+    if hidden.iter().any(|h| h == "name" || h == "cb") {
+        return unsupported("hiding the primary or checkbox column");
+    }
+    Ok(hidden)
+}
+
+/// get_column_count(): the five columns less the hidden ones.
+fn column_count(hidden: &[String]) -> usize {
+    let columns = ["cb", "name", "description", "slug", "posts"];
+    5 - columns
+        .iter()
+        .filter(|c| hidden.iter().any(|h| h == *c))
+        .count()
 }
 
 /// WP_Term_Query's ORDER BY for an `orderby` argument.
@@ -508,8 +567,8 @@ fn prepare(
     // The list table's get_pagenum() before the pagination arguments.
     let pagenum = args.paged.unwrap_or(0).max(1);
     admin.title = tax.label.into();
-    admin.parent_file = "edit.php".into();
-    admin.submenu_file = Some(format!("edit-tags.php?taxonomy={t}"));
+    let post_type = request_post_type(request)?.0;
+    menu_files(admin, tax, post_type);
     if let Some(response) = actions(ctx, admin, tax, request, pagenum)? {
         return Ok(Err(response));
     }
@@ -523,16 +582,7 @@ fn prepare(
             if n < 1 { 20 } else { n }
         }
     };
-    let hidden = page::user_option(
-        ctx,
-        ctx.current_user,
-        &format!("manageedit-{t}columnshidden"),
-    )?;
-    if !matches!(hidden, Value::Bool(false) | Value::Null)
-        && !matches!(&hidden, Value::Array(a) if a.is_empty())
-    {
-        return unsupported("term screens with hidden columns");
-    }
+    let hidden = hidden_columns(ctx, tax)?;
     // prepare_items(): get_terms() and wp_count_terms().
     let prefix = ctx.table_prefix();
     let search = search_where(&args.search)?;
@@ -595,6 +645,8 @@ fn prepare(
         total_pages,
         pagenum,
         excerpt_mode: false,
+        hidden,
+        post_type,
     }))
 }
 
@@ -644,8 +696,21 @@ fn help(admin: &mut Admin, tax: &Tax) {
 /// The screen options: the hidable columns and the per_page option.
 fn screen_options(table: &TermsTable) -> String {
     let t = table.tax.name;
+    let mut columns = String::new();
+    for (key, label) in [
+        ("description", "Description"),
+        ("slug", "Slug"),
+        ("posts", "Count"),
+    ] {
+        let checked = if table.hidden.iter().any(|h| h == key) {
+            ""
+        } else {
+            " checked='checked'"
+        };
+        columns.push_str(&format!("<label><input class=\"hide-column-tog\" name=\"{key}-hide\" type=\"checkbox\" id=\"{key}-hide\" value=\"{key}\"{checked} />{label}</label>\n"));
+    }
     format!(
-        "\t\t<fieldset class=\"metabox-prefs\">\n\t\t<legend>Columns</legend>\n\t\t<label><input class=\"hide-column-tog\" name=\"description-hide\" type=\"checkbox\" id=\"description-hide\" value=\"description\" checked='checked' />Description</label>\n<label><input class=\"hide-column-tog\" name=\"slug-hide\" type=\"checkbox\" id=\"slug-hide\" value=\"slug\" checked='checked' />Slug</label>\n<label><input class=\"hide-column-tog\" name=\"posts-hide\" type=\"checkbox\" id=\"posts-hide\" value=\"posts\" checked='checked' />Count</label>\n\t\t</fieldset>\n\t\t\t\t<fieldset class=\"screen-options\">\n\t\t<legend>Pagination</legend>\n\t\t\t\t\t\t\t<label for=\"edit_{t}_per_page\">Number of items per page:</label>\n\t\t\t\t<input type=\"number\" step=\"1\" min=\"1\" max=\"999\" class=\"screen-per-page small-text\" name=\"wp_screen_options[value]\"\n\t\t\t\t\tid=\"edit_{t}_per_page\"\n\t\t\t\t\tvalue=\"{}\" />\n\t\t\t\t\t\t\t<input type=\"hidden\" name=\"wp_screen_options[option]\" value=\"edit_{t}_per_page\" />\n\t\t</fieldset>\n\t\t<p class=\"submit\"><input type=\"submit\" name=\"screen-options-apply\" id=\"screen-options-apply\" class=\"button button-primary\" value=\"Apply\"  /></p>",
+        "\t\t<fieldset class=\"metabox-prefs\">\n\t\t<legend>Columns</legend>\n\t\t{columns}\t\t</fieldset>\n\t\t\t\t<fieldset class=\"screen-options\">\n\t\t<legend>Pagination</legend>\n\t\t\t\t\t\t\t<label for=\"edit_{t}_per_page\">Number of items per page:</label>\n\t\t\t\t<input type=\"number\" step=\"1\" min=\"1\" max=\"999\" class=\"screen-per-page small-text\" name=\"wp_screen_options[value]\"\n\t\t\t\t\tid=\"edit_{t}_per_page\"\n\t\t\t\t\tvalue=\"{}\" />\n\t\t\t\t\t\t\t<input type=\"hidden\" name=\"wp_screen_options[option]\" value=\"edit_{t}_per_page\" />\n\t\t</fieldset>\n\t\t<p class=\"submit\"><input type=\"submit\" name=\"screen-options-apply\" id=\"screen-options-apply\" class=\"button button-primary\" value=\"Apply\"  /></p>",
         table.per_page
     )
 }
@@ -654,17 +719,13 @@ fn screen_options(table: &TermsTable) -> String {
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse_with_lists(ctx, query, &["delete_tags"])?;
     let tax = screen_taxonomy(&request)?;
-    let typenow = if request.request("post_type").is_some() {
-        "post"
-    } else {
-        ""
-    };
+    let (post_type, typenow) = request_post_type(&request)?;
     let mut admin = match super::screens::bootstrap(ctx, "edit-tags.php", typenow)? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
     admin.screen.base = "edit-tags".into();
-    admin.screen.post_type = "post".into();
+    admin.screen.post_type = post_type.into();
     let Some(tax) = tax else {
         admin.screen.id = "edit-".into();
         return super::screens::die(ctx, &admin, "Invalid taxonomy.", None, 500);
@@ -730,7 +791,8 @@ fn render(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<String
     }
     out.push_str("<div id=\"ajax-response\"></div>\n\n<form class=\"search-form wp-clearfix\" method=\"get\">\n");
     out.push_str(&format!(
-        "<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"post\" />\n\n"
+        "<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"{}\" />\n\n",
+        table.post_type
     ));
     out.push_str(&search_box(ctx, table)?);
     out.push_str("\n</form>\n\n");
@@ -740,7 +802,8 @@ fn render(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<String
     }
     out.push_str("\n<form id=\"posts-filter\" method=\"post\">\n");
     out.push_str(&format!(
-        "<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"post\" />\n\n"
+        "<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"{}\" />\n\n",
+        table.post_type
     ));
     out.push_str(&display(ctx, table)?);
     out.push_str("\n</form>\n\n");
@@ -807,9 +870,10 @@ fn add_form(ctx: &mut Ctx, admin: &mut Admin, tax: &Tax) -> Result<String> {
         "<div id=\"col-container\" class=\"wp-clearfix\">\n\n<div id=\"col-left\">\n<div class=\"col-wrap\">\n\n\t\n<div class=\"form-wrap\">\n",
     );
     out.push_str(&format!(
-        "<h2>{}</h2>\n<form id=\"addtag\" method=\"post\" action=\"edit-tags.php\" class=\"validate\"\n\t>\n<input type=\"hidden\" name=\"action\" value=\"add-tag\" />\n<input type=\"hidden\" name=\"screen\" value=\"{}\" />\n<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"post\" />\n\t",
+        "<h2>{}</h2>\n<form id=\"addtag\" method=\"post\" action=\"edit-tags.php\" class=\"validate\"\n\t>\n<input type=\"hidden\" name=\"action\" value=\"add-tag\" />\n<input type=\"hidden\" name=\"screen\" value=\"{}\" />\n<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"{}\" />\n\t",
         tax.add_new_item,
-        esc_attr(ctx, admin.screen.id.as_bytes())?
+        esc_attr(ctx, admin.screen.id.as_bytes())?,
+        admin.screen.post_type
     ));
     out.push_str(&nonce_field(ctx, "add-tag", "_wpnonce_add-tag")?);
     out.push_str(&format!("\n<div class=\"form-field form-required term-name-wrap\">\n\t<label for=\"tag-name\">Name</label>\n\t<input name=\"tag-name\" id=\"tag-name\" type=\"text\" value=\"\" size=\"40\" aria-required=\"true\" aria-describedby=\"name-description\" />\n\t<p id=\"name-description\">{NAME_FIELD_DESCRIPTION}</p>\n</div>\n<div class=\"form-field term-slug-wrap\">\n\t<label for=\"tag-slug\">Slug</label>\n\t<input name=\"slug\" id=\"tag-slug\" type=\"text\" value=\"\" size=\"40\" aria-describedby=\"slug-description\" />\n\t<p id=\"slug-description\">{SLUG_FIELD_DESCRIPTION}</p>\n</div>\n\t"));
@@ -1173,6 +1237,9 @@ fn column_headers(ctx: &mut Ctx, table: &TermsTable, cb_id: u32) -> Result<Strin
         let (mut aria, mut abbr_attr, mut order_text) =
             (String::new(), String::new(), String::new());
         let mut display = label.to_string();
+        if table.hidden.iter().any(|h| h == key) {
+            class.push("hidden".into());
+        }
         if key == "cb" {
             class.push("check-column".into());
             display = format!(
@@ -1240,7 +1307,8 @@ fn column_headers(ctx: &mut Ctx, table: &TermsTable, cb_id: u32) -> Result<Strin
 fn rows_or_placeholder(ctx: &mut Ctx, table: &TermsTable) -> Result<String> {
     if table.items.is_empty() {
         return Ok(format!(
-            "<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"5\">{}</td></tr>",
+            "<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"{}\">{}</td></tr>",
+            column_count(&table.hidden),
             table.tax.not_found
         ));
     }
@@ -1348,9 +1416,43 @@ fn rows(
     Ok(())
 }
 
-/// WP_Terms_List_Table::single_row() after sanitize_term( 'display' ).
 fn single_row(ctx: &mut Ctx, table: &TermsTable, term: &Row, level: i64) -> Result<String> {
-    let tax = table.tax;
+    let uri = ctx.request_uri.clone();
+    term_row(
+        ctx,
+        table.tax,
+        table.excerpt_mode,
+        &table.hidden,
+        table.post_type,
+        &uri,
+        term,
+        level,
+    )
+}
+
+/// WP_Terms_List_Table::single_row() after sanitize_term( 'display' ).
+/// `uri` is $_SERVER['REQUEST_URI'], or wp_get_referer() in Ajax requests.
+#[allow(clippy::too_many_arguments)]
+fn term_row(
+    ctx: &mut Ctx,
+    tax: &Tax,
+    excerpt_mode: bool,
+    hidden: &[String],
+    post_type: &str,
+    uri: &[u8],
+    term: &Row,
+    level: i64,
+) -> Result<String> {
+    let class = |key: &str, primary: bool| {
+        let mut class = format!("{key} column-{key}");
+        if primary {
+            class.push_str(" has-row-actions column-primary");
+        }
+        if hidden.iter().any(|h| h == key) {
+            class.push_str(" hidden");
+        }
+        class
+    };
     let t = tax.name;
     let term_id = int(&field(term, "term_id"));
     let name = display_name(ctx, &field(term, "name"))?;
@@ -1375,9 +1477,8 @@ fn single_row(ctx: &mut Ctx, table: &TermsTable, term: &Row, level: i64) -> Resu
     let pad = "&#8212; ".repeat(usize::try_from(level.max(0)).unwrap_or(0));
     let padded = [pad.as_bytes(), b" ", &name].concat();
     let padded = lossy(&display_name(ctx, &padded)?);
-    let uri = ctx.request_uri.clone();
-    let referer = wprs_formatting::query_arg::urlencode(&uri);
-    let edit_link = edit_term_link(ctx, tax, term_id)?;
+    let referer = wprs_formatting::query_arg::urlencode(uri);
+    let edit_link = edit_term_link(ctx, tax, term_id, post_type)?;
     let edit_link = wprs_formatting::query_arg::add_query_arg(
         ctx,
         &[(b"wp_http_referer".to_vec(), Value::String(referer))],
@@ -1432,7 +1533,7 @@ fn single_row(ctx: &mut Ctx, table: &TermsTable, term: &Row, level: i64) -> Resu
             lossy(&link)
         ),
     ));
-    let visible = if table.excerpt_mode {
+    let visible = if excerpt_mode {
         "row-actions visible"
     } else {
         "row-actions"
@@ -1446,7 +1547,10 @@ fn single_row(ctx: &mut Ctx, table: &TermsTable, term: &Row, level: i64) -> Resu
     out.push_str("</div><button type=\"button\" class=\"toggle-row\"><span class=\"screen-reader-text\">Show more details</span></button></th>");
     // column_description.
     let description = display_description(ctx, &field(term, "description"))?;
-    out.push_str("<td class='description column-description' data-colname=\"Description\">");
+    out.push_str(&format!(
+        "<td class='{}' data-colname=\"Description\">",
+        class("description", false)
+    ));
     if Value::String(description.clone()).to_bool() {
         out.push_str(&lossy(&description));
     } else {
@@ -1455,38 +1559,54 @@ fn single_row(ctx: &mut Ctx, table: &TermsTable, term: &Row, level: i64) -> Resu
     out.push_str("</td>");
     // column_slug: editable_slug of the display slug.
     out.push_str(&format!(
-        "<td class='slug column-slug' data-colname=\"Slug\">{}</td>",
+        "<td class='{}' data-colname=\"Slug\">{}</td>",
+        class("slug", false),
         editable_slug(&slug)?
     ));
     // column_posts.
     let count = number(int(&field(term, "count")).max(0));
     let href = wprs_formatting::query_arg::add_query_arg(
         ctx,
-        &[(
-            tax.query_var.as_bytes().to_vec(),
-            Value::String(slug.clone()),
-        )],
+        &count_args(tax, &slug, post_type),
         b"edit.php",
     )
     .map_err(|e| e.to_string())?;
     let href = esc_url(ctx, &href)?;
     out.push_str(&format!(
-        "<td class='posts column-posts' data-colname=\"Count\"><a href='{href}'>{count}</a></td>"
+        "<td class='{}' data-colname=\"Count\"><a href='{href}'>{count}</a></td>",
+        class("posts", false)
     ));
     out.push_str("</tr>");
     Ok(out)
 }
 
-/// get_edit_term_link( $term, $taxonomy, 'post' ) for a user who can edit
+/// column_posts()'s query arguments.
+fn count_args(tax: &Tax, slug: &[u8], post_type: &str) -> Vec<(Vec<u8>, Value)> {
+    let mut args = vec![(
+        tax.query_var.as_bytes().to_vec(),
+        Value::String(slug.to_vec()),
+    )];
+    if post_type != "post" {
+        args.push((b"post_type".to_vec(), s(post_type)));
+    }
+    args
+}
+
+/// get_edit_term_link( $term, $taxonomy, $post_type ) for a user who can edit
 /// the term.
-pub(crate) fn edit_term_link(ctx: &mut Ctx, tax: &Tax, term_id: i64) -> Result<Vec<u8>> {
+pub(crate) fn edit_term_link(
+    ctx: &mut Ctx,
+    tax: &Tax,
+    term_id: i64,
+    post_type: &str,
+) -> Result<Vec<u8>> {
     let url = login::admin_url(ctx, "term.php", "admin")?;
     wprs_formatting::query_arg::add_query_arg(
         ctx,
         &[
             (b"taxonomy".to_vec(), s(tax.name)),
             (b"tag_ID".to_vec(), Value::Int(term_id)),
-            (b"post_type".to_vec(), s("post")),
+            (b"post_type".to_vec(), s(post_type)),
         ],
         &url,
     )
@@ -1500,9 +1620,10 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<S
         return Ok(String::new());
     }
     let nonce = nonce(ctx, "taxinlineeditnonce")?;
+    let colspan = column_count(&table.hidden);
     Ok(format!(
-        "\n\t\t<form method=\"get\">\n\t\t<table style=\"display: none\"><tbody id=\"inlineedit\">\n\n\t\t\t<tr id=\"inline-edit\" class=\"inline-edit-row\" style=\"display: none\">\n\t\t\t<td colspan=\"5\" class=\"colspanchange\">\n\t\t\t<div class=\"inline-edit-wrapper\">\n\n\t\t\t<fieldset>\n\t\t\t\t<legend class=\"inline-edit-legend\">Quick Edit</legend>\n\t\t\t\t<div class=\"inline-edit-col\">\n\t\t\t\t<label>\n\t\t\t\t\t<span class=\"title\">Name</span>\n\t\t\t\t\t<span class=\"input-text-wrap\"><input type=\"text\" name=\"name\" class=\"ptitle\" value=\"\" /></span>\n\t\t\t\t</label>\n\n\t\t\t\t<label>\n\t\t\t\t\t<span class=\"title\">Slug</span>\n\t\t\t\t\t<span class=\"input-text-wrap\"><input type=\"text\" name=\"slug\" class=\"ptitle\" value=\"\" /></span>\n\t\t\t\t</label>\n\t\t\t\t</div>\n\t\t\t</fieldset>\n\n\t\t\t\n\t\t\t<div class=\"inline-edit-save submit\">\n\t\t\t\t<button type=\"button\" class=\"save button button-primary\">{}</button>\n\t\t\t\t<button type=\"button\" class=\"cancel button\">Cancel</button>\n\t\t\t\t<span class=\"spinner\"></span>\n\n\t\t\t\t<input type=\"hidden\" id=\"_inline_edit\" name=\"_inline_edit\" value=\"{nonce}\" />\t\t\t\t<input type=\"hidden\" name=\"taxonomy\" value=\"{}\" />\n\t\t\t\t<input type=\"hidden\" name=\"post_type\" value=\"post\" />\n\n\t\t\t\t<div class=\"notice notice-error notice-alt inline hidden\"><p class=\"error\"></p></div>\t\t\t</div>\n\t\t\t</div>\n\n\t\t\t</td></tr>\n\n\t\t</tbody></table>\n\t\t</form>\n\t\t",
-        tax.update_item, tax.name
+        "\n\t\t<form method=\"get\">\n\t\t<table style=\"display: none\"><tbody id=\"inlineedit\">\n\n\t\t\t<tr id=\"inline-edit\" class=\"inline-edit-row\" style=\"display: none\">\n\t\t\t<td colspan=\"{colspan}\" class=\"colspanchange\">\n\t\t\t<div class=\"inline-edit-wrapper\">\n\n\t\t\t<fieldset>\n\t\t\t\t<legend class=\"inline-edit-legend\">Quick Edit</legend>\n\t\t\t\t<div class=\"inline-edit-col\">\n\t\t\t\t<label>\n\t\t\t\t\t<span class=\"title\">Name</span>\n\t\t\t\t\t<span class=\"input-text-wrap\"><input type=\"text\" name=\"name\" class=\"ptitle\" value=\"\" /></span>\n\t\t\t\t</label>\n\n\t\t\t\t<label>\n\t\t\t\t\t<span class=\"title\">Slug</span>\n\t\t\t\t\t<span class=\"input-text-wrap\"><input type=\"text\" name=\"slug\" class=\"ptitle\" value=\"\" /></span>\n\t\t\t\t</label>\n\t\t\t\t</div>\n\t\t\t</fieldset>\n\n\t\t\t\n\t\t\t<div class=\"inline-edit-save submit\">\n\t\t\t\t<button type=\"button\" class=\"save button button-primary\">{}</button>\n\t\t\t\t<button type=\"button\" class=\"cancel button\">Cancel</button>\n\t\t\t\t<span class=\"spinner\"></span>\n\n\t\t\t\t<input type=\"hidden\" id=\"_inline_edit\" name=\"_inline_edit\" value=\"{nonce}\" />\t\t\t\t<input type=\"hidden\" name=\"taxonomy\" value=\"{}\" />\n\t\t\t\t<input type=\"hidden\" name=\"post_type\" value=\"{}\" />\n\n\t\t\t\t<div class=\"notice notice-error notice-alt inline hidden\"><p class=\"error\"></p></div>\t\t\t</div>\n\t\t\t</div>\n\n\t\t\t</td></tr>\n\n\t\t</tbody></table>\n\t\t</form>\n\t\t",
+        tax.update_item, tax.name, table.post_type
     ))
 }
 
@@ -1751,7 +1872,8 @@ fn actions(
             {
                 return unsupported("the edit-tags.php edit action without an edit link");
             }
-            let location = edit_term_link(ctx, tax, id)?;
+            let post_type = request_post_type(request)?.0;
+            let location = edit_term_link(ctx, tax, id, post_type)?;
             let headers = page::response_headers(ctx, admin)?;
             return login::redirect(ctx, headers, location, 302).map(Some);
         }
@@ -1875,26 +1997,16 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
             return unsupported("term.php with other request arguments");
         }
     }
-    if request
-        .request("post_type")
-        .is_some_and(|post_type| post_type != b"post")
-    {
-        return unsupported("term screens for other post types");
-    }
+    let (post_type, typenow) = request_post_type(&request)?;
     // WP_Screen::get(): the taxonomy defaults to post_tag; a requested one
     // that does not exist leaves $taxnow empty.
     let screen_tax = screen_taxonomy(&request)?;
-    let typenow = if request.request("post_type").is_some() {
-        "post"
-    } else {
-        ""
-    };
     let mut admin = match super::screens::bootstrap(ctx, "term.php", typenow)? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
     admin.screen.base = "term".into();
-    admin.screen.post_type = "post".into();
+    admin.screen.post_type = post_type.into();
     admin.screen.id = match screen_tax {
         Some(tax) => format!("edit-{}", tax.name),
         None => "edit-".into(),
@@ -1919,6 +2031,9 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
         let mut sendback = login::admin_url(ctx, "edit-tags.php", "admin")?;
         if let Some(tax) = screen_tax {
             sendback = add_args(ctx, &[("taxonomy", s(tax.name))], &sendback)?;
+        }
+        if post_type != "post" {
+            sendback = add_args(ctx, &[("post_type", s(post_type))], &sendback)?;
         }
         let headers = page::response_headers(ctx, &admin)?;
         return login::redirect(ctx, headers, sendback, 302);
@@ -1951,8 +2066,7 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return permission_die(ctx, &admin, "Sorry, you are not allowed to edit this item.");
     }
     admin.title = tax.edit_item.into();
-    admin.parent_file = "edit.php".into();
-    admin.submenu_file = Some(format!("edit-tags.php?taxonomy={t}"));
+    menu_files(&mut admin, tax, post_type);
     admin.enqueue_script("admin-tags")?;
     // wp_admin_bar_edit_menu(): the term archive's View node.
     let link = wprs_feeds::permalinks::get_term_link(ctx, &term).map_err(|e| e.to_string())?;
@@ -2103,4 +2217,484 @@ fn validated_url(value: &[u8]) -> Result<Vec<u8>> {
         return unsupported("term.php wp_http_referer values that sanitize_url changes");
     }
     Ok(value.to_vec())
+}
+
+/// An admin-ajax.php response: _ajax_wp_die_handler( $message ) with the
+/// headers admin-ajax.php and admin_init sent.
+fn ajax_response(
+    ctx: &mut Ctx,
+    status: u16,
+    content_type: &str,
+    body: Vec<u8>,
+) -> Result<Response> {
+    require_unhooked(ctx, "admin_referrer_policy")?;
+    let charset = lossy(&page::option_bytes(ctx, "blog_charset")?);
+    Ok(Response {
+        status,
+        headers: vec![
+            (
+                "Content-Type".into(),
+                format!("{content_type}; charset={charset}"),
+            ),
+            ("X-Robots-Tag".into(), "noindex".into()),
+            ("X-Content-Type-Options".into(), "nosniff".into()),
+            ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
+            (
+                "Cache-Control".into(),
+                "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+            ),
+            (
+                "Referrer-Policy".into(),
+                "strict-origin-when-cross-origin".into(),
+            ),
+            ("X-Frame-Options".into(), "SAMEORIGIN".into()),
+            (
+                "Content-Security-Policy".into(),
+                "frame-ancestors 'self';".into(),
+            ),
+        ],
+        body,
+    })
+}
+
+fn ajax_die(ctx: &mut Ctx, status: u16, message: &str) -> Result<Response> {
+    ajax_response(ctx, status, "text/html", message.as_bytes().to_vec())
+}
+
+/// The core actions admin-ajax.php registers for GET and POST requests.
+const AJAX_GET: [&str; 9] = [
+    "fetch-list",
+    "ajax-tag-search",
+    "wp-compression-test",
+    "imgedit-preview",
+    "oembed-cache",
+    "autocomplete-user",
+    "dashboard-widgets",
+    "logged-in",
+    "rest-nonce",
+];
+
+/// The core POST actions admin-ajax.php registers (with the deprecated ones).
+const AJAX_POST: [&str; 87] = [
+    "wp-fullscreen-save-post",
+    "press-this-save-post",
+    "press-this-add-category",
+    "oembed-cache",
+    "image-editor",
+    "delete-comment",
+    "delete-tag",
+    "delete-link",
+    "delete-meta",
+    "delete-post",
+    "trash-post",
+    "untrash-post",
+    "delete-page",
+    "dim-comment",
+    "add-link-category",
+    "add-tag",
+    "get-tagcloud",
+    "get-comments",
+    "replyto-comment",
+    "edit-comment",
+    "add-menu-item",
+    "add-meta",
+    "add-user",
+    "closed-postboxes",
+    "hidden-columns",
+    "update-welcome-panel",
+    "menu-get-metabox",
+    "wp-link-ajax",
+    "menu-locations-save",
+    "menu-quick-search",
+    "meta-box-order",
+    "get-permalink",
+    "sample-permalink",
+    "inline-save",
+    "inline-save-tax",
+    "find_posts",
+    "widgets-order",
+    "save-widget",
+    "delete-inactive-widgets",
+    "set-post-thumbnail",
+    "date_format",
+    "time_format",
+    "wp-remove-post-lock",
+    "dismiss-wp-pointer",
+    "upload-attachment",
+    "get-attachment",
+    "query-attachments",
+    "save-attachment",
+    "save-attachment-compat",
+    "send-link-to-editor",
+    "send-attachment-to-editor",
+    "save-attachment-order",
+    "media-create-image-subsizes",
+    "heartbeat",
+    "get-revision-diffs",
+    "save-user-color-scheme",
+    "update-widget",
+    "query-themes",
+    "parse-embed",
+    "set-attachment-thumbnail",
+    "parse-media-shortcode",
+    "destroy-sessions",
+    "install-plugin",
+    "activate-plugin",
+    "update-plugin",
+    "crop-image",
+    "generate-password",
+    "save-wporg-username",
+    "delete-plugin",
+    "search-plugins",
+    "search-install-plugins",
+    "update-theme",
+    "delete-theme",
+    "install-theme",
+    "get-post-thumbnail-html",
+    "get-community-events",
+    "edit-theme-plugin-file",
+    "wp-privacy-export-personal-data",
+    "wp-privacy-erase-personal-data",
+    "health-check-site-status-result",
+    "health-check-dotorg-communication",
+    "health-check-is-in-debug-mode",
+    "health-check-background-updates",
+    "health-check-loopback-requests",
+    "health-check-get-sizes",
+    "toggle-auto-updates",
+    "send-password-reset",
+];
+
+/// get_user_setting( 'posts_list_mode' ) is 'excerpt': the settings cookie,
+/// else the stored user-settings option.
+fn ajax_excerpt_mode(ctx: &mut Ctx) -> Result<bool> {
+    let name = format!("wp-settings-{}", ctx.current_user);
+    let cookie = ctx
+        .cookies
+        .iter()
+        .find(|(n, _)| n == name.as_bytes())
+        .map(|(_, v)| v.clone());
+    let raw = match cookie {
+        Some(value) => {
+            let decoded = wprs_php::functions::urldecode(&value);
+            decoded
+                .into_iter()
+                .filter(|b| b.is_ascii_alphanumeric() || b"=&_-".contains(b))
+                .collect()
+        }
+        None => match page::user_option(ctx, ctx.current_user, "user-settings")? {
+            Value::String(s) => s,
+            _ => Vec::new(),
+        },
+    };
+    let settings = page::parse_user_settings(&lossy(&raw));
+    Ok(settings
+        .get("posts_list_mode")
+        .is_some_and(|m| m == "excerpt"))
+}
+
+/// check_ajax_referer( $action, $query_arg ): the nonce field it reads.
+fn ajax_nonce_ok(ctx: &mut Ctx, request: &Request, action: &str, query_arg: &str) -> Result<bool> {
+    require_unhooked(ctx, "check_ajax_referer")?;
+    let field = if !query_arg.is_empty() && request.request(query_arg).is_some() {
+        query_arg
+    } else if request.request("_ajax_nonce").is_some() {
+        "_ajax_nonce"
+    } else {
+        "_wpnonce"
+    };
+    super::options::verify_nonce_field(ctx, request, field, action)
+}
+
+fn ajax_tax(name: &[u8]) -> Result<Option<&'static Tax>> {
+    match name {
+        b"category" => Ok(Some(&CATEGORY)),
+        b"post_tag" => Ok(Some(&POST_TAG)),
+        other if wprs_model::registry::taxonomy(other).is_some() => {
+            unsupported("term Ajax actions for other taxonomies")
+        }
+        _ => Ok(None),
+    }
+}
+
+/// $_POST['taxonomy'] when not empty, else post_tag.
+fn posted_taxonomy(request: &Request) -> Vec<u8> {
+    match request
+        .post
+        .get(&wprs_php::Key::from_bytes(b"taxonomy".to_vec()))
+    {
+        Some(Value::String(t)) if !t.is_empty() && t != b"0" => t.clone(),
+        _ => b"post_tag".to_vec(),
+    }
+}
+
+fn cdata(value: &[u8]) -> Result<String> {
+    if value.windows(3).any(|w| w == b"]]>") {
+        return unsupported("Ajax response values containing ]]>");
+    }
+    Ok(format!("<![CDATA[{}]]>", lossy(value)))
+}
+
+/// WP_Ajax_Response::add() for an action without an ID.
+fn ajax_item(
+    action: &str,
+    what: &str,
+    position: i64,
+    data: Result<String>,
+    supplemental: &[(&str, Vec<u8>)],
+) -> Result<String> {
+    let response = data?;
+    let mut s = String::new();
+    for (key, value) in supplemental {
+        s.push_str(&format!("<{key}>{}</{key}>", cdata(value)?));
+    }
+    Ok(format!(
+        "<response action='{action}_0'><{what} id='0' position='{position}'>{response}<supplemental>{s}</supplemental></{what}></response>"
+    ))
+}
+
+fn ajax_xml(ctx: &mut Ctx, items: &[String]) -> Result<Response> {
+    let charset = lossy(&page::option_bytes(ctx, "blog_charset")?);
+    let body = format!(
+        "<?xml version='1.0' encoding='{charset}' standalone='yes'?><wp_ajax>{}</wp_ajax>",
+        items.concat()
+    );
+    ajax_response(ctx, 200, "text/xml", body.into_bytes())
+}
+
+/// wp-admin/admin-ajax.php for a logged-in user: admin_init, then the
+/// wp_ajax_{action} handler. The term actions are ported.
+pub(crate) fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let request = Request::parse(ctx, query)?;
+    let action = match request.request_value("action") {
+        Some(Value::String(a)) if !a.is_empty() && a != b"0" => a,
+        Some(Value::String(_)) | None => return ajax_die(ctx, 400, "0"),
+        Some(_) => return unsupported("admin-ajax.php with a non-scalar action"),
+    };
+    for hook in ["admin_init", "send_headers", "wp_die_ajax_handler"] {
+        require_unhooked(ctx, hook)?;
+    }
+    super::screens::admin_init_events(ctx)?;
+    let action = lossy(&action);
+    require_unhooked(ctx, &format!("wp_ajax_{action}"))?;
+    let posted = |name: &str| match request
+        .post
+        .get(&wprs_php::Key::from_bytes(b"action".to_vec()))
+    {
+        Some(Value::String(a)) => a == name.as_bytes(),
+        _ => false,
+    };
+    let get_action = match request
+        .get
+        .get(&wprs_php::Key::from_bytes(b"action".to_vec()))
+    {
+        Some(Value::String(a)) => lossy(a),
+        _ => String::new(),
+    };
+    match action.as_str() {
+        "add-tag" if posted("add-tag") => ajax_add_tag(ctx, &request),
+        "delete-tag" if posted("delete-tag") => ajax_delete_tag(ctx, &request),
+        "inline-save-tax" if posted("inline-save-tax") => ajax_inline_save_tax(ctx, &request),
+        _ if AJAX_GET.contains(&get_action.as_str()) && get_action == action => {
+            unsupported(&format!("the {action} Ajax action"))
+        }
+        _ if AJAX_POST.iter().any(|a| posted(a)) => {
+            unsupported(&format!("the {action} Ajax action"))
+        }
+        "check_plugin_dependencies" => unsupported("the check_plugin_dependencies Ajax action"),
+        _ => ajax_die(ctx, 400, "0"),
+    }
+}
+
+/// wp_ajax_add_tag().
+fn ajax_add_tag(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "add-tag", "_wpnonce_add-tag")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    let Some(tax) = ajax_tax(&posted_taxonomy(request))? else {
+        return unsupported("wp_ajax_add_tag for a missing taxonomy");
+    };
+    require_term_hooks_unhooked(ctx, tax)?;
+    if !can(ctx, tax.edit_terms, &[])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let name = form_text(request, "tag-name")?.unwrap_or_default();
+    let slug = form_text(request, "slug")?.unwrap_or_default();
+    let description = form_text(request, "description")?.unwrap_or_default();
+    let parent = form_text(request, "parent")?.map_or(0, |p| Value::String(p).to_int());
+    let result = wprs_rest::wp_insert_term(ctx, tax.name, &name, &slug, &description, parent)
+        .map_err(term_failure)?;
+    let term_id = match result {
+        Ok(id) => id,
+        Err(error) => {
+            let data = Ok(format!(
+                "<wp_error code='{}'>{}</wp_error>",
+                error.code,
+                cdata(error.message.as_bytes())?
+            ));
+            let item = ajax_item("add-tag", "taxonomy", 1, data, &[])?;
+            return ajax_xml(ctx, &[item]);
+        }
+    };
+    let screen = format!("edit-{}", tax.name);
+    if request
+        .request("screen")
+        .is_some_and(|s| s != screen.as_bytes())
+    {
+        return unsupported("wp_ajax_add_tag for another screen");
+    }
+    let term = get_term(ctx, tax, term_id)?.ok_or("the inserted term is missing")?;
+    let excerpt = ajax_excerpt_mode(ctx)?;
+    let hidden = hidden_columns(ctx, tax)?;
+    let uri = wp_get_referer(ctx, request)?.unwrap_or_default();
+    let mut level = 0;
+    let mut no_parents = Vec::new();
+    if tax.hierarchical {
+        level = ancestors(ctx, tax, &term)?.len() as i64;
+        no_parents = term_row(ctx, tax, excerpt, &hidden, "post", &uri, &term, level)?.into_bytes();
+    }
+    let parents = term_row(ctx, tax, excerpt, &hidden, "post", &uri, &term, 0)?.into_bytes();
+    let message = tax.messages[0].as_bytes().to_vec();
+    let first = ajax_item(
+        "add-tag",
+        "taxonomy",
+        1,
+        cdata(&message).map(|d| format!("<response_data>{d}</response_data>")),
+        &[
+            ("parents", parents),
+            ("noparents", no_parents),
+            ("notice", message.clone()),
+        ],
+    )?;
+    // (array) $tag: single_row() ran sanitize_term( $tag ) on the same
+    // object, so the text fields hold their display values; the reference
+    // still reports the 'raw' filter.
+    let mut properties: Vec<(&str, Vec<u8>)> = Vec::new();
+    for key in [
+        "term_id",
+        "name",
+        "slug",
+        "term_group",
+        "term_taxonomy_id",
+        "taxonomy",
+        "description",
+        "parent",
+        "count",
+    ] {
+        let value = match key {
+            "name" => display_name(ctx, &field(&term, key))?,
+            "description" => display_description(ctx, &field(&term, key))?,
+            _ => field(&term, key),
+        };
+        let value = if matches!(
+            key,
+            "term_id" | "term_group" | "term_taxonomy_id" | "parent" | "count"
+        ) {
+            int(&value).max(0).to_string().into_bytes()
+        } else {
+            value
+        };
+        properties.push((key, value));
+    }
+    properties.push(("filter", b"raw".to_vec()));
+    let second = ajax_item(
+        "add-tag",
+        "term",
+        level,
+        Ok("<response_data><![CDATA[]]></response_data>".into()),
+        &properties,
+    )?;
+    ajax_xml(ctx, &[first, second])
+}
+
+/// wp_ajax_delete_tag().
+fn ajax_delete_tag(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let id = match request
+        .post
+        .get(&wprs_php::Key::from_bytes(b"tag_ID".to_vec()))
+    {
+        Some(value) => value.to_int(),
+        None => 0,
+    };
+    if !ajax_nonce_ok(ctx, request, &format!("delete-tag_{id}"), "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "delete_term", &[Value::Int(id)])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let Some(tax) = ajax_tax(&posted_taxonomy(request))? else {
+        return unsupported("wp_ajax_delete_tag for a missing taxonomy");
+    };
+    require_term_hooks_unhooked(ctx, tax)?;
+    if get_term(ctx, tax, id)?.is_none() {
+        return ajax_die(ctx, 200, "1");
+    }
+    let deleted = wprs_rest::wp_delete_term(ctx, tax.name, id).map_err(term_failure)?;
+    let body = if deleted == wprs_rest::Deleted::Deleted {
+        "1"
+    } else {
+        "0"
+    };
+    ajax_die(ctx, 200, body)
+}
+
+/// wp_ajax_inline_save_tax().
+fn ajax_inline_save_tax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "taxinlineeditnonce", "_inline_edit")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    // sanitize_key( $_POST['taxonomy'] ).
+    let taxonomy: Vec<u8> = request
+        .request("taxonomy")
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .into_iter()
+        .filter(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        .collect();
+    let Some(tax) = ajax_tax(&taxonomy)? else {
+        return ajax_die(ctx, 200, "0");
+    };
+    require_term_hooks_unhooked(ctx, tax)?;
+    let id = match request
+        .post
+        .get(&wprs_php::Key::from_bytes(b"tax_ID".to_vec()))
+    {
+        Some(value) => value.to_int(),
+        None => 0,
+    };
+    if id == 0 {
+        return ajax_die(ctx, 200, "-1");
+    }
+    if !can(ctx, "edit_term", &[Value::Int(id)])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let Some(term) = get_term(ctx, tax, id)? else {
+        return unsupported("wp_ajax_inline_save_tax for a term of another taxonomy");
+    };
+    let parent = form_text(request, "parent")?.map(|p| Value::String(p).to_int());
+    let update = wprs_rest::TermUpdate {
+        name: form_text(request, "name")?,
+        slug: form_text(request, "slug")?,
+        // $_POST['description'] = $tag->description: an unslashed value
+        // that wp_update_term() unslashes again.
+        description: Some(unslash(&field(&term, "description"))),
+        parent,
+    };
+    if let Err(error) =
+        wprs_rest::wp_update_term(ctx, tax.name, id, &update).map_err(term_failure)?
+    {
+        let message = if error.message.is_empty() {
+            "Item not updated.".to_string()
+        } else {
+            error.message
+        };
+        return ajax_die(ctx, 200, &message);
+    }
+    let term = get_term(ctx, tax, id)?.ok_or("the updated term is missing")?;
+    let level = ancestors(ctx, tax, &term)?.len() as i64;
+    let excerpt = ajax_excerpt_mode(ctx)?;
+    let hidden = hidden_columns(ctx, tax)?;
+    let uri = wp_get_referer(ctx, request)?.unwrap_or_default();
+    let row = term_row(ctx, tax, excerpt, &hidden, "post", &uri, &term, level)?;
+    ajax_response(ctx, 200, "text/html", row.into_bytes())
 }

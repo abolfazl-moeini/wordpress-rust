@@ -75,12 +75,12 @@ capabilities) and M5 (REST reads).
   moderation result and error notices, and every role's row rules
   (`admin:edit-comments`, 29 screens); search, type filter, sorting, paging
   and the `same` notice refuse.
-- Categories and tags: edit-tags.php list (search, paging, orderby, hierarchical
-  rows, messages, Add form), its add-tag, delete, bulk-delete, edit and
-  editedtag actions with redirects, and term.php's edit form, through shared
-  wp_insert_term/wp_update_term/wp_delete_term cores in wprs-rest
-  (`admin:edit-tags` 44 screens, `admin:term-writes` 34 state programs, all
-  roles). Other taxonomies/post types, hidden columns, Quick Edit refuse.
+- Categories and tags: edit-tags.php list (search, paging, orderby, hierarchy,
+  messages, hidden columns, excerpt mode, post_type=page), its form actions,
+  term.php, and the add-tag/delete-tag/inline-save-tax Ajax actions, via
+  shared wp_insert_term/wp_update_term/wp_delete_term cores (slashing,
+  parent-suffix slugs, loop checks, term meta). `admin:edit-tags` 51 screens,
+  `admin:term-writes` 70 programs. Other taxonomies, menu-item terms refuse.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 

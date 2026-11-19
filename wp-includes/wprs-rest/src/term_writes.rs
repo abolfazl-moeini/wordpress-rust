@@ -120,18 +120,61 @@ fn require_term_write_hooks<C: RestContext>(ctx: &mut C, tax: &Taxonomy) -> Resu
     Ok(())
 }
 
-/// The pre_term_name defaults: sanitize_text_field, wp_filter_kses,
-/// _wp_specialchars.
+/// PHP addslashes() (wp_slash() of a string).
+fn addslashes(value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(value.len());
+    for b in value {
+        match b {
+            b'\'' | b'"' | b'\\' => out.extend([b'\\', *b]),
+            0 => out.extend(b"\\0"),
+            _ => out.push(*b),
+        }
+    }
+    out
+}
+
+/// PHP stripslashes() (wp_unslash() of a string).
+fn stripslashes(value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(value.len());
+    let mut i = 0;
+    while i < value.len() {
+        if value[i] == b'\\' {
+            i += 1;
+            match value.get(i) {
+                Some(b'0') => out.push(0),
+                Some(&b) => out.push(b),
+                None => {}
+            }
+        } else {
+            out.push(value[i]);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The pre_term_name defaults on the slashed value wp_insert_term() and
+/// wp_update_term() receive (sanitize_text_field, wp_filter_kses,
+/// _wp_specialchars), then the wp_unslash() that follows: from and to
+/// unslashed bytes.
 fn sanitize_name<C: RestContext>(ctx: &mut C, name: &[u8]) -> Result<Vec<u8>, RestError> {
     let Value::String(name) =
-        wprs_formatting::text::sanitize_text_field(ctx, Value::String(name.to_vec()))
+        wprs_formatting::text::sanitize_text_field(ctx, Value::String(addslashes(name)))
             .map_err(escape_error)?
     else {
         return unsupported("non-string sanitize_text_field result");
     };
-    let name = wprs_formatting::kses::data(ctx, &name).map_err(escape_error)?;
-    wprs_formatting::escaping::specialchars(ctx, &name, &Value::Int(0), &Value::Bool(false), false)
-        .map_err(escape_error)
+    // wp_filter_kses: addslashes( wp_kses( stripslashes( $data ) ) ).
+    let name = wprs_formatting::kses::data(ctx, &stripslashes(&name)).map_err(escape_error)?;
+    let name = wprs_formatting::escaping::specialchars(
+        ctx,
+        &addslashes(&name),
+        &Value::Int(0),
+        &Value::Bool(false),
+        false,
+    )
+    .map_err(escape_error)?;
+    Ok(stripslashes(&name))
 }
 
 /// pre_term_description: wp_filter_kses, whose context is the current
@@ -208,10 +251,40 @@ fn unique_term_slug<C: RestContext>(
     if term_by_slug(ctx, tax, &slug)?.is_none() {
         return Ok(slug);
     }
-    if tax.hierarchical && parent != 0 {
-        return unsupported("wp_unique_term_slug parent suffixes");
-    }
     let prefix = ctx.table_prefix();
+    // A child term in a hierarchical taxonomy: add parent slugs until the
+    // slug no longer names a term.
+    let mut slug = slug;
+    if tax.hierarchical && parent != 0 {
+        let mut suffix = Vec::new();
+        let mut the_parent = parent;
+        while the_parent != 0 {
+            let Some(parent_term) = terms::get_term(ctx, tax, the_parent)? else {
+                break;
+            };
+            suffix.push(b'-');
+            suffix.extend(field(&parent_term, "slug"));
+            let candidate = [slug.as_slice(), &suffix].concat();
+            // term_exists( $slug ): any taxonomy, by slug, then by name.
+            let candidate_slug = sanitize_slug(ctx, &candidate, b"")?;
+            let exists = !ctx
+                .query_column(&format!(
+                    "SELECT term_id FROM {prefix}terms WHERE slug = {} OR name = {} LIMIT 1",
+                    quoted(&candidate_slug),
+                    quoted(&candidate)
+                ))?
+                .is_empty();
+            if !exists {
+                break;
+            }
+            let grandparent = int(&field(&parent_term, "parent"));
+            if grandparent == 0 {
+                break;
+            }
+            the_parent = grandparent;
+        }
+        slug.extend(suffix);
+    }
     let exclude = if term_id != 0 {
         format!(" AND term_id != {term_id}")
     } else {
@@ -411,15 +484,6 @@ fn term_id_exists<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestErro
         .is_empty())
 }
 
-/// The slashing the callers' magic-quoted values went through is the
-/// identity only without backslashes.
-fn require_no_backslashes(values: &[&[u8]]) -> Result<(), RestError> {
-    if values.iter().any(|value| value.contains(&b'\\')) {
-        return unsupported("term fields with backslashes (slashing filters)");
-    }
-    Ok(())
-}
-
 /// taxonomy.php::wp_insert_term( $name, $taxonomy, array( slug,
 /// description, parent ) ) for unslashed values: the new term ID.
 pub(crate) fn insert_term<C: RestContext>(
@@ -431,8 +495,7 @@ pub(crate) fn insert_term<C: RestContext>(
     parent: i64,
 ) -> Result<Result<i64, TermError>, RestError> {
     require_term_write_hooks(ctx, tax)?;
-    require_no_backslashes(&[name, slug, description])?;
-    if php_trim(name).is_empty() {
+    if php_trim(&addslashes(name)).is_empty() {
         return Ok(Err(term_error(
             "empty_term_name",
             "A name is required for this term.",
@@ -624,8 +687,12 @@ fn check_hierarchy_for_loops<C: RestContext>(
         if next == 0 {
             return Ok(parent);
         }
-        if next == term_id || seen.contains(&next) {
-            return unsupported("wp_check_term_hierarchy_for_loops breaking a loop");
+        // Setting this parent would close a loop through the term itself.
+        if next == term_id {
+            return Ok(0);
+        }
+        if seen.contains(&next) {
+            return unsupported("wp_check_term_hierarchy_for_loops breaking an existing loop");
         }
         seen.push(next);
         current = next;
@@ -651,7 +718,6 @@ pub(crate) fn update_term<C: RestContext>(
         .description
         .clone()
         .unwrap_or_else(|| stored("description"));
-    require_no_backslashes(&[&name, &slug_arg, &description])?;
     let prefix = ctx.table_prefix();
     if ctx
         .query_column(&format!(
@@ -821,14 +887,6 @@ pub(crate) fn delete_term<C: RestContext>(
     }
     if !ctx
         .query_column(&format!(
-            "SELECT meta_id FROM {prefix}termmeta WHERE term_id = {id} LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("deleting terms with term meta");
-    }
-    if !ctx
-        .query_column(&format!(
             "SELECT p.ID FROM {prefix}posts AS p INNER JOIN {prefix}postmeta AS m ON m.post_id = p.ID WHERE p.post_type = 'nav_menu_item' AND m.meta_key = '_menu_item_object_id' AND m.meta_value = '{id}' LIMIT 1"
         ))?
         .is_empty()
@@ -867,6 +925,17 @@ pub(crate) fn delete_term<C: RestContext>(
         }
         crate::post_save::set_object_terms(ctx, object, &post_terms, tax.name)?;
     }
+    // delete_metadata_by_mid( 'term', $mid ) for each of the term's meta rows.
+    for hook in [
+        "delete_term_metadata_by_mid",
+        "delete_term_meta",
+        "deleted_term_meta",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    ctx.query_column(&format!(
+        "DELETE FROM {prefix}termmeta WHERE term_id = {id}"
+    ))?;
     ctx.query_column(&format!(
         "DELETE FROM {prefix}term_taxonomy WHERE term_taxonomy_id = {tt_id}"
     ))?;
