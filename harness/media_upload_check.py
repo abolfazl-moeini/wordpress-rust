@@ -750,6 +750,11 @@ def programs(data):
                                             'title': 'Video playlist', 'status': 'publish',
                                             'content': f'[playlist type="video" ids="{ids["next_upload"]},{ids["next_upload"] + 1}"]'}),
                                         page('/?p={last}')]),
+        # A post with a featured image in REST: the has-post-thumbnail class
+        # and the featuredmedia link, as a visitor and in the edit context.
+        ('rest-post-featured-media', [get(f'/wp/v2/posts/{ids["sized_post"]}', user=None),
+                                      get(f'/wp/v2/posts/{ids["sized_post"]}&context=edit'),
+                                      get(f'/wp/v2/posts&include={ids["sized_post"]}&_fields=id,class_list,_links', user=None)]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
