@@ -48,7 +48,7 @@ fn scalar(value: &Value) -> Option<String> {
 }
 
 fn selector(block: &str) -> String {
-    let metadata = registry::metadata(block).unwrap_or(Value::Null);
+    let metadata = registry::metadata(block).unwrap_or(&Value::Null);
     metadata
         .pointer("/selectors/root")
         .or_else(|| metadata.pointer("/supports/__experimentalSelector"))
@@ -58,7 +58,7 @@ fn selector(block: &str) -> String {
 }
 
 fn feature_selector(block: &str, feature: &str, root: &str) -> Result<String, ThemeError> {
-    let metadata = registry::metadata(block).unwrap_or(Value::Null);
+    let metadata = registry::metadata(block).unwrap_or(&Value::Null);
     if let Some(features) = metadata.get("selectors") {
         return Ok(features[feature]
             .as_str()
@@ -701,7 +701,7 @@ struct BlockMeta {
 
 fn block_meta(name: &str) -> BlockMeta {
     let c = theme_json::constants();
-    let metadata = registry::metadata(name).unwrap_or(Value::Null);
+    let metadata = registry::metadata(name).unwrap_or(&Value::Null);
     let root = selector(name);
     let has_selectors = metadata["selectors"]
         .as_object()
@@ -968,7 +968,7 @@ fn block_layout_styles(
     node: &Value,
     data: &Value,
 ) -> Result<String, ThemeError> {
-    let metadata = registry::metadata(name).unwrap_or(Value::Null);
+    let metadata = registry::metadata(name).unwrap_or(&Value::Null);
     let supports = &metadata["supports"];
     let has_layout = |key: &str| !matches!(&supports[key], Value::Null | Value::Bool(false));
     if !has_layout("layout") && !has_layout("__experimentalLayout") {
@@ -1614,7 +1614,7 @@ pub fn variation_instance_styles(
 /// derives it (wp_get_block_css_selector( 'filter.duotone' ), then
 /// supports.color.__experimentalDuotone).
 fn duotone_selector(name: &str, root: &str) -> Value {
-    let metadata = registry::metadata(name).unwrap_or(Value::Null);
+    let metadata = registry::metadata(name).unwrap_or(&Value::Null);
     let has_selectors = metadata["selectors"]
         .as_object()
         .is_some_and(|m| !m.is_empty());

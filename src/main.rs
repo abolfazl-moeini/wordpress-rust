@@ -1173,7 +1173,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         &wprs_theme::theme_json::resolve(input_json)?["merged"]
                     )?),
                     "theme-json" => wprs_theme::theme_json::resolve(input_json)?,
-                    "theme-json-constants" => wprs_theme::theme_json::constants(),
+                    "theme-json-constants" => wprs_theme::theme_json::constants().clone(),
                     "theme-pattern" => {
                         let slug = input_json
                             .as_str()
