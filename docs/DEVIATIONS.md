@@ -37,7 +37,8 @@ pinned by the `media:upload` image sub-size programs.
 Integrator decision 2026-11-20 (owner delegated): the same applies to the
 generated `-scaled` and EXIF `-rotated` copies an attachment's file can be,
 so the attachment's own REST `filesize` and the media modal's
-`filesizeInBytes`/`filesizeHumanReadable` are masked for them as well.
+`filesizeInBytes`/`filesizeHumanReadable` are masked for them as well, and
+for the `-edited` attachments the REST image editor saves.
 
 ## Fixed 2 MiB upload limit
 

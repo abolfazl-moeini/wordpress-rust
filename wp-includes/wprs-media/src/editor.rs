@@ -282,6 +282,52 @@ impl Editor {
         })
     }
 
+    /// WP_Image_Editor_Imagick::flip( $horz, $vert ): flipImage() (top to
+    /// bottom) for `horz`, then flopImage() (left to right) for `vert`.
+    pub fn flipped(self, horz: bool, vert: bool) -> Editor {
+        let mut image = self.image;
+        if horz {
+            image = image.flipv();
+        }
+        if vert {
+            image = image.fliph();
+        }
+        Editor { image, ..self }
+    }
+
+    /// WP_Image_Editor_Imagick::rotate( -$degrees ): rotateImage( 360 +
+    /// $degrees ), clockwise, for multiples of 90 (others refuse: Imagick
+    /// grows the canvas with a transparent background).
+    pub fn rotated_clockwise(self, degrees: i64) -> Result<Editor, MediaError> {
+        let image = match degrees.rem_euclid(360) {
+            0 => self.image,
+            90 => self.image.rotate90(),
+            180 => self.image.rotate180(),
+            270 => self.image.rotate270(),
+            _ => {
+                return Err(MediaError::Unsupported(
+                    "rotations by angles other than multiples of 90".into(),
+                ));
+            }
+        };
+        Ok(Editor { image, ..self })
+    }
+
+    /// WP_Image_Editor_Imagick::crop( $x, $y, $w, $h ) without a
+    /// destination size, inside the image.
+    pub fn cropped(self, x: i64, y: i64, w: i64, h: i64) -> Result<Editor, MediaError> {
+        if x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > self.width() || y + h > self.height() {
+            return Err(MediaError::Unsupported("crops outside the image".into()));
+        }
+        let image = self.image.crop_imm(x as u32, y as u32, w as u32, h as u32);
+        Ok(Editor { image, ..self })
+    }
+
+    /// save( $path ) of the current image.
+    pub fn save_as(&self, path: &Path) -> Result<Saved, MediaError> {
+        self.save(&self.image, path)
+    }
+
     /// save( generate_filename( 'rotated' ) ) of a re-oriented image.
     pub fn save_rotated(&self) -> Result<Saved, MediaError> {
         let path = self.generate_filename("rotated");

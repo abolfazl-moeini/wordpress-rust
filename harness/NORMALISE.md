@@ -97,8 +97,8 @@ Generated image sub-sizes (owner-approved 2026-11-18):
 
 - `media:upload` compares every new file under `wp-content/uploads` by name.
   Uploaded originals and all other files must match byte for byte. A file whose
-  name ends in `-WxH.<ext>`, `-scaled.<ext>` or `-rotated.<ext>` is a generated
-  image, encoded
+  name ends in `-WxH.<ext>`, `-scaled.<ext>`, `-rotated.<ext>` or
+  `-edited.<ext>` / `-edited-N.<ext>` is a generated image, encoded
   by Imagick on the reference and by the `image` crate in wprs (SPEC.md §2.3,
   `docs/DEVIATIONS.md`): for it, the MIME type and the width and height read
   from the image header must match instead of the bytes.
@@ -118,6 +118,12 @@ Generated image sub-sizes (owner-approved 2026-11-18):
   row (`misc-pub-filesize`) when it shows the Original image row. `-rotated`
   copies come from
   wp_maybe_exif_rotate() through the same encoder.
+- Integrator decision 2026-11-20: an attachment made by the REST image editor
+  (`POST /wp/v2/media/{id}/edit`, a `-edited` file, `parent_image` in its
+  metadata) is encoder output too: its top-level `filesize` in
+  `_wp_attachment_metadata` and REST `media_details`, its REST `filesize`, and
+  the media modal's `filesizeInBytes`/`filesizeHumanReadable` for a `-edited`
+  file name are masked the same way.
 
 Upload error notice ids (integrator decision 2026-11-20, owner delegated):
 

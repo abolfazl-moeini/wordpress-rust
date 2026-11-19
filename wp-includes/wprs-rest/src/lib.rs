@@ -28,6 +28,7 @@ pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};
 pub use post_save::{wp_insert_draft_page, wp_update_post_fields};
 pub mod json;
 mod media;
+mod media_edit;
 mod media_sideload;
 pub mod media_writes;
 pub mod navigation_fallback;
@@ -338,6 +339,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/media/(?P<id>[\d]+)/sideload"
                 | r"/wp/v2/media/(?P<id>[\d]+)/finalize"
                 | r"/wp/v2/media/(?P<id>[\d]+)/post-process"
+                | r"/wp/v2/media/(?P<id>[\d]+)/edit"
                 | "/wp/v2/posts"
                 | "/wp/v2/pages"
                 | "/wp/v2/blocks"
@@ -688,6 +690,7 @@ fn permission<C: RestContext>(
         (media_sideload::POST_PROCESS_ROUTE, "POST") => {
             posts::write_permission(ctx, &posts::ATTACHMENT, matched, false)
         }
+        (media_edit::EDIT_ROUTE, "POST") => media_sideload::permission(ctx, matched),
         (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
         }
@@ -1315,6 +1318,7 @@ fn dispatch<C: RestContext + 'static>(
                     (media_sideload::POST_PROCESS_ROUTE, "POST") => {
                         media_sideload::post_process(ctx, &matched)
                     }
+                    (media_edit::EDIT_ROUTE, "POST") => media_edit::edit(ctx, &matched, get),
                     (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         media_writes::update(ctx, &matched, get)
                     }

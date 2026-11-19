@@ -70,6 +70,11 @@ def local(step):
     return {**step, 'headers': {**step['headers'], 'Host': 'localhost'}}
 
 
+def upload_url(name):
+    """The uploads URL a file uploaded now gets (year/month folders)."""
+    return time.strftime('http://127.0.0.1:8081/wp-content/uploads/%Y/%m/') + name
+
+
 def mp3_frames(header, count):
     """An untagged MPEG-1 Layer III stream of identical unpadded frames."""
     bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
@@ -809,6 +814,42 @@ def programs(data):
         # async-upload.php's error notice (uniqid() ids masked).
         ('async-upload-error', [async_upload(data, 'run.exe', b'MZ' + bytes(64), 'application/octet-stream')]),
         ('async-upload-error-accented', [async_upload(data, 'Café <b>.exe', b'MZ' + bytes(64), 'application/octet-stream')]),
+        # POST /wp/v2/media/{id}/edit (the REST image editor): modifiers,
+        # the legacy arguments, a second edit of an edited image, and the
+        # errors. Edited files compare by type and dimensions.
+        ('rest-edit-rotate', [raw('photo.jpg', image['jpeg-300x225'], 'image/jpeg'),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {
+                                  'src': upload_url('photo.jpg'),
+                                  'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]})]),
+        ('rest-edit-crop-flip', [raw('wide.png', image['png-800x600'], 'image/png'),
+                                 json_step('POST', '/wp/v2/media/{last}/edit', {
+                                     'src': upload_url('wide.png'),
+                                     'modifiers': [{'type': 'crop', 'args': {'left': 10, 'top': 12.5, 'width': 50, 'height': 50.4}},
+                                                   {'type': 'flip', 'args': {'flip': {'horizontal': True, 'vertical': False}}}]})]),
+        ('rest-edit-legacy', [raw('photo.jpg', image['jpeg-300x225'], 'image/jpeg'),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {
+                                  'src': upload_url('photo.jpg'), 'rotation': 180,
+                                  'x': 0, 'y': 0, 'width': 50, 'height': 100})]),
+        ('rest-edit-twice', [raw('photo.jpg', image['jpeg-300x225'], 'image/jpeg'),
+                             json_step('POST', '/wp/v2/media/{last}/edit', {
+                                 'src': upload_url('photo.jpg'),
+                                 'modifiers': [{'type': 'rotate', 'args': {'angle': 270}}]}),
+                             json_step('POST', '/wp/v2/media/{last}/edit', {
+                                 'src': upload_url('photo-edited.jpg'),
+                                 'modifiers': [{'type': 'flip', 'args': {'flip': {'horizontal': False, 'vertical': True}}}]}),
+                             get('/wp/v2/media&media_type=image&per_page=3')]),
+        ('rest-edit-errors', [raw('photo.jpg', image['jpeg-300x225'], 'image/jpeg'),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {'src': upload_url('photo.jpg')}),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]}),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {
+                                  'src': upload_url('other.jpg'), 'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]}),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {
+                                  'src': upload_url('photo.jpg'), 'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]}, user=None),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {
+                                  'src': upload_url('photo.jpg'), 'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]}, user='subscriber')]),
+        ('rest-edit-text', [raw('notes.txt', prose, 'text/plain'),
+                            json_step('POST', '/wp/v2/media/{last}/edit', {
+                                'src': upload_url('notes.txt'), 'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]})]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
@@ -963,8 +1004,8 @@ def option_differences(native):
 
 
 # Generated image files: `name-300x225.jpg`, `name-scaled.jpg`,
-# `name-rotated.jpg`.
-GENERATED = re.compile(r'-(?:[0-9]+x[0-9]+|scaled|rotated)\.[A-Za-z0-9]+$')
+# `name-rotated.jpg`, `name-edited.jpg` / `name-edited-2.jpg`.
+GENERATED = re.compile(r'-(?:[0-9]+x[0-9]+|scaled|rotated|edited(?:-[0-9]+)?)\.[A-Za-z0-9]+$')
 
 
 def image_type(data):
@@ -1039,19 +1080,21 @@ def mask_media_filesizes(value):
         return value
     result = {}
     details = value.get('media_details')
-    generated_copy = isinstance(details, dict) and 'original_image' in details
+    generated_copy = isinstance(details, dict) and ('original_image' in details or 'parent_image' in details)
+    edited_file = isinstance(value.get('filename'), str) and bool(GENERATED.search(value['filename'])) \
+        and '-edited' in value['filename']
     for key, item in value.items():
         if key == 'filesize' and generated_copy:
             # The REST attachment's own filesize: the generated copy's.
             result[key] = '<filesize>'
             continue
-        if key in ('filesizeInBytes', 'filesizeHumanReadable') and 'originalImageURL' in value:
+        if key in ('filesizeInBytes', 'filesizeHumanReadable') and ('originalImageURL' in value or edited_file):
             # wp_prepare_attachment_for_js() for a generated copy.
             result[key] = '<filesize>'
             continue
         if key == 'media_details' and isinstance(item, dict):
             item = dict(item)
-            if 'filesize' in item and 'original_image' in item:
+            if 'filesize' in item and ('original_image' in item or 'parent_image' in item):
                 item['filesize'] = '<filesize>'
             if isinstance(item.get('sizes'), dict):
                 item['sizes'] = {name: ({**size, 'filesize': '<filesize>'} if isinstance(size, dict) and 'filesize' in size else size)
