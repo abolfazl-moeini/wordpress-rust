@@ -121,8 +121,8 @@ capabilities) and M5 (REST reads).
 - Import: import.php with wp_get_popular_importers()'s offline list and the
   invalid-importer notice/redirect. About, Credits (offline), Freedoms (with
   the privacy-notice redirect), Privacy and Get Involved screens
-  (`admin:core` 51 screens, `admin:core-writes` 65 programs).
-- moderation.php, press-this.php (no plugin), link-add.php/link.php denial
+  (`admin:core` 53 screens, `admin:core-writes` 65 programs).
+- moderation.php, admin-post.php (logged in, no handlers), press-this.php (no plugin), link-add.php/link.php denial
   pages, revision.php's redirect when no revision is named; the revisions
   screen and admins' link-manager access (a menu re-parenting gap) refuse.
 - site-health.php refuses: its direct tests report PHP runtime facts (PHP

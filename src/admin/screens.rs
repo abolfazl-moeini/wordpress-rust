@@ -495,7 +495,7 @@ pub(crate) fn die(
 
 /// wp_die( __( 'Sorry, you are not allowed to access this page.' ), 403 )
 /// through _default_wp_die_handler.
-fn access_denied(ctx: &mut Ctx) -> Result<Response> {
+pub(crate) fn access_denied(ctx: &mut Ctx) -> Result<Response> {
     require_unhooked(ctx, "wp_die_handler")?;
     require_unhooked(ctx, "wp_robots")?;
     let charset = lossy(&option_bytes(ctx, "blog_charset")?);

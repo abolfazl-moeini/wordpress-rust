@@ -159,3 +159,81 @@ pub(crate) fn revision(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let headers = page::response_headers(ctx, &admin)?;
     crate::login::redirect(ctx, headers, b"edit.php".to_vec(), 302)
 }
+
+/// admin-post.php for a logged-in user with no admin_post handlers
+/// registered: an empty answer without an action, wp_die( '', 400 ) for any
+/// named one.
+pub(crate) fn admin_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let request = super::options::Request::parse(ctx, query)?;
+    if let Some(constant) = ctx.unported_login_constant {
+        return Err(format!("admin-post.php with {constant}"));
+    }
+    if wprs_options::get(ctx, "db_upgraded", None)
+        .map_err(|e| e.to_string())?
+        .to_bool()
+    {
+        return unsupported("admin-post.php after a database upgrade");
+    }
+    for hook in [
+        "nocache_headers",
+        "admin_init",
+        "allowed_http_origin",
+        "wp_die_handler",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if ctx.http_origin.as_ref().is_some_and(|o| !o.is_empty()) {
+        return unsupported("admin-post.php with an Origin header");
+    }
+    // is_user_logged_in(): the auth cookie under WP_ADMIN.
+    let Some(user) = super::auth_cookie_user(ctx)? else {
+        return unsupported("logged-out admin-post.php requests");
+    };
+    ctx.current_user = user;
+    super::screens::admin_init_events(ctx)?;
+    let action = match request.request_value("action") {
+        None => Vec::new(),
+        Some(Value::String(a)) => super::options::unslash(&a),
+        Some(_) => return unsupported("array admin-post.php actions"),
+    };
+    // sanitize_text_field() of plain action names.
+    if !action
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    {
+        return unsupported("admin-post.php actions outside plain names");
+    }
+    let empty = action.is_empty() || action == b"0";
+    let hook = if empty {
+        "admin_post".to_string()
+    } else {
+        format!("admin_post_{}", lossy(&action))
+    };
+    require_unhooked(ctx, &hook)?;
+    let charset = lossy(&page::option_bytes(ctx, "blog_charset")?);
+    if empty {
+        return Ok(Response {
+            status: 200,
+            headers: vec![
+                (
+                    "Content-Type".into(),
+                    format!("text/html; charset={charset}"),
+                ),
+                ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
+                (
+                    "Cache-Control".into(),
+                    "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+                ),
+            ],
+            body: Vec::new(),
+        });
+    }
+    let mut response = super::screens::access_denied(ctx)?;
+    let body = lossy(&response.body).replace(
+        "<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div>",
+        "<div class=\"wp-die-message\"></div>",
+    );
+    response.body = body.into_bytes();
+    response.status = 400;
+    Ok(response)
+}

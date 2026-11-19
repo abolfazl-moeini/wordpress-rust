@@ -68,6 +68,8 @@ SCREENS = [
     ('press-this', 'administrator', '/wp-admin/press-this.php'),
     ('press-this-author', 'author', '/wp-admin/press-this.php'),
     ('moderation-subscriber', 'subscriber', '/wp-admin/moderation.php'),
+    ('admin-post-empty', 'administrator', '/wp-admin/admin-post.php'),
+    ('admin-post-unknown', 'author', '/wp-admin/admin-post.php?action=frob'),
     ('link-add-editor', 'editor', '/wp-admin/link-add.php'),
     ('revision-not-revision', 'administrator', '/wp-admin/revision.php?revision=1'),
     ('revision-missing', 'editor', '/wp-admin/revision.php?action=restore&revision=99999'),
