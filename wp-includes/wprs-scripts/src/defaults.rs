@@ -200,6 +200,21 @@ pub fn scripts(data: &ScriptData) -> Result<Dependencies, ScriptError> {
         true,
     ));
     s.set_translations("user-profile");
+    s.add(Dependency::new(
+        "password-toggle",
+        Some("/wp-admin/js/password-toggle.min.js"),
+        &[],
+        Ver::Default,
+        true,
+    ));
+    s.set_translations("password-toggle");
+    s.add(Dependency::new(
+        "language-chooser",
+        Some("/wp-admin/js/language-chooser.min.js"),
+        &["jquery"],
+        Ver::Default,
+        true,
+    ));
     s.localize(
         "user-profile",
         "userProfileL10n",
