@@ -25,6 +25,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if matches!(pagenow, "post-new.php" | "post.php") {
         return editor_screen(ctx, pagenow, query);
     }
+    if pagenow == "site-editor.php" {
+        return super::site_editor::serve(ctx, query);
+    }
     if pagenow == "async-upload.php" {
         if ctx.method != "POST" {
             return unsupported("async-upload.php without a POST upload");

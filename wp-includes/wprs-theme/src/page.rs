@@ -7,7 +7,7 @@ use crate::{ThemeContext, ThemeError};
 use serde_json::Value as Json;
 use wprs_feeds::content;
 use wprs_hooks::apply_filters;
-use wprs_php::{Key, Value};
+use wprs_php::{Key, PhpArray, Value};
 use wprs_query::wp_query::{QueriedObject, WpQuery, get_queried_object, post_id};
 
 fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
@@ -1435,6 +1435,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             }
         }
     }
+    styles_for_blocks_cache(ctx, &merged)?;
     let mut global = Styles::inline_only("global-styles");
     let base = crate::stylesheet::global_base(&merged)?;
     if !base.is_empty() {
@@ -1505,9 +1506,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     head.extend(module_head);
     // Priority 50: fonts.
     head.extend(font_faces(ctx, &merged)?);
-    if !option(ctx, "site_icon")?.is_empty() && option(ctx, "site_icon")? != b"0" {
-        return unsupported("site icons");
-    }
+    // Priority 99: wp_site_icon.
+    head.extend(site_icon_tags(ctx)?);
 
     // wp_footer: late styles and footer scripts.
     let mut foot = Vec::new();
@@ -1898,4 +1898,110 @@ pub(crate) fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>,
         json_string(b".no-prefetch, .no-prefetch a")?,
     );
     Ok(format!("<script type=\"speculationrules\">\n{json}\n</script>\n").into_bytes())
+}
+
+/// The transient cache of wp_add_global_styles_for_blocks: reset when the
+/// merged data's hash changed, filled with the block nodes' CSS, and saved
+/// when either happened (wp_is_development_mode( 'theme' ) is false).
+fn styles_for_blocks_cache<C: ThemeContext>(
+    ctx: &mut C,
+    merged: &serde_json::Value,
+) -> Result<(), ThemeError> {
+    let Some(encoded) = wprs_php::functions::json_encode_decoded(merged) else {
+        return unsupported("global styles cache hashes of non-canonical numbers");
+    };
+    let hash = wprs_php::functions::md5_hex(encoded.as_bytes());
+    let Some(entries) = crate::stylesheet::block_style_cache_entries(merged)? else {
+        return unsupported("global styles cache keys of non-canonical numbers");
+    };
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    let cached = wprs_options::transients::get(ctx, "wp_styles_for_blocks")?;
+    let mut update = false;
+    let mut cached = match cached {
+        Value::Array(cached) if matches!(cached.get(&key("hash")), Some(Value::String(h)) if h == hash.as_bytes()) => {
+            cached
+        }
+        _ => {
+            let mut fresh = PhpArray::new();
+            fresh.insert(key("hash"), Value::String(hash.clone().into_bytes()));
+            fresh.insert(key("blocks"), Value::Array(PhpArray::new()));
+            update = true;
+            fresh
+        }
+    };
+    let mut blocks = match cached.get(&key("blocks")) {
+        Some(Value::Array(blocks)) => blocks.clone(),
+        Some(_) => return unsupported("a non-array wp_styles_for_blocks blocks entry"),
+        None => PhpArray::new(),
+    };
+    for (node_key, css) in entries {
+        // isset( $cached['blocks'][ $key ] ).
+        if blocks
+            .get(&key(&node_key))
+            .is_some_and(|v| !matches!(v, Value::Null))
+        {
+            continue;
+        }
+        blocks.insert(key(&node_key), Value::String(css.into_bytes()));
+        update = true;
+    }
+    if update {
+        cached.insert(key("blocks"), Value::Array(blocks));
+        wprs_options::transients::set(
+            ctx,
+            "wp_styles_for_blocks",
+            Value::Array(cached),
+            &Value::Int(0),
+        )?;
+    }
+    Ok(())
+}
+
+/// get_site_icon_url( $size ) for the current site.
+pub fn site_icon_url<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>, ThemeError> {
+    require_unhooked(ctx, "get_site_icon_url")?;
+    let id = wprs_options::get(ctx, "site_icon", None)?.to_int();
+    if id == 0 {
+        return Ok(Vec::new());
+    }
+    if size >= 512 {
+        return Ok(
+            crate::attachment::wp_get_attachment_image_src(ctx, id, b"full")?
+                .map(|(url, ..)| url)
+                .unwrap_or_default(),
+        );
+    }
+    Ok(crate::attachment::image_url_for_box(ctx, id, size, size)?.unwrap_or_default())
+}
+
+/// wp_site_icon(): the icon link and meta tags.
+pub(crate) fn site_icon_tags<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    // has_site_icon(): (bool) get_site_icon_url( 512 ).
+    let id = wprs_options::get(ctx, "site_icon", None)?.to_int();
+    if id == 0 {
+        return Ok(Vec::new());
+    }
+    require_unhooked(ctx, "site_icon_meta_tags")?;
+    if site_icon_url(ctx, 512)?.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for (size, template) in [
+        (32, "<link rel=\"icon\" href=\"{}\" sizes=\"32x32\" />"),
+        (192, "<link rel=\"icon\" href=\"{}\" sizes=\"192x192\" />"),
+        (180, "<link rel=\"apple-touch-icon\" href=\"{}\" />"),
+        (
+            270,
+            "<meta name=\"msapplication-TileImage\" content=\"{}\" />",
+        ),
+    ] {
+        let url = site_icon_url(ctx, size)?;
+        if url.is_empty() {
+            continue;
+        }
+        let url = String::from_utf8_lossy(&esc_url(ctx, &url)?).into_owned();
+        out.extend(template.replace("{}", &url).into_bytes());
+        out.push(b'\n');
+    }
+    Ok(out)
 }

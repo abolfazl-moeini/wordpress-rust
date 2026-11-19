@@ -217,24 +217,45 @@ fn site_logo_id<C: RestContext>(ctx: &mut C) -> Result<i64, RestError> {
 fn add_image<C: RestContext>(
     ctx: &mut C,
     data: &mut PhpArray,
+    links: &mut crate::Links,
     image_id: i64,
     name: &str,
 ) -> Result<(), RestError> {
-    let _ = ctx;
     data.insert(key(name), Value::Int(image_id));
     if image_id != 0 {
-        return unsupported("REST index site logo/icon images");
+        // rest_get_route_for_post( $image_id ).
+        let p = ctx.table_prefix();
+        let kind = ctx.query_column(&format!(
+            "SELECT post_type FROM {p}posts WHERE ID = {image_id}"
+        ))?;
+        if kind.first().map(Vec::as_slice) != Some(b"attachment".as_slice()) {
+            return unsupported("REST index images that are not attachments");
+        }
+        require_unhooked(ctx, "rest_route_for_post")?;
+        let href = rest_url(ctx, format!("/wp/v2/media/{image_id}").as_bytes())?;
+        add_link(
+            links,
+            "https://api.w.org/featuredmedia",
+            href,
+            vec![
+                ("embeddable".into(), Value::Bool(true)),
+                ("type".into(), text(name.as_bytes())),
+            ],
+        );
     }
     Ok(())
 }
 
 /// WP_REST_Server::add_site_icon_to_index.
-fn add_site_icon<C: RestContext>(ctx: &mut C, data: &mut PhpArray) -> Result<(), RestError> {
+fn add_site_icon<C: RestContext>(
+    ctx: &mut C,
+    data: &mut PhpArray,
+    links: &mut crate::Links,
+) -> Result<(), RestError> {
     let icon = wprs_options::get(ctx, "site_icon", None)?.to_int();
-    add_image(ctx, data, icon, "site_icon")?;
-    // get_site_icon_url() without a site icon.
-    require_unhooked(ctx, "get_site_icon_url")?;
-    data.insert(key("site_icon_url"), text(b""));
+    add_image(ctx, data, links, icon, "site_icon")?;
+    let url = wprs_theme::page::site_icon_url(ctx, 512)?;
+    data.insert(key("site_icon_url"), text(&url));
     Ok(())
 }
 
@@ -352,15 +373,16 @@ pub(crate) fn get_index<C: RestContext>(ctx: &mut C, q: &Query) -> Outcome {
             );
         }
         let logo = site_logo_id(ctx)?;
-        add_image(ctx, &mut data, logo, "site_logo")?;
-        add_site_icon(ctx, &mut data)?;
+        add_image(ctx, &mut data, &mut response_links, logo, "site_logo")?;
+        add_site_icon(ctx, &mut data, &mut response_links)?;
     } else {
+        // The image links stay even when `_fields` does not name `_links`.
         if field_included(b"site_logo", &fields) {
             let logo = site_logo_id(ctx)?;
-            add_image(ctx, &mut data, logo, "site_logo")?;
+            add_image(ctx, &mut data, &mut response_links, logo, "site_logo")?;
         }
         if field_included(b"site_icon", &fields) || field_included(b"site_icon_url", &fields) {
-            add_site_icon(ctx, &mut data)?;
+            add_site_icon(ctx, &mut data, &mut response_links)?;
         }
     }
     let mut response = RestResponse::new(Value::Array(data));

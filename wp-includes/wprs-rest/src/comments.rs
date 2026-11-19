@@ -434,10 +434,36 @@ pub(crate) fn get_items_permission<C: RestContext>(
             None
         };
         if let Some(post) = &post {
-            if !check_read_post_permission_for(ctx, post, single && q.edit)? {
+            // Notes on an attachment: check_read_post_permission through the
+            // attachments controller, then the post type lacks notes support.
+            let attachment_note = is_note && field(post, "post_type") == b"attachment";
+            let readable = if attachment_note {
+                check_attachment_read_permission(ctx, post, single && q.edit)?
+            } else {
+                check_read_post_permission_for(ctx, post, single && q.edit)?
+            };
+            if !readable {
                 return Ok(Err(RestErrorResponse {
                     code: "rest_cannot_read_post",
                     message: "Sorry, you are not allowed to read the post for this comment.",
+                    status: crate::auth_required_code(ctx),
+                }));
+            }
+            // check_post_type_supports_notes: post and page declare editor
+            // notes support; attachments have no editor support.
+            if attachment_note {
+                if crate::can(ctx, b"edit_post", &[Value::Int(post_id)])? {
+                    return Ok(Err(RestErrorResponse {
+                        code: "rest_comment_not_supported_post_type",
+                        message: "Sorry, this post type does not support notes.",
+                        status: 403,
+                    }));
+                }
+                let forbidden = forbidden_params(q);
+                let message = format!("Query parameter not permitted: {}", forbidden.join(", "));
+                return Ok(Err(RestErrorResponse {
+                    code: "rest_forbidden_param",
+                    message: interned(message),
                     status: crate::auth_required_code(ctx),
                 }));
             }
@@ -448,8 +474,6 @@ pub(crate) fn get_items_permission<C: RestContext>(
                 status: crate::auth_required_code(ctx),
             }));
         }
-        // check_post_type_supports_notes holds for post and page, the only
-        // types check_read_post_permission accepts.
     }
     // Re-map edit context capabilities when requesting notes for a post.
     let forbidden_context = RestErrorResponse {
@@ -469,6 +493,20 @@ pub(crate) fn get_items_permission<C: RestContext>(
     if crate::can(ctx, b"edit_posts", &[])? {
         return Ok(Ok(()));
     }
+    let forbidden = forbidden_params(q);
+    if !forbidden.is_empty() {
+        let message = format!("Query parameter not permitted: {}", forbidden.join(", "));
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_param",
+            message: interned(message),
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
+/// The protected query parameters a request sets beyond their defaults.
+fn forbidden_params(q: &crate::params::Query) -> Vec<&'static str> {
     let mut forbidden = Vec::new();
     for param in ["author", "author_exclude", "author_email", "type", "status"] {
         let set = match param {
@@ -480,15 +518,23 @@ pub(crate) fn get_items_permission<C: RestContext>(
             forbidden.push(param);
         }
     }
-    if !forbidden.is_empty() {
-        let message = format!("Query parameter not permitted: {}", forbidden.join(", "));
-        return Ok(Err(RestErrorResponse {
-            code: "rest_forbidden_param",
-            message: interned(message),
-            status: crate::auth_required_code(ctx),
-        }));
+    forbidden
+}
+
+/// check_read_post_permission for an attachment: the password check, then
+/// WP_REST_Attachments_Controller::check_read_permission (the posts
+/// controller's).
+fn check_attachment_read_permission<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    edit_access: bool,
+) -> Result<bool, RestError> {
+    let id = int(&field(post, "ID"));
+    let password_filter = edit_access && crate::can(ctx, b"edit_post", &[Value::Int(id)])?;
+    if !password_filter && content::post_password_required(ctx, post) {
+        return crate::can(ctx, b"edit_post", &[Value::Int(id)]);
     }
-    Ok(Ok(()))
+    crate::posts::check_read_permission(ctx, post)
 }
 
 pub(crate) fn get_item<C: RestContext>(
@@ -600,7 +646,9 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
 /// and paging. Only an empty result is ported; preparing notes is not.
 fn post_notes<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     let posts: Vec<i64> = q.post.iter().flatten().copied().collect();
-    let plain = posts.len() == 1 && posts[0] > 0 && q.string("type") == Some(b"note".as_slice());
+    let plain = !posts.is_empty()
+        && posts.iter().all(|id| *id > 0)
+        && q.string("type") == Some(b"note".as_slice());
     // WP_Comment_Query's status: 'all' is approved or pending.
     let approved = match q.string("status").unwrap_or(b"approve") {
         b"approve" => "comment_approved = '1'",
@@ -631,11 +679,15 @@ fn post_notes<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome 
         return unsupported("logged-in comment listings other than a post's notes");
     }
     // WP_Comment_Query: comment_type 'note', status 'all' (approved or
-    // pending), one post.
+    // pending), the posts (post__in).
     let prefix = ctx.table_prefix();
+    let ids = posts
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
     let count = ctx.query_column(&format!(
-        "SELECT COUNT(*) FROM {prefix}comments WHERE {approved} AND comment_post_ID IN ({}) AND comment_type IN ('note')",
-        posts[0]
+        "SELECT COUNT(*) FROM {prefix}comments WHERE {approved} AND comment_post_ID IN ({ids}) AND comment_type IN ('note')"
     ))?;
     if count.first().is_none_or(|n| int(n) != 0) {
         return unsupported("listing existing notes in the edit context");
@@ -647,7 +699,7 @@ fn post_notes<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome 
     Ok(Ok(response))
 }
 
-fn interned(message: String) -> &'static str {
+pub(crate) fn interned(message: String) -> &'static str {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
     static MESSAGES: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();

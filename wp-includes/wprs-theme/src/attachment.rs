@@ -715,3 +715,73 @@ pub fn wp_get_attachment_image_src<C: ThemeContext>(
     };
     image_downsize(ctx, &attachment, size)
 }
+
+/// wp_get_attachment_image_url( $id, array( $width, $height ) ): the URL
+/// image_downsize picks for a box (image_get_intermediate_size's array
+/// branch, else the full image).
+pub fn image_url_for_box<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    width: i64,
+    height: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    require_unhooked(
+        ctx,
+        &[
+            "wp_get_attachment_image_src",
+            "image_downsize",
+            "image_get_intermediate_size",
+        ],
+    )?;
+    let Some(attachment) = attachment(ctx, id)? else {
+        return Ok(None);
+    };
+    if !is_image(&attachment)? {
+        return unsupported("site icons that are not images");
+    }
+    let empty = PhpArray::new();
+    let meta = attachment.meta.clone().unwrap_or_default();
+    let meta = if attachment.meta.is_some() {
+        &meta
+    } else {
+        &empty
+    };
+    let mut url = attachment_url(ctx, &attachment)?;
+    let url_basename = basename(&url).to_vec();
+    let mut candidates: Vec<(i64, Vec<u8>)> = Vec::new();
+    if let Some(sizes) = array(meta.get(&key("sizes"))) {
+        if meta.get(&key("file")).is_none() {
+            return unsupported("intermediate sizes without a file");
+        }
+        for (_, data) in sizes.iter() {
+            let Value::Array(data) = data else { continue };
+            let (w, h) = (int(data.get(&key("width"))), int(data.get(&key("height"))));
+            let Some(file) = bytes(data.get(&key("file"))) else {
+                continue;
+            };
+            if w == width && h == height {
+                candidates.retain(|(area, _)| *area != w * h);
+                candidates.push((w * h, file));
+                break;
+            }
+            if w >= width && h >= height && matches_ratio(ctx, w, h, width, height)? {
+                // $candidates[ area ] = $data: a later size of the same area wins.
+                candidates.retain(|(area, _)| *area != w * h);
+                candidates.push((w * h, file));
+            }
+        }
+        if !candidates.is_empty() {
+            candidates.sort_by_key(|(area, _)| *area);
+        } else if let Some(thumb) = array(sizes.get(&key("thumbnail")))
+            && int(thumb.get(&key("width"))) >= width
+            && int(thumb.get(&key("width"))) >= height
+            && let Some(file) = bytes(thumb.get(&key("file")))
+        {
+            candidates.push((0, file));
+        }
+    }
+    if let Some((_, file)) = candidates.first() {
+        url = replace(&url, &url_basename, file);
+    }
+    Ok(Some(url))
+}

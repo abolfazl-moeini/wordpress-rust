@@ -522,3 +522,289 @@ pub fn get_or_create_user_global_styles_post_id<C: RestContext>(
     crate::site_terms::tax_input(ctx, id, "wp_theme", stylesheet)?;
     Ok(Some(id))
 }
+
+/// WP_REST_Global_Styles_Controller::validate_custom_css.
+fn custom_css_error(css: &Value) -> Result<Option<RestErrorResponse>, RestError> {
+    let Value::String(css) = css else {
+        return unsupported("non-string custom CSS");
+    };
+    // preg_match( '#</?\w+#', $css ).
+    let tag = css.windows(2).enumerate().any(|(at, pair)| {
+        pair[0] == b'<'
+            && (pair[1].is_ascii_alphanumeric()
+                || pair[1] == b'_'
+                || (pair[1] == b'/'
+                    && css
+                        .get(at + 2)
+                        .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')))
+    });
+    Ok(tag.then_some(RestErrorResponse {
+        code: "rest_custom_css_illegal_markup",
+        message: "Markup is not allowed in CSS.",
+        status: 400,
+    }))
+}
+
+fn json_to_value(value: &serde_json::Value) -> Value {
+    Value::from_json(value.clone())
+}
+
+/// WP_REST_Posts_Controller::update_item with the global styles
+/// prepare_item_for_database, then the response in the edit context.
+pub(crate) fn update_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &PhpArray,
+) -> Outcome {
+    let before = match global_styles_post(ctx, matched)? {
+        Ok(post) => post,
+        Err(error) => return Ok(Err(error)),
+    };
+    for hook in [
+        "rest_pre_insert_wp_global_styles",
+        "rest_insert_wp_global_styles",
+        "rest_after_insert_wp_global_styles",
+        "rest_prepare_wp_global_styles",
+        "wp_theme_json_data_user",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let arg = |name: &str| {
+        args.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    for name in [
+        "status", "slug", "date", "author", "meta", "content", "excerpt",
+    ] {
+        if arg(name).is_some() {
+            return unsupported(format!("global styles writes with the {name} argument"));
+        }
+    }
+    let existing: Option<serde_json::Value> =
+        serde_json::from_slice(&field(&before, "post_content"))
+            .ok()
+            .filter(|config: &serde_json::Value| {
+                config.is_object()
+                    && config
+                        .get("isGlobalStylesUserThemeJSON")
+                        .is_some_and(|v| !php_empty(v))
+            });
+    let mut prepared: crate::post_save::Prepared = Vec::new();
+    let styles = arg("styles").filter(|v| !matches!(v, Value::Null));
+    let settings = arg("settings").filter(|v| !matches!(v, Value::Null));
+    if styles.is_some() || settings.is_some() {
+        let mut config = PhpArray::new();
+        let existing_part = |name: &str| {
+            existing
+                .as_ref()
+                .and_then(|c| c.get(name))
+                .filter(|v| !v.is_null())
+                .map(json_to_value)
+        };
+        match &styles {
+            Some(styles) => {
+                if let Value::Array(styles) = styles
+                    && let Some(css) = styles.get(&Key::from_bytes(b"css".to_vec()))
+                    && !matches!(css, Value::Null)
+                    && let Some(error) = custom_css_error(css)?
+                {
+                    return Ok(Err(error));
+                }
+                config.insert(Key::from_bytes(b"styles".to_vec()), styles.clone());
+            }
+            None => {
+                if let Some(value) = existing_part("styles") {
+                    config.insert(Key::from_bytes(b"styles".to_vec()), value);
+                }
+            }
+        }
+        match &settings {
+            Some(settings) => {
+                config.insert(Key::from_bytes(b"settings".to_vec()), settings.clone());
+            }
+            None => {
+                if let Some(value) = existing_part("settings") {
+                    config.insert(Key::from_bytes(b"settings".to_vec()), value);
+                }
+            }
+        }
+        config.insert(
+            Key::from_bytes(b"isGlobalStylesUserThemeJSON".to_vec()),
+            Value::Bool(true),
+        );
+        config.insert(Key::from_bytes(b"version".to_vec()), Value::Int(3));
+        let content = crate::json::encode_with(
+            &Value::Array(config),
+            crate::json::Flags {
+                hex_tag: true,
+                unescaped_slashes: true,
+                hex_amp: true,
+            },
+        )?;
+        prepared.push(("post_content", content));
+    }
+    match arg("title") {
+        Some(Value::String(title)) => prepared.push(("post_title", title)),
+        Some(Value::Array(title)) => match title.get(&Key::from_bytes(b"raw".to_vec())) {
+            Some(Value::String(raw)) if !raw.is_empty() && raw != b"0" => {
+                prepared.push(("post_title", raw.clone()))
+            }
+            Some(Value::String(_)) | None => {}
+            Some(_) => return unsupported("non-string global styles title.raw"),
+        },
+        None | Some(Value::Null) => {}
+        Some(_) => return unsupported("global styles titles outside strings and objects"),
+    }
+    match crate::post_save::insert_post_with(
+        ctx,
+        &crate::posts::WP_GLOBAL_STYLES,
+        Some(before),
+        &prepared,
+        false,
+        false,
+    )? {
+        Ok(_) => {}
+        Err(mut error) => {
+            error.status = 400;
+            return Ok(Err(error));
+        }
+    }
+    let mut raw = PhpArray::new();
+    raw.insert(Key::from_bytes(b"context".to_vec()), text(b"edit"));
+    let q = crate::params::Query::defaults(&raw);
+    get_item(ctx, matched, &q)
+}
+
+pub(crate) const REVISIONS: &str = r"/wp/v2/global-styles/(?P<parent>[\d]+)/revisions";
+
+/// WP_REST_Revisions_Controller::get_parent for wp_global_styles.
+fn revisions_parent<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+) -> Result<Result<Row, RestErrorResponse>, RestError> {
+    let id = Value::String(matched.param("parent").unwrap_or_default().to_vec()).to_int();
+    let post = if id > 0 { get_post(ctx, id)? } else { None };
+    Ok(post
+        .filter(|p| field(p, "post_type") == b"wp_global_styles")
+        .ok_or(RestErrorResponse {
+            code: "rest_post_invalid_parent",
+            message: "Invalid post parent ID.",
+            status: 404,
+        }))
+}
+
+/// WP_REST_Revisions_Controller::get_items_permissions_check.
+pub(crate) fn revisions_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let parent = match revisions_parent(ctx, matched)? {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    if !can(ctx, b"edit_post", &[Value::Int(post_id(&parent))])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_read",
+            message: "Sorry, you are not allowed to view revisions of this post.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
+/// get_decoded_global_styles_json.
+fn decoded_user_json(content: &[u8]) -> Option<serde_json::Value> {
+    let decoded: serde_json::Value = serde_json::from_slice(content).ok()?;
+    (decoded["isGlobalStylesUserThemeJSON"] == serde_json::Value::Bool(true)).then_some(decoded)
+}
+
+/// WP_REST_Global_Styles_Revisions_Controller::get_items.
+pub(crate) fn get_revisions<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let parent = match revisions_parent(ctx, matched)? {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    if decoded_user_json(&field(&parent, "post_content")).is_none() {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_global_styles_not_found",
+            message: "Cannot find user global styles revisions.",
+            status: 404,
+        }));
+    }
+    require_unhooked(ctx, "rest_prepare_wp_global_styles")?;
+    crate::revisions::require_revision_defaults(ctx, &crate::posts::WP_GLOBAL_STYLES)?;
+    let theme = active_theme(ctx)?;
+    let parent_id = post_id(&parent);
+    let all = crate::revisions::children(ctx, parent_id)?;
+    let total = all.len() as i64;
+    let per_page_given = q.raw.get(&Key::from_bytes(b"per_page".to_vec())).is_some();
+    let page_given = q.raw.get(&Key::from_bytes(b"page".to_vec())).is_some();
+    let per_page = if per_page_given { q.per_page } else { -1 };
+    let page = if page_given { q.page } else { 0 };
+    let revisions: Vec<Row> = if per_page > 0 {
+        let start = ((page.max(1) - 1) * per_page) as usize;
+        all.into_iter()
+            .skip(start)
+            .take(per_page as usize)
+            .collect()
+    } else {
+        all
+    };
+    let max_pages = if per_page > 0 {
+        (total + per_page - 1) / per_page
+    } else {
+        i64::from(total > 0)
+    };
+    if total > 0 && page > max_pages {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_revision_invalid_page_number",
+            message: "The page number requested is larger than the number of pages available.",
+            status: 400,
+        }));
+    }
+    let context = context(q)?.unwrap_or_else(|| b"view".to_vec());
+    if context != b"view" && context != b"edit" {
+        return unsupported("global styles revisions in the embed context");
+    }
+    let mut items = Vec::new();
+    for revision in &revisions {
+        let Some(config) = decoded_user_json(&field(revision, "post_content")) else {
+            return unsupported("global styles revisions without user theme.json data");
+        };
+        let mut data: Vec<(&'static str, Value)> = Vec::new();
+        let filled = |name: &str| config.get(name).is_some_and(|v| !php_empty(v));
+        if filled("styles") || filled("settings") {
+            let raw = wprs_theme::theme_json::user_raw_data(theme, config.clone())?;
+            require_no_theme_uris(&raw)?;
+            for name in ["settings", "styles"] {
+                let value = match raw.get(name) {
+                    Some(value) if !php_empty(value) => json_value(value),
+                    _ => empty_object(),
+                };
+                data.push((name, value));
+            }
+        }
+        let date = |name: &str| crate::posts::rfc3339(&field(revision, name));
+        data.push((
+            "author",
+            Value::Int(Value::String(field(revision, "post_author")).to_int()),
+        ));
+        data.push(("date", date("post_date")?));
+        data.push(("date_gmt", date("post_date_gmt")?));
+        data.push(("id", Value::Int(post_id(revision))));
+        data.push(("modified", date("post_modified")?));
+        data.push(("modified_gmt", date("post_modified_gmt")?));
+        data.push(("parent", Value::Int(parent_id)));
+        items.push(assoc(data));
+    }
+    let mut response = RestResponse::new(list(items));
+    response.header("X-WP-Total", total.to_string(), true);
+    response.header("X-WP-TotalPages", max_pages.to_string(), true);
+    let route = format!("wp/v2/global-styles/{parent_id}/revisions");
+    crate::pagination_links(ctx, &mut response, q, route.as_bytes(), page, max_pages)?;
+    Ok(Ok(response))
+}

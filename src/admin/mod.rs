@@ -1,6 +1,7 @@
 //! wp-admin entry: admin.php's bootstrap checks, auth_redirect() and the
 //! authenticated screens that are ported (wp-admin/admin.php,
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
+mod ajax;
 mod anonymous;
 mod block_editor_settings;
 mod comment;
@@ -22,6 +23,7 @@ mod privacy;
 mod profile;
 mod screens;
 mod settings;
+mod site_editor;
 mod terms;
 mod user_edit;
 mod users;
@@ -67,6 +69,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
+        "/wp-admin/site-editor.php" => "site-editor.php",
         "/wp-admin/comment.php" => "comment.php",
         "/wp-admin/edit-comments.php" => "edit-comments.php",
         "/wp-admin/edit-tags.php" => "edit-tags.php",
@@ -78,6 +81,11 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,
     })
+}
+
+/// wp-admin/admin-ajax.php POST requests without auth cookies.
+pub fn ajax_logged_out_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    ajax::serve(ctx, query)
 }
 
 pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>> {
@@ -125,6 +133,17 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         return anonymous::redirect(ctx);
     };
     ctx.current_user = user_id;
+    // blocks/post-excerpt.php: `if ( is_admin() )` adds
+    // block_core_post_excerpt_excerpt_length (101) at PHP_INT_MAX.
+    ctx.hooks().add(
+        "excerpt_length",
+        "block_core_post_excerpt_excerpt_length",
+        i64::MAX,
+        wprs_hooks::Callback {
+            function: std::sync::Arc::new(|_: &mut Ctx, _: &[Value]| Value::Int(101)),
+            accepted_args: 1,
+        },
+    );
     wprs_hooks::do_action(
         ctx,
         "auth_redirect",
@@ -159,6 +178,11 @@ fn auth_cookie_user(ctx: &mut Ctx) -> Result<Option<u64>> {
 
 /// wp-admin/admin-ajax.php for a request carrying an auth cookie.
 pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    // The heartbeat runs the whole admin-ajax.php flow in ajax.rs: it
+    // authenticates with the logged-in cookie too, within the grace hour.
+    if ajax::is_heartbeat(ctx, query) {
+        return ajax::serve(ctx, query);
+    }
     if wprs_options::get(ctx, "db_upgraded", None)
         .map_err(|e| e.to_string())?
         .to_bool()

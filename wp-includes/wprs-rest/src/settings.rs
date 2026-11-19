@@ -199,6 +199,10 @@ const WRITABLE: &[&str] = &[
     "page_for_posts",
     "default_ping_status",
     "default_comment_status",
+    // site-logo.php registers both without update callbacks; site_logo
+    // deletion (a null value) syncs the custom_logo theme mod and refuses.
+    "site_logo",
+    "site_icon",
 ];
 
 /// rest_parse_request_arg for a setting value: the schema type check, then

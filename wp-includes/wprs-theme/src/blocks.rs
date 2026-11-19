@@ -321,8 +321,8 @@ pub fn render<C: ThemeContext>(
         Some(b"core/navigation-submenu") => crate::navigation_items::submenu(ctx, block, inner)?,
         Some(b"core/social-link") => crate::navigation_items::social(ctx, block)?,
         Some(b"core/navigation-link") => {
-            if attribute(block, &["id"]).is_some_and(Value::to_bool) {
-                return unsupported("navigation link entity visibility");
+            if !crate::navigation_items::should_render(ctx, block)? {
+                return Ok(Some(Vec::new()));
             }
             if !block.inner_blocks.is_empty() {
                 return unsupported("navigation link submenu");
@@ -336,7 +336,13 @@ pub fn render<C: ThemeContext>(
             if !plain_label(&label) {
                 return unsupported("navigation label post KSES");
             }
-            let attrs = wrapper(ctx, block, b"wp-block-navigation-item")?;
+            let is_active = crate::navigation_items::is_active(ctx, block)?;
+            let classes: &[u8] = if is_active {
+                b"wp-block-navigation-item current-menu-item"
+            } else {
+                b"wp-block-navigation-item"
+            };
+            let attrs = wrapper(ctx, block, classes)?;
             let mut html = [
                 b"<li ".as_slice(),
                 &attrs,
@@ -352,6 +358,9 @@ pub fn render<C: ThemeContext>(
                 html.extend(
                     [b" href=\"".as_slice(), &content::esc_url(ctx, &url)?, b"\""].concat(),
                 );
+            }
+            if is_active {
+                html.extend(b" aria-current=\"page\"");
             }
             if boolean(block, "opensInNewTab", false) {
                 html.extend(b" target=\"_blank\"  ");

@@ -48,7 +48,7 @@ fn scalar(value: &Value) -> Option<String> {
 }
 
 fn selector(block: &str) -> String {
-    let metadata = registry::metadata(block).unwrap_or(Value::Null);
+    let metadata = registry::metadata(block).unwrap_or(&Value::Null);
     metadata
         .pointer("/selectors/root")
         .or_else(|| metadata.pointer("/supports/__experimentalSelector"))
@@ -58,7 +58,7 @@ fn selector(block: &str) -> String {
 }
 
 fn feature_selector(block: &str, feature: &str, root: &str) -> Result<String, ThemeError> {
-    let metadata = registry::metadata(block).unwrap_or(Value::Null);
+    let metadata = registry::metadata(block).unwrap_or(&Value::Null);
     if let Some(features) = metadata.get("selectors") {
         return Ok(features[feature]
             .as_str()
@@ -716,7 +716,7 @@ struct BlockMeta {
 
 fn block_meta(name: &str) -> BlockMeta {
     let c = theme_json::constants();
-    let metadata = registry::metadata(name).unwrap_or(Value::Null);
+    let metadata = registry::metadata(name).unwrap_or(&Value::Null);
     let root = selector(name);
     let has_selectors = metadata["selectors"]
         .as_object()
@@ -983,7 +983,7 @@ fn block_layout_styles(
     node: &Value,
     data: &Value,
 ) -> Result<String, ThemeError> {
-    let metadata = registry::metadata(name).unwrap_or(Value::Null);
+    let metadata = registry::metadata(name).unwrap_or(&Value::Null);
     let supports = &metadata["supports"];
     let has_layout = |key: &str| !matches!(&supports[key], Value::Null | Value::Bool(false));
     if !has_layout("layout") && !has_layout("__experimentalLayout") {
@@ -1643,4 +1643,73 @@ pub fn variation_instance_styles(
         css.push_str(&styles_for_node(&node, &data)?);
     }
     Ok(css)
+}
+
+/// The block's duotone selector as WP_Theme_JSON::get_blocks_metadata
+/// derives it (wp_get_block_css_selector( 'filter.duotone' ), then
+/// supports.color.__experimentalDuotone).
+fn duotone_selector(name: &str, root: &str) -> Value {
+    let metadata = registry::metadata(name).unwrap_or(&Value::Null);
+    let has_selectors = metadata["selectors"]
+        .as_object()
+        .is_some_and(|m| !m.is_empty());
+    // wp_get_block_css_selector( 'filter.duotone' ): only the selectors API
+    // answers a two-part target.
+    if has_selectors && let Some(selector) = metadata["selectors"]["filter"]["duotone"].as_str() {
+        return Value::String(selector.to_owned());
+    }
+    match &metadata["supports"]["color"]["__experimentalDuotone"] {
+        Value::String(support) if !support.is_empty() && support != "0" => {
+            Value::String(scope_selector(root, support))
+        }
+        _ => Value::Null,
+    }
+}
+
+/// wp_add_global_styles_for_blocks' transient cache entries: for each
+/// get_styles_block_nodes() node, md5( wp_json_encode( $metadata ) ) and
+/// get_styles_for_block( $metadata ). None when a metadata value has no
+/// exact PHP JSON form.
+pub fn block_style_cache_entries(
+    data: &Value,
+) -> Result<Option<Vec<(String, String)>>, ThemeError> {
+    let mut out = Vec::new();
+    for node in style_nodes(data)? {
+        if node.path.len() < 3 || node.path[1] != "blocks" {
+            continue;
+        }
+        let path: Vec<Value> = node.path.iter().map(|p| Value::String(p.clone())).collect();
+        let metadata = match &node.name {
+            Some(name) => {
+                let meta = block_meta(name);
+                let elements = if meta.elements.is_empty() {
+                    Value::Array(Vec::new())
+                } else {
+                    Value::Object(meta.elements.clone())
+                };
+                if node.media_query.is_some() || !node.variations.is_empty() {
+                    return Err(ThemeError::Unsupported(
+                        "styles cache keys of responsive or variation block nodes".into(),
+                    ));
+                }
+                serde_json::json!({
+                    "name": name,
+                    "path": path,
+                    "selector": node.selector,
+                    "selectors": node.selectors,
+                    "elements": elements,
+                    "duotone": duotone_selector(name, &meta.selector),
+                    "variations": [],
+                    "css": node.css,
+                })
+            }
+            None => serde_json::json!({"path": path, "selector": node.selector}),
+        };
+        let Some(encoded) = wprs_php::functions::json_encode_decoded(&metadata) else {
+            return Ok(None);
+        };
+        let css = styles_for_node(&node, data)?;
+        out.push((wprs_php::functions::md5_hex(encoded.as_bytes()), css));
+    }
+    Ok(Some(out))
 }

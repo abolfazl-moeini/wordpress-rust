@@ -822,10 +822,8 @@ fn custom_css_cb<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 }
 
 fn site_icon<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    let icon = page::option(ctx, "site_icon")?;
-    if !icon.is_empty() && icon != b"0" {
-        return unsupported("site icons");
-    }
+    let tags = page::site_icon_tags(ctx)?;
+    echo(ctx, tags);
     Ok(())
 }
 
