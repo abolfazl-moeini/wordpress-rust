@@ -1344,6 +1344,42 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     let mut styles = Styles::default();
     let theme = crate::bundled::active(ctx)?;
     for handle in ctx.render_state().enqueued_styles.clone() {
+        if handle == "wp-mediaelement" {
+            // wp_audio_shortcode() / wp_video_shortcode().
+            for (handle, path, ver, deps) in [
+                (
+                    "mediaelement",
+                    "mediaelementplayer-legacy.min.css",
+                    "4.2.17",
+                    vec![],
+                ),
+                (
+                    "wp-mediaelement",
+                    "wp-mediaelement.min.css",
+                    "7.1.4",
+                    vec!["mediaelement".to_string()],
+                ),
+            ] {
+                styles.register(Style {
+                    handle: handle.into(),
+                    src: Some(
+                        [
+                            site.as_slice(),
+                            b"/wp-includes/js/mediaelement/",
+                            path.as_bytes(),
+                        ]
+                        .concat(),
+                    ),
+                    file: None,
+                    ver: ver.into(),
+                    deps,
+                    after: Vec::new(),
+                    inlined_src: None,
+                });
+            }
+            styles.enqueue(&handle);
+            continue;
+        }
         let Some(mut style) = block_style(&handle, &site) else {
             return unsupported(&format!("style handle {handle}"));
         };
@@ -1569,6 +1605,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     // Priority 8: wp_print_styles.
     let queue = styles.queue.clone();
     head.extend(print_styles(ctx, &mut styles, &queue)?);
+    // Priority 9: wp_print_head_scripts.
+    head.extend(crate::comments::head_scripts(ctx)?);
     // Priority 10.
     let api = rest_url(ctx, "/")?;
     let api = esc_url(ctx, &api)?;

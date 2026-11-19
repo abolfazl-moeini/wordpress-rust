@@ -639,6 +639,19 @@ def programs(data):
                                               'title': 'Media shortcodes', 'status': 'publish',
                                               'content': 'Before\n\n[video]\n\n[audio]\n\nAfter'}),
                                           page('/?p={last}')]),
+        # [audio] with a source: the mediaelement markup, late styles and
+        # footer scripts; a source of another type is a plain link.
+        ('front-media-audio-src', [json_step('POST', '/wp/v2/posts', {
+                                       'title': 'Audio source', 'status': 'publish',
+                                       'content': 'Before\n\n[audio src="http://example.org/song.mp3"]\n\n[audio src="http://example.org/notes.txt"]\n\nAfter'}),
+                                   page('/?p={last}')]),
+        # Boolean, preload and type attributes, a source with a query
+        # string, and the logged-in page with the toolbar.
+        ('front-media-audio-attrs', [json_step('POST', '/wp/v2/posts', {
+                                         'title': 'Audio attributes', 'status': 'publish',
+                                         'content': '[audio mp3="http://example.org/a.mp3" ogg="http://example.org/a.ogg" loop="on" autoplay="1" muted="FALSE" preload="metadata" class="my-player" style=""]\n\n[audio src="http://example.org/b.wav?x=1&y=2" preload="sometimes" muted="true"]\n\n[audio wav="http://example.org/c.txt"]'}),
+                                     page('/?p={last}'),
+                                     page('/?p={last}', user='administrator')]),
     ]
 
 

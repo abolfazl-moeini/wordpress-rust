@@ -2502,12 +2502,136 @@ pub fn form<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Them
     Ok(form)
 }
 
-/// wp_print_footer_scripts for the classic scripts rendered blocks enqueued
-/// (only comment-reply, an async footer script without dependencies).
+/// wp_localize_script/wp_add_inline_script data of mediaelement-core.
+const MEJS_L10N: &str = include_str!("mejs_l10n.json");
+
+/// `<script id="{handle}-js" src="{src}?ver={ver}"></script>` for a
+/// classic script without attributes.
+fn script_tag<C: ThemeContext>(
+    ctx: &mut C,
+    handle: &str,
+    path: &str,
+    ver: &str,
+) -> Result<Vec<u8>, ThemeError> {
+    let src = site_url(ctx, b"")?;
+    let src = [
+        src.strip_suffix(b"/").unwrap_or(&src),
+        path.as_bytes(),
+        b"?ver=",
+        ver.as_bytes(),
+    ]
+    .concat();
+    let src = content::esc_url(ctx, &src)?;
+    Ok([
+        format!("<script id=\"{handle}-js\" src=\"").as_bytes(),
+        &src,
+        b"\"></script>\n",
+    ]
+    .concat())
+}
+
+/// WP_Scripts inline/localized data: `<script id="{id}">\n{code}\n//#
+/// sourceURL={id}\n</script>`.
+fn inline_tag(id: &str, code: &str) -> Vec<u8> {
+    format!("<script id=\"{id}\">\n{code}\n//# sourceURL={id}\n</script>\n").into_bytes()
+}
+
+fn require_script_hooks_unhooked<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    require_unhooked(
+        ctx,
+        &[
+            "script_loader_src",
+            "wp_script_attributes",
+            "wp_inline_script_attributes",
+            "script_loader_tag",
+            "print_head_scripts",
+            "print_footer_scripts",
+            "mejs_settings",
+            "wp_audio_shortcode_library",
+            "wp_video_shortcode_library",
+        ],
+    )
+}
+
+/// wp_print_head_scripts for the classic scripts rendered content enqueued:
+/// wp-mediaelement's header dependencies jquery-core and jquery-migrate.
+pub fn head_scripts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    if !ctx
+        .theme_state()
+        .enqueued_scripts
+        .iter()
+        .any(|h| h == "wp-mediaelement")
+    {
+        return Ok(Vec::new());
+    }
+    require_script_hooks_unhooked(ctx)?;
+    let mut out = script_tag(
+        ctx,
+        "jquery-core",
+        "/wp-includes/js/jquery/jquery.min.js",
+        "3.7.1",
+    )?;
+    out.extend(script_tag(
+        ctx,
+        "jquery-migrate",
+        "/wp-includes/js/jquery/jquery-migrate.min.js",
+        "3.4.1",
+    )?);
+    Ok(out)
+}
+
+/// wp_print_footer_scripts for the classic scripts rendered blocks enqueued:
+/// comment-reply (async, without dependencies) and wp-mediaelement.
 pub fn footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     let handles = ctx.theme_state().enqueued_scripts.clone();
     let mut out = Vec::new();
     for handle in handles {
+        if handle == "wp-mediaelement" {
+            require_script_hooks_unhooked(ctx)?;
+            let version = ctx.version().to_string();
+            out.extend(inline_tag(
+                "mediaelement-core-js-before",
+                &format!("var mejsL10n = {MEJS_L10N};"),
+            ));
+            out.extend(script_tag(
+                ctx,
+                "mediaelement-core",
+                "/wp-includes/js/mediaelement/mediaelement-and-player.min.js",
+                "4.2.17",
+            )?);
+            out.extend(script_tag(
+                ctx,
+                "mediaelement-migrate",
+                "/wp-includes/js/mediaelement/mediaelement-migrate.min.js",
+                &version,
+            )?);
+            // includes_url( 'js/mediaelement/', 'relative' ).
+            let site = site_url(ctx, b"")?;
+            let path = match site.windows(3).position(|w| w == b"://") {
+                Some(at) => {
+                    let rest = &site[at + 3..];
+                    rest.iter()
+                        .position(|b| *b == b'/')
+                        .map_or(&b""[..], |slash| &rest[slash..])
+                }
+                None => &b""[..],
+            };
+            let path = String::from_utf8_lossy(path.strip_suffix(b"/").unwrap_or(path));
+            if path.contains(['"', '\\', '<', '>', '&', '\'']) {
+                return unsupported("mediaelement settings for this site path");
+            }
+            out.extend(inline_tag(
+                "mediaelement-js-extra",
+                &format!("var _wpmejsSettings = {{\"pluginPath\":\"{path}/wp-includes/js/mediaelement/\",\"classPrefix\":\"mejs-\",\"stretching\":\"responsive\",\"audioShortcodeLibrary\":\"mediaelement\",\"videoShortcodeLibrary\":\"mediaelement\"}};"),
+            ));
+            out.extend(script_tag(
+                ctx,
+                "wp-mediaelement",
+                "/wp-includes/js/mediaelement/wp-mediaelement.min.js",
+                &version,
+            )?);
+            continue;
+        }
         if handle != "comment-reply" {
             return unsupported(&format!("footer script {handle}"));
         }

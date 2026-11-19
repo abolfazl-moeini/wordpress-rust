@@ -122,4 +122,9 @@ pub trait FeedContext:
     ) -> Option<Result<Vec<u8>, FeedError>> {
         None
     }
+    /// wp_enqueue_style( 'wp-mediaelement' ) and wp_enqueue_script(
+    /// 'wp-mediaelement' ). Hosts that never print the queues ignore it.
+    fn enqueue_mediaelement(&mut self) -> Result<(), FeedError> {
+        Ok(())
+    }
 }
