@@ -734,10 +734,12 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         &format!("{{\"user_id\":\"0\",\"nonce\":\"{reset}\"}}"),
     );
     let rest_nonce = nonce(ctx, "wp_rest")?;
+    // 'root' => sanitize_url( get_rest_url() ).
+    let root = rest_url(ctx)?;
     admin.scripts.localize_raw(
         "wp-api-request",
         "wpApiSettings",
-        &format!("{{\"root\":\"{site}/index.php?rest_route=/\",\"nonce\":\"{rest_nonce}\",\"versionString\":\"wp/v2/\"}}"),
+        &format!("{{\"root\":\"{root}\",\"nonce\":\"{rest_nonce}\",\"versionString\":\"wp/v2/\"}}"),
     );
     Ok(())
 }

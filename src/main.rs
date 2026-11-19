@@ -216,6 +216,9 @@ struct Ctx {
     disable_wp_cron: bool,
     /// The configured WordPress constants (`[wordpress]`).
     wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
+    /// WP_HTTP_BLOCK_EXTERNAL: outbound HTTP to other hosts fails as
+    /// WP_Http::block_request() makes it (wprs has no HTTP client otherwise).
+    block_external_http: bool,
     /// _show_post_preview() verified the preview nonce on this request.
     show_post_preview: bool,
     /// wp_set_comment_status( ..., 'approve' ) added
@@ -388,6 +391,9 @@ struct Boot {
     unported_write_constant: Option<&'static str>,
     disable_wp_cron: bool,
     wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
+    /// WP_HTTP_BLOCK_EXTERNAL: outbound HTTP to other hosts fails as
+    /// WP_Http::block_request() makes it (wprs has no HTTP client otherwise).
+    block_external_http: bool,
     mail: Arc<wprs_mail::MailConfig>,
     /// Setup mode (an empty database): install.php runs the installation.
     setup: Option<install::Setup>,
@@ -432,7 +438,15 @@ const LOGIN_CONSTANTS: &[&str] = &[
 ];
 
 async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
-    let method = request.method().to_string();
+    // HEAD runs as GET and sends the headers only: template-loader.php exits
+    // on HEAD (exit_on_http_head) and the REST server matches HEAD to GET
+    // routes and drops the body.
+    let head = request.method() == axum::http::Method::HEAD;
+    let method = if head {
+        "GET".to_string()
+    } else {
+        request.method().to_string()
+    };
     let path = request.uri().path().to_string();
     let query = request.uri().query().unwrap_or("").to_string();
     let request_ip = request
@@ -606,6 +620,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             unported_write_constant: state.unported_write_constant,
             disable_wp_cron: state.disable_wp_cron,
             wp_constants: Arc::clone(&state.wp_constants),
+            block_external_http: state.block_external_http,
             show_post_preview: false,
             comment_status_notify: false,
             mail: Arc::clone(&state.mail),
@@ -649,6 +664,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         let _ = sender.send(response);
     });
     match receiver.await {
+        Ok(response) if head => {
+            let (parts, _) = response.into_parts();
+            axum::response::Response::from_parts(parts, axum::body::Body::empty())
+        }
         Ok(response) => response,
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -731,6 +750,9 @@ fn start(
             .find(|name| config.constant(name).is_some()),
         disable_wp_cron: disable_cron,
         wp_constants: Arc::new(config.wordpress.clone()),
+        block_external_http: config
+            .constant("WP_HTTP_BLOCK_EXTERNAL")
+            .is_some_and(config::Constant::to_bool),
         database: Arc::new(database),
         hooks: Arc::new(hooks),
         entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
@@ -989,6 +1011,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     unported_write_constant: None,
                     disable_wp_cron: false,
                     wp_constants: Default::default(),
+                    block_external_http: false,
                     show_post_preview: false,
                     comment_status_notify: false,
                     mail: Default::default(),
@@ -1077,6 +1100,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_write_constant: None,
                 disable_wp_cron: false,
                 wp_constants: Default::default(),
+                block_external_http: false,
                 show_post_preview: false,
                 comment_status_notify: false,
                 mail: Default::default(),
@@ -1158,6 +1182,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_write_constant: None,
                 disable_wp_cron: false,
                 wp_constants: Default::default(),
+                block_external_http: false,
                 show_post_preview: false,
                 comment_status_notify: false,
                 mail: Default::default(),
@@ -1502,6 +1527,7 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         unported_write_constant: None,
         disable_wp_cron: false,
         wp_constants: Default::default(),
+        block_external_http: false,
         show_post_preview: false,
         comment_status_notify: false,
         mail: Default::default(),
@@ -2057,6 +2083,18 @@ impl wprs_feeds::FeedContext for Ctx {
                 other => wprs_feeds::FeedError::Unsupported(other.to_string()),
             }),
         )
+    }
+    fn block_external_http(&self) -> bool {
+        self.block_external_http
+    }
+    fn update_post_meta(
+        &mut self,
+        id: i64,
+        key: &str,
+        value: &[u8],
+    ) -> Result<(), wprs_feeds::FeedError> {
+        wprs_rest::media_writes::set_meta(self, id, key, &wprs_php::Value::String(value.to_vec()))
+            .map_err(|e| wprs_feeds::FeedError::Unsupported(e.to_string()))
     }
     fn attachment_url(&mut self, id: i64) -> Result<Option<Vec<u8>>, wprs_feeds::FeedError> {
         wprs_theme::attachment::wp_get_attachment_url(self, id).map_err(|e| match e {

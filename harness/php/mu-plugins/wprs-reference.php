@@ -40,13 +40,20 @@ add_filter( 'show_advanced_plugins', static fn( $show, $type ) => 'mustuse' === 
  * SPEC 6.21: the reference is configured with requests to wordpress.org
  * blocked, so screens that would fetch from it (popular importers, update
  * checks, plugin and theme information) show what WordPress shows offline,
- * which is what wprs shows. Other hosts are not affected.
+ * which is what wprs shows.
+ *
+ * Integrator decision 2026-11-20 (ADR 0015): every other external host is
+ * blocked the same way, as WP_HTTP_BLOCK_EXTERNAL blocks it
+ * (WP_Http::block_request(): localhost and the site's own host stay
+ * reachable), so oEmbed and other fetches take WordPress's offline path
+ * on both sides (wprs runs with WP_HTTP_BLOCK_EXTERNAL).
  */
 add_filter(
 	'pre_http_request',
 	static function ( $response, $args, $url ) {
-		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
-		if ( preg_match( '/(^|\.)(wordpress\.org|w\.org)$/i', $host ) ) {
+		$host      = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$site_host = strtolower( (string) wp_parse_url( get_option( 'siteurl' ), PHP_URL_HOST ) );
+		if ( '' !== $host && 'localhost' !== $host && $host !== $site_host ) {
 			// The error WP_Http::request() returns for a blocked host
 			// (WP_HTTP_BLOCK_EXTERNAL), so the offline output is WordPress's own.
 			/* translators: %s: URL to which the HTTP request was blocked. */

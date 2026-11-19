@@ -407,16 +407,40 @@ fn scheduled_events(ctx: &mut Ctx) -> Result<Json> {
     Ok(r)
 }
 
-fn http_requests() -> Json {
-    // WP_HTTP_BLOCK_EXTERNAL is not defined: wprs blocks only wordpress.org.
-    result(
+fn http_requests(ctx: &Ctx) -> Json {
+    let mut r = result(
         "http_requests",
         "HTTP requests seem to be working as expected",
         "good",
         "Performance",
         "<p>It is possible for site maintainers to block all, or some, communication to other sites and services. If set up incorrectly, this may prevent plugins and themes from working as intended.</p>".into(),
         Some(String::new()),
-    )
+    );
+    // WP_HTTP_BLOCK_EXTERNAL and WP_ACCESSIBLE_HOSTS from wprs's configuration.
+    let hosts: Vec<String> = constant(ctx, "WP_ACCESSIBLE_HOSTS")
+        .map(|c| constant_text(&c).split(',').map(str::to_string).collect())
+        .unwrap_or_default();
+    if ctx.block_external_http && hosts.is_empty() {
+        set(&mut r, "status", "critical");
+        set(&mut r, "label", "HTTP requests are blocked");
+        append(
+            &mut r,
+            "description",
+            "<p>HTTP requests have been blocked by the <code>WP_HTTP_BLOCK_EXTERNAL</code> constant, with no allowed hosts.</p>",
+        );
+    } else if ctx.block_external_http {
+        set(&mut r, "status", "recommended");
+        set(&mut r, "label", "HTTP requests are partially blocked");
+        append(
+            &mut r,
+            "description",
+            &format!(
+                "<p>HTTP requests have been blocked by the <code>WP_HTTP_BLOCK_EXTERNAL</code> constant, with some allowed hosts: {}.</p>",
+                hosts.join(",")
+            ),
+        );
+    }
+    r
 }
 
 /// get_test_rest_availability(): the loopback GET of wp/v2/types/post with
@@ -696,7 +720,7 @@ fn localize(ctx: &mut Ctx, admin: &mut Admin, status_tab: bool) -> Result<()> {
             true,
         ));
         direct.push(scheduled_events(ctx)?);
-        direct.push(http_requests());
+        direct.push(http_requests(ctx));
         direct.push(rest_availability(ctx, admin)?);
         direct.push(is_in_debug_mode());
         direct.push(runtime(

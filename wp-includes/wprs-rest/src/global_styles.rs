@@ -367,13 +367,19 @@ pub(crate) fn get_item<C: RestContext + 'static>(
             title.push(("raw", text(&field(&post, "post_title"))));
         }
         if fields.includes("title.rendered") {
-            // protected_title_format/private_title_format return '%s' here.
+            // The controller filters protected_title_format and
+            // private_title_format to '%s' while it prepares the item, so
+            // get_the_title() adds no prefix: render the row as a public one.
+            let mut titled = post.clone();
             if !field(&post, "post_password").is_empty()
                 || field(&post, "post_status") == b"private"
             {
-                return unsupported("titles of protected or private global styles posts");
+                require_unhooked(ctx, "protected_title_format")?;
+                require_unhooked(ctx, "private_title_format")?;
+                crate::post_writes::set(&mut titled, "post_password", Vec::new());
+                crate::post_writes::set(&mut titled, "post_status", b"publish".to_vec());
             }
-            let rendered = wprs_feeds::content::get_the_title(ctx, &post)?;
+            let rendered = wprs_feeds::content::get_the_title(ctx, &titled)?;
             title.push(("rendered", text(&rendered)));
         }
         data.push(("title", assoc(title)));
@@ -573,13 +579,9 @@ pub(crate) fn update_item<C: RestContext + 'static>(
         args.get(&Key::from_bytes(name.as_bytes().to_vec()))
             .cloned()
     };
-    for name in [
-        "status", "slug", "date", "author", "meta", "content", "excerpt",
-    ] {
-        if arg(name).is_some() {
-            return unsupported(format!("global styles writes with the {name} argument"));
-        }
-    }
+    // Only id, styles, settings and title are the route's arguments;
+    // prepare_item_for_database reads nothing else, so other request
+    // fields (status, slug, author, ...) are ignored unvalidated.
     let existing: Option<serde_json::Value> =
         serde_json::from_slice(&field(&before, "post_content"))
             .ok()
@@ -742,9 +744,10 @@ pub(crate) fn get_revisions<C: RestContext + 'static>(
     let all = crate::revisions::children(ctx, parent_id)?;
     let total = all.len() as i64;
     let per_page_given = q.raw.get(&Key::from_bytes(b"per_page".to_vec())).is_some();
-    let page_given = q.raw.get(&Key::from_bytes(b"page".to_vec())).is_some();
+    // `page` has the collection default 1 (always set, mapped to paged);
+    // `per_page` has none, so posts_per_page stays -1 without it.
     let per_page = if per_page_given { q.per_page } else { -1 };
-    let page = if page_given { q.page } else { 0 };
+    let page = q.page;
     let revisions: Vec<Row> = if per_page > 0 {
         let start = ((page.max(1) - 1) * per_page) as usize;
         all.into_iter()
@@ -767,9 +770,9 @@ pub(crate) fn get_revisions<C: RestContext + 'static>(
         }));
     }
     let context = context(q)?.unwrap_or_else(|| b"view".to_vec());
-    if context != b"view" && context != b"edit" {
-        return unsupported("global styles revisions in the embed context");
-    }
+    // filter_response_by_context: the revisions schema merged with the
+    // global styles one keeps author, date, id and parent for embed.
+    let embed = context == b"embed";
     let mut items = Vec::new();
     for revision in &revisions {
         let Some(config) = decoded_user_json(&field(revision, "post_content")) else {
@@ -799,7 +802,15 @@ pub(crate) fn get_revisions<C: RestContext + 'static>(
         data.push(("modified", date("post_modified")?));
         data.push(("modified_gmt", date("post_modified_gmt")?));
         data.push(("parent", Value::Int(parent_id)));
-        items.push(assoc(data));
+        let item = assoc(data);
+        items.push(if embed {
+            crate::embed_view(
+                item,
+                &[("author", &[]), ("date", &[]), ("id", &[]), ("parent", &[])],
+            )
+        } else {
+            item
+        });
     }
     let mut response = RestResponse::new(list(items));
     response.header("X-WP-Total", total.to_string(), true);

@@ -1281,6 +1281,20 @@ pub(crate) fn written_response<C: RestContext + 'static>(
     prepare_for(ctx, ty, &post, &data, &query)
 }
 
+/// prepare_item_for_response() in the default view context, as handlers
+/// that do not set a context (edit_media_item) respond.
+pub(crate) fn view_response<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    id: i64,
+) -> Result<RestResponse, RestError> {
+    let post = get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let terms = object_terms(ctx, ty, &[id])?;
+    let data = post_data(ctx, id, terms)?;
+    let query = crate::params::Query::defaults(&PhpArray::new());
+    prepare_for(ctx, ty, &post, &data, &query)
+}
+
 pub(crate) fn get_item<C: RestContext + 'static>(
     ctx: &mut C,
     ty: &PostType,

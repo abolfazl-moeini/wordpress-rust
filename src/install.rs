@@ -625,6 +625,7 @@ pub(crate) fn install_site(
             unported_write_constant: None,
             disable_wp_cron: false,
             wp_constants: Default::default(),
+            block_external_http: false,
             show_post_preview: false,
             comment_status_notify: false,
             mail,

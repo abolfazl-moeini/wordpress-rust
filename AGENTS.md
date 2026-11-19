@@ -26,10 +26,20 @@ contract; this file is the short list of rules that past failures produced.
 - removing or changing an existing golden case (appending is fine);
 - adding a case to a known-failure baseline.
 
-If your work needs one of these, stop that thread and ask the project owner,
-with the reason and the exact change. Only the owner approves, by telling you
-to add an `Oracle-Change-Approved: <reason>` trailer to the commit. Never add
-that trailer, set `WPRS_ORACLE_APPROVED`, or bypass a git hook on your own.
+Decisions are delegated (owner, 2026-11-19 and 2026-11-20): the owner takes
+no questions. The integrator holds the approval, and agents decide for
+themselves rather than stopping. If your work needs one of these changes:
+
+- keep it as narrow as possible, for example aligning one value that has a
+  proven bound rather than loosening a comparison;
+- document the rule in `harness/NORMALISE.md` or `docs/DEVIATIONS.md`;
+- add the trailer `Oracle-Change-Approved: owner delegated harness decisions to
+  the integrator on 2026-11-19; <what and why>`;
+- list it under "Decisions taken" in your report so the integrator can review
+  it.
+
+Never add a case to a known-failure baseline to get a gate through, never set
+`WPRS_ORACLE_APPROVED`, and never bypass a git hook.
 
 When PHP and Rust disagree, the Rust port is wrong until the pinned source
 proves otherwise. Do not adjust an oracle script so that the two agree.
@@ -44,8 +54,8 @@ proves otherwise. Do not adjust an oracle script so that the two agree.
   other agents may be working.
 - Stay inside your own worktree and branch. Do not read uncommitted work from
   another worktree, copy it, or message another session to change its files.
-  If two branches need the same file changed in incompatible ways, the project
-  owner decides.
+  If two branches need the same file changed in incompatible ways, the
+  integrator decides; say so in your report and keep working on something else.
 - Do not symlink `harness/.local` from another checkout and do not wrap runs
   in a shared lock; isolation already keeps instances apart.
 - Rebasing onto `main`: in conflicts on `harness/`, `docs/`, `.github/` or
@@ -62,9 +72,16 @@ proves otherwise. Do not adjust an oracle script so that the two agree.
   `<instance>s1..s3` in parallel (`WPRS_SHARDS=0` keeps them on one instance).
   A new suite that sets up and restores its own state goes in `STATE_SUITES`
   and `SHARD_PLAN` in `harness/runner.py`.
-- "Run autonomously" covers your own branch only. Anything that reaches
-  outside it (pushing, merging to `main`, deleting branches or instances,
-  changing shared services) needs the owner's instruction.
+- `main` is the integration branch. After a passing gate, merge `origin/main`.
+  If the merge is conflict-free and `cargo build` and `cargo test` pass, push
+  `HEAD:main` as a fast-forward. Re-gate only after hand-resolved conflicts.
+  Deleting other people's branches or instances, or changing shared services,
+  is still for the integrator.
+- Decision points: decide yourself and keep going. Choose the option most
+  faithful to the pinned PHP, never contact wordpress.org, and pick what is
+  safest for data and security. Record the decision (DEVIATIONS.md, an ADR, or
+  the commit message) and list it in your report. Do not stop and wait for an
+  answer, and do not leave "owner decision pending" refusals behind.
 
 ## Builds and disk
 

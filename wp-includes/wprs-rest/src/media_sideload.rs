@@ -866,3 +866,34 @@ pub(crate) fn post_process<C: RestContext + 'static>(ctx: &mut C, matched: &Matc
     response.status = 200;
     Ok(Ok(response))
 }
+
+/// wp_get_attachment_metadata( $id ) as an array (None for none or empty).
+pub(crate) fn attachment_metadata_array<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<PhpArray>, RestError> {
+    Ok(match attachment_metadata(ctx, id)? {
+        Some(Value::Array(meta)) if !meta.is_empty() => Some(meta),
+        _ => None,
+    })
+}
+
+/// get_attached_file( $id ).
+pub(crate) fn attached_file_path<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<PathBuf>, RestError> {
+    attached_file(ctx, id)
+}
+
+/// get_post_meta( $id, $key, true ) for a plain string value.
+pub(crate) fn meta_value<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    name: &str,
+) -> Result<Vec<u8>, RestError> {
+    Ok(meta_values(ctx, id, name)?
+        .into_iter()
+        .next()
+        .unwrap_or_default())
+}
