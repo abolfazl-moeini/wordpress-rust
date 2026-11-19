@@ -19,3 +19,22 @@ add_filter( 'should_load_remote_block_patterns', '__return_false' );
  * (docs/DEVIATIONS.md, "No PHP plugins are installed").
  */
 add_filter( 'show_advanced_plugins', static fn( $show, $type ) => 'mustuse' === $type ? false : $show, 10, 2 );
+
+/*
+ * SPEC 6.21: the reference is configured with requests to wordpress.org
+ * blocked, so screens that would fetch from it (popular importers, update
+ * checks, plugin and theme information) show what WordPress shows offline,
+ * which is what wprs shows. Other hosts are not affected.
+ */
+add_filter(
+	'pre_http_request',
+	static function ( $response, $args, $url ) {
+		$host = (string) wp_parse_url( $url, PHP_URL_HOST );
+		if ( preg_match( '/(^|\.)(wordpress\.org|w\.org)$/i', $host ) ) {
+			return new WP_Error( 'http_request_failed', 'wordpress.org is out of reach for the wprs reference (SPEC 6.21).' );
+		}
+		return $response;
+	},
+	10,
+	3
+);

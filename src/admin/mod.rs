@@ -16,6 +16,7 @@ mod edit_form_blocks;
 mod editor;
 mod export;
 mod iframe_assets;
+mod importers;
 mod list_table;
 mod media;
 mod media_ajax;
@@ -93,6 +94,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/themes.php" => "themes.php",
         "/wp-admin/plugins.php" => "plugins.php",
         "/wp-admin/export.php" => "export.php",
+        "/wp-admin/import.php" => "import.php",
         "/wp-admin/user-edit.php" => "user-edit.php",
         "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,

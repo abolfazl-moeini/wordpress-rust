@@ -113,8 +113,10 @@ capabilities) and M5 (REST reads).
   branches; delete, update, error-scrape and resume refuse.
 - Export: export.php form and the WXR 1.2 download (all content, posts with
   category/author/date/status filters, pages, media, other exportable
-  types), structured meta PHP-serialized; shared term IDs refuse
-  (`admin:core` 31 screens, `admin:core-writes` 49 programs).
+  types), structured meta PHP-serialized; shared term IDs refuse.
+- Import: import.php with wp_get_popular_importers()'s offline list and the
+  invalid-importer notice/redirect (`admin:core` 37 screens,
+  `admin:core-writes` 49 programs).
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 

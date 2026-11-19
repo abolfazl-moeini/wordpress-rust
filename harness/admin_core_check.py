@@ -52,6 +52,11 @@ SCREENS = [
      '&page_start_date=0&page_end_date=0&page_status=draft'),
     ('export-attachments', 'administrator', '/wp-admin/export.php?download=true&content=attachment'
      '&attachment_start_date=0&attachment_end_date=0'),
+    ('import', 'administrator', '/wp-admin/import.php'),
+    ('import-editor', 'editor', '/wp-admin/import.php'),
+    ('import-invalid', 'administrator', '/wp-admin/import.php?invalid=%3Cb%3Efoo%3C%2Fb%3E'),
+    ('import-invalid-redirect', 'administrator', '/wp-admin/import.php?invalid=movabletype'),
+    ('import-invalid-same', 'administrator', '/wp-admin/import.php?invalid=rss'),
     ('export-blocks', 'administrator', '/wp-admin/export.php?download=true&content=wp_block'),
 ]
 
