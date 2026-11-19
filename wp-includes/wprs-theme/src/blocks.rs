@@ -1278,20 +1278,14 @@ pub fn render<C: ThemeContext>(
                 return Ok(Some(Vec::new()));
             }
             // render_block_core_post_featured_image.
-            // get_block_core_post_featured_image_border_attributes and the
-            // overlay markup (which only renders with a dimRatio).
-            if attribute(block, &["borderColor"]).is_some() {
-                return unsupported("featured image borderColor");
-            }
-            if attribute(block, &["style", "border"]).is_some()
-                || attribute(block, &["style", "shadow"]).is_some_and(Value::to_bool)
-                || attribute(block, &["dimRatio"]).is_some_and(Value::to_bool)
-            {
-                return unsupported("featured image border, shadow or overlay");
-            }
+            let border = featured_image_border_attributes(ctx, block)?;
+            let overlay = featured_image_overlay_markup(ctx, block)?;
             let size = string(block, "sizeSlug").unwrap_or_else(|| b"post-thumbnail".to_vec());
             let is_link = boolean(block, "isLink", false);
             let mut attr: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+            if !border.classnames.is_empty() {
+                attr.push((b"class".to_vec(), border.classnames.clone()));
+            }
             if is_link {
                 let title = content::get_the_title(ctx, &post)?;
                 let title = wprs_php::tags::strip_tags(&title);
@@ -1345,6 +1339,18 @@ pub fn render<C: ThemeContext>(
             if scale.to_bool() {
                 style.extend(declaration(ctx, b"object-fit", &scale)?);
             }
+            if let Some(shadow) = attribute(block, &["style", "shadow"]).filter(|v| v.to_bool()) {
+                let mut group = wprs_php::PhpArray::new();
+                group.insert(
+                    wprs_php::Key::from_bytes(b"shadow".to_vec()),
+                    shadow.clone(),
+                );
+                let shadow =
+                    crate::style_engine::get_styles(ctx, &Value::Array(group), None, false, false)?;
+                style.extend(shadow.css);
+            }
+            // $attr['style'] = empty( $attr['style'] ) ? $extra : $attr['style'] . $extra.
+            let style = [border.css.clone(), style].concat();
             if !style.is_empty() {
                 attr.push((b"style".to_vec(), style));
             }
@@ -1371,11 +1377,12 @@ pub fn render<C: ThemeContext>(
                     &rel,
                     b">",
                     &image,
+                    &overlay,
                     b"</a>",
                 ]
                 .concat()
             } else {
-                image
+                [image, overlay].concat()
             };
             wrap("figure", &wrapper(ctx, block, b"")?, &image)
         }
@@ -1503,4 +1510,119 @@ pub fn render<C: ThemeContext>(
         _ => return Ok(None),
     };
     Ok(Some(result))
+}
+
+/// post-featured-image.php::get_block_core_post_featured_image_border_attributes,
+/// as the style engine's ( css, classnames ).
+fn featured_image_border_attributes<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<crate::style_engine::Styles, ThemeError> {
+    use wprs_php::{Key, PhpArray};
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    // isset() and ?? treat a null value as missing.
+    let set = |path: &[&str]| {
+        attribute(block, path)
+            .filter(|v| !matches!(v, Value::Null))
+            .cloned()
+    };
+    let mut border = PhpArray::new();
+    for name in ["radius", "style", "width"] {
+        if let Some(value) = set(&["style", "border", name]) {
+            border.insert(key(name), value);
+        }
+    }
+    // prepare_attributes_for_render drops a borderColor that is not a string.
+    let preset = match attribute(block, &["borderColor"]) {
+        Some(Value::String(slug)) => Some(Value::String(
+            [b"var:preset|color|".as_slice(), slug].concat(),
+        )),
+        _ => None,
+    };
+    border.insert(
+        key("color"),
+        preset.unwrap_or_else(|| set(&["style", "border", "color"]).unwrap_or(Value::Null)),
+    );
+    for side in ["top", "right", "bottom", "left"] {
+        let mut values = PhpArray::new();
+        for name in ["color", "style", "width"] {
+            values.insert(
+                key(name),
+                set(&["style", "border", side, name]).unwrap_or(Value::Null),
+            );
+        }
+        border.insert(key(side), Value::Array(values));
+    }
+    let mut styles = PhpArray::new();
+    styles.insert(key("border"), Value::Array(border));
+    crate::style_engine::get_styles(ctx, &Value::Array(styles), None, false, false)
+}
+
+/// post-featured-image.php::get_block_core_post_featured_image_overlay_element_markup.
+fn featured_image_overlay_markup<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<Vec<u8>, ThemeError> {
+    // prepare_attributes_for_render drops values failing the registered
+    // schema: dimRatio is a number, the others strings.
+    let truthy = |name: &str| {
+        attribute(block, &[name])
+            .filter(|v| v.to_bool())
+            .filter(|v| match name {
+                // rest_validate_value_from_schema: is_numeric(); the value is kept as is.
+                "dimRatio" => v.numeric_value().is_some(),
+                _ => matches!(v, Value::String(_)),
+            })
+            .cloned()
+    };
+    let Some(dim) = truthy("dimRatio") else {
+        return Ok(Vec::new());
+    };
+    let (gradient, custom_gradient) = (truthy("gradient"), truthy("customGradient"));
+    let (overlay, custom_overlay) = (truthy("overlayColor"), truthy("customOverlayColor"));
+    let text = crate::style_engine::php_string;
+    let mut classes: Vec<Vec<u8>> = vec![b"wp-block-post-featured-image__overlay".to_vec()];
+    let mut styles: Vec<Vec<u8>> = Vec::new();
+    let border = featured_image_border_attributes(ctx, block)?;
+    if !border.classnames.is_empty() {
+        classes.push(border.classnames);
+    }
+    if !border.css.is_empty() {
+        styles.push(border.css);
+    }
+    classes.push(b"has-background-dim".to_vec());
+    classes.push([b"has-background-dim-".as_slice(), &text(&dim)?].concat());
+    if let Some(color) = &overlay {
+        classes.push([b"has-".as_slice(), &text(color)?, b"-background-color"].concat());
+    }
+    if gradient.is_some() || custom_gradient.is_some() {
+        classes.push(b"has-background-gradient".to_vec());
+    }
+    if let Some(gradient) = &gradient {
+        classes.push(
+            [
+                b"has-".as_slice(),
+                &text(gradient)?,
+                b"-gradient-background",
+            ]
+            .concat(),
+        );
+    }
+    if let Some(gradient) = &custom_gradient {
+        styles.push([b"background-image: ".as_slice(), &text(gradient)?, b";"].concat());
+    }
+    if let Some(color) = &custom_overlay {
+        styles.push([b"background-color: ".as_slice(), &text(color)?, b";"].concat());
+    }
+    let class = escaped(ctx, &classes.join(&b' '))?;
+    let style = crate::style_engine::safecss(ctx, &styles.join(&b' '))?;
+    let style = escaped(ctx, &style)?;
+    Ok([
+        b"<span class=\"".as_slice(),
+        &class,
+        b"\" style=\"",
+        &style,
+        b"\" aria-hidden=\"true\"></span>",
+    ]
+    .concat())
 }
