@@ -507,9 +507,6 @@ pub fn check_theme_switched(ctx: &mut Ctx) -> Result<()> {
     if bundled::by_stylesheet(&current).is_none() || text(&opt(ctx, "template")?) != current {
         return unsupported("switches to themes that are not compiled in");
     }
-    if !text(&opt(ctx, "permalink_structure")?).is_empty() {
-        return unsupported("flushing rewrite rules after a theme switch with pretty permalinks");
-    }
     // _wp_menus_changed(): no menu locations are registered, so the mapped
     // locations are empty.
     let old_locations = match wprs_options::get(
@@ -526,13 +523,16 @@ pub fn check_theme_switched(ctx: &mut Ctx) -> Result<()> {
     set_theme_mod(ctx, "nav_menu_locations", Value::Array(PhpArray::new()))?;
     wprs_options::delete(ctx, "theme_switch_menu_locations").map_err(|e| e.to_string())?;
     sidebars_changed(ctx)?;
-    // flush_rewrite_rules() runs on wp_loaded: plain permalinks keep the
-    // empty rule set.
-    update(
-        ctx,
-        "rewrite_rules",
-        Value::String(Vec::new()),
-        &Value::Null,
-    )?;
+    // flush_rewrite_rules() on wp_loaded: refresh_rewrite_rules() stores the
+    // regenerated rules ('' under plain permalinks). The hard flush writes no
+    // .htaccess: got_mod_rewrite() is false off Apache.
+    require_unhooked(ctx, "got_rewrite")?;
+    let rewrite = wprs_query::rewrite::Rewrite::load(ctx).map_err(|e| e.to_string())?;
+    let rules = if rewrite.using_permalinks() {
+        wprs_query::rewrite::rules_to_value(&rewrite.rewrite_rules())
+    } else {
+        Value::String(Vec::new())
+    };
+    update(ctx, "rewrite_rules", rules, &Value::Null)?;
     update(ctx, "theme_switched", Value::Bool(false), &Value::Null)
 }

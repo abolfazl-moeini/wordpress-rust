@@ -281,6 +281,9 @@ PROGRAMS = [
     ('theme-activate-three', 'administrator', 'GET',
      '/wp-admin/themes.php?action=activate&stylesheet=twentytwentythree&_wpnonce={nonce:switchtwentytwentythree}',
      None, {**SWITCH, 'after': [('author', '/wp-admin/')]}),
+    ('theme-activate-pretty', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=activate&stylesheet=twentytwentyfour&_wpnonce={nonce:switchtwentytwentyfour}', None,
+     {**SWITCH, 'setup': lambda native, users=None: native.wp('rewrite', 'structure', '/%postname%/')}),
     # Back to Twenty Twenty-Five: its saved sidebars are restored.
     ('theme-activate-back', 'administrator', 'GET',
      '/wp-admin/themes.php?action=activate&stylesheet=twentytwentyfive&_wpnonce={nonce:switchtwentytwentyfive}', None,

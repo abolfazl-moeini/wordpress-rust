@@ -108,8 +108,8 @@ capabilities) and M5 (REST reads).
 - Themes: themes.php for the compiled-in themes (cards, notices, Backbone
   templates, wp_prepare_themes_for_js, offline wp_update_themes, theme_roots),
   activation through switch_theme() and the next load's check_theme_switched()
-  (menu/sidebar remapping, saved-sidebar restore, rule flush; plain
-  permalinks only), delete and auto-update branches; deleting a compiled-in
+  (menu/sidebar remapping, saved-sidebar restore, rewrite rule flush for
+  plain and pretty permalinks), delete and auto-update branches; deleting a compiled-in
   theme refuses.
 - Plugins: plugins.php for a site with no plugins (no PHP plugins ever run;
   none are compiled in): list, search, notices, offline wp_update_plugins,
@@ -123,7 +123,7 @@ capabilities) and M5 (REST reads).
 - Import: import.php with wp_get_popular_importers()'s offline list and the
   invalid-importer notice/redirect. About, Credits (offline), Freedoms (with
   the privacy-notice redirect), Privacy and Get Involved screens
-  (`admin:core` 57 screens, `admin:core-writes` 69 programs).
+  (`admin:core` 57 screens, `admin:core-writes` 70 programs).
 - moderation.php, admin-post.php (logged in, no handlers), press-this.php
   (no plugin), link-manager.php/link-add.php denial pages, revision.php's
   redirect when no revision is named, upgrade.php's "No Update Required";
