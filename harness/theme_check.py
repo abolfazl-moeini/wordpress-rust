@@ -129,6 +129,11 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:image {"style":{"color":{"duotone":["#000","#FFF"]}}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.jpg" alt=""/></figure><!-- /wp:image --><!-- wp:image {"style":{"color":{"duotone":["#11223380","#abcdefff"]}}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/b.jpg" alt=""/></figure><!-- /wp:image -->',
         '<!-- wp:image {"style":{"color":{"duotone":"unset"}}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.jpg" alt=""/></figure><!-- /wp:image -->',
         '<!-- wp:cover {"url":"http://127.0.0.1:8081/c.jpg","dimRatio":50,"style":{"color":{"duotone":["#000097","#ff4747"]}}} --><div class="wp-block-cover"><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><img class="wp-block-cover__image-background" alt="" src="http://127.0.0.1:8081/c.jpg" data-object-fit="cover"/><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Cover</p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->',
+        # Empty widget, accordion, playlist and tabs blocks; tabs and playlist
+        # each take a wp_unique_id().
+        '<!-- wp:widget-group {"title":"News & <b>Views</b>"} /--><!-- wp:widget-group /-->',
+        '<!-- wp:legacy-widget /--><!-- wp:accordion /--><!-- wp:accordion-item /--><!-- wp:playlist-track /-->',
+        '<!-- wp:playlist /--><!-- wp:tabs /--><!-- wp:tab-list /--><!-- wp:tab-panel /-->',
     ]
     # Every reference call is an independent read-only WP-CLI process, so they
     # run in parallel. Each call gets its own input file (per process and per

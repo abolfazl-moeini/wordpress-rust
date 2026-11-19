@@ -247,6 +247,37 @@ pub fn render<C: ThemeContext>(
         Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
         Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
         Some(b"core/tabs") => tabs(ctx, inner)?,
+        // render_block_core_legacy_widget without an id or idBase.
+        Some(b"core/legacy-widget") => {
+            if attribute(block, &["id"]).is_some_and(|v| !matches!(v, Value::Null))
+                || attribute(block, &["idBase"]).is_some_and(|v| !matches!(v, Value::Null))
+            {
+                return unsupported("legacy widget rendering");
+            }
+            Vec::new()
+        }
+        // render_block_core_widget_group outside a sidebar (no
+        // $_sidebar_being_rendered): the default title wrapper. Inner blocks
+        // are rendered a second time by the callback, which is not ported.
+        Some(b"core/widget-group") => {
+            if !block.inner_blocks.is_empty() {
+                return unsupported("widget group inner blocks");
+            }
+            let mut html = Vec::new();
+            match attribute(block, &["title"]) {
+                Some(title) if title.to_bool() => {
+                    let Value::String(title) = title else {
+                        return unsupported("non-string widget group title");
+                    };
+                    html.extend(b"<h2 class=\"widget-title\">");
+                    html.extend(escape_html(ctx, title)?);
+                    html.extend(b"</h2>");
+                }
+                _ => {}
+            }
+            html.extend(b"<div class=\"wp-widget-group__inner-blocks\"></div>");
+            html
+        }
         // render_block_core_accordion and block_core_accordion_item_render
         // return empty content unchanged before any directive or state.
         Some(b"core/accordion") | Some(b"core/accordion-item") => {
