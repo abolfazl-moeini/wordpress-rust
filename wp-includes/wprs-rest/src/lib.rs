@@ -42,6 +42,9 @@ mod settings;
 mod site_terms;
 mod templates;
 mod term_writes;
+pub use term_writes::{
+    Deleted, TermError, TermUpdate, wp_delete_term, wp_insert_term, wp_update_term,
+};
 mod terms;
 mod themes;
 mod type_objects;

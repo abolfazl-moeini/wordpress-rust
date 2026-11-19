@@ -43,6 +43,12 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "edit-comments.php" {
         return edit_comments(ctx, query);
     }
+    if pagenow == "edit-tags.php" {
+        return super::terms::serve(ctx, query);
+    }
+    if pagenow == "term.php" {
+        return super::terms::term_screen(ctx, query);
+    }
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {
@@ -160,7 +166,7 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
 
 /// admin.php up to `load-{$pagenow}`: cron events, the admin menu, admin_init
 /// and the current screen. Err(response) is the access-denied wp_die().
-pub(super) fn bootstrap(
+pub(crate) fn bootstrap(
     ctx: &mut Ctx,
     pagenow: &'static str,
     typenow: &str,
@@ -475,12 +481,18 @@ fn editor_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Re
     })
 }
 
-/// edit-comments.php without a bulk action.
+/// edit-comments.php: a bulk action's redirect, else the list.
 fn edit_comments(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let mut admin = match bootstrap(ctx, "edit-comments.php", "")? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
+    // The edit_posts wp_die() comes first; prepare() prints it.
+    if admin.can(ctx, "edit_posts")?
+        && let Some(response) = super::comments_bulk::handle(ctx, &mut admin, query)?
+    {
+        return Ok(response);
+    }
     let table = match super::comments_list::prepare(ctx, &mut admin, query)? {
         Ok(table) => table,
         Err(message) => return die(ctx, &admin, &message, None, 403),

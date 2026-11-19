@@ -90,8 +90,18 @@ pub(crate) struct Request {
 
 impl Request {
     pub(crate) fn parse(ctx: &Ctx, query: &str) -> Result<Self> {
-        let get =
-            wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query string")?;
+        Self::parse_with_lists(ctx, query, &[])
+    }
+    /// parse() where the named fields may be lists of strings.
+    pub(crate) fn parse_with_lists(ctx: &Ctx, query: &str, lists: &[&str]) -> Result<Self> {
+        let parse = |bytes: &[u8]| {
+            if lists.is_empty() {
+                wprs_php::functions::parse_str(bytes)
+            } else {
+                wprs_php::functions::parse_str_lists(bytes)
+            }
+        };
+        let get = parse(query.as_bytes()).ok_or("unparseable query string")?;
         let post = if ctx.method == "POST" {
             if !ctx.rest_body.1.as_ref().is_some_and(|v| {
                 v.split(|b| *b == b';')
@@ -100,14 +110,20 @@ impl Request {
             }) {
                 return unsupported("non-form admin POST requests");
             }
-            let post = wprs_php::functions::parse_str(&ctx.rest_body.0)
-                .ok_or("unparseable options.php form")?;
+            let post = parse(&ctx.rest_body.0).ok_or("unparseable options.php form")?;
             crate::login::add_magic_quotes(post)
         } else {
             PhpArray::new()
         };
+        let list = |key: &Key, value: &Value| {
+            matches!(key, Key::String(k) if lists.iter().any(|l| l.as_bytes() == k.as_slice()))
+                && matches!(value, Value::Array(items) if items.iter().all(|(i, v)| matches!(i, Key::Int(_)) && matches!(v, Value::String(_))))
+        };
         for array in [&get, &post] {
-            if array.iter().any(|(_, v)| !matches!(v, Value::String(_))) {
+            if array
+                .iter()
+                .any(|(k, v)| !matches!(v, Value::String(_)) && !list(k, v))
+            {
                 return unsupported("array options.php fields");
             }
         }
@@ -116,6 +132,10 @@ impl Request {
     /// $_REQUEST (request_order "GP": POST overrides GET).
     pub(crate) fn request(&self, name: &str) -> Option<Vec<u8>> {
         bytes(&self.post, name).or_else(|| bytes(&self.get, name))
+    }
+    /// $_REQUEST[ $name ] with any value type.
+    pub(crate) fn request_value(&self, name: &str) -> Option<Value> {
+        get(&self.post, name).or_else(|| get(&self.get, name))
     }
 }
 
@@ -353,7 +373,17 @@ fn wp_get_referer(ctx: &Ctx, referer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>
 
 /// wp_verify_nonce( $_REQUEST['_wpnonce'], $action ) for the current user.
 pub(crate) fn verify_nonce(ctx: &mut Ctx, request: &Request, action: &str) -> Result<bool> {
-    let Some(nonce) = request.request("_wpnonce") else {
+    verify_nonce_field(ctx, request, "_wpnonce", action)
+}
+
+/// wp_verify_nonce( $_REQUEST[ $field ], $action ) for the current user.
+pub(crate) fn verify_nonce_field(
+    ctx: &mut Ctx,
+    request: &Request,
+    field: &str,
+    action: &str,
+) -> Result<bool> {
+    let Some(nonce) = request.request(field) else {
         return Ok(false);
     };
     let siteurl = super::page::option_bytes(ctx, "siteurl")?;

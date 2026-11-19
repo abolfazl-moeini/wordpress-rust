@@ -1290,7 +1290,7 @@ fn wp_user_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     Ok(())
 }
 
-fn parse_user_settings(settings: &str) -> HashMap<String, String> {
+pub(crate) fn parse_user_settings(settings: &str) -> HashMap<String, String> {
     let mut map = HashMap::new();
     if !settings.contains('=') || settings.starts_with('=') {
         return map;

@@ -45,6 +45,12 @@ SCREENS = [
     ('notice-error-1', 'administrator', 'error=1'),
     ('notice-error-2', 'administrator', 'error=2&approved=1'),
     ('notice-error-other', 'administrator', 'error=9'),
+    ('all-editor', 'editor', ''),
+    ('spam-editor', 'editor', 'comment_status=spam'),
+    ('all-author', 'author', ''),
+    ('moderated-author', 'author', 'comment_status=moderated'),
+    ('all-contributor', 'contributor', ''),
+    ('all-subscriber', 'subscriber', ''),
 ]
 
 # (program, role, action, nonce kind or None for a bad nonce, extra query, Referer header)
@@ -72,6 +78,49 @@ PROGRAMS = [
     ('editor-trash', 'editor', 'trashcomment', 'delete', {}, None),
     ('trashed-post', 'administrator', 'trashcomment', 'delete', {}, None),
     ('unknown-action', 'administrator', 'frobcomment', 'delete', {}, None),
+]
+
+# Bulk programs on edit-comments.php: (program, role, nonce kind or None, query
+# items with {t0}/{t1}/{t2} for the program's comments, Referer header).
+LIST = '/wp-admin/edit-comments.php'
+BULK_PROGRAMS = [
+    ('bulk-approve', 'administrator', 'bulk',
+     [('action', 'approve'), ('delete_comments[]', '{t0}'), ('delete_comments[]', '{t1}'),
+      ('_wp_http_referer', LIST + '?comment_status=moderated')], None),
+    ('bulk-unapprove', 'administrator', 'bulk',
+     [('action', 'unapprove'), ('delete_comments[]', '{t0}'), ('delete_comments[]', '{t1}'),
+      ('_wp_http_referer', LIST + '?approved=3&comment_status=approved')], None),
+    ('bulk-spam', 'administrator', 'bulk',
+     [('action', 'spam'), ('delete_comments[]', '{t0}'), ('delete_comments[]', '{t1}'), ('_wp_http_referer', LIST)], None),
+    ('bulk-spam-held', 'administrator', 'bulk',
+     [('action', 'spam'), ('delete_comments[]', '{t1}'), ('delete_comments[]', '{t0}'), ('_wp_http_referer', LIST)], None),
+    ('bulk-trash', 'administrator', 'bulk',
+     [('action', 'trash'), ('delete_comments[]', '{t0}'), ('delete_comments[]', '{t1}'), ('_wp_http_referer', LIST)], None),
+    ('bulk-delete', 'administrator', 'bulk',
+     [('action', 'delete'), ('delete_comments[]', '{t0}'), ('delete_comments[]', '{t1}'), ('delete_comments[]', '{t2}'),
+      ('_wp_http_referer', LIST + '?comment_status=trash')], None),
+    ('bulk-undo-unspam', 'administrator', 'bulk',
+     [('doaction', 'undo'), ('action', 'unspam'), ('ids', '{t0},{t1}')], '{home}/wp-admin/edit-comments.php?spammed=2&ids=1'),
+    ('bulk-undo-untrash', 'administrator', 'bulk',
+     [('doaction', 'undo'), ('action', 'untrash'), ('ids', '{t0},{t1}')], '{home}/wp-admin/edit-comments.php'),
+    ('bulk-empty-trash', 'administrator', 'bulk',
+     [('comment_status', 'trash'), ('pagegen_timestamp', '2030-01-01 00:00:00'), ('action', '-1'), ('delete_all', 'Empty Trash'),
+      ('_wp_http_referer', LIST + '?comment_status=trash')], None),
+    ('bulk-empty-spam', 'administrator', 'bulk',
+     [('comment_status', 'spam'), ('pagegen_timestamp', '2030-01-01 00:00:00'), ('action', '-1'), ('delete_all', 'Empty Spam'),
+      ('_wp_http_referer', LIST + '?comment_status=spam')], None),
+    ('bulk-editor-trash', 'editor', 'bulk',
+     [('action', 'trash'), ('delete_comments[]', '{t0}'), ('delete_comments[]', '{t1}'), ('_wp_http_referer', LIST)], None),
+    ('bulk-bad-nonce', 'administrator', None,
+     [('action', 'trash'), ('delete_comments[]', '{t0}'), ('_wp_http_referer', LIST)], None),
+    ('bulk-unknown-action', 'administrator', 'bulk',
+     [('action', 'frob'), ('delete_comments[]', '{t0}'), ('_wp_http_referer', LIST)], None),
+    ('bulk-no-ids', 'administrator', 'bulk',
+     [('action', 'trash'), ('_wp_http_referer', LIST + '?comment_status=all')], None),
+    ('bulk-paged', 'administrator', 'bulk',
+     [('action', 'trash'), ('paged', '3'), ('delete_comments[]', '{t1}'), ('_wp_http_referer', LIST + '?paged=3')], None),
+    ('bulk-no-action', 'administrator', 'bulk',
+     [('comment_status', 'all'), ('action', '-1'), ('s', ''), ('_wp_http_referer', LIST)], None),
 ]
 
 
@@ -146,7 +195,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                             break
                     screen_rows.append({'id': name, 'passed': stable and not errors, 'errors': errors})
                 native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
-            for name, role, action, nonce, extra, referer in (PROGRAMS if SUITE in suites else []):
+            programs = [(p, r, None, n, q, h) for p, r, n, q, h in BULK_PROGRAMS] + PROGRAMS
+            for name, role, action, nonce, extra, referer in (programs if SUITE in suites else []):
                 current[0] = name
                 for _attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
@@ -156,12 +206,22 @@ def cases(native, root, local, binary, config, selected, fetch):
                         oracle('before')
                         data = json.loads(payload.read_text())
                         snapshot('transfer')
-                        query = {'action': action, 'c': str(data['target']),
-                                 '_wpnonce': data['nonces'][role][nonce] if nonce else '0123456789', **extra}
+                        wpnonce = data['nonces'][role][nonce] if nonce else '0123456789'
+                        if action is None:
+                            targets = {f'{{t{i}}}': str(t) for i, t in enumerate(data.get('targets', []))}
+                            items = []
+                            for key, value in extra:
+                                for mark, target in targets.items():
+                                    value = value.replace(mark, target)
+                                items.append((key, value))
+                            path = LIST + '?' + urlencode([('_wpnonce', wpnonce)] + items)
+                        else:
+                            query = {'action': action, 'c': str(data['target']), '_wpnonce': wpnonce, **extra}
+                            path = '/wp-admin/comment.php?' + urlencode(query)
                         headers = {'Cookie': users[role]['cookie']}
                         if referer:
                             headers['Referer'] = referer.replace('{home}', data['home'])
-                        errors, stable = send(fetch, base, '/wp-admin/comment.php?' + urlencode(query), headers)
+                        errors, stable = send(fetch, base, path, headers)
                         if stable:
                             after = snapshot('compare')
                             if not after['passed']:

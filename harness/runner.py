@@ -110,6 +110,34 @@ def json_write(path, data, *, compact=False):
         output.write('\n')
 
 
+# Wall-clock time per gate stage, printed after the summary and written to
+# timings.json so slow stages can be found. Timing never affects the verdict.
+STAGES = []
+STARTED = time.monotonic()
+
+
+@contextmanager
+def stage(name):
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        STAGES.append((name, time.monotonic() - start))
+
+
+def report_timings():
+    if not STAGES:
+        return
+    total = sum(seconds for _, seconds in STAGES)
+    json_write(LOCAL / 'timings.json', {'total_seconds': round(total, 1),
+                                        'elapsed_seconds': round(time.monotonic() - STARTED, 1),
+                                        'stages': [{'stage': n, 'seconds': round(t, 1)} for n, t in STAGES]})
+    wall = time.monotonic() - STARTED
+    print(f'Stage timings ({wall / 60:.1f} min elapsed; stages on all instances sum to {total / 60:.1f} min):')
+    for name, seconds in sorted(STAGES, key=lambda x: -x[1])[:15]:
+        print(f'  {seconds:8.1f}s  {name}')
+
+
 def target_config():
     credentials = json.loads((SHARED / 'credentials.json').read_text())
     path = LOCAL / 'wprs.toml'
@@ -1003,16 +1031,103 @@ def build_and_tests():
     if free < MINIMUM_FREE_GIB:
         raise RuntimeError(f'Only {free:.1f} GiB free; the build needs {MINIMUM_FREE_GIB} GiB. '
                            'Run `cargo clean` in worktrees that are finished, then retry.')
-    execute(['cargo', 'fmt', '--all', '--check'])
-    execute(['cargo', 'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'])
-    execute(['cargo', 'test', '--workspace'])
-    execute(['cargo', 'build'])
-    result = execute([sys.executable, '-m', 'unittest', 'discover', '-s', 'harness/tests', '-v'])
+    with stage('build: cargo fmt'):
+        execute(['cargo', 'fmt', '--all', '--check'])
+    with stage('build: cargo clippy'):
+        execute(['cargo', 'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'])
+    with stage('build: cargo test'):
+        execute(['cargo', 'test', '--workspace'])
+    with stage('build: cargo build'):
+        execute(['cargo', 'build'])
+    with stage('build: harness comparator tests'):
+        result = execute([sys.executable, '-m', 'unittest', 'discover', '-s', 'harness/tests', '-v'])
     print('Rust formatting, clippy, tests and build: passed; harness comparator tests: passed')
 
 
 def parity():
     return execute([BINARY, 'parity', '--inventory', LOCAL / 'inventory.json', '--report', LOCAL / 'report.json'])
+
+
+# Self-contained state suites: each sets up, transfers and restores its own
+# fixture state, so they need no earlier suite. In report order.
+STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check', 'login_reset_check',
+                'preview_check', 'editor_check', 'site_editor_check', 'media_upload_check', 'cron_check',
+                'admin_comment_check', 'admin_terms_check']
+# A complete quick gate runs them on helper instances of this checkout (their
+# own databases, reference server and ports, named <instance>s1..s3) while
+# this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
+SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check'],
+              ['admin_screens_check', 'cron_check', 'site_editor_check', 'login_post_check'],
+              ['comment_post_check', 'admin_terms_check', 'admin_comment_check', 'login_reset_check']]
+
+
+def state_suite(module, selected):
+    cases = importlib.import_module(module).cases
+    return cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch)
+
+
+def shard_dir(name):
+    return SHARED / 'instances' / name
+
+
+def start_shards():
+    count = int(os.environ.get('WPRS_SHARDS', str(len(SHARD_PLAN))))
+    if count <= 0 or os.environ.get('WPRS_SHARD_OF') or instance.FAMILY != 'smoke':
+        return None
+    count = min(count, len(SHARD_PLAN))
+    plan = [[] for _ in range(count)]
+    for i, modules in enumerate(SHARD_PLAN):
+        plan[i % count].extend(modules)
+    if sorted(m for modules in plan for m in modules) != sorted(STATE_SUITES):
+        raise RuntimeError('SHARD_PLAN must list every state suite once')
+    shards = []
+    for i, modules in enumerate(plan, 1):
+        name = f'{instance.CHECKOUT}s{i}'
+        directory = shard_dir(name)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / 'shard-report.json').unlink(missing_ok=True)
+        env = {**os.environ, 'WPRS_INSTANCE': name, 'WPRS_SHARD_OF': instance.NAME}
+        env.pop('WPRS_INSTANCE_DIR', None)
+        log = (directory / 'shard.log').open('w')
+        process = subprocess.Popen([sys.executable, str(ROOT / 'harness/runner.py'), 'shard', ','.join(modules)],
+                                   cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+        shards.append((name, modules, process, log))
+    print('State suites running on shard instances: ' + ', '.join(n for n, *_ in shards))
+    return shards
+
+
+def join_shards(shards):
+    cases = []
+    for name, modules, process, log in shards:
+        process.wait()
+        log.close()
+        report = shard_dir(name) / 'shard-report.json'
+        if process.returncode or not report.exists():
+            raise RuntimeError(f'Shard {name} ({", ".join(modules)}) failed; inspect {shard_dir(name) / "shard.log"}')
+        data = json.loads(report.read_text())
+        cases.extend(data['cases'])
+        STAGES.extend((f'[{name}] {stage_name}', seconds) for stage_name, seconds in data['stages'])
+    return cases
+
+
+def run_shard(modules):
+    """One helper instance's part of a quick gate: fresh fixtures and target,
+    then the named state suites, written to shard-report.json."""
+    if not os.environ.get('WPRS_SHARD_OF'):
+        raise RuntimeError('shard runs only as part of a quick gate')
+    unknown = set(modules) - set(STATE_SUITES)
+    if unknown:
+        raise RuntimeError('Unknown state suites: ' + ', '.join(sorted(unknown)))
+    with stage('prepare_instance (reference start + fixtures)'):
+        prepare_instance()
+    with stage('transfer (target DB reset)'):
+        transfer()
+    cases = []
+    for module in modules:
+        with stage(f'cases: {module}'):
+            cases.extend(state_suite(module, None))
+    json_write(LOCAL / 'shard-report.json', {'cases': cases, 'stages': STAGES})
+    return 0
 
 
 def run(command, selected=None):
@@ -1024,13 +1139,18 @@ def run(command, selected=None):
         # generated HTTP corpus; the smoke-only checks below do not apply.
         import families
         return families.run(sys.modules[__name__], command, selected)
+    if command == 'shard':
+        return run_shard(selected.split(','))
     if command in ('prepare', 'full'):
-        prepare()
+        with stage('prepare'):
+            prepare()
     elif command == 'quick' or not (LOCAL / 'corpus.json').exists():
         # Committed golden vectors are reused. Fixtures and the target snapshot
         # are rebuilt, so a stale or foreign snapshot cannot cause a failure.
-        prepare_instance()
-        transfer()
+        with stage('prepare_instance (reference start + fixtures)'):
+            prepare_instance()
+        with stage('transfer (target DB reset)'):
+            transfer()
         if not (LOCAL / 'inventory.json').exists():
             prepare_inventory()
     if command == 'prepare':
@@ -1038,61 +1158,68 @@ def run(command, selected=None):
     target_config()
     if command != 'case':
         build_and_tests()
+    shards = start_shards() if command == 'quick' and selected is None else None
     corpus = json.loads((LOCAL / 'corpus.json').read_text())
+    http_start = None
     report = {'reference_version': PIN['version'], 'fixture_family': corpus['family'], 'cases': []}
     if command != 'golden':
         if selected is None or selected == 'state:fixture-transfer':
             native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'snapshot.json'))
             snapshot = json.loads((LOCAL / 'snapshot.json').read_text())
             report['cases'].append({'id': 'state:fixture-transfer', 'kind': 'state', **snapshot})
-        report['cases'].extend(nullable_state_cases(selected))
-        report['cases'].extend(auth_cases(selected))
-        report['cases'].extend(capability_cases(selected))
-        report['cases'].extend(config_cases(selected))
-        report['cases'].extend(database_cases(selected))
+        with stage('cases: nullable_state_cases'):
+            report['cases'].extend(nullable_state_cases(selected))
+        with stage('cases: auth_cases'):
+            report['cases'].extend(auth_cases(selected))
+        with stage('cases: capability_cases'):
+            report['cases'].extend(capability_cases(selected))
+        with stage('cases: config_cases'):
+            report['cases'].extend(config_cases(selected))
+        with stage('cases: database_cases'):
+            report['cases'].extend(database_cases(selected))
         from schema_check import cases as schema_cases
-        report['cases'].extend(schema_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
-        report['cases'].extend(option_live_cases(selected))
-        report['cases'].extend(transient_live_cases(selected))
-        report['cases'].extend(registry_cases(selected))
-        report['cases'].extend(block_registry_cases(selected))
-        report['cases'].extend(query_cases(selected))
+        with stage('cases: schema_cases'):
+            report['cases'].extend(schema_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        with stage('cases: option_live_cases'):
+            report['cases'].extend(option_live_cases(selected))
+        with stage('cases: transient_live_cases'):
+            report['cases'].extend(transient_live_cases(selected))
+        with stage('cases: registry_cases'):
+            report['cases'].extend(registry_cases(selected))
+        with stage('cases: block_registry_cases'):
+            report['cases'].extend(block_registry_cases(selected))
+        with stage('cases: query_cases'):
+            report['cases'].extend(query_cases(selected))
         from theme_check import cases as theme_cases, block_cases as theme_block_cases, pattern_cases as theme_pattern_cases, json_cases as theme_json_cases, canvas_cases as theme_canvas_cases
-        report['cases'].extend(theme_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
-        report['cases'].extend(theme_block_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
-        report['cases'].extend(theme_pattern_cases(native, ROOT, LOCAL, BINARY, selected))
-        report['cases'].extend(theme_json_cases(native, ROOT, LOCAL, BINARY, selected))
-        report['cases'].extend(theme_canvas_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        with stage('cases: theme_cases'):
+            report['cases'].extend(theme_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        with stage('cases: theme_block_cases'):
+            report['cases'].extend(theme_block_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        with stage('cases: theme_pattern_cases'):
+            report['cases'].extend(theme_pattern_cases(native, ROOT, LOCAL, BINARY, selected))
+        with stage('cases: theme_json_cases'):
+            report['cases'].extend(theme_json_cases(native, ROOT, LOCAL, BINARY, selected))
+        with stage('cases: theme_canvas_cases'):
+            report['cases'].extend(theme_canvas_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
         from comment_check import cases as comment_block_cases
-        report['cases'].extend(comment_block_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        with stage('cases: comment_block_cases'):
+            report['cases'].extend(comment_block_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
 
         from media_check import cases as media_cases
-        report['cases'].extend(media_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        with stage('cases: media_cases'):
+            report['cases'].extend(media_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
         from assets_check import cases as asset_cases
-        report['cases'].extend(asset_cases(target_config(), selected))
+        with stage('cases: asset_cases'):
+            report['cases'].extend(asset_cases(target_config(), selected))
         from admin_check import cases as admin_cases
-        report['cases'].extend(admin_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from login_post_check import cases as login_post_cases
-        report['cases'].extend(login_post_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from admin_screens_check import cases as admin_screen_cases
-        report['cases'].extend(admin_screen_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from comment_post_check import cases as comment_post_cases
-        report['cases'].extend(comment_post_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from login_reset_check import cases as login_reset_cases
-        report['cases'].extend(login_reset_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from preview_check import cases as preview_cases
-        report['cases'].extend(preview_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from editor_check import cases as editor_cases
-        report['cases'].extend(editor_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from site_editor_check import cases as site_editor_cases
-        report['cases'].extend(site_editor_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from media_upload_check import cases as media_upload_cases
-        report['cases'].extend(media_upload_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from cron_check import cases as cron_cases
-        report['cases'].extend(cron_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
-        from admin_comment_check import cases as admin_comment_cases
-        report['cases'].extend(admin_comment_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
+        with stage('cases: admin_cases'):
+            report['cases'].extend(admin_cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch))
+        if shards is None:
+            for module in STATE_SUITES:
+                with stage(f'cases: {module}'):
+                    report['cases'].extend(state_suite(module, selected))
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
+        http_start = time.monotonic()
         if cases:
             # The process exists only for this run; never reuse another listener.
             native.available(instance.ports()[1])
@@ -1137,16 +1264,31 @@ def run(command, selected=None):
                     except subprocess.TimeoutExpired:
                         server.kill()
                         server.wait()
-    report['cases'].extend(golden_cases(selected))
-    report['cases'].extend(storage_cases(selected))
-    report['cases'].extend(database_vectors(selected))
-    report['cases'].extend(hook_cases(selected))
-    report['cases'].extend(cache_cases(selected))
-    report['cases'].extend(option_cases(selected))
-    report['cases'].extend(option_cases(selected, native_storage=True))
-    report['cases'].extend(autoload_cases(selected))
-    report['cases'].extend(sanitize_option_cases(selected))
-    report['cases'].extend(transient_cases(selected))
+    if http_start is not None:
+        STAGES.append((f'cases: HTTP corpus ({len(cases)})', time.monotonic() - http_start))
+    with stage('cases: golden_cases'):
+        report['cases'].extend(golden_cases(selected))
+    with stage('cases: storage_cases'):
+        report['cases'].extend(storage_cases(selected))
+    with stage('cases: database_vectors'):
+        report['cases'].extend(database_vectors(selected))
+    with stage('cases: hook_cases'):
+        report['cases'].extend(hook_cases(selected))
+    with stage('cases: cache_cases'):
+        report['cases'].extend(cache_cases(selected))
+    with stage('cases: option_cases'):
+        report['cases'].extend(option_cases(selected))
+    with stage('cases: option_cases (native storage)'):
+        report['cases'].extend(option_cases(selected, native_storage=True))
+    with stage('cases: autoload_cases'):
+        report['cases'].extend(autoload_cases(selected))
+    with stage('cases: sanitize_option_cases'):
+        report['cases'].extend(sanitize_option_cases(selected))
+    with stage('cases: transient_cases'):
+        report['cases'].extend(transient_cases(selected))
+    if shards is not None:
+        with stage('waiting for shard instances'):
+            report['cases'].extend(join_shards(shards))
     if not report['cases']:
         raise RuntimeError('Unknown case ID: ' + str(selected))
     report['summary'] = {}
@@ -1157,7 +1299,8 @@ def run(command, selected=None):
     path = LOCAL / ('case-report.json' if selected else 'golden-report.json' if command == 'golden' else 'report.json')
     json_write(path, report, compact=True)
     if not selected and command != 'golden':
-        print(parity().strip())
+        with stage('parity ledger'):
+            print(parity().strip())
     for kind, count in report['summary'].items():
         print(f"{kind}: {count['passed']} passed, {count['failed']} failed")
     failures = [c for c in report['cases'] if not c['passed']]
@@ -1166,6 +1309,7 @@ def run(command, selected=None):
         for failure in failures[:3]:
             print(json.dumps(failure, ensure_ascii=False, indent=2))
         print('Full report:', path)
+        report_timings()
         return int(bool(failures))
     return finish(report, path, complete=command in ('quick', 'full'))
 
@@ -1182,7 +1326,8 @@ def finish(report, path, complete):
             print(label + failure['id'], failure['differences'][0].get('diff', json.dumps(failure['differences'][0])))
         else:
             print(label + failure['id'], 'expected:', failure.get('expected'), 'actual:', failure.get('actual'))
-    guard = oracle_guard.check() if complete else None
+    with stage('oracle guard'):
+        guard = oracle_guard.check() if complete else None
     json_write(LOCAL / 'gate.json', {'family': instance.FAMILY, 'gate': verdict, 'oracle_guard': guard})
     print(f'{len(failures)} failing case(s) in total; every one stays listed in the report.')
     print(gate.describe(verdict, instance.FAMILY))
@@ -1190,13 +1335,14 @@ def finish(report, path, complete):
     if guard:
         print(oracle_guard.report(guard))
         blocked = bool(guard['blocked']) and not guard['approval']
+    report_timings()
     print('Full report:', path)
     return int(not verdict['passed'] or blocked)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'golden', 'baseline-propose'], nargs='?', default='quick')
+    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'golden', 'baseline-propose', 'shard'], nargs='?', default='quick')
     parser.add_argument('case_id', nargs='?')
     args = parser.parse_args()
     if args.command == 'case' and not args.case_id:

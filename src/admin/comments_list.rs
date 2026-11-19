@@ -933,22 +933,30 @@ fn row(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<String> {
     } else {
         "edit_posts"
     };
-    if !can(ctx, edit_cap, &[Value::Int(post_id)])? {
-        return unsupported("comment rows the user cannot edit");
+    // single_row(): no row for comments on posts the user can neither
+    // edit nor read.
+    if !can(ctx, edit_cap, &[Value::Int(post_id)])?
+        && (post
+            .as_ref()
+            .is_some_and(|p| wprs_feeds::content::post_password_required(ctx, p))
+            || !can(ctx, "read_post", &[Value::Int(post_id)])?)
+    {
+        return Ok(String::new());
     }
     let status = status_name(&field(comment, "comment_approved"));
     let classes = wprs_theme::comments::comment_classes(ctx, comment, Some(status.as_bytes()))
         .map_err(theme)?;
     let classes = lossy(&classes.join(&b' '));
     let user_can = can(ctx, "edit_comment", &[Value::Int(id)])?;
-    if !user_can {
-        return unsupported("comment rows without edit_comment");
-    }
     let mut out = format!("<tr id='comment-{id}' class='{classes}'>");
     // cb.
-    out.push_str(&format!("<td class=\"check-column\">\t\t<input id=\"cb-select-{id}\" type=\"checkbox\" name=\"delete_comments[]\" value=\"{id}\" />\n\t\t<label for=\"cb-select-{id}\">\n\t\t\t<span class=\"screen-reader-text\">\n\t\t\tSelect comment\t\t\t</span>\n\t\t</label>\n\t\t\t</td>"));
+    if !user_can {
+        out.push_str("<td class=\"check-column\"></td>");
+    } else {
+        out.push_str(&format!("<td class=\"check-column\">\t\t<input id=\"cb-select-{id}\" type=\"checkbox\" name=\"delete_comments[]\" value=\"{id}\" />\n\t\t<label for=\"cb-select-{id}\">\n\t\t\t<span class=\"screen-reader-text\">\n\t\t\tSelect comment\t\t\t</span>\n\t\t</label>\n\t\t\t</td>"));
+    }
     // author.
-    let author = author_column(ctx, table, comment)?;
+    let author = author_column(ctx, table, comment, user_can)?;
     out.push_str(&format!(
         "<td class='author column-author' data-colname=\"Author\">{author}</td>"
     ));
@@ -974,16 +982,19 @@ fn row(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<String> {
     )
     .map_err(|e| e.to_string())?;
     out.push_str(&lossy(&text));
-    let content = lossy(&super::edit::esc_textarea(&field(
-        comment,
-        "comment_content",
-    ))?);
-    out.push_str(&format!("\t\t<div id=\"inline-{id}\" class=\"hidden\">\n\t\t\t<textarea class=\"comment\" rows=\"1\" cols=\"1\">{content}</textarea>\n\t\t\t<div class=\"author-email\">{}</div>\n\t\t\t<div class=\"author\">{}</div>\n\t\t\t<div class=\"author-url\">{}</div>\n\t\t\t<div class=\"comment_status\">{}</div>\n\t\t</div>\n\t\t\t",
+    if user_can {
+        let content = lossy(&super::edit::esc_textarea(&field(
+            comment,
+            "comment_content",
+        ))?);
+        out.push_str(&format!("\t\t<div id=\"inline-{id}\" class=\"hidden\">\n\t\t\t<textarea class=\"comment\" rows=\"1\" cols=\"1\">{content}</textarea>\n\t\t\t<div class=\"author-email\">{}</div>\n\t\t\t<div class=\"author\">{}</div>\n\t\t\t<div class=\"author-url\">{}</div>\n\t\t\t<div class=\"comment_status\">{}</div>\n\t\t</div>\n\t\t\t",
         esc_html(ctx, &field(comment, "comment_author_email"))?,
         esc_html(ctx, &field(comment, "comment_author"))?,
         esc_url(ctx, &field(comment, "comment_author_url"))?,
         lossy(&field(comment, "comment_approved"))));
-    out.push_str(&row_actions(ctx, table.status, id, post_id, status)?);
+        // handle_row_actions() prints nothing without edit_comment.
+        out.push_str(&row_actions(ctx, table.status, id, post_id, status)?);
+    }
     out.push_str("</th>");
     // response, unless the list is for one post.
     if table.post.is_none() {
@@ -1025,7 +1036,12 @@ fn comment_row(ctx: &mut Ctx, id: i64) -> Result<Option<Row>> {
 }
 
 /// column_author(): the avatar and name, URL, email and IP.
-fn author_column(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<String> {
+fn author_column(
+    ctx: &mut Ctx,
+    table: &CommentsTable,
+    comment: &Row,
+    user_can: bool,
+) -> Result<String> {
     let url = wprs_theme::comments::comment_author_url(ctx, comment).map_err(theme)?;
     let mut display = lossy(&url);
     for prefix in ["https://www.", "http://www.", "https://", "http://"] {
@@ -1051,6 +1067,9 @@ fn author_column(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<
             esc_url(ctx, &url)?,
             esc_html(ctx, display.as_bytes())?
         ));
+    }
+    if !user_can {
+        return Ok(out);
     }
     let email = field(comment, "comment_author_email");
     if !email.is_empty() && email != b"@" {
