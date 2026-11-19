@@ -697,7 +697,11 @@ pub fn wp_get_attachment_image_dims<C: ThemeContext>(
         return Ok(Vec::new());
     };
     let class = format!("{}x{}", size.0, size.1);
-    image_tag(ctx, id, &attachment, image, class.as_bytes(), attr, false)
+    let attr: Vec<(Vec<u8>, Value)> = attr
+        .iter()
+        .map(|(name, value)| (name.clone(), text(value)))
+        .collect();
+    image_tag(ctx, id, &attachment, image, class.as_bytes(), &attr, false)
 }
 
 /// wp_get_attachment_image_src( $id, array( $width, $height ), $icon ):
@@ -745,7 +749,7 @@ fn image_tag<C: ThemeContext>(
     attachment: &Attachment,
     (src, mut width, mut height): (Vec<u8>, i64, i64),
     size: &[u8],
-    attr: &[(Vec<u8>, Vec<u8>)],
+    attr: &[(Vec<u8>, Value)],
     post_thumbnail: bool,
 ) -> Result<Vec<u8>, ThemeError> {
     let alt = post_meta(ctx, id, "_wp_attachment_image_alt")?.unwrap_or_default();
