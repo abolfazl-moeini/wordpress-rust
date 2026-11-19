@@ -13,9 +13,10 @@ Uploaded originals must match byte for byte. Generated image sub-sizes
 owner-approved rule in harness/NORMALISE.md): their names, dimensions and
 MIME types must match, and the `filesize` values recorded for them in
 `_wp_attachment_metadata` and REST `media_details` are masked.
-Uploads past the 2560px big-image threshold are not gated yet: the REST
-response's own `filesize` field (outside `media_details`) is the `-scaled`
-copy's size, and masking it awaits the owner's decision.
+When the attachment's file is a generated copy (`original_image` is set:
+`-scaled` or `-rotated`), the REST response's own `filesize` and the media
+modal's `filesizeInBytes`/`filesizeHumanReadable` are that copy's size and are
+masked too (integrator decision 2026-11-20, harness/NORMALISE.md).
 All mutation is restricted to the named disposable fixture databases.
 """
 import base64
@@ -67,6 +68,11 @@ def raw_route(name, data, content_type, route, user='administrator'):
 def local(step):
     """The step with a localhost Host header (client-side media processing)."""
     return {**step, 'headers': {**step['headers'], 'Host': 'localhost'}}
+
+
+def upload_url(name):
+    """The uploads URL a file uploaded now gets (year/month folders)."""
+    return time.strftime('http://127.0.0.1:8081/wp-content/uploads/%Y/%m/') + name
 
 
 def mp3_frames(header, count):
@@ -471,6 +477,31 @@ def programs(data):
                              get('/wp/v2/media/{last}&context=edit')]),
         ('raw-jpeg-exif-orientation-1', [raw('upright.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 1)]), 'image/jpeg'),
                                          get('/wp/v2/media/{last}&context=edit')]),
+        # EXIF orientations 2-8: wp_create_image_subsizes() saves a -rotated
+        # copy (dimensions swapped for 5-8) and sub-sizes from the turned
+        # original; over the threshold the -scaled copy is turned instead;
+        # generate_sub_sizes=false turns nothing; post-process turns its
+        # source by the file's own orientation.
+        ('raw-jpeg-exif-orientation-2', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 2)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-3', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 3)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-4', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 4)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-5', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 5)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-6', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 6)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-7', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 7)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-8', [raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 8)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-6-scaled', [raw('turned.jpg', with_exif(image['jpeg-2600x80'], [(0x0112, 3, 6)]), 'image/jpeg'),
+                                                get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-6-no-sub-sizes', [{**raw('turned.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 6)]), 'image/jpeg'),
+                                                       'route': '/wp/v2/media&generate_sub_sizes=false'},
+                                                      json_step('POST', '/wp/v2/media/{last}/post-process',
+                                                                {'action': 'create-image-subsizes'})]),
         # Non-ASCII upload names: remove_accents() in sanitize_file_name()
         # and sanitize_title(), the raw title kept from the name.
         ('multipart-accented-name', [multipart({}, ('Café crème.png', png, 'image/png')),
@@ -755,6 +786,85 @@ def programs(data):
         ('rest-post-featured-media', [get(f'/wp/v2/posts/{ids["sized_post"]}', user=None),
                                       get(f'/wp/v2/posts/{ids["sized_post"]}&context=edit'),
                                       get(f'/wp/v2/posts&include={ids["sized_post"]}&_fields=id,class_list,_links', user=None)]),
+        # A big upload: the -scaled copy in REST and in the media modal
+        # (originalImageURL/Name; the copy's sizes masked).
+        ('raw-jpeg-3000-scaled', [raw('huge.jpg', image['jpeg-3000x2000'], 'image/jpeg'),
+                                  get('/wp/v2/media/{last}&context=edit'),
+                                  ajax(data, {**GRID, 'query[post_mime_type]': 'image'})]),
+        ('attachment-edit-scaled', [raw('huge.jpg', image['jpeg-3000x2000'], 'image/jpeg'),
+                                    admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        # post-process for a big upload without sub-sizes (no -scaled copy:
+        # generate_sub_sizes=0 also disables the threshold), and for one with
+        # a sideloaded -scaled copy: the sub-sizes come from the original.
+        ('rest-post-process-big', [{**raw('band.jpg', image['jpeg-2600x80'], 'image/jpeg'),
+                                    'route': '/wp/v2/media&generate_sub_sizes=0'},
+                                   json_step('POST', '/wp/v2/media/{last}/post-process',
+                                             {'action': 'create-image-subsizes'})]),
+        ('rest-post-process-scaled-copy', [
+            local(raw_route('band.jpg', image['jpeg-2600x80'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('band-scaled.jpg', image['jpeg-300x225'], 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=scaled')),
+            local(json_step('POST', '/wp/v2/media/{last}/post-process', {'action': 'create-image-subsizes'}))]),
+        ('rest-post-process-finalized-copy', [
+            local(raw_route('band.jpg', image['jpeg-2600x80'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('band-scaled.jpg', image['jpeg-300x225'], 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=scaled')),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
+                {'image_size': 'scaled', 'width': 300, 'height': 225, 'file': 'band-scaled.jpg',
+                 'filesize': len(image['jpeg-300x225']), 'original_image': 'band.jpg'}]})),
+            local(json_step('POST', '/wp/v2/media/{last}/post-process', {'action': 'create-image-subsizes'}))]),
+        # async-upload.php's error notice (uniqid() ids masked).
+        ('async-upload-error', [async_upload(data, 'run.exe', b'MZ' + bytes(64), 'application/octet-stream')]),
+        ('async-upload-error-accented', [async_upload(data, 'Café <b>.exe', b'MZ' + bytes(64), 'application/octet-stream')]),
+        # POST /wp/v2/media/{id}/edit (the REST image editor): modifiers,
+        # the legacy arguments, a second edit of an edited image, and the
+        # errors. Edited files compare by type and dimensions.
+        ('rest-edit-rotate', [raw('photo.jpg', image['jpeg-300x225'], 'image/jpeg'),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {
+                                  'src': upload_url('photo.jpg'),
+                                  'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]})]),
+        ('rest-edit-crop-flip', [raw('wide.png', image['png-800x600'], 'image/png'),
+                                 json_step('POST', '/wp/v2/media/{last}/edit', {
+                                     'src': upload_url('wide.png'),
+                                     'modifiers': [{'type': 'crop', 'args': {'left': 10, 'top': 12.5, 'width': 50, 'height': 50.4}},
+                                                   {'type': 'flip', 'args': {'flip': {'horizontal': True, 'vertical': False}}}]})]),
+        ('rest-edit-legacy', [raw('photo.jpg', image['jpeg-300x225'], 'image/jpeg'),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {
+                                  'src': upload_url('photo.jpg'), 'rotation': 180,
+                                  'x': 0, 'y': 0, 'width': 50, 'height': 100})]),
+        ('rest-edit-twice', [raw('photo.jpg', image['jpeg-300x225'], 'image/jpeg'),
+                             json_step('POST', '/wp/v2/media/{last}/edit', {
+                                 'src': upload_url('photo.jpg'),
+                                 'modifiers': [{'type': 'rotate', 'args': {'angle': 270}}]}),
+                             json_step('POST', '/wp/v2/media/{last}/edit', {
+                                 'src': upload_url('photo-edited.jpg'),
+                                 'modifiers': [{'type': 'flip', 'args': {'flip': {'horizontal': False, 'vertical': True}}}]}),
+                             get('/wp/v2/media&media_type=image&per_page=3')]),
+        ('rest-edit-errors', [raw('photo.jpg', image['jpeg-300x225'], 'image/jpeg'),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {'src': upload_url('photo.jpg')}),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]}),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {
+                                  'src': upload_url('other.jpg'), 'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]}),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {
+                                  'src': upload_url('photo.jpg'), 'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]}, user=None),
+                              json_step('POST', '/wp/v2/media/{last}/edit', {
+                                  'src': upload_url('photo.jpg'), 'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]}, user='subscriber')]),
+        ('rest-edit-text', [raw('notes.txt', prose, 'text/plain'),
+                            json_step('POST', '/wp/v2/media/{last}/edit', {
+                                'src': upload_url('notes.txt'), 'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]})]),
+        # Auto-embeds through the internal handlers: audio and video file
+        # URLs on their own line or in their own paragraph become [audio] /
+        # [video] shortcodes; a URL inside a sentence stays text.
+        ('front-media-autoembed-files', [json_step('POST', '/wp/v2/posts', {
+                                             'title': 'Auto-embeds', 'status': 'publish',
+                                             'content': 'Listen:\n\nhttp://example.org/song.mp3\n\n<p>https://example.org/clip.mp4</p>\n\n<p> http://example.org/CLIP.WEBM </p>\n\nSee http://example.org/a.mp3 here.'}),
+                                         page('/?p={last}')]),
+        # oEmbed offline (ADR 0015): a provider URL and a discovery URL fail
+        # with outbound HTTP blocked, `{{unknown}}` is cached for the post
+        # (the REST create renders twice: write, then the cached failure),
+        # and the URL stays as text.
+        ('front-media-oembed-offline', [json_step('POST', '/wp/v2/posts', {
+                                            'title': 'Embeds', 'status': 'publish',
+                                            'content': 'Watch:\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=5\n\n<p>https://example.org/article</p>'}),
+                                        page('/?p={last}')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
@@ -908,8 +1018,9 @@ def option_differences(native):
     return result
 
 
-# Generated image sub-sizes: `name-300x225.jpg`, `name-scaled.jpg`.
-GENERATED = re.compile(r'-(?:[0-9]+x[0-9]+|scaled)\.[A-Za-z0-9]+$')
+# Generated image files: `name-300x225.jpg`, `name-scaled.jpg`,
+# `name-rotated.jpg`, `name-edited.jpg` / `name-edited-2.jpg`.
+GENERATED = re.compile(r'-(?:[0-9]+x[0-9]+|scaled|rotated|edited(?:-[0-9]+)?)\.[A-Za-z0-9]+$')
 
 
 def image_type(data):
@@ -973,17 +1084,32 @@ def compare_files(uploads, before):
 
 def mask_media_filesizes(value):
     """REST `media_details`: `filesize` inside `sizes.*`, and the top-level
-    `filesize` when `original_image` is set (a `-scaled` copy), are encoder
-    output and replaced by a marker on both sides (harness/NORMALISE.md)."""
+    `filesize` when `original_image` is set (a `-scaled` or `-rotated` copy),
+    are encoder output and replaced by a marker on both sides, as are the
+    attachment's own REST `filesize` and the media modal's
+    `filesizeInBytes`/`filesizeHumanReadable` for such a copy
+    (harness/NORMALISE.md)."""
     if isinstance(value, list):
         return [mask_media_filesizes(item) for item in value]
     if not isinstance(value, dict):
         return value
     result = {}
+    details = value.get('media_details')
+    generated_copy = isinstance(details, dict) and ('original_image' in details or 'parent_image' in details)
+    edited_file = isinstance(value.get('filename'), str) and bool(GENERATED.search(value['filename'])) \
+        and '-edited' in value['filename']
     for key, item in value.items():
+        if key == 'filesize' and generated_copy:
+            # The REST attachment's own filesize: the generated copy's.
+            result[key] = '<filesize>'
+            continue
+        if key in ('filesizeInBytes', 'filesizeHumanReadable') and ('originalImageURL' in value or edited_file):
+            # wp_prepare_attachment_for_js() for a generated copy.
+            result[key] = '<filesize>'
+            continue
         if key == 'media_details' and isinstance(item, dict):
             item = dict(item)
-            if 'filesize' in item and 'original_image' in item:
+            if 'filesize' in item and ('original_image' in item or 'parent_image' in item):
                 item['filesize'] = '<filesize>'
             if isinstance(item.get('sizes'), dict):
                 item['sizes'] = {name: ({**size, 'filesize': '<filesize>'} if isinstance(size, dict) and 'filesize' in size else size)
@@ -994,7 +1120,30 @@ def mask_media_filesizes(value):
     return result
 
 
+FILESIZE_ROW = re.compile(rb'(<div class="misc-pub-section misc-pub-filesize">\s*File size: <strong>)[^<]*(</strong>)')
+
+
+UNIQID = re.compile(rb'\b(dismiss-|error-description-)[0-9a-f]{13}\b')
+
+
 def masked_response(response):
+    body = response.get('body')
+    raw = body.encode() if isinstance(body, str) else body
+    if isinstance(raw, bytes) and UNIQID.search(raw):
+        # async-upload.php's error notice ids: uniqid() wall-clock values
+        # (harness/NORMALISE.md).
+        raw = UNIQID.sub(rb'\1<uniqid>', raw)
+        response = {**response, 'body': raw.decode() if isinstance(body, str) else raw}
+        body = response['body']
+    if isinstance(body, str):
+        body = body.encode()
+        masked = FILESIZE_ROW.sub(rb'\1<filesize>\2', body).decode() if b'misc-pub-original-image' in body else None
+    else:
+        masked = FILESIZE_ROW.sub(rb'\1<filesize>\2', body) if isinstance(body, bytes) and b'misc-pub-original-image' in body else None
+    if masked is not None:
+        # The attachment edit screen of a generated copy: its File size row
+        # is the copy's size (harness/NORMALISE.md).
+        response = {**response, 'body': masked}
     result = normalized(response)
     if isinstance(result['body'], (dict, list)):
         result['body'] = mask_media_filesizes(result['body'])

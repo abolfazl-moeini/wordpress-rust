@@ -254,17 +254,111 @@ impl Editor {
         self.save(&image, &path).map(Some)
     }
 
+    /// WP_Image_Editor::maybe_exif_rotate() with WP_Image_Editor_Imagick's
+    /// flip( $horz, $vert ) (flipImage, then flopImage) and rotate( $angle )
+    /// (counter-clockwise): the editor for the re-oriented image, or None
+    /// for no orientation, orientation 1 or a non-JPEG (exif_read_data()
+    /// reads JPEG files only).
+    pub fn exif_rotated(&self, orientation: i64) -> Option<Editor> {
+        if self.mime != "image/jpeg" {
+            return None;
+        }
+        // rotate( 90 ): 90 degrees counter-clockwise.
+        let ccw90 = |i: &::image::DynamicImage| i.rotate270();
+        let image = match orientation {
+            2 => self.image.fliph(),
+            3 => self.image.flipv().fliph(),
+            4 => self.image.flipv(),
+            5 => ccw90(&self.image).flipv(),
+            6 => self.image.rotate90(),
+            7 => ccw90(&self.image).fliph(),
+            8 => ccw90(&self.image),
+            _ => return None,
+        };
+        Some(Editor {
+            file: self.file.clone(),
+            mime: self.mime,
+            image,
+        })
+    }
+
+    /// WP_Image_Editor_Imagick::flip( $horz, $vert ): flipImage() (top to
+    /// bottom) for `horz`, then flopImage() (left to right) for `vert`.
+    pub fn flipped(self, horz: bool, vert: bool) -> Editor {
+        let mut image = self.image;
+        if horz {
+            image = image.flipv();
+        }
+        if vert {
+            image = image.fliph();
+        }
+        Editor { image, ..self }
+    }
+
+    /// WP_Image_Editor_Imagick::rotate( -$degrees ): rotateImage( 360 +
+    /// $degrees ), clockwise, for multiples of 90 (others refuse: Imagick
+    /// grows the canvas with a transparent background).
+    pub fn rotated_clockwise(self, degrees: i64) -> Result<Editor, MediaError> {
+        let image = match degrees.rem_euclid(360) {
+            0 => self.image,
+            90 => self.image.rotate90(),
+            180 => self.image.rotate180(),
+            270 => self.image.rotate270(),
+            _ => {
+                return Err(MediaError::Unsupported(
+                    "rotations by angles other than multiples of 90".into(),
+                ));
+            }
+        };
+        Ok(Editor { image, ..self })
+    }
+
+    /// WP_Image_Editor_Imagick::crop( $x, $y, $w, $h ) without a
+    /// destination size, inside the image.
+    pub fn cropped(self, x: i64, y: i64, w: i64, h: i64) -> Result<Editor, MediaError> {
+        if x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > self.width() || y + h > self.height() {
+            return Err(MediaError::Unsupported("crops outside the image".into()));
+        }
+        let image = self.image.crop_imm(x as u32, y as u32, w as u32, h as u32);
+        Ok(Editor { image, ..self })
+    }
+
+    /// save( $path ) of the current image.
+    pub fn save_as(&self, path: &Path) -> Result<Saved, MediaError> {
+        self.save(&self.image, path)
+    }
+
+    /// save( generate_filename( 'rotated' ) ) of a re-oriented image.
+    pub fn save_rotated(&self) -> Result<Saved, MediaError> {
+        let path = self.generate_filename("rotated");
+        self.save(&self.image, &path)
+    }
+
     /// The big-image threshold step: resize( $threshold, $threshold ) and
     /// save as `-scaled`. None when no resize is needed.
-    pub fn scale_down(&self, threshold: i64) -> Result<Option<Saved>, MediaError> {
+    /// After the resize, maybe_exif_rotate() turns the resized image by the
+    /// EXIF orientation; the flag says whether it rotated.
+    pub fn scale_down(
+        &self,
+        threshold: i64,
+        orientation: i64,
+    ) -> Result<Option<(Saved, bool)>, MediaError> {
         let Some(dims) =
             resize_dimensions(self.width(), self.height(), threshold, threshold, false)
         else {
             return Ok(None);
         };
-        let image = self.resized(dims);
+        let resized = Editor {
+            file: self.file.clone(),
+            mime: self.mime,
+            image: self.resized(dims),
+        };
+        let (image, rotated) = match resized.exif_rotated(orientation) {
+            Some(turned) => (turned.image, true),
+            None => (resized.image, false),
+        };
         let path = self.generate_filename("scaled");
-        self.save(&image, &path).map(Some)
+        self.save(&image, &path).map(|saved| Some((saved, rotated)))
     }
 }
 
