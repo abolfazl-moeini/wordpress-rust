@@ -1398,7 +1398,12 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             .map_err(|e| RestError::Unsupported(e.to_string()))?;
         args.push(("s", search));
     }
-    args.push(("search_columns", empty()));
+    args.push((
+        "search_columns",
+        q.list("search_columns").map_or_else(empty, |columns| {
+            list(columns.iter().map(|column| text(column)).collect())
+        }),
+    ));
     if let Some(slugs) = &q.slugs {
         args.push((
             "post_name__in",

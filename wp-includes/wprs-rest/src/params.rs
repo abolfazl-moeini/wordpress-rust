@@ -48,6 +48,8 @@ enum Arg {
     /// A `string` argument with `format: date-time` (rest_parse_date), as
     /// the before/after collection filters register it.
     DateTime,
+    /// An array of strings from a fixed enum.
+    EnumList(&'static [&'static str]),
     /// `has_published_posts`: type [boolean, array] with REST post type
     /// items (rest_get_best_type_for_value tries boolean first).
     PublishedPosts,
@@ -293,7 +295,10 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             if route == "/wp/v2/pages" {
                 args.extend([("parent", IntArray), ("parent_exclude", IntArray)]);
             }
-            args.extend(unported(&["search_columns"]));
+            args.push((
+                "search_columns",
+                Arg::EnumList(&["post_title", "post_content", "post_excerpt"]),
+            ));
             args.push(("slug", Arg::Slugs));
             args.push(("status", Arg::Statuses));
             if route == "/wp/v2/posts" {
@@ -675,6 +680,35 @@ fn user_locale_is_site_locale<C: crate::RestContext>(ctx: &mut C) -> Result<(), 
     Ok(())
 }
 
+/// An array argument whose string items must be in `values`: wp_parse_list,
+/// then rest_not_in_enum for the first item outside the enum. Ok(None) is
+/// the validation error, already pushed onto `invalid`.
+fn enum_list(
+    name: &'static str,
+    value: &Value,
+    values: &[&str],
+    invalid: &mut Vec<Invalid>,
+) -> Result<Option<(Vec<Value>, Vec<Vec<u8>>)>, RestError> {
+    let items = parse_list_values(value)?;
+    let mut names = Vec::new();
+    for (at, item) in items.iter().enumerate() {
+        let Value::String(item) = item else {
+            return unsupported(format!("non-string {name} items"));
+        };
+        if !values.iter().any(|v| v.as_bytes() == item.as_slice()) {
+            invalid.push(Invalid {
+                name,
+                code: "rest_not_in_enum",
+                message: format!("{name}[{at}] is not one of {}.", sprintf_l(values)),
+                data: Value::Null,
+            });
+            return Ok(None);
+        }
+        names.push(item.clone());
+    }
+    Ok(Some((items, names)))
+}
+
 /// Validate and sanitize the request's parameters for a matched route.
 /// Ok(Err(response)) is the rest_invalid_param error response.
 pub(crate) fn validate<C: crate::RestContext>(
@@ -868,33 +902,17 @@ pub(crate) fn validate<C: crate::RestContext>(
                 } else {
                     // rest_is_array: wp_parse_list, then string items in the
                     // show_in_rest post type enum.
-                    let items = parse_list_values(value)?;
                     let values: Vec<&str> = crate::discovery::show_in_rest_types().collect();
-                    let mut names = Vec::new();
-                    let mut valid = true;
-                    for (at, item) in items.iter().enumerate() {
-                        let Value::String(item) = item else {
-                            return unsupported("non-string has_published_posts items");
-                        };
-                        if !values.iter().any(|v| v.as_bytes() == item.as_slice()) {
-                            invalid.push(Invalid {
-                                name,
-                                code: "rest_not_in_enum",
-                                message: format!(
-                                    "{name}[{at}] is not one of {}.",
-                                    sprintf_l(&values)
-                                ),
-                                data: Value::Null,
-                            });
-                            valid = false;
-                            break;
-                        }
-                        names.push(item.clone());
-                    }
-                    if valid {
+                    if let Some((items, names)) = enum_list(name, value, &values, &mut invalid)? {
                         query.raw.insert(key(name), crate::list(items));
                         query.lists.push((name, names));
                     }
+                }
+            }
+            Arg::EnumList(values) => {
+                if let Some((items, names)) = enum_list(name, value, values, &mut invalid)? {
+                    query.raw.insert(key(name), crate::list(items));
+                    query.lists.push((name, names));
                 }
             }
             Arg::Email => match value {

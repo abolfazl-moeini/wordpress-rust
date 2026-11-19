@@ -873,5 +873,16 @@ foreach ([
 ] as $case => $route) {
     $add($case, $base . '/?rest_route=' . $route);
 }
+// search_columns on post collections.
+foreach ([
+    'rest-posts-search-title' => '/wp/v2/posts&search=fixture&search_columns=post_title&_fields=id',
+    'rest-posts-search-content' => '/wp/v2/posts&search=fixture&search_columns=post_content&_fields=id',
+    'rest-posts-search-excerpt-title' => '/wp/v2/posts&search=third&search_columns=post_excerpt,post_title,post_excerpt&_fields=id',
+    'rest-posts-search-columns-invalid' => '/wp/v2/posts&search=fixture&search_columns=post_name',
+    'rest-posts-search-columns-no-search' => '/wp/v2/posts&search_columns[]=post_title&_fields=id',
+    'rest-pages-search-columns' => '/wp/v2/pages&search=page&search_columns=post_title&_fields=id',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

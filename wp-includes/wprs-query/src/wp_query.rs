@@ -2009,10 +2009,32 @@ impl WpQuery {
         }
         set(q, "search_terms", Value::Array(list));
         let exact = !var_empty(q, "exact");
+        let defaults = ["post_title", "post_excerpt", "post_content"];
+        // search_columns (wrapped when not an array), intersected with the
+        // defaults in the requested order; the parts array is keyed by column,
+        // so a repeated column keeps its first position.
+        let mut columns: Vec<&str> = Vec::new();
         if !var_empty(q, "search_columns") {
-            return Err(QueryError::Unsupported("custom search columns"));
+            let requested: Vec<Value> = match get(q, "search_columns") {
+                Some(Value::Array(items)) => items.iter().map(|(_, v)| v.clone()).collect(),
+                Some(other) => vec![other.clone()],
+                None => Vec::new(),
+            };
+            for item in &requested {
+                if !is_scalar(Some(item)) {
+                    return Err(QueryError::Unsupported("non-scalar search columns"));
+                }
+                let name = php_string(Some(item))?;
+                if let Some(column) = defaults.iter().find(|d| d.as_bytes() == name.as_slice())
+                    && !columns.contains(column)
+                {
+                    columns.push(column);
+                }
+            }
         }
-        let columns = ["post_title", "post_excerpt", "post_content"];
+        if columns.is_empty() {
+            columns = defaults.to_vec();
+        }
         if ctx.hooks().has("post_search_columns", None, None).to_bool() {
             return Err(QueryError::Unsupported(
                 "post_search_columns filter adapters",
