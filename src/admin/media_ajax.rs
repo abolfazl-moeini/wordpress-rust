@@ -834,8 +834,8 @@ pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Opt
         Some(at) => (text_of(&mime[..at])?, text_of(&mime[at + 1..])?),
         None => (text_of(&mime)?, String::new()),
     };
-    if ty == "audio" || ty == "video" {
-        return unsupported("audio and video attachments in the media modal");
+    if ty == "video" {
+        return unsupported("video attachments in the media modal");
     }
     let file = meta_text(ctx, id, "_wp_attached_file")?;
     if file.starts_with('/') || file.contains("..") {
@@ -1075,6 +1075,39 @@ pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Opt
             out.insert("sizes".into(), Json::Object(sizes));
         }
     }
+    if let Some(meta) = meta_array.as_ref().filter(|_| ty == "audio") {
+        if let Some(length) = get(meta, "length_formatted") {
+            out.insert("fileLength".into(), to_json(&length)?);
+            out.insert(
+                "fileLengthHumanReadable".into(),
+                match &length {
+                    Value::String(s) => match human_readable_duration(s) {
+                        Some(h) => Json::String(h),
+                        None => Json::Bool(false),
+                    },
+                    _ => Json::Bool(false),
+                },
+            );
+        }
+        // wp_get_attachment_id3_keys( $attachment, 'js' ).
+        require_unhooked(ctx, "wp_get_attachment_id3_keys")?;
+        let mut id3 = Map::new();
+        for key in ["artist", "album", "bitrate", "bitrate_mode"] {
+            let value = match get(meta, key) {
+                Some(v) if v.to_bool() => to_json(&v)?,
+                _ => Json::Bool(false),
+            };
+            id3.insert(key.into(), value);
+        }
+        out.insert("meta".into(), Json::Object(id3));
+        if meta_value_int(ctx, id, "_thumbnail_id")? != 0 {
+            return unsupported("audio attachments with a featured image");
+        }
+        let src = mime_type_icon(ctx, file.as_bytes(), &mime)?;
+        let icon = json!({"src": src, "width": 48, "height": 64});
+        out.insert("image".into(), icon.clone());
+        out.insert("thumb".into(), icon);
+    }
     // get_compat_media_markup(): no attachment taxonomies or fields.
     for hook in [
         "get_media_item_args",
@@ -1138,4 +1171,54 @@ pub(crate) fn edit_user_link(ctx: &mut Ctx, user_id: i64) -> Result<String> {
     let url = login::admin_url(ctx, "user-edit.php", "admin")?;
     let url = login::add_query_arg(ctx, &[("user_id", Value::Int(user_id))], &url)?;
     Ok(lossy(&url))
+}
+
+/// get_post_thumbnail_id(): the integer `_thumbnail_id` meta, 0 when unset.
+fn meta_value_int(ctx: &mut Ctx, id: i64, key: &str) -> Result<i64> {
+    Ok(match meta(ctx, id, key)? {
+        Some(v) => v.to_int(),
+        None => 0,
+    })
+}
+
+/// human_readable_duration( $duration ) in English: false (None) unless
+/// the duration is `ii:ss` or `HH:ii:ss`.
+pub(crate) fn human_readable_duration(duration: &[u8]) -> Option<String> {
+    let duration = std::str::from_utf8(duration).ok()?;
+    if duration.is_empty() || duration == "0" {
+        return None;
+    }
+    let duration = duration.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']);
+    let duration = duration.strip_prefix('-').unwrap_or(duration);
+    let parts: Vec<&str> = duration.split(':').collect();
+    let digits = |s: &str, max: usize, bounded: bool| {
+        !s.is_empty()
+            && s.len() <= max
+            && s.bytes().all(|b| b.is_ascii_digit())
+            && (!bounded || s.len() < 2 || s.as_bytes()[0] <= b'5')
+    };
+    // PHP's `$` also matches before one final newline; trim removed it.
+    let (hour, minute, second) = match parts.as_slice() {
+        [h, m, s] if digits(h, usize::MAX, false) && digits(m, 2, true) && digits(s, 2, true) => {
+            (Some(*h), *m, *s)
+        }
+        [m, s] if digits(m, 2, true) && digits(s, 2, true) => (None, *m, *s),
+        _ => return None,
+    };
+    let unit = |value: &str, one: &str, many: &str| {
+        let n: i64 = value.parse().unwrap_or(i64::MAX);
+        // _n(): singular only for exactly 1.
+        if n == 1 {
+            format!("{n} {one}")
+        } else {
+            format!("{n} {many}")
+        }
+    };
+    let mut out = Vec::new();
+    if let Some(hour) = hour {
+        out.push(unit(hour, "hour", "hours"));
+    }
+    out.push(unit(minute, "minute", "minutes"));
+    out.push(unit(second, "second", "seconds"));
+    Some(out.join(", "))
 }
