@@ -458,6 +458,21 @@ FONT_DENIED = [
     ('POST', FACES, Form(font_face_settings=json.dumps({'fontFamily': 'A', 'src': 'file-0-0'}), **{'file-0-0': WOFF2})),
 ]
 
+# The editors' preferences persistence (@wordpress/preferences-persistence):
+# a keepalive PUT of the whole preferences object on the first load and on
+# each preference change.
+PREFERENCES = {'core': {'fixedToolbar': True, 'distractionFree': False},
+               'core/edit-site': {'welcomeGuide': False, 'welcomeGuideStyles': False, 'welcomeGuidePage': False},
+               'core/edit-post': {}, '_modified': '2026-11-19T16:06:56.920Z'}
+PREFERENCE_SAVES = [
+    ('PUT', '/?rest_route=/wp/v2/users/me&_locale=user', {'meta': {'persisted_preferences': PREFERENCES}}),
+    ('GET', '/?rest_route=/wp/v2/users/me&context=edit', None),
+    ('PUT', '/?rest_route=/wp/v2/users/me&_locale=user', {'meta': {'persisted_preferences': PREFERENCES}}),
+    ('PUT', '/?rest_route=/wp/v2/users/me&_locale=user', {'meta': {'persisted_preferences': dict(
+        PREFERENCES, _modified='2026-11-19T16:07:12.004Z', core={'fixedToolbar': False, 'showListViewByDefault': True})}}),
+    ('POST', '/?rest_route=/wp/v2/users/me&_fields=id,meta', {'meta': {'persisted_preferences': {'core': {'a': 1}}}}),
+]
+
 # The heartbeat (wp-admin/admin-ajax.php) a browser session sends from the
 # post editor, the site editor and the posts list (recorded with headless
 # Chrome), with `{hb}` the actor's heartbeat nonce and `{hb-old}` the one of
@@ -608,6 +623,14 @@ def site_editor_requests():
     for name, steps in SAVES:
         out.append((f'administrator:{name}', 'administrator', 'STEPS', '', steps, 'site-editor'))
     out.append(('editor:save-header', 'editor', 'STEPS', '', SAVES[0][1][:1], 'site-editor'))
+    for role in ['administrator', 'editor', 'author']:
+        out.append((f'{role}:preferences', role, 'STEPS', '', PREFERENCE_SAVES, 'site-editor'))
+    # HEAD requests (the Patterns screen's counts): the GET handler, no body.
+    for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
+                        ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),
+                        ('post-only-route', '/wp/v2/users/me/application-passwords/introspect')]:
+        out.append((f'administrator:head-{name}', 'administrator', 'HEAD', '/?rest_route=' + route, None, 'site-editor'))
+    out.append(('anonymous:head-users', 'anonymous', 'HEAD', '/?rest_route=/wp/v2/users', None, 'site-editor'))
     for name, steps in FONT_SAVES + FONT_UPLOADS:
         out.append((f'administrator:fonts:{name}', 'administrator', 'STEPS', '', steps, 'fonts'))
     for role in ['editor', 'author', 'anonymous']:
