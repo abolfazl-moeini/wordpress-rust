@@ -129,6 +129,11 @@ pub trait FeedContext:
     fn enqueue_mediaelement(&mut self, _vimeo: bool) -> Result<(), FeedError> {
         Ok(())
     }
+    /// wp_playlist_shortcode( $attr ), rendered by the theme layer; None
+    /// refuses.
+    fn playlist_shortcode(&mut self, _attr: &PhpArray) -> Option<Result<Vec<u8>, FeedError>> {
+        None
+    }
     /// wp_get_attachment_url( $id ), owned by the theme layer.
     fn attachment_url(&mut self, _id: i64) -> Result<Option<Vec<u8>>, FeedError> {
         Err(FeedError::Unsupported(

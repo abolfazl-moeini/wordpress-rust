@@ -706,6 +706,25 @@ def programs(data):
                                                     'nonce': data['users']['administrator']['next_update_nonce'],
                                                     'changes[artist]': 'Solo Act', 'changes[title]': 'Renamed tone'}),
                                         ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('front-media-playlist', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                  json_step('POST', '/wp/v2/posts', {
+                                      'title': 'Playlist', 'status': 'publish',
+                                      'content': f'Songs\n\n[playlist ids="{ids["next_upload"]}"]'}),
+                                  page('/?p={last}')]),
+        # Two tracks in ids order, attribute variants (images="false" is
+        # still truthy for the images), and an attached-children playlist.
+        ('front-media-playlist-attrs', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        raw('long.mp3', mp3_frames(b'\xe8\x40', 70), 'audio/mpeg'),
+                                        json_step('POST', '/wp/v2/posts', {
+                                            'title': 'Playlist attributes', 'status': 'publish',
+                                            'content': f'[playlist ids="{ids["next_upload"] + 1},{ids["next_upload"]}" style="dark" tracklist="false" images="false" artists="0"]'}),
+                                        page('/?p={last}')]),
+        ('front-media-playlist-children', [json_step('POST', '/wp/v2/posts', {
+                                               'title': 'Children playlist', 'slug': 'children-playlist', 'status': 'publish',
+                                               'content': '[playlist]\n\n[playlist type="audio" order="DESC"]'}),
+                                           raw_route('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg', '/wp/v2/media&post={last}'),
+                                           page('/?name=children-playlist'),
+                                           page('/?name=children-playlist', user='administrator')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

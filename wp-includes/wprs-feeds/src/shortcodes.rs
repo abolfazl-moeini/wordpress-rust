@@ -216,6 +216,10 @@ fn matches<C: FeedContext>(
                     );
                 }
             },
+            b"playlist" => match ctx.playlist_shortcode(&atts) {
+                Some(rendered) => rendered?,
+                None => return unsupported("[playlist] shortcode callback"),
+            },
             b"audio" => audio_shortcode(ctx, &atts, content, state)?,
             b"video" => video_shortcode(ctx, &atts, content, state)?,
             _ => {

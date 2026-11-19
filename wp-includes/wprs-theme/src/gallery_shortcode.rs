@@ -248,7 +248,7 @@ pub fn render<C: ThemeContext>(
 }
 
 /// wp_get_attachment_link( $id, $size, $permalink, false, false, $attr ).
-fn attachment_link<C: ThemeContext>(
+pub(crate) fn attachment_link<C: ThemeContext>(
     ctx: &mut C,
     attachment: &Row,
     size: &[u8],

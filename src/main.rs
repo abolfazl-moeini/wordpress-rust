@@ -1966,6 +1966,19 @@ impl wprs_feeds::FeedContext for Ctx {
             }),
         )
     }
+    fn playlist_shortcode(
+        &mut self,
+        attr: &wprs_php::PhpArray,
+    ) -> Option<Result<Vec<u8>, wprs_feeds::FeedError>> {
+        Some(
+            wprs_theme::playlist_shortcode::render(self, attr).map_err(|e| match e {
+                wprs_theme::ThemeError::Unsupported(what) => {
+                    wprs_feeds::FeedError::Unsupported(what)
+                }
+                other => wprs_feeds::FeedError::Unsupported(other.to_string()),
+            }),
+        )
+    }
     fn attachment_url(&mut self, id: i64) -> Result<Option<Vec<u8>>, wprs_feeds::FeedError> {
         wprs_theme::attachment::wp_get_attachment_url(self, id).map_err(|e| match e {
             wprs_theme::ThemeError::Unsupported(what) => wprs_feeds::FeedError::Unsupported(what),

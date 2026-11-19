@@ -1724,6 +1724,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     if !late.is_empty() {
         return unsupported("styles enqueued after wp_head");
     }
+    // wp_footer priority 0: wp_underscore_playlist_templates (added by
+    // wp_playlist_scripts while the content rendered).
+    if ctx.theme_state().playlist_templates {
+        foot.extend(crate::playlist_shortcode::TEMPLATES.as_bytes());
+    }
     // wp_footer priority 10, registered before the script-module hooks.
     foot.extend(speculation_rules(ctx)?);
     foot.extend(module_foot);
