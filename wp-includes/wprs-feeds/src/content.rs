@@ -1841,6 +1841,14 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
     );
     add(
         registry,
+        "list_cats",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
         "widget_text",
         "balanceTags",
         10,

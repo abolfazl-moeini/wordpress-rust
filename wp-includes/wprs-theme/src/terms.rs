@@ -11,7 +11,7 @@ fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
 }
 
-fn term_value(row: &Row) -> Value {
+pub(crate) fn term_value(row: &Row) -> Value {
     let mut fields = PhpArray::new();
     for name in [
         "term_id",

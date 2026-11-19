@@ -29,6 +29,8 @@ pub struct WidgetState {
     pub recent_comments_shown: bool,
     /// WP_Widget_Calendar's static $instance counter.
     pub calendars_shown: i64,
+    /// WP_Widget_Categories's static $first_dropdown was used.
+    pub categories_dropdown_shown: bool,
 }
 
 fn state<C: ThemeContext>(ctx: &mut C) -> &mut WidgetState {

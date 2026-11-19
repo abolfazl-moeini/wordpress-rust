@@ -67,7 +67,7 @@ pub(crate) fn widget<C: ThemeContext + 'static>(
         "recent-comments" => recent_comments(ctx, number, args, instance),
         "tag_cloud" => tag_cloud(ctx, args, instance),
         "calendar" => calendar(ctx, args, instance),
-        "categories" => categories(ctx, args, instance),
+        "categories" => categories(ctx, number, args, instance),
         "nav_menu" => nav_menu(ctx, args, instance),
         "pages" => pages(ctx, args, instance),
         "text" => text_widget(ctx, args, instance),
@@ -169,7 +169,7 @@ fn search<C: ThemeContext + 'static>(
 /// WP_Widget_Archives::widget() in list mode.
 fn archives<C: ThemeContext>(
     ctx: &mut C,
-    _number: i64,
+    number: i64,
     args: &PhpArray,
     instance: &PhpArray,
 ) -> Result<(), ThemeError> {
@@ -177,11 +177,41 @@ fn archives<C: ThemeContext>(
     let title = instance_title(instance, default_title)?;
     let title = widget_title(ctx, title, instance, "archives")?;
     let count = set(instance, "count");
-    if set(instance, "dropdown") {
-        return unsupported("the archives widget dropdown");
-    }
     echo(ctx, arg(args, "before_widget"));
     title_markup(ctx, args, &title);
+    if set(instance, "dropdown") {
+        if ctx
+            .hooks()
+            .has("widget_archives_dropdown_args", None, None)
+            .to_bool()
+        {
+            return unsupported("widget_archives_dropdown_args filters");
+        }
+        let dropdown_id = format!("archives-dropdown-{number}");
+        let id = super::general::esc_attr(ctx, dropdown_id.as_bytes())?;
+        let mut out = b"\t\t<label class=\"screen-reader-text\" for=\"".to_vec();
+        out.extend(&id);
+        out.extend(b"\">");
+        out.extend(&title);
+        out.extend(b"</label>\n\t\t<select id=\"");
+        out.extend(&id);
+        out.extend(b"\" name=\"archive-dropdown\">\n\t\t\t\n\t\t\t<option value=\"\">");
+        out.extend(super::general::esc_html(ctx, b"Select Month")?);
+        out.extend(b"</option>\n\t\t\t");
+        echo(ctx, out);
+        let options = crate::archives::wp_get_archives(ctx, b"monthly", "option", count)?;
+        echo(ctx, options);
+        echo(ctx, b"\n\t\t</select>\n\n\t\t\t");
+        let script = widget_dropdown_script(
+            ctx,
+            include_str!("archives_widget_dropdown.js"),
+            &dropdown_id,
+            "WP_Widget_Archives%3A%3Awidget",
+        )?;
+        echo(ctx, script);
+        echo(ctx, arg(args, "after_widget"));
+        return Ok(());
+    }
     let html5 = navigation_format(ctx)?;
     if html5 {
         open_nav(ctx, &title, default_title)?;
@@ -563,6 +593,7 @@ fn calendar<C: ThemeContext>(
 /// WP_Widget_Categories::widget() in list mode.
 fn categories<C: ThemeContext>(
     ctx: &mut C,
+    number: i64,
     args: &PhpArray,
     instance: &PhpArray,
 ) -> Result<(), ThemeError> {
@@ -572,7 +603,6 @@ fn categories<C: ThemeContext>(
         &[
             "widget_categories_args",
             "get_categories_taxonomy",
-            "list_cats",
             "category_list_link_attributes",
             "category_css_class",
             "wp_list_categories",
@@ -583,11 +613,72 @@ fn categories<C: ThemeContext>(
     let title = widget_title(ctx, title, instance, "categories")?;
     let count = set(instance, "count");
     let hierarchical = set(instance, "hierarchical");
-    if set(instance, "dropdown") {
-        return unsupported("the categories widget dropdown");
-    }
     echo(ctx, arg(args, "before_widget"));
     title_markup(ctx, args, &title);
+    if set(instance, "dropdown") {
+        crate::widgets::require_unhooked(
+            ctx,
+            &["widget_categories_dropdown_args", "wp_dropdown_cats"],
+        )?;
+        let home = wprs_feeds::content::home_url(ctx, b"")?;
+        let home = super::general::esc_url(ctx, &home)?;
+        echo(
+            ctx,
+            [b"<form action=\"".as_slice(), &home, b"\" method=\"get\">"].concat(),
+        );
+        // The class's static $first_dropdown.
+        let first = !ctx.theme_state().classic.widgets.categories_dropdown_shown;
+        ctx.theme_state().classic.widgets.categories_dropdown_shown = true;
+        let dropdown_id = if first {
+            "cat".to_string()
+        } else {
+            format!("categories-dropdown-{number}")
+        };
+        let id = super::general::esc_attr(ctx, dropdown_id.as_bytes())?;
+        echo(
+            ctx,
+            [
+                b"<label class=\"screen-reader-text\" for=\"".as_slice(),
+                &id,
+                b"\">",
+                &title,
+                b"</label>",
+            ]
+            .concat(),
+        );
+        // wp_dropdown_categories(): 'selected' defaults to the cat query
+        // var on category archives.
+        let main = super::conditional::main_query(ctx)?;
+        let selected = if main.flags.is_category {
+            crate::widgets::strval(&crate::widgets::query_var(ctx, "cat"))?
+        } else {
+            b"0".to_vec()
+        };
+        let dropdown = crate::categories::dropdown_categories_by(
+            ctx,
+            "category",
+            &dropdown_id,
+            "cat",
+            hierarchical,
+            count,
+            true,
+            false,
+            "Select Category",
+            &selected,
+            "term_id",
+        )?;
+        echo(ctx, dropdown);
+        echo(ctx, b"</form>");
+        let script = widget_dropdown_script(
+            ctx,
+            include_str!("categories_widget_dropdown.js"),
+            &dropdown_id,
+            "WP_Widget_Categories%3A%3Awidget",
+        )?;
+        echo(ctx, script);
+        echo(ctx, arg(args, "after_widget"));
+        return Ok(());
+    }
     let html5 = navigation_format(ctx)?;
     if html5 {
         open_nav(ctx, &title, default_title)?;
@@ -925,4 +1016,19 @@ fn custom_html<C: ThemeContext>(
     echo(ctx, b"</div>");
     echo(ctx, arg(args, "after_widget"));
     Ok(())
+}
+
+/// The widgets' dropdown scripts: wp_print_inline_script_tag(
+/// wp_remove_surrounding_empty_script_tags( $script ) . "\n//# sourceURL=" .
+/// rawurlencode( __METHOD__ ) ), with the dropdown ID JSON-encoded.
+fn widget_dropdown_script<C: ThemeContext>(
+    ctx: &mut C,
+    js: &str,
+    dropdown_id: &str,
+    method: &str,
+) -> Result<Vec<u8>, ThemeError> {
+    let id = crate::page::json_string(dropdown_id.as_bytes())?;
+    let script = format!("{js}{id} );\n\n//# sourceURL={method}");
+    wprs_scripts::wp_get_inline_script_tag(ctx, &script, Vec::new())
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))
 }

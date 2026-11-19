@@ -45,6 +45,22 @@ fn labels(taxonomy: &str) -> Option<Labels> {
     }
 }
 
+/// apply_filters( 'list_cats', $name, $category ).
+fn list_cats<C: ThemeContext>(
+    ctx: &mut C,
+    name: Vec<u8>,
+    category: Option<&Row>,
+) -> Result<Vec<u8>, ThemeError> {
+    let term = category.map_or(Value::Null, crate::terms::term_value);
+    let filtered = wprs_hooks::apply_filters(ctx, "list_cats", Value::String(name), &[term]);
+    crate::comments::take_error(ctx)?;
+    crate::classic::take_hook_error(ctx)?;
+    match filtered {
+        Value::String(name) => Ok(name),
+        _ => unsupported("non-string list_cats results"),
+    }
+}
+
 fn int(row: &Row, name: &str) -> i64 {
     Value::String(content::field(row, name)).to_int()
 }
@@ -236,6 +252,7 @@ pub(crate) fn list_categories<C: ThemeContext>(
     let mut el = |category: &Row, _depth: i64, output: &mut Vec<u8>| -> Result<(), ThemeError> {
         let ctx = &mut **ctx_cell.borrow_mut();
         let name = escaped(ctx, &content::field(category, "name"))?;
+        let name = list_cats(ctx, name, Some(category))?;
         if name.is_empty() {
             return unsupported("category with an empty name");
         }
@@ -310,6 +327,36 @@ fn dropdown_categories<C: ThemeContext>(
     show_option_none: &str,
     selected: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
+    dropdown_categories_by(
+        ctx,
+        taxonomy,
+        id,
+        name,
+        hierarchical,
+        show_count,
+        hide_empty,
+        top_level,
+        show_option_none,
+        selected,
+        "slug",
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+/// wp_dropdown_categories() with `value_field` 'slug' or 'term_id'.
+pub(crate) fn dropdown_categories_by<C: ThemeContext>(
+    ctx: &mut C,
+    taxonomy: &str,
+    id: &str,
+    name: &str,
+    hierarchical: bool,
+    show_count: bool,
+    hide_empty: bool,
+    top_level: bool,
+    show_option_none: &str,
+    selected: &[u8],
+    value_field: &str,
+) -> Result<Vec<u8>, ThemeError> {
     let categories = get_terms(
         ctx,
         &TermArgs {
@@ -330,6 +377,9 @@ fn dropdown_categories<C: ThemeContext>(
         String::from_utf8_lossy(&escaped(ctx, id.as_bytes())?)
     )
     .into_bytes();
+    let show_option_none =
+        String::from_utf8_lossy(&list_cats(ctx, show_option_none.as_bytes().to_vec(), None)?)
+            .into_owned();
     if categories.is_empty() {
         output.extend(
             format!("\t<option value='-1' selected='selected'>{show_option_none}</option>\n")
@@ -347,11 +397,11 @@ fn dropdown_categories<C: ThemeContext>(
         let ctx_cell = std::cell::RefCell::new(ctx);
         let mut el = |category: &Row, depth: i64, output: &mut Vec<u8>| -> Result<(), ThemeError> {
             let ctx = &mut **ctx_cell.borrow_mut();
-            let slug = content::field(category, "slug");
+            let value = content::field(category, value_field);
             output.extend(format!("\t<option class=\"level-{depth}\" value=\"").as_bytes());
-            output.extend(escaped(ctx, &slug)?);
+            output.extend(escaped(ctx, &value)?);
             output.extend(b"\"");
-            if slug == selected {
+            if value == selected {
                 output.extend(b" selected=\"selected\"");
             }
             output.extend(b">");
@@ -360,7 +410,8 @@ fn dropdown_categories<C: ThemeContext>(
                     .repeat(usize::try_from(depth * 3).unwrap_or(0))
                     .as_bytes(),
             );
-            output.extend(content::field(category, "name"));
+            let name = list_cats(ctx, content::field(category, "name"), Some(category))?;
+            output.extend(name);
             if show_count {
                 output.extend(
                     format!(
@@ -393,7 +444,6 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         ctx,
         &[
             "get_categories_taxonomy",
-            "list_cats",
             "category_list_link_attributes",
             "category_css_class",
             "wp_list_categories",
