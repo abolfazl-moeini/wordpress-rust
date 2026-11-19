@@ -458,6 +458,10 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.insert(0, ("parent", Unported));
             args.insert(1, ("id", Unported));
         }
+        "/wp/v2/widget-types" => {}
+        r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"# => {
+            args.insert(0, ("id", Unported));
+        }
         "/wp/v2/widgets" => args.push(("sidebar", Arg::Str)),
         r#"/wp/v2/widgets/(?P<id>[\w\-]+)"# => {
             args.insert(0, ("id", Unported));

@@ -47,6 +47,7 @@ mod sidebars;
 mod site_terms;
 mod templates;
 mod term_writes;
+mod widget_types;
 mod widgets;
 pub use term_writes::{
     Deleted, TermError, TermUpdate, wp_delete_term, wp_insert_term, wp_update_term,
@@ -369,6 +370,8 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
                 | "/wp-block-editor/v1/navigation-fallback"
                 | "/wp/v2/view-config"
+                | "/wp/v2/widget-types"
+                | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#
                 | "/wp/v2/widgets"
                 | r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#
                 | "/wp/v2/sidebars"
@@ -607,6 +610,11 @@ fn permission<C: RestContext>(
             font_families::write_permission(ctx, matched, true, true)
         }
         // WP_REST_Menus_Controller: the terms checks, then read-only access.
+        // WP_REST_Widget_Types_Controller.
+        ("/wp/v2/widget-types", "GET") => widget_types::read_permission(ctx),
+        (r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#, "GET") => {
+            widget_types::get_item_permission(ctx, matched)
+        }
         // WP_REST_Widgets_Controller.
         ("/wp/v2/widgets", "GET") => widgets::get_items_permission(ctx, q),
         ("/wp/v2/widgets", "POST") => widgets::manage_permission(ctx),
@@ -1472,6 +1480,10 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
                     "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
+                    "/wp/v2/widget-types" => widget_types::get_items(ctx, &query),
+                    r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"# => {
+                        widget_types::get_item(ctx, &matched, &query)
+                    }
                     "/wp/v2/widgets" => widgets::get_items(ctx, &query),
                     r#"/wp/v2/widgets/(?P<id>[\w\-]+)"# => widgets::get_item(ctx, &matched, &query),
                     "/wp/v2/sidebars" => sidebars::get_items(ctx, &query),
