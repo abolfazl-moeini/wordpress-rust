@@ -1537,8 +1537,48 @@ impl TagProcessor {
             self.set_named_update(b"modifiable text", update);
             return true;
         }
+        // A SCRIPT whose content type is neither JavaScript nor JSON (only
+        // `type="text/html"` templates are ported): the text is stored raw
+        // unless it could open or close a SCRIPT element.
+        if self.parser_state == State::MatchedTag
+            && self.parsing_namespace == "html"
+            && self.get_tag().as_deref() == Some(b"SCRIPT")
+            && self.html_template_script()
+        {
+            let lower = content.to_ascii_lowercase();
+            if lower.windows(7).any(|w| w == b"<script")
+                || lower.windows(8).any(|w| w == b"</script")
+            {
+                return false;
+            }
+            let update = Replacement {
+                start: self.text_starts_at,
+                length: self.text_length,
+                text: content.to_vec(),
+            };
+            self.set_named_update(b"modifiable text", update);
+            return true;
+        }
         self.unsupported_modifiable_text = true;
         false
+    }
+
+    /// get_script_content_type() is neither 'javascript' nor 'json': here,
+    /// a `type` attribute of exactly `text/html` (ASCII case-insensitive,
+    /// surrounding HTML whitespace trimmed).
+    fn html_template_script(&mut self) -> bool {
+        match self.get_attribute(b"type") {
+            Some(Attribute::Value(value)) => {
+                let trimmed: &[u8] = {
+                    let ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0c);
+                    let start = value.iter().position(|c| !ws(c)).unwrap_or(value.len());
+                    let end = value.iter().rposition(|c| !ws(c)).map_or(start, |e| e + 1);
+                    &value[start..end]
+                };
+                trimmed.eq_ignore_ascii_case(b"text/html")
+            }
+            _ => false,
+        }
     }
 
     /// set_attribute with plain escaping. URI attributes need esc_url; use

@@ -10,6 +10,17 @@ pub(crate) fn param<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
     args.get(&Key::from_bytes(name.as_bytes().to_vec()))
 }
 
+/// get_locale() for the site: WPLANG, else en_US.
+pub(crate) fn site_locale<C: RestContext>(ctx: &mut C) -> Result<String, RestError> {
+    crate::require_unhooked(ctx, "locale")?;
+    Ok(match wprs_options::get(ctx, "WPLANG", None)? {
+        Value::String(locale) if !locale.is_empty() => {
+            String::from_utf8_lossy(&locale).into_owned()
+        }
+        _ => "en_US".to_string(),
+    })
+}
+
 pub(crate) fn title_slug<C: RestContext>(
     ctx: &mut C,
     title: &[u8],
@@ -17,53 +28,68 @@ pub(crate) fn title_slug<C: RestContext>(
 ) -> Result<Vec<u8>, RestError> {
     let mut folded = Vec::new();
     if !title.is_ascii() {
-        let locale = wprs_options::get(ctx, "WPLANG", None)?;
-        if !matches!(locale, Value::Bool(false))
-            && !matches!(&locale, Value::String(locale) if locale.is_empty() || locale == b"en_US")
-        {
-            return unsupported("localized non-ASCII REST title slugs");
-        }
         crate::require_unhooked(ctx, "sanitize_title")?;
-        for letter in std::str::from_utf8(title)
-            .map_err(|_| RestError::Unsupported("non-UTF8 title slug".into()))?
-            .chars()
-        {
-            let replacement = match letter {
-                'ª' | 'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => "a",
-                'º' | 'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => "o",
-                'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => "A",
-                'Æ' => "AE",
-                'æ' => "ae",
-                'Ç' => "C",
-                'ç' => "c",
-                'È' | 'É' | 'Ê' | 'Ë' => "E",
-                'è' | 'é' | 'ê' | 'ë' => "e",
-                'Ì' | 'Í' | 'Î' | 'Ï' => "I",
-                'ì' | 'í' | 'î' | 'ï' => "i",
-                'Ð' => "D",
-                'ð' => "d",
-                'Ñ' => "N",
-                'ñ' => "n",
-                'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' => "O",
-                'Ù' | 'Ú' | 'Û' | 'Ü' => "U",
-                'ù' | 'ú' | 'û' | 'ü' => "u",
-                'Ý' => "Y",
-                'ý' | 'ÿ' => "y",
-                'Þ' => "TH",
-                'þ' => "th",
-                'ß' => "s",
-                letter if letter.is_ascii() => {
-                    folded.push(letter as u8);
-                    continue;
-                }
-                _ => {
-                    return unsupported(
-                        "REST title slugs outside ASCII and Latin-1 accent folding",
-                    );
-                }
-            };
-            folded.extend_from_slice(replacement.as_bytes());
+        // sanitize_title(): remove_accents() for the site locale.
+        let text = std::str::from_utf8(title)
+            .map_err(|_| RestError::Unsupported("non-UTF8 title slug".into()))?;
+        if !wprs_media::accents::known_nfc(text) {
+            return unsupported("title slugs normalizer_normalize() may change");
         }
+        let locale = site_locale(ctx)?;
+        let Some(text) = wprs_media::accents::remove_accents(text, &locale) else {
+            return unsupported("the Catalan remove_accents rule");
+        };
+        // sanitize_title_with_dashes( 'save' ): utf8_uri_encode() caps the
+        // encoded title at 200 bytes before these replacements.
+        if text.len() > 200 {
+            return unsupported("long non-ASCII REST title slugs (utf8_uri_encode)");
+        }
+        let mut saved = String::with_capacity(text.len());
+        for c in text.chars() {
+            match c as u32 {
+                // &nbsp, non-breaking hyphen, &ndash, &mdash and the
+                // non-visible characters with a width.
+                0xa0 | 0x2011 | 0x2013 | 0x2014 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f => {
+                    saved.push('-')
+                }
+                // Stripped: soft hyphen, ¡ ¿, angle and curly quotes,
+                // bullet, © ® ° … ™, acute accents and zero-width marks.
+                0xad
+                | 0xa1
+                | 0xbf
+                | 0xab
+                | 0xbb
+                | 0x2039
+                | 0x203a
+                | 0x2018
+                | 0x2019
+                | 0x201c
+                | 0x201d
+                | 0x201a
+                | 0x201b
+                | 0x201e
+                | 0x201f
+                | 0x2022
+                | 0xa9
+                | 0xae
+                | 0xb0
+                | 0x2026
+                | 0x2122
+                | 0xb4
+                | 0x2ca
+                | 0x200b..=0x200f
+                | 0x202a..=0x202e
+                | 0xfeff
+                | 0xfffc => {}
+                // &times.
+                0xd7 => saved.push('x'),
+                _ => saved.push(c),
+            }
+        }
+        if !saved.is_ascii() {
+            return unsupported("REST title slugs that stay non-ASCII after remove_accents");
+        }
+        folded.extend_from_slice(saved.as_bytes());
     } else {
         folded.extend_from_slice(title);
     }

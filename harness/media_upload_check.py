@@ -34,6 +34,8 @@ import instance
 from compare import differences, normalized
 
 SUITE = 'media:upload'
+GRID = {'action': 'query-attachments', 'post_id': '0', 'query[orderby]': 'date', 'query[order]': 'DESC',
+        'query[posts_per_page]': '80', 'query[paged]': '1'}
 BOUNDARY = 'wprsMediaBoundary7f3a'
 
 
@@ -58,6 +60,15 @@ def multipart(fields, file=None, user='administrator', route='/wp/v2/media', fil
             'body': body, 'user': user}
 
 
+def raw_route(name, data, content_type, route, user='administrator'):
+    return {**raw(name, data, content_type, user=user), 'route': route}
+
+
+def local(step):
+    """The step with a localhost Host header (client-side media processing)."""
+    return {**step, 'headers': {**step['headers'], 'Host': 'localhost'}}
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -76,9 +87,137 @@ def async_upload(data, name, body, mime, user='administrator', post_id='0'):
             'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
 
 
+def ajax(data, fields, user='administrator', query=''):
+    """A logged-in admin-ajax.php POST, as the media modal sends it."""
+    from urllib.parse import urlencode
+    return {'method': 'POST', 'path': '/wp-admin/admin-ajax.php' + query, 'timed': True,
+            'headers': {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'},
+            'body': urlencode(fields).encode(), 'user': None,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
+
+
+def admin_page(data, path, user='administrator'):
+    """A logged-in wp-admin screen GET; it embeds time(), so it is timed."""
+    return {'method': 'GET', 'path': path, 'timed': True, 'headers': {}, 'body': None, 'user': None,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
+
+
+def upload_fetch(data, attachment_id, user='administrator', fetch='3'):
+    """media-new.php's follow-up POST for an uploaded item's markup ($_REQUEST
+    carries the query string; the multipart body has no fields)."""
+    return {'method': 'POST', 'path': f'/wp-admin/async-upload.php?attachment_id={attachment_id}&fetch={fetch}',
+            'timed': True, 'headers': {'Content-Type': 'multipart/form-data; boundary=' + BOUNDARY},
+            'body': f'--{BOUNDARY}--\r\n'.encode(), 'user': None,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
+
+
+def upload_attachment(data, name, body, mime, user='administrator', post_id=None, nonce=None):
+    """The media modal's plupload POST: action=upload-attachment."""
+    fields = {'name': name, 'action': 'upload-attachment',
+              '_wpnonce': data['users'][user]['media_nonce'] if nonce is None else nonce}
+    if post_id is not None:
+        fields['post_id'] = post_id
+    step = multipart(fields, (name, body, mime), user=None, file_field='async-upload')
+    step.pop('route')
+    return {**step, 'path': '/wp-admin/async-upload.php', 'timed': True,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
+
+def admin_form(data, path, fields, user='administrator'):
+    """A logged-in wp-admin form POST (application/x-www-form-urlencoded)."""
+    from urllib.parse import urlencode
+    return {'method': 'POST', 'path': path, 'timed': True,
+            'headers': {'Content-Type': 'application/x-www-form-urlencoded'},
+            'body': urlencode(fields).encode(), 'user': None,
+            'cookie': data['users'][user]['auth'] + '; ' + data['users'][user]['cookie']}
+
+
+def attachment_form(data, ids, user='administrator', **changes):
+    """The attachment edit screen's Update submission for the sized fixture."""
+    sized = str(ids['sized'])
+    fields = {'_wpnonce': data['users'][user]['sized_update_nonce'], '_wp_http_referer': f'/wp-admin/post.php?post={sized}&action=edit',
+              'user_ID': str(data['users'][user]['id']), 'action': 'editpost', 'originalaction': 'editpost',
+              'post_author': '0', 'post_type': 'attachment', 'original_post_status': 'inherit', 'referredby': '',
+              '_wp_original_http_referer': '', 'post_ID': sized, 'post_title': 'Sized fixture',
+              '_wp_attachment_image_alt': 'A sized fixture', 'excerpt': '', 'content': '',
+              'attachment_url': 'http://127.0.0.1:8081/wp-content/uploads/2020/01/sized.jpg',
+              'original_publish': 'Update', 'save': 'Update', 'advanced_view': '1', 'comment_status': 'open',
+              'post_name': 'sized-fixture'}
+    fields.update(changes)
+    return admin_form(data, '/wp-admin/post.php', {k: v for k, v in fields.items() if v is not None}, user=user)
+
+
 def json_step(method, route, body=None, user='administrator'):
     return {'method': method, 'route': route, 'headers': {'Content-Type': 'application/json'} if body is not None else {},
             'body': json.dumps(body).encode() if body is not None else None, 'user': user}
+
+
+# EXIF and IPTC test images built from the generated JPEGs.
+def _exif_tiff(entries_ifd0, entries_exif, big_endian=False):
+    """A TIFF structure (EXIF APP1 payload after 'Exif\\0\\0').
+
+    entries: list of (tag, type, value) where type is 2 (ASCII), 3 (SHORT),
+    4 (LONG), 5 (RATIONAL as (num, den)) or 7 (UNDEFINED bytes)."""
+    e = '>' if big_endian else '<'
+    sizes = {2: 1, 3: 2, 4: 4, 5: 8, 7: 1}
+
+    def encode(kind, value):
+        if kind == 2:
+            data = value.encode() + b'\0'
+            return len(data), data
+        if kind == 3:
+            return 1, struct.pack(e + 'H', value)
+        if kind == 4:
+            return 1, struct.pack(e + 'I', value)
+        if kind == 5:
+            return 1, struct.pack(e + 'II', *value)
+        return len(value), value
+
+    def ifd(entries, offset, next_ifd=0):
+        entries = sorted(entries)
+        head = struct.pack(e + 'H', len(entries))
+        data_at = offset + 2 + 12 * len(entries) + 4
+        body, extra = b'', b''
+        for tag, kind, value in entries:
+            count, data = encode(kind, value)
+            if len(data) <= 4:
+                field = data.ljust(4, b'\0')
+            else:
+                field = struct.pack(e + 'I', data_at + len(extra))
+                extra += data + (b'\0' if len(data) % 2 else b'')
+            body += struct.pack(e + 'HHI', tag, kind, count) + field
+        return head + body + struct.pack(e + 'I', next_ifd) + extra
+
+    header = (b'MM' if big_endian else b'II') + struct.pack(e + 'HI', 42, 8)
+    if entries_exif:
+        # Measure IFD0 with a placeholder pointer, then place the Exif IFD after it.
+        probe = ifd(entries_ifd0 + [(0x8769, 4, 0)], 8)
+        exif_at = 8 + len(probe)
+        ifd0 = ifd(entries_ifd0 + [(0x8769, 4, exif_at)], 8)
+        return header + ifd0 + ifd(entries_exif, exif_at)
+    return header + ifd(entries_ifd0, 8)
+
+
+def _jpeg_segment(marker, payload):
+    return bytes([0xFF, marker]) + struct.pack('>H', len(payload) + 2) + payload
+
+
+def with_exif(jpeg, ifd0, exif=(), big_endian=False):
+    """The JPEG with an EXIF APP1 segment right after SOI."""
+    app1 = _jpeg_segment(0xE1, b'Exif\0\0' + _exif_tiff(list(ifd0), list(exif), big_endian))
+    return jpeg[:2] + app1 + jpeg[2:]
+
+
+def with_iptc(jpeg, records):
+    """The JPEG with a Photoshop APP13 IPTC block: records are (dataset, value)."""
+    iptc = b''
+    for dataset, value in records:
+        data = value.encode()
+        iptc += b'\x1c\x02' + bytes([dataset]) + struct.pack('>H', len(data)) + data
+    resource = b'8BIM' + struct.pack('>H', 0x0404) + b'\0\0' + struct.pack('>I', len(iptc)) + iptc
+    if len(iptc) % 2:
+        resource += b'\0'
+    app13 = _jpeg_segment(0xED, b'Photoshop 3.0\0' + resource)
+    return jpeg[:2] + app13 + jpeg[2:]
 
 
 def programs(data):
@@ -86,6 +225,18 @@ def programs(data):
     image = {key: base64.b64decode(value) for key, value in data['images'].items()}
     prose = b'Hello from the media harness.\nSecond line of plain prose.\n'
     png = image['png-64x48']
+    thumb, medium = image['jpeg-150x150'], image['jpeg-300x225']
+    exif_ifd0 = [(0x010E, 2, 'A lakeside morning'), (0x0110, 2, 'Test Camera X100'),
+                 (0x013B, 2, 'Jane Photographer'), (0x8298, 2, '2026 Jane Photographer'), (0x0112, 3, 1)]
+    exif_ifd = [(0x829A, 5, (1, 125)), (0x829D, 5, (28, 10)), (0x8827, 3, 200),
+                (0x9004, 2, '2024:01:02 03:04:05'), (0x920A, 5, (50, 1))]
+    exif_jpeg = with_exif(medium, exif_ifd0, exif_ifd)
+    exif_be_jpeg = with_exif(medium, exif_ifd0, exif_ifd, big_endian=True)
+    exif_comment_jpeg = with_exif(medium, [(0x0110, 2, 'Pocket Cam')],
+                                  [(0x9286, 7, b'ASCII\0\0\0Shot at dawn by the lake'), (0x920A, 5, (45, 10)),
+                                   (0x829A, 5, (1, 3))])
+    iptc_jpeg = with_iptc(medium, [(105, 'Harbour at noon'), (120, 'Boats in the harbour'), (80, 'Sam Byline'),
+                                   (116, 'Press Agency'), (25, 'harbour'), (25, 'boats')])
     return [
         ('raw-png-800-sizes', [raw('wide.png', image['png-800x600'], 'image/png')]),
         ('raw-jpeg-1600-sizes', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg')]),
@@ -94,6 +245,88 @@ def programs(data):
         ('delete-force-sized-jpeg', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
                                      json_step('DELETE', '/wp/v2/media/{last}&force=true')]),
         ('async-png-800-sizes', [async_upload(data, 'wide.png', image['png-800x600'], 'image/png')]),
+        # Client-side media processing: the client makes the sub-sizes.
+        ('raw-jpeg-no-sub-sizes', [{**raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                    'route': '/wp/v2/media&generate_sub_sizes=false'}]),
+        ('raw-jpeg-no-sub-sizes-localhost', [{**raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                              'route': '/wp/v2/media&generate_sub_sizes=false&convert_format=false',
+                                              'headers': {'Content-Type': 'image/jpeg', 'Host': 'localhost',
+                                                          'Content-Disposition': 'attachment; filename="photo.jpg"'}}]),
+        ('raw-jpeg-3000-no-sub-sizes', [{**raw('huge.jpg', image['jpeg-3000x2000'], 'image/jpeg'),
+                                         'route': '/wp/v2/media&generate_sub_sizes=0'}]),
+        ('multipart-png-no-sub-sizes', [multipart({'generate_sub_sizes': 'false', 'convert_format': 'false'},
+                                                  ('wide.png', image['png-800x600'], 'image/png'))]),
+        ('raw-png-sub-sizes-true', [{**raw('wide.png', image['png-800x600'], 'image/png'),
+                                     'route': '/wp/v2/media&generate_sub_sizes=true'}]),
+        # Client-side media processing (localhost): sideloaded sub-sizes and finalize.
+        ('sideload-finalize', [
+            local(raw_route('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail')),
+            # The editor's sideloadToServer(): FormData with image_size[N].
+            local(multipart({'image_size[0]': 'medium', 'image_size[1]': 'medium_large'},
+                            ('photo-300x225.jpg', medium, 'image/jpeg'),
+                            route='/wp/v2/media/{last}/sideload&_locale=user')),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
+                {'image_size': 'thumbnail', 'width': 150, 'height': 150, 'file': 'photo-150x150.jpg',
+                 'mime_type': 'image/jpeg', 'filesize': len(thumb)},
+                {'image_size': ['medium', 'medium_large'], 'width': 300, 'height': 225, 'file': 'photo-300x225.jpg',
+                 'mime_type': 'image/jpeg', 'filesize': len(medium)}]})),
+            local(get('/wp/v2/media/{last}&context=edit')),
+            local(json_step('DELETE', '/wp/v2/media/{last}&force=true'))]),
+        ('editor-client-upload', [
+            # The editor's uploadToServer() with client-side processing.
+            local(multipart({'generate_sub_sizes': 'false', 'convert_format': 'false'},
+                            ('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                            route='/wp/v2/media&_embed=wp:featuredmedia&_locale=user')),
+            local(multipart({'image_size': 'thumbnail', 'convert_format': 'false'},
+                            ('photo-150x150.jpg', thumb, 'image/jpeg'),
+                            route='/wp/v2/media/{last}/sideload&_locale=user')),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize&_locale=user', {'sub_sizes': [
+                {'image_size': 'thumbnail', 'width': 150, 'height': 150, 'file': 'photo-150x150.jpg',
+                 'mime_type': 'image/jpeg', 'filesize': len(thumb)}]}))]),
+        ('sideload-scaled-finalize', [
+            local(raw_route('huge.jpg', image['jpeg-3000x2000'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('huge-scaled.jpg', image['jpeg-1600x1200'], 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=scaled')),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
+                {'image_size': 'scaled', 'width': 1600, 'height': 1200, 'file': 'huge-scaled.jpg',
+                 'filesize': len(image['jpeg-1600x1200']), 'original_image': 'huge.jpg'}]})),
+            local(json_step('DELETE', '/wp/v2/media/{last}&force=true'))]),
+        ('sideload-original-mismatch', [
+            local(raw_route('huge.jpg', image['jpeg-3000x2000'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('huge-rotated.jpg', medium, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=original'))]),
+        ('sideload-errors', [
+            local(raw_route('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=bogus')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload')),
+            local(raw_route('photo-300x225.jpg', medium, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail',
+                            user='subscriber')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail',
+                            user='author')),
+            local(raw_route('notes.txt', prose, 'text/plain', '/wp/v2/media/{last}/sideload&image_size=thumbnail')),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
+                {'image_size': 'thumbnail', 'width': 150, 'height': 150, 'file': 'other.jpg'}]})),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [
+                {'image_size': ['thumbnail', 'scaled'], 'file': 'photo.jpg'}]})),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {'sub_sizes': [{'image_size': 'nope'}]})),
+            local(json_step('POST', '/wp/v2/media/{last}/finalize', {})),
+            local(json_step('POST', '/wp/v2/media/999999/finalize', {}))]),
+        ('sideload-text-attachment', [
+            local(raw('notes.txt', prose, 'text/plain')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail'))]),
+        ('sideload-without-finalize', [
+            local(raw_route('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg', '/wp/v2/media&generate_sub_sizes=false')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail')),
+            local(raw_route('photo-150x150.jpg', thumb, 'image/jpeg', '/wp/v2/media/{last}/sideload&image_size=thumbnail'))]),
+        # The Media Library grid and media modal (admin-ajax.php query-attachments).
+        ('ajax-query-attachments', [raw('photo.jpg', medium, 'image/jpeg'),
+                                    raw('notes.txt', prose, 'text/plain'),
+                                    ajax(data, GRID)]),
+        ('ajax-query-attachments-roles', [ajax(data, GRID, user='author'), ajax(data, GRID, user='subscriber')]),
+        ('ajax-query-attachments-images', [raw('wide.png', image['png-800x600'], 'image/png'),
+                                           ajax(data, {**GRID, 'query[post_mime_type]': 'image'})]),
+        ('ajax-query-attachments-paged', [ajax(data, {**GRID, 'query[posts_per_page]': '1', 'query[paged]': '2'}),
+                                          ajax(data, {**GRID, 'query[paged]': '9'})]),
         ('raw-text', [raw('notes.txt', prose, 'text/plain')]),
         ('raw-text-then-get-edit', [raw('notes.txt', prose, 'text/plain'), get('/wp/v2/media/{last}&context=edit')]),
         ('raw-text-duplicate-name', [raw('notes.txt', prose, 'text/plain'), raw('notes.txt', prose, 'text/plain')]),
@@ -131,6 +364,10 @@ def programs(data):
                                 json_step('POST', '/wp/v2/media/{last}', {'title': {'raw': 'Raw title'},
                                                                           'caption': {'raw': 'Raw caption'},
                                                                           'description': {'raw': 'Raw description'}})]),
+        ('update-locale-user', [raw('notes.txt', prose, 'text/plain'),
+                                json_step('POST', '/wp/v2/media/{last}&_locale=user', {'caption': 'Locale caption'})]),
+        ('multipart-embed-featuredmedia', [multipart({}, ('Small Pixel.png', png, 'image/png'),
+                                                     route='/wp/v2/media&_embed=wp:featuredmedia&_locale=user')]),
         ('update-slug', [raw('notes.txt', prose, 'text/plain'),
                          json_step('POST', '/wp/v2/media/{last}', {'slug': 'renamed-notes'}),
                          json_step('POST', '/wp/v2/media/{last}', {'slug': 'notes'})]),
@@ -165,6 +402,129 @@ def programs(data):
         ('async-then-rest', [async_upload(data, 'notes.txt', prose, 'text/plain'), get('/wp/v2/media/{last}&context=edit')]),
         ('delete-then-get', [raw('notes.txt', prose, 'text/plain'), json_step('DELETE', '/wp/v2/media/{last}&force=true'),
                              get('/wp/v2/media/{last}')]),
+        # upload.php list mode (WP_Media_List_Table) with real files: the
+        # 60x60 thumbnail choice, srcset, "ago" dates and filename search.
+        ('upload-list', [admin_page(data, '/wp-admin/upload.php?mode=list')]),
+        ('upload-list-after-jpeg', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                    admin_page(data, '/wp-admin/upload.php?mode=list')]),
+        ('upload-list-small-png', [raw('pixel.png', png, 'image/png'),
+                                   admin_page(data, '/wp-admin/upload.php?mode=list&attachment-filter=post_mime_type:image')]),
+        ('upload-list-author', [raw('wide.png', image['png-800x600'], 'image/png', user='author'),
+                                admin_page(data, '/wp-admin/upload.php?mode=list', user='author')]),
+        ('upload-list-search-filename', [multipart({'title': 'Given title'}, ('notes.txt', prose, 'text/plain')),
+                                         admin_page(data, '/wp-admin/upload.php?mode=list&s=notes')]),
+        ('upload-list-attached', [async_upload(data, 'pixel.png', png, 'image/png', post_id=str(ids['published'])),
+                                  admin_page(data, '/wp-admin/upload.php?mode=list&orderby=parent&order=desc')]),
+        # post.php?action=edit for attachments (edit-form-advanced.php).
+        ('edit-attachment-jpeg', [raw('photo.jpg', image['jpeg-1600x1200'], 'image/jpeg'),
+                                  admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        ('edit-attachment-png', [async_upload(data, 'Pixel Shot.png', png, 'image/png', post_id=str(ids['published'])),
+                                 admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        ('edit-attachment-text', [raw('notes.txt', prose, 'text/plain'),
+                                  admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        ('edit-attachment-author', [raw('wide.png', image['png-800x600'], 'image/png', user='author'),
+                                    admin_page(data, '/wp-admin/post.php?post={last}&action=edit', user='author')]),
+        ('edit-attachment-sized', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=edit')]),
+        ('edit-attachment-sized-author', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=edit',
+                                                     user='author')]),
+        ('edit-attachment-subscriber', [raw('notes.txt', prose, 'text/plain'),
+                                        admin_page(data, '/wp-admin/post.php?post={last}&action=edit', user='subscriber')]),
+        ('edit-attachment-missing', [admin_page(data, '/wp-admin/post.php?post=999999&action=edit')]),
+        # EXIF and IPTC metadata (wp_read_image_metadata): image_meta, and the
+        # title and caption defaults of the REST and async uploaders.
+        ('raw-jpeg-exif', [raw('camera.jpg', exif_jpeg, 'image/jpeg'), get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-be', [raw('camera.jpg', exif_be_jpeg, 'image/jpeg'), get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-comment', [raw('camera.jpg', exif_comment_jpeg, 'image/jpeg'),
+                                   get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-iptc', [raw('press.jpg', iptc_jpeg, 'image/jpeg'), get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-iptc-exif', [raw('press.jpg', with_exif(iptc_jpeg, exif_ifd0, exif_ifd), 'image/jpeg'),
+                                get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-titled', [{**raw('camera.jpg', exif_jpeg, 'image/jpeg'), 'route': '/wp/v2/media&title=Given'},
+                                  get('/wp/v2/media/{last}&context=edit')]),
+        ('async-jpeg-exif', [async_upload(data, 'camera.jpg', exif_jpeg, 'image/jpeg'),
+                             get('/wp/v2/media/{last}&context=edit')]),
+        ('async-jpeg-iptc', [async_upload(data, 'press.jpg', iptc_jpeg, 'image/jpeg'),
+                             get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-jpeg-exif-orientation-1', [raw('upright.jpg', with_exif(image['jpeg-300x225'], [(0x0112, 3, 1)]), 'image/jpeg'),
+                                         get('/wp/v2/media/{last}&context=edit')]),
+        # Non-ASCII upload names: remove_accents() in sanitize_file_name()
+        # and sanitize_title(), the raw title kept from the name.
+        ('multipart-accented-name', [multipart({}, ('Café crème.png', png, 'image/png')),
+                                     get('/wp/v2/media/{last}&context=edit')]),
+        ('multipart-accented-titled', [multipart({'title': 'Ærøskøbing harbour'}, ('pixel.png', png, 'image/png')),
+                                       get('/wp/v2/media/{last}&context=edit')]),
+        ('async-accented-name', [async_upload(data, 'Ångström Ünïcode.txt', prose, 'text/plain'),
+                                 get('/wp/v2/media/{last}&context=edit')]),
+        ('async-quoted-name', [async_upload(data, '“Quoted” «notes».txt', prose, 'text/plain'),
+                               get('/wp/v2/media/{last}&context=edit')]),
+        ('async-accented-name-twice', [async_upload(data, 'Résumé.txt', prose, 'text/plain'),
+                                       async_upload(data, 'Résumé.txt', prose, 'text/plain'),
+                                       get('/wp/v2/media/{last}&context=edit')]),
+        # async-upload.php: the fetch=3 item markup and wp_ajax_upload_attachment.
+        ('async-fetch-image', [async_upload(data, 'wide.png', image['png-800x600'], 'image/png'),
+                               upload_fetch(data, '{last}')]),
+        ('async-fetch-text', [async_upload(data, 'notes.txt', prose, 'text/plain'), upload_fetch(data, '{last}')]),
+        ('async-fetch-author', [async_upload(data, 'notes.txt', prose, 'text/plain', user='author'),
+                                upload_fetch(data, '{last}', user='author')]),
+        ('ajax-upload-attachment', [upload_attachment(data, 'wide.png', image['png-800x600'], 'image/png')]),
+        ('ajax-upload-attachment-post', [upload_attachment(data, 'pixel.png', png, 'image/png',
+                                                           post_id=str(ids['published']))]),
+        ('ajax-upload-attachment-post-zero', [upload_attachment(data, 'pixel.png', png, 'image/png', post_id='0')]),
+        ('ajax-upload-attachment-text', [upload_attachment(data, 'notes.txt', prose, 'text/plain', user='author')]),
+        ('ajax-upload-attachment-bad-type', [upload_attachment(data, 'script.exe', prose, 'application/octet-stream')]),
+        ('ajax-upload-attachment-no-nonce', [{**upload_attachment(data, 'pixel.png', png, 'image/png'),
+                                              'body': upload_attachment(data, 'pixel.png', png, 'image/png',
+                                                                        nonce='')['body']}]),
+        ('ajax-upload-attachment-subscriber', [upload_attachment(data, 'pixel.png', png, 'image/png', user='subscriber')]),
+        # The media modal's save-attachment (wp_ajax_save_attachment).
+        ('ajax-save-attachment', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                              'nonce': data['users']['administrator']['sized_update_nonce'],
+                                              'changes[title]': 'Renamed fixture', 'changes[caption]': 'New caption',
+                                              'changes[description]': 'New description', 'changes[alt]': '  Spaced   alt  '}),
+                                  get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('ajax-save-attachment-parent', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                                     'nonce': data['users']['administrator']['sized_update_nonce'],
+                                                     'changes[parent]': str(ids['published'])}),
+                                         get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('ajax-save-attachment-same-alt', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                                       'nonce': data['users']['administrator']['sized_update_nonce'],
+                                                       'changes[alt]': 'A sized fixture', 'changes[status]': 'trash'})]),
+        ('ajax-save-attachment-bad-nonce', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                                        'changes[title]': 'Nope'})]),
+        ('ajax-save-attachment-no-changes', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                                         'nonce': data['users']['administrator']['sized_update_nonce']})]),
+        ('ajax-save-attachment-author', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized']),
+                                                     'nonce': data['users']['author']['sized_update_nonce'],
+                                                     'changes[title]': 'Not mine'}, user='author')]),
+        ('ajax-save-attachment-not-attachment', [ajax(data, {'action': 'save-attachment', 'id': str(ids['sized_post']),
+                                                             'nonce': data['users']['administrator']['sized_update_nonce'],
+                                                             'changes[title]': 'Nope'})]),
+        # post.php?action=delete for attachments (wp_delete_attachment, force).
+        ('post-delete-attachment', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=delete&_wpnonce='
+                                               + data['users']['administrator']['sized_delete_nonce']),
+                                    get('/wp/v2/media/' + str(ids['sized']))]),
+        ('post-delete-attachment-referer', [{**admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized'])
+                                                          + '&action=delete&_wpnonce='
+                                                          + data['users']['administrator']['sized_delete_nonce']),
+                                             'headers': {'Referer': 'http://127.0.0.1:8081/wp-admin/upload.php?mode=list'}}]),
+        ('post-delete-attachment-bad-nonce', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized'])
+                                                         + '&action=delete&_wpnonce=0123456789')]),
+        ('post-delete-attachment-author', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=delete&_wpnonce='
+                                                      + data['users']['author']['sized_delete_nonce'], user='author')]),
+        # post.php editpost for attachments (edit_post, redirect_post) and
+        # the edit screen's "Media file updated." notice.
+        ('post-editpost-attachment', [attachment_form(data, ids, post_title='Renamed fixture', excerpt='A caption',
+                                                      content='A description', _wp_attachment_image_alt='  New   alt ',
+                                                      comment_status=None, ping_status='open'),
+                                      get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('post-editpost-attachment-slug-author', [attachment_form(data, ids, post_name='renamed-slug',
+                                                                  post_author_override=str(data['users']['author']['id'])),
+                                                  get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('post-editpost-attachment-bad-nonce', [attachment_form(data, ids, _wpnonce='0123456789')]),
+        ('post-editpost-attachment-author', [attachment_form(data, ids, user='author', post_title='Not mine')]),
+        ('post-edit-attachment-message', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=edit&message=1')]),
+        ('post-edit-attachment-message-out-of-range', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized'])
+                                                                  + '&action=edit&message=11')]),
     ]
 
 
@@ -246,7 +606,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                     before = {side: set(snapshot_files(path)) for side, path in uploads.items()}
                     try:
                         snapshot('transfer')
-                        errors, stable = run_program(steps, data, fetch, base)
+                        errors, stable = run_program(steps, data, fetch, base, native)
                         if stable:
                             errors.extend(compare_files(uploads, before))
                             after = snapshot('compare')
@@ -393,7 +753,79 @@ def masked_response(response):
     return result
 
 
-def run_program(steps, data, fetch, base):
+# Upload-time fields of an attachment: the REST ISO dates, and the
+# wp_prepare_attachment_for_js() millisecond timestamps.
+UPLOAD_TIME_FIELDS = ('date', 'date_gmt', 'modified', 'modified_gmt')
+UPLOAD_TIME_COLUMNS = ('post_date', 'post_date_gmt', 'post_modified', 'post_modified_gmt')
+
+
+def is_upload(step):
+    """An upload request: a POST that creates an attachment."""
+    if step['method'] != 'POST':
+        return False
+    if 'path' in step:
+        return step['path'].startswith('/wp-admin/async-upload.php') and 'fetch=' not in step['path']
+    route = step['route'].split('&', 1)[0]
+    return route == '/wp/v2/media' or route.endswith('/sideload')
+
+
+def seconds(value):
+    """A comparable second count for an upload-time value, or None."""
+    from datetime import datetime
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value / 1000
+    if isinstance(value, str):
+        for form in ('%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M:%S'):
+            try:
+                return datetime.strptime(value, form).timestamp()
+            except ValueError:
+                pass
+    return None
+
+
+def align_upload_times(reference, actual):
+    """The live-clock contract for an upload that straddled a second: each
+    upload-time field of the wprs attachment that is within two seconds of
+    the reference value takes the reference value. Everything else stays."""
+    if not isinstance(reference, dict) or not isinstance(actual, dict):
+        return actual
+    actual = dict(actual)
+    for key in UPLOAD_TIME_FIELDS:
+        if key in reference and key in actual and type(reference[key]) is type(actual[key]):
+            a, b = seconds(reference[key]), seconds(actual[key])
+            if a is not None and b is not None and abs(a - b) <= 2:
+                actual[key] = reference[key]
+    if isinstance(reference.get('data'), dict) and isinstance(actual.get('data'), dict):
+        actual['data'] = align_upload_times(reference['data'], actual['data'])
+    return actual
+
+
+def align_upload_rows(native, attachment_ids):
+    """The same contract for the new attachment's row in the wprs database:
+    each upload-time column within two seconds of the reference row's value
+    takes it. Only this instance's target database is written."""
+    reference_id, wprs_id = attachment_ids
+    if not (isinstance(reference_id, int) and isinstance(wprs_id, int)):
+        return
+    columns = ', '.join(UPLOAD_TIME_COLUMNS)
+    rows = {}
+    for side, database, post_id in (('reference', instance.REFERENCE_DB, reference_id),
+                                    ('wprs', instance.TARGET_DB, wprs_id)):
+        output = native.sql(f"SELECT {columns} FROM {database}.wp_posts WHERE ID = {post_id} AND post_type = 'attachment'")
+        lines = [line for line in output.splitlines() if line.strip()]
+        if len(lines) != 1:
+            return
+        rows[side] = lines[0].split('\t')
+    updates = []
+    for column, expected, found in zip(UPLOAD_TIME_COLUMNS, rows['reference'], rows['wprs']):
+        a, b = seconds(expected), seconds(found)
+        if expected != found and a is not None and b is not None and abs(a - b) <= 2:
+            updates.append(f"{column} = '{expected}'")
+    if updates:
+        native.sql(f"UPDATE {instance.TARGET_DB}.wp_posts SET {', '.join(updates)} WHERE ID = {wprs_id}")
+
+
+def run_program(steps, data, fetch, base, native=None):
     """Send each step to both servers at once; returns (errors, stable)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     errors = []
@@ -407,7 +839,8 @@ def run_program(steps, data, fetch, base):
             headers['Cookie'] = data['users'][user]['cookie']
             if 'path' not in step:
                 headers['X-WP-Nonce'] = data['users'][user]['nonce']
-        time.sleep(1.01 - time.time() % 1)
+        # Start both requests on the same second boundary (as editor_check).
+        time.sleep(1.05 - time.time() % 1)
         started = time.time()
         responses = {}
 
@@ -427,7 +860,9 @@ def run_program(steps, data, fetch, base):
             thread.join()
         # Writes and REST responses depend on time(); a front-end page
         # read (`path` steps) does not and may take longer than a second.
-        if ('path' not in step or step.get('timed')) and int(time.time()) != int(started):
+        straddled = int(time.time()) != int(started)
+        upload = is_upload(step) and native is not None
+        if ('path' not in step or step.get('timed')) and straddled and not upload:
             errors.append({'step': index, 'field': 'elapsed', 'seconds': elapsed})
             return errors, False
         for side in origins:
@@ -441,8 +876,12 @@ def run_program(steps, data, fetch, base):
                     last[side] = body['id']
             except ValueError:
                 pass
-        errors.extend({'step': index, **d} for d in differences(masked_response(responses['reference']),
-                                                                 masked_response(responses['wprs'])))
+        expected, actual = masked_response(responses['reference']), masked_response(responses['wprs'])
+        if straddled and upload:
+            # The upload-time live-clock contract (harness/NORMALISE.md).
+            actual['body'] = align_upload_times(expected['body'], actual['body'])
+            align_upload_rows(native, (last.get('reference'), last.get('wprs')))
+        errors.extend({'step': index, **d} for d in differences(expected, actual))
     return errors, True
 
 
