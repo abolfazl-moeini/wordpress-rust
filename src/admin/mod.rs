@@ -44,6 +44,7 @@ mod text_diff;
 mod theme_install;
 mod theme_switch;
 mod themes;
+mod update;
 mod update_core;
 mod upload;
 mod user_edit;
@@ -117,6 +118,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/link.php" => "link.php",
         "/wp-admin/revision.php" => "revision.php",
         "/wp-admin/update-core.php" => "update-core.php",
+        "/wp-admin/update.php" => "update.php",
         "/wp-admin/site-health.php" => "site-health.php",
         "/wp-admin/about.php" => "about.php",
         "/wp-admin/credits.php" => "credits.php",

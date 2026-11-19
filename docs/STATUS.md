@@ -112,8 +112,9 @@ capabilities) and M5 (REST reads).
   offline re-check and update no-ops; update frames refuse). admin_init
   update checks run offline; site-health.php Status tab (runtime tests
   report wprs facts), its REST tests and Ajax, the Info tab. Next:
-  Site Health directory sizes, the file editors and update.php.
-  plugin-install.php and theme-install.php are ported offline. link.php and logged-out
+  Site Health directory sizes, then the theme and plugin file editors.
+  plugin-install.php, theme-install.php and update.php's installs are ported
+  offline; update.php upgrades and uploads refuse. link.php and logged-out
   admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).

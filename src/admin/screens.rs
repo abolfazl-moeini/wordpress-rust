@@ -82,6 +82,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "site-health.php" {
         return super::site_health::serve(ctx, query);
     }
+    if pagenow == "update.php" {
+        return super::update::serve(ctx, query);
+    }
     if pagenow == "update-core.php" {
         return super::update_core::serve(ctx, query);
     }

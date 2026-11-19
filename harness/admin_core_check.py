@@ -341,6 +341,23 @@ THEME_INSTALL_PROGRAMS = [
 ]
 
 
+UPDATE = '/wp-admin/update.php'
+UPDATE_PROGRAMS = [
+    ('update-no-action', 'administrator', 'GET', UPDATE, None),
+    ('update-custom-action', 'administrator', 'GET', UPDATE + '?action=nothing-here', None),
+    ('update-install-plugin', 'administrator', 'GET',
+     UPDATE + '?action=install-plugin&plugin=wordpress-importer&_wpnonce={nonce:installimporter}', None),
+    ('update-install-plugin-bad-nonce', 'administrator', 'GET',
+     UPDATE + '?action=install-plugin&plugin=wordpress-importer&_wpnonce=0123456789', None),
+    ('update-install-plugin-editor', 'editor', 'GET',
+     UPDATE + '?action=install-plugin&plugin=wordpress-importer&_wpnonce=0123456789', None),
+    ('update-install-theme', 'administrator', 'GET',
+     UPDATE + '?action=install-theme&theme=twentytwentytwo&_wpnonce={nonce:installtheme}', None),
+    ('update-install-theme-bad-nonce', 'administrator', 'GET',
+     UPDATE + '?action=install-theme&theme=twentytwentytwo&_wpnonce=0123456789', None),
+]
+
+
 # An activation, then the next load's check_theme_switched() on both servers.
 SWITCH = {'after': [('administrator', '/wp-admin/themes.php?activated=true')],
           'before_compare': mirror_pattern_caches}
@@ -369,7 +386,9 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('deactivatenope', 'deactivate-plugin_nope.php'), ('bulkplugins', 'bulk-plugins'),
                ('restore9003', 'restore-post_9003'), ('restore9004', 'restore-post_9004'),
                ('restore36', 'restore-post_36'), ('coremajor', 'core-major-auto-updates-nonce'),
-               ('upgradecore', 'upgrade-core'), ('restnonce', 'wp_rest')]
+               ('upgradecore', 'upgrade-core'), ('restnonce', 'wp_rest'),
+               ('installimporter', 'install-plugin_wordpress-importer'),
+               ('installtheme', 'install-theme_twentytwentytwo')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -584,6 +603,7 @@ PROGRAMS = [
     *SITE_HEALTH_PROGRAMS,
     *PLUGIN_INSTALL_PROGRAMS,
     *THEME_INSTALL_PROGRAMS,
+    *UPDATE_PROGRAMS,
 ]
 
 
