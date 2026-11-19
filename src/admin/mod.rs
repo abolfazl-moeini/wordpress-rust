@@ -8,14 +8,18 @@ mod comment;
 mod comments_bulk;
 mod comments_list;
 mod cron;
+mod cross_origin;
 mod dashboard;
 mod edit;
+mod edit_form_attachment;
 mod edit_form_blocks;
 mod editor;
 mod iframe_assets;
 mod list_table;
 mod media;
+mod media_ajax;
 mod media_enqueue;
+mod media_list;
 mod menu;
 mod options;
 mod page;
@@ -25,6 +29,7 @@ mod screens;
 mod settings;
 mod site_editor;
 mod terms;
+mod upload;
 mod user_edit;
 mod users;
 
@@ -68,6 +73,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/options-privacy.php" => "options-privacy.php",
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
+        "/wp-admin/upload.php" => "upload.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
         "/wp-admin/site-editor.php" => "site-editor.php",
         "/wp-admin/comment.php" => "comment.php",
@@ -99,6 +105,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                 "options.php"
                     | "async-upload.php"
                     | "edit-tags.php"
+                    | "post.php"
                     | "users.php"
                     | "user-edit.php"
                     | "user-new.php"
@@ -197,5 +204,10 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return unsupported("admin-ajax.php with an invalid auth cookie");
     };
     ctx.current_user = user_id;
+    // The media actions (query-attachments, save-attachment); every other
+    // action goes to the term actions.
+    if let Some(response) = media_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
     terms::ajax(ctx, query)
 }
