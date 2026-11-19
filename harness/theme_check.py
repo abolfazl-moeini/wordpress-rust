@@ -134,6 +134,9 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:widget-group {"title":"News & <b>Views</b>"} /--><!-- wp:widget-group /-->',
         '<!-- wp:legacy-widget /--><!-- wp:accordion /--><!-- wp:accordion-item /--><!-- wp:playlist-track /-->',
         '<!-- wp:playlist /--><!-- wp:tabs /--><!-- wp:tab-list /--><!-- wp:tab-panel /-->',
+        # Accordion and tabs with directives, state and view modules.
+        '<!-- wp:accordion {"autoclose":true} --><div role="group" class="wp-block-accordion"><!-- wp:accordion-item {"openByDefault":true} --><div class="wp-block-accordion-item"><!-- wp:accordion-heading --><h3 class="wp-block-accordion-heading"><button class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-title">Open</span></button></h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div role="region" class="wp-block-accordion-panel"><!-- wp:paragraph --><p>Shown <img src="http://127.0.0.1:8081/x.png" alt=""/></p><!-- /wp:paragraph --></div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item --><!-- wp:accordion-item --><div class="wp-block-accordion-item"><!-- wp:accordion-heading --><h3 class="wp-block-accordion-heading"><button class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-title">Closed</span></button></h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div role="region" class="wp-block-accordion-panel"><!-- wp:image --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/y.png" alt=""/></figure><!-- /wp:image --></div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item --></div><!-- /wp:accordion -->',
+        '<!-- wp:tabs {"anchor":"faq","activeTabIndex":1} --><div class="wp-block-tabs" id="faq"><!-- wp:tab-list {"ariaLabel":"  Questions "} --><div class="wp-block-tab-list" role="tablist"><button class="wp-block-tab-list__tab" role="tab">A</button><button class="wp-block-tab-list__tab" role="tab">B</button><button class="wp-block-tab-list__tab" role="tab">C</button></div><!-- /wp:tab-list --><!-- wp:tab-panels --><div class="wp-block-tab-panels"><!-- wp:tab-panel --><div class="wp-block-tab-panel" role="tabpanel"><p>a</p></div><!-- /wp:tab-panel --><!-- wp:tab-panel --><div class="wp-block-tab-panel" role="tabpanel"><p>b</p></div><!-- /wp:tab-panel --></div><!-- /wp:tab-panels --></div><!-- /wp:tabs -->',
     ]
     # Every reference call is an independent read-only WP-CLI process, so they
     # run in parallel. Each call gets its own input file (per process and per
@@ -151,7 +154,7 @@ def block_cases(native, root, local, binary, config, selected):
             inputs.unlink(missing_ok=True)
 
     def expected_for(block):
-        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block
         groups = [[path] for path in paths] if fresh_request else [paths]
         return [(block, group) for group in groups]
 
