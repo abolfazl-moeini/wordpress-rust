@@ -375,3 +375,12 @@ pub fn dynamic_sidebar<C: ThemeContext>(ctx: &mut C, index: &str) -> Result<bool
     take_hook_error(ctx)?;
     Ok(filtered.to_bool())
 }
+
+/// wp_use_widgets_block_editor(): whether the widgets screens and the
+/// Customizer use the block editor.
+pub fn wp_use_widgets_block_editor<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
+    let supports = super::supports::current_theme_supports(ctx, "widgets-block-editor", &[])?;
+    let filtered = apply_filters(ctx, "use_widgets_block_editor", Value::Bool(supports), &[]);
+    take_hook_error(ctx)?;
+    Ok(filtered.to_bool())
+}

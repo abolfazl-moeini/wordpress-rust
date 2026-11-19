@@ -88,10 +88,40 @@ fn noop(_: &mut impl ThemeContext) -> Result<(), ThemeError> {
     Ok(())
 }
 
+/// wp_setup_widgets_block_editor().
+fn setup_widgets_block_editor<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    super::supports::add_theme_support(ctx, "widgets-block-editor", Vec::new())?;
+    Ok(())
+}
+
 /// default-filters.php's document callbacks and
 /// wp_load_classic_theme_block_styles_on_demand(), in registration order.
 /// Runs before the theme's functions.php.
 pub fn register_defaults<C: ThemeContext + 'static>(ctx: &mut C) {
+    // after_setup_theme at priority 1, in default-filters.php order.
+    // _add_default_theme_supports() and wp_enable_block_templates() only act
+    // for block themes and themes with theme.json, which never load here.
+    add(
+        ctx,
+        "after_setup_theme",
+        "_add_default_theme_supports",
+        1,
+        noop,
+    );
+    add(
+        ctx,
+        "after_setup_theme",
+        "wp_setup_widgets_block_editor",
+        1,
+        setup_widgets_block_editor,
+    );
+    add(
+        ctx,
+        "after_setup_theme",
+        "wp_enable_block_templates",
+        1,
+        noop,
+    );
     register_default_styles(ctx);
     add(
         ctx,
