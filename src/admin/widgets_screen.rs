@@ -147,11 +147,149 @@ fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     ))
 }
 
-/// The core widget classes' admin_print_scripts-widgets.php,
-/// admin_head-widgets.php and admin_footer-widgets.php callbacks (the
-/// media, text and custom HTML widgets): not ported yet.
-fn core_widget_admin_hooks(_ctx: &mut Ctx, _admin: &mut Admin) -> Result<()> {
-    unsupported("the core widgets' scripts, help and templates on widgets.php")
+/// The core widget classes' widgets.php data for en_US, taken from the
+/// pinned reference: their admin_footer-widgets.php templates (as an
+/// administrator) and the inline scripts their enqueue_admin_scripts()
+/// callbacks add, with the image size enum of the theme that generated it.
+fn data() -> &'static serde_json::Value {
+    static DATA: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
+    DATA.get_or_init(|| {
+        serde_json::from_str(include_str!("templates/widget_admin.json"))
+            .expect("pinned widget admin data")
+    })
+}
+
+/// array_merge( get_intermediate_image_sizes(), array( 'full', 'custom' ) ).
+fn image_size_enum(ctx: &mut Ctx) -> Result<Vec<String>> {
+    require_unhooked(ctx, "intermediate_image_sizes")?;
+    let mut sizes: Vec<String> = [
+        "thumbnail",
+        "medium",
+        "medium_large",
+        "large",
+        "1536x1536",
+        "2048x2048",
+    ]
+    .iter()
+    .map(|s| (*s).to_string())
+    .collect();
+    for (name, ..) in wprs_theme::ThemeContext::theme_state(ctx)
+        .classic
+        .image_sizes
+        .clone()
+    {
+        if !sizes.contains(&name) {
+            sizes.push(name);
+        }
+    }
+    sizes.push("full".into());
+    sizes.push("custom".into());
+    Ok(sizes)
+}
+
+/// The admin_print_scripts-widgets.php callbacks of the registered core
+/// widgets, in wp_widgets_init() order (audio, image, gallery and video
+/// media widgets, text, custom HTML), and the custom HTML widget's
+/// admin_head-widgets.php help tab.
+pub(crate) fn admin_print_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    let data = data();
+    let after = |handle: &str| -> Result<String> {
+        data["after"][handle]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| format!("pinned inline script of {handle}"))
+    };
+    // WP_Widget_Custom_HTML: the code editor for users with syntax
+    // highlighting, and the template for unfiltered_html users.
+    if !admin.can(ctx, "unfiltered_html")? {
+        return unsupported("the custom HTML widget template without unfiltered_html");
+    }
+    let highlighting = super::page::user_meta(ctx, admin.user_id, "syntax_highlighting")?;
+    if matches!(&highlighting, Some(Value::String(v)) if v == b"false") {
+        return unsupported("the custom HTML widget without syntax highlighting");
+    }
+    // The schemas' image size enum is the generating theme's.
+    let pinned: Vec<String> = data["image_size_enum"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect();
+    let sizes = image_size_enum(ctx)?;
+    let pinned_json = serde_json::to_string(&pinned).map_err(|e| e.to_string())?;
+    let sizes_json = serde_json::to_string(&sizes).map_err(|e| e.to_string())?;
+    let with_sizes = |script: String| script.replace(&pinned_json, &sizes_json);
+    // WP_Widget_Media_Audio.
+    super::media_enqueue::wp_enqueue_media(ctx, admin, None)?;
+    admin.enqueue_script("media-widgets")?;
+    admin.enqueue_style("wp-mediaelement")?;
+    admin.enqueue_script("wp-mediaelement")?;
+    for handle in [
+        "media-audio-widget",
+        "media-image-widget",
+        "media-gallery-widget",
+        "media-video-widget",
+    ] {
+        if handle == "media-video-widget" {
+            admin.enqueue_style("wp-mediaelement")?;
+            admin.enqueue_script("wp-mediaelement")?;
+        }
+        admin.enqueue_script(handle)?;
+        let script = with_sizes(after(handle)?);
+        admin.scripts.add_inline_script(handle, &script, true);
+    }
+    admin
+        .scripts
+        .add_inline_script("media-widgets", &after("media-widgets")?, true);
+    // WP_Widget_Text.
+    super::edit_form_blocks::wp_enqueue_editor(ctx, admin)?;
+    admin.enqueue_script("text-widgets")?;
+    admin
+        .scripts
+        .add_inline_script("text-widgets", &after("text-widgets")?, true);
+    // WP_Widget_Custom_HTML: wp_enqueue_code_editor( text/html ).
+    require_unhooked(ctx, "wp_code_editor_settings")?;
+    require_unhooked(ctx, "wp_enqueue_code_editor")?;
+    admin.enqueue_script("code-editor")?;
+    admin.enqueue_style("code-editor")?;
+    admin.enqueue_script("htmlhint")?;
+    admin.enqueue_script("csslint")?;
+    admin
+        .scripts
+        .add_inline_script("code-editor", &after("code-editor")?, true);
+    admin.enqueue_script("custom-html-widgets")?;
+    admin
+        .scripts
+        .add_inline_script("custom-html-widgets", &after("custom-html-widgets")?, true);
+    // admin_head-widgets.php: WP_Widget_Custom_HTML::add_help_text().
+    let profile = crate::login::admin_url(ctx, "profile.php", "admin")?;
+    let profile = super::page::esc_url(ctx, &profile)?;
+    let content = format!(
+        "<p>Use the Custom HTML widget to add arbitrary HTML code to your widget areas.</p><p>The edit field automatically highlights code syntax. You can disable this in your <a href=\"{profile}\" class=\"external-link\" target=\"_blank\">user profile<span class=\"screen-reader-text\"> (opens in a new tab)</span></a> to work in plain text mode.</p><p id=\"editor-keyboard-trap-help-1\">When using a keyboard to navigate:</p><ul><li id=\"editor-keyboard-trap-help-2\">In the editing area, the Tab key enters a tab character.</li><li id=\"editor-keyboard-trap-help-3\">To move away from this area, press the Esc key followed by the Tab key.</li><li id=\"editor-keyboard-trap-help-4\">Screen reader users: when in forms mode, you may need to press the Esc key twice.</li></ul>"
+    );
+    admin.screen.help_tabs.push((
+        "custom_html_widget".into(),
+        "Custom HTML Widget".into(),
+        content,
+    ));
+    // admin_footer-widgets.php: the templates, in registration order.
+    let mut footer = String::new();
+    for class in [
+        "WP_Widget_Media_Audio",
+        "WP_Widget_Media_Image",
+        "WP_Widget_Media_Gallery",
+        "WP_Widget_Media_Video",
+        "WP_Widget_Text",
+        "WP_Widget_Custom_HTML",
+    ] {
+        footer.push_str(
+            data["templates"][class]
+                .as_str()
+                .ok_or_else(|| format!("pinned template of {class}"))?,
+        );
+    }
+    admin.screen_footer.push_str(&footer);
+    Ok(())
 }
 
 /// widgets.php after its permission and theme-support checks.
@@ -162,7 +300,9 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin) -> Result<Response> {
         return unsupported("the classic Widgets screen");
     }
     let content = prepare(ctx, &mut admin)?;
-    core_widget_admin_hooks(ctx, &mut admin)?;
+    // The core widgets' admin_print_scripts-widgets.php callbacks run in
+    // admin-header.php.
+    admin.widgets_screen = true;
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
     body.extend(content.into_bytes());

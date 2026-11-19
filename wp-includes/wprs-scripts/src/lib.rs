@@ -479,10 +479,13 @@ impl Dependencies {
         Ok(())
     }
 
-    /// WP_Scripts::reset / WP_Styles::reset.
+    /// WP_Scripts::reset / WP_Styles::reset. WP_Styles::reset() keeps
+    /// print_code: a later concatenated print repeats the inline styles.
     fn reset(&mut self) {
         self.do_concat = false;
-        self.print_code.clear();
+        if matches!(self.kind, Kind::Scripts) {
+            self.print_code.clear();
+        }
         self.concat.clear();
         self.print_html.clear();
     }

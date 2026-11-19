@@ -114,10 +114,10 @@ capabilities) and M5 (REST reads).
 - Classic themes (ADR 0014): Twenty Twenty-One as a compiled crate (theme-2021
   dev corpus 671/698; the rest is theme-independent); core legacy widgets,
   sidebars/widgets/widget-types and menu-location REST; wp-admin under TT1
-  (lists, media library, settings, dashboard, block editor with classic
-  editor settings, editor and block styles; themes, global-styles and
-  pattern-category REST). widgets.php, nav-menus.php, customize.php, the
-  block-types and block-patterns REST routes refuse for classic themes.
+  (lists, media library, settings, dashboard, themes.php, block editor
+  and block widgets editor with the core widgets' admin scripts; themes,
+  global-styles and pattern-category REST). nav-menus.php, customize.php,
+  the block-types and block-patterns REST routes refuse for classic themes.
 
 ## Gate (smoke family)
 

@@ -648,7 +648,7 @@ fn tinymce_inline_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
 
 /// wp_enqueue_editor(): _WP_Editors::enqueue_default_editor(), whose
 /// default editor scripts print on admin_print_footer_scripts (45).
-fn wp_enqueue_editor(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+pub(crate) fn wp_enqueue_editor(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     require_unhooked(ctx, "wp_enqueue_editor")?;
     // enqueue_scripts( true ).
     admin.enqueue_script("editor")?;

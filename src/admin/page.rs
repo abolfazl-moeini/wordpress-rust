@@ -228,6 +228,11 @@ pub(crate) struct Admin {
     pub default_editor: bool,
     /// wp_enqueue_media() ran (wp_print_media_templates on admin_footer).
     pub media_templates: bool,
+    /// widgets.php: the core widgets' admin_print_scripts-widgets.php and
+    /// admin_head-widgets.php callbacks run in the header.
+    pub widgets_screen: bool,
+    /// admin_footer-{$hook_suffix} output (after the footer scripts).
+    pub screen_footer: String,
     /// $_GET['error'] is 'deprecated' (the media templates' notice).
     pub media_deprecated: bool,
     /// A removable_query_args filter that replaces the list (upload.php's
@@ -285,6 +290,8 @@ impl Admin {
             block_editor: false,
             default_editor: false,
             media_templates: false,
+            widgets_screen: false,
+            screen_footer: String::new(),
             media_deprecated: false,
             removable_query_args: None,
             admin_body_class: String::new(),
@@ -1034,6 +1041,10 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     if matches!(admin.hook_suffix.as_str(), "post.php" | "post-new.php") {
         buffer.extend_from_slice(b"\t<script>\n\t\tif ( typeof performance !== 'undefined' && performance.navigation && performance.navigation.type === 2 ) {\n\t\t\tdocument.location.reload( true );\n\t\t}\n\t</script>\n\t");
     }
+    // admin_print_scripts-widgets.php: the core widgets' callbacks.
+    if admin.widgets_screen {
+        super::widgets_screen::admin_print_scripts(ctx, admin)?;
+    }
     // admin_print_scripts: print_head_scripts (20). The emoji detection
     // script moves to admin_print_footer_scripts.
     wprs_scripts::wp_print_head_scripts(ctx, &mut admin.scripts, &settings, &mut buffer)
@@ -1730,6 +1741,8 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
         let linking = nonce(ctx, "internal-linking")?;
         out.push_str(&super::dashboard::LINK_DIALOG.replace("{nonce:internal-linking}", &linking));
     }
+    // admin_footer-{$hook_suffix}.
+    out.push_str(&std::mem::take(&mut admin.screen_footer));
     // compression_test() while can_compress_scripts is unset.
     let can_compress = wprs_options::site::get(ctx, "can_compress_scripts", Value::Bool(false))
         .map_err(|e| e.to_string())?;
