@@ -106,6 +106,20 @@ new-site email (wp_new_blog_notification) is sent through wp_mail and
 compared as captured mail; a generated password is also printed once by the
 command.
 
+## setup-config.php writes wprs.toml, private and never replaced
+
+Reference: wp-admin/setup-config.php step 2. WordPress writes `wp-config.php`
+with fopen( 'w' ) (replacing a file that appeared meanwhile) and then
+`chmod( $path_to_wp_config, 0666 )`. wprs writes its configuration file
+instead (the `--config` path, `wprs.toml`, SPEC §4.5), creates it with
+O_EXCL so an existing file is never replaced, and gives it mode 0600, because
+it holds the database password and the eight keys and salts. The screens keep
+WordPress's wording, which names `wp-config.php`.
+
+Owner-approved 2026-11-20. `installer:setup-config:success` checks that the
+written wprs.toml is not readable or writable by group or others, alongside
+the posted settings and freshly generated keys on both sides.
+
 ## Remote block patterns are never loaded
 
 Reference: wp-includes/block-patterns.php::_load_remote_block_patterns,

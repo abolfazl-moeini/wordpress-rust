@@ -58,6 +58,60 @@ if ($mode === 'mirror-pattern-caches') {
     echo "mirrored $copied\n";
     return;
 }
+// revisions [lock]: posts with fixed-ID revisions for revision.php: post
+// 9001 (word and line changes, an autosave, a current revision), page 9010
+// (one revision, no title) and post 9020 (no current revision, newest is an
+// autosave). `lock` adds an editor's current edit lock on 9001.
+if ($mode === 'revisions') {
+    $admin = get_users(['role' => 'administrator', 'orderby' => 'ID', 'number' => 1])[0]->ID;
+    $editor = get_users(['role' => 'editor', 'orderby' => 'ID', 'number' => 1])[0]->ID;
+    $p1 = "<!-- wp:paragraph -->\n<p>The quick brown fox jumps over the lazy dog.</p>\n<!-- /wp:paragraph -->\n\n"
+        . "<!-- wp:paragraph -->\n<p>Second paragraph with café &amp; \"quotes\" and 'apostrophes'.</p>\n<!-- /wp:paragraph -->\n\n"
+        . "<!-- wp:list -->\n<ul><li>one</li><li>two</li><li>1.0</li></ul>\n<!-- /wp:list -->";
+    $p2 = "<!-- wp:paragraph -->\n<p>The quick red fox leaps over the lazy cat.</p>\n<!-- /wp:paragraph -->\n\n"
+        . "<!-- wp:paragraph -->\n<p>Second paragraph with café &amp; \"quotes\" and 'apostrophes'.</p>\n<!-- /wp:paragraph -->\n\n"
+        . "<!-- wp:paragraph -->\n<p>A   brand\tnew paragraph about naïve 日本 text_with_underscores.</p>\n<!-- /wp:paragraph -->\n\n"
+        . "<!-- wp:list -->\n<ul><li>one</li><li>2</li><li>1</li></ul>\n<!-- /wp:list -->";
+    $p3 = "Completely unrelated autosave text.\r\nWith a second line.";
+    $p4 = "<!-- wp:paragraph -->\n<p>Second paragraph with café &amp; \"quotes\" and 'apostrophes'.</p>\n<!-- /wp:paragraph -->\n\n"
+        . "<!-- wp:paragraph -->\n<p>The quick red fox leaps over the lazy cat.</p>\n<!-- /wp:paragraph -->\n\n"
+        . "<!-- wp:paragraph -->\n<p>A brand new paragraph about naïve 日本 text_with_underscores.</p>\n<!-- /wp:paragraph -->";
+    $posts = [
+        [9001, 'post', 'publish', 0, '', $admin, 'Revision probe', $p4, '', '2025-01-10 09:00:00'],
+        [9002, 'revision', 'inherit', 9001, '9001-revision-v1', $admin, 'Revision probe', $p1, '', '2025-01-08 09:00:00'],
+        [9003, 'revision', 'inherit', 9001, '9001-revision-v1', $editor, 'Revision probe <em>draft</em>', $p2, 'An excerpt & more', '2025-01-09 09:00:00'],
+        [9004, 'revision', 'inherit', 9001, '9001-autosave-v1', $admin, 'Revision probe', $p3, '', '2025-01-09 12:00:00'],
+        [9005, 'revision', 'inherit', 9001, '9001-revision-v1', $admin, 'Revision probe', $p4, '', '2025-01-10 09:00:00'],
+        [9010, 'page', 'publish', 0, '', $admin, '', 'Page body', '', '2024-06-01 10:00:00'],
+        [9011, 'revision', 'inherit', 9010, '9010-revision-v1', $admin, '', 'Page body', '', '2024-06-01 10:00:00'],
+        [9020, 'post', 'draft', 0, '', $editor, 'Draft probe', "Line one\nLine two", '', '2025-03-01 08:00:00'],
+        [9021, 'revision', 'inherit', 9020, '9020-revision-v1', $editor, 'Draft probe', "Line one", '', '2025-02-01 08:00:00'],
+        [9022, 'revision', 'inherit', 9020, '9020-autosave-v1', $editor, 'Draft probe', "Line one\nLine 2", '', '2025-02-02 08:00:00'],
+    ];
+    foreach ($posts as [$id, $type, $status, $parent, $name, $author, $title, $content, $excerpt, $date]) {
+        $made = wp_insert_post(wp_slash([
+            'import_id' => $id, 'post_type' => $type, 'post_status' => $status, 'post_parent' => $parent,
+            'post_name' => $name, 'post_author' => $author, 'post_title' => $title, 'post_content' => $content,
+            'post_excerpt' => $excerpt, 'post_date' => $date, 'post_date_gmt' => get_gmt_from_date($date),
+        ]), true);
+        if (is_wp_error($made) || $made !== $id) {
+            throw new RuntimeException("Could not create post $id");
+        }
+    }
+    // A revision's name is fixed after insert (wp_insert_post makes it unique).
+    global $wpdb;
+    foreach ($posts as [$id, $type, , , $name]) {
+        if ($type === 'revision') {
+            $wpdb->update($wpdb->posts, ['post_name' => $name], ['ID' => $id]);
+            clean_post_cache($id);
+        }
+    }
+    if (($args[1] ?? '') === 'lock') {
+        update_post_meta(9001, '_edit_lock', time() . ':' . $editor);
+    }
+    echo "revisions\n";
+    return;
+}
 if ($mode !== 'seed-updates') {
     throw new RuntimeException('Unknown mode ' . $mode);
 }
