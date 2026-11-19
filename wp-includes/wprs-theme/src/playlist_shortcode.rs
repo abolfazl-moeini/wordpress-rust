@@ -116,9 +116,12 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
     let atts = wprs_feeds::content::shortcodes::shortcode_atts(ctx, defaults, &attr, "playlist")?;
     let get = |name: &str| bytes(atts.get(&key(name)));
     let id = Value::String(get("id")).to_int();
-    if get("type") != b"audio" {
-        return unsupported("video playlists");
-    }
+    // Anything but 'audio' is 'video'.
+    let kind = if get("type") == b"audio" {
+        "audio"
+    } else {
+        "video"
+    };
     let order = match get("order").to_ascii_uppercase().as_slice() {
         b"DESC" => "DESC",
         _ => "ASC",
@@ -126,7 +129,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
     let include = get("include");
     let p = ctx.table_prefix();
     let mut sql = format!(
-        "SELECT * FROM {p}posts WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_mime_type LIKE 'audio/%'"
+        "SELECT * FROM {p}posts WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_mime_type LIKE '{kind}/%'"
     );
     let mut unordered = false;
     let parent_check = if !empty(&include) {
@@ -189,7 +192,10 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
     }
     // No $content_width: the default 640x360 player.
     let theme_width = 640;
-    let mut data = String::from("{\"type\":\"audio\"");
+    // $theme_height: rescaled by each video track with dimensions; the
+    // player uses the last value.
+    let mut theme_height = 360.0_f64;
+    let mut data = format!("{{\"type\":\"{kind}\"");
     for name in ["tracklist", "tracknumbers", "images", "artists"] {
         data.push_str(&format!(
             ",\"{name}\":{}",
@@ -247,6 +253,29 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
             data.push_str(&fields.join(","));
             data.push('}');
         }
+        if kind == "video"
+            && let Some(meta) = &meta
+        {
+            let dim = |name: &str| match meta.get(&key(name)) {
+                Some(Value::Int(n)) if *n != 0 => Ok(Some(*n)),
+                Some(v) if !v.to_bool() => Ok(None),
+                None => Ok(None),
+                Some(_) => unsupported("non-integer video dimensions in playlists"),
+            };
+            let (width, height) = match (dim("width")?, dim("height")?) {
+                (Some(w), Some(h)) => {
+                    theme_height = (h as f64 * f64::from(theme_width) / w as f64).round();
+                    (w, h)
+                }
+                _ => (640, 360),
+            };
+            // round() returns an integral float, which json_encode writes
+            // without a fraction (no JSON_PRESERVE_ZERO_FRACTION).
+            data.push_str(&format!(
+                ",\"dimensions\":{{\"original\":{{\"width\":{width},\"height\":{height}}},\"resized\":{{\"width\":{theme_width},\"height\":{}}}}}",
+                theme_height as i64
+            ));
+        }
         if images {
             let thumb = ctx.query_column(&format!(
                 "SELECT meta_value FROM {p}postmeta WHERE post_id = {att_id} AND meta_key = '_thumbnail_id' ORDER BY meta_id LIMIT 1"
@@ -279,11 +308,19 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
         }
     }
     let safe_style = content::esc_attr(ctx, &get("style"))?;
-    let mut out = format!(
-        "<div class=\"wp-playlist wp-audio-playlist wp-playlist-{}\">\n\t\t\t<div class=\"wp-playlist-current-item\"></div>\n\t\t<audio controls=\"controls\" preload=\"none\" width=\"{theme_width}\"\n\t\t\t></audio>\n\t<div class=\"wp-playlist-next\"></div>\n\t<div class=\"wp-playlist-prev\"></div>\n\t<noscript>\n\t<ol>\n\t\t",
-        String::from_utf8_lossy(&safe_style)
-    )
+    let style = String::from_utf8_lossy(&safe_style);
+    let mut out = if kind == "audio" {
+        format!(
+            "<div class=\"wp-playlist wp-audio-playlist wp-playlist-{style}\">\n\t\t\t<div class=\"wp-playlist-current-item\"></div>\n\t\t<audio controls=\"controls\" preload=\"none\" width=\"{theme_width}\"\n\t\t\t></audio>\n"
+        )
+    } else {
+        format!(
+            "<div class=\"wp-playlist wp-video-playlist wp-playlist-{style}\">\n\t\t<video controls=\"controls\" preload=\"none\" width=\"{theme_width}\"\n\t\t height=\"{}\"\t></video>\n",
+            theme_height as i64
+        )
+    }
     .into_bytes();
+    out.extend(b"\t<div class=\"wp-playlist-next\"></div>\n\t<div class=\"wp-playlist-prev\"></div>\n\t<noscript>\n\t<ol>\n\t\t");
     for item in items {
         out.extend(item);
     }
@@ -293,16 +330,26 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
     Ok(out)
 }
 
-/// wp_mime_type_icon( $id, '.svg' ) for audio: the core audio icon.
+/// wp_mime_type_icon( $id, '.svg' ): the core audio or video icon.
 fn mime_type_icon<C: ThemeContext>(
     ctx: &mut C,
     _file: &[u8],
     mime: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
-    if !mime.starts_with(b"audio/") {
+    let icon: &[u8] = if mime.starts_with(b"audio/") {
+        b"audio"
+    } else if mime.starts_with(b"video/") {
+        b"video"
+    } else {
         return unsupported("playlist icons for other types");
-    }
+    };
     let site = wprs_options::get(ctx, "siteurl", None)?;
     let site = bytes(Some(&site));
-    Ok([site.as_slice(), b"/wp-includes/images/media/audio.svg"].concat())
+    Ok([
+        site.as_slice(),
+        b"/wp-includes/images/media/",
+        icon,
+        b".svg",
+    ]
+    .concat())
 }

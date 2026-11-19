@@ -742,6 +742,14 @@ def programs(data):
                                           ajax(data, {**GRID, 'query[post_mime_type]': 'video'})]),
         ('attachment-edit-video', [raw('clip.mp4', video['320x240'], 'video/mp4'),
                                    admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        # A video playlist: per-track dimensions, the last rescaled height
+        # for the player.
+        ('front-media-playlist-video', [raw('wide.mp4', video['320x240'], 'video/mp4'),
+                                        raw('short.mp4', video['160x90'], 'video/mp4'),
+                                        json_step('POST', '/wp/v2/posts', {
+                                            'title': 'Video playlist', 'status': 'publish',
+                                            'content': f'[playlist type="video" ids="{ids["next_upload"]},{ids["next_upload"] + 1}"]'}),
+                                        page('/?p={last}')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
