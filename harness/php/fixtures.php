@@ -1131,5 +1131,13 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// Anonymous REST comment creation (rest_allow_anonymous_comments is false).
+foreach ([
+    'rest-comment-create-anonymous' => ['post' => $ids['published'], 'content' => 'Anonymous', 'author_name' => 'Guest', 'author_email' => 'guest@example.test'],
+    'rest-comment-create-anonymous-note' => ['post' => $ids['published'], 'content' => 'Note', 'type' => 'note'],
+] as $case => $body) {
+    $add($case, $base . '/?rest_route=/wp/v2/comments');
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

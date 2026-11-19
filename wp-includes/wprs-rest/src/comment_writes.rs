@@ -392,3 +392,21 @@ fn handle_status_param<C: RestContext>(
         _ => Ok(false),
     }
 }
+
+/// create_item_permissions_check for a logged-out request: notes and sites
+/// requiring registration need a login, and anonymous comments need the
+/// rest_allow_anonymous_comments filter (false by default).
+pub(crate) fn anonymous_create_permission<C: RestContext>(
+    ctx: &mut C,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let login = RestErrorResponse {
+        code: "rest_comment_login_required",
+        message: "Sorry, you must be logged in to comment.",
+        status: 401,
+    };
+    if wprs_options::get(ctx, "comment_registration", None)?.to_bool() {
+        return Ok(Err(login));
+    }
+    require_unhooked(ctx, "rest_allow_anonymous_comments")?;
+    Ok(Err(login))
+}

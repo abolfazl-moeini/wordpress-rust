@@ -735,7 +735,7 @@ fn permission<C: RestContext>(
         (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             comments::write_permission(ctx, matched, q, method == "DELETE")
         }
-        ("/wp/v2/comments", "POST") => Ok(Err(forbidden())),
+        ("/wp/v2/comments", "POST") => comment_writes::anonymous_create_permission(ctx),
         _ => unsupported(format!("REST route {method} {route}")),
     }
 }
