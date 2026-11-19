@@ -2635,6 +2635,11 @@ pub(crate) fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         "add-tag" if posted("add-tag") => ajax_add_tag(ctx, &request),
         "delete-tag" if posted("delete-tag") => ajax_delete_tag(ctx, &request),
         "inline-save-tax" if posted("inline-save-tax") => ajax_inline_save_tax(ctx, &request),
+        // wp_ajax_rest_nonce(): exit( wp_create_nonce( 'wp_rest' ) ).
+        "rest-nonce" if get_action == "rest-nonce" => {
+            let nonce = page::nonce(ctx, "wp_rest")?;
+            ajax_response(ctx, 200, "text/html", nonce.into_bytes())
+        }
         _ if AJAX_GET.contains(&get_action.as_str()) && get_action == action => {
             unsupported(&format!("the {action} Ajax action"))
         }
