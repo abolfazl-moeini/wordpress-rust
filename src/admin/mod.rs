@@ -1,6 +1,7 @@
 //! wp-admin entry: admin.php's bootstrap checks, auth_redirect() and the
 //! authenticated screens that are ported (wp-admin/admin.php,
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
+mod about;
 mod ajax;
 mod anonymous;
 mod block_editor_settings;
@@ -95,6 +96,11 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/plugins.php" => "plugins.php",
         "/wp-admin/export.php" => "export.php",
         "/wp-admin/import.php" => "import.php",
+        "/wp-admin/about.php" => "about.php",
+        "/wp-admin/credits.php" => "credits.php",
+        "/wp-admin/freedoms.php" => "freedoms.php",
+        "/wp-admin/privacy.php" => "privacy.php",
+        "/wp-admin/contribute.php" => "contribute.php",
         "/wp-admin/user-edit.php" => "user-edit.php",
         "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,

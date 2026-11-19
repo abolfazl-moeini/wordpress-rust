@@ -58,6 +58,12 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if matches!(pagenow, "nav-menus.php" | "widgets.php") {
         return theme_feature_screen(ctx, pagenow, query);
     }
+    if matches!(
+        pagenow,
+        "about.php" | "credits.php" | "freedoms.php" | "privacy.php" | "contribute.php"
+    ) {
+        return super::about::serve(ctx, pagenow, query);
+    }
     if pagenow == "import.php" {
         return super::importers::serve(ctx, query);
     }

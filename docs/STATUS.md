@@ -115,8 +115,11 @@ capabilities) and M5 (REST reads).
   category/author/date/status filters, pages, media, other exportable
   types), structured meta PHP-serialized; shared term IDs refuse.
 - Import: import.php with wp_get_popular_importers()'s offline list and the
-  invalid-importer notice/redirect (`admin:core` 37 screens,
-  `admin:core-writes` 49 programs).
+  invalid-importer notice/redirect. About, Credits (offline), Freedoms (with
+  the privacy-notice redirect), Privacy and Get Involved screens
+  (`admin:core` 43 screens, `admin:core-writes` 49 programs).
+- site-health.php refuses: its direct tests report PHP runtime facts (PHP
+  version, modules, server); what wprs reports there needs an owner rule.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 

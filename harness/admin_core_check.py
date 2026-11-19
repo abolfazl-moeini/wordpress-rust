@@ -57,6 +57,13 @@ SCREENS = [
     ('import-invalid', 'administrator', '/wp-admin/import.php?invalid=%3Cb%3Efoo%3C%2Fb%3E'),
     ('import-invalid-redirect', 'administrator', '/wp-admin/import.php?invalid=movabletype'),
     ('import-invalid-same', 'administrator', '/wp-admin/import.php?invalid=rss'),
+    ('about', 'administrator', '/wp-admin/about.php'),
+    ('about-subscriber', 'subscriber', '/wp-admin/about.php'),
+    ('credits', 'administrator', '/wp-admin/credits.php'),
+    ('freedoms', 'author', '/wp-admin/freedoms.php'),
+    ('freedoms-privacy-notice', 'author', '/wp-admin/freedoms.php?privacy-notice=1'),
+    ('privacy-about', 'administrator', '/wp-admin/privacy.php'),
+    ('contribute', 'editor', '/wp-admin/contribute.php'),
     ('export-blocks', 'administrator', '/wp-admin/export.php?download=true&content=wp_block'),
 ]
 
