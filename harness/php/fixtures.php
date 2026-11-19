@@ -782,5 +782,32 @@ $editor_get([
     'rest-editor-taxonomy-tag-fields' => ['/wp/v2/taxonomies/post_tag&context=edit&_fields=capabilities.assign_terms,labels.name,visibility.show_ui', $editor_cookie, $editor_id],
     'rest-editor-type-embed' => ['/wp/v2/types/wp_block&context=embed', $author_cookie, $author_id],
 ]);
+// Featured media links: drafts (no anonymous listing shows them) whose
+// thumbnails are a published attachment, a private attachment, a missing
+// post and a post that is not an attachment.
+$thumb_ids = [];
+foreach ([
+    'thumb-unattached' => [$cap_ids['att-unattached'], 1],
+    'thumb-private' => [$cap_ids['att-private'], $contributor_id],
+    'thumb-missing' => [999999999, 1],
+    'thumb-post' => [$ids['published'], 1],
+] as $slug => [$thumbnail, $owner]) {
+    $thumb_ids[$slug] = $ensure_post('wprs-' . $slug, ['post_status' => 'draft', 'post_author' => $owner]);
+    update_post_meta($thumb_ids[$slug], '_thumbnail_id', $thumbnail);
+}
+foreach ([
+    'rest-featured-unattached' => ['/wp/v2/posts/' . $thumb_ids['thumb-unattached'], $logged_in_cookie, 1],
+    'rest-featured-unattached-embed' => ['/wp/v2/posts/' . $thumb_ids['thumb-unattached'] . '&_embed=wp:featuredmedia', $logged_in_cookie, 1],
+    'rest-featured-private-admin' => ['/wp/v2/posts/' . $thumb_ids['thumb-private'], $logged_in_cookie, 1],
+    'rest-featured-private-contributor' => ['/wp/v2/posts/' . $thumb_ids['thumb-private'], $contributor_cookie, $contributor_id],
+    'rest-featured-missing' => ['/wp/v2/posts/' . $thumb_ids['thumb-missing'], $logged_in_cookie, 1],
+    'rest-featured-post' => ['/wp/v2/posts/' . $thumb_ids['thumb-post'] . '&_embed=1', $logged_in_cookie, 1],
+    'rest-featured-drafts' => ['/wp/v2/posts&status=draft&search=thumb&_fields=id,featured_media,_links', $logged_in_cookie, 1],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

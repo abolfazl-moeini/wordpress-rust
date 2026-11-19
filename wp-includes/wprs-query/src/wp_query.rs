@@ -104,7 +104,7 @@ fn int_field(post: &Row, name: &str) -> i64 {
 /// post.php::get_post_status: attachments with the inherit status take
 /// their parent's status (or publish); other attachments publish unless
 /// private, trashed or auto-drafts.
-fn get_post_status<C: QueryContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, QueryError> {
+pub fn get_post_status<C: QueryContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, QueryError> {
     if ctx.hooks().has("get_post_status", None, None).to_bool() {
         return Err(QueryError::Unsupported("get_post_status callbacks"));
     }

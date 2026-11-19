@@ -1123,8 +1123,23 @@ fn prepare_links<C: RestContext>(
             vec![("embeddable".into(), Value::Bool(true))],
         );
     }
-    if featured != 0 {
-        return unsupported("featured media links");
+    // get_post_status( $featured_media ) is false for a missing post.
+    let visible = featured != 0
+        && match get_post(ctx, featured)? {
+            Some(media) if wprs_query::wp_query::get_post_status(ctx, &media)? == b"publish" => {
+                true
+            }
+            _ => crate::can(ctx, b"read_post", &[Value::Int(featured)])?,
+        };
+    if visible {
+        let route = crate::discovery::route_for_post(ctx, featured)?;
+        let href = rest_url(ctx, &route)?;
+        add_link(
+            &mut links,
+            "https://api.w.org/featuredmedia",
+            href,
+            vec![("embeddable".into(), Value::Bool(true))],
+        );
     }
     if ty.media {
         crate::media::attached_to_link(ctx, post, &mut links)?;
