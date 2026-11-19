@@ -948,8 +948,10 @@ impl WpQuery {
                 break;
             }
         }
-        if !s(q, "title")?.is_empty() {
-            return Err(QueryError::Unsupported("title queries"));
+        let title = s(q, "title")?;
+        if !title.is_empty() {
+            let title = wprs_formatting::comment::stripslashes(&title);
+            where_ += &format!(" AND {posts}.post_title = {}", crate::quote(&title)?);
         }
         let name = s(q, "name")?;
         let pagename = s(q, "pagename")?;
@@ -1299,6 +1301,20 @@ impl WpQuery {
             None => {}
             Some(Value::String(m)) if m.is_empty() => {}
             Some(Value::String(m)) => where_ += &post_mime_type_where(&m.clone(), &posts),
+            // An array runs each item through the same pattern code without
+            // the comma split, so comma-free items join to the string form.
+            Some(Value::Array(list)) => {
+                let mut items = Vec::new();
+                for (_, item) in list.iter() {
+                    match item {
+                        Value::String(m) if !m.contains(&b',') => items.push(m.clone()),
+                        _ => return Err(QueryError::Unsupported("post_mime_type array items")),
+                    }
+                }
+                if !items.is_empty() {
+                    where_ += &post_mime_type_where(&items.join(&b','), &posts);
+                }
+            }
             Some(_) => return Err(QueryError::Unsupported("non-string post_mime_type")),
         }
         if by_filename {

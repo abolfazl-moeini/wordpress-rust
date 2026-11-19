@@ -74,6 +74,10 @@ def cases(native, root, local, binary, config, selected, fetch):
             ('external-redirect', 'editor', {'log': users['editor']['login'], 'pwd': password, 'redirect_to': 'https://untrusted.example/after', 'testcookie': '1'}, True, False),
             ('relative-redirect', 'editor', {'log': users['editor']['login'], 'pwd': password, 'redirect_to': '/?p=5', 'testcookie': '1'}, True, False),
             ('admin-email-confirmation', 'administrator', {'log': users['administrator']['login'], 'pwd': password, 'testcookie': '1'}, True, True),
+            # A login POST carrying stale auth cookies authenticates by its
+            # credentials alone (wp_authenticate_cookie needs both empty).
+            ('logged-in-again', 'editor', {'log': users['editor']['login'], 'pwd': password, 'testcookie': '1'}, True, False),
+            ('logged-in-wrong-password', 'editor', {'log': users['editor']['login'], 'pwd': 'wrong', 'testcookie': '1'}, False, False),
         ])
         snapshot('transfer')
         with (local / 'login-post-server.log').open('w') as log:
@@ -102,6 +106,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                 headers = {'Content-Type': 'application/x-www-form-urlencoded'}
                 if name not in {'missing-test-cookie', 'valid-no-test-cookie'}:
                     headers['Cookie'] = 'wordpress_test_cookie=WP%20Cookie%20check'
+                if name.startswith('logged-in-'):
+                    headers['Cookie'] += '; ' + data['stale_cookie']
                 responses = {side: fetch(origin, '/wp-login.php', headers, 'POST', urlencode(body).encode())
                              for side, origin in [('reference', instance.reference_base()), ('wprs', base)]}
                 data['end'] = int(time.time())

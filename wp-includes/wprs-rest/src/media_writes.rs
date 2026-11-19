@@ -42,6 +42,8 @@ pub struct Multipart {
     pub fields: Vec<(Vec<u8>, Vec<u8>)>,
     /// The `file` field; other file fields refuse.
     pub file: Option<UploadedFile>,
+    /// Every file field ( $_FILES ), when parsed without a named file field.
+    pub files: Vec<(Vec<u8>, UploadedFile)>,
 }
 
 fn header_param(header: &[u8], name: &str) -> Option<Vec<u8>> {
@@ -71,7 +73,8 @@ pub fn parse_multipart(body: &[u8], content_type: &[u8]) -> Result<Multipart, Re
     parse_multipart_files(body, content_type, b"file")
 }
 
-/// parse_multipart with the one accepted file field named `file_field`.
+/// parse_multipart with the one accepted file field named `file_field`;
+/// an empty `file_field` accepts any file fields into `files`.
 pub fn parse_multipart_files(
     body: &[u8],
     content_type: &[u8],
@@ -137,6 +140,22 @@ pub fn parse_multipart_files(
             return unsupported("multipart field names outside plain identifiers");
         }
         match header_param(&disposition, "filename") {
+            Some(filename) if file_field.is_empty() => {
+                if out.files.iter().any(|(n, _)| *n == name) {
+                    return unsupported("repeated multipart file fields");
+                }
+                if filename.is_empty() || filename.iter().any(|b| matches!(b, b'/' | b'\\')) {
+                    return unsupported("multipart file names that PHP rewrites");
+                }
+                out.files.push((
+                    name,
+                    UploadedFile {
+                        name: filename,
+                        mime: part_type,
+                        data: value.to_vec(),
+                    },
+                ));
+            }
             Some(filename) => {
                 if name != file_field || out.file.is_some() {
                     return unsupported("multipart file fields other than one `file`");
@@ -345,10 +364,37 @@ pub fn relative_upload_path(path: &Path, basedir: &Path) -> Vec<u8> {
 }
 
 /// What fileinfo (libmagic) reports for the contents the port recognises:
-/// PDF documents and plain prose text. Other contents refuse.
+/// PDF documents, MPEG-1 Layer III frames and plain prose text. Other
+/// contents refuse.
 fn finfo_mime(data: &[u8]) -> Result<&'static str, RestError> {
     if data.starts_with(b"%PDF-") {
         return Ok("application/pdf");
+    }
+    if wprs_media::id3::is_mpeg1_layer3(data) {
+        return Ok("audio/mpeg");
+    }
+    if wprs_media::id3::is_isom_mp4(data) {
+        return Ok("video/mp4");
+    }
+    // Web fonts (libmagic's fonts magic, checked against PHP 8.3's finfo).
+    if data.starts_with(b"wOF2") {
+        return Ok("font/woff2");
+    }
+    if data.starts_with(b"wOFF") {
+        return Ok("font/woff");
+    }
+    if data.starts_with(b"OTTO") {
+        return Ok("application/vnd.ms-opentype");
+    }
+    if data.len() >= 16
+        && data.starts_with(b"\x00\x01\x00\x00")
+        && (1..=0x40).contains(&u16::from_be_bytes([data[4], data[5]]))
+        && data[12].is_ascii_alphabetic()
+        && data[13..16]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b' '))
+    {
+        return Ok("font/sfnt");
     }
     let prose = !data.is_empty()
         && data.iter().all(|b| {
@@ -532,7 +578,32 @@ pub fn handle_upload<C: RestContext>(
     }
     let unfiltered = crate::can(ctx, b"unfiltered_html", &[])?;
     let allowed = wprs_media::mime::allowed_mime_types(unfiltered);
-    let (ext, mime, proper) = check_filetype_and_ext(data, name, &allowed)?;
+    let dir = |ctx: &mut C| -> Result<UploadDir, RestError> {
+        let mut dir = upload_dir(ctx, time)?;
+        if let Some(target) = target {
+            // The sideload's upload_dir filter pins the attachment's directory.
+            dir.subdir = target.subdir.clone();
+            let sub = String::from_utf8_lossy(&dir.subdir).into_owned();
+            dir.path = PathBuf::from(format!("{}{sub}", dir.basedir.display()));
+            dir.url = [dir.baseurl.as_slice(), &dir.subdir].concat();
+        }
+        Ok(dir)
+    };
+    move_upload(ctx, name, data, &allowed, dir, target)
+}
+
+/// The steps of _wp_handle_upload after the empty-file check, with the
+/// allowed mime types ( $overrides['mimes'] / get_allowed_mime_types() )
+/// and the (filtered) upload directory.
+pub(crate) fn move_upload<C: RestContext>(
+    ctx: &mut C,
+    name: &[u8],
+    data: &[u8],
+    allowed: &[(&'static str, &'static str)],
+    dir: impl FnOnce(&mut C) -> Result<UploadDir, RestError>,
+    target: Option<&SideloadTarget>,
+) -> Result<Result<Handled, &'static str>, RestError> {
+    let (ext, mime, proper) = check_filetype_and_ext(data, name, allowed)?;
     let name = proper.unwrap_or_else(|| name.to_vec());
     let (Some(_), Some(mime)) = (ext, mime) else {
         if crate::can(ctx, b"unfiltered_upload", &[])? {
@@ -540,21 +611,14 @@ pub fn handle_upload<C: RestContext>(
         }
         return Ok(Err("Sorry, you are not allowed to upload this file type."));
     };
-    let mut dir = upload_dir(ctx, time)?;
-    if let Some(target) = target {
-        // The sideload's upload_dir filter pins the attachment's directory.
-        dir.subdir = target.subdir.clone();
-        let sub = String::from_utf8_lossy(&dir.subdir).into_owned();
-        dir.path = PathBuf::from(format!("{}{sub}", dir.basedir.display()));
-        dir.url = [dir.baseurl.as_slice(), &dir.subdir].concat();
-    }
+    let dir = dir(ctx)?;
     std::fs::create_dir_all(&dir.path)
         .map_err(|e| RestError::Unsupported(format!("upload directory creation failed: {e}")))?;
     let (mut filename, number) = wprs_media::filename::unique_filename_numbered(
         &dir.path,
         &name,
         &dir.basedir,
-        &allowed,
+        allowed,
         &crate::post_writes::site_locale(ctx)?,
     )?;
     if let Some(target) = target {
@@ -885,6 +949,130 @@ pub(crate) fn registered_subsizes<C: RestContext>(
     Ok(sizes)
 }
 
+/// wp_update_image_subsizes( $id ) for an attachment with metadata:
+/// wp_get_missing_image_subsizes(), then _wp_make_subsizes() for them and
+/// wp_update_attachment_metadata(). No missing size changes nothing.
+pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    for hook in [
+        "wp_get_missing_image_subsizes",
+        "wp_generate_attachment_metadata",
+        "wp_update_attachment_metadata",
+        "intermediate_image_sizes_advanced",
+        "wp_get_attachment_metadata",
+        "get_attached_file",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut meta = match meta_rows(ctx, id, "_wp_attachment_metadata")?
+        .into_iter()
+        .next()
+    {
+        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
+            Value::Array(meta) if !meta.is_empty() => meta,
+            _ => return unsupported("post-process for attachments without metadata"),
+        },
+        None => return unsupported("post-process for attachments without metadata"),
+    };
+    let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let file = meta_rows(ctx, id, "_wp_attached_file")?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    // wp_attachment_is_image().
+    if !field(&post, "post_mime_type").starts_with(b"image/") || file.is_empty() {
+        return Ok(());
+    }
+    let get = |meta: &PhpArray, name: &str| {
+        meta.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    if get(&meta, "original_image").is_some_and(|v| v.to_bool()) {
+        return unsupported("post-process for scaled originals");
+    }
+    if let Some(Value::Array(image_meta)) = get(&meta, "image_meta")
+        && image_meta
+            .get(&Key::from_bytes(b"orientation".to_vec()))
+            .is_some_and(|o| o.to_int() > 1)
+    {
+        return unsupported("post-process for EXIF-rotated images");
+    }
+    let full_width = get(&meta, "width").map_or(0, |v| v.to_int());
+    let full_height = get(&meta, "height").map_or(0, |v| v.to_int());
+    let existing: Vec<Vec<u8>> = match get(&meta, "sizes") {
+        Some(Value::Array(sizes)) => sizes
+            .iter()
+            .map(|(k, _)| match k {
+                Key::String(s) => s.clone(),
+                Key::Int(n) => n.to_string().into_bytes(),
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut missing: Vec<wprs_media::editor::SubSize> = registered_subsizes(ctx)?
+        .into_iter()
+        .filter(|size| {
+            wprs_media::editor::resize_dimensions(
+                full_width,
+                full_height,
+                size.width,
+                size.height,
+                size.crop,
+            )
+            .is_some()
+        })
+        .filter(|size| !existing.iter().any(|e| e == size.name.as_bytes()))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    if !matches!(get(&meta, "sizes"), Some(Value::Array(_))) {
+        meta.insert(
+            Key::from_bytes(b"sizes".to_vec()),
+            Value::Array(PhpArray::new()),
+        );
+    }
+    let Some(basedir) = ctx.uploads_basedir() else {
+        return unsupported("uploads without a configured content directory");
+    };
+    let relative = String::from_utf8_lossy(&file).into_owned();
+    if relative.starts_with('/') || relative.split('/').any(|part| part == "..") {
+        return unsupported("attachment paths outside the uploads directory");
+    }
+    let path = basedir.join(&relative);
+    let data = std::fs::read(&path).map_err(|e| RestError::from(MediaError::Io(e.to_string())))?;
+    let Some(size) = wprs_media::image::getimagesize(&data)? else {
+        return unsupported("post-process for unreadable images");
+    };
+    let editor = wprs_media::editor::Editor::load(&path, &data, size.mime)?;
+    // _wp_make_subsizes: medium, large, thumbnail, medium_large first.
+    let rank = |name: &str| match name {
+        "medium" => 0,
+        "large" => 1,
+        "thumbnail" => 2,
+        "medium_large" => 3,
+        _ => 4,
+    };
+    missing.sort_by_key(|s| rank(&s.name));
+    for sub in &missing {
+        if let Some(saved) = editor.make_subsize(sub)? {
+            if let Some(Value::Array(sizes)) = meta.get_mut(&Key::from_bytes(b"sizes".to_vec())) {
+                sizes.insert(
+                    Key::from_bytes(sub.name.as_bytes().to_vec()),
+                    saved_meta(&saved),
+                );
+            }
+            update_meta(
+                ctx,
+                id,
+                "_wp_attachment_metadata",
+                &Value::Array(meta.clone()),
+            )?;
+        }
+    }
+    update_meta(ctx, id, "_wp_attachment_metadata", &Value::Array(meta))?;
+    Ok(())
+}
+
 fn saved_meta(saved: &wprs_media::editor::Saved) -> Value {
     Value::Array(assoc_value(vec![
         ("file", Value::String(saved.file.clone())),
@@ -1045,6 +1233,54 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
         {
             return create_image_subsizes(ctx, id, file, &data, &size, basedir, generate_sub_sizes);
         }
+    }
+    if mime == "audio/mpeg"
+        && file
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("mp3"))
+    {
+        // wp_attachment_is( 'audio' ): wp_read_audio_metadata(). Without an
+        // embedded picture there is no cover image to attach.
+        for hook in ["wp_read_audio_metadata", "wp_audio_extensions"] {
+            if ctx.hooks().has(hook, None, None).to_bool() {
+                return unsupported(format!("{hook} callbacks"));
+            }
+        }
+        let mut meta = PhpArray::new();
+        for (name, value) in wprs_media::id3::read_audio_metadata(&data)? {
+            let value = match value {
+                wprs_media::id3::AudioValue::Int(n) => Value::Int(n),
+                wprs_media::id3::AudioValue::Float(f) => Value::Float(f),
+                wprs_media::id3::AudioValue::Bool(b) => Value::Bool(b),
+                wprs_media::id3::AudioValue::Text(t) => Value::String(t.into_bytes()),
+            };
+            meta.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        }
+        return Ok(meta);
+    }
+    if mime == "video/mp4"
+        && file
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
+    {
+        // wp_attachment_is( 'video' ): wp_read_video_metadata(); no cover
+        // image without an embedded picture.
+        for hook in ["wp_read_video_metadata", "wp_video_extensions"] {
+            if ctx.hooks().has(hook, None, None).to_bool() {
+                return unsupported(format!("{hook} callbacks"));
+            }
+        }
+        let mut meta = PhpArray::new();
+        for (name, value) in wprs_media::id3::read_video_metadata(&data)? {
+            let value = match value {
+                wprs_media::id3::AudioValue::Int(n) => Value::Int(n),
+                wprs_media::id3::AudioValue::Float(f) => Value::Float(f),
+                wprs_media::id3::AudioValue::Bool(b) => Value::Bool(b),
+                wprs_media::id3::AudioValue::Text(t) => Value::String(t.into_bytes()),
+            };
+            meta.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        }
+        return Ok(meta);
     }
     if mime.starts_with("video/") || mime.starts_with("audio/") {
         return unsupported("audio and video attachment metadata (getID3)");

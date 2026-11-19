@@ -76,6 +76,7 @@ foreach ($roles as $role) {
     wp_set_current_user($user->ID);
     $out['users'][$role]['nonces'] = ['general-options' => wp_create_nonce('general-options')];
     $out['users'][$role]['nonces']['reading-options'] = wp_create_nonce('reading-options');
+    $out['users'][$role]['nonces']['dismiss-new-admin-email'] = wp_create_nonce('dismiss-' . get_current_blog_id() . '-new_admin_email');
     wp_set_current_user(0);
     unset($_COOKIE[LOGGED_IN_COOKIE]);
     // The dashboard's Quick Draft keeps one auto-draft per author; a user who

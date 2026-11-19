@@ -25,7 +25,7 @@ mod global_styles;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};
-pub use post_save::wp_insert_draft_page;
+pub use post_save::{wp_insert_draft_page, wp_update_post_fields};
 pub mod json;
 mod media;
 mod media_sideload;
@@ -53,6 +53,14 @@ mod terms;
 mod themes;
 mod type_objects;
 pub mod url;
+mod user_requests;
+pub use user_requests::{
+    REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
+    mark_user_request_user_notified, user_request_admin_notified, user_request_user_notified,
+    wp_create_user_request, wp_delete_user_request, wp_generate_user_request_key,
+    wp_personal_data_cleanup_requests, wp_privacy_account_request_confirmed,
+    wp_privacy_completed_request,
+};
 mod users;
 mod view_config;
 
@@ -150,6 +158,28 @@ pub trait RestContext:
     /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         Err("get_available_languages".into())
+    }
+    /// wp_set_comment_status()'s 'approve' case adds
+    /// wp_new_comment_notify_postauthor to the wp_set_comment_status action
+    /// for the rest of the request. Called before the write with the status
+    /// being set (`approving` for 'approve'/'1'): records the add_action and
+    /// refuses what the callback could not do. Default: mail is unavailable.
+    fn comment_status_notify_check(
+        &mut self,
+        _comment_id: i64,
+        _status: &[u8],
+        approving: bool,
+    ) -> Result<(), String> {
+        if approving {
+            Err("approving comments (post author notification mail)".into())
+        } else {
+            Ok(())
+        }
+    }
+    /// do_action( 'wp_set_comment_status', $comment_id, $status ) with the
+    /// callback above when it was added.
+    fn comment_status_set(&mut self, _comment_id: i64) -> Result<(), String> {
+        Ok(())
     }
 }
 
@@ -307,6 +337,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/media/(?P<id>[\d]+)"
                 | r"/wp/v2/media/(?P<id>[\d]+)/sideload"
                 | r"/wp/v2/media/(?P<id>[\d]+)/finalize"
+                | r"/wp/v2/media/(?P<id>[\d]+)/post-process"
                 | "/wp/v2/posts"
                 | "/wp/v2/pages"
                 | "/wp/v2/blocks"
@@ -321,6 +352,8 @@ fn logged_in_ported(route: &str) -> bool {
                 | font_families::FAMILY
                 | font_families::FACES
                 | font_families::FACE
+                | font_families::COLLECTIONS
+                | font_families::COLLECTION
                 | r"/wp/v2/menus/(?P<id>[\d]+)"
                 | "/wp/v2/comments"
                 | r"/wp/v2/categories/(?P<id>[\d]+)"
@@ -555,6 +588,9 @@ fn permission<C: RestContext>(
         (font_families::FACES, "GET") => font_families::get_items_permission(ctx, true),
         (font_families::FAMILY, "GET") => font_families::get_item_permission(ctx, matched, false),
         (font_families::FACE, "GET") => font_families::get_item_permission(ctx, matched, true),
+        (font_families::COLLECTIONS | font_families::COLLECTION, "GET") => {
+            font_families::collections_permission(ctx)
+        }
         (font_families::FAMILIES | font_families::FACES, "POST") => {
             font_families::create_permission(ctx)
         }
@@ -647,6 +683,10 @@ fn permission<C: RestContext>(
         ("/wp/v2/media", "POST") => media_writes::create_permission(ctx, args, upload_type),
         (media_sideload::SIDELOAD_ROUTE | media_sideload::FINALIZE_ROUTE, "POST") => {
             media_sideload::permission(ctx, matched)
+        }
+        // post_process_item_permissions_check(): update_item_permissions_check().
+        (media_sideload::POST_PROCESS_ROUTE, "POST") => {
+            posts::write_permission(ctx, &posts::ATTACHMENT, matched, false)
         }
         (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
@@ -929,6 +969,24 @@ fn is_media_upload(route: &[u8], method: &str) -> bool {
         .is_some_and(|id| !id.is_empty() && id.iter().all(u8::is_ascii_digit))
 }
 
+/// Whether a request is a font library write (POST to the font families
+/// collection, a font family or its font faces). PHP parses multipart
+/// bodies into $_POST/$_FILES for POST requests only.
+fn is_font_write(route: &[u8], method: &str) -> bool {
+    if method != "POST" {
+        return false;
+    }
+    let lower = route.to_ascii_lowercase();
+    let Some(rest) = lower.strip_prefix(b"/wp/v2/font-families") else {
+        return false;
+    };
+    let Some(rest) = rest.strip_prefix(b"/").filter(|_| !rest.is_empty()) else {
+        return rest.is_empty();
+    };
+    let id = rest.strip_suffix(b"/font-faces").unwrap_or(rest);
+    !id.is_empty() && id.iter().all(u8::is_ascii_digit)
+}
+
 fn content_type_is(content_type: Option<&[u8]>, expected: &[u8]) -> bool {
     content_type.is_some_and(|value| {
         value
@@ -975,6 +1033,19 @@ fn request_arguments<C: RestContext>(
             return unsupported("form-encoded REST upload bodies");
         }
         return Ok((arguments, None));
+    }
+    if is_font_write(route, method) && content_type_is(content_type, b"multipart/form-data") {
+        // The font library sends its settings (and font face files) as
+        // multipart/form-data.
+        let parsed =
+            media_writes::parse_multipart_files(body, content_type.unwrap_or_default(), b"")?;
+        for (name, value) in &parsed.fields {
+            if media_writes::split_indexed_field(name).1.is_some() {
+                return unsupported("indexed multipart fields on font routes");
+            }
+            arguments.insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
+        }
+        return Ok((arguments, Some(parsed)));
     }
     if !body.is_empty() {
         if method == "GET"
@@ -1172,9 +1243,19 @@ fn dispatch<C: RestContext + 'static>(
     if method == "POST"
         && matches!(
             route_pattern,
-            media_sideload::SIDELOAD_ROUTE | media_sideload::FINALIZE_ROUTE
+            media_sideload::SIDELOAD_ROUTE
+                | media_sideload::FINALIZE_ROUTE
+                | media_sideload::POST_PROCESS_ROUTE
         )
         && let Some(mut response) = media_sideload::validate_params(ctx, route_pattern, get)?
+    {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
+    let files: &[(Vec<u8>, media_writes::UploadedFile)] =
+        multipart.as_ref().map_or(&[], |m| m.files.as_slice());
+    if let Some(mut response) =
+        font_families::validate_params(ctx, route_pattern, method, get, files)?
     {
         response.matched_route = Some(matched.index);
         return Ok(response);
@@ -1231,6 +1312,9 @@ fn dispatch<C: RestContext + 'static>(
                     (media_sideload::FINALIZE_ROUTE, "POST") => {
                         media_sideload::finalize(ctx, &matched, get)
                     }
+                    (media_sideload::POST_PROCESS_ROUTE, "POST") => {
+                        media_sideload::post_process(ctx, &matched)
+                    }
                     (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         media_writes::update(ctx, &matched, get)
                     }
@@ -1256,6 +1340,19 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     (templates::PARTS_ITEM, "DELETE") => {
                         templates::delete_item(ctx, &templates::WP_TEMPLATE_PART, &matched, get)
+                    }
+                    (font_families::FAMILIES, "POST") => font_families::create_family(ctx, get),
+                    (font_families::FAMILY, "POST" | "PUT" | "PATCH") => {
+                        font_families::update_family(ctx, &matched, get)
+                    }
+                    (font_families::FAMILY, "DELETE") => {
+                        font_families::delete_family(ctx, &matched, get)
+                    }
+                    (font_families::FACES, "POST") => {
+                        font_families::create_face(ctx, &matched, get, files)
+                    }
+                    (font_families::FACE, "DELETE") => {
+                        font_families::delete_face(ctx, &matched, get)
                     }
                     (r"/wp/v2/global-styles/(?P<id>[\/\d+]+)", "POST" | "PUT" | "PATCH") => {
                         global_styles::update_item(ctx, &matched, get)
@@ -1286,6 +1383,9 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         post_save::update(ctx, &posts::PAGE, &matched, get)
+                    }
+                    ("/wp/v2/users/me", "POST" | "PUT" | "PATCH") => {
+                        users::update_current_item(ctx, get)
                     }
                     ("/wp/v2/settings", "POST" | "PUT" | "PATCH") => {
                         settings::update_item(ctx, get)
@@ -1360,6 +1460,8 @@ fn dispatch<C: RestContext + 'static>(
                     font_families::FAMILY => font_families::get_family(ctx, &matched, &query),
                     font_families::FACES => font_families::get_faces(ctx, &matched, &query),
                     font_families::FACE => font_families::get_face(ctx, &matched, &query),
+                    font_families::COLLECTIONS => font_families::get_collections(ctx, &query),
+                    font_families::COLLECTION => font_families::get_collection(ctx),
                     r"/wp/v2/menus/(?P<id>[\d]+)" => {
                         terms::get_item(ctx, &terms::NAV_MENU, &matched, &query)
                     }
@@ -1749,10 +1851,14 @@ pub fn serve<C: RestContext + 'static>(
     };
     if !matches!(
         method.as_str(),
-        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
+        "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
     ) {
         return unsupported(format!("REST {method} requests"));
     }
+    // A HEAD request runs the route's GET handler (no core route registers
+    // HEAD) and is served without a body.
+    let head = method == "HEAD";
+    let method = if head { "GET".to_string() } else { method };
     let mut headers: Vec<(String, String)> = Vec::new();
     let charset = string_of(
         wprs_options::get(ctx, "blog_charset", None)?,
@@ -1915,6 +2021,14 @@ pub fn serve<C: RestContext + 'static>(
         None => {}
     }
     let status = result.status;
+    if head {
+        // serve_request returns before response_to_data and the echo.
+        return Ok(Response {
+            status,
+            headers,
+            body: Vec::new(),
+        });
+    }
     let data = response_to_data(ctx, get, result)?;
     require_unhooked(ctx, "rest_pre_echo_response")?;
     let body = json::encode(&data)?;

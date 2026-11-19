@@ -23,7 +23,8 @@ pub mod elements;
 mod excerpt;
 pub mod files;
 mod footnotes;
-pub mod gallery;
+mod gallery;
+pub mod gallery_shortcode;
 pub mod global_styles;
 mod latest_comments;
 mod latest_posts;
@@ -34,6 +35,7 @@ mod navigation_items;
 mod overlay_close;
 pub mod page;
 pub mod patterns;
+pub mod playlist_shortcode;
 mod post_navigation;
 mod post_time_to_read;
 mod query_loop;
@@ -135,10 +137,11 @@ pub struct ThemeState {
     pub enqueued_scripts: Vec<String>,
     /// render_block_core_block's static $seen_refs.
     pub seen_block_refs: Vec<i64>,
-    /// gallery_shortcode()'s static $instance.
-    pub gallery_instance: i64,
     /// WP_Duotone's static filter and CSS state.
     pub duotone: duotone::DuotoneState,
+    /// wp_playlist_shortcode's static $is_loaded: wp_playlist_scripts ran,
+    /// so wp_footer prints wp_underscore_playlist_templates.
+    pub playlist_templates: bool,
 }
 pub trait ThemeContext:
     FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext

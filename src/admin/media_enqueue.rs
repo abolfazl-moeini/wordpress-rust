@@ -355,7 +355,8 @@ fn plupload_default_settings(
 }
 
 /// wp_print_media_templates() for a desktop browser.
-pub(crate) fn print_media_templates(ctx: &mut Ctx) -> Result<String> {
+/// `deprecated`: $_GET['error'] is 'deprecated' (the media.php redirect).
+pub(crate) fn print_media_templates(ctx: &mut Ctx, deprecated: bool) -> Result<String> {
     require_unhooked(ctx, "image_size_names_choose")?;
     for hook in [
         "pre-upload-ui",
@@ -376,9 +377,16 @@ pub(crate) fn print_media_templates(ctx: &mut Ctx) -> Result<String> {
     } else {
         "View media file"
     };
-    let html = MEDIA_TEMPLATES
+    let mut html = MEDIA_TEMPLATES
         .replace("{site}", &site)
         .replace("{view_media_text}", view);
+    if deprecated {
+        let anchor = "<div class=\"attachment-media-view {{ data.orientation }}\">\n\t\t\t\t\t\t<h2 class=\"screen-reader-text\">Attachment Preview</h2>";
+        if !html.contains(anchor) {
+            return Err("media templates without the two-column details".into());
+        }
+        html = html.replacen(anchor, "<div class=\"attachment-media-view {{ data.orientation }}\">\n\t\t\t<div id=\"message\" class=\"notice error\"><p>The Edit Media screen is deprecated as of WordPress 6.3. Please use the Media Library instead.</p></div>\t\t\t<h2 class=\"screen-reader-text\">Attachment Preview</h2>", 1);
+    }
     if !super::cross_origin::enabled(ctx) {
         return Ok(html);
     }

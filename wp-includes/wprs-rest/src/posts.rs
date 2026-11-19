@@ -151,6 +151,10 @@ pub(crate) const WP_TEMPLATE_PART: PostType = site_type(
 );
 /// register_post_type( 'wp_navigation' ): title, editor and revisions.
 pub(crate) const WP_NAVIGATION: PostType = site_type("wp_navigation", "navigation", &[], false);
+/// register_post_type( 'wp_font_family' ): title only (no revisions).
+pub(crate) const WP_FONT_FAMILY: PostType =
+    site_type("wp_font_family", "font-families", &[], false);
+pub(crate) const WP_FONT_FACE: PostType = site_type("wp_font_face", "font-faces", &[], false);
 pub(crate) const ATTACHMENT: PostType = PostType {
     name: "attachment",
     rest_base: "media",
@@ -558,12 +562,9 @@ fn post_class<C: RestContext>(
         classes.push(b"post-password-protected".to_vec());
     }
     // current_theme_supports( 'post-thumbnails' ) (block themes add it in
-    // _add_default_theme_supports()) && has_post_thumbnail(), and
-    // is_attachment() is false outside an attachment page.
+    // _add_default_theme_supports) && has_post_thumbnail() && !
+    // is_attachment() (never in REST) && ! $post_password_required.
     let thumbnail = thumbnail_id(ctx, post, data)?;
-    if !ctx.is_block_theme() {
-        return unsupported("post-thumbnails support of classic themes");
-    }
     require_unhooked(ctx, "current_theme_supports-post-thumbnails")?;
     let has_thumbnail = apply_filters(
         ctx,
@@ -737,6 +738,21 @@ fn prepare_item<C: RestContext + 'static>(
         Vec::new()
     } else {
         excerpt
+    };
+    // insert_hooked_blocks_into_rest_response() for the content-like post
+    // types: with content.raw in the response (the edit context) and a
+    // non-empty rendered content, the_content runs again on the raw content
+    // after the rest of the response, and its output replaces the first
+    // render (counters such as gallery instances advance twice).
+    let rendered_content = if edit
+        && matches!(ty.name, "post" | "page" | "wp_block" | "wp_navigation")
+        && !ty.synced_pattern
+        && !field(post, "post_content").is_empty()
+        && !rendered_content.is_empty()
+    {
+        content::the_content(ctx, &field(post, "post_content"))?
+    } else {
+        rendered_content
     };
     if password_filter {
         ctx.hooks().remove(
@@ -1139,23 +1155,26 @@ fn prepare_links<C: RestContext>(
         );
     }
     if featured != 0 {
-        // rest_url( rest_get_route_for_post( $featured_media ) ): '' (the
-        // index URL) when the thumbnail post does not exist.
-        require_unhooked(ctx, "rest_route_for_post")?;
-        let route = match get_post(ctx, featured)? {
-            None => Vec::new(),
-            Some(media) if field(&media, "post_type") == b"attachment" => {
-                format!("/wp/v2/media/{featured}").into_bytes()
-            }
-            Some(_) => return unsupported("featured media of other post types"),
+        // 'publish' === get_post_status( $featured_media ) or read_post.
+        let attachment = get_post(ctx, featured)?;
+        let public = match &attachment {
+            Some(row) => wprs_feeds::permalinks::get_post_status(ctx, row)? == b"publish",
+            None => false,
         };
-        let href = rest_url(ctx, &route)?;
-        add_link(
-            &mut links,
-            "https://api.w.org/featuredmedia",
-            href,
-            vec![("embeddable".into(), Value::Bool(true))],
-        );
+        if public || crate::can(ctx, b"read_post", &[Value::Int(featured)])? {
+            require_unhooked(ctx, "rest_route_for_post")?;
+            match attachment.as_ref().map(|row| field(row, "post_type")) {
+                Some(t) if t == b"attachment" => {}
+                _ => return unsupported("featured media that is not an attachment"),
+            }
+            let href = rest_url(ctx, format!("/wp/v2/media/{featured}").as_bytes())?;
+            add_link(
+                &mut links,
+                "https://api.w.org/featuredmedia",
+                href,
+                vec![("embeddable".into(), Value::Bool(true))],
+            );
+        }
     }
     if ty.media {
         crate::media::attached_to_link(ctx, post, &mut links)?;
@@ -1475,6 +1494,52 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         args.push(("tax_query", Value::Array(array)));
     }
     args.push(("post_type", text(ty.name.as_bytes())));
+    if ty.media {
+        // WP_REST_Attachments_Controller::prepare_items_query(): media_type and
+        // mime_type limit post_mime_type to get_media_types() entries.
+        let allowed =
+            wprs_media::mime::allowed_mime_types(crate::can(ctx, b"unfiltered_html", &[])?);
+        let mut media_types: Vec<(String, Vec<String>)> = Vec::new();
+        for (_, mime) in &allowed {
+            let top = mime.split('/').next().unwrap_or_default().to_string();
+            match media_types.iter_mut().find(|(t, _)| *t == top) {
+                Some((_, list)) => list.push((*mime).to_string()),
+                None => media_types.push((top, vec![(*mime).to_string()])),
+            }
+        }
+        let mut all: Vec<String> = Vec::new();
+        for ty_name in q.list("media_type").unwrap_or_default() {
+            if let Some((_, list)) = media_types
+                .iter()
+                .find(|(t, _)| t.as_bytes() == ty_name.as_slice())
+            {
+                all.extend(list.iter().cloned());
+            }
+        }
+        for mime in q.list("mime_type").unwrap_or_default() {
+            let mime = String::from_utf8_lossy(mime).into_owned();
+            let top = mime.split('/').next().unwrap_or_default();
+            if media_types
+                .iter()
+                .any(|(t, list)| t == top && list.contains(&mime))
+            {
+                all.push(mime);
+            }
+        }
+        // array_values( array_unique( $all_mime_types ) ).
+        let mut unique: Vec<String> = Vec::new();
+        for mime in all {
+            if !unique.contains(&mime) {
+                unique.push(mime);
+            }
+        }
+        if !unique.is_empty() {
+            args.push((
+                "post_mime_type",
+                list(unique.iter().map(|m| text(m.as_bytes())).collect()),
+            ));
+        }
+    }
     if !args.iter().any(|(n, _)| *n == "ignore_sticky_posts") {
         args.push(("ignore_sticky_posts", Value::Bool(true)));
     }
@@ -1487,6 +1552,9 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
     }
     let mut query = WpQuery::default();
+    // isset( $query_args['s'] ) for attachments: wp_allow_query_attachment_by_filename.
+    query.allow_query_attachment_by_filename =
+        ty.media && vars.get(&Key::from_bytes(b"s".to_vec())).is_some();
     query.query(ctx, vars.clone())?;
     let ids: Vec<i64> = query.posts.iter().map(post_id).collect();
     let all_terms = object_terms(ctx, ty, &ids)?;

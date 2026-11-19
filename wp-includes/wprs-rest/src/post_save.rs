@@ -354,7 +354,7 @@ fn gmt_from_date<C: RestContext>(ctx: &mut C, local: &[u8]) -> Result<Vec<u8>, R
         .into_bytes())
 }
 
-fn timestamp(gmt: &[u8]) -> Result<i64, RestError> {
+pub(crate) fn timestamp(gmt: &[u8]) -> Result<i64, RestError> {
     std::str::from_utf8(gmt)
         .ok()
         .and_then(|value| NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S").ok())
@@ -411,8 +411,10 @@ pub(crate) fn unique_post_slug<C: RestContext>(
     let bad = if ty.hierarchical {
         let rest = slug.strip_prefix(b"page").unwrap_or(&slug);
         !rest.is_empty() && rest.iter().all(u8::is_ascii_digit)
-    } else {
+    } else if ty.name == "post" {
         conflicts_with_date_archive(ctx, &slug, id)?
+    } else {
+        false
     };
     if !(taken || feeds.contains(&slug.as_slice()) || slug == b"embed" || bad) {
         return Ok(slug);
@@ -650,7 +652,11 @@ fn meta_hooks<C: RestContext>(ctx: &mut C, key: &str) -> Result<(), RestError> {
     Ok(())
 }
 
-fn meta_values<C: RestContext>(ctx: &mut C, id: i64, key: &str) -> Result<Vec<Vec<u8>>, RestError> {
+pub(crate) fn meta_values<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    key: &str,
+) -> Result<Vec<Vec<u8>>, RestError> {
     let prefix = ctx.table_prefix();
     Ok(ctx.query_column(&format!(
         "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = {} ORDER BY meta_id",
@@ -1204,6 +1210,16 @@ fn insert_post_inner<C: RestContext>(
 /// wp_after_insert_post( $post, true, ... ): wp_save_post_revision_on_insert.
 pub(crate) fn after_insert_revision<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
+    // wp_save_post_revision: post_type_supports( $post->post_type, 'revisions' ).
+    let post_type = ctx.query_column(&format!(
+        "SELECT post_type FROM {prefix}posts WHERE ID = {id}"
+    ))?;
+    if post_type
+        .first()
+        .is_some_and(|t| matches!(t.as_slice(), b"wp_font_family" | b"wp_font_face"))
+    {
+        return Ok(());
+    }
     if !ctx
         .query_rows(&format!("SELECT meta_key FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_ignored_hooked_blocks' LIMIT 1"))?
         .is_empty()
@@ -1668,4 +1684,28 @@ pub fn wp_insert_draft_page<C: RestContext>(
         ("post_type", b"page".to_vec()),
     ];
     Ok(insert_post_with(ctx, &posts::PAGE, None, &prepared, false, false)?.ok())
+}
+
+/// wp_update_post( $postarr ) from wp-admin's edit_post() for a post or
+/// page: the given (unslashed) fields over the stored row, then
+/// wp_after_insert_post with its revision. Ok(Err(code)) is the WP_Error
+/// wp_insert_post returns.
+pub fn wp_update_post_fields<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    fields: Vec<(&'static str, Vec<u8>)>,
+) -> Result<Result<i64, &'static str>, RestError> {
+    let before = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let ty = match field(&before, "post_type").as_slice() {
+        b"post" => &posts::POST,
+        b"page" => &posts::PAGE,
+        _ => return unsupported("wp_update_post for other post types"),
+    };
+    let prepared: Prepared = fields;
+    Ok(
+        match insert_post_with(ctx, ty, Some(before), &prepared, false, false)? {
+            Ok(id) => Ok(id),
+            Err(error) => Err(error.code),
+        },
+    )
 }

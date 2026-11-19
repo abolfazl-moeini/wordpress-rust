@@ -9,8 +9,9 @@ Carry the next task forward through automatic continuations until the spec's
 acceptance criteria are met. Commit verified slices regularly.
 
 This is an active implementation goal, not a claim that the app can run while
-closed or that the machine will remain awake. A genuine blocker may need owner
-input; continue any independent authorized work while that question is open.
+closed or that the machine will remain awake. Owner instruction 2026-11-20: no
+questions go to the owner. Every decision is delegated, so decide it, record it
+and continue (see AGENTS.md).
 Never hide parity failures or claim unfinished milestones are complete.
 
 Docker remains deferred. Use the native PHP/MySQL reference. Read `AGENTS.md`
@@ -77,7 +78,9 @@ Security and data integrity still apply to every implemented path.
 - [x] Main-query port: WP::parse_request (plain permalinks), WP_Query and WP_Tax_Query for anonymous requests; 86 URLs match PHP (vars, flags, SQL, IDs, counts).
 - [x] Media REST uploads (raw and multipart), attachment updates and force deletes, content srcset (`media:upload`).
 - [x] Media admin: media-new.php (all roles) and async-upload.php short-form uploads.
-- [ ] Media admin: upload.php (grid default and list mode), post.php for attachments, async-upload.php fetch/long forms and errors.
+- [x] Media admin: upload.php (grid and list mode, bulk actions), post.php for attachments, async-upload.php fetch=3 and upload-attachment, media modal Ajax.
+- [x] Media: audio/video uploads (untagged CBR MP3, single-track H.264 MP4 via narrow getID3 ports), their edit screens and modal data, [audio]/[video]/[playlist] with the mediaelement assets.
+- [ ] Media: EXIF rotation and REST image editing (owner decisions: re-encoded file sizes, random edit names); async-upload.php long form (legacy get_media_item) and error notices (uniqid IDs, owner decision).
 - [ ] Image sub-size comparison rule (owner decision; evidence from `harness/media_sizes_report.py`).
 - [ ] Remaining query branches (category__*/tag__* done): date queries, page paths, attachments, meta queries, rewrite rules, logged-in visibility.
 - [x] WP_HTML_Tag_Processor port (tokenizer, attributes, classes, lexical updates, bookmarks, text): 2,048 golden programs match PHP.

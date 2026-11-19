@@ -40,6 +40,9 @@ enum Arg {
     Slugs,
     /// An array-of-strings argument without a sanitize callback (wp_parse_list).
     Strings,
+    /// The attachments controller's `media_type`: an array whose items are
+    /// one of get_media_types()' keys.
+    MediaTypes,
     /// A taxonomy filter (`categories`, `tags_exclude`, ...) in its
     /// term-ID-list form; the object form is not ported.
     Terms,
@@ -121,6 +124,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     }
     if route == crate::media_sideload::SIDELOAD_ROUTE
         || route == crate::media_sideload::FINALIZE_ROUTE
+        || route == crate::media_sideload::POST_PROCESS_ROUTE
     {
         // id, image_size, convert_format and sub_sizes are validated by
         // media_sideload::validate_params; no query arguments are registered.
@@ -181,6 +185,13 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         // `id` is read and sanitized by the handler (_sanitize_template_id).
         return Some(vec![("id", Arg::Free), ("context", Context)]);
     }
+    if route == crate::font_families::COLLECTIONS {
+        // get_collection_params without search.
+        return Some(vec![("context", Context), PAGE, PER_PAGE]);
+    }
+    if route == crate::font_families::COLLECTION {
+        return Some(vec![("slug", Unported), ("context", Context)]);
+    }
     if route == "/wp/v2/themes" {
         // get_collection_params registers only `status` (no context).
         return Some(vec![("status", Arg::ThemeStatuses)]);
@@ -199,8 +210,9 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 max: None,
             };
             args.extend([PAGE, PER_PAGE]);
-            // Attachment searches also match file names (not ported).
-            args.extend(unported(&["search"]));
+            // Attachment searches also match file names
+            // (wp_allow_query_attachment_by_filename).
+            args.push(("search", Search));
             args.extend([("after", Arg::DateTime), ("modified_after", Arg::DateTime)]);
             args.extend([("author", IntArray), ("author_exclude", IntArray)]);
             args.extend([
@@ -216,7 +228,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.extend(unported(&["search_columns"]));
             args.push(("slug", Arg::Slugs));
             args.push(("status", Arg::MediaStatuses));
-            args.extend(unported(&["media_type", "mime_type"]));
+            args.extend([("media_type", Arg::MediaTypes), ("mime_type", Arg::Strings)]);
         }
         // The posts collection parameters without dates, search, search
         // columns and status; orderby id or include; faces also drop slug.
@@ -722,6 +734,8 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::font_families::FAMILY
                                 | crate::font_families::FACES
                                 | crate::font_families::FACE
+                                | crate::font_families::COLLECTIONS
+                                | crate::font_families::COLLECTION
                                 | "/wp/v2/comments"
                                 | "/wp/v2/users/me"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"
@@ -985,6 +999,38 @@ pub(crate) fn validate<C: crate::RestContext>(
                 Value::String(s) => query.strings.push((name, s.clone())),
                 _ => return unsupported(format!("non-string {name} arguments")),
             },
+            Arg::MediaTypes => {
+                // get_media_types() keys, in the allowed MIME table's order.
+                const TYPES: [&str; 5] = ["image", "video", "text", "application", "audio"];
+                let items = parse_list_values(value)?;
+                let mut types = Vec::new();
+                for (at, item) in items.iter().enumerate() {
+                    match item {
+                        Value::String(s) if TYPES.iter().any(|t| t.as_bytes() == s.as_slice()) => {
+                            types.push(s.clone())
+                        }
+                        Value::String(_) | Value::Int(_) => {
+                            invalid.push(Invalid {
+                                name,
+                                code: "rest_not_in_enum",
+                                message: format!(
+                                    "media_type[{at}] is not one of image, video, text, application, and audio."
+                                ),
+                                data: Value::Null,
+                            });
+                            break;
+                        }
+                        _ => return unsupported("non-scalar media types"),
+                    }
+                }
+                if types.len() == items.len() {
+                    query.raw.insert(
+                        key(name),
+                        crate::list(types.iter().map(|s| text(s)).collect()),
+                    );
+                    query.lists.push((name, types));
+                }
+            }
             Arg::ThemeStatuses => {
                 let items = parse_list_values(value)?;
                 let mut statuses = Vec::new();

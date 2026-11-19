@@ -396,6 +396,12 @@ $add('xmlrpc-get-query', $base . '/xmlrpc.php?foo=bar');
 $add('ajax-anonymous', $base . '/wp-admin/admin-ajax.php?action=wprs-missing');
 $add('ajax-no-action', $base . '/wp-admin/admin-ajax.php');
 $add('ajax-empty-action', $base . '/wp-admin/admin-ajax.php?action=');
+// wp_ajax_rest_nonce() for the fixed administrator session (auth cookie).
+$add('ajax-rest-nonce', $base . '/wp-admin/admin-ajax.php?action=rest-nonce');
+$corpus[array_key_last($corpus)]['headers'] = ['Cookie' => AUTH_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie(1, 2000000000, 'auth', $session_token))];
+// HEAD runs as GET without a body (template-loader.php exit_on_http_head).
+$add('head-home', $base . '/');
+$corpus[array_key_last($corpus)]['method'] = 'HEAD';
 // REST index, namespace indexes and the search route.
 foreach ([
     'rest-index' => '/',

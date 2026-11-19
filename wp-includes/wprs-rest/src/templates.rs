@@ -809,11 +809,28 @@ fn prepare_for_database<C: RestContext>(
     ty: &TemplateType,
     template: Option<&wprs_theme::block_templates::BlockTemplate>,
     args: &PhpArray,
-) -> Result<Changes, RestError> {
-    for name in ["is_wp_suggestion", "author", "status", "type", "plugin"] {
-        if arg(args, name).is_some_and(Value::to_bool) {
-            return unsupported(format!("template writes with the {name} argument"));
-        }
+) -> Result<Result<Changes, RestErrorResponse>, RestError> {
+    // The schema validates `status` (one of the non-internal statuses) and
+    // `type` (a string); prepare_item_for_database ignores both, and the
+    // read-only `plugin` is not an argument.
+    match arg(args, "status") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(status))
+            if [
+                b"publish".as_slice(),
+                b"future",
+                b"draft",
+                b"pending",
+                b"private",
+            ]
+            .contains(&status.as_slice()) => {}
+        Some(_) => return unsupported("template status arguments the schema rejects"),
+    }
+    if !matches!(
+        arg(args, "type"),
+        None | Some(Value::Null | Value::String(_))
+    ) {
+        return unsupported("non-string template type arguments");
     }
     let mut changes = Changes {
         prepared: Vec::new(),
@@ -893,6 +910,22 @@ fn prepare_for_database<C: RestContext>(
             }
         }
     }
+    if ty.name == "wp_template"
+        && let Some(suggestion) =
+            arg(args, "is_wp_suggestion").filter(|v| !matches!(v, Value::Null))
+    {
+        // meta_input = wp_parse_args( array( 'is_wp_suggestion' => ... ),
+        // $changes->meta_input = array() ): the origin meta is dropped.
+        // The argument is not in the schema, so it arrives unsanitized.
+        let stored = match suggestion {
+            Value::Bool(true) => b"1".to_vec(),
+            Value::Bool(false) => Vec::new(),
+            Value::Int(i) => i.to_string().into_bytes(),
+            Value::String(s) => s.clone(),
+            _ => return unsupported("is_wp_suggestion values outside scalars"),
+        };
+        changes.meta = vec![("is_wp_suggestion", stored)];
+    }
     if ty.name == "wp_template_part" {
         let area = match arg(args, "area") {
             Some(Value::String(area)) => Some(wprs_theme::block_templates::filter_area(
@@ -915,10 +948,42 @@ fn prepare_for_database<C: RestContext>(
             changes.terms.push(("wp_template_part_area", area));
         }
     }
+    // `author`: the schema's integer, sanitized by rest_parse_request_arg.
+    let author = match arg(args, "author") {
+        None | Some(Value::Null) => 0,
+        Some(Value::Int(author)) => *author,
+        Some(Value::String(s))
+            if !s.is_empty() && s.len() < 10 && s.iter().all(u8::is_ascii_digit) =>
+        {
+            Value::String(s.clone()).to_int()
+        }
+        Some(_) => return unsupported("template author arguments outside integers"),
+    };
+    if author != 0 {
+        if author != wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64 {
+            let prefix = ctx.table_prefix();
+            if author < 0
+                || ctx
+                    .query_column(&format!(
+                        "SELECT ID FROM {prefix}users WHERE ID = {author} LIMIT 1"
+                    ))?
+                    .is_empty()
+            {
+                return Ok(Err(RestErrorResponse {
+                    code: "rest_invalid_author",
+                    message: "Invalid author ID.",
+                    status: 400,
+                }));
+            }
+        }
+        changes
+            .prepared
+            .push(("post_author", author.to_string().into_bytes()));
+    }
     // rest_pre_insert_{$post_type}: inject_ignored_hooked_blocks_metadata_attributes
     // returns the changes unchanged when no blocks are hooked.
     require_unhooked(ctx, &format!("rest_pre_insert_{}", ty.name))?;
-    Ok(changes)
+    Ok(Ok(changes))
 }
 
 /// The template's post, inserted or updated, with its terms and meta.
@@ -1047,7 +1112,10 @@ pub(crate) fn update_item<C: RestContext + 'static>(
         };
         return prepare_template(ctx, ty, template, "edit").map(Ok);
     }
-    let changes = prepare_for_database(ctx, ty, Some(&template), args)?;
+    let changes = match prepare_for_database(ctx, ty, Some(&template), args)? {
+        Ok(changes) => changes,
+        Err(error) => return Ok(Err(error)),
+    };
     let result = if template.source == "custom" {
         let Some(before) = before else {
             return unsupported("custom templates without a post");
@@ -1090,7 +1158,10 @@ pub(crate) fn create_item<C: RestContext + 'static>(
         }
         _ => return unsupported("template creation without a plain slug"),
     };
-    let mut changes = prepare_for_database(ctx, ty, None, args)?;
+    let mut changes = match prepare_for_database(ctx, ty, None, args)? {
+        Ok(changes) => changes,
+        Err(error) => return Ok(Err(error)),
+    };
     changes.prepared.push(("post_name", slug));
     let post_id = match save(ctx, ty, None, &changes)? {
         Ok(id) => id,

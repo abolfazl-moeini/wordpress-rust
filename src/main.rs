@@ -6,18 +6,21 @@ mod autoload_vectors;
 mod block_vectors;
 mod cache_vectors;
 mod cap_check;
+mod comment_notify;
 mod comment_post;
 pub mod config;
 mod cron;
 mod escaping_vectors;
 mod hook_vectors;
 mod html_vectors;
+mod install;
 mod login;
 mod login_post;
 mod option_vectors;
 mod parity;
 mod render_vectors;
 mod sanitize_option_vectors;
+mod setup_config;
 mod tag_vectors;
 mod texturize_vectors;
 mod transient_vectors;
@@ -211,6 +214,11 @@ struct Ctx {
     unported_write_constant: Option<&'static str>,
     /// _show_post_preview() verified the preview nonce on this request.
     show_post_preview: bool,
+    /// wp_set_comment_status( ..., 'approve' ) added
+    /// wp_new_comment_notify_postauthor to the wp_set_comment_status action.
+    comment_status_notify: bool,
+    /// wp_mail delivery settings (`[mail]`).
+    mail: Arc<wprs_mail::MailConfig>,
 }
 
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
@@ -272,9 +280,13 @@ impl wprs_options::OptionsContext for Ctx {
             .map_err(|_| wprs_options::OptionError::Database)
     }
     fn option_value(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, wprs_options::OptionError> {
-        self.database
-            .option_value(&mut self.connection, name)
-            .map_err(|_| wprs_options::OptionError::Database)
+        match self.database.option_value(&mut self.connection, name) {
+            Ok(value) => Ok(value),
+            // get_option() suppresses database errors while installing: the
+            // options table of an empty database does not exist yet.
+            Err(_) if self.installing => Ok(None),
+            Err(_) => Err(wprs_options::OptionError::Database),
+        }
     }
 }
 
@@ -370,6 +382,9 @@ struct Boot {
     secrets: Arc<wprs_auth::cookie::Secrets>,
     unported_login_constant: Option<&'static str>,
     unported_write_constant: Option<&'static str>,
+    mail: Arc<wprs_mail::MailConfig>,
+    /// Setup mode (an empty database): install.php runs the installation.
+    setup: Option<install::Setup>,
 }
 
 /// Constants whose REST post-write effects (trash lifetime, revision limits,
@@ -411,7 +426,15 @@ const LOGIN_CONSTANTS: &[&str] = &[
 ];
 
 async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
-    let method = request.method().to_string();
+    // HEAD runs as GET and sends the headers only: template-loader.php exits
+    // on HEAD (exit_on_http_head) and the REST server matches HEAD to GET
+    // routes and drops the body.
+    let head = request.method() == axum::http::Method::HEAD;
+    let method = if head {
+        "GET".to_string()
+    } else {
+        request.method().to_string()
+    };
     let path = request.uri().path().to_string();
     let query = request.uri().query().unwrap_or("").to_string();
     let request_ip = request
@@ -549,7 +572,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         let mut ctx = Ctx {
             method,
             utf8_charset: None,
-            installing: false,
+            installing: state.setup.as_ref().is_some_and(install::Setup::pending),
             roles: Default::default(),
             protocols: Default::default(),
             kses: Default::default(),
@@ -583,13 +606,25 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
             show_post_preview: false,
+            comment_status_notify: false,
+            mail: Arc::clone(&state.mail),
         };
         ctx.theme.mobile = mobile;
         if conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
             return;
         }
-        let response = match dispatch(&mut ctx, &path, &query) {
+        let routed = if path == "/wp-admin/setup-config.php" {
+            setup_config::config_exists(&query, &ctx.rest_body.0, ctx.rest_body.1.as_deref())
+                .map(Some)
+        } else if path == "/wp-admin/install.php" {
+            install::serve(&mut ctx, &state, &query)
+        } else if state.setup.as_ref().is_some_and(install::Setup::pending) {
+            install::wp_not_installed(&mut ctx)
+        } else {
+            dispatch(&mut ctx, &path, &query)
+        };
+        let response = match routed {
             Ok(Some(feed)) => {
                 let mut response = axum::response::Response::new(axum::body::Body::from(feed.body));
                 *response.status_mut() =
@@ -613,9 +648,106 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         let _ = sender.send(response);
     });
     match receiver.await {
+        Ok(response) if head => {
+            let (parts, _) = response.into_parts();
+            axum::response::Response::from_parts(parts, axum::body::Body::empty())
+        }
         Ok(response) => response,
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+/// The front controller's state: the booted site, or setup-config.php
+/// until a configuration file exists.
+struct Front {
+    boot: std::sync::RwLock<Option<Arc<Boot>>>,
+    setup_config: Option<setup_config::SetupConfig>,
+}
+
+async fn front_entry(
+    State(front): State<Arc<Front>>,
+    request: Request,
+) -> axum::response::Response {
+    let boot = front.boot.read().expect("front lock").clone();
+    match boot {
+        Some(boot) => entry_point(State(boot), request).await.into_response(),
+        None => setup_config::entry(front, request).await,
+    }
+}
+
+/// Boot the site from its configuration file: an installed database, or
+/// setup mode (wp-admin/install.php) for an empty one. Any other unmarked
+/// database is refused (SPEC §5.1). Must run inside the Tokio runtime.
+fn start(
+    config_path: &std::path::Path,
+    asset_root: &std::path::Path,
+    workers: u16,
+) -> Result<Arc<Boot>, Box<dyn std::error::Error + Send + Sync>> {
+    let config = config::Config::read(config_path)?;
+    let disable_cron = config
+        .constant("DISABLE_WP_CRON")
+        .is_some_and(config::Constant::to_bool);
+    let (database, setup) = match wprs_db::Database::connect(&config.database) {
+        Ok(database) => (database, None),
+        Err(error) => match wprs_db::Database::open_empty(&config.database)? {
+            Some(database) => {
+                tracing::info!("Empty database: serving wp-admin/install.php");
+                let defined = |name: &str| config.constant(name).is_some();
+                let setup = install::Setup {
+                    database: config.database.clone(),
+                    force_ssl_admin: matches!(
+                        config.wordpress.get("FORCE_SSL_ADMIN"),
+                        Some(config::Constant::Bool(true))
+                    ),
+                    do_not_upgrade_global_tables: defined("DO_NOT_UPGRADE_GLOBAL_TABLES"),
+                    site_url_constant: defined("WP_SITEURL") || defined("WP_HOME"),
+                    installed: Default::default(),
+                    cron: !disable_cron,
+                    runtime: tokio::runtime::Handle::current(),
+                };
+                (database, Some(setup))
+            }
+            None => return Err(error.into()),
+        },
+    };
+    let mut hooks = wprs_hooks::Registry::default();
+    wprs_options::register_autoload_filter(&mut hooks);
+    wprs_formatting::kses::register_defaults(&mut hooks);
+    wprs_blocks::render::register_defaults(&mut hooks);
+    wprs_feeds::content::register_defaults(&mut hooks);
+    wprs_auth::capabilities::register_defaults(&mut hooks, database.prefix());
+    // user_register's wp_maybe_update_user_counts (registration).
+    wprs_model::user::register_defaults(&mut hooks);
+    let secrets = Arc::new(config.secrets());
+    let unported_login_constant = LOGIN_CONSTANTS
+        .iter()
+        .copied()
+        .find(|name| config.constant(name).is_some());
+    let boot = Arc::new(Boot {
+        mail: Arc::new(config.mail.clone()),
+        asset_root: asset_root.to_path_buf(),
+        secrets,
+        unported_login_constant,
+        unported_write_constant: WRITE_CONSTANTS
+            .iter()
+            .copied()
+            .find(|name| config.constant(name).is_some()),
+        database: Arc::new(database),
+        hooks: Arc::new(hooks),
+        entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
+        workers: rayon::ThreadPoolBuilder::new()
+            .num_threads(usize::from(workers))
+            .thread_name(|i| format!("wprs-request-{i}"))
+            .build()?,
+        setup,
+    });
+    // DISABLE_WP_CRON turns off the in-process scheduler, as it turns
+    // off spawn_cron(); wp-cron.php still answers. In setup mode it
+    // starts once install.php has installed the site.
+    if !disable_cron && boot.setup.is_none() {
+        cron::spawn_scheduler(Arc::clone(&boot));
+    }
+    Ok(boot)
 }
 
 async fn shutdown() {
@@ -647,44 +779,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             workers,
             root,
         } => {
-            let config = config::Config::read(&config)?;
-            let database = wprs_db::Database::connect(&config.database)?;
-            let mut hooks = wprs_hooks::Registry::default();
-            wprs_options::register_autoload_filter(&mut hooks);
-            wprs_formatting::kses::register_defaults(&mut hooks);
-            wprs_blocks::render::register_defaults(&mut hooks);
-            wprs_feeds::content::register_defaults(&mut hooks);
-            wprs_auth::capabilities::register_defaults(&mut hooks, database.prefix());
-            let secrets = Arc::new(config.secrets());
-            let unported_login_constant = LOGIN_CONSTANTS
-                .iter()
-                .copied()
-                .find(|name| config.constant(name).is_some());
             let asset_root = root.canonicalize()?;
             let _ = login::INSTALL_ROOT.set(asset_root.clone());
-            let boot = Arc::new(Boot {
-                asset_root,
-                secrets,
-                unported_login_constant,
-                unported_write_constant: WRITE_CONSTANTS
-                    .iter()
-                    .copied()
-                    .find(|name| config.constant(name).is_some()),
-                database: Arc::new(database),
-                hooks: Arc::new(hooks),
-                entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
-                workers: rayon::ThreadPoolBuilder::new()
-                    .num_threads(usize::from(workers))
-                    .thread_name(|i| format!("wprs-request-{i}"))
-                    .build()?,
+            // Without a configuration file, setup-config.php writes one and
+            // the site boots from it (SPEC §4.5).
+            let front = Arc::new(Front {
+                boot: std::sync::RwLock::new(None),
+                setup_config: (!config.exists()).then(|| setup_config::SetupConfig {
+                    config_path: config.clone(),
+                    asset_root: asset_root.clone(),
+                    workers,
+                    runtime: tokio::runtime::Handle::current(),
+                    failed: std::sync::Mutex::new(None),
+                }),
             });
-            // DISABLE_WP_CRON turns off the in-process scheduler, as it turns
-            // off spawn_cron(); wp-cron.php still answers.
-            if !config
-                .constant("DISABLE_WP_CRON")
-                .is_some_and(config::Constant::to_bool)
-            {
-                cron::spawn_scheduler(Arc::clone(&boot));
+            if front.setup_config.is_some() {
+                tracing::info!("No configuration file: serving wp-admin/setup-config.php");
+            } else {
+                let boot = start(&config, &asset_root, workers)
+                    .map_err(|error| -> Box<dyn std::error::Error> { error })?;
+                *front.boot.write().expect("front lock") = Some(boot);
             }
             let app = Router::new()
                 .route(
@@ -693,9 +807,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         Json(json!({"service": "wprs", "status": "starting-implementation"}))
                     }),
                 )
-                .fallback(entry_point)
+                .fallback(front_entry)
                 .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
-                .with_state(boot);
+                .with_state(front);
             let listener = tokio::net::TcpListener::bind(listen).await?;
             tracing::info!(%listen, workers, "HTTP front end listening");
             axum::serve(
@@ -766,103 +880,22 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 config.wordpress.get("FORCE_SSL_ADMIN"),
                 Some(config::Constant::Bool(true))
             );
-            let mut hooks = wprs_hooks::Registry::default();
-            wprs_options::register_autoload_filter(&mut hooks);
-            wprs_formatting::kses::register_defaults(&mut hooks);
-            wprs_model::user::register_defaults(&mut hooks);
-            wprs_admin::upgrade::register_admin_defaults(&mut hooks);
-            let hooks = Arc::new(hooks);
-            let mut installed = None;
-            let tables = wprs_db::Database::initialize_fresh(
+            let (tables, installed) = install::install_site(
                 &config.database,
-                |database, connection| {
-                    let mut ctx = Ctx {
-                        method: "INSTALL".into(),
-                        utf8_charset: None,
-                        installing: true,
-                        roles: Default::default(),
-                        protocols: Default::default(),
-                        kses: Default::default(),
-                        entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
-                        connection,
-                        database: Arc::new(database),
-                        hooks: wprs_hooks::Hooks::new(Arc::clone(&hooks)),
-                        cache: wprs_cache::ObjectCache::default(),
-                        deferred: None,
-                        texturize: Default::default(),
-                        smilies: Default::default(),
-                        render: Default::default(),
-                        feed: Default::default(),
-                        theme: Default::default(),
-                        request_uri: Vec::new(),
-                        request_host: Vec::new(),
-                        request_ip: None,
-                        user_agent: None,
-                        http_referer: None,
-                        http_origin: None,
-                        cookies: Vec::new(),
-                        wp_nonce: None,
-                        authorization: false,
-                        rest_body: Default::default(),
-                        request_headers: Default::default(),
-                        secrets: Default::default(),
-                        current_user: 0,
-                        caps: Default::default(),
-                        accept: None,
-                        unported_login_constant: None,
-                        unported_write_constant: None,
-                        show_post_preview: false,
-                        method_override: None,
-                    };
-                    let result = (|| {
-                        // The CLI installer validates the address as the setup screen does.
-                        if !wprs_formatting::email::is_email(&mut ctx, admin_email.as_bytes())
-                            .to_bool()
-                        {
-                            return Err(wprs_model::ModelError::Invalid(
-                                "invalid_email",
-                                "Sorry, that is not a valid email address.",
-                            ));
-                        }
-                        let done = wprs_admin::upgrade::wp_install(
-                            &mut ctx,
-                            &wprs_admin::upgrade::Install {
-                                title: title.as_bytes(),
-                                user_name: admin_user.as_bytes(),
-                                user_email: admin_email.as_bytes(),
-                                public: !private,
-                                password: password.as_bytes(),
-                                url: &url,
-                                is_ssl: url.starts_with("https://"),
-                                force_ssl_admin,
-                            },
-                        )?;
-                        // SPEC §5.1 ownership marker, written last in the same transaction.
-                        wprs_options::update(
-                            &mut ctx,
-                            "wprs_db_version",
-                            wprs_php::Value::String(wprs_db::WPRS_DB_VERSION.into()),
-                            &wprs_php::Value::Bool(false),
-                        )?;
-                        Ok(done)
-                    })();
-                    let result = match result {
-                        Ok(done) => {
-                            installed = Some(done);
-                            Ok(())
-                        }
-                        Err(error) => {
-                            tracing::error!(%error, "Installer data initialization failed");
-                            eprintln!("Installation failed: {error}");
-                            Err(wprs_db::DbError::Query(
-                                "Installation failed; data rolled back and no ownership marker was written",
-                            ))
-                        }
-                    };
-                    (ctx.connection, result)
+                Arc::new(config.mail.clone()),
+                &wprs_admin::upgrade::Install {
+                    title: title.as_bytes(),
+                    user_name: admin_user.as_bytes(),
+                    user_email: admin_email.as_bytes(),
+                    public: !private,
+                    password: password.as_bytes(),
+                    url: &url,
+                    is_ssl: url.starts_with("https://"),
+                    force_ssl_admin,
+                    language: b"",
                 },
-            )?;
-            let installed = installed.expect("successful installer result");
+            )
+            .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
             println!(
                 "{}",
                 json!({"tables_created": tables, "url": installed.url, "user_id": installed.user_id,
@@ -956,6 +989,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     unported_login_constant: None,
                     unported_write_constant: None,
                     show_post_preview: false,
+                    comment_status_notify: false,
+                    mail: Default::default(),
                     method_override: None,
                 };
                 ctx.request_uri = path.as_bytes().to_vec();
@@ -1040,6 +1075,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_login_constant: None,
                 unported_write_constant: None,
                 show_post_preview: false,
+                comment_status_notify: false,
+                mail: Default::default(),
                 method_override: None,
             };
             let mut results = Vec::new();
@@ -1117,6 +1154,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 unported_login_constant: None,
                 unported_write_constant: None,
                 show_post_preview: false,
+                comment_status_notify: false,
+                mail: Default::default(),
                 method_override: None,
             };
             let result = transient_vectors::live_probe(&mut ctx);
@@ -1457,6 +1496,8 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         unported_login_constant: None,
         unported_write_constant: None,
         show_post_preview: false,
+        comment_status_notify: false,
+        mail: Default::default(),
         rest_body: Default::default(),
         request_headers: Default::default(),
         method_override: None,
@@ -1943,6 +1984,37 @@ impl wprs_blocks::render::RenderContext for Ctx {
         })
     }
 }
+impl wprs_mail::MailContext for Ctx {
+    fn mail_config(&self) -> Arc<wprs_mail::MailConfig> {
+        Arc::clone(&self.mail)
+    }
+    /// network_home_url() is home_url() on a single site.
+    fn network_home_url(&mut self) -> Result<Vec<u8>, wprs_mail::MailError> {
+        login::home_url(self, "").map_err(wprs_mail::MailError::Context)
+    }
+    /// get_bloginfo( 'charset' ).
+    fn blog_charset(&mut self) -> Result<Vec<u8>, wprs_mail::MailError> {
+        let value = wprs_options::get(self, "blog_charset", None)
+            .map_err(|e| wprs_mail::MailError::Context(e.to_string()))?;
+        Ok(match value {
+            wprs_php::Value::String(v) if !v.is_empty() => v,
+            _ => b"UTF-8".to_vec(),
+        })
+    }
+    fn mail_time(&mut self) -> i64 {
+        wprs_auth::cookie::AuthContext::now(self)
+    }
+    /// `$_SERVER['SERVER_NAME']`: the Host header without its port.
+    fn server_name(&self) -> Vec<u8> {
+        let host = &self.request_host;
+        match host.iter().rposition(|b| *b == b':') {
+            Some(at) if !host.starts_with(b"[") || host[..at].ends_with(b"]") => {
+                host[..at].to_vec()
+            }
+            _ => host.clone(),
+        }
+    }
+}
 impl wprs_feeds::FeedContext for Ctx {
     fn feed_state(&mut self) -> &mut wprs_feeds::FeedState {
         &mut self.feed
@@ -1967,10 +2039,48 @@ impl wprs_feeds::FeedContext for Ctx {
     fn gallery_shortcode(
         &mut self,
         attr: &wprs_php::PhpArray,
-    ) -> Result<Option<Vec<u8>>, wprs_feeds::FeedError> {
-        wprs_theme::gallery::shortcode(self, attr)
-            .map(Some)
-            .map_err(|error| wprs_feeds::FeedError::Unsupported(error.to_string()))
+        instance: i64,
+    ) -> Option<Result<Vec<u8>, wprs_feeds::FeedError>> {
+        Some(
+            wprs_theme::gallery_shortcode::render(self, attr, instance).map_err(|e| match e {
+                wprs_theme::ThemeError::Unsupported(what) => {
+                    wprs_feeds::FeedError::Unsupported(what)
+                }
+                other => wprs_feeds::FeedError::Unsupported(other.to_string()),
+            }),
+        )
+    }
+    fn playlist_shortcode(
+        &mut self,
+        attr: &wprs_php::PhpArray,
+    ) -> Option<Result<Vec<u8>, wprs_feeds::FeedError>> {
+        Some(
+            wprs_theme::playlist_shortcode::render(self, attr).map_err(|e| match e {
+                wprs_theme::ThemeError::Unsupported(what) => {
+                    wprs_feeds::FeedError::Unsupported(what)
+                }
+                other => wprs_feeds::FeedError::Unsupported(other.to_string()),
+            }),
+        )
+    }
+    fn attachment_url(&mut self, id: i64) -> Result<Option<Vec<u8>>, wprs_feeds::FeedError> {
+        wprs_theme::attachment::wp_get_attachment_url(self, id).map_err(|e| match e {
+            wprs_theme::ThemeError::Unsupported(what) => wprs_feeds::FeedError::Unsupported(what),
+            other => wprs_feeds::FeedError::Unsupported(other.to_string()),
+        })
+    }
+    fn enqueue_mediaelement(&mut self, vimeo: bool) -> Result<(), wprs_feeds::FeedError> {
+        let styles = &mut wprs_blocks::render::RenderContext::render_state(self).enqueued_styles;
+        if !styles.iter().any(|h| h == "wp-mediaelement") {
+            styles.push("wp-mediaelement".into());
+        }
+        let scripts = &mut wprs_theme::ThemeContext::theme_state(self).enqueued_scripts;
+        for handle in ["wp-mediaelement", "mediaelement-vimeo"] {
+            if (vimeo || handle == "wp-mediaelement") && !scripts.iter().any(|h| h == handle) {
+                scripts.push(handle.into());
+            }
+        }
+        Ok(())
     }
 }
 
@@ -2021,6 +2131,26 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
+    }
+    fn comment_status_notify_check(
+        &mut self,
+        comment_id: i64,
+        status: &[u8],
+        approving: bool,
+    ) -> Result<(), String> {
+        if approving {
+            self.comment_status_notify = true;
+        }
+        if !self.comment_status_notify {
+            return Ok(());
+        }
+        comment_notify::status_check(self, comment_id, status)
+    }
+    fn comment_status_set(&mut self, comment_id: i64) -> Result<(), String> {
+        if !self.comment_status_notify {
+            return Ok(());
+        }
+        comment_notify::new_comment_notify_postauthor(self, comment_id)
     }
 }
 
@@ -2446,6 +2576,8 @@ fn dispatch(
     path: &str,
     query: &str,
 ) -> Result<Option<wprs_feeds::Response>, String> {
+    // check_theme_switched() on init (priority 99) of every WordPress load.
+    admin::check_theme_switched(ctx)?;
     if path == "/wp-admin/admin-ajax.php" {
         return admin_ajax(ctx, query);
     }

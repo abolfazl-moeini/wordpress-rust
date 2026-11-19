@@ -408,7 +408,21 @@ pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin) -> Result<bool> {
             Value::Bool(false) => 0,
             Value::String(json) => match serde_json::from_slice::<serde_json::Value>(&json) {
                 Ok(serde_json::Value::Object(map)) if !map.is_empty() => {
-                    map.get("critical").and_then(|c| c.as_i64()).unwrap_or(0)
+                    // The posted counts are strings; sprintf( '%s' ) and
+                    // number_format_i18n() print them as numbers.
+                    match map.get("critical") {
+                        Some(serde_json::Value::Number(n)) if n.is_i64() => n.as_i64().unwrap_or(0),
+                        Some(serde_json::Value::String(c))
+                            if !c.is_empty()
+                                && c.len() < 18
+                                && c.bytes().all(|b| b.is_ascii_digit())
+                                && (c == "0" || !c.starts_with('0')) =>
+                        {
+                            c.parse().unwrap_or(0)
+                        }
+                        None => 0,
+                        Some(_) => return unsupported("site health counts other than integers"),
+                    }
                 }
                 _ => 0,
             },

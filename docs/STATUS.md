@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (users.php, user/profile updates, settings; front-end blocks, trackback/OPML).
+Updated: 2026-11-20 (dashboard, themes, plugins, WXR export; front-end blocks, trackback/OPML).
 
 ## Scope and priority
 
@@ -55,11 +55,11 @@ capabilities) and M5 (REST reads).
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
-- Media: REST upload (raw/multipart; GIF/JPEG/PNG/WebP without EXIF, plain
-  text), update and force delete; uploads dir, unique names, attachment meta;
-  front-end srcset/sizes; media-new.php and its async-upload.php POST
-  (`media:upload`, 55 programs). Sub-size bytes differ from Imagick (owner
-  decision pending). upload.php (library) and attachment post.php: not yet.
+- Media: REST/admin uploads (EXIF/IPTC, non-ASCII names, untagged CBR MP3 and
+  H.264 MP4), update, delete, post-process, sideload; upload.php; attachment
+  post.php incl. audio/video; media modal Ajax; [gallery]/[audio]/[video]/
+  [playlist] with mediaelement (`media:upload`, 194 programs). Refused: EXIF
+  rotation, image editing, tagged/VBR media, YouTube/Vimeo, upload errors.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, enclosures, emoji staticizing; XML sitemaps and XSL; robots.txt;
@@ -98,6 +98,21 @@ capabilities) and M5 (REST reads).
   options.php saves (`admin:settings` 15 screens, `admin:settings-writes`
   14 programs). The writing form (random strings), permalinks
   (got_url_rewrite, owner decision pending) and plugin policy texts refuse.
+- Site editor font library: font family create/update/force-delete (with
+  child faces and files), font face uploads (woff/woff2/ttf/otf into
+  uploads/fonts) and deletes, font collections (none registered: Google Fonts
+  deviation). Classic menu to navigation conversion waits on nav menu items.
+- Core admin (`admin:core` 57 screens, `admin:core-writes` 95 programs):
+  Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
+  Health, remind-later); themes.php with activation and the next load's
+  after_switch_theme (deleting compiled-in themes refuses); plugins.php for a
+  plugin-less site; WXR export (all permalink kinds; shared term IDs
+  refuse); import.php; About pages; moderation.php, admin-post.php,
+  press-this.php, link pages, upgrade.php; revision.php with the Text_Diff
+  engine, restore and the get-revision-diffs Ajax (revisioned footnotes
+  refuse). admin_init update checks run offline. Next: update-core.php,
+  then Site Health (owner rules of 2026-11-19). link.php and logged-out
+  admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 
