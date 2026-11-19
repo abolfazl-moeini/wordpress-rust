@@ -16,10 +16,14 @@ restricted to the named disposable fixture databases.
 import json
 import os
 import re
+import shutil
 import subprocess
+import zipfile
 import threading
 import time
 from urllib.parse import urlencode
+
+from pathlib import Path
 
 import instance
 import mail_capture
@@ -42,7 +46,10 @@ def add(who, confirm=True, kind='export_personal_data', screen=SCREEN):
 
 AJAX = '/wp-admin/admin-ajax.php'
 # Comments by the requester the erasure anonymizes (spam is not erased).
-COMMENTS = {'ajax-erase-comments': [('commenter@example.test', '192.0.2.77', '1'),
+EXPORT_NAME = re.compile(r'wp-personal-data-file-[A-Za-z0-9]{32}\.zip')
+COMMENTS = {'ajax-export-email': [('commenter@example.test', '192.0.2.77', '1')],
+            'ajax-export-download': [('commenter@example.test', '192.0.2.77', '1')],
+            'ajax-erase-comments': [('commenter@example.test', '192.0.2.77', '1'),
                                     ('commenter@example.test', '2001:db8:85a3::8a2e:370:7334', '0'),
                                     ('commenter@example.test', '198.51.100.9', 'spam')]}
 
@@ -115,6 +122,24 @@ ERASE_PROGRAMS = [
     ('ajax-erase-missing-id', 'administrator', [('confirmed@example.test', 'confirmed')], erase_ajax(rid=''), 0),
     ('ajax-erase-page-zero', 'administrator', [('confirmed@example.test', 'confirmed')], erase_ajax(page='0'), 0),
 ]
+# wp_ajax_wp_privacy_export_personal_data: one Ajax request per core
+# exporter (user, comments, media); the last builds the export zip and
+# either mails its link or returns its URL.
+def export_steps(send_as_email=True, exporters=(1, 2, 3)):
+    return ('STEPS', [[('action', 'wp-privacy-export-personal-data'), ('id', '{id0}'), ('exporter', str(e)),
+                       ('page', '1'), ('security', '{export_nonce}'),
+                       ('sendAsEmail', 'true' if send_as_email else 'false')] for e in exporters])
+
+
+EXPORT_PROGRAMS = [
+    ('ajax-export-first-page', 'administrator', [('commenter@example.test', 'confirmed')], export_steps(exporters=(1,)), 0),
+    ('ajax-export-email', 'administrator', [('commenter@example.test', 'confirmed')], export_steps(), 1),
+    ('ajax-export-download', 'administrator', [('commenter@example.test', 'confirmed')],
+     export_steps(send_as_email=False), 0),
+    ('ajax-export-bad-nonce', 'administrator', [('commenter@example.test', 'confirmed')],
+     ('STEPS', [[('action', 'wp-privacy-export-personal-data'), ('id', '{id0}'), ('exporter', '1'),
+                 ('page', '1'), ('security', '0123456789')]]), 0),
+]
 ERASE_EXPORT_PROGRAMS = [
     ('ajax-erase-export-request', 'administrator', [('confirmed@example.test', 'confirmed')], erase_ajax(), 0),
 ]
@@ -162,8 +187,15 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(admin_payload))
         users = json.loads(admin_payload.read_text())['users']
         snapshot('transfer')
+        # The target writes uploads (the export archives) under its own
+        # scratch root, never the checkout.
+        target_root = local / 'privacy-root'
+        shutil.rmtree(target_root, ignore_errors=True)
+        (target_root / 'wp-content' / 'uploads').mkdir(parents=True)
+        export_dirs = {'reference': Path(oracle('exports-dir', {})['dir']),
+                       'wprs': target_root / 'wp-content' / 'uploads' / 'wp-personal-data-exports'}
         with (local / 'privacy-server.log').open('w') as log:
-            server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
+            server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(target_root),
                                        '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
             for _ in range(100):
                 if server.poll() is not None:
@@ -186,6 +218,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             programs = [(p, SCREEN, 'export_personal_data') for p in PROGRAMS]
             programs += [(p, ERASE_SCREEN, ERASE) for p in ERASE_PROGRAMS]
             programs += [(p, ERASE_SCREEN, 'export_personal_data') for p in ERASE_EXPORT_PROGRAMS]
+            programs += [(p, SCREEN, 'export_personal_data') for p in EXPORT_PROGRAMS]
             for (name, role, existing, form, mails), screen, kind in programs:
                 current[0] = name
                 errors, stable = [], False
@@ -197,7 +230,12 @@ def cases(native, root, local, binary, config, selected, fetch):
                                                         'comments': comments})['ids'] if existing else []
 
                         erase_nonce = '0123456789'
-                        if isinstance(form, tuple) and ids:
+                        export_nonce = '0123456789'
+                        if isinstance(form, tuple) and form[0] == 'STEPS' and ids:
+                            listing = fetch(instance.reference_base(), SCREEN, dict(admin_cookie))
+                            found = re.search(r'data-request-id="%d" data-nonce="([0-9a-f]+)"' % ids[0], listing['body'])
+                            export_nonce = found.group(1) if found else export_nonce
+                        if isinstance(form, tuple) and form[0] == 'AJAX' and ids:
                             listing = fetch(instance.reference_base(), ERASE_SCREEN, dict(admin_cookie))
                             found = re.search(r'data-request-id="%d" data-nonce="([0-9a-f]+)"' % ids[0], listing['body'])
                             if found:
@@ -209,7 +247,7 @@ def cases(native, root, local, binary, config, selected, fetch):
 
                         def fill(value):
                             value = value.replace('{nonce}', nonce).replace('{bulk}', bulk_nonce)
-                            value = value.replace('{erase_nonce}', erase_nonce)
+                            value = value.replace('{erase_nonce}', erase_nonce).replace('{export_nonce}', export_nonce)
                             for i, request_id in enumerate(ids):
                                 value = value.replace('{id%d}' % i, str(request_id))
                             return value
@@ -218,7 +256,34 @@ def cases(native, root, local, binary, config, selected, fetch):
                         body = None
                         method = 'GET'
                         path = screen
-                        if isinstance(form, tuple):
+                        stepped = isinstance(form, tuple) and form[0] == 'STEPS'
+                        if stepped:
+                            for directory in export_dirs.values():
+                                shutil.rmtree(directory, ignore_errors=True)
+                            mail_capture.reset()
+                            headers['Content-Type'] = 'application/x-www-form-urlencoded'
+                            errors, stable = [], True
+                            for index, step in enumerate(form[1]):
+                                body = urlencode([(fill(k), fill(v)) for k, v in step]).encode()
+                                step_errors, stable, responses = send(fetch, base, AJAX, headers, 'POST', body)
+                                if not stable:
+                                    break
+                                # The archive exists after the last (third) exporter.
+                                last = index == len(form[1]) - 1 and ('exporter', '3') in step
+                                if last:
+                                    archive_errors, names = export_archives(oracle, export_dirs, ids[0])
+                                    step_errors += archive_errors
+                                    step_errors += request_mail(oracle, mails, responses, names)
+                                else:
+                                    step_errors += differences(normalized(responses['reference']), normalized(responses['wprs']))
+                                errors += [{'step': index, **e} for e in step_errors]
+                            if stable:
+                                after = snapshot('compare')
+                                if not after['passed']:
+                                    errors.append({'field': 'database-state', 'differences': after['differences']})
+                            for directory in export_dirs.values():
+                                shutil.rmtree(directory, ignore_errors=True)
+                        elif isinstance(form, tuple):
                             method, path = 'POST', AJAX
                             body = urlencode([(fill(k), fill(v)) for k, v in form[1]]).encode()
                             headers['Content-Type'] = 'application/x-www-form-urlencoded'
@@ -228,13 +293,14 @@ def cases(native, root, local, binary, config, selected, fetch):
                             method = 'POST'
                             body = urlencode([(fill(k), fill(v)) for k, v in form]).encode()
                             headers['Content-Type'] = 'application/x-www-form-urlencoded'
-                        mail_capture.reset()
-                        errors, stable, responses = send(fetch, base, path, headers, method, body)
-                        if stable:
-                            errors += request_mail(oracle, mails, responses)
-                            after = snapshot('compare')
-                            if not after['passed']:
-                                errors.append({'field': 'database-state', 'differences': after['differences']})
+                        if not stepped:
+                            mail_capture.reset()
+                            errors, stable, responses = send(fetch, base, path, headers, method, body)
+                            if stable:
+                                errors += request_mail(oracle, mails, responses)
+                                after = snapshot('compare')
+                                if not after['passed']:
+                                    errors.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
                         native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     if stable:
@@ -262,9 +328,46 @@ def cases(native, root, local, binary, config, selected, fetch):
              'programs': len(results), 'differences': [row for row in results if not row['passed']]}]
 
 
-def request_mail(oracle, mails, responses):
+def export_archives(oracle, export_dirs, request_id):
+    """The export zip on each side: one archive whose name is
+    wp-personal-data-file-<32 letters/digits>.zip (random, so only its shape
+    is proven), with the same entries and unzipped contents. Then the
+    target's _export_file_name meta is aligned to the reference's. Returns
+    (errors, {side: name})."""
+    errors = []
+    names = {}
+    contents = {}
+    for side, directory in export_dirs.items():
+        archives = sorted(p.name for p in directory.glob('*.zip')) if directory.exists() else []
+        if len(archives) != 1 or not EXPORT_NAME.fullmatch(archives[0]):
+            errors.append({'field': 'export-archive', 'side': side, 'found': archives})
+            continue
+        names[side] = archives[0]
+        with zipfile.ZipFile(directory / archives[0]) as archive:
+            contents[side] = [(info.filename, archive.read(info.filename)) for info in archive.infolist()]
+        others = sorted(p.name for p in directory.iterdir() if p.name not in (archives[0], 'index.php'))
+        if others:
+            errors.append({'field': 'export-leftovers', 'side': side, 'found': others})
+    if set(contents) == {'reference', 'wprs'}:
+        if [n for n, _ in contents['reference']] != [n for n, _ in contents['wprs']]:
+            errors.append({'field': 'export-entries', 'reference': [n for n, _ in contents['reference']],
+                           'wprs': [n for n, _ in contents['wprs']]})
+        else:
+            for (name, left), (_, right) in zip(contents['reference'], contents['wprs']):
+                if left != right:
+                    errors.append({'field': 'export-content', 'entry': name,
+                                   'reference': left.decode(errors='replace')[:4000],
+                                   'wprs': right.decode(errors='replace')[:4000]})
+        verified = oracle('align-export', {'request_id': request_id, 'names': names})['verified']
+        if not all(verified.values()):
+            errors.append({'field': 'export-file-name', 'verified': verified})
+    return errors, names
+
+
+def request_mail(oracle, mails, responses, names=None):
     """Prove and align the emailed confirmation key, then compare the mail
-    and both responses."""
+    and both responses. `names` are proven export archive names: the
+    target's is replaced by the reference's in its mail and response."""
     errors = []
     # request_id -> {side: key}
     keys = {}
@@ -287,9 +390,14 @@ def request_mail(oracle, mails, responses):
             message = entry['message']
             for pair in keys.values():
                 message = message.replace(pair['wprs'].encode(), pair['reference'].encode())
+            if names and set(names) == {'reference', 'wprs'}:
+                message = message.replace(names['wprs'].encode(), names['reference'].encode())
             entry = {**entry, 'message': message}
         return entry
     errors += mail_capture.compare(substitute)
+    if names and set(names) == {'reference', 'wprs'}:
+        wprs = responses['wprs']
+        responses = {**responses, 'wprs': {**wprs, 'body': wprs['body'].replace(names['wprs'], names['reference'])}}
     if mail_capture.count() != mails:
         errors.append({'field': 'mail-count', 'expected': mails, 'reference': mail_capture.count()})
     errors += differences(normalized(responses['reference']), normalized(responses['wprs']))

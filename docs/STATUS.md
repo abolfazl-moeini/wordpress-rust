@@ -96,43 +96,19 @@ capabilities) and M5 (REST reads).
   options.php saves (`admin:settings` 15 screens, `admin:settings-writes`
   14 programs). The writing form (random strings), permalinks
   (got_url_rewrite, owner decision pending) and plugin policy texts refuse.
-- Dashboard: index.php widgets for every role, saved widget order
-  (do_meta_boxes' sorted boxes), closed/hidden boxes, the welcome panel;
-  the closed-postboxes, hidden-columns, meta-box-order and
-  update-welcome-panel Ajax actions; the Quick Draft post (edit_post() of
-  the auto-draft). Events and News offline: the dashboard-widgets Ajax feeds
-  (RSS errors, cached twelve hours, then shown inline) and
-  get-community-events' error. The Site Health widget and menu counter from
-  stored results, and the health-check-site-status-result Ajax action that
-  stores them. Saved event locations refuse.
-- Themes: themes.php for the compiled-in themes (cards, notices, Backbone
-  templates, wp_prepare_themes_for_js, offline wp_update_themes, theme_roots),
-  activation through switch_theme() and the next load's check_theme_switched()
-  (menu/sidebar remapping, saved-sidebar restore, rewrite rule flush for
-  plain and pretty permalinks), delete and auto-update branches; deleting a compiled-in
-  theme refuses.
-- Plugins: plugins.php for a site with no plugins (no PHP plugins ever run;
-  none are compiled in): list, search, notices, offline wp_update_plugins,
-  dependency data, recently_activated upkeep, activate/deactivate/bulk/clear
-  branches; delete, update, error-scrape and resume refuse.
-- Export: export.php form and the WXR 1.2 download (all content, posts with
-  category/author/date/status filters, pages, media, other exportable
-  types), plain, pretty and index permalinks, structured meta
-  PHP-serialized; shared term IDs and requests missing their filter fields
-  refuse. Admin screens build get_rest_url() under pretty permalinks.
-- Import: import.php with wp_get_popular_importers()'s offline list and the
-  invalid-importer notice/redirect. About, Credits (offline), Freedoms (with
-  the privacy-notice redirect), Privacy and Get Involved screens
-  (`admin:core` 57 screens, `admin:core-writes` 70 programs).
-- moderation.php, admin-post.php (logged in, no handlers), press-this.php
-  (no plugin), link-manager.php/link-add.php denial pages, revision.php's
-  redirect when no revision is named, upgrade.php's "No Update Required";
-  link.php and the revisions screen refuse.
-- admin_init's _maybe_update_core/_plugins/_themes run offline: a due check
-  stamps last_checked and stops, as WordPress does when wordpress.org is out
-  of reach (they were skipped before).
-- site-health.php refuses: its direct tests report PHP runtime facts (PHP
-  version, modules, server); what wprs reports there needs an owner rule.
+- Site editor font library: font family create/update/force-delete (with
+  child faces and files), font face uploads (woff/woff2/ttf/otf into
+  uploads/fonts) and deletes, font collections (none registered: Google Fonts
+  deviation). Classic menu to navigation conversion waits on nav menu items.
+- Core admin (`admin:core` 57 screens, `admin:core-writes` 70 programs):
+  Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
+  Health, remind-later); themes.php with activation and the next load's
+  after_switch_theme (deleting compiled-in themes refuses); plugins.php for a
+  plugin-less site; WXR export (all permalink kinds; shared term IDs
+  refuse); import.php; About pages; moderation.php, admin-post.php,
+  press-this.php, link pages, upgrade.php. admin_init update checks run
+  offline. site-health.php and update-core.php refuse (owner rule pending),
+  as do the revisions screen, link.php and logged-out admin-post.php.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 

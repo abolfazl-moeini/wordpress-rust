@@ -12,6 +12,8 @@ request on both sides and restores the checkpoint.
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+from pathlib import Path
+import shutil
 import subprocess
 import time
 
@@ -150,6 +152,9 @@ FONT_READS = [
     ('font-faces-bad-parent', '/wp/v2/font-families/999999/font-faces'),
     ('font-face', '/wp/v2/font-families/{font}/font-faces/{face}'),
     ('font-face-mismatch', '/wp/v2/font-families/{font2}/font-faces/{face}'),
+    ('font-collections', '/wp/v2/font-collections&_fields=slug%2Cname%2Cdescription&_locale=user'),
+    ('font-collections-edit', '/wp/v2/font-collections&context=edit&page=2'),
+    ('font-collection', '/wp/v2/font-collections/google-fonts&_locale=user'),
     ('font-face-fields', '/wp/v2/font-families/{font}/font-faces/{face}&_fields=parent%2Cfont_face_settings'),
 ]
 OPTIONS = [
@@ -225,6 +230,30 @@ SAVES = [
          {'slug': 'wp-custom-template-landing', 'title': 'Landing', 'content': '<!-- wp:paragraph -->\n<p>Landing</p>\n<!-- /wp:paragraph -->'}),
         ('DELETE', '/?rest_route=/wp/v2/templates/twentytwentyfive//wp-custom-template-landing', None),
         ('GET', '/?rest_route=/wp/v2/templates/twentytwentyfive//wp-custom-template-landing&context=edit', None),
+    ]),
+    # Add template (the site editor's modal): status, is_wp_suggestion and
+    # author arguments; a theme template customised with is_wp_suggestion.
+    ('add-template', [
+        ('POST', '/?rest_route=/wp/v2/templates',
+         {'description': 'Displays a single post on your website unless a custom template has been applied.',
+          'slug': 'single-post-hello-world', 'status': 'publish', 'title': 'Post: Hello world!', 'is_wp_suggestion': True}),
+        ('GET', '/?rest_route=/wp/v2/templates/twentytwentyfive//single-post-hello-world&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//single-post-hello-world',
+         {'id': 'twentytwentyfive//single-post-hello-world', 'author': 999999}),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//single-post-hello-world',
+         {'id': 'twentytwentyfive//single-post-hello-world', 'author': 1, 'type': 'wp_template',
+          'content': '<!-- wp:post-title /-->'}),
+        ('POST', '/?rest_route=/wp/v2/templates',
+         {'slug': 'wp-custom-template-plain', 'status': 'publish', 'title': 'Plain', 'is_wp_suggestion': False}),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//archive',
+         {'id': 'twentytwentyfive//archive', 'is_wp_suggestion': 'false', 'status': 'publish',
+          'content': '<!-- wp:paragraph -->\n<p>Archive</p>\n<!-- /wp:paragraph -->'}),
+        ('GET', '/?rest_route=/wp/v2/templates&context=edit&per_page=-1', None),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/template-parts',
+         {'slug': 'promo', 'title': 'Promo', 'area': 'footer', 'status': 'publish',
+          'content': '<!-- wp:paragraph -->\n<p>Promo</p>\n<!-- /wp:paragraph -->'}),
+        ('GET', '/?rest_route=/wp/v2/template-parts&context=edit&per_page=-1', None),
     ]),
     ('save-global-styles', [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'background': '#ff0000'}}}),
@@ -302,6 +331,133 @@ SAVES = [
     ]),
 ]
 
+
+class Form(dict):
+    """A multipart/form-data body (the font library's FormData); a tuple
+    value (file name, file path relative to the root or bytes, type) is a
+    file part."""
+
+
+FONTS = 'wp-content/themes/twentytwentythree/assets/fonts/'
+WOFF2 = ('DMSans-Regular.woff2', FONTS + 'dm-sans/DMSans-Regular.woff2', 'font/woff2')
+TTF = ('Inter.ttf', FONTS + 'inter/Inter-VariableFont_slnt,wght.ttf', 'font/ttf')
+
+
+def family(**settings):
+    return json.dumps(settings)
+
+
+MONO = family(name='<b>Wprs</b> Mono', slug='Wprs Mono!', fontFamily='Wprs Mono, monospace',
+              preview='https://example.org/mono.svg')
+# The font library (Styles > Typography > Manage fonts): installs, edits and
+# deletions, in the `fonts` state; `{font3}` is the family a step installed.
+FONT_SAVES = [
+    ('font-install', [
+        ('POST', '/?rest_route=/wp/v2/font-families', Form(font_family_settings=MONO)),
+        ('GET', '/?rest_route=/wp/v2/font-families/{font3}&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/font-families&context=edit&_embed=true&_locale=user', None),
+        ('POST', '/?rest_route=/wp/v2/font-families', {'font_family_settings': MONO}),
+        ('POST', '/?rest_route=/wp/v2/font-families',
+         Form(font_family_settings=family(name='Plain', slug='plain', fontFamily='Plain'), theme_json_version='3')),
+        ('POST', '/?rest_route=/wp/v2/font-families&_fields=id,font_family_settings',
+         {'font_family_settings': family(slug='generic', name='Generic', fontFamily='generic(ui-sans), "Quoted", 0, , serif')}),
+    ]),
+    ('font-update', [
+        ('POST', '/?rest_route=/wp/v2/font-families/{font}', {'font_family_settings': family(name='Renamed Sans')}),
+        ('GET', '/?rest_route=/wp/v2/font-families/{font}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/font-families/{font2}',
+         Form(font_family_settings=family(fontFamily="'Serif Two', serif", preview='https://example.org/s.svg'))),
+        ('PUT', '/?rest_route=/wp/v2/font-families/{font2}', {'font_family_settings': family(name='Serif Two')}),
+        ('POST', '/?rest_route=/wp/v2/font-families/{font}', {'font_family_settings': family(slug='other')}),
+        ('POST', '/?rest_route=/wp/v2/font-families/{font}', {'font_family_settings': family(fontFamily='')}),
+        ('POST', '/?rest_route=/wp/v2/font-families/999999', {'font_family_settings': family(name='Nope')}),
+        ('GET', '/?rest_route=/wp/v2/font-families&context=edit', None),
+    ]),
+    ('font-validation', [
+        ('POST', '/?rest_route=/wp/v2/font-families', {}),
+        ('POST', '/?rest_route=/wp/v2/font-families', {'font_family_settings': {'name': 'Object'}}),
+        ('POST', '/?rest_route=/wp/v2/font-families', {'font_family_settings': 'not json'}),
+        ('POST', '/?rest_route=/wp/v2/font-families', {'font_family_settings': '5'}),
+        ('POST', '/?rest_route=/wp/v2/font-families', {'font_family_settings': family(name='A', fontFamily='A')}),
+        ('POST', '/?rest_route=/wp/v2/font-families', {'font_family_settings': family(name='A', slug='a', fontFamily='A', extra='x')}),
+        ('POST', '/?rest_route=/wp/v2/font-families', {'font_family_settings': family(name='', slug='a', fontFamily='A')}),
+        ('POST', '/?rest_route=/wp/v2/font-families', {'font_family_settings': family(name=7, slug='a', fontFamily='A')}),
+        ('POST', '/?rest_route=/wp/v2/font-families', {'font_family_settings': '[]'}),
+        ('POST', '/?rest_route=/wp/v2/font-families/{font}', {'font_family_settings': '[1]'}),
+        ('POST', '/?rest_route=/wp/v2/font-families/{font}', {'font_family_settings': 'null'}),
+    ]),
+    ('font-delete', [
+        ('DELETE', '/?rest_route=/wp/v2/font-families/{font}', None),
+        ('DELETE', '/?rest_route=/wp/v2/font-families/{font}&force=true', None),
+        ('GET', '/?rest_route=/wp/v2/font-families&context=edit', None),
+        ('DELETE', '/?rest_route=/wp/v2/font-families/{font2}&force=1', None),
+    ]),
+    ('font-face-delete', [
+        ('DELETE', '/?rest_route=/wp/v2/font-families/{font2}/font-faces/{face}&force=true', None),
+        ('DELETE', '/?rest_route=/wp/v2/font-families/999999/font-faces/{face}&force=true', None),
+        ('DELETE', '/?rest_route=/wp/v2/font-families/{font}/font-faces/{face}', None),
+        ('DELETE', '/?rest_route=/wp/v2/font-families/{font}/font-faces/{face}&force=true', None),
+        ('GET', '/?rest_route=/wp/v2/font-families/{font}&context=edit', None),
+    ]),
+]
+FACES = '/?rest_route=/wp/v2/font-families/{font}/font-faces'
+# Font face installs (Manage fonts > Upload, and collection installs, which
+# upload the downloaded files) and their validation.
+FONT_UPLOADS = [
+    ('font-upload', [
+        ('POST', FACES, Form(font_face_settings=json.dumps({
+            'fontFamily': 'Wprs Sans', 'fontStyle': 'normal', 'fontWeight': '500', 'src': 'file-0-0'}),
+            **{'file-0-0': WOFF2})),
+        ('GET', FACES + '&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/font-families/{font}&context=edit&_embed=true', None),
+        ('POST', FACES, Form(font_face_settings=json.dumps({
+            'fontFamily': 'Wprs Sans', 'fontWeight': 500, 'src': 'file-0-0'}), **{'file-0-0': WOFF2})),
+        ('POST', FACES, Form(font_face_settings=json.dumps({
+            'fontFamily': '"Wprs Sans"', 'fontStyle': 'italic', 'fontWeight': 'bold', 'fontStretch': 'semi-condensed',
+            'fontDisplay': 'swap', 'unicodeRange': 'u+0000-00ff', 'src': ['file-1-0', 'file-1-1']}),
+            **{'file-1-0': WOFF2, 'file-1-1': TTF})),
+        ('POST', FACES + '&_fields=id,parent,font_face_settings', {'font_face_settings': json.dumps({
+            'fontFamily': 'Wprs Sans', 'fontWeight': '300', 'src': ['  http://127.0.0.1:8081/wp-content/f.woff2',
+                                                                   'https://93.184.215.14/f.woff']})}),
+        ('GET', FACES + '&context=edit&per_page=100', None),
+        ('DELETE', '/?rest_route=/wp/v2/font-families/{font}&force=true', None),
+    ]),
+    ('font-upload-errors', [
+        ('POST', FACES, Form(font_face_settings=json.dumps({'fontFamily': 'A', 'src': 'file-0-0'}),
+                             **{'file-0-0': ('notes.txt', b'plain text notes', 'text/plain')})),
+        ('POST', FACES, Form(font_face_settings=json.dumps({'fontFamily': 'A', 'src': 'file-0-0'}),
+                             **{'file-0-0': ('DMSans.woff', WOFF2[1], 'font/woff')})),
+        ('POST', FACES, Form(font_face_settings=json.dumps({'fontFamily': 'A', 'src': 'http://10.0.0.1/a.woff2'}))),
+        ('POST', FACES, Form(font_face_settings=json.dumps({'fontFamily': 'A', 'src': 'https://93.184.215.14/a.woff2'}),
+                             **{'file-9': WOFF2})),
+        ('POST', FACES, Form(font_face_settings=json.dumps({'fontFamily': 'A', 'src': 'file-0-0'}))),
+        ('POST', '/?rest_route=/wp/v2/font-families/999999/font-faces',
+         {'font_face_settings': json.dumps({'fontFamily': 'A', 'src': 'https://93.184.215.14/a.woff2'})}),
+        ('POST', FACES, {}),
+        ('POST', FACES, {'font_face_settings': ['x']}),
+        ('POST', FACES, {'font_face_settings': '{'}),
+        ('POST', FACES, {'font_face_settings': json.dumps({'fontFamily': 'A'})}),
+        ('POST', FACES, {'font_face_settings': json.dumps({'fontFamily': 'A', 'src': 'x', 'colour': 'red'})}),
+        ('POST', FACES, {'font_face_settings': json.dumps({'fontFamily': 'A', 'src': 'x', 'fontWeight': True})}),
+        ('POST', FACES, {'font_face_settings': json.dumps({'fontFamily': 'A', 'src': 'x', 'fontDisplay': 'late'})}),
+        ('POST', FACES, {'font_face_settings': json.dumps({'fontFamily': '', 'src': 'x'})}),
+        ('POST', FACES, {'font_face_settings': json.dumps({'fontFamily': 'A', 'src': []})}),
+        ('POST', FACES, {'font_face_settings': json.dumps({'fontFamily': 'A', 'src': ['https://93.184.215.14/a', ' ']})}),
+        ('POST', FACES, {'font_face_settings': json.dumps({'fontFamily': 'A', 'src': 'not a url'})}),
+        ('GET', FACES + '&context=edit', None),
+    ]),
+]
+# Writes by users without edit_theme_options: valid bodies are refused,
+# invalid ones fail validation first.
+FONT_DENIED = [
+    ('POST', '/?rest_route=/wp/v2/font-families', Form(font_family_settings=MONO)),
+    ('POST', '/?rest_route=/wp/v2/font-families', {'font_family_settings': 'not json'}),
+    ('POST', '/?rest_route=/wp/v2/font-families/{font}', {'font_family_settings': family(name='X')}),
+    ('DELETE', '/?rest_route=/wp/v2/font-families/{font}&force=true', None),
+    ('DELETE', '/?rest_route=/wp/v2/font-families/{font}/font-faces/{face}&force=true', None),
+    ('POST', FACES, Form(font_face_settings=json.dumps({'fontFamily': 'A', 'src': 'file-0-0'}), **{'file-0-0': WOFF2})),
+]
+
 # The heartbeat (wp-admin/admin-ajax.php) a browser session sends from the
 # post editor, the site editor and the posts list (recorded with headless
 # Chrome), with `{hb}` the actor's heartbeat nonce and `{hb-old}` the one of
@@ -364,6 +520,7 @@ PLACEHOLDERS = {
     '{menu}': 'echo (int) get_term_by( "slug", "wprs-cap-menu", "nav_menu" )->term_id;',
     '{font}': 'echo (int) get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID;',
     '{font2}': 'echo (int) get_page_by_path( "wprs-serif", OBJECT, "wp_font_family" )->ID;',
+    '{font3}': 'echo (int) get_page_by_path( "wprs-mono", OBJECT, "wp_font_family" )->ID;',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
 
@@ -374,6 +531,33 @@ def ajax_fetch(fetch, base, path, user, body):
     if user.get('admin_cookie'):
         headers['Cookie'] = user['admin_cookie']
     return fetch(base, path, headers, 'POST', body.encode())
+
+
+def form_fetch(fetch, base, path, user, method, fields, root):
+    """A FormData request: multipart/form-data with the REST cookie and nonce."""
+    boundary = '----wprsFontLibrary7MA4YWxkTrZu0gW'
+    headers = {'Content-Type': f'multipart/form-data; boundary={boundary}'}
+    if user['cookie']:
+        headers['Cookie'] = user['cookie']
+        headers['X-WP-Nonce'] = user['nonce']
+    body = b''
+    for name, value in fields.items():
+        if isinstance(value, tuple):
+            filename, content, mime = value
+            if isinstance(content, str):
+                content = (root / content).read_bytes()
+            body += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+                     f'Content-Type: {mime}\r\n\r\n').encode() + content + b'\r\n'
+        else:
+            body += f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+    return fetch(base, path, headers, method, body + f'--{boundary}--\r\n'.encode())
+
+
+def font_files(path):
+    """The fonts directory's files: name and size."""
+    if not path.is_dir():
+        return {}
+    return {entry.name: entry.stat().st_size for entry in path.iterdir() if entry.is_file()}
 
 
 def site_editor_requests():
@@ -397,6 +581,7 @@ def site_editor_requests():
         out.append((f'{role}:fonts:font-library', role, 'GET', '/?rest_route=' + FONT_READS[0][1], None, 'fonts'))
         out.append((f'{role}:fonts:font-family', role, 'GET', '/?rest_route=/wp/v2/font-families/{font}', None, 'fonts'))
         out.append((f'{role}:fonts:font-face', role, 'GET', '/?rest_route=' + FONT_READS[14][1], None, 'fonts'))
+        out.append((f'{role}:fonts:font-collections', role, 'GET', '/?rest_route=/wp/v2/font-collections', None, 'fonts'))
     for role in ['editor', 'author', 'contributor', 'subscriber', 'anonymous']:
         out.append((f'{role}:menus', role, 'GET', '/?rest_route=' + MENU_READS[0][1], None, 'site-editor'))
         out.append((f'{role}:menu', role, 'GET', '/?rest_route=/wp/v2/menus/{menu}', None, 'site-editor'))
@@ -423,6 +608,10 @@ def site_editor_requests():
     for name, steps in SAVES:
         out.append((f'administrator:{name}', 'administrator', 'STEPS', '', steps, 'site-editor'))
     out.append(('editor:save-header', 'editor', 'STEPS', '', SAVES[0][1][:1], 'site-editor'))
+    for name, steps in FONT_SAVES + FONT_UPLOADS:
+        out.append((f'administrator:fonts:{name}', 'administrator', 'STEPS', '', steps, 'fonts'))
+    for role in ['editor', 'author', 'anonymous']:
+        out.append((f'{role}:fonts:font-writes', role, 'STEPS', '', FONT_DENIED, 'fonts'))
     return out
 
 
@@ -498,6 +687,12 @@ def cases(native, root, local, binary, config, selected, fetch):
                 else:
                     native.wp('eval-file', checkpoint_php, 'save', str(prepared))
                     try:
+                        if state == 'fonts':
+                            # Uploaded font files: both sides start without any.
+                            fonts_dirs = {'reference': Path(native.wp('eval', 'echo wp_get_font_dir()["basedir"];')),
+                                          'wprs': root / 'wp-content/uploads/fonts'}
+                            for fonts_dir in fonts_dirs.values():
+                                shutil.rmtree(fonts_dir, ignore_errors=True)
                         if state:
                             native.wp('eval-file', state_php, 'state', state)
                             if not snapshot('transfer')['passed']:
@@ -510,7 +705,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             for placeholder, php in PLACEHOLDERS.items():
                                 if placeholder in step_path:
                                     step_path = step_path.replace(placeholder, native.wp('eval', php))
-                            if step_body is not None:
+                            if step_body is not None and not isinstance(step_body, Form):
                                 step_body = json.loads(json.dumps(step_body).replace('"{gs}"', styles or '0'))
                             # The front end is read logged out.
                             actor = user if step_path.startswith(('/?rest_route=', '/wp-admin/')) \
@@ -519,7 +714,11 @@ def cases(native, root, local, binary, config, selected, fetch):
                             # sides together after a second boundary.
                             time.sleep(1.05 - time.time() % 1)
                             with ThreadPoolExecutor(2) as pool:
-                                if isinstance(step_body, str):
+                                if isinstance(step_body, Form):
+                                    futures = {side: pool.submit(form_fetch, fetch, origins[side], step_path,
+                                                                 actor, step_method, step_body, root)
+                                               for side in origins}
+                                elif isinstance(step_body, str):
                                     form = step_body.replace('{hb}', actor['heartbeat']['current']) \
                                         .replace('{hb-old}', actor['heartbeat']['previous'])
                                     futures = {side: pool.submit(ajax_fetch, fetch, origins[side], step_path,
@@ -531,6 +730,11 @@ def cases(native, root, local, binary, config, selected, fetch):
                                                for side in origins}
                                 responses = {side: future.result() for side, future in futures.items()}
                             found = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                            if state == 'fonts':
+                                files = {side: font_files(path) for side, path in fonts_dirs.items()}
+                                if files['reference'] != files['wprs']:
+                                    found.append({'field': 'font-files', 'reference': files['reference'],
+                                                  'wprs': files['wprs']})
                             if method == 'STEPS':
                                 found = [dict(d, step=f'{step_method} {step_path}') for d in found]
                             diffs += found
@@ -538,6 +742,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                         if not after['passed']:
                             diffs.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
+                        if state == 'fonts':
+                            for fonts_dir in fonts_dirs.values():
+                                shutil.rmtree(fonts_dir, ignore_errors=True)
                         native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
                         prepared.unlink(missing_ok=True)
                         if not snapshot('transfer')['passed']:

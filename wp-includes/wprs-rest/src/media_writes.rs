@@ -42,6 +42,8 @@ pub struct Multipart {
     pub fields: Vec<(Vec<u8>, Vec<u8>)>,
     /// The `file` field; other file fields refuse.
     pub file: Option<UploadedFile>,
+    /// Every file field ( $_FILES ), when parsed without a named file field.
+    pub files: Vec<(Vec<u8>, UploadedFile)>,
 }
 
 fn header_param(header: &[u8], name: &str) -> Option<Vec<u8>> {
@@ -71,7 +73,8 @@ pub fn parse_multipart(body: &[u8], content_type: &[u8]) -> Result<Multipart, Re
     parse_multipart_files(body, content_type, b"file")
 }
 
-/// parse_multipart with the one accepted file field named `file_field`.
+/// parse_multipart with the one accepted file field named `file_field`;
+/// an empty `file_field` accepts any file fields into `files`.
 pub fn parse_multipart_files(
     body: &[u8],
     content_type: &[u8],
@@ -137,6 +140,22 @@ pub fn parse_multipart_files(
             return unsupported("multipart field names outside plain identifiers");
         }
         match header_param(&disposition, "filename") {
+            Some(filename) if file_field.is_empty() => {
+                if out.files.iter().any(|(n, _)| *n == name) {
+                    return unsupported("repeated multipart file fields");
+                }
+                if filename.is_empty() || filename.iter().any(|b| matches!(b, b'/' | b'\\')) {
+                    return unsupported("multipart file names that PHP rewrites");
+                }
+                out.files.push((
+                    name,
+                    UploadedFile {
+                        name: filename,
+                        mime: part_type,
+                        data: value.to_vec(),
+                    },
+                ));
+            }
             Some(filename) => {
                 if name != file_field || out.file.is_some() {
                     return unsupported("multipart file fields other than one `file`");
@@ -350,6 +369,26 @@ fn finfo_mime(data: &[u8]) -> Result<&'static str, RestError> {
     if data.starts_with(b"%PDF-") {
         return Ok("application/pdf");
     }
+    // Web fonts (libmagic's fonts magic, checked against PHP 8.3's finfo).
+    if data.starts_with(b"wOF2") {
+        return Ok("font/woff2");
+    }
+    if data.starts_with(b"wOFF") {
+        return Ok("font/woff");
+    }
+    if data.starts_with(b"OTTO") {
+        return Ok("application/vnd.ms-opentype");
+    }
+    if data.len() >= 16
+        && data.starts_with(b"\x00\x01\x00\x00")
+        && (1..=0x40).contains(&u16::from_be_bytes([data[4], data[5]]))
+        && data[12].is_ascii_alphabetic()
+        && data[13..16]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b' '))
+    {
+        return Ok("font/sfnt");
+    }
     let prose = !data.is_empty()
         && data.iter().all(|b| {
             b.is_ascii_alphanumeric() || matches!(b, b' ' | b'\n' | b'.' | b'!' | b'?' | b'\'')
@@ -532,7 +571,32 @@ pub fn handle_upload<C: RestContext>(
     }
     let unfiltered = crate::can(ctx, b"unfiltered_html", &[])?;
     let allowed = wprs_media::mime::allowed_mime_types(unfiltered);
-    let (ext, mime, proper) = check_filetype_and_ext(data, name, &allowed)?;
+    let dir = |ctx: &mut C| -> Result<UploadDir, RestError> {
+        let mut dir = upload_dir(ctx, time)?;
+        if let Some(target) = target {
+            // The sideload's upload_dir filter pins the attachment's directory.
+            dir.subdir = target.subdir.clone();
+            let sub = String::from_utf8_lossy(&dir.subdir).into_owned();
+            dir.path = PathBuf::from(format!("{}{sub}", dir.basedir.display()));
+            dir.url = [dir.baseurl.as_slice(), &dir.subdir].concat();
+        }
+        Ok(dir)
+    };
+    move_upload(ctx, name, data, &allowed, dir, target)
+}
+
+/// The steps of _wp_handle_upload after the empty-file check, with the
+/// allowed mime types ( $overrides['mimes'] / get_allowed_mime_types() )
+/// and the (filtered) upload directory.
+pub(crate) fn move_upload<C: RestContext>(
+    ctx: &mut C,
+    name: &[u8],
+    data: &[u8],
+    allowed: &[(&'static str, &'static str)],
+    dir: impl FnOnce(&mut C) -> Result<UploadDir, RestError>,
+    target: Option<&SideloadTarget>,
+) -> Result<Result<Handled, &'static str>, RestError> {
+    let (ext, mime, proper) = check_filetype_and_ext(data, name, allowed)?;
     let name = proper.unwrap_or_else(|| name.to_vec());
     let (Some(_), Some(mime)) = (ext, mime) else {
         if crate::can(ctx, b"unfiltered_upload", &[])? {
@@ -540,21 +604,14 @@ pub fn handle_upload<C: RestContext>(
         }
         return Ok(Err("Sorry, you are not allowed to upload this file type."));
     };
-    let mut dir = upload_dir(ctx, time)?;
-    if let Some(target) = target {
-        // The sideload's upload_dir filter pins the attachment's directory.
-        dir.subdir = target.subdir.clone();
-        let sub = String::from_utf8_lossy(&dir.subdir).into_owned();
-        dir.path = PathBuf::from(format!("{}{sub}", dir.basedir.display()));
-        dir.url = [dir.baseurl.as_slice(), &dir.subdir].concat();
-    }
+    let dir = dir(ctx)?;
     std::fs::create_dir_all(&dir.path)
         .map_err(|e| RestError::Unsupported(format!("upload directory creation failed: {e}")))?;
     let (mut filename, number) = wprs_media::filename::unique_filename_numbered(
         &dir.path,
         &name,
         &dir.basedir,
-        &allowed,
+        allowed,
         &crate::post_writes::site_locale(ctx)?,
     )?;
     if let Some(target) = target {

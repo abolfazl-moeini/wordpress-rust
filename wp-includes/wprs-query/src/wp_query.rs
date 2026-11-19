@@ -948,8 +948,10 @@ impl WpQuery {
                 break;
             }
         }
-        if !s(q, "title")?.is_empty() {
-            return Err(QueryError::Unsupported("title queries"));
+        let title = s(q, "title")?;
+        if !title.is_empty() {
+            let title = wprs_formatting::comment::stripslashes(&title);
+            where_ += &format!(" AND {posts}.post_title = {}", crate::quote(&title)?);
         }
         let name = s(q, "name")?;
         let pagename = s(q, "pagename")?;

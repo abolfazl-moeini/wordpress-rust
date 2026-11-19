@@ -85,7 +85,7 @@ to set a password), the "New WordPress Site" email `wprs install` sends to
 the administrator, the personal data request emails ("Confirm Action" from Tools >
 Export/Erase Personal Data and its resend, "Action Confirmed" when the
 requester confirms, "Erasure Request Fulfilled" when an erasure
-completes), and from Users: the password reset email (users.php), the
+completes, "Personal Data Export" with the export archive link), and from Users: the password reset email (users.php), the
 "Password Changed" and "Email Changed" notices (user-edit.php), the
 profile email change request and its confirmation (profile.php), and the
 new user notifications from Add New User (user-new.php). Attachments, embedded images and `phpmailer_init` callbacks are

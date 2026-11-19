@@ -13,6 +13,22 @@
 add_filter( 'should_load_remote_block_patterns', '__return_false' );
 
 /*
+ * Integrator-approved 2026-11-19 under the owner's delegation
+ * (docs/DEVIATIONS.md, "The Google Fonts collection is not registered"):
+ * WordPress's default font collection loads its font families from s.w.org,
+ * which wprs never calls (SPEC 6.21), so wprs registers no font collection.
+ * The reference unregisters it after _wp_register_default_font_collections
+ * (init, priority 10), so the font library compares like for like.
+ */
+add_action(
+	'init',
+	static function () {
+		wp_unregister_font_collection( 'google-fonts' );
+	},
+	11
+);
+
+/*
  * This oracle mu-plugin is test configuration, not part of the site under
  * test, and wprs has no must-use plugins: list screens (plugins.php, Site
  * Health info) leave must-use plugins out, as for a site without any

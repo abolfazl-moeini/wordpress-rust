@@ -29,6 +29,7 @@ mod options;
 mod page;
 mod plugins;
 mod privacy;
+mod privacy_export;
 mod privacy_requests;
 mod profile;
 mod screen_ajax;

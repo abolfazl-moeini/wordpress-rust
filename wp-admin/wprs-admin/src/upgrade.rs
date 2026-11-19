@@ -35,6 +35,9 @@ pub struct Install<'a> {
     pub is_ssl: bool,
     /// force_ssl_admin() (FORCE_SSL_ADMIN).
     pub force_ssl_admin: bool,
+    /// $language: install.php passes the loaded locale (`en_US` without a
+    /// language pack); the CLI passes none.
+    pub language: &'a [u8],
 }
 
 pub struct Installed {
@@ -84,6 +87,14 @@ pub fn wp_install<C: SiteInstallContext>(
         &Value::Null,
     )?;
     wprs_options::update(ctx, "fresh_site", Value::Int(1), &Value::Bool(false))?;
+    // update_option( 'WPLANG', $language ): sanitize_option() keeps the
+    // stored value unless the locale is an installed language pack, which
+    // en_US never is, so that update changes nothing.
+    if !input.language.is_empty() && input.language != b"en_US" {
+        return Err(ModelError::Unsupported(
+            "installing in a non-English locale",
+        ));
+    }
     let guessurl = input.url.trim_end_matches('/').to_string();
     wprs_options::update(ctx, "siteurl", text(guessurl.as_bytes()), &Value::Null)?;
     if !input.public {
@@ -94,7 +105,8 @@ pub fn wp_install<C: SiteInstallContext>(
     let password = wprs_auth::pluggable::php_trim(input.password).to_vec();
     let (user_id, user_created, generated) = match existing {
         Some(user_id) => (user_id, false, None),
-        None if password.is_empty() => {
+        // empty( $user_password ): "0" is empty too.
+        None if password.is_empty() || password == b"0" => {
             let generated =
                 wprs_auth::pluggable::generate_password(12).map_err(|_| ModelError::Password)?;
             let user_id =
