@@ -245,7 +245,9 @@ fn hidden_meta_boxes(ctx: &mut Ctx, admin: &Admin) -> Result<Vec<String>> {
 /// wp-admin/index.php: everything between admin-header.php and admin-footer.php.
 pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let widgets = std::mem::take(&mut admin.pending_widgets);
-    let mut out = String::from("<div class=\"wrap\">\n\t<h1>Dashboard</h1>\n\n\t\n\n");
+    let mut out = String::from("<div class=\"wrap\">\n\t<h1>Dashboard</h1>\n\n\t");
+    out.push_str(&remind_later_notice(ctx)?);
+    out.push_str("\n\n");
     if admin.can(ctx, "edit_theme_options")? {
         let hide = !welcome_checked(ctx, admin)?;
         let classes = if hide {
@@ -1375,13 +1377,6 @@ fn create_quick_draft(ctx: &mut Ctx, admin: &mut Admin) -> Result<i64> {
 
 /// index.php: the screen setup that runs before admin-header.php.
 pub(crate) fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
-    if ctx
-        .request_uri
-        .windows(25)
-        .any(|w| w == b"admin_email_remind_later")
-    {
-        return unsupported("the admin email reminder notice");
-    }
     let widgets = setup(ctx, admin)?;
     admin.dashboard_widgets = widgets
         .iter()
@@ -1717,4 +1712,34 @@ pub(crate) fn primary_feeds(ctx: &mut Ctx, doing_ajax: bool) -> Result<String> {
     )
     .map_err(|e| e.to_string())?;
     Ok(out)
+}
+
+/// index.php's notice after "Remind me later" on the admin email check: shown
+/// only within a minute of the postponement.
+fn remind_later_notice(ctx: &mut Ctx) -> Result<String> {
+    let query = lossy(&ctx.request_uri.clone());
+    let Some((_, query)) = query.split_once('?') else {
+        return Ok(String::new());
+    };
+    let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+    let set = get
+        .get(&wprs_php::Key::from_bytes(
+            b"admin_email_remind_later".to_vec(),
+        ))
+        .is_some_and(Value::to_bool);
+    if !set {
+        return Ok(String::new());
+    }
+    require_unhooked(ctx, "admin_email_remind_interval")?;
+    let interval = 3 * 86_400;
+    let postponed = option(ctx, "admin_email_lifespan")?.to_int();
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    if now - (postponed - interval) >= 60 {
+        return Ok(String::new());
+    }
+    require_unhooked(ctx, "human_time_diff")?;
+    let when = super::themes::human_time_diff(interval);
+    Ok(format!(
+        "<div class=\"notice notice-success is-dismissible\"><p>The admin email verification page will reappear after {when}.</p></div>"
+    ))
 }

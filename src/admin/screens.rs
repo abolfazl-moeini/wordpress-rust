@@ -102,6 +102,16 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
             settings_updated = value.to_bool();
         }
         super::edit::Args::default()
+    } else if pagenow == "index.php" && !query.is_empty() {
+        // index.php reads only admin_email_remind_later.
+        let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+        if get.iter().any(|(key, value)| {
+            !matches!(key, wprs_php::Key::String(k) if k == b"admin_email_remind_later")
+                || !matches!(value, Value::String(_))
+        }) {
+            return unsupported("dashboard query arguments");
+        }
+        super::edit::Args::default()
     } else if !query.is_empty() {
         return unsupported("admin screens with query arguments");
     } else {

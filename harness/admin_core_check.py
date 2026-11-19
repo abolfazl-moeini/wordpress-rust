@@ -348,6 +348,11 @@ PROGRAMS = [
     ('dashboard-health-some', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"17","recommended":"3","critical":"0"}')),
     ('dashboard-health-critical', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"17","recommended":"2","critical":"1"}')),
     ('dashboard-health-criticals', 'administrator', 'GET', '/wp-admin/', None, health('{"good":"16","recommended":"0","critical":"4"}')),
+    # "Remind me later" on the admin email check, just now and long ago.
+    ('dashboard-remind-later', 'administrator', 'GET', '/wp-admin/?admin_email_remind_later=1', None,
+     lambda native, users=None: native.wp('option', 'update', 'admin_email_lifespan',
+                                          str(int(__import__('time').time()) + 3 * 86400))),
+    ('dashboard-remind-later-stale', 'administrator', 'GET', '/wp-admin/index.php?admin_email_remind_later=1', None),
     # Saved layouts read back by the dashboard.
     ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
 ]
