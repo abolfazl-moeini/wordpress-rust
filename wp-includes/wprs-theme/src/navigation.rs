@@ -329,9 +329,12 @@ pub fn process<C: ThemeContext>(
     block: &Block,
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    if block.name.as_deref() != Some(b"core/navigation") {
-        return Ok(None);
-    }
+    // WP_Interactivity_API processes the outermost interactive block (the
+    // root) once. Navigation blocks rendered inside another interactive root
+    // (a query loop listing a post with a navigation block) were already
+    // processed here; these removals are idempotent, so the root reprocesses
+    // the same core/navigation directives. Any other directive refuses.
+    let _ = block;
     if !apply_filters(
         ctx,
         "interactivity_process_directives",
