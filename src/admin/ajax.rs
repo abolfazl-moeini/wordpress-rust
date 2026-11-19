@@ -19,6 +19,17 @@ fn empty(value: Option<&Value>) -> bool {
     value.is_none_or(|v| !v.to_bool())
 }
 
+/// Whether `$_REQUEST['action']` of a POST request is `heartbeat`.
+pub fn is_heartbeat(ctx: &Ctx, query: &str) -> bool {
+    if ctx.method != "POST" {
+        return false;
+    }
+    let post = wprs_php::functions::parse_str_arrays(&ctx.rest_body.0);
+    let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+    let action = post.get(&key("action")).or_else(|| get.get(&key("action")));
+    matches!(action, Some(Value::String(a)) if a == b"heartbeat")
+}
+
 pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     if let Some(constant) = ctx.unported_login_constant {
         return Err(format!("admin-ajax.php with {constant}"));
@@ -74,7 +85,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     nocache(&mut headers);
     // admin_init.
     require_unhooked(ctx, "admin_init")?;
-    super::screens::admin_init_schedules(ctx)?;
+    super::screens::admin_init_events(ctx)?;
     require_unhooked(ctx, "admin_referrer_policy")?;
     headers.push((
         "Referrer-Policy".into(),
@@ -112,7 +123,6 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     if user != 0 {
         default_password_nag(ctx, user, &get)?;
     }
-    super::screens::privacy_text_change_check(ctx)?;
     let token = wprs_auth::cookie::session_token(logged_in.as_deref());
     if action != b"heartbeat" {
         return unsupported(&format!("the admin-ajax.php {} action", lossy(&action)));

@@ -2231,23 +2231,25 @@ fn auth_check(secrets: Arc<wprs_auth::cookie::Secrets>) -> Result<(), Box<dyn st
     Ok(())
 }
 
-/// wp-admin/admin-ajax.php: POST requests (src/admin/ajax.rs), and anonymous
-/// GET requests whose action has no wp_ajax_nopriv_ handler: wp_die( '0',
-/// 400 ) through _ajax_wp_die_handler.
+/// wp-admin/admin-ajax.php: requests with auth cookies (src/admin), logged-out
+/// POST requests (src/admin/ajax.rs), and anonymous GET requests whose action
+/// has no wp_ajax_nopriv_ handler: wp_die( '0', 400 ) through
+/// _ajax_wp_die_handler.
 fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>, String> {
-    if ctx.method == "POST" {
-        return admin::ajax(ctx, query).map(Some);
-    }
-    if ctx.method != "GET" {
-        return Ok(None);
-    }
     // A logged-in request dispatches wp_ajax_{action} after admin_init.
     if ctx.cookies.iter().any(|(name, _)| {
         name.starts_with(b"wordpress_logged_in_")
             || name.starts_with(b"wordpress_sec_")
             || name.starts_with(b"wordpress_")
     }) {
-        return Err("admin-ajax.php for requests with authentication cookies".into());
+        return admin::ajax(ctx, query).map(Some);
+    }
+    // Logged-out POST requests: wp_ajax_nopriv_heartbeat (src/admin/ajax.rs).
+    if ctx.method == "POST" {
+        return admin::ajax_logged_out_post(ctx, query).map(Some);
+    }
+    if ctx.method != "GET" {
+        return Ok(None);
     }
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
         return Ok(None);
