@@ -49,6 +49,12 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "users.php" {
         return super::users::serve(ctx, query);
     }
+    if pagenow == "user-edit.php" || (pagenow == "profile.php" && ctx.method == "POST") {
+        return super::user_edit::serve(ctx, pagenow, query);
+    }
+    if pagenow == "user-new.php" {
+        return super::user_edit::user_new(ctx, query);
+    }
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {

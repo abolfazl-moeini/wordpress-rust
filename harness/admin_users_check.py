@@ -69,6 +69,13 @@ SCREENS = [
     ('delete-screen-bad-nonce', 'administrator', '/wp-admin/users.php?action=delete&user=9&_wpnonce=0123456789'),
     ('delete-screen-nobody', 'administrator', '/wp-admin/users.php?action=delete&_wpnonce={nonce:bulk}'),
     ('remove-action', 'administrator', '/wp-admin/users.php?action=remove&user=9&_wpnonce={nonce:bulk}'),
+    # user-edit.php and user-new.php up to their forms.
+    ('edit-missing-user', 'administrator', '/wp-admin/user-edit.php?user_id=9999'),
+    ('edit-no-user', 'administrator', '/wp-admin/user-edit.php'),
+    ('edit-editor', 'editor', '/wp-admin/user-edit.php?user_id=6'),
+    ('edit-author-admin', 'author', '/wp-admin/user-edit.php?user_id=1'),
+    ('new-editor', 'editor', '/wp-admin/user-new.php'),
+    ('new-subscriber', 'subscriber', '/wp-admin/user-new.php'),
 ]
 
 # Compared after the screen options phase: four users per page and two
@@ -101,6 +108,31 @@ def dodelete(users, options, reassign=(), nonce='{nonce:delete}'):
     return fields
 
 
+def edit(user, extra=(), nonce=None, drop=()):
+    """The user-edit.php form for another user, as a browser posts it."""
+    fields = [('_wpnonce', nonce or '{nonce:edit%d}' % user),
+              ('_wp_http_referer', '/wp-admin/user-edit.php?user_id=%d' % user),
+              ('admin_color', 'fresh'), ('admin_bar_front', '1'), ('locale', 'site-default'),
+              ('role', 'subscriber'), ('first_name', 'Sub'), ('last_name', 'Scriber'), ('nickname', 'wprs_subscriber'),
+              ('display_name', 'Sub Scriber'), ('email', 'wprs_subscriber@example.test'), ('url', 'https://sub.example.test/'),
+              ('description', 'About <b>me</b> & <script>x</script>'), ('pass1', ''), ('pass2', ''),
+              ('action', 'update'), ('user_id', str(user)), ('submit', 'Update User')]
+    overrides = dict(extra)
+    return [(k, overrides.pop(k, v)) for k, v in fields if k not in drop] + list(overrides.items())
+
+
+def profile(extra=(), nonce='{nonce:profile}'):
+    """The profile.php form of the author, as a browser posts it."""
+    fields = [('_wpnonce', nonce), ('_wp_http_referer', '/wp-admin/profile.php'), ('from', 'profile'),
+              ('checkuser_id', '4'), ('admin_color', 'blue'), ('comment_shortcuts', 'true'), ('locale', 'site-default'),
+              ('first_name', 'Au'), ('last_name', "O'Thor"), ('nickname', 'Author "nick"'),
+              ('display_name', 'Au'), ('email', 'wprs_author@example.test'), ('url', 'author.example.test/path'),
+              ('description', 'Bio with C:\\dir and <a href="https://x.test/" rel="nofollow">a link</a>'),
+              ('pass1', ''), ('pass2', ''), ('action', 'update'), ('user_id', '4'), ('submit', 'Update Profile')]
+    overrides = dict(extra)
+    return [(k, overrides.pop(k, v)) for k, v in fields] + list(overrides.items())
+
+
 # (program, role, method, path, form)
 PROGRAMS = [
     ('promote-editor', 'administrator', 'GET', promote([6, 9], 'editor'), None),
@@ -131,11 +163,39 @@ PROGRAMS = [
     ('resetpassword-none', 'administrator', 'GET', '/wp-admin/users.php?action=resetpassword&_wpnonce={nonce:bulk}', None),
     ('doremove', 'administrator', 'POST', '/wp-admin/users.php',
      [('_wpnonce', '{nonce:remove}'), ('users[]', '9'), ('action', 'doremove')]),
+    ('edit-user', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(6)),
+    ('edit-user-role-editor', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(6, [('role', 'editor')])),
+    ('edit-user-no-role', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(6, [('role', '')])),
+    ('edit-user-bad-role', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(6, [('role', 'frob')])),
+    ('edit-user-quotes', 'administrator', 'POST', '/wp-admin/user-edit.php',
+     edit(6, [('first_name', 'O\'Neil "Q" \\ x'), ('last_name', '<em>Last</em>'), ('display_name', 'O\'Neil "Q"'),
+              ('description', 'It\'s "quoted" C:\\x <a href="http://x.test/" title="t">l</a>')])),
+    ('edit-user-url-scheme', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(6, [('url', 'sub.example.test/a b')])),
+    ('edit-user-clear-url', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(6, [('url', 'http://')])),
+    ('edit-user-empty-names', 'administrator', 'POST', '/wp-admin/user-edit.php',
+     edit(6, [('first_name', ''), ('last_name', '0'), ('display_name', ''), ('description', '')])),
+    ('edit-user-flags', 'administrator', 'POST', '/wp-admin/user-edit.php',
+     edit(6, [('rich_editing', 'false'), ('syntax_highlighting', 'false'), ('infinite_scrolling', 'false'),
+              ('comment_shortcuts', 'true'), ('admin_color', 'mid<night>')], drop=('admin_bar_front',))),
+    ('edit-user-minimal', 'administrator', 'POST', '/wp-admin/user-edit.php',
+     [(k, v) for k, v in edit(6) if k in ('_wpnonce', 'action', 'user_id', 'nickname', 'email')]),
+    ('edit-user-multi-role', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(8, [('nickname', 'multi'),
+     ('email', 'wprs_cap_multi@example.test'), ('role', 'author')])),
+    ('edit-self-demote', 'administrator', 'POST', '/wp-admin/user-edit.php',
+     edit(1, [('role', 'subscriber'), ('nickname', 'wprs_admin'), ('email', 'reference@example.test')])),
+    ('edit-user-bad-nonce', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(6, nonce='0123456789')),
+    ('edit-user-missing', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(9999)),
+    ('profile-author', 'author', 'POST', '/wp-admin/profile.php', profile()),
+    ('profile-author-bad-nonce', 'author', 'POST', '/wp-admin/profile.php', profile(nonce='0123456789')),
+    ('new-user-bad-nonce', 'administrator', 'POST', '/wp-admin/user-new.php',
+     [('action', 'createuser'), ('_wpnonce_create-user', '0123456789'), ('user_login', 'x'), ('email', 'x@example.test')]),
+    ('new-user-editor', 'editor', 'POST', '/wp-admin/user-new.php',
+     [('action', 'createuser'), ('_wpnonce_create-user', '0123456789')]),
 ]
 
 
 def resolve(value, nonces):
-    return re.sub(r'\{nonce:([a-z]+)\}', lambda m: nonces[m.group(1)], value)
+    return re.sub(r'\{nonce:([a-z0-9]+)\}', lambda m: nonces[m.group(1)], value)
 
 
 def scrape(fetch, path, headers, field='_wpnonce'):
@@ -175,6 +235,10 @@ def cases(native, root, local, binary, config, selected, fetch):
     try:
         native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(admin_payload))
         users = json.loads(admin_payload.read_text())['users']
+        # The edit forms list downloadable languages: a stored empty list
+        # keeps the reference from asking wordpress.org (SPEC 6.21).
+        native.wp('option', 'update', '_site_transient_timeout_available_translations', '2000000000', '--autoload=no')
+        native.wp('option', 'update', '_site_transient_available_translations', '[]', '--format=json', '--autoload=no')
         snapshot('transfer')
         with (local / 'users-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
@@ -194,9 +258,16 @@ def cases(native, root, local, binary, config, selected, fetch):
             nonces = {'bulk': scrape(fetch, '/wp-admin/users.php', admin)}
             nonces['delete'] = scrape(fetch, resolve('/wp-admin/users.php?action=delete&user=9&_wpnonce={nonce:bulk}',
                                                      nonces), admin)
+            for user in (1, 6, 8):
+                nonces['edit%d' % user] = scrape(fetch, '/wp-admin/user-edit.php?user_id=%d' % user, admin)
+            nonces['edit9999'] = '0123456789'
+            nonces['profile'] = scrape(fetch, '/wp-admin/profile.php', {'Cookie': users['author']['cookie']})
             # No reference screen prints a remove-users nonce on a single
             # site; a stale value exercises the nonce failure.
             nonces['remove'] = '0123456789'
+            # Rendering the edit forms fills the reference's block style
+            # caches; start the comparisons from equal databases again.
+            snapshot('transfer')
 
             def screens(items):
                 for name, role, path, *settings in items:

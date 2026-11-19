@@ -22,6 +22,7 @@ mod profile;
 mod screens;
 mod settings;
 mod terms;
+mod user_edit;
 mod users;
 
 use crate::Ctx;
@@ -65,6 +66,8 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/edit-tags.php" => "edit-tags.php",
         "/wp-admin/term.php" => "term.php",
         "/wp-admin/users.php" => "users.php",
+        "/wp-admin/user-edit.php" => "user-edit.php",
+        "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,
     })
 }
@@ -77,7 +80,13 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         && !(ctx.method == "POST"
             && matches!(
                 pagenow,
-                "options.php" | "async-upload.php" | "edit-tags.php" | "users.php"
+                "options.php"
+                    | "async-upload.php"
+                    | "edit-tags.php"
+                    | "users.php"
+                    | "user-edit.php"
+                    | "user-new.php"
+                    | "profile.php"
             ))
     {
         return Ok(None);

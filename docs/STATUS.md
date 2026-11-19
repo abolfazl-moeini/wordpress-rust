@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (users.php list, role change and delete flows).
+Updated: 2026-11-19 (users.php; user-edit.php and profile.php updates).
 
 ## Scope and priority
 
@@ -83,9 +83,11 @@ capabilities) and M5 (REST reads).
   `admin:term-writes` 70 programs. Other taxonomies, menu-item terms refuse.
 - Users: users.php list (role views, search, sorting, paging, messages,
   hidden columns, per-page), bulk role change and the delete confirmation
-  and dodelete flows with reassignment (`admin:users` 48 screens,
-  `admin:user-writes` 22 programs). Deleting a user's own posts or links,
-  password reset mail and handle_bulk_actions refuse.
+  and dodelete flows with reassignment; user-edit.php and profile.php
+  updates through edit_user()/wp_update_user() (`admin:users` 54 screens,
+  `admin:user-writes` 40 programs). Deleting a user's own posts or links,
+  mail (reset, new user, password/email change) and the user-new.php and
+  user-edit.php forms (random `data-pw`, owner rule pending) refuse.
 - Login: wp-login.php GET screens, POST sign-on with sessions and auth
   cookies, anonymous wp-admin reauth redirect; anonymous admin-ajax.php.
 
