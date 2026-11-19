@@ -733,6 +733,45 @@ fn codec_sensitive(text: &[u8]) -> bool {
             ))
 }
 
+/// WP_User_Query's role and capability clauses: `<prefix>capabilities`
+/// LIKE / NOT LIKE `"<name>"`. The stored value is a map of names to
+/// booleans; PHP serializes a string key as `s:<n>:"<name>"` and the JSON
+/// codec as `"<name>"`, so for a name that stays a string key and needs
+/// no JSON escaping both texts contain `"<name>"` exactly when the key is
+/// present, and the comparison cannot differ between the codecs.
+fn role_like_clause(
+    t: &Tables,
+    clause: &PhpArray,
+    compare: &[u8],
+    cast: &str,
+    meta_value: &Value,
+) -> bool {
+    let Some(prefix) = t.meta_table.strip_suffix("usermeta") else {
+        return false;
+    };
+    if !matches!(compare, b"LIKE" | b"NOT LIKE") || cast != "CHAR" {
+        return false;
+    }
+    if !matches!(get(clause, "key"), Some(Value::String(k)) if *k == format!("{prefix}capabilities").as_bytes())
+    {
+        return false;
+    }
+    let Value::String(value) = meta_value else {
+        return false;
+    };
+    let Some(name) = value
+        .strip_prefix(b"\"")
+        .and_then(|v| v.strip_suffix(b"\""))
+    else {
+        return false;
+    };
+    !name.is_empty()
+        && name
+            .iter()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b' '))
+        && matches!(Key::from_bytes(name.to_vec()), Key::String(_))
+}
+
 /// Refuse a `meta_value` comparison whose result could depend on the
 /// storage codec (see codec_sensitive).
 fn guard_value_comparison<C: QueryContext>(
@@ -743,6 +782,9 @@ fn guard_value_comparison<C: QueryContext>(
     cast: &str,
     meta_value: &Value,
 ) -> Result<(), QueryError> {
+    if role_like_clause(t, clause, compare, cast, meta_value) {
+        return Ok(());
+    }
     let exact_operator = matches!(
         compare,
         b"=" | b"!=" | b"IN" | b"NOT IN" | b"EXISTS" | b"NOT EXISTS"

@@ -1010,5 +1010,33 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// User collections through WP_User_Query for list_users and authors.
+foreach ([
+    'rest-users-admin' => ['/wp/v2/users', $logged_in_cookie, 1],
+    'rest-users-admin-who-authors' => ['/wp/v2/users&who=authors&_fields=id,slug', $logged_in_cookie, 1],
+    'rest-users-admin-who-authors-roles' => ['/wp/v2/users&who=authors&roles=subscriber&_fields=id', $logged_in_cookie, 1],
+    'rest-users-editor-who-authors' => ['/wp/v2/users&who=authors&_fields=id,name', $editor_cookie, $editor_id],
+    'rest-users-author-who-authors-published' => ['/wp/v2/users&who=authors&has_published_posts=page&_fields=id', $author_cookie, $author_id],
+    'rest-users-subscriber-who-authors' => ['/wp/v2/users&who=authors', $subscriber_cookie, $subscriber->ID],
+    'rest-users-admin-roles' => ['/wp/v2/users&roles=administrator,editor&_fields=id,slug', $logged_in_cookie, 1],
+    'rest-users-admin-roles-missing' => ['/wp/v2/users&roles=nothing', $logged_in_cookie, 1],
+    'rest-users-admin-capabilities-multi' => ['/wp/v2/users&capabilities=edit_pages,upload_files&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-roles-capabilities' => ['/wp/v2/users&roles=subscriber&capabilities=read&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-search' => ['/wp/v2/users&search=wprs&_fields=id,slug', $logged_in_cookie, 1],
+    'rest-users-admin-search-email' => ['/wp/v2/users&search=example.test&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-search-columns' => ['/wp/v2/users&search=wprs&search_columns=email,username&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-orderby-email' => ['/wp/v2/users&orderby=email&order=desc&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-published' => ['/wp/v2/users&has_published_posts=true&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-exclude-paged' => ['/wp/v2/users&exclude=1&per_page=2&page=2&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-slug-order' => ['/wp/v2/users&slug=wprs_editor,admin,wprs_author&orderby=include_slugs&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-edit' => ['/wp/v2/users&context=edit&roles=subscriber,author', $logged_in_cookie, 1],
+    'rest-users-subscriber-edit' => ['/wp/v2/users&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-users-editor-roles' => ['/wp/v2/users&roles=editor', $editor_cookie, $editor_id],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

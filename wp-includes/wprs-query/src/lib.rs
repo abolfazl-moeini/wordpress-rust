@@ -8,6 +8,7 @@ pub mod date_query;
 pub mod meta_query;
 pub mod rewrite;
 pub mod tax_query;
+pub mod user_query;
 pub mod wp;
 pub mod wp_query;
 

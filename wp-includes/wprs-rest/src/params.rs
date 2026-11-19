@@ -803,6 +803,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::font_families::FACE
                                 | "/wp/v2/comments"
                                 | "/wp/v2/users/me"
+                                | "/wp/v2/users"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                                 | r"/wp/v2/tags/(?P<id>[\d]+)"
                                 | "/wp/v2/types"
