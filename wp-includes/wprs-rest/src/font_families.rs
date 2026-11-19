@@ -642,8 +642,25 @@ fn key_text(key: &Key) -> String {
 }
 
 /// validate_font_family_settings; Ok(Err) is the validation error.
-fn validate_family_settings(value: &Value, update: bool) -> Result<Result<(), Invalid>, RestError> {
+fn validate_family_settings(
+    value: &Value,
+    update: bool,
+    method: &str,
+) -> Result<Result<(), Invalid>, RestError> {
     const PARAM: &str = "font_family_settings";
+    if method != "POST" {
+        // get_endpoint_args_for_item_schema( 'PUT' ) is the posts
+        // controller's: font_family_settings is an object there.
+        return match value {
+            Value::String(s) if !s.is_empty() => Ok(Err(invalid(
+                "rest_invalid_type",
+                format!("{PARAM} is not of type object."),
+                param_data(PARAM),
+                None,
+            ))),
+            _ => unsupported("font family PUT/PATCH settings outside non-empty strings"),
+        };
+    }
     let Value::String(raw) = value else {
         return Ok(Err(invalid(
             "rest_invalid_type",
@@ -774,7 +791,7 @@ pub(crate) fn validate_params<C: RestContext>(
     let Some(settings) = arg(args, "font_family_settings") else {
         return Ok(Some(missing_param_response("font_family_settings")));
     };
-    if let Err(error) = validate_family_settings(settings, update)? {
+    if let Err(error) = validate_family_settings(settings, update, method)? {
         return Ok(Some(invalid_param_response("font_family_settings", error)));
     }
     check_theme_json_version(args)?;
@@ -1435,7 +1452,7 @@ fn validate_face_settings<C: RestContext>(
                         "rest_not_in_enum",
                         format!("{param} is not one of auto, block, fallback, swap, and optional."),
                         status_400(),
-                        Some(param_data(&param)),
+                        None,
                     )));
                 }
             }
