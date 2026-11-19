@@ -958,5 +958,23 @@ foreach ([
 ] as $case => $path) {
     $add($case, $base . $path);
 }
+// Term reads for one post by role (check_read_terms_permission_for_post).
+foreach ([
+    'rest-terms-post-draft-admin' => ['/wp/v2/categories&post=' . $ids['draft'], $logged_in_cookie, 1],
+    'rest-terms-post-private-admin' => ['/wp/v2/tags&post=' . $ids['private'], $logged_in_cookie, 1],
+    'rest-terms-post-private-subscriber' => ['/wp/v2/categories&post=' . $ids['private'], $subscriber_cookie, $subscriber->ID],
+    'rest-terms-post-published-subscriber' => ['/wp/v2/categories&post=' . $ids['published'], $subscriber_cookie, $subscriber->ID],
+    'rest-terms-post-draft-contributor' => ['/wp/v2/categories&post=' . $cap_ids['contributor-draft'], $contributor_cookie, $contributor_id],
+    'rest-terms-post-other-draft-contributor' => ['/wp/v2/categories&post=' . $cap_ids['author-draft'], $contributor_cookie, $contributor_id],
+    'rest-terms-page-admin' => ['/wp/v2/categories&post=' . $ids['page'], $logged_in_cookie, 1],
+    'rest-terms-post-missing-admin' => ['/wp/v2/tags&post=999999999', $logged_in_cookie, 1],
+    'rest-terms-post-embed-admin' => ['/wp/v2/posts/' . $ids['draft'] . '&_embed=wp:term', $logged_in_cookie, 1],
+    'rest-terms-post-embed-published-admin' => ['/wp/v2/posts/' . $ids['published'] . '&_embed=wp:term,author', $logged_in_cookie, 1],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

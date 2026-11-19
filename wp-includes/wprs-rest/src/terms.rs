@@ -465,13 +465,6 @@ pub(crate) fn get_items_permission<C: RestContext>(
             status: crate::auth_required_code(ctx),
         }));
     }
-    if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
-        && q.post
-            .as_ref()
-            .is_some_and(|p| p.first().is_some_and(|id| *id != 0))
-    {
-        return crate::unsupported("logged-in term reads for a post");
-    }
     let Some(&post_id) = q.post.as_ref().and_then(|p| p.first()) else {
         return Ok(Ok(()));
     };
@@ -490,20 +483,43 @@ pub(crate) fn get_items_permission<C: RestContext>(
             status: 400,
         }));
     };
-    // check_read_terms_permission_for_post: the taxonomy must apply to the
-    // post type and the post must be publicly viewable (read_post needs a
-    // capability a logged-out user lacks).
-    let in_taxonomy = field(&post, "post_type") == b"post";
-    let viewable = field(&post, "post_status") == b"publish";
-    if !(in_taxonomy && viewable) {
+    if !check_read_terms_permission_for_post(ctx, tax, &post)? {
         return Ok(Err(RestErrorResponse {
             code: "rest_forbidden_context",
             message: "Sorry, you are not allowed to view terms for this post.",
-            status: crate::UNAUTHORIZED,
+            status: crate::auth_required_code(ctx),
         }));
     }
-    let _ = tax;
     Ok(Ok(()))
+}
+
+/// WP_REST_Terms_Controller::check_read_terms_permission_for_post:
+/// is_object_in_taxonomy, then is_post_publicly_viewable, then read_post.
+fn check_read_terms_permission_for_post<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    post: &Row,
+) -> Result<bool, RestError> {
+    let post_type = field(post, "post_type");
+    let post_type = String::from_utf8_lossy(&post_type);
+    if !wprs_model::registry::object_taxonomies(&post_type).contains(&tax.name) {
+        return Ok(false);
+    }
+    for filter in ["is_post_type_viewable", "is_post_status_viewable"] {
+        require_unhooked(ctx, filter)?;
+    }
+    // Core statuses are _builtin without publicly_queryable: public, and
+    // neither internal nor protected.
+    let status = wprs_query::wp_query::get_post_status(ctx, post)?;
+    let viewable = wprs_model::registry::post_type(post_type.as_bytes())
+        .is_some_and(wprs_model::registry::is_post_type_viewable)
+        && wprs_model::registry::post_status(&status)
+            .is_some_and(|s| s.public && !s.internal && !s.protected);
+    if viewable {
+        return Ok(true);
+    }
+    let id = int(&field(post, "ID"));
+    crate::can(ctx, b"read_post", &[Value::Int(id)])
 }
 
 pub(crate) fn get_item<C: RestContext>(
