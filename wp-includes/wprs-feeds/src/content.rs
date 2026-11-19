@@ -1023,7 +1023,17 @@ fn autoembed_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedErr
 /// WP_Embed::autoembed for content without URLs to embed.
 pub fn autoembed(content: &[u8]) -> Result<Vec<u8>, FeedError> {
     let content = autop::replace_in_html_tags(content, b"\n", b"<!-- wp-line-break -->")?;
-    if pcre::preg_match(b"#(^|\\s|>)https?://#i", &content)?.is_some() {
+    // URLs on their own line or in their own paragraph go to
+    // autoembed_callback (oEmbed discovery); other URLs leave the content
+    // unchanged.
+    if pcre::preg_match(b"#(^|\\s|>)https?://#i", &content)?.is_some()
+        && (pcre::preg_match(b"|^(\\s*)(https?://[^\\s<>\"]+)(\\s*)$|im", &content)?.is_some()
+            || pcre::preg_match(
+                b"|(<p(?: [^>]*)?>\\s*)(https?://[^\\s<>\"]+)(\\s*<\\/p>)|i",
+                &content,
+            )?
+            .is_some())
+    {
         return unsupported("oEmbed auto-embeds");
     }
     Ok(replace(&content, b"<!-- wp-line-break -->", b"\n"))

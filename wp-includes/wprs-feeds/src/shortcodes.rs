@@ -202,11 +202,14 @@ fn matches<C: FeedContext>(
             b"caption" | b"wp_caption" => {
                 img_caption_shortcode(ctx, atts, content.unwrap_or(b""), state)?
             }
-            b"gallery" => {
-                return unsupported(
-                    "gallery shortcode: attachment-image/link helpers are theme-owned",
-                );
-            }
+            b"gallery" => match ctx.gallery_shortcode(&atts)? {
+                Some(output) => output,
+                None => {
+                    return unsupported(
+                        "gallery shortcode: attachment-image/link helpers are theme-owned",
+                    );
+                }
+            },
             b"audio" => audio_shortcode(ctx, &atts, content)?,
             _ => {
                 return unsupported(format!(

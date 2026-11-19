@@ -22,7 +22,7 @@ pub mod elements;
 mod excerpt;
 pub mod files;
 mod footnotes;
-mod gallery;
+pub mod gallery;
 pub mod global_styles;
 mod latest_comments;
 mod latest_posts;
@@ -132,6 +132,8 @@ pub struct ThemeState {
     pub enqueued_scripts: Vec<String>,
     /// render_block_core_block's static $seen_refs.
     pub seen_block_refs: Vec<i64>,
+    /// gallery_shortcode()'s static $instance.
+    pub gallery_instance: i64,
 }
 pub trait ThemeContext:
     FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext

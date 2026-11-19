@@ -112,4 +112,12 @@ pub trait FeedContext:
     fn is_admin(&self) -> bool {
         false
     }
+    /// media.php::gallery_shortcode, which needs the theme's attachment
+    /// image helpers; `None` refuses.
+    fn gallery_shortcode(
+        &mut self,
+        _attr: &wprs_php::PhpArray,
+    ) -> Result<Option<Vec<u8>>, FeedError> {
+        Ok(None)
+    }
 }
