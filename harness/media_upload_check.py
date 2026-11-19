@@ -647,6 +647,13 @@ def programs(data):
                                    page('/?p={last}')]),
         # Boolean, preload and type attributes, a source with a query
         # string, and the logged-in page with the toolbar.
+        # [video] with sources, attributes, inner content and a source of
+        # another type, next to [audio].
+        ('front-media-video-src', [json_step('POST', '/wp/v2/posts', {
+                                       'title': 'Video source', 'status': 'publish',
+                                       'content': 'Intro\n\n[video webm="http://example.org/v.webm" ogv="http://example.org/v.ogv" width="0" class=""]<track kind="captions" src="http://example.org/c.vtt">\n\t</track>\n[/video]\n\n[video src="http://example.org/clip.mp4" poster="http://example.org/p.jpg?a=1&b=2" width="800" height="450" loop="yes" muted="1" preload="auto"]\n\n[video src="http://example.org/doc.pdf"]\n\n[audio src="http://example.org/a.mp3"]'}),
+                                   page('/?p={last}'),
+                                   page('/?p={last}', user='administrator')]),
         ('front-media-audio-attrs', [json_step('POST', '/wp/v2/posts', {
                                          'title': 'Audio attributes', 'status': 'publish',
                                          'content': '[audio mp3="http://example.org/a.mp3" ogg="http://example.org/a.ogg" loop="on" autoplay="1" muted="FALSE" preload="metadata" class="my-player" style=""]\n\n[audio src="http://example.org/b.wav?x=1&y=2" preload="sometimes" muted="true"]\n\n[audio wav="http://example.org/c.txt"]'}),

@@ -123,8 +123,9 @@ pub trait FeedContext:
         None
     }
     /// wp_enqueue_style( 'wp-mediaelement' ) and wp_enqueue_script(
-    /// 'wp-mediaelement' ). Hosts that never print the queues ignore it.
-    fn enqueue_mediaelement(&mut self) -> Result<(), FeedError> {
+    /// 'wp-mediaelement' ), then 'mediaelement-vimeo' for video. Hosts that
+    /// never print the queues ignore it.
+    fn enqueue_mediaelement(&mut self, _vimeo: bool) -> Result<(), FeedError> {
         Ok(())
     }
 }

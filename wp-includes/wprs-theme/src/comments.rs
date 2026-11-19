@@ -2632,6 +2632,18 @@ pub fn footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeErro
             )?);
             continue;
         }
+        if handle == "mediaelement-vimeo" {
+            // Its mediaelement dependencies printed with wp-mediaelement,
+            // which wp_video_shortcode() enqueues first.
+            require_script_hooks_unhooked(ctx)?;
+            out.extend(script_tag(
+                ctx,
+                "mediaelement-vimeo",
+                "/wp-includes/js/mediaelement/renderers/vimeo.min.js",
+                "4.2.17",
+            )?);
+            continue;
+        }
         if handle != "comment-reply" {
             return unsupported(&format!("footer script {handle}"));
         }

@@ -1966,14 +1966,16 @@ impl wprs_feeds::FeedContext for Ctx {
             }),
         )
     }
-    fn enqueue_mediaelement(&mut self) -> Result<(), wprs_feeds::FeedError> {
+    fn enqueue_mediaelement(&mut self, vimeo: bool) -> Result<(), wprs_feeds::FeedError> {
         let styles = &mut wprs_blocks::render::RenderContext::render_state(self).enqueued_styles;
         if !styles.iter().any(|h| h == "wp-mediaelement") {
             styles.push("wp-mediaelement".into());
         }
         let scripts = &mut wprs_theme::ThemeContext::theme_state(self).enqueued_scripts;
-        if !scripts.iter().any(|h| h == "wp-mediaelement") {
-            scripts.push("wp-mediaelement".into());
+        for handle in ["wp-mediaelement", "mediaelement-vimeo"] {
+            if (vimeo || handle == "wp-mediaelement") && !scripts.iter().any(|h| h == handle) {
+                scripts.push(handle.into());
+            }
         }
         Ok(())
     }
