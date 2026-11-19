@@ -9,6 +9,7 @@ in their own harness instance (see instance.py):
     WPRS_FAMILY=scale ./harness/run full
     WPRS_FAMILY=unit ./harness/run case http:postname:post:1-hello-world
 """
+from live_clock import align_live_clock
 import multiprocessing
 from contextlib import contextmanager
 import hashlib
@@ -189,7 +190,7 @@ def compare(runner, case, full):
         return {'id': case['id'], 'kind': 'http', 'passed': False, 'path': case['path'],
                 'reference_status': reference['status'], 'wprs_status': None,
                 'differences': [{'field': 'transport', 'diff': f'wprs response could not be read: {error}'}]}
-    actual = runner.align_live_clock(case['path'], reference, actual)
+    actual = align_live_clock(case['path'], reference, actual)
     diffs = runner.differences(reference, actual)
     if not full:
         # Suite reports keep one bounded diff per case; `case <id>` prints it all.
