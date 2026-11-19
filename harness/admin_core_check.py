@@ -71,6 +71,8 @@ SCREENS = [
     ('admin-post-empty', 'administrator', '/wp-admin/admin-post.php'),
     ('admin-post-unknown', 'author', '/wp-admin/admin-post.php?action=frob'),
     ('link-add-editor', 'editor', '/wp-admin/link-add.php'),
+    ('link-manager', 'administrator', '/wp-admin/link-manager.php'),
+    ('link-manager-author', 'author', '/wp-admin/link-manager.php'),
     ('revision-not-revision', 'administrator', '/wp-admin/revision.php?revision=1'),
     ('revision-missing', 'editor', '/wp-admin/revision.php?action=restore&revision=99999'),
     ('revision-none', 'author', '/wp-admin/revision.php'),    ('export-blocks', 'administrator', '/wp-admin/export.php?download=true&content=wp_block'),

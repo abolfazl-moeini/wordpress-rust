@@ -73,9 +73,9 @@ pub(crate) fn link_screen(ctx: &mut Ctx, pagenow: &'static str) -> Result<Respon
         return unsupported("the link manager");
     }
     let denied = match super::screens::bootstrap(ctx, pagenow, "")? {
-        // The menu grants an administrator the re-parented Links pages,
-        // which PHP's access check denies.
-        Ok(_) => return unsupported("the link manager screens for users the menu admits"),
+        // link.php is in no menu: the menu admits it, and link.php's own
+        // capability and action checks are not ported.
+        Ok(_) => return unsupported("link.php"),
         Err(denied) => denied,
     };
     // The core user_has_cap filters grant other capabilities; manage_links
