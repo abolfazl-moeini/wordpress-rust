@@ -753,10 +753,12 @@ fn check_theme_json_version(args: &PhpArray) -> Result<(), RestError> {
 
 /// has_valid_params and sanitize_params for the font write routes, which
 /// run before the permission callbacks. Some(response) is the error.
-pub(crate) fn validate_params(
+pub(crate) fn validate_params<C: RestContext>(
+    ctx: &mut C,
     route: &str,
     method: &str,
     args: &PhpArray,
+    files: &[(Vec<u8>, crate::media_writes::UploadedFile)],
 ) -> Result<Option<RestResponse>, RestError> {
     let update = match (route, method) {
         (FAMILIES, "POST") => {
@@ -766,7 +768,7 @@ pub(crate) fn validate_params(
             false
         }
         (FAMILY, "POST" | "PUT" | "PATCH") => true,
-        (FACES, "POST") => return unsupported("REST font face uploads"),
+        (FACES, "POST") => return validate_face_params(ctx, args, files),
         _ => return Ok(None),
     };
     let Some(settings) = arg(args, "font_family_settings") else {
@@ -1191,4 +1193,608 @@ fn delete_font_post<C: RestContext>(ctx: &mut C, post: &Row) -> Result<(), RestE
         }
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------
+// WP_REST_Font_Faces_Controller::create_item.
+// ---------------------------------------------------------------------
+
+/// The font_face_settings string properties (fontWeight, src and
+/// fontDisplay have their own schemas).
+const FACE_STRINGS: &[&str] = &[
+    "fontFamily",
+    "fontStyle",
+    "fontStretch",
+    "ascentOverride",
+    "descentOverride",
+    "fontVariant",
+    "fontFeatureSettings",
+    "fontVariationSettings",
+    "lineGapOverride",
+    "sizeAdjust",
+    "unicodeRange",
+    "preview",
+];
+const FONT_DISPLAY: &[&str] = &["auto", "block", "fallback", "swap", "optional"];
+
+/// WP_Font_Utils::get_allowed_font_mime_types() on PHP 8.3.
+const FONT_MIMES: &[(&str, &str)] = &[
+    ("otf", "application/vnd.ms-opentype"),
+    ("ttf", "font/sfnt"),
+    ("woff", "font/woff"),
+    ("woff2", "font/woff2"),
+];
+
+/// ltrim() with the default characters.
+fn ltrim(value: &[u8]) -> &[u8] {
+    let start = value
+        .iter()
+        .position(|c| !b" \t\n\r\0\x0b".contains(c))
+        .unwrap_or(value.len());
+    &value[start..]
+}
+
+/// wp_http_validate_url; hosts that need a DNS lookup refuse.
+fn http_validate_url<C: RestContext>(
+    ctx: &mut C,
+    url: &[u8],
+) -> Result<Option<Vec<u8>>, RestError> {
+    if url.is_empty() || Value::String(url.to_vec()).numeric_value().is_some() {
+        return Ok(None);
+    }
+    let mut allowed = PhpArray::new();
+    allowed.insert(Key::Int(0), text(b"http"));
+    allowed.insert(Key::Int(1), text(b"https"));
+    let cleaned = wprs_formatting::protocols::bad_protocol(url, &allowed)
+        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    if cleaned.is_empty() || !cleaned.eq_ignore_ascii_case(url) {
+        return Ok(None);
+    }
+    let Value::Array(parsed) = wprs_formatting::url_parse::wp_parse_url(&cleaned, -1) else {
+        return Ok(None);
+    };
+    let part = |name: &str| {
+        parsed
+            .get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    let host = match part("host") {
+        Some(Value::String(host)) if !host.is_empty() && host != b"0" => host,
+        _ => return Ok(None),
+    };
+    if part("user").is_some() || part("pass").is_some() {
+        return Ok(None);
+    }
+    if host.iter().any(|c| b":#?[]".contains(c)) {
+        return Ok(None);
+    }
+    let home = crate::string_of(wprs_options::get(ctx, "home", None)?, "home")?;
+    let parsed_home = match wprs_formatting::url_parse::wp_parse_url(&home, -1) {
+        Value::Array(home) => Some(home),
+        _ => None,
+    };
+    let home_part = |name: &str| {
+        parsed_home.as_ref().and_then(|home| {
+            home.get(&Key::from_bytes(name.as_bytes().to_vec()))
+                .cloned()
+        })
+    };
+    let same_host =
+        matches!(home_part("host"), Some(Value::String(h)) if h.eq_ignore_ascii_case(&host));
+    let trimmed = php_trim(&host, b".");
+    if !same_host {
+        let octets: Vec<&[u8]> = trimmed.split(|c| *c == b'.').collect();
+        let octet = |o: &[u8]| {
+            !o.is_empty()
+                && o.len() <= 3
+                && o.iter().all(u8::is_ascii_digit)
+                && (o.len() == 1 || o[0] != b'0')
+                && std::str::from_utf8(o)
+                    .ok()
+                    .and_then(|o| o.parse::<u32>().ok())
+                    .is_some_and(|n| n <= 255)
+        };
+        if octets.len() != 4 || !octets.iter().all(|o| octet(o)) {
+            return unsupported("wp_http_validate_url host name lookups");
+        }
+        let parts: Vec<u32> = octets
+            .iter()
+            .map(|o| std::str::from_utf8(o).unwrap_or("0").parse().unwrap_or(0))
+            .collect();
+        let (a, b, c) = (parts[0], parts[1], parts[2]);
+        let local = a == 127
+            || a == 10
+            || a == 0
+            || (a == 172 && (16..=31).contains(&b))
+            || (a == 192 && b == 168)
+            || (a == 192 && b == 0 && c == 0)
+            || (a == 192 && b == 0 && c == 2)
+            || (a == 192 && b == 88 && c == 99)
+            || (a == 198 && b == 51 && c == 100)
+            || (a == 203 && b == 0 && c == 113)
+            || (a == 169 && b == 254)
+            || (a == 100 && (64..=127).contains(&b))
+            || (a == 198 && (18..=19).contains(&b))
+            || (224..=239).contains(&a)
+            || a >= 240;
+        if local {
+            require_unhooked(ctx, "http_request_host_is_external")?;
+            return Ok(None);
+        }
+    }
+    let port = match part("port") {
+        None => return Ok(Some(cleaned)),
+        Some(Value::Int(0)) => return Ok(Some(cleaned)),
+        Some(Value::Int(port)) => port,
+        Some(_) => return unsupported("non-integer URL ports"),
+    };
+    require_unhooked(ctx, "http_allowed_safe_ports")?;
+    if [80, 443, 8080].contains(&port) {
+        return Ok(Some(cleaned));
+    }
+    if same_host && matches!(home_part("port"), Some(Value::Int(p)) if p == port) {
+        return Ok(Some(cleaned));
+    }
+    Ok(None)
+}
+
+/// The decoded src values ( is_array( $src ) ? $src : array( $src ) ).
+fn srcs_of(src: &Value) -> Vec<Vec<u8>> {
+    match src {
+        Value::String(s) => vec![s.clone()],
+        Value::Array(items) => items
+            .iter()
+            .map(|(_, v)| match v {
+                Value::String(s) => s.clone(),
+                _ => Vec::new(),
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// validate_create_font_face_settings.
+fn validate_face_settings<C: RestContext>(
+    ctx: &mut C,
+    value: &Value,
+    files: &[(Vec<u8>, crate::media_writes::UploadedFile)],
+) -> Result<Result<(), Invalid>, RestError> {
+    const PARAM: &str = "font_face_settings";
+    let Value::String(raw) = value else {
+        return Ok(Err(invalid(
+            "rest_invalid_type",
+            format!("{PARAM} is not of type string."),
+            param_data(PARAM),
+            None,
+        )));
+    };
+    let Some(settings) = json_decode(raw) else {
+        return Ok(Err(invalid(
+            "rest_invalid_param",
+            format!("{PARAM} parameter must be a valid JSON string."),
+            status_400(),
+            None,
+        )));
+    };
+    let object = match &settings {
+        Value::Array(object) => object.clone(),
+        Value::String(s) if s.is_empty() => PhpArray::new(),
+        _ => {
+            return Ok(Err(invalid(
+                "rest_invalid_type",
+                format!("{PARAM} is not of type object."),
+                status_400(),
+                Some(param_data(PARAM)),
+            )));
+        }
+    };
+    for name in ["fontFamily", "src"] {
+        if object
+            .get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .is_none()
+        {
+            return Ok(Err(invalid(
+                "rest_property_required",
+                format!("{name} is a required property of {PARAM}."),
+                status_400(),
+                None,
+            )));
+        }
+    }
+    for (key, value) in object.iter() {
+        let name = key_text(key);
+        let param = format!("{PARAM}[{name}]");
+        let type_error = |types: &str| {
+            Ok(Err(invalid(
+                "rest_invalid_type",
+                format!("{param} is not of type {types}."),
+                status_400(),
+                Some(param_data(&param)),
+            )))
+        };
+        match (key, value) {
+            (Key::String(k), _) if FACE_STRINGS.iter().any(|p| p.as_bytes() == k.as_slice()) => {
+                if !matches!(value, Value::String(_)) {
+                    return type_error("string");
+                }
+            }
+            (Key::String(k), _) if k == b"fontWeight" => match value {
+                Value::String(_) | Value::Int(_) => {}
+                Value::Float(_) => return unsupported("float font weights"),
+                _ => return type_error("string,integer"),
+            },
+            (Key::String(k), _) if k == b"fontDisplay" => {
+                let Value::String(display) = value else {
+                    return type_error("string");
+                };
+                if !FONT_DISPLAY
+                    .iter()
+                    .any(|d| d.as_bytes() == display.as_slice())
+                {
+                    return Ok(Err(invalid(
+                        "rest_not_in_enum",
+                        format!("{param} is not one of auto, block, fallback, swap, and optional."),
+                        status_400(),
+                        Some(param_data(&param)),
+                    )));
+                }
+            }
+            (Key::String(k), _) if k == b"src" => {
+                let valid = match value {
+                    Value::String(_) => true,
+                    Value::Array(items) => items.iter().enumerate().all(|(i, (key, item))| {
+                        *key == Key::Int(i as i64) && matches!(item, Value::String(_))
+                    }),
+                    _ => false,
+                };
+                if !valid {
+                    return unsupported("font face src values outside strings and string lists");
+                }
+            }
+            _ => {
+                return Ok(Err(invalid(
+                    "rest_additional_properties_forbidden",
+                    format!("{name} is not a valid property of Object."),
+                    status_400(),
+                    None,
+                )));
+            }
+        }
+    }
+    for name in ["fontFamily", "src"] {
+        if let Some(value) = arg(&object, name)
+            && !truthy(value)
+        {
+            return Ok(Err(invalid(
+                "rest_invalid_param",
+                format!("font_face_setting[ {name} ] cannot be empty."),
+                status_400(),
+                None,
+            )));
+        }
+    }
+    let srcs = srcs_of(arg(&object, "src").unwrap_or(&Value::Null));
+    for src in &srcs {
+        let src = ltrim(src);
+        if !Value::String(src.to_vec()).to_bool() {
+            return Ok(Err(invalid(
+                "rest_invalid_param",
+                "font_face_settings[src] values must be non-empty strings.".into(),
+                status_400(),
+                None,
+            )));
+        }
+        if !files.iter().any(|(name, _)| name == src) && http_validate_url(ctx, src)?.is_none() {
+            return Ok(Err(invalid(
+                "rest_invalid_param",
+                format!(
+                    "font_face_settings[src] value \"{}\" must be a valid URL or file reference.",
+                    String::from_utf8_lossy(src)
+                ),
+                status_400(),
+                None,
+            )));
+        }
+    }
+    for (name, _) in files {
+        if !srcs.contains(name) {
+            return Ok(Err(invalid(
+                "rest_invalid_param",
+                format!(
+                    "File {} must be used in font_face_settings[src].",
+                    String::from_utf8_lossy(name)
+                ),
+                status_400(),
+                None,
+            )));
+        }
+    }
+    Ok(Ok(()))
+}
+
+/// has_valid_params and sanitize_params for POST font-faces.
+pub(crate) fn validate_face_params<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    files: &[(Vec<u8>, crate::media_writes::UploadedFile)],
+) -> Result<Option<RestResponse>, RestError> {
+    let Some(settings) = arg(args, "font_face_settings") else {
+        return Ok(Some(missing_param_response("font_face_settings")));
+    };
+    if let Err(error) = validate_face_settings(ctx, settings, files)? {
+        return Ok(Some(invalid_param_response("font_face_settings", error)));
+    }
+    check_theme_json_version(args)?;
+    Ok(None)
+}
+
+/// WP_REST_Font_Faces_Controller::sanitize_src.
+fn sanitize_src<C: RestContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, RestError> {
+    let value = ltrim(value);
+    if http_validate_url(ctx, value)?.is_none() {
+        return Ok(value.to_vec());
+    }
+    match wprs_formatting::url::sanitize_url(ctx, text(value), Value::Null) {
+        Ok(Value::String(url)) => Ok(url),
+        Ok(_) => unsupported("non-string sanitized src URLs"),
+        Err(error) => unsupported(error.to_string()),
+    }
+}
+
+/// sanitize_font_face_settings.
+fn sanitized_face_settings<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+) -> Result<PhpArray, RestError> {
+    let Some(Value::String(raw)) = arg(args, "font_face_settings") else {
+        return unsupported("unvalidated font face settings");
+    };
+    let Some(Value::Array(settings)) = json_decode(raw) else {
+        return unsupported("unvalidated font face settings");
+    };
+    let mut out = PhpArray::new();
+    for (key, value) in settings.iter() {
+        let Key::String(name) = key else {
+            return unsupported("unvalidated font face settings");
+        };
+        let clean = match (name.as_slice(), value) {
+            (b"fontFamily", Value::String(v)) => text(&sanitize_font_family(ctx, v)?),
+            (b"preview", Value::String(v)) => {
+                match wprs_formatting::url::sanitize_url(ctx, text(v), Value::Null) {
+                    Ok(Value::String(url)) => Value::String(url),
+                    Ok(_) => return unsupported("non-string sanitized preview URLs"),
+                    Err(error) => return unsupported(error.to_string()),
+                }
+            }
+            (b"src", Value::String(v)) => text(&sanitize_src(ctx, v)?),
+            (b"src", Value::Array(items)) => {
+                let mut clean = Vec::new();
+                for (_, item) in items.iter() {
+                    let Value::String(item) = item else {
+                        return unsupported("unvalidated font face settings");
+                    };
+                    clean.push(text(&sanitize_src(ctx, item)?));
+                }
+                list(clean)
+            }
+            (_, Value::String(v)) => text(&sanitize_text(ctx, v)?),
+            (b"fontWeight", Value::Int(i)) => text(&sanitize_text(ctx, i.to_string().as_bytes())?),
+            _ => return unsupported("unvalidated font face settings"),
+        };
+        out.insert(key.clone(), clean);
+    }
+    Ok(out)
+}
+
+/// WP_Font_Utils::get_font_face_slug.
+fn font_face_slug<C: RestContext>(ctx: &mut C, settings: &PhpArray) -> Result<Vec<u8>, RestError> {
+    let get = |name: &str, default: &[u8]| -> Result<Vec<u8>, RestError> {
+        match settings.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+            None => Ok(default.to_vec()),
+            Some(Value::String(s)) => Ok(s.clone()),
+            Some(_) => unsupported("non-string font face slug settings"),
+        }
+    };
+    let family = get("fontFamily", b"")?;
+    if !family.is_ascii() {
+        return unsupported("font face slugs of non-ASCII font families (mb_strtolower)");
+    }
+    let family = family.to_ascii_lowercase();
+    let style = get("fontStyle", b"normal")?.to_ascii_lowercase();
+    let weight = get("fontWeight", b"400")?.to_ascii_lowercase();
+    let mut stretch = get("fontStretch", b"100%")?.to_ascii_lowercase();
+    let range = get("unicodeRange", b"U+0-10FFFF")?.to_ascii_uppercase();
+    let weight = wprs_media::filename::str_replace(&weight, b"normal", b"400");
+    let weight = wprs_media::filename::str_replace(&weight, b"bold", b"700");
+    for (from, to) in [
+        ("ultra-condensed", "50%"),
+        ("extra-condensed", "62.5%"),
+        ("condensed", "75%"),
+        ("semi-condensed", "87.5%"),
+        ("normal", "100%"),
+        ("semi-expanded", "112.5%"),
+        ("expanded", "125%"),
+        ("extra-expanded", "150%"),
+        ("ultra-expanded", "200%"),
+    ] {
+        stretch = wprs_media::filename::str_replace(&stretch, from.as_bytes(), to.as_bytes());
+    }
+    let elements: Vec<Vec<u8>> = [family, style, weight, stretch, range]
+        .into_iter()
+        .map(|elem| {
+            let elem: Vec<u8> = elem
+                .into_iter()
+                .filter(|c| !matches!(c, b'"' | b'\'' | b';'))
+                .collect();
+            let elem = php_trim(&elem, b" \t\n\r\0\x0b").to_vec();
+            // preg_replace( '/,\s+/', ',', $elem ).
+            let mut out = Vec::with_capacity(elem.len());
+            let mut i = 0;
+            while i < elem.len() {
+                out.push(elem[i]);
+                if elem[i] == b',' {
+                    let mut j = i + 1;
+                    while j < elem.len()
+                        && matches!(elem[j], b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
+                    {
+                        j += 1;
+                    }
+                    i = j;
+                    continue;
+                }
+                i += 1;
+            }
+            out
+        })
+        .collect();
+    sanitize_text(ctx, &elements.join(b";".as_slice()))
+}
+
+/// WP_REST_Font_Faces_Controller::create_item.
+pub(crate) fn create_face<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &PhpArray,
+    files: &[(Vec<u8>, crate::media_writes::UploadedFile)],
+) -> Outcome {
+    write_hooks(ctx, "wp_font_face")?;
+    let family = match parent_family(ctx, matched)? {
+        Ok(family) => family,
+        Err(error) => return Ok(Err(error)),
+    };
+    let family_id = id_of(&family);
+    let mut settings = sanitized_face_settings(ctx, args)?;
+    // Check that the necessary font face properties are unique.
+    let slug = font_face_slug(ctx, &settings)?;
+    let mut vars = PhpArray::new();
+    for (name, value) in [
+        ("post_type", text(b"wp_font_face")),
+        ("posts_per_page", Value::Int(1)),
+        ("title", text(&slug)),
+        ("update_post_meta_cache", Value::Bool(false)),
+        ("update_post_term_cache", Value::Bool(false)),
+    ] {
+        vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+    }
+    let mut query = WpQuery::default();
+    query.query(ctx, vars)?;
+    if !query.posts.is_empty() {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_duplicate_font_face",
+            message: "A font face matching those settings already exists.",
+            status: 400,
+        }));
+    }
+    let src = settings
+        .get(&Key::from_bytes(b"src".to_vec()))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let mut processed = Vec::new();
+    let mut file_meta = Vec::new();
+    for src in srcs_of(&src) {
+        let Some((_, file)) = files.iter().find(|(name, _)| *name == src) else {
+            processed.push(text(&src));
+            continue;
+        };
+        // handle_font_file_upload: wp_handle_upload into the fonts directory
+        // with only the font mime types allowed.
+        if file.data.is_empty() {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_font_upload_unknown_error",
+                message: "File is empty. Please upload something more substantial. This error could also be caused by uploads being disabled in your php.ini file or by post_max_size being defined as smaller than upload_max_filesize in php.ini.",
+                status: 500,
+            }));
+        }
+        let handled = crate::media_writes::move_upload(
+            ctx,
+            &file.name,
+            &file.data,
+            FONT_MIMES,
+            |ctx: &mut C| {
+                let basedir = font_basedir(ctx)?;
+                let dir = crate::media_writes::upload_dir(ctx, None)?;
+                let baseurl = [dir.baseurl.as_slice(), b"/fonts"].concat();
+                Ok(crate::media_writes::UploadDir {
+                    path: basedir.clone(),
+                    url: baseurl.clone(),
+                    subdir: Vec::new(),
+                    basedir,
+                    baseurl,
+                })
+            },
+            None,
+        )?;
+        let handled = match handled {
+            Ok(handled) => handled,
+            Err(message) => {
+                let invalid_type =
+                    message == "Sorry, you are not allowed to upload this file type.";
+                return Ok(Err(RestErrorResponse {
+                    code: if invalid_type {
+                        "rest_font_upload_invalid_file_type"
+                    } else {
+                        "rest_font_upload_unknown_error"
+                    },
+                    message,
+                    status: if invalid_type { 400 } else { 500 },
+                }));
+            }
+        };
+        processed.push(text(&handled.url));
+        // relative_fonts_path.
+        file_meta.push(crate::media_writes::relative_upload_path(
+            &handled.file,
+            &handled.dir.basedir,
+        ));
+    }
+    let src = if processed.len() == 1 {
+        processed.remove(0)
+    } else {
+        list(processed)
+    };
+    settings.insert(Key::from_bytes(b"src".to_vec()), src);
+    // parent::create_item with prepare_item_for_database.
+    let title = font_face_slug(ctx, &settings)?;
+    let name = crate::post_writes::title_slug(ctx, &title, b"")?;
+    let content = crate::json::encode(&Value::Array(settings))?;
+    let prepared = vec![
+        ("post_parent", family_id.to_string().into_bytes()),
+        ("post_status", b"publish".to_vec()),
+        ("post_title", title),
+        ("post_name", name),
+        ("post_content", content),
+    ];
+    let id = match crate::post_save::insert_post_with(
+        ctx,
+        &crate::posts::WP_FONT_FACE,
+        None,
+        &prepared,
+        false,
+        false,
+    )? {
+        Ok(id) => id,
+        Err(mut error) => {
+            error.status = 400;
+            return Ok(Err(error));
+        }
+    };
+    let post = crate::posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let requested = crate::params::requested_fields(args)?;
+    let mut response = prepare_face(ctx, &post, requested.as_deref())?;
+    response.status = 201;
+    // rest_get_route_for_post: the post type's rest_base is the route
+    // pattern itself.
+    let location = rest_url(
+        ctx,
+        format!("/wp/v2/font-families/(?P<font_family_id>[\\d]+)/font-faces/{id}").as_bytes(),
+    )?;
+    response.header(
+        "Location",
+        String::from_utf8_lossy(&location).into_owned(),
+        true,
+    );
+    for path in file_meta {
+        crate::post_save::add_post_meta(ctx, id, "_wp_font_face_file", &path, false)?;
+    }
+    Ok(Ok(response))
 }

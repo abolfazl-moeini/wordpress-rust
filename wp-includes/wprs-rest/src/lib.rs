@@ -939,10 +939,11 @@ fn is_font_write(route: &[u8], method: &str) -> bool {
     let Some(rest) = lower.strip_prefix(b"/wp/v2/font-families") else {
         return false;
     };
-    rest.is_empty()
-        || rest
-            .strip_prefix(b"/")
-            .is_some_and(|id| !id.is_empty() && id.iter().all(u8::is_ascii_digit))
+    let Some(rest) = rest.strip_prefix(b"/").filter(|_| !rest.is_empty()) else {
+        return rest.is_empty();
+    };
+    let id = rest.strip_suffix(b"/font-faces").unwrap_or(rest);
+    !id.is_empty() && id.iter().all(u8::is_ascii_digit)
 }
 
 fn content_type_is(content_type: Option<&[u8]>, expected: &[u8]) -> bool {
@@ -993,8 +994,8 @@ fn request_arguments<C: RestContext>(
         return Ok((arguments, None));
     }
     if is_font_write(route, method) && content_type_is(content_type, b"multipart/form-data") {
-        // The font library sends its settings as multipart/form-data; font
-        // face files are not ported.
+        // The font library sends its settings (and font face files) as
+        // multipart/form-data.
         let parsed =
             media_writes::parse_multipart_files(body, content_type.unwrap_or_default(), b"")?;
         for (name, value) in &parsed.fields {
@@ -1003,7 +1004,7 @@ fn request_arguments<C: RestContext>(
             }
             arguments.insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
         }
-        return Ok((arguments, None));
+        return Ok((arguments, Some(parsed)));
     }
     if !body.is_empty() {
         if method == "GET"
@@ -1208,7 +1209,11 @@ fn dispatch<C: RestContext + 'static>(
         response.matched_route = Some(matched.index);
         return Ok(response);
     }
-    if let Some(mut response) = font_families::validate_params(route_pattern, method, get)? {
+    let files: &[(Vec<u8>, media_writes::UploadedFile)] =
+        multipart.as_ref().map_or(&[], |m| m.files.as_slice());
+    if let Some(mut response) =
+        font_families::validate_params(ctx, route_pattern, method, get, files)?
+    {
         response.matched_route = Some(matched.index);
         return Ok(response);
     }
@@ -1296,6 +1301,9 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     (font_families::FAMILY, "DELETE") => {
                         font_families::delete_family(ctx, &matched, get)
+                    }
+                    (font_families::FACES, "POST") => {
+                        font_families::create_face(ctx, &matched, get, files)
                     }
                     (font_families::FACE, "DELETE") => {
                         font_families::delete_face(ctx, &matched, get)
