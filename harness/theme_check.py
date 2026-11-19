@@ -123,6 +123,12 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:group {"className":"is-style-section-5","layout":{"type":"constrained"}} --><div class="wp-block-group is-style-section-5"><!-- wp:separator --><hr class="wp-block-separator has-alpha-channel-opacity"/><!-- /wp:separator --><!-- wp:post-date /--><!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Go</a></div><!-- /wp:button --></div><!-- /wp:buttons --><!-- wp:paragraph --><p>Text <a href="#">link</a></p><!-- /wp:paragraph --></div><!-- /wp:group -->',
         '<!-- wp:columns {"className":"is-style-section-3"} --><div class="wp-block-columns is-style-section-3"><!-- wp:column {"className":"is-style-section-4"} --><div class="wp-block-column is-style-section-4"><!-- wp:paragraph --><p>Col</p><!-- /wp:paragraph --></div><!-- /wp:column --></div><!-- /wp:columns -->',
         '<!-- wp:paragraph {"className":"is-style-text-annotation"} --><p class="is-style-text-annotation">Annotated</p><!-- /wp:paragraph --><!-- wp:heading {"className":"is-style-text-subtitle"} --><h2 class="wp-block-heading is-style-text-subtitle">Sub</h2><!-- /wp:heading -->',
+        # WP_Duotone::render_duotone_support: custom hex pairs (3, 6 and 8
+        # digits) and a CSS value; each takes the next wp_unique_id().
+        '<!-- wp:image {"style":{"color":{"duotone":["#8c00b7","#fcff41"]}}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.jpg" alt=""/></figure><!-- /wp:image -->',
+        '<!-- wp:image {"style":{"color":{"duotone":["#000","#FFF"]}}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.jpg" alt=""/></figure><!-- /wp:image --><!-- wp:image {"style":{"color":{"duotone":["#11223380","#abcdefff"]}}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/b.jpg" alt=""/></figure><!-- /wp:image -->',
+        '<!-- wp:image {"style":{"color":{"duotone":"unset"}}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.jpg" alt=""/></figure><!-- /wp:image -->',
+        '<!-- wp:cover {"url":"http://127.0.0.1:8081/c.jpg","dimRatio":50,"style":{"color":{"duotone":["#000097","#ff4747"]}}} --><div class="wp-block-cover"><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span><img class="wp-block-cover__image-background" alt="" src="http://127.0.0.1:8081/c.jpg" data-object-fit="cover"/><div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Cover</p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->',
     ]
     # Every reference call is an independent read-only WP-CLI process, so they
     # run in parallel. Each call gets its own input file (per process and per
@@ -140,7 +146,7 @@ def block_cases(native, root, local, binary, config, selected):
             inputs.unlink(missing_ok=True)
 
     def expected_for(block):
-        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block
         groups = [[path] for path in paths] if fresh_request else [paths]
         return [(block, group) for group in groups]
 

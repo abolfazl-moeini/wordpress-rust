@@ -1853,6 +1853,15 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
+    fn render_duotone_support(
+        &mut self,
+        block: &wprs_php::Value,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::duotone::render(self, block, content)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn render_layout_support(
         &mut self,
         block: &wprs_php::Value,

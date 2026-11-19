@@ -18,6 +18,7 @@ mod categories;
 pub mod comment_feed;
 pub mod comments;
 pub mod date;
+pub mod duotone;
 pub mod elements;
 mod excerpt;
 pub mod files;
@@ -134,6 +135,8 @@ pub struct ThemeState {
     pub seen_block_refs: Vec<i64>,
     /// gallery_shortcode()'s static $instance.
     pub gallery_instance: i64,
+    /// WP_Duotone's static filter and CSS state.
+    pub duotone: duotone::DuotoneState,
 }
 pub trait ThemeContext:
     FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext

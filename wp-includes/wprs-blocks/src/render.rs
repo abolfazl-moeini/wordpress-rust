@@ -62,6 +62,15 @@ pub trait RenderContext: HookContext {
     fn global_duotone_enabled(&mut self) -> Result<Option<bool>, RenderError> {
         Ok(None)
     }
+    /// WP_Duotone::render_duotone_support for a block with a duotone
+    /// attribute. None keeps the branch explicit.
+    fn render_duotone_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
     /// Theme-aware layout support. None keeps unported branches explicit.
     fn render_layout_support(
         &mut self,
@@ -766,11 +775,15 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             {
                 return Ok(Value::String(content_of(a)));
             }
-            if !attr(block, &["style", "color", "duotone"])
-                .is_some_and(|v| !matches!(v, Value::Null))
-                && ctx.global_duotone_enabled()? == Some(false)
-            {
+            let has_attribute = attr(block, &["style", "color", "duotone"])
+                .is_some_and(|v| !matches!(v, Value::Null));
+            if !has_attribute && ctx.global_duotone_enabled()? == Some(false) {
                 return Ok(Value::String(content_of(a)));
+            }
+            if has_attribute
+                && let Some(output) = ctx.render_duotone_support(block, &content_of(a))?
+            {
+                return Ok(Value::String(output));
             }
             unsupported("duotone block support")
         },

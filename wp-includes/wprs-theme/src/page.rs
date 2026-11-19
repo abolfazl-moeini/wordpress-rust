@@ -1519,7 +1519,9 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         styles.register(global);
         styles.enqueue("global-styles");
     }
+    // WP_Duotone::output_block_styles (priority 9), then
     // wp_enqueue_stored_styles.
+    crate::duotone::output_block_styles(ctx)?;
     let supports = ctx.theme_state().layout_styles.css();
     if !supports.is_empty() {
         let mut style = Styles::inline_only("core-block-supports");
@@ -1709,6 +1711,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     }
     // wp_footer priority 10, registered before the script-module hooks.
     foot.extend(speculation_rules(ctx)?);
+    foot.extend(crate::duotone::output_footer_assets(ctx)?);
     foot.extend(module_foot);
     foot.extend(crate::admin_bar::scripts(ctx)?);
     foot.extend(crate::comments::footer_scripts(ctx)?);
