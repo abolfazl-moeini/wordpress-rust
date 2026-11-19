@@ -121,3 +121,43 @@ must-use plugins by `harness/native` on setup and on every start), which adds
 sides compare like for like. `harness/php/editor-check.php` refuses to run if
 the filter would still load remote patterns; the `editor:*block-patterns*`
 cases compare the pattern registry PHP-vs-Rust.
+
+## Theme pattern file caches are not stored
+
+Reference: wp-includes/class-wp-theme.php::get_block_patterns,
+set_pattern_cache and delete_pattern_cache. WordPress caches each theme's
+pattern file headers in the site transient
+`wp_theme_files_patterns-<md5( theme root path . '/' . stylesheet )>`, re-created
+on the first load after the entry is missing. The key embeds the absolute
+path of the PHP install's theme directory; wprs compiles its themes' patterns
+in, reads no pattern files and has no such path, so it never writes this
+cache. switch_theme() still deletes both themes' cached entries (wprs finds
+them by their pattern slugs).
+
+User-visible effect: none in output; the options table lacks the re-created
+cache row after a theme switch.
+
+Approved under the integrator's delegated harness decisions (2026-11-19):
+`harness/admin_core_check.py`'s theme-switch programs copy the reference's
+re-created entry (converted to the JSON stored form, same option ID) into the
+target before the database comparison (`admin-core-check.php
+mirror-pattern-caches`). Every WP-CLI load of the reference re-creates the
+entry, so it cannot be removed from the reference side instead. No other row
+is touched.
+
+## Updates checks fail as if offline
+
+Reference: wp-includes/update.php::wp_update_themes (load-themes.php). wprs
+never contacts api.wordpress.org (SPEC §6.21). Where WordPress would send the
+update request it stores the new `last_checked` time first, as WordPress does,
+and then behaves as WordPress does when that request fails. The harness keeps
+the reference offline for this check by seeding `update_themes` and
+`update_plugins` with the installed versions (`admin-core-check.php
+seed-updates`).
+
+## Compiled-in themes cannot be deleted from themes.php
+
+themes.php?action=delete reaches delete_theme() only after its nonce,
+capability and existence checks, which are ported. Themes are compiled into
+the binary (SPEC §7.4), so removing one is a rebuild without its crate; the
+delete itself answers 501.

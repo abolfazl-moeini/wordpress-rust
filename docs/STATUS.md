@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (dashboard layout, screen Ajax actions, Quick Draft).
+Updated: 2026-11-19 (dashboard layout and Quick Draft, themes.php and theme switching).
 
 ## Scope and priority
 
@@ -100,8 +100,13 @@ capabilities) and M5 (REST reads).
   (do_meta_boxes' sorted boxes), closed/hidden boxes, the welcome panel;
   the closed-postboxes, hidden-columns, meta-box-order and
   update-welcome-panel Ajax actions; the Quick Draft post (edit_post() of
-  the auto-draft) (`admin:core` 5 screens, `admin:core-writes` 21 programs).
-  Stored Site Health results and saved event locations refuse.
+  the auto-draft). Stored Site Health results and saved event locations refuse.
+- Themes: themes.php for the compiled-in themes (cards, notices, Backbone
+  templates, wp_prepare_themes_for_js, offline wp_update_themes, theme_roots),
+  activation through switch_theme() and the next load's check_theme_switched()
+  (menu/sidebar remapping, saved-sidebar restore, rule flush; plain
+  permalinks only), delete and auto-update branches; deleting a compiled-in
+  theme refuses (`admin:core` 16 screens, `admin:core-writes` 35 programs).
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 

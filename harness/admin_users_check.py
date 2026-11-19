@@ -315,6 +315,10 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                 current[0] = 'screens'
                 screens(SCREENS)
                 after = snapshot('compare')
+                if not after['passed'] and os.environ.get('WPRS_DEBUG_DUMP'):
+                    import subprocess as sp
+                    for db in ('wprs_reference_w90e65a62', 'wprs_test_w90e65a62'):
+                        sp.run(f"/Users/cullen/developer/wordpress-rust/harness/.local/tools/mysql-8.0.40-macos14-arm64/bin/mysql --defaults-file=/Users/cullen/developer/wordpress-rust/harness/.local/root.cnf {db} -e 'select option_name, option_value, autoload from wp_options order by option_name' > {local}/dbg-{db}.txt 2>&1", shell=True)
                 if not after['passed']:
                     screen_rows.append({'id': 'screens-database-state', 'passed': False,
                                         'errors': [{'field': 'database-state', 'differences': after['differences']}]})
@@ -328,14 +332,19 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                     native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     snapshot('transfer')
             # A program may carry a sixth element: a setup step run on the
-            # reference (with the users payload) before the fixture transfer.
-            for case, role, method, path, form, *setup in (PROGRAMS if WRITE_SUITE in suites else []):
+            # reference (with the users payload) before the fixture transfer,
+            # or a dict of options: 'setup' (that step), 'after' (follow-up
+            # (role, path) GETs sent to both servers once the program's own
+            # request is answered; their differences are reported too) and
+            # 'before_compare' (a step run before the state comparison).
+            for case, role, method, path, form, *extra in (PROGRAMS if WRITE_SUITE in suites else []):
                 current[0] = case
+                options = extra[0] if extra and isinstance(extra[0], dict) else {'setup': extra[0] if extra else None}
                 for _attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
                     try:
-                        if setup:
-                            setup[0](native, users)
+                        if options.get('setup'):
+                            options['setup'](native, users)
                         snapshot('transfer')
                         headers = {'Cookie': users[role]['cookie']}
                         body = None
@@ -344,6 +353,16 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                             headers['Content-Type'] = 'application/x-www-form-urlencoded'
                         errors, stable = send(fetch, base, resolve(path, nonces), headers, method, body,
                                               dump=local / f'{prefix}-write-{case}' if os.environ.get('WPRS_DUMP') else None)
+                        for index, (next_role, next_path) in enumerate(options.get('after', [])):
+                            if not stable:
+                                break
+                            more, stable = send(fetch, base, resolve(next_path, nonces),
+                                                {'Cookie': users[next_role]['cookie']},
+                                                dump=local / f'{prefix}-write-{case}-after{index}'
+                                                if os.environ.get('WPRS_DUMP') else None)
+                            errors.extend({**error, 'request': next_path} for error in more)
+                        if stable and options.get('before_compare'):
+                            options['before_compare'](native)
                         if stable:
                             after = snapshot('compare')
                             if not after['passed']:

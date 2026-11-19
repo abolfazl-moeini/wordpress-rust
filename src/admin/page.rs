@@ -841,7 +841,8 @@ pub(crate) fn update_counts(ctx: &mut Ctx, admin: &mut Admin) -> Result<UpdateCo
         total: 0,
     };
     let response_count = |value: Value| -> Result<i64> {
-        let Value::Object { properties, .. } = value else {
+        // Stored objects decode to their `__php_class` form (SPEC §5.3).
+        let Some((_, properties)) = super::themes::stored_object(&value) else {
             return Ok(0);
         };
         match properties.get(&Key::from_bytes(b"response".to_vec())) {
@@ -866,7 +867,7 @@ pub(crate) fn update_counts(ctx: &mut Ctx, admin: &mut Admin) -> Result<UpdateCo
     if core {
         let t =
             wprs_options::site_transients::get(ctx, "update_core").map_err(|e| e.to_string())?;
-        if let Value::Object { properties, .. } = t {
+        if let Some((_, properties)) = super::themes::stored_object(&t) {
             match properties.get(&Key::from_bytes(b"updates".to_vec())) {
                 Some(Value::Array(a)) if a.is_empty() => {}
                 None => {}
@@ -882,8 +883,9 @@ pub(crate) fn update_counts(ctx: &mut Ctx, admin: &mut Admin) -> Result<UpdateCo
     if (core || plugins || themes) && counts.plugins + counts.themes == 0 {
         // wp_get_translation_updates() reads the same transients' translations.
         for name in ["update_plugins", "update_themes"] {
-            if let Value::Object { properties, .. } =
-                wprs_options::site_transients::get(ctx, name).map_err(|e| e.to_string())?
+            let stored =
+                wprs_options::site_transients::get(ctx, name).map_err(|e| e.to_string())?;
+            if let Some((_, properties)) = super::themes::stored_object(&stored)
                 && let Some(Value::Array(t)) =
                     properties.get(&Key::from_bytes(b"translations".to_vec()))
                 && !t.is_empty()

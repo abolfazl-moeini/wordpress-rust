@@ -30,6 +30,8 @@ mod screens;
 mod settings;
 mod site_editor;
 mod terms;
+mod theme_switch;
+mod themes;
 mod upload;
 mod user_edit;
 mod users;
@@ -38,6 +40,8 @@ use crate::Ctx;
 use wprs_feeds::Response;
 use wprs_hooks::HookContext;
 use wprs_php::Value;
+
+pub use theme_switch::check_theme_switched;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 
@@ -84,6 +88,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/nav-menus.php" => "nav-menus.php",
         "/wp-admin/widgets.php" => "widgets.php",
         "/wp-admin/users.php" => "users.php",
+        "/wp-admin/themes.php" => "themes.php",
         "/wp-admin/user-edit.php" => "user-edit.php",
         "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,

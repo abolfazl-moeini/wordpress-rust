@@ -565,10 +565,14 @@ fn right_now(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     }
     out.push_str("\t</ul>\n\t");
     // update_right_now_message().
-    let theme = "Twenty Twenty-Five";
-    if option_bytes(ctx, "stylesheet")? != b"twentytwentyfive" {
-        return unsupported("theme names other than the bundled theme");
-    }
+    // wp_get_theme(): the active compiled-in theme's display( 'Name' ).
+    let stylesheet = lossy(&option_bytes(ctx, "stylesheet")?);
+    let Some(active) = wprs_theme::bundled::by_stylesheet(&stylesheet)
+        .filter(|_| option_bytes(ctx, "template").ok().as_deref() == Some(stylesheet.as_bytes()))
+    else {
+        return unsupported("theme names of themes that are not compiled in");
+    };
+    let theme = super::themes::theme_data(ctx, active)?.name;
     let theme = if admin.can(ctx, "switch_themes")? {
         format!("<a href=\"themes.php\">{theme}</a>")
     } else {

@@ -2426,6 +2426,8 @@ fn dispatch(
     path: &str,
     query: &str,
 ) -> Result<Option<wprs_feeds::Response>, String> {
+    // check_theme_switched() on init (priority 99) of every WordPress load.
+    admin::check_theme_switched(ctx)?;
     if path == "/wp-admin/admin-ajax.php" {
         return admin_ajax(ctx, query);
     }
