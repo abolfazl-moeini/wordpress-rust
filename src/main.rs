@@ -2232,7 +2232,7 @@ fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>
             || name.starts_with(b"wordpress_sec_")
             || name.starts_with(b"wordpress_")
     }) {
-        return admin::ajax(ctx, query);
+        return admin::ajax(ctx, query).map(Some);
     }
     if ctx.method != "GET" {
         return Ok(None);

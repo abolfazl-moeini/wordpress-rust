@@ -52,8 +52,34 @@ fn can(ctx: &mut Ctx, cap: &str, args: &[Value]) -> Result<bool> {
 }
 
 /// admin-ajax.php for a request carrying authentication cookies.
+/// None for any action other than the media ones.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     if !matches!(ctx.method.as_str(), "GET" | "POST") {
+        return Ok(None);
+    }
+    // $_REQUEST['action'], read without the full form parse so other
+    // actions are left to their own handlers.
+    let mut peeked = None;
+    let body = if ctx.method == "POST" {
+        ctx.rest_body.0.clone()
+    } else {
+        Vec::new()
+    };
+    for source in [query.as_bytes(), body.as_slice()] {
+        for pair in source.split(|b| *b == b'&') {
+            let (k, v) = match pair.iter().position(|b| *b == b'=') {
+                Some(at) => (&pair[..at], &pair[at + 1..]),
+                None => (pair, &b""[..]),
+            };
+            if wprs_php::functions::urldecode(k) == b"action" {
+                peeked = Some(wprs_php::functions::urldecode(v));
+            }
+        }
+    }
+    if !peeked
+        .as_deref()
+        .is_some_and(|a| matches!(a, b"query-attachments"))
+    {
         return Ok(None);
     }
     let mut request = form(query.as_bytes())?;
