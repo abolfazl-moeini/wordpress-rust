@@ -105,7 +105,7 @@ def install_roots():
 
 
 EMBED_RAND = re.compile(r'(wp-embed-share-(?:tab|description)-(?:wordpress|html)-[0-9]+-)[0-9]+')
-EMBED_SECRET = re.compile(r'((?:data-secret=(?:&quot;|")|[#?&](?:amp;)?secret=))[A-Za-z0-9]{10}(?![A-Za-z0-9])')
+EMBED_SECRET = re.compile(r'((?:data-secret=(?:&quot;|\\?")|[#?&](?:amp;)?secret=))[A-Za-z0-9]{10}(?![A-Za-z0-9])')
 
 
 def normalized(response):
@@ -119,7 +119,7 @@ def normalized(response):
     if isinstance(body, str):
         for root in install_roots():
             body = body.replace(root, '{ABSPATH}')
-    if isinstance(body, str) and 'html' in content_type and 'wp-embed' in body:
+    if isinstance(body, str) and ('html' in content_type or 'json' in content_type) and 'wp-embed' in body:
         # Integrator decision 2026-11-20 (NORMALISE.md): the post embed
         # template's per-request randoms, wp_rand() in the sharing dialog ids
         # and wp_generate_password( 10 ) in the embed code's secret.
