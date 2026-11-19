@@ -1147,6 +1147,115 @@ fn avatar_url<C: ThemeContext>(
     Ok((url, found))
 }
 
+/// get_avatar( $email, $size, $default, '', array( 'force_default' => true ) )
+/// with show_avatars forced on (options-discussion.php's default avatar
+/// picker): the Gravatar URL carries `d` (unless gravatar_default), `f=y`
+/// and, for the initials default, the email's local-part initials.
+pub fn get_forced_default_avatar<C: ThemeContext>(
+    ctx: &mut C,
+    email: &[u8],
+    size: i64,
+    default: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let loading = avatar_loading(ctx, if size > 0 { size } else { 96 })?;
+    require_unhooked(ctx, &["pre_get_avatar", "get_avatar"])?;
+    require_avatar_data_unhooked(ctx)?;
+    let url = |ctx: &mut C, size: i64| -> Result<Vec<u8>, ThemeError> {
+        let default: Option<Vec<u8>> = match default {
+            b"" => {
+                return unsupported("empty forced avatar defaults");
+            }
+            b"mm" | b"mystery" | b"mysteryman" => Some(b"mm".to_vec()),
+            b"gravatar_default" => None,
+            other => Some(other.to_vec()),
+        };
+        let rating = option_bytes(ctx, "avatar_rating")?.to_ascii_lowercase();
+        let hash: String = if email.is_empty() || email == b"0" {
+            String::new()
+        } else {
+            use sha2::Digest;
+            let trimmed = wprs_formatting::protocols::trim(email).to_ascii_lowercase();
+            sha2::Sha256::digest(&trimmed)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        };
+        let truthy = |v: &[u8]| !v.is_empty() && v != b"0";
+        let mut args: Vec<(Vec<u8>, Value)> =
+            vec![(b"s".to_vec(), text(size.to_string().as_bytes()))];
+        let initials = default.as_deref() == Some(b"initials".as_slice());
+        if let Some(d) = default.filter(|d| truthy(d)) {
+            args.push((
+                b"d".to_vec(),
+                text(&wprs_formatting::query_arg::rawurlencode(&d)),
+            ));
+        }
+        args.push((b"f".to_vec(), text(b"y")));
+        if truthy(&rating) {
+            args.push((
+                b"r".to_vec(),
+                text(&wprs_formatting::query_arg::rawurlencode(&rating)),
+            ));
+        }
+        if initials {
+            // The name from an email string: the local part with . _ -
+            // as spaces.
+            let at = email.iter().position(|c| *c == b'@');
+            let Some(at) = at else {
+                return unsupported("initials avatars for strings without @");
+            };
+            let name: Vec<u8> = email[..at]
+                .iter()
+                .map(|c| {
+                    if matches!(c, b'.' | b'_' | b'-') {
+                        b' '
+                    } else {
+                        *c
+                    }
+                })
+                .collect();
+            if !name.is_ascii() {
+                return unsupported("initials avatars for non-ASCII names");
+            }
+            if !name.is_empty() {
+                let initials = if !name.contains(&b' ') {
+                    name[..name.len().min(2)].to_vec()
+                } else {
+                    let last = name.iter().rposition(|c| *c == b' ').unwrap_or(0) + 1;
+                    let mut v = vec![name[0]];
+                    if let Some(c) = name.get(last) {
+                        v.push(*c);
+                    }
+                    v
+                };
+                if truthy(&initials) {
+                    args.push((
+                        b"initials".to_vec(),
+                        text(&wprs_formatting::query_arg::rawurlencode(&initials)),
+                    ));
+                }
+            }
+        }
+        let base = format!("https://secure.gravatar.com/avatar/{hash}");
+        add_query_arg(ctx, &args, base.as_bytes())
+    };
+    let size = if size > 0 { size } else { 96 };
+    let url2x = url(ctx, size * 2)?;
+    let url = url(ctx, size)?;
+    Ok([
+        b"<img alt='' src='".as_slice(),
+        &content::esc_url(ctx, &url)?,
+        b"' srcset='",
+        &content::esc_url(ctx, &url2x)?,
+        b" 2x' class='",
+        format!("avatar avatar-{size} photo avatar-default' height='{size}' width='{size}' ")
+            .as_bytes(),
+        &loading,
+        b"/>",
+    ]
+    .concat())
+}
+
 /// wp_get_loading_optimization_attributes( 'img', $args, 'get_avatar' ) for
 /// an avatar rendered outside the_content.
 fn avatar_loading<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>, ThemeError> {

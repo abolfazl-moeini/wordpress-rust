@@ -35,6 +35,14 @@ pub(crate) const POST_TAG: Taxonomy = Taxonomy {
     query_var: "tag",
     object_types: &["/wp/v2/posts"],
 };
+/// link_category: not in REST; its admin screens write through the cores.
+pub(crate) const LINK_CATEGORY: Taxonomy = Taxonomy {
+    name: "link_category",
+    rest_base: "",
+    hierarchical: false,
+    query_var: "",
+    object_types: &[],
+};
 /// wp_pattern_category: not public and registered with query_var false.
 pub(crate) const WP_PATTERN_CATEGORY: Taxonomy = Taxonomy {
     name: "wp_pattern_category",

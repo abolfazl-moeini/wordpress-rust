@@ -68,6 +68,30 @@ SCREENS = [
     ('term-missing', 'administrator', '/wp-admin/term.php?taxonomy=category&tag_ID=9999'),
     ('term-editor', 'editor', '/wp-admin/term.php?taxonomy=category&tag_ID={alpha}'),
     ('term-author', 'author', '/wp-admin/term.php?taxonomy=post_tag&tag_ID={salt}'),
+    ('tag-editor-hidden-columns', 'editor', '/wp-admin/edit-tags.php?taxonomy=post_tag&s=nomatch'),
+    ('tag-excerpt-mode', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag', 'posts_list_mode%3Dexcerpt'),
+    ('category-page-type', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&post_type=page'),
+    ('tag-page-type-search', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag&post_type=page&s=salt'),
+    ('term-page-type-no-id', 'administrator', '/wp-admin/term.php?taxonomy=category&post_type=page'),
+    ('term-page-type', 'administrator', '/wp-admin/term.php?taxonomy=category&tag_ID={alpha}&post_type=page'),
+    ('link-category', 'administrator', '/wp-admin/edit-tags.php?taxonomy=link_category'),
+    ('link-category-editor', 'editor', '/wp-admin/edit-tags.php?taxonomy=link_category&message=2'),
+    ('pattern-category', 'administrator', '/wp-admin/edit-tags.php?taxonomy=wp_pattern_category'),
+    ('pattern-category-block', 'administrator', '/wp-admin/edit-tags.php?taxonomy=wp_pattern_category&post_type=wp_block&message=1'),
+    ('pattern-category-author', 'author', '/wp-admin/edit-tags.php?taxonomy=wp_pattern_category&post_type=wp_block'),
+    ('term-link-category', 'administrator', '/wp-admin/term.php?taxonomy=link_category&tag_ID={friends}'),
+    ('term-pattern-category', 'administrator', '/wp-admin/term.php?taxonomy=wp_pattern_category&tag_ID={hero}&post_type=wp_block&message=3'),
+    # edit.php filtered by the list's Count links, with the nested category dropdown.
+    ('posts-all-nested-categories', 'administrator', '/wp-admin/edit.php'),
+    ('posts-category-filter', 'administrator', '/wp-admin/edit.php?cat={beta}'),
+    ('posts-category-name', 'administrator', '/wp-admin/edit.php?category_name=alpha'),
+    ('posts-tag', 'administrator', '/wp-admin/edit.php?tag=salt-pepper'),
+    # Appearance screens the block theme does not support.
+    ('nav-menus', 'administrator', '/wp-admin/nav-menus.php'),
+    ('nav-menus-editor', 'editor', '/wp-admin/nav-menus.php'),
+    ('widgets', 'administrator', '/wp-admin/widgets.php'),
+    ('widgets-author', 'author', '/wp-admin/widgets.php'),
+    ('term-quoted', 'administrator', '/wp-admin/term.php?taxonomy=post_tag&tag_ID={quoted}'),
     ('edit-action', 'administrator', '/wp-admin/edit-tags.php?action=edit&taxonomy=category&tag_ID={alpha}'),
     ('edit-action-missing', 'administrator', '/wp-admin/edit-tags.php?action=edit&taxonomy=category&tag_ID=9999'),
 ]
@@ -110,7 +134,23 @@ def edit_form(taxonomy, term, extra=()):
     return [(key, overrides.pop(key, value)) for key, value in fields] + list(overrides.items())
 
 
+def ajax_add(taxonomy, name, extra=()):
+    """$('#addtag').serialize(): the Add form without its submit button."""
+    return [(k, v) for k, v in add_form(taxonomy, name, extra) if k != 'submit']
+
+
+def inline(taxonomy, term, name, slug, extra=()):
+    """inlineEditTax.save(): the Quick Edit inputs, then its parameters."""
+    fields = [('name', name), ('slug', slug), ('_inline_edit', '{nonce:inline}'), ('taxonomy', taxonomy),
+              ('post_type', 'post'), ('action', 'inline-save-tax'), ('tax_type', 'tag'), ('tax_ID', '{%s}' % term),
+              ('taxonomy', taxonomy)]
+    overrides = dict(extra)
+    return [(key, overrides.get(key, value)) for key, value in fields]
+
+
+AJAX = '/wp-admin/admin-ajax.php'
 HOME = 'http://127.0.0.1:8081'
+LIST = HOME + '/wp-admin/edit-tags.php?taxonomy='
 # (program, role, method, path, form fields or None, Referer header or None)
 PROGRAMS = [
     ('add-category', 'administrator', 'POST', '/wp-admin/edit-tags.php',
@@ -139,6 +179,12 @@ PROGRAMS = [
     ('delete-bad-nonce', 'administrator', 'GET', delete_link('post_tag', 'salt', 'pepper'), None, None),
     ('delete-without-id', 'administrator', 'GET', '/wp-admin/edit-tags.php?action=delete&taxonomy=post_tag', None, None),
     ('delete-tag-editor', 'editor', 'GET', delete_link('post_tag', 'salt'), None, None),
+    ('delete-category-with-meta', 'administrator', 'GET', delete_link('category', 'gamma'), None, None),
+    ('delete-category-menu-item', 'administrator', 'GET', delete_link('category', 'gamma'), None, None),
+    ('bulk-delete-tags-menu-item', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     bulk_form('post_tag', ['salt', 'pepper']), None),
+    ('ajax-delete-tag-menu-item', 'administrator', 'POST', AJAX,
+     [('action', 'delete-tag'), ('taxonomy', 'post_tag'), ('tag_ID', '{salt}'), ('_wpnonce', '{nonce:delete:salt}')], None),
     ('bulk-delete-tags', 'administrator', 'POST', '/wp-admin/edit-tags.php',
      bulk_form('post_tag', ['salt', 'tag'], extra=[('paged', '2')]), None),
     ('bulk-delete-categories', 'administrator', 'POST', '/wp-admin/edit-tags.php',
@@ -169,6 +215,70 @@ PROGRAMS = [
     ('edit-tag-editor', 'editor', 'POST', '/wp-admin/edit-tags.php', edit_form('post_tag', 'salt'), None),
     ('edit-default-category', 'administrator', 'POST', '/wp-admin/edit-tags.php',
      edit_form('category', 'default', [('name', 'Renamed default')]), None),
+    # admin-ajax.php: the Add form, the row Delete link and Quick Edit as the
+    # list screen's scripts send them.
+    ('ajax-add-category', 'administrator', 'POST', AJAX, ajax_add('category', 'Ajax child', [('parent', '{alpha}')]), LIST + 'category'),
+    ('ajax-add-tag', 'administrator', 'POST', AJAX, ajax_add('post_tag', 'Ajax tag', [('description', 'From <b>Ajax</b>')]), LIST + 'post_tag'),
+    ('ajax-add-tag-duplicate', 'administrator', 'POST', AJAX, ajax_add('post_tag', 'Pepper only'), None),
+    ('ajax-add-tag-empty-name', 'administrator', 'POST', AJAX, ajax_add('post_tag', ''), None),
+    ('ajax-add-bad-nonce', 'administrator', 'POST', AJAX, ajax_add('post_tag', 'Never', [('_wpnonce_add-tag', '0123456789')]), None),
+    ('ajax-add-tag-author', 'author', 'POST', AJAX, ajax_add('post_tag', 'Author tag'), LIST + 'post_tag'),
+    ('ajax-add-category-author', 'author', 'POST', AJAX, ajax_add('category', 'Author category'), None),
+    ('ajax-delete-tag', 'administrator', 'POST', AJAX,
+     [('action', 'delete-tag'), ('taxonomy', 'post_tag'), ('tag_ID', '{salt}'), ('_wpnonce', '{nonce:delete:salt}')], LIST + 'post_tag'),
+    ('ajax-delete-category', 'administrator', 'POST', AJAX,
+     [('action', 'delete-tag'), ('taxonomy', 'category'), ('tag_ID', '{alpha}'), ('_wpnonce', '{nonce:delete:alpha}')], None),
+    ('ajax-delete-default', 'administrator', 'POST', AJAX,
+     [('action', 'delete-tag'), ('taxonomy', 'category'), ('tag_ID', '{default}'), ('_wpnonce', '{nonce:delete:default}')], None),
+    ('ajax-delete-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'delete-tag'), ('taxonomy', 'post_tag'), ('tag_ID', '{salt}'), ('_wpnonce', '{nonce:delete:pepper}')], None),
+    ('ajax-delete-editor', 'editor', 'POST', AJAX,
+     [('action', 'delete-tag'), ('taxonomy', 'post_tag'), ('tag_ID', '{pepper}'), ('_wpnonce', '{nonce:delete:pepper}')], None),
+    ('ajax-inline-save-tag', 'administrator', 'POST', AJAX, inline('post_tag', 'salt', 'Salt and more', 'salt-more'), LIST + 'post_tag'),
+    ('ajax-inline-save-child', 'administrator', 'POST', AJAX, inline('category', 'beta', 'Beta renamed', ''), LIST + 'category&paged=2'),
+    ('ajax-inline-save-empty-name', 'administrator', 'POST', AJAX, inline('post_tag', 'salt', '', 'salt'), LIST + 'post_tag'),
+    ('ajax-inline-save-taken-slug', 'administrator', 'POST', AJAX, inline('post_tag', 'salt', 'Salt', 'pepper-only'), LIST + 'post_tag'),
+    ('ajax-inline-save-bad-nonce', 'administrator', 'POST', AJAX,
+     inline('post_tag', 'salt', 'X', 'x', [('_inline_edit', '0123456789')]), None),
+    ('ajax-inline-save-no-taxonomy', 'administrator', 'POST', AJAX,
+     inline('post_tag', 'salt', 'X', 'x', [('taxonomy', 'frob')]), None),
+    ('ajax-inline-save-no-id', 'administrator', 'POST', AJAX, inline('post_tag', 'salt', 'X', 'x', [('tax_ID', '0')]), None),
+    ('ajax-inline-save-editor', 'editor', 'POST', AJAX, inline('category', 'gamma', 'Gamma by editor', 'gamma-editor'), LIST + 'category'),
+    ('add-tag-quotes-backslashes', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     add_form('post_tag', 'It\'s "quoted" C:\\dir\\', [('description', 'Path C:\\x and \\\\ two "q" it\'s'), ('slug', 'Q\\uo\'te')]), None),
+    ('add-category-backslash-name', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     add_form('category', '\\', [('description', '<a href="http://x.test/" rel="nofollow" target="_blank">l\\ink</a>')]), None),
+    ('edit-tag-backslashes', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     edit_form('post_tag', 'quoted', [('name', 'New \\ name "x"'), ('description', 'Still C:\\temp')]), None),
+    ('edit-tag-keeps-backslash-description', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     [(k, v) for k, v in edit_form('post_tag', 'quoted', [('name', 'Renamed only')]) if k != 'description'], None),
+    ('ajax-add-tag-quotes', 'administrator', 'POST', AJAX, ajax_add('post_tag', 'Ajax "q" it\'s \\'), LIST + 'post_tag'),
+    ('ajax-inline-save-backslash-description', 'administrator', 'POST', AJAX,
+     inline('post_tag', 'quoted', 'Quick "q" \\', 'quick-q'), LIST + 'post_tag'),
+    ('add-category-child-taken-slug', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     add_form('category', 'Second beta', [('parent', '{gamma}'), ('slug', 'beta-child')]), None),
+    ('add-category-child-same-name', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     add_form('category', 'Beta child', [('parent', '{gamma}')]), None),
+    ('add-category-grandchild-taken-slug', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     add_form('category', 'Deep', [('parent', '{beta}'), ('slug', 'gamma-other')]), None),
+    ('edit-category-taken-slug-new-parent', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     edit_form('category', 'gamma', [('parent', '{alpha}'), ('slug', 'beta-child'), ('name', 'Gamma other')]), None),
+    ('edit-category-loop', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     edit_form('category', 'alpha', [('parent', '{beta}'), ('name', 'Alpha parent')]), None),
+    ('add-link-category', 'administrator', 'POST', '/wp-admin/edit-tags.php', add_form('link_category', 'Neighbours'), None),
+    ('add-pattern-category', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     add_form('wp_pattern_category', 'Galleries', [('post_type', 'wp_block'), ('_wp_http_referer', '/wp-admin/edit-tags.php?taxonomy=wp_pattern_category&post_type=wp_block')]), None),
+    ('delete-link-category', 'administrator', 'GET', delete_link('link_category', 'friends'), None, None),
+    ('delete-pattern-category', 'administrator', 'GET', delete_link('wp_pattern_category', 'hero') + '&post_type=wp_block', None, None),
+    ('edit-pattern-category', 'administrator', 'POST', '/wp-admin/edit-tags.php',
+     edit_form('wp_pattern_category', 'hero', [('name', 'Heroes')]), None),
+    ('ajax-add-pattern-category', 'administrator', 'POST', AJAX,
+     ajax_add('wp_pattern_category', 'Ajax patterns', [('post_type', 'wp_block')]), LIST + 'wp_pattern_category&post_type=wp_block'),
+    ('ajax-inline-save-link-category', 'administrator', 'POST', AJAX, inline('link_category', 'friends', 'Pals', 'pals'), LIST + 'link_category'),
+    ('ajax-unknown-action', 'administrator', 'POST', AJAX, [('action', 'frob')], None),
+    ('ajax-no-action', 'administrator', 'POST', AJAX, [('taxonomy', 'post_tag')], None),
+    ('ajax-get-unknown', 'administrator', 'GET', AJAX + '?action=frob', None, None),
+    ('ajax-get-add-tag', 'administrator', 'GET', AJAX + '?action=add-tag', None, None),
 ]
 
 
@@ -182,8 +292,33 @@ def resolve(value, data, role):
     return re.sub(r'\{([a-z:]+)\}', one, value)
 
 
+# The unit family: read-only views of the theme unit test data (many and
+# deeply nested categories, long and escaped names, many tags).
+UNIT_SCREENS = [
+    ('unit-category', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category'),
+    ('unit-category-page-2', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&paged=2'),
+    ('unit-category-page-3', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&paged=3'),
+    ('unit-category-search', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&s=child'),
+    ('unit-category-orderby-name', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&orderby=name&order=desc'),
+    ('unit-category-orderby-slug-page-2', 'administrator', '/wp-admin/edit-tags.php?taxonomy=category&orderby=slug&paged=2'),
+    ('unit-category-editor', 'editor', '/wp-admin/edit-tags.php?taxonomy=category'),
+    ('unit-tag', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag'),
+    ('unit-tag-page-2', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag&paged=2'),
+    ('unit-tag-search', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag&s=tag'),
+    ('unit-tag-orderby-slug', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_tag&orderby=slug'),
+    ('unit-link-category', 'administrator', '/wp-admin/edit-tags.php?taxonomy=link_category'),
+    ('unit-posts', 'administrator', '/wp-admin/edit.php'),
+    ('unit-posts-category', 'administrator', '/wp-admin/edit.php?category_name=unit-child'),
+    ('unit-term-special', 'administrator', '/wp-admin/term.php?taxonomy=category&tag_ID={special}'),
+    ('unit-term-grandchild', 'administrator', '/wp-admin/term.php?taxonomy=category&tag_ID={grandchild}'),
+    ('unit-term-tag', 'administrator', '/wp-admin/term.php?taxonomy=post_tag&tag_ID={tag}'),
+]
+
+
 def cases(native, root, local, binary, config, selected, fetch):
-    suites = [suite for suite in (SCREEN_SUITE, WRITE_SUITE) if selected is None or selected == suite]
+    unit = instance.FAMILY == 'unit'
+    suites = [suite for suite in ((SCREEN_SUITE,) if unit else (SCREEN_SUITE, WRITE_SUITE))
+              if selected is None or selected == suite]
     if not suites:
         return []
     port = instance.ports()[1]
@@ -218,7 +353,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w') as output:
             json.dump({}, output)
-        native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(admin_payload))
+        native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(admin_payload),
+                  'unit_' if unit else 'wprs_')
         users = json.loads(admin_payload.read_text())['users']
         oracle('setup')
         with (local / 'terms-server.log').open('w') as log:
@@ -238,14 +374,18 @@ def cases(native, root, local, binary, config, selected, fetch):
             if SCREEN_SUITE in suites:
                 current[0] = 'screens'
                 native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
-                oracle('screens')
+                oracle('unit-screens' if unit else 'screens')
                 snapshot('transfer')
                 data = json.loads(payload.read_text())
-                for name, role, path in SCREENS:
+                for name, role, path, *settings in (UNIT_SCREENS if unit else SCREENS):
                     path = resolve(path, data, role)
+                    cookie = users[role]['cookie']
+                    if settings:
+                        # A browser whose settings cookie differs from the stored option.
+                        cookie = re.sub(r'(wp-settings-\d+=)[^;]*', lambda m: m.group(1) + settings[0], cookie)
                     errors, stable = [], False
                     for _attempt in range(3):
-                        errors, stable = send(fetch, base, path, {'Cookie': users[role]['cookie']},
+                        errors, stable = send(fetch, base, path, {'Cookie': cookie},
                                               dump=local / f'edit-tags-{name}' if os.environ.get('WPRS_DUMP') else None)
                         if stable:
                             break

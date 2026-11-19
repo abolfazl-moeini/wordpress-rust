@@ -473,7 +473,7 @@ fn term_taxonomy_id<C: RestContext>(
 }
 
 /// wp_get_object_terms( $id, $taxonomy, fields => tt_ids ).
-fn object_tt_ids<C: RestContext>(
+pub(crate) fn object_tt_ids<C: RestContext>(
     ctx: &mut C,
     id: i64,
     taxonomy: &str,
@@ -1548,4 +1548,23 @@ pub(crate) fn publish_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), R
     }
     let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
     save_revision(ctx, id, &after)
+}
+
+/// wp_insert_post( array( 'post_title' => $title, 'post_status' => 'draft',
+/// 'post_type' => 'page', 'post_content' => $content ), true ) by the
+/// current user. None when wp_insert_post() returns a WP_Error.
+pub fn wp_insert_draft_page<C: RestContext>(
+    ctx: &mut C,
+    author: i64,
+    title: &[u8],
+    content: &[u8],
+) -> Result<Option<i64>, RestError> {
+    let prepared: Prepared = vec![
+        ("post_author", author.to_string().into_bytes()),
+        ("post_content", content.to_vec()),
+        ("post_status", b"draft".to_vec()),
+        ("post_title", title.to_vec()),
+        ("post_type", b"page".to_vec()),
+    ];
+    Ok(insert_post_with(ctx, &posts::PAGE, None, &prepared, false, false)?.ok())
 }

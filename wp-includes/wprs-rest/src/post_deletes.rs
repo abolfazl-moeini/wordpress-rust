@@ -82,6 +82,20 @@ pub(crate) fn delete<C: RestContext + 'static>(
             ("previous", previous),
         ]))));
     }
+    trash(ctx, ty, id, &mut post, status)?;
+    Ok(Ok(posts::written_response(ctx, ty, id)?))
+}
+
+/// wp_trash_post( $id ) once delete_checks passed, for a draft or pending
+/// post without comments.
+fn trash<C: RestContext>(
+    ctx: &mut C,
+    ty: &posts::PostType,
+    id: i64,
+    post: &mut wprs_query::Row,
+    status: Vec<u8>,
+) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
     if !ctx
         .query_column(&format!(
             "SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"
@@ -90,7 +104,7 @@ pub(crate) fn delete<C: RestContext + 'static>(
     {
         return unsupported("REST trash with revisioned metadata");
     }
-    let mut slug = field(&post, "post_name");
+    let mut slug = field(post, "post_name");
     let desired = slug.clone();
     let add_suffix = !slug.ends_with(b"__trashed");
     if add_suffix {
@@ -100,7 +114,7 @@ pub(crate) fn delete<C: RestContext + 'static>(
         slug.extend_from_slice(b"__trashed");
     }
     // wp_insert_post: wp_unique_post_slug( $post_name, ..., 'trash', ... ).
-    let parent = Value::String(field(&post, "post_parent")).to_int();
+    let parent = Value::String(field(post, "post_parent")).to_int();
     let slug = crate::post_save::unique_post_slug(ctx, slug, id, b"trash", ty, parent)?;
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     add_meta(ctx, id, "_wp_trash_meta_status", status)?;
@@ -108,27 +122,105 @@ pub(crate) fn delete<C: RestContext + 'static>(
     if add_suffix {
         add_meta(ctx, id, "_wp_desired_post_slug", desired)?;
     }
-    crate::post_writes::sanitize_saved_row(ctx, &mut post)?;
-    set(&mut post, "post_status", b"trash".to_vec());
-    set(&mut post, "post_name", slug);
-    if field(&post, "post_date_gmt") == b"0000-00-00 00:00:00" {
-        set(&mut post, "post_date", site_time(ctx, now)?);
+    crate::post_writes::sanitize_saved_row(ctx, post)?;
+    set(post, "post_status", b"trash".to_vec());
+    set(post, "post_name", slug);
+    if field(post, "post_date_gmt") == b"0000-00-00 00:00:00" {
+        set(post, "post_date", site_time(ctx, now)?);
         set(
-            &mut post,
+            post,
             "post_date_gmt",
             wprs_php::date::gmdate_mysql(now).into_bytes(),
         );
     }
-    set(&mut post, "post_modified", site_time(ctx, now)?);
+    set(post, "post_modified", site_time(ctx, now)?);
     set(
-        &mut post,
+        post,
         "post_modified_gmt",
         wprs_php::date::gmdate_mysql(now).into_bytes(),
     );
-    ctx.update_rows("posts", &row_fields(&post), &[("ID", Field::Int(id))])
+    ctx.update_rows("posts", &row_fields(post), &[("ID", Field::Int(id))])
         .map_err(model_error)?;
-    crate::post_updates::save_revision(ctx, id, &post)?;
-    Ok(Ok(posts::written_response(ctx, ty, id)?))
+    // wp_insert_post(): a post without categories gets the default one
+    // (an auto-draft had none; the trashed post is no longer one).
+    for hook in [
+        "default_category_post_types",
+        "set_object_terms",
+        "added_term_relationship",
+    ] {
+        crate::require_unhooked(ctx, hook)?;
+    }
+    if ty.name == "post" && crate::post_save::object_tt_ids(ctx, id, "category")?.is_empty() {
+        let default = wprs_options::get(ctx, "default_category", None)?.to_int();
+        if default != 0 {
+            crate::post_save::set_object_terms(ctx, id, &[default], "category")?;
+        }
+    }
+    crate::post_updates::save_revision(ctx, id, post)?;
+    Ok(())
+}
+
+/// The checks of [`wp_delete_post_unforced`] without any write, so a
+/// caller deleting several posts can refuse before the first one.
+pub fn wp_delete_post_unforced_check<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<(), RestError> {
+    unforced_checks(ctx, id).map(|_| ())
+}
+
+fn unforced_checks<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<(&'static posts::PostType, wprs_query::Row, Vec<u8>), RestError> {
+    let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let ty = match field(&post, "post_type").as_slice() {
+        b"post" => &posts::POST,
+        b"page" => &posts::PAGE,
+        _ => return unsupported("deleting user content other than posts and pages"),
+    };
+    let status = field(&post, "post_status");
+    if !matches!(
+        status.as_slice(),
+        b"draft" | b"pending" | b"auto-draft" | b"trash"
+    ) {
+        return unsupported("deleting user posts outside draft/pending/auto-draft/trash");
+    }
+    delete_checks(ctx, ty, id, &status)?;
+    if status != b"trash" {
+        let prefix = ctx.table_prefix();
+        if !ctx
+            .query_column(&format!(
+                "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
+            ))?
+            .is_empty()
+        {
+            return unsupported("trashing posts with comments");
+        }
+        if !ctx
+            .query_column(&format!(
+                "SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"
+            ))?
+            .is_empty()
+        {
+            return unsupported("REST trash with revisioned metadata");
+        }
+        if field(&post, "post_name").len() > 191 {
+            return unsupported("REST trash slug truncation");
+        }
+    }
+    Ok((ty, post, status))
+}
+
+/// wp_delete_post( $id ) without force for a post or page, as
+/// wp_delete_user() calls it: draft and pending posts without comments go
+/// to the trash; a trashed one is deleted. Other statuses refuse.
+pub fn wp_delete_post_unforced<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    let (ty, mut post, status) = unforced_checks(ctx, id)?;
+    if status == b"trash" {
+        return delete_rows(ctx, id);
+    }
+    trash(ctx, ty, id, &mut post, status)
 }
 
 /// The cases wp_trash_post/wp_delete_post leave to code that is not ported

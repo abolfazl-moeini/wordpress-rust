@@ -1,0 +1,115 @@
+"""Settings screens (options-discussion.php, options-media.php, ...) and
+their options.php saves: PHP-vs-Rust responses, and full database state
+after each save.
+
+Runs on the users suite's runner (admin_users_check.run): role sessions
+from admin-screens-check.php, option state written with WP-CLI's own
+commands, form nonces read from the reference's pages. No PHP oracle
+changes. All mutation is restricted to the named disposable fixture
+databases.
+"""
+
+import admin_users_check
+
+SCREEN_SUITE = 'admin:settings'
+WRITE_SUITE = 'admin:settings-writes'
+
+SCREENS = [
+    ('discussion', 'administrator', '/wp-admin/options-discussion.php'),
+    ('discussion-editor', 'editor', '/wp-admin/options-discussion.php'),
+    ('discussion-updated', 'administrator', '/wp-admin/options-discussion.php?settings-updated=true'),
+    ('media', 'administrator', '/wp-admin/options-media.php'),
+    ('media-author', 'author', '/wp-admin/options-media.php'),
+    ('writing-subscriber', 'subscriber', '/wp-admin/options-writing.php'),
+    ('privacy', 'administrator', '/wp-admin/options-privacy.php'),
+    ('privacy-editor', 'editor', '/wp-admin/options-privacy.php'),
+]
+
+# Compared after changing the options both screens print.
+OPTION_SCREENS = [
+    ('discussion-changed', 'administrator', '/wp-admin/options-discussion.php'),
+    ('media-changed', 'administrator', '/wp-admin/options-media.php'),
+    ('privacy-missing-page', 'administrator', '/wp-admin/options-privacy.php'),
+]
+
+
+def changed_options(native):
+    for name, value in [('show_avatars', ''), ('avatar_default', 'initials'), ('avatar_rating', 'PG'),
+                        ('thread_comments_depth', '7'), ('default_comments_page', 'oldest'),
+                        ('comment_order', 'desc'), ('default_ping_status', 'closed'),
+                        ('moderation_keys', 'spam\n<b>bad</b> & "words"'), ('disallowed_keys', 'one\ntwo'),
+                        ('comment_max_links', '5'), ('wp_notes_notify', '0'), ('thumbnail_crop', ''),
+                        ('medium_size_w', '320'), ('uploads_use_yearmonth_folders', '')]:
+        native.wp('option', 'update', name, value)
+    native.wp('option', 'update', 'wp_page_for_privacy_policy', '9999')
+
+
+def settings_nonces(fetch, users, nonces):
+    admin = {'Cookie': users['administrator']['cookie']}
+    for page in ('discussion', 'media', 'writing'):
+        nonces[page] = admin_users_check.scrape(fetch, f'/wp-admin/options-{page}.php', admin)
+    privacy = fetch(admin_users_check.instance.reference_base(), '/wp-admin/options-privacy.php', dict(admin))['body']
+    for action in ('set-privacy-page', 'create-privacy-page'):
+        found = admin_users_check.re.search(
+            r'value="%s" />\s*<.*?name="_wpnonce" value="([0-9a-f]+)"' % action, privacy, admin_users_check.re.S)
+        nonces[action.split('-')[0] + 'privacy'] = found.group(1)
+
+
+def save(page, fields, nonce=None):
+    return [('option_page', page), ('action', 'update'), ('_wpnonce', nonce or '{nonce:%s}' % page),
+            ('_wp_http_referer', f'/wp-admin/options-{page}.php'), *fields, ('submit', 'Save Changes')]
+
+
+DISCUSSION = [('default_pingback_flag', '1'), ('default_comment_status', 'open'), ('require_name_email', '1'),
+              ('close_comments_for_old_posts', '1'), ('close_comments_days_old', '30'), ('thread_comments', '1'),
+              ('thread_comments_depth', '3'), ('page_comments', '1'), ('comments_per_page', '25'),
+              ('default_comments_page', 'oldest'), ('comment_order', 'desc'), ('moderation_notify', '1'),
+              ('comment_previously_approved', '1'), ('comment_max_links', '4'),
+              ('moderation_keys', ' viagra\r\n\r\nspam  \nviagra\n<em>x</em> '), ('disallowed_keys', 'bad "word"'),
+              ('show_avatars', '1'), ('avatar_rating', 'R'), ('avatar_default', 'identicon')]
+MEDIA = [('thumbnail_size_w', '120'), ('thumbnail_size_h', '-90'), ('medium_size_w', '300px'), ('medium_size_h', ''),
+         ('large_size_w', '1024'), ('large_size_h', '1024'), ('uploads_use_yearmonth_folders', '1')]
+WRITING = [('default_category', '1'), ('default_post_format', 'aside'), ('mailserver_url', ' mail.example.test '),
+           ('mailserver_port', '995'), ('mailserver_login', 'login@example.test'), ('mailserver_pass', 'p"a\'ss'),
+           ('default_email_category', '1')]
+
+def privacy(page, nonce='{nonce:setprivacy}'):
+    return [('action', 'set-privacy-page'), ('page_for_privacy_policy', page), ('_wpnonce', nonce),
+            ('_wp_http_referer', '/wp-admin/options-privacy.php'), ('submit', 'Use This Page')]
+
+
+PROGRAMS = [
+    ('save-discussion', 'administrator', 'POST', '/wp-admin/options.php', save('discussion', DISCUSSION)),
+    ('save-discussion-unchecked', 'administrator', 'POST', '/wp-admin/options.php',
+     save('discussion', [('moderation_keys', ''), ('disallowed_keys', ''), ('comment_max_links', '0'),
+                         ('close_comments_days_old', 'x'), ('comments_per_page', ''), ('thread_comments_depth', '2'),
+                         ('avatar_default', 'blank'), ('avatar_rating', 'G')])),
+    ('save-discussion-bad-nonce', 'administrator', 'POST', '/wp-admin/options.php',
+     save('discussion', DISCUSSION, nonce='0123456789')),
+    ('save-discussion-editor', 'editor', 'POST', '/wp-admin/options.php', save('discussion', DISCUSSION)),
+    ('save-media', 'administrator', 'POST', '/wp-admin/options.php', save('media', MEDIA)),
+    ('save-writing', 'administrator', 'POST', '/wp-admin/options.php',
+     save('writing', WRITING + [('ping_sites', 'https://rpc.pingomatic.com/')])),
+    ('save-writing-ping-sites', 'administrator', 'POST', '/wp-admin/options.php',
+     save('writing', WRITING + [('ping_sites', 'http://rpc.example.test/\n\nhttps://other.example.test/ping ')])),
+    ('privacy-set-published', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('2')),
+    ('privacy-set-draft', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('52')),
+    ('privacy-unset', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('0')),
+    ('privacy-set-missing', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('9999')),
+    ('privacy-create', 'administrator', 'POST', '/wp-admin/options-privacy.php',
+     [('action', 'create-privacy-page'), ('_wpnonce', '{nonce:createprivacy}'),
+      ('_wp_http_referer', '/wp-admin/options-privacy.php'), ('submit', 'Create')]),
+    ('privacy-bad-nonce', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('2', '0123456789')),
+    ('privacy-editor', 'editor', 'POST', '/wp-admin/options-privacy.php', privacy('2')),
+]
+
+
+def cases(native, root, local, binary, config, selected, fetch):
+    return admin_users_check.run(
+        native, root, local, binary, config, selected, fetch, name='settings', screen_suite=SCREEN_SUITE,
+        write_suite=WRITE_SUITE, screen_list=SCREENS, option_screens=OPTION_SCREENS, option_setup=changed_options,
+        programs=PROGRAMS, nonce_setup=settings_nonces)
+
+
+if __name__ == '__main__':
+    raise SystemExit('Run through ./harness/run case ' + SCREEN_SUITE)

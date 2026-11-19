@@ -12,15 +12,19 @@ mod edit;
 mod edit_form_blocks;
 mod editor;
 mod iframe_assets;
+mod list_table;
 mod media;
 mod media_enqueue;
 mod menu;
 mod options;
 mod page;
+mod privacy;
 mod profile;
 mod screens;
 mod settings;
 mod terms;
+mod user_edit;
+mod users;
 
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -55,6 +59,11 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/options-general.php" => "options-general.php",
         "/wp-admin/options.php" => "options.php",
         "/wp-admin/options-reading.php" => "options-reading.php",
+        "/wp-admin/options-discussion.php" => "options-discussion.php",
+        "/wp-admin/options-media.php" => "options-media.php",
+        "/wp-admin/options-writing.php" => "options-writing.php",
+        "/wp-admin/options-permalink.php" => "options-permalink.php",
+        "/wp-admin/options-privacy.php" => "options-privacy.php",
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
@@ -62,6 +71,11 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/edit-comments.php" => "edit-comments.php",
         "/wp-admin/edit-tags.php" => "edit-tags.php",
         "/wp-admin/term.php" => "term.php",
+        "/wp-admin/nav-menus.php" => "nav-menus.php",
+        "/wp-admin/widgets.php" => "widgets.php",
+        "/wp-admin/users.php" => "users.php",
+        "/wp-admin/user-edit.php" => "user-edit.php",
+        "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,
     })
 }
@@ -74,7 +88,14 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         && !(ctx.method == "POST"
             && matches!(
                 pagenow,
-                "options.php" | "async-upload.php" | "edit-tags.php"
+                "options.php"
+                    | "async-upload.php"
+                    | "edit-tags.php"
+                    | "users.php"
+                    | "user-edit.php"
+                    | "user-new.php"
+                    | "profile.php"
+                    | "options-privacy.php"
             ))
     {
         return Ok(None);
@@ -100,21 +121,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
     // over plain HTTP.
     require_unhooked(ctx, "secure_auth_redirect")?;
     require_unhooked(ctx, "auth_redirect_scheme")?;
-    require_unhooked(ctx, "determine_current_user")?;
-    let siteurl = page::option_bytes(ctx, "siteurl")?;
-    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
-    let auth = ctx
-        .cookies
-        .iter()
-        .find(|(n, _)| n == names.auth.as_bytes())
-        .map(|(_, v)| v.clone())
-        .filter(|v| !v.is_empty());
-    let user_id = match auth {
-        Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
-            .map_err(|e| e.to_string())?,
-        None => None,
-    };
-    let Some(user_id) = user_id else {
+    let Some(user_id) = auth_cookie_user(ctx)? else {
         return anonymous::redirect(ctx);
     };
     ctx.current_user = user_id;
@@ -129,4 +136,42 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         return unsupported("the use_ssl user option redirect");
     }
     screens::serve(ctx, pagenow, query).map(Some)
+}
+
+/// wp_validate_auth_cookie( '', '' ) in wp-admin over plain HTTP: the user
+/// of a valid AUTH_COOKIE.
+fn auth_cookie_user(ctx: &mut Ctx) -> Result<Option<u64>> {
+    require_unhooked(ctx, "determine_current_user")?;
+    let siteurl = page::option_bytes(ctx, "siteurl")?;
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+    let auth = ctx
+        .cookies
+        .iter()
+        .find(|(n, _)| n == names.auth.as_bytes())
+        .map(|(_, v)| v.clone())
+        .filter(|v| !v.is_empty());
+    match auth {
+        Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
+            .map_err(|e| e.to_string()),
+        None => Ok(None),
+    }
+}
+
+/// wp-admin/admin-ajax.php for a request carrying an auth cookie.
+pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    if wprs_options::get(ctx, "db_upgraded", None)
+        .map_err(|e| e.to_string())?
+        .to_bool()
+    {
+        return unsupported("admin-ajax.php after a database upgrade");
+    }
+    match wprs_options::get(ctx, "siteurl", None).map_err(|e| e.to_string())? {
+        Value::String(url) if url.starts_with(b"http://") => (),
+        _ => return unsupported("admin-ajax.php for HTTPS or non-string site URLs"),
+    };
+    let Some(user_id) = auth_cookie_user(ctx)? else {
+        return unsupported("admin-ajax.php with an invalid auth cookie");
+    };
+    ctx.current_user = user_id;
+    terms::ajax(ctx, query)
 }
