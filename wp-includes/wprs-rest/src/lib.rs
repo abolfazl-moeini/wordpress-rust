@@ -341,6 +341,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp/v2/posts"
                 | "/wp/v2/pages"
                 | "/wp/v2/blocks"
+                | r"/wp/v2/blocks/(?P<id>[\d]+)"
                 | r"/wp/v2/users/(?P<id>[\d]+)"
                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                 | r"/wp/v2/pages/(?P<id>[\d]+)"
@@ -1131,6 +1132,7 @@ fn dispatch<C: RestContext + 'static>(
             "sticky",
             "categories",
             "tags",
+            "wp_pattern_category",
             "meta",
             "featured_media",
             "format",
@@ -1321,6 +1323,16 @@ fn dispatch<C: RestContext + 'static>(
                     (r"/wp/v2/media/(?P<id>[\d]+)", "DELETE") => {
                         media_writes::delete(ctx, &matched, get)
                     }
+                    ("/wp/v2/blocks", "POST") => post_save::create(ctx, &posts::WP_BLOCK, get),
+                    (r"/wp/v2/blocks/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        post_save::update(ctx, &posts::WP_BLOCK, &matched, get)
+                    }
+                    (r"/wp/v2/blocks/(?P<id>[\d]+)", "DELETE") => {
+                        post_deletes::delete(ctx, &posts::WP_BLOCK, &matched, get)
+                    }
+                    ("/wp/v2/wp_pattern_category", "POST") => {
+                        term_writes::create(ctx, &terms::WP_PATTERN_CATEGORY, get)
+                    }
                     ("/wp/v2/posts", "POST") => post_save::create(ctx, &posts::POST, get),
                     ("/wp/v2/pages", "POST") => post_save::create(ctx, &posts::PAGE, get),
                     ("/wp/v2/templates", "POST") => {
@@ -1432,6 +1444,9 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/pages/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::PAGE, &matched, &query)
+                    }
+                    r"/wp/v2/blocks/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::WP_BLOCK, &matched, &query)
                     }
                     "/wp/v2/users" => users::get_items(ctx, &query),
                     "/wp/v2/search" => search::get_items(ctx, &query),

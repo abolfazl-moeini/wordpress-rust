@@ -173,7 +173,7 @@ fn term_link<C: RestContext>(
         return Ok(wprs_feeds::permalinks::get_term_link(ctx, term)?);
     }
     require_unhooked(ctx, "pre_term_link")?;
-    if tax.query_var.is_empty() {
+    if tax.query_var.is_empty() && tax.name != "wp_pattern_category" {
         // get_term_link reads $taxonomy->query_var of a taxonomy whose
         // get_taxonomy() lookup fails for non-public ones: PHP warnings.
         return crate::unsupported("term links for taxonomies without a query var");
@@ -181,6 +181,14 @@ fn term_link<C: RestContext>(
     let id = int(&field(term, "term_id"));
     let path = if tax.name == "category" {
         format!("?cat={id}").into_bytes()
+    } else if tax.query_var.is_empty() {
+        // wp_pattern_category is registered (query_var false): the
+        // "?taxonomy=$taxonomy&term=$slug" branch.
+        [
+            format!("?taxonomy={}&term=", tax.name).as_bytes(),
+            &field(term, "slug"),
+        ]
+        .concat()
     } else {
         [
             format!("?{}=", tax.query_var).as_bytes(),
