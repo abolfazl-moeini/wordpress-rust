@@ -29,7 +29,7 @@ if ($mode === 'setup') {
         $_COOKIE[LOGGED_IN_COOKIE] = $cookie;
         $data['users'][$role] = ['id' => $user->ID, 'cookie' => LOGGED_IN_COOKIE . '=' . rawurlencode($cookie), 'nonce' => wp_create_nonce('wp_rest'),
             'auth' => AUTH_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($user->ID, 2000000000, 'auth', $token)),
-            'media_nonce' => wp_create_nonce('media-form')];
+            'media_nonce' => wp_create_nonce('media-form'), 'bulk_media_nonce' => wp_create_nonce('bulk-media')];
     }
     wp_set_current_user(0);
     unset($_COOKIE[LOGGED_IN_COOKIE]);

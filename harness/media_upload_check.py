@@ -525,6 +525,38 @@ def programs(data):
         ('post-edit-attachment-message', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized']) + '&action=edit&message=1')]),
         ('post-edit-attachment-message-out-of-range', [admin_page(data, '/wp-admin/post.php?post=' + str(ids['sized'])
                                                                   + '&action=edit&message=11')]),
+        # upload.php list-mode bulk actions (delete, attach, detach), the
+        # filter-submit redirect and the result notices.
+        ('upload-bulk-delete', [admin_page(data, '/wp-admin/upload.php?mode=list&action=delete&media%5B%5D=' + str(ids['sized'])
+                                           + '&_wpnonce=' + data['users']['administrator']['bulk_media_nonce']),
+                                get('/wp/v2/media/' + str(ids['sized']))]),
+        ('upload-bulk-delete-referer', [{**admin_page(data, '/wp-admin/upload.php?mode=list&action=delete&media%5B%5D='
+                                                      + str(ids['sized']) + '&_wpnonce='
+                                                      + data['users']['administrator']['bulk_media_nonce']),
+                                         'headers': {'Referer': 'http://127.0.0.1:8081/wp-admin/upload.php?mode=list&paged=1&deleted=3'}}]),
+        ('upload-bulk-bad-nonce', [admin_page(data, '/wp-admin/upload.php?mode=list&action=delete&media%5B%5D='
+                                              + str(ids['sized']) + '&_wpnonce=0123456789')]),
+        ('upload-bulk-no-action', [admin_page(data, '/wp-admin/upload.php?mode=list&action=-1&media%5B%5D=' + str(ids['sized'])
+                                              + '&_wpnonce=' + data['users']['administrator']['bulk_media_nonce'])]),
+        ('upload-bulk-attach', [admin_page(data, '/wp-admin/upload.php?mode=list&found_post_id=' + str(ids['published'])
+                                           + '&media%5B%5D=' + str(ids['sized']) + '&_wpnonce='
+                                           + data['users']['administrator']['bulk_media_nonce']),
+                                get('/wp/v2/media/' + str(ids['sized']) + '&context=edit')]),
+        ('upload-bulk-detach', [async_upload(data, 'pixel.png', png, 'image/png', post_id=str(ids['published'])),
+                                admin_page(data, '/wp-admin/upload.php?mode=list&parent_post_id=' + str(ids['published'])
+                                           + '&media%5B%5D={last}&_wpnonce=' + data['users']['administrator']['bulk_media_nonce']),
+                                get('/wp/v2/media/{last}&context=edit')]),
+        ('upload-bulk-author-delete', [admin_page(data, '/wp-admin/upload.php?mode=list&action=delete&media%5B%5D='
+                                                  + str(ids['sized']) + '&_wpnonce=' + data['users']['author']['bulk_media_nonce'],
+                                                  user='author')]),
+        ('upload-filter-redirect', [admin_page(data, '/wp-admin/upload.php?mode=list&m=0&filter_action=Filter'
+                                               '&_wp_http_referer=%2Fwp-admin%2Fupload.php%3Fmode%3Dlist&_wpnonce='
+                                               + data['users']['administrator']['bulk_media_nonce'])]),
+        ('upload-list-deleted-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&deleted=2')]),
+        ('upload-list-detach-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&detach=1&paged=1')]),
+        ('upload-list-message-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&message=1')]),
+        ('upload-grid-attached-notice', [admin_page(data, '/wp-admin/upload.php?mode=grid&attached=1203')]),
+        ('upload-grid-posted-notice', [admin_page(data, '/wp-admin/upload.php?mode=grid&posted=1')]),
     ]
 
 

@@ -726,11 +726,25 @@ fn upload_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Ok(mode) => mode,
         Err(message) => return die(ctx, &admin, &message, None, 500),
     };
+    match &mode {
+        super::upload::Mode::Redirect(location) => {
+            let headers = page::response_headers(ctx, &admin)?;
+            return login::redirect(ctx, headers, location.clone().into_bytes(), 302);
+        }
+        super::upload::Mode::Ays => return super::options::nonce_ays(ctx, &admin, None),
+        super::upload::Mode::Die(message) => return die(ctx, &admin, message, None, 500),
+        _ => {}
+    }
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
     let content = match &mode {
-        super::upload::Mode::Grid => super::upload::render(ctx, &mut admin, &request)?,
-        super::upload::Mode::List(table) => super::media_list::render(ctx, &mut admin, table)?,
+        super::upload::Mode::Grid(message) => {
+            super::upload::render(ctx, &mut admin, &request, message.as_deref())?
+        }
+        super::upload::Mode::List(table, message) => {
+            super::media_list::render(ctx, &mut admin, table, message.as_deref())?
+        }
+        _ => unreachable!(),
     };
     body.extend(content.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
