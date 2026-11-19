@@ -85,6 +85,13 @@ Focused live-clock contracts:
   (owner-delegated 2026-11-19). The `site-editor:*` suite applies the same
   rule to the same stamp (for example its `post-new` screens).
 
+- `editor:*` cases that write compare the database afterwards; the screens
+  and flows also store that lock as the post's `_edit_lock` meta. When both
+  databases hold exactly one `_edit_lock` row for a post, for the same user,
+  with times at most two seconds apart, the target row is set to the
+  reference value before the comparison. Lock presence, the user and every
+  other row stay exact (owner-delegated 2026-11-20).
+
 - HTTP cases (`http:*`) request the two servers one after the other. A
   cookie-clearing Set-Cookie (Max-Age=0, Expires = `time() - YEAR_IN_SECONDS`,
   as on logout) can stamp one second apart. Pairwise, when both headers clear
