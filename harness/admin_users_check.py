@@ -153,6 +153,7 @@ PROGRAMS = [
      dodelete([9, 5, 1], [(9, 'delete'), (5, 'reassign')], [(5, 2)])),
     ('dodelete-missing-reassign', 'administrator', 'POST', '/wp-admin/users.php',
      dodelete([4, 9], [(4, 'reassign'), (9, 'delete')], [(4, '')])),
+    ('dodelete-draft-content', 'administrator', 'POST', '/wp-admin/users.php', dodelete([3], [(3, 'delete')])),
     ('dodelete-other-option', 'administrator', 'POST', '/wp-admin/users.php', dodelete([9], [(9, 'frob')])),
     ('dodelete-no-option', 'administrator', 'POST', '/wp-admin/users.php', dodelete([9, 4], [])),
     ('dodelete-no-users', 'administrator', 'POST', '/wp-admin/users.php',
