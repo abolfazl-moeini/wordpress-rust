@@ -273,6 +273,34 @@ SITE_HEALTH_PROGRAMS = [
                                  native.wp('option', 'update', 'default_role', 'editor'),
                                  native.wp('option', 'update', 'blog_public', '0'))),
     ('site-health-switched-theme', 'administrator', 'GET', SITE_HEALTH, None, switched),
+    *[('site-health-rest-' + test + ('' if role == 'administrator' else '-' + role), role, 'GET', '/index.php?rest_route=/wp-site-health/v1/tests/' + test, None,
+       {'headers': {'X-WP-Nonce': '{nonce:restnonce}', **extra}})
+      for test, role, extra in [
+          ('loopback-requests', 'administrator', {}),
+          ('https-status', 'administrator', {}),
+          ('dotorg-communication', 'administrator', {}),
+          ('background-updates', 'administrator', {}),
+          ('page-cache', 'administrator', {}),
+          ('authorization-header', 'administrator', {'Authorization': 'Basic dXNlcjpwd2Q='}),
+          ('authorization-header', 'editor', {'Authorization': 'Basic dXNlcjpwd2Q='}),
+      ]],
+    ('site-health-rest-authorization-missing', 'administrator', 'GET',
+     '/index.php?rest_route=/wp-site-health/v1/tests/authorization-header', None,
+     {'headers': {'X-WP-Nonce': '{nonce:restnonce}'}}),
+    ('site-health-rest-authorization-invalid', 'administrator', 'GET',
+     '/index.php?rest_route=/wp-site-health/v1/tests/authorization-header', None,
+     {'headers': {'X-WP-Nonce': '{nonce:restnonce}', 'Authorization': 'Basic dXNlcjpvdGhlcg=='}}),
+    *[('site-health-ajax-' + test + ('' if role == 'administrator' else '-' + role), role, 'POST', '/wp-admin/admin-ajax.php',
+       [('action', 'health-check-' + test), ('_ajax_nonce', nonce)])
+      for test, role, nonce in [
+          ('dotorg-communication', 'administrator', '{nonce:healthstatusadministrator}'),
+          ('background-updates', 'administrator', '{nonce:healthstatusadministrator}'),
+          ('loopback-requests', 'administrator', '{nonce:healthstatusadministrator}'),
+          ('loopback-requests', 'editor', '{nonce:healthstatuseditor}'),
+          ('dotorg-communication', 'author', '0123456789'),
+      ]],
+    ('site-health-rest-no-nonce', 'administrator', 'GET', '/index.php?rest_route=/wp-site-health/v1/tests/https-status',
+     None),
 ]
 
 
@@ -304,7 +332,7 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('deactivatenope', 'deactivate-plugin_nope.php'), ('bulkplugins', 'bulk-plugins'),
                ('restore9003', 'restore-post_9003'), ('restore9004', 'restore-post_9004'),
                ('restore36', 'restore-post_36'), ('coremajor', 'core-major-auto-updates-nonce'),
-               ('upgradecore', 'upgrade-core')]
+               ('upgradecore', 'upgrade-core'), ('restnonce', 'wp_rest')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -328,6 +356,8 @@ def core_nonces(fetch, users, nonces):
             nonces[name + role] = found.group(1) if found else '0123456789'
         health = re.search(r'"site_status_result":"([0-9a-f]+)"', page)
         nonces['health' + role] = health.group(1) if health else '0123456789'
+        status = re.search(r'"nonce":\{"site_status":"([0-9a-f]+)"', page)
+        nonces['healthstatus' + role] = status.group(1) if status else '0123456789'
         events = re.search(r'communityEventsData = \{"nonce":"([0-9a-f]+)"', page)
         nonces['events' + role] = events.group(1) if events else '0123456789'
         found = re.search(r'name="post_ID" value="(\d+)".*?name="_wpnonce" value="([0-9a-f]+)"', page, re.S)

@@ -68,13 +68,16 @@ def parsed_css(source, declarations=False):
 SITE_HEALTH_RUNTIME_TESTS = {
     'php_version', 'php_extensions', 'php_default_timezone', 'php_sessions', 'ssl_support',
     'file_uploads', 'opcode_cache', 'available_updates_disk_space', 'update_temp_backup_writable',
-    'autoloaded_options',
+    'autoloaded_options', 'dotorg_communication', 'background_updates', 'page_cache',
 }
 SITE_HEALTH_TEXT = ('label', 'description', 'actions')
 
 
 def site_health_result(value):
-    """A Site Health test result with its runtime text set aside."""
+    """A Site Health test result (or wp_send_json_success() of one) with its
+    runtime text set aside."""
+    if isinstance(value, dict) and value.keys() == {'success', 'data'} and value['success'] is True:
+        return {'success': True, 'data': site_health_result(value['data'])}
     if (isinstance(value, dict) and value.get('test') in SITE_HEALTH_RUNTIME_TESTS
             and {'label', 'status', 'badge', 'description'} <= value.keys()):
         return {k: ('{runtime}' if k in SITE_HEALTH_TEXT else v) for k, v in value.items()}

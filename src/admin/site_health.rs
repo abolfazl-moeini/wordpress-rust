@@ -879,3 +879,162 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         body,
     })
 }
+
+/// The WP_Site_Health test behind each `/wp-site-health/v1/tests/*` route.
+pub fn async_test(ctx: &mut Ctx, check: &str) -> std::result::Result<Json, String> {
+    match check {
+        "loopback_requests" => {
+            // can_perform_loopback(): wp-cron.php answers 200, in-process.
+            require_unhooked(ctx, "https_local_ssl_verify")?;
+            Ok(result(
+                "loopback_requests",
+                "Your site can perform loopback requests",
+                "good",
+                "Performance",
+                "<p>Loopback requests are used to run scheduled events, and are also used by the built-in editors for themes and plugins to verify code stability.</p>".into(),
+                Some(String::new()),
+            ))
+        }
+        "https_status" => https_status(ctx),
+        "authorization_header" => authorization_header(ctx),
+        "dotorg_communication" => Ok(result(
+            "dotorg_communication",
+            "Could not reach WordPress.org",
+            "critical",
+            "Security",
+            "<p>wprs never contacts WordPress.org services, so this site does not communicate with them.</p>".into(),
+            Some(String::new()),
+        )),
+        "background_updates" => Ok(result(
+            "background_updates",
+            "Background updates are not available",
+            "critical",
+            "Security",
+            "<p>wprs has no background updater: a new wprs release updates WordPress.</p>".into(),
+            Some(String::new()),
+        )),
+        "page_cache" => Ok(result(
+            "page_cache",
+            "Page cache is not detected but the server response time is OK",
+            "recommended",
+            "Performance",
+            "<p>wprs renders each page as it is requested; no page cache is in front of it.</p>".into(),
+            Some(String::new()),
+        )),
+        other => Err(format!("the Site Health {other} test")),
+    }
+}
+
+fn https_status(ctx: &mut Ctx) -> Result<Json> {
+    for hook in [
+        "pre_wp_get_https_detection_errors",
+        "wp_update_https_url",
+        "wp_direct_update_https_url",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if std::env::var_os("WP_UPDATE_HTTPS_URL").is_some() {
+        return unsupported("WP_UPDATE_HTTPS_URL");
+    }
+    let https = |url: &[u8]| url.starts_with(b"https://");
+    let home = https(&page::option_bytes(ctx, "home")?);
+    let siteurl = https(&page::option_bytes(ctx, "siteurl")?);
+    let mut r = result(
+        "https_status",
+        "Your website is using an active HTTPS connection",
+        "good",
+        "Security",
+        "<p>An HTTPS connection is a more secure way of browsing the web. Many services now have HTTPS as a requirement. HTTPS allows you to take advantage of new features that can increase site speed, improve search rankings, and gain the trust of your visitors by helping to protect their online privacy.</p>".into(),
+        Some(external("https://developer.wordpress.org/advanced-administration/security/https/", "Learn more about why you should use HTTPS")),
+    );
+    if home && siteurl {
+        return Ok(r);
+    }
+    // wprs serves plain HTTP (is_ssl() is false) and its loopback cannot
+    // complete an HTTPS request, so wp_is_https_supported() is false.
+    set(&mut r, "status", "recommended");
+    set(&mut r, "label", "Your website does not use HTTPS");
+    let general = crate::login::admin_url(ctx, "options-general.php", "admin")?;
+    let site = esc_url(ctx, &[general.as_slice(), b"#siteurl"].concat())?;
+    let home_link = esc_url(ctx, &[general.as_slice(), b"#home"].concat())?;
+    let description = if siteurl {
+        format!("<p>Your <a href=\"{home_link}\">Site Address</a> is not set up to use HTTPS.</p>")
+    } else {
+        format!(
+            "<p>Your <a href=\"{site}\">WordPress Address</a> and <a href=\"{home_link}\">Site Address</a> are not set up to use HTTPS.</p>"
+        )
+    };
+    set(&mut r, "description", &description);
+    append(
+        &mut r,
+        "description",
+        "<p>Talk to your web host about supporting HTTPS for your website.</p>",
+    );
+    Ok(r)
+}
+
+fn authorization_header(ctx: &mut Ctx) -> Result<Json> {
+    use wprs_rest::RestContext as _;
+    let mut r = result(
+        "authorization_header",
+        "The Authorization header is working as expected",
+        "good",
+        "Security",
+        "<p>The Authorization header is used by third-party applications you have approved for this site. Without this header, those apps cannot connect to your site.</p>".into(),
+        Some(String::new()),
+    );
+    // $_SERVER['PHP_AUTH_USER'] / ['PHP_AUTH_PW'] from a Basic header.
+    let credentials = ctx.request_header("authorization").and_then(|value| {
+        let value = String::from_utf8(value).ok()?;
+        let encoded = value
+            .strip_prefix("Basic ")
+            .or_else(|| value.strip_prefix("basic "))?;
+        let decoded = base64_decode(encoded.trim())?;
+        let decoded = String::from_utf8(decoded).ok()?;
+        let (user, password) = decoded.split_once(':')?;
+        Some((user.to_string(), password.to_string()))
+    });
+    match credentials {
+        Some((user, password)) if user == "user" && password == "pwd" => return Ok(r),
+        Some(_) => set(&mut r, "label", "The authorization header is invalid"),
+        None => set(&mut r, "label", "The authorization header is missing"),
+    }
+    set(&mut r, "status", "recommended");
+    append(
+        &mut r,
+        "description",
+        "<p>If you are still seeing this warning after having tried the actions below, you may need to contact your hosting provider for further assistance.</p>",
+    );
+    // got_mod_rewrite(): wprs is not Apache.
+    require_unhooked(ctx, "got_rewrite")?;
+    append(
+        &mut r,
+        "actions",
+        &external(
+            "https://developer.wordpress.org/rest-api/frequently-asked-questions/#why-is-authentication-not-working",
+            "Learn how to configure the Authorization header.",
+        ),
+    );
+    Ok(r)
+}
+
+fn base64_decode(input: &str) -> Option<Vec<u8>> {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let mut buffer = 0u32;
+    let mut bits = 0;
+    for byte in input.bytes() {
+        if byte == b'=' {
+            break;
+        }
+        let value = ALPHABET.iter().position(|b| *b == byte)? as u32;
+        buffer = (buffer << 6) | value;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
+            buffer &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}

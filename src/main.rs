@@ -513,15 +513,16 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
-    let request_headers: Vec<(String, Vec<u8>)> = ["content-disposition", "content-md5"]
-        .iter()
-        .filter_map(|name| {
-            request
-                .headers()
-                .get(*name)
-                .map(|value| (name.to_string(), value.as_bytes().to_vec()))
-        })
-        .collect();
+    let request_headers: Vec<(String, Vec<u8>)> =
+        ["content-disposition", "content-md5", "authorization"]
+            .iter()
+            .filter_map(|name| {
+                request
+                    .headers()
+                    .get(*name)
+                    .map(|value| (name.to_string(), value.as_bytes().to_vec()))
+            })
+            .collect();
     let content_type = request
         .headers()
         .get("content-type")
@@ -2113,6 +2114,9 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn unported_write_constant(&self) -> Option<&'static str> {
         self.unported_write_constant
+    }
+    fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
+        admin::site_health_test(self, check)
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)

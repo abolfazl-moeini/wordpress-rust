@@ -52,6 +52,7 @@ use wprs_feeds::Response;
 use wprs_hooks::HookContext;
 use wprs_php::Value;
 
+pub use site_health::async_test as site_health_test;
 pub use theme_switch::check_theme_switched;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;

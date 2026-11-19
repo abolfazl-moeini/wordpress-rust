@@ -219,11 +219,26 @@ machinery, so `php_version`, `php_extensions`, `php_default_timezone`,
 `update_temp_backup_writable` and `available_updates_disk_space` say what
 wprs does instead, with WordPress's result shape and status. `autoloaded_options`
 counts the same rows; its size is the JSON storage size ("Autoload size
-measures JSON storage"). The harness compares these results by keys, `test`,
+measures JSON storage"). Of the REST tests, `dotorg_communication` (the
+reference's text names the IP its DNS resolves), `background_updates` (its
+checks read the checkout's directories and filesystem method) and
+`page_cache` (its text gives measured response times) depend on the machine;
+wprs reports its own facts with the reference's status (critical, critical,
+recommended). The harness compares these results by keys, `test`,
 `status` and `badge` only (NORMALISE.md, "Site Health runtime tests").
 Every other test is ported exactly. Tests and filters that would need
 plugins (`site_status_tests`, stored update offers, a suggested persistent
 object cache) answer 501.
+
+## REST requests with an Authorization header and a cookie session
+
+determine_current_user runs wp_validate_logged_in_cookie before
+wp_validate_application_password (both priority 20, added in that order), so
+when the logged-in cookie names a user the Authorization header plays no part
+in authentication (the Site Health JS sends `Basic user:pwd` to the
+authorization-header test). wprs serves such requests; one whose cookie does
+not determine a user would be an application-password login, which is not
+ported and answers 501.
 
 ## Site Health loopback requests
 

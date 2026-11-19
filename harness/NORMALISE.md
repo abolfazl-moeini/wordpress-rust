@@ -142,10 +142,12 @@ Personal data export archives (owner delegated to the integrator, approved
 - Site Health runtime tests (docs/DEVIATIONS.md, "Site Health reports wprs
   runtime facts"): in a `var SiteHealth = {...};` script's
   `site_status.direct` list and in a JSON response that is a single Site
-  Health test result, the results whose `test` is one of `php_version`,
+  Health test result (or `{"success":true,"data":<result>}`), the results
+  whose `test` is one of `php_version`,
   `php_extensions`, `php_default_timezone`, `php_sessions`, `ssl_support`,
   `file_uploads`, `opcode_cache`, `available_updates_disk_space`,
-  `update_temp_backup_writable` or `autoloaded_options` keep their keys, key
+  `update_temp_backup_writable`, `autoloaded_options`, `dotorg_communication`,
+  `background_updates` or `page_cache` keep their keys, key
   order, `test`, `status` and `badge` exact; their `label`, `description` and
   `actions` text is replaced by `{runtime}`. Scripts with no such result are
   compared byte for byte as before. Every other test result is exact.
