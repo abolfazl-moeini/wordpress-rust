@@ -141,8 +141,8 @@ pub(crate) fn build(
         require_unhooked(ctx, hook)?;
     }
     let mime = field(post, "post_mime_type");
-    if mime.starts_with(b"audio/") || mime.starts_with(b"video/") {
-        return unsupported("the audio and video attachment edit screens");
+    if mime.starts_with(b"video/") {
+        return unsupported("the video attachment edit screen");
     }
     if field(post, "post_status") == b"auto-draft" {
         return unsupported("editing auto-draft attachments");
@@ -177,6 +177,17 @@ pub(crate) fn build(
     if current_theme_supports_attachment_thumbnails(ctx)? {
         return unsupported("attachment featured images");
     }
+    // post_type_supports( 'attachment:audio', 'thumbnail' ) (core adds it).
+    let attached = wprs_theme::attachment::attached_file(ctx, id)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    let thumbnail_support = is_audio(&mime, &attached);
+    if thumbnail_support {
+        // add_thickbox().
+        admin.enqueue_script("thickbox")?;
+        admin.enqueue_style("thickbox")?;
+        super::media_enqueue::wp_enqueue_media(ctx, admin, Some(id))?;
+    }
     // wp_get_post_autosave().
     let p = ctx.table_prefix();
     let autosaves = ctx
@@ -203,6 +214,21 @@ pub(crate) fn build(
         title: "Save",
         side: true,
     }];
+    if thumbnail_support && admin.can(ctx, "upload_files")? {
+        boxes.push(MetaBox {
+            id: "postimagediv",
+            title: "Featured image",
+            side: true,
+        });
+    }
+    if thumbnail_support {
+        // wp_attachment_is( 'audio' ): attachment_id3_data_meta_box.
+        boxes.push(MetaBox {
+            id: "attachment-id3",
+            title: "Metadata",
+            side: false,
+        });
+    }
     boxes.push(MetaBox {
         id: "commentstatusdiv",
         title: "Discussion",
@@ -339,7 +365,10 @@ pub(crate) fn build(
     // do_meta_boxes() for the side, normal and advanced contexts.
     out.push_str("<div id=\"side-sortables\" class=\"meta-box-sortables\">");
     for meta_box in boxes.iter().filter(|b| b.side) {
-        let content = submit_box(ctx, admin, post)?;
+        let content = match meta_box.id {
+            "postimagediv" => post_thumbnail_box(ctx, id)?,
+            _ => submit_box(ctx, admin, post)?,
+        };
         out.push_str(&postbox(meta_box, &hidden, &closed, &content));
     }
     out.push_str("</div></div>\n<div id=\"postbox-container-2\" class=\"postbox-container\">\n<div id=\"normal-sortables\" class=\"meta-box-sortables\">");
@@ -355,6 +384,7 @@ pub(crate) fn build(
                 )
             }
             "authordiv" => author_box(ctx, post)?,
+            "attachment-id3" => id3_box(ctx, id)?,
             _ => return Err("unknown meta box".into()),
         };
         out.push_str(&postbox(meta_box, &hidden, &closed, &content));
@@ -387,7 +417,8 @@ pub(crate) fn build(
         out.push_str("<script>\ntry{document.post.title.focus();}catch(e){}\n</script>\n");
     }
 
-    // admin_footer: _admin_notice_post_locked(), _local_storage_notice(),
+    // admin_footer: _admin_notice_post_locked(), wp_print_media_templates()
+    // for audio, _local_storage_notice(),
     // then the two WP_Post_Comments_List_Table instances' _js_vars().
     let mut footer = String::new();
     if lock_notice {
@@ -398,6 +429,15 @@ pub(crate) fn build(
         let spinner = esc_url(ctx, &spinner)?;
         require_unhooked(ctx, "post_lock_lost_dialog")?;
         footer.push_str(&format!("\t<div id=\"post-lock-dialog\" class=\"notification-dialog-wrap hidden\">\n\t<div class=\"notification-dialog-background\"></div>\n\t<div class=\"notification-dialog\">\n\t\t\t<div class=\"post-taken-over\">\n\t\t\t<div class=\"post-locked-avatar\"></div>\n\t\t\t<p class=\"wp-tab-first\" tabindex=\"0\">\n\t\t\t<span class=\"currently-editing\"></span><br />\n\t\t\t<span class=\"locked-saving hidden\"><img src=\"{spinner}\" width=\"16\" height=\"16\" alt=\"\" /> Saving revision&hellip;</span>\n\t\t\t<span class=\"locked-saved hidden\">Your latest changes were saved as a revision.</span>\n\t\t\t</p>\n\t\t\t\t\t\t<p><a class=\"button button-primary wp-tab-last\" href=\"{sendback}\">Media</a></p>\n\t\t</div>\n\t\t\t</div>\n\t</div>\n\t"));
+    }
+    // wp_enqueue_media() hooked wp_print_media_templates before
+    // _local_storage_notice.
+    if admin.media_templates {
+        admin.media_templates = false;
+        let deprecated = admin.media_deprecated;
+        footer.push_str(&super::media_enqueue::print_media_templates(
+            ctx, deprecated,
+        )?);
     }
     footer.push_str("<div id=\"local-storage-notice\" class=\"notice is-dismissible hidden\"><p class=\"local-restore\">The backup of this post in your browser is different from the version below.<button type=\"button\" class=\"button restore-backup\">Restore the backup</button></p><p class=\"help\">This will replace the current editor content with the last backup version. You can use undo and redo in the editor to get the old content back or to return to the restored version.</p></div>");
     let tables = if has_comments_box { 2 } else { 1 };
@@ -566,6 +606,31 @@ fn image_editor(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<String> 
         };
         let src = lossy(&src);
         out.push_str(&format!("\t\t<div class=\"imgedit-response\" id=\"imgedit-response-{id}\"></div>\n\n\t\t<div class=\"wp_attachment_image wp-clearfix\" id=\"media-head-{id}\">\n\t\t\t<p id=\"thumbnail-head-{id}\"><img class=\"thumbnail\" src=\"{src}\" style=\"max-width:100%\" alt=\"\" /></p>\n\t\t\t<p>{button}</p>\n\t\t</div>\n\t\t<div style=\"display:none\" class=\"image-editor\" id=\"image-editor-{id}\">\n\t\t\t\t</div>\n\t\t"));
+    } else if is_audio(&mime, &file) {
+        // wp_maybe_generate_attachment_metadata(): only attachments that
+        // already have metadata (generating it here would write on a GET).
+        let meta = wprs_theme::attachment::wp_get_attachment_metadata(ctx, id)
+            .map_err(|e| e.to_string())?;
+        if meta.is_none() {
+            return unsupported("audio attachments without metadata");
+        }
+        let Some(url) =
+            wprs_theme::attachment::wp_get_attachment_url(ctx, id).map_err(|e| e.to_string())?
+        else {
+            return unsupported("audio attachments without a file URL");
+        };
+        let mut attr = wprs_php::PhpArray::new();
+        attr.insert(
+            wprs_php::Key::from_bytes(b"src".to_vec()),
+            Value::String(url),
+        );
+        // get_post() in wp_audio_shortcode() is the attachment.
+        let saved = wprs_feeds::FeedContext::feed_state(ctx)
+            .post
+            .replace(post.clone());
+        let audio = wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr);
+        wprs_feeds::FeedContext::feed_state(ctx).post = saved;
+        out.push_str(&lossy(&audio.map_err(|e| e.to_string())?));
     } else if let Some((src, _, _)) = thumb {
         let src = lossy(&src);
         out.push_str(&format!("\t\t<div class=\"wp_attachment_image wp-clearfix\" id=\"media-head-{id}\">\n\t\t\t<p id=\"thumbnail-head-{id}\">\n\t\t\t\t<img class=\"thumbnail\" src=\"{src}\" style=\"max-width:100%\" alt=\"\" />\n\t\t\t</p>\n\t\t</div>\n\t\t"));
@@ -584,7 +649,7 @@ fn image_editor(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<String> 
         "Short Description"
     };
     let excerpt = lossy(&edit_field(ctx, post, "post_excerpt", "excerpt")?);
-    out.push_str(&format!("\n\t\t<p>\n\t\t\t<label for=\"attachment_caption\"><strong>\n\t\t\t\t{caption_label}\t\t\t</strong></label><br />\n\t\t\t<textarea class=\"widefat\" name=\"excerpt\" id=\"attachment_caption\">{excerpt}</textarea>\n\t\t</p>\n\n\t\n\t<label for=\"attachment_content\" class=\"attachment-content-description\"><strong>Description</strong>\n\t\t</label>\n\t"));
+    out.push_str(&format!("\n\t\t<p>\n\t\t\t<label for=\"attachment_caption\"><strong>\n\t\t\t\t{caption_label}\t\t\t</strong></label><br />\n\t\t\t<textarea class=\"widefat\" name=\"excerpt\" id=\"attachment_caption\">{excerpt}</textarea>\n\t\t</p>\n\n\t\n\t<label for=\"attachment_content\" class=\"attachment-content-description\"><strong>Description</strong>\n\t{}\t</label>\n\t", if mime.starts_with(b"audio/") || mime.starts_with(b"video/") { ": Displayed on attachment pages." } else { "" }));
     // wp_editor( format_to_edit( $post->post_content ), 'attachment_content',
     // quicktags only ).
     let content = field(post, "post_content");
@@ -781,6 +846,40 @@ fn submitbox_metadata(ctx: &mut Ctx, _admin: &mut Admin, post: &Row) -> Result<S
     }
     if let Some(size) = size {
         out.push_str(&format!("\t\t<div class=\"misc-pub-section misc-pub-filesize\">\n\t\t\tFile size: <strong>{}</strong>\n\t\t</div>\n\t\t", super::media_ajax::size_format(size)));
+    }
+    if mime.starts_with(b"audio/") || mime.starts_with(b"video/") {
+        for hook in [
+            "media_submitbox_misc_sections",
+            "audio_submitbox_misc_sections",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+        for (key, label) in [("length_formatted", "Length:"), ("bitrate", "Bitrate:")] {
+            let Some(value) = get(key).filter(|v| v.to_bool()) else {
+                continue;
+            };
+            let shown = match key {
+                "bitrate" => {
+                    let bitrate = match value {
+                        Value::Float(f) => *f,
+                        Value::Int(n) => *n as f64,
+                        _ => return unsupported("non-numeric stored bitrates"),
+                    };
+                    let mut shown = format!("{}kb/s", (bitrate / 1000.0).round());
+                    if let Some(mode) = get("bitrate_mode").filter(|v| v.to_bool()) {
+                        let mode = esc_html(ctx, &bytes(mode))?;
+                        shown.push(' ');
+                        shown.push_str(&mode.to_ascii_uppercase());
+                    }
+                    shown
+                }
+                _ => super::media_ajax::human_readable_duration(&bytes(value)).unwrap_or_default(),
+            };
+            out.push_str(&format!("\t\t\t<div class=\"misc-pub-section misc-pub-mime-meta misc-pub-{key}\">\n\t\t\t\t{label}\t\t\t\t<strong>\n\t\t\t\t{shown}\t\t\t\t</strong>\n\t\t\t</div>\n\t\t\t"));
+        }
+        if get("audio").is_some() {
+            return unsupported("audio stream metadata in the submit box");
+        }
     }
     if !dims.is_empty() {
         out.push_str(&format!("\t\t<div class=\"misc-pub-section misc-pub-dimensions\">\n\t\t\tDimensions: <strong>{dims}</strong>\n\t\t</div>\n\t\t"));
@@ -1098,4 +1197,62 @@ pub(crate) fn edit_post(
     let link = login::admin_url(ctx, &format!("post.php?post={id}&action=edit"), "admin")?;
     let location = login::add_query_arg(ctx, &[("message", Value::Int(message))], &link)?;
     Ok(Saved::Redirect(lossy(&location)))
+}
+
+/// wp_attachment_is( 'audio' ): an audio MIME type and an audio extension.
+fn is_audio(mime: &[u8], file: &[u8]) -> bool {
+    let ext = wprs_media::filename::extension(file).to_ascii_lowercase();
+    mime.starts_with(b"audio/")
+        && matches!(ext.as_slice(), b"mp3" | b"ogg" | b"flac" | b"m4a" | b"wav")
+}
+
+/// post_thumbnail_meta_box(): _wp_post_thumbnail_html() without a featured
+/// image (one set refuses).
+fn post_thumbnail_box(ctx: &mut Ctx, id: i64) -> Result<String> {
+    require_unhooked(ctx, "image_upload_iframe_src")?;
+    let p = ctx.table_prefix();
+    let thumbnail = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    if thumbnail
+        .first()
+        .is_some_and(|v| Value::String(v.clone()).to_bool())
+    {
+        return unsupported("attachments with a featured image");
+    }
+    // get_upload_iframe_src( 'image', $post->ID ).
+    let src = login::admin_url(ctx, "media-upload.php", "admin")?;
+    let src = login::add_query_arg(
+        ctx,
+        &[
+            ("post_id", Value::Int(id)),
+            ("type", Value::String(b"image".to_vec())),
+            ("TB_iframe", Value::Bool(true)),
+        ],
+        &src,
+    )?;
+    let src = esc_url(ctx, &src)?;
+    Ok(format!(
+        "<p class=\"hide-if-no-js\"><a href=\"{src}\" id=\"set-post-thumbnail\" class=\"thickbox\" role=\"button\" aria-haspopup=\"dialog\" aria-controls=\"wp-media-modal\">Set featured image</a></p><input type=\"hidden\" id=\"_thumbnail_id\" name=\"_thumbnail_id\" value=\"-1\" />"
+    ))
+}
+
+/// attachment_id3_data_meta_box(): wp_get_attachment_id3_keys( 'edit' ).
+fn id3_box(ctx: &mut Ctx, id: i64) -> Result<String> {
+    require_unhooked(ctx, "wp_get_attachment_id3_keys")?;
+    let meta = wprs_theme::attachment::wp_get_attachment_metadata(ctx, id)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+    let mut out = String::new();
+    for (key, label) in [("artist", "Artist"), ("album", "Album")] {
+        let value = match meta.get(&wprs_php::Key::from_bytes(key.as_bytes().to_vec())) {
+            Some(v) if v.to_bool() => bytes(v),
+            _ => Vec::new(),
+        };
+        let value = esc_attr(ctx, &value)?;
+        out.push_str(&format!("\n\t<p>\n\t\t<label for=\"title\">{label}</label><br />\n\t\t<input type=\"text\" name=\"id3_{key}\" id=\"id3_{key}\" class=\"large-text\" value=\"{value}\" />\n\t</p>\n\t\t"));
+    }
+    Ok(out)
 }

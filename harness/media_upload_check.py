@@ -673,6 +673,8 @@ def programs(data):
                                           raw('long.mp3', mp3_frames(b'\xe8\x40', 1600), 'audio/mpeg'),
                                           raw('p96.mp3', mp3_frames(b'\x14\x00', 1), 'audio/mpeg'),
                                           ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('attachment-edit-audio', [raw('tone.mp3', mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                   admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
