@@ -979,10 +979,15 @@ pub fn apply_block_hooks_from_post<C: FeedContext>(
     let wrapped =
         wprs_blocks::serialize::comment_delimited(Some(wrapper), &PhpArray::new(), &inner)
             .map_err(|e| FeedError::Unsupported(e.to_string()))?;
-    let blocks: Vec<Block> =
+    let mut blocks: Vec<Block> =
         wprs_blocks::parse_blocks(ctx, &wrapped).map_err(|e| FeedError::Unsupported(e.into()))?;
     if blocks_contain(&blocks, b"core/template-part") {
-        return unsupported("template-part theme attribute injection");
+        // _inject_theme_attribute_in_template_part_block as the
+        // traverse_and_serialize_blocks() before-visitor: get_stylesheet().
+        let stylesheet = option_bytes(ctx, "stylesheet")?;
+        let stylesheet = bytes(&apply_filters(ctx, "stylesheet", text(&stylesheet), &[]));
+        take_error(ctx)?;
+        inject_template_part_theme(&mut blocks, &stylesheet)?;
     }
     let serialized = wprs_blocks::serialize::blocks(&blocks)
         .map_err(|e| FeedError::Unsupported(e.to_string()))?;
@@ -1005,6 +1010,26 @@ fn blocks_contain(blocks: &[Block], name: &[u8]) -> bool {
     blocks
         .iter()
         .any(|b| b.name.as_deref() == Some(name) || blocks_contain(&b.inner_blocks, name))
+}
+
+/// _inject_theme_attribute_in_template_part_block over every block.
+fn inject_template_part_theme(blocks: &mut [Block], stylesheet: &[u8]) -> Result<(), FeedError> {
+    for block in blocks {
+        if block.name.as_deref() == Some(b"core/template-part") {
+            match &mut block.attrs {
+                Value::Array(attrs) => {
+                    let key = wprs_php::Key::from_bytes(b"theme".to_vec());
+                    // isset(): a null theme counts as unset.
+                    if attrs.get(&key).is_none_or(|v| matches!(v, Value::Null)) {
+                        attrs.insert(key, text(stylesheet));
+                    }
+                }
+                _ => return unsupported("template-part blocks without an attrs array"),
+            }
+        }
+        inject_template_part_theme(&mut block.inner_blocks, stylesheet)?;
+    }
+    Ok(())
 }
 
 fn run_shortcode_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
