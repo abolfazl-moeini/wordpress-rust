@@ -685,7 +685,9 @@ fn right_now(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
             }) else {
                 return unsupported("theme names of themes that are not compiled in");
             };
-            super::themes::theme_data(ctx, active)?.name.to_string()
+            super::themes::theme_data(ctx, super::themes::Installed::of(active))?
+                .name
+                .to_string()
         };
     let theme = if admin.can(ctx, "switch_themes")? {
         format!("<a href=\"themes.php\">{theme}</a>")

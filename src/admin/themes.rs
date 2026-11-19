@@ -10,7 +10,70 @@ use crate::Ctx;
 use wprs_feeds::Response;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_theme::bundled::{self, Bundled};
-use wprs_theme::theme_info::file_header;
+use wprs_theme::theme_info::style_header;
+
+/// An installed theme: a bundled block theme or a compiled classic theme
+/// whose directory is on disk.
+#[derive(Clone, Copy)]
+pub(crate) struct Installed {
+    pub stylesheet: &'static str,
+    style_css: &'static str,
+    /// WP_Theme::get_screenshot( 'relative' ).
+    screenshot: &'static str,
+    pub bundled: Option<&'static Bundled>,
+}
+
+impl Installed {
+    pub(crate) fn of(theme: &'static Bundled) -> Self {
+        Self {
+            stylesheet: theme.stylesheet,
+            style_css: theme.style_css,
+            screenshot: theme.screenshot,
+            bundled: Some(theme),
+        }
+    }
+}
+
+fn file_header(theme: &Installed, header: &str) -> String {
+    style_header(theme.style_css, header)
+}
+
+impl Installed {
+    pub(crate) fn style_css(&self) -> &'static str {
+        self.style_css
+    }
+}
+
+/// The compiled classic themes whose directory has a style.css.
+fn classic_installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
+    let mut out = Vec::new();
+    let root = crate::login::INSTALL_ROOT.get().ok_or("no install root")?;
+    for theme in wprs_theme::ThemeContext::classic_themes(ctx) {
+        let dir = root.join("wp-content/themes").join(theme.stylesheet());
+        if !dir.join("style.css").is_file() {
+            continue;
+        }
+        let files = theme.files();
+        let Some(screenshot) = ["png", "gif", "jpg", "jpeg", "webp"]
+            .iter()
+            .find_map(|ext| {
+                files
+                    .iter()
+                    .find(|f| f.strip_prefix("screenshot.") == Some(ext))
+                    .copied()
+            })
+        else {
+            return unsupported("classic themes without a screenshot");
+        };
+        out.push(Installed {
+            stylesheet: theme.stylesheet(),
+            style_css: theme.style_css(),
+            screenshot,
+            bundled: None,
+        });
+    }
+    Ok(out)
+}
 
 const TEMPLATES: &str = include_str!("templates/themes.html");
 /// wp_print_admin_notice_templates() and wp_print_update_row_templates().
@@ -106,7 +169,7 @@ fn plain(ctx: &str, value: String) -> Result<String> {
 
 /// The theme headers themes.php shows, already through display().
 pub(crate) struct ThemeData {
-    pub theme: &'static Bundled,
+    pub theme: Installed,
     pub name: String,
     pub version: String,
     description: String,
@@ -117,7 +180,8 @@ pub(crate) struct ThemeData {
     requires_php: String,
 }
 
-pub(crate) fn theme_data(ctx: &mut Ctx, theme: &'static Bundled) -> Result<ThemeData> {
+pub(crate) fn theme_data(ctx: &mut Ctx, theme: Installed) -> Result<ThemeData> {
+    let theme = &theme;
     if !file_header(theme, "Template").is_empty() {
         return unsupported("child themes");
     }
@@ -162,7 +226,7 @@ pub(crate) fn theme_data(ctx: &mut Ctx, theme: &'static Bundled) -> Result<Theme
         return unsupported("theme tags with markup");
     }
     Ok(ThemeData {
-        theme,
+        theme: *theme,
         name,
         version: plain("Version", file_header(theme, "Version"))?,
         description,
@@ -210,10 +274,11 @@ fn version_at_least(current: &str, required: &str) -> Result<bool> {
 
 /// The installed themes (search_theme_directories() order), with the
 /// `theme_roots` site transient it keeps.
-pub(crate) fn installed(ctx: &mut Ctx) -> Result<Vec<&'static Bundled>> {
+pub(crate) fn installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
     require_unhooked(ctx, "wp_cache_themes_persistently")?;
     // asort( $found_themes ): by "dir/style.css".
-    let mut themes: Vec<&'static Bundled> = bundled::ALL.to_vec();
+    let mut themes: Vec<Installed> = bundled::ALL.iter().map(|t| Installed::of(t)).collect();
+    themes.extend(classic_installed(ctx)?);
     themes.sort_by_key(|t| format!("{}/style.css", t.stylesheet));
     let mut roots = PhpArray::new();
     for theme in &themes {
@@ -252,7 +317,7 @@ pub(crate) fn stored_object(value: &Value) -> Option<(String, PhpArray)> {
 }
 
 /// wp_update_themes() as hooked on load-themes.php (an hour's timeout).
-fn update_themes(ctx: &mut Ctx, themes: &[&'static Bundled]) -> Result<()> {
+fn update_themes(ctx: &mut Ctx, themes: &[Installed]) -> Result<()> {
     require_unhooked(ctx, "themes_update_check_locales")?;
     let checked: Vec<(String, String)> = themes
         .iter()
@@ -408,7 +473,7 @@ struct Prepared {
 fn prepare_themes(
     ctx: &mut Ctx,
     admin: &mut Admin,
-    themes: Vec<&'static Bundled>,
+    themes: Vec<Installed>,
     current: &str,
 ) -> Result<(Vec<Prepared>, serde_json::Value)> {
     for hook in [
@@ -500,8 +565,18 @@ fn prepare_themes(
         let auto_update = auto_updates
             .iter()
             .any(|(_, v)| matches!(v, Value::String(s) if s == slug.as_bytes()));
-        // Block themes: the Site Editor (with a theme preview for others).
-        let customize = if can_options {
+        let block_theme = d.theme.bundled.is_some();
+        // Block themes: the Site Editor (with a theme preview for others);
+        // classic themes: the Customizer, wp_customize_url( $slug ).
+        let customize = if can_options && !block_theme {
+            if !admin.can(ctx, "customize")? {
+                None
+            } else {
+                let url = lossy(&crate::login::admin_url(ctx, "customize.php", "admin")?);
+                let url = format!("{url}?theme={slug}&return={encoded}");
+                Some(esc_url(ctx, url.as_bytes())?)
+            }
+        } else if can_options {
             let mut url = lossy(&crate::login::admin_url(ctx, "site-editor.php", "admin")?);
             url.push('?');
             if slug != current {
@@ -562,7 +637,7 @@ fn prepare_themes(
                 "delete": delete,
                 "autoupdate": null,
             },
-            "blockTheme": true,
+            "blockTheme": block_theme,
         }));
         prepared.push(Prepared {
             active: slug == current,
@@ -682,17 +757,40 @@ fn current_theme_actions(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         if file.is_empty() || !admin.can(ctx, &cap)? {
             continue;
         }
-        if matches!(file.as_str(), "custom-header" | "custom-background") {
-            return unsupported("the custom header and background theme actions");
+        let name = item.first().cloned().unwrap_or_default();
+        // add_theme_page() items are stored here with their themes.php?page=
+        // URL; PHP's $item[2] is the bare page slug.
+        let file = file
+            .strip_prefix("themes.php?page=")
+            .map_or(file.clone(), str::to_string);
+        if admin.can(ctx, "customize")? {
+            let control = match file.as_str() {
+                "custom-header" => Some("header_image"),
+                "custom-background" => Some("background_image"),
+                _ => None,
+            };
+            if let Some(control) = control {
+                actions.push(format!(
+                    "<a class='button button-compact hide-if-no-customize' href='customize.php?autofocus[control]={control}'>{name}</a>"
+                ));
+            }
         }
+        // file_exists( ABSPATH . "wp-admin/$menu_file" ).
         let path = file.split('?').next().unwrap_or_default();
+        if matches!(path, "custom-header" | "custom-background") {
+            actions.push(format!(
+                "<a class='button button-compact' href='themes.php?page={file}'>{name}</a>"
+            ));
+            continue;
+        }
         if !matches!(path, "font-library.php" | "nav-menus.php" | "widgets.php") {
-            return unsupported("Appearance submenu items outside core screens");
+            return unsupported(&format!(
+                "the Appearance submenu item {file} outside core screens"
+            ));
         }
         // $parent_file is themes.php; no other item is current.
         actions.push(format!(
-            "<a class='button button-compact' href='{file}'>{}</a>",
-            item.first().cloned().unwrap_or_default()
+            "<a class='button button-compact' href='{file}'>{name}</a>"
         ));
     }
     Ok(actions.join(" "))
@@ -728,7 +826,7 @@ fn check_referer(
 }
 
 /// The theme a plain slug names, or None for one that does not exist.
-fn named_theme(stylesheet: &[u8]) -> Result<Option<&'static Bundled>> {
+fn named_theme(ctx: &mut Ctx, stylesheet: &[u8]) -> Result<Option<Installed>> {
     if stylesheet.is_empty()
         || !stylesheet
             .iter()
@@ -736,7 +834,13 @@ fn named_theme(stylesheet: &[u8]) -> Result<Option<&'static Bundled>> {
     {
         return unsupported("theme names outside plain slugs");
     }
-    Ok(bundled::by_stylesheet(&lossy(stylesheet)))
+    let name = lossy(stylesheet);
+    if let Some(theme) = bundled::by_stylesheet(&name) {
+        return Ok(Some(Installed::of(theme)));
+    }
+    Ok(classic_installed(ctx)?
+        .into_iter()
+        .find(|t| t.stylesheet == name))
 }
 
 /// themes.php's `action` branches for users who can switch themes. None
@@ -762,7 +866,7 @@ fn action_request(
             if let Some(ays) = check_referer(ctx, admin, request, &nonce_action)? {
                 return Ok(Some(ays));
             }
-            let Some(theme) = named_theme(&stylesheet)? else {
+            let Some(theme) = named_theme(ctx, &stylesheet)? else {
                 return super::screens::die(
                     ctx,
                     admin,
@@ -772,6 +876,9 @@ fn action_request(
                 )
                 .map(Some);
             };
+            if theme.bundled.is_none() {
+                return unsupported("switching to a classic theme");
+            }
             super::theme_switch::switch_theme(ctx, theme.stylesheet)?;
             redirect(ctx, admin, "themes.php?activated=true")
         }
@@ -795,7 +902,7 @@ fn action_request(
             if stylesheet.is_empty() {
                 return redirect(ctx, admin, "themes.php?delete-active-child=true");
             }
-            if named_theme(&stylesheet)?.is_none() {
+            if named_theme(ctx, &stylesheet)?.is_none() {
                 return super::screens::die(
                     ctx,
                     admin,
@@ -892,15 +999,16 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     // Auto-updates are disabled (wp_is_auto_update_enabled_for_type()).
     admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/work-with-themes/\">Documentation on Using Themes</a></p><p><a href=\"https://wordpress.org/documentation/article/appearance-themes-screen/\">Documentation on Managing Themes</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
     let current = lossy(&option_bytes(ctx, "stylesheet")?);
-    if bundled::by_stylesheet(&current).is_none()
-        || lossy(&option_bytes(ctx, "template")?) != current
-    {
-        return unsupported("themes.php with an unbundled or child active theme");
+    let Some(active) = themes.iter().find(|t| t.stylesheet == current).copied() else {
+        return unsupported("themes.php with an uncompiled active theme");
+    };
+    if lossy(&option_bytes(ctx, "template")?) != current {
+        return unsupported("themes.php with a child active theme");
     }
     let listed = if admin.can(ctx, "switch_themes")? {
         themes
     } else {
-        vec![bundled::by_stylesheet(&current).ok_or("the active theme")?]
+        vec![active]
     };
     let (prepared, json) = prepare_themes(ctx, &mut admin, listed, &current)?;
     let can_install = admin.can(ctx, "install_themes")?;

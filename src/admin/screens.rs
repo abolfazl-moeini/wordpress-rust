@@ -469,7 +469,7 @@ fn maybe_update_checks(ctx: &mut Ctx) -> Result<()> {
             .map(|t| {
                 (
                     t.stylesheet.to_string(),
-                    wprs_theme::theme_info::file_header(t, "Version"),
+                    wprs_theme::theme_info::style_header(t.style_css(), "Version"),
                 )
             })
             .collect();
