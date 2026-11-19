@@ -724,51 +724,43 @@ fn print_styles<C: ThemeContext>(
     Ok(out)
 }
 
-/// The script modules the rendered blocks enqueued (navigation view only).
+/// The script modules the rendered blocks enqueued: the wp_head import map
+/// and preloads, and the wp_footer module tags and script module data.
 fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
-    if !ctx.theme_state().navigation_module {
+    if ctx.theme_state().navigation_module {
+        crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
+    }
+    if ctx.theme_state().script_modules.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    for hook in [
-        "script_module_loader_src",
-        "script_module_data_@wordpress/block-library/navigation/view",
-        "wp_script_attributes",
-        "wp_inline_script_attributes",
-    ] {
-        require_unhooked(ctx, hook)?;
+    let head = crate::script_modules::head(ctx)?;
+    let mut foot = crate::script_modules::footer(ctx)?;
+    // print_script_module_data: script_module_data_{$id} for every queued
+    // or imported module; only the interactivity data is ported.
+    let queue = ctx.theme_state().script_modules.clone();
+    let mut ids = queue.clone();
+    for id in crate::script_modules::import_ids(&queue) {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
     }
-    // Versions from the shipped *.asset.php data of WordPress 7.1.4.
-    let interactivity = site_url(
-        ctx,
-        "wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=6a43cba92ed701f32cd9",
-    )?;
-    let view = site_url(
-        ctx,
-        "wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=1bf28ded04f9f188bdcb",
-    )?;
-    let imports = serde_json::json!({"imports": {"@wordpress/interactivity": String::from_utf8_lossy(&interactivity)}});
-    let mut head = Vec::new();
-    head.extend(b"<script id=\"wp-importmap\" type=\"importmap\">\n");
-    head.extend(serde_json::to_string(&imports).unwrap().as_bytes());
-    head.extend(b"\n</script>\n");
-    let preload = esc_url(ctx, &interactivity)?;
-    head.extend(
-        [
-            b"<link rel=\"modulepreload\" href=\"".as_slice(),
-            &preload,
-            b"\" id=\"@wordpress/interactivity-js-modulepreload\" fetchpriority=\"low\">\n",
-        ]
-        .concat(),
-    );
-    let src = esc_url(ctx, &view)?;
-    let mut foot = [
-        b"<script data-wp-router-options=\"{&quot;loadOnClientNavigation&quot;:true}\" fetchpriority=\"low\" id=\"@wordpress/block-library/navigation/view-js-module\" src=\"".as_slice(),
-        &src,
-        b"\" type=\"module\"></script>\n",
-    ]
-    .concat();
-    foot.extend(interactivity_data(ctx)?);
+    for id in &ids {
+        if id != "@wordpress/interactivity" {
+            require_unhooked(ctx, &format!("script_module_data_{id}"))?;
+        }
+    }
+    if ids.iter().any(|id| id == "@wordpress/interactivity") {
+        foot.extend(interactivity_data(ctx)?);
+    }
     Ok((head, foot))
+}
+
+/// site_url() for the script module sources.
+pub(crate) fn site_url_pub<C: ThemeContext>(
+    ctx: &mut C,
+    path: &str,
+) -> Result<Vec<u8>, ThemeError> {
+    site_url(ctx, path)
 }
 
 /// WP_Script_Modules::print_script_module_data for @wordpress/interactivity

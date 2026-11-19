@@ -41,6 +41,7 @@ mod post_time_to_read;
 mod query_loop;
 mod redirect;
 mod reusable_block;
+pub mod script_modules;
 mod search;
 pub mod style_engine;
 pub mod stylesheet;
@@ -127,6 +128,8 @@ pub struct ThemeState {
     /// wp_unique_prefixed_id() counters, keyed by prefix.
     pub prefixed_ids: Vec<(String, usize)>,
     pub navigation_module: bool,
+    /// WP_Script_Modules::$queue.
+    pub script_modules: Vec<String>,
     /// Inline CSS for the block-style-variation-styles handle, in order.
     pub variation_styles: Vec<String>,
     /// Request cache of the merged theme.json raw data.
