@@ -11,10 +11,28 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import subprocess
+import re
 import time
 
 import instance
 from compare import differences, normalized
+
+
+POST_LOCK = re.compile(r'"activePostLock":"(\d+):(\d+)"')
+
+
+def align_post_lock(responses):
+    """Live-clock contract (NORMALISE.md): the editor settings embed
+    wp_set_post_lock()'s "time:user" stamp. Both sides start on the same
+    second boundary, but a slow response can land one second later. When
+    both bodies carry exactly one lock for the same user, at most two
+    seconds apart, the wprs stamp is aligned to the reference; anything
+    else stays exact."""
+    ref, rs = (POST_LOCK.findall(responses[side].get('body') or '') for side in ('reference', 'wprs'))
+    if len(ref) != 1 or len(rs) != 1 or ref[0][1] != rs[0][1] or abs(int(ref[0][0]) - int(rs[0][0])) > 2:
+        return responses
+    body = POST_LOCK.sub(f'"activePostLock":"{ref[0][0]}:{ref[0][1]}"', responses['wprs']['body'])
+    return dict(responses, wprs=dict(responses['wprs'], body=body))
 
 PREFIX = 'editor:'
 
@@ -246,7 +264,7 @@ def flow(fetch, origins, data, user, steps):
         futures = {side: pool.submit(fetch_as, fetch, origins[side], '/wp-admin/post-new.php', user, 'GET', None)
                    for side in origins}
         responses = {side: future.result() for side, future in futures.items()}
-    diffs = [dict(d, step='post-new.php') for d in differences(normalized(responses['reference']), normalized(responses['wprs']))]
+    diffs = [dict(d, step='post-new.php') for d in differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))]
     found = re.search(r"id='post_ID' name='post_ID' value='(\d+)'", responses['reference']['body'])
     if not found:
         return diffs + [{'field': 'flow', 'diff': 'no auto-draft ID in the reference editor screen'}], responses
@@ -261,7 +279,7 @@ def flow(fetch, origins, data, user, steps):
         with ThreadPoolExecutor(2) as pool:
             futures = {side: pool.submit(fetch_as, fetch, origins[side], path, actor, method, body) for side in origins}
             responses = {side: future.result() for side, future in futures.items()}
-        diffs += [dict(d, step=f'{method} {path}') for d in differences(normalized(responses['reference']), normalized(responses['wprs']))]
+        diffs += [dict(d, step=f'{method} {path}') for d in differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))]
     return diffs, responses
 
 
@@ -344,7 +362,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                     else:
                         responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
                     if method != 'FLOW':
-                        diffs = differences(normalized(responses['reference']), normalized(responses['wprs']))
+                        diffs = differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))
                     if write:
                         after = snapshot('compare')
                         if not after['passed']:
