@@ -621,6 +621,12 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             let _ = sender.send(not_implemented("dispatch_entry_point"));
             return;
         }
+        let installing = state.setup.as_ref().is_some_and(install::Setup::pending);
+        if !installing && let Err(error) = admin::theme_switch::wp_widgets_init(&mut ctx) {
+            tracing::warn!(%error, path, "WordPress behavior is not implemented");
+            let _ = sender.send(not_implemented("wp_widgets_init"));
+            return;
+        }
         let routed = if path == "/wp-admin/setup-config.php" {
             setup_config::config_exists(&query, &ctx.rest_body.0, ctx.rest_body.1.as_deref())
                 .map(Some)
