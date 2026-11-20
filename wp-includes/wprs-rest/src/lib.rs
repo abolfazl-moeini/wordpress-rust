@@ -1360,7 +1360,7 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
         ]));
         response.status = 400;
         response.matched_route = Some(matched.index);
-        return Ok(response);
+        return Ok(Some(response));
     }
     let creating_user = method == "POST" && route_pattern == "/wp/v2/users";
     let updating_user = matches!(method, "POST" | "PUT" | "PATCH")
@@ -1386,7 +1386,7 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
             Ok(args) => Some(args),
             Err(mut response) => {
                 response.matched_route = Some(matched.index);
-                return Ok(response);
+                return Ok(Some(response));
             }
         }
     } else {
@@ -1532,7 +1532,7 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
         && let Some(mut response) = comment_note_meta::validate_params(get)
     {
         response.matched_route = Some(matched.index);
-        return Ok(response);
+        return Ok(Some(response));
     }
     if let Some(mut response) =
         font_families::validate_params(ctx, route_pattern, method, get, files)?
