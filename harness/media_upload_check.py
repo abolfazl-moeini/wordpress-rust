@@ -114,6 +114,22 @@ def mp3_xing(tag, headers, flags=3, first=b'\x90\x00', mono=False):
     return head + bytes(length(first) - len(head)) + body
 
 
+def mp3_vbri(headers, quality=75, first=b'\x90\x00', nbytes=None, nframes=None):
+    """An MPEG-1 Layer III stream led by a Fraunhofer VBRI header frame
+    (hardcoded at offset 36, an empty seek table) over the given frames."""
+    bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+
+    def length(h):
+        return 144 * bitrates[h[0] >> 4] * 1000 // 44100
+    body = b''.join(b'\xff\xfb' + h + bytes(length(h) - 4) for h in headers)
+    total = length(first) + len(body)
+    head = (b'\xff\xfb' + first + bytes(32) + b'VBRI' + (1).to_bytes(2, 'big') + bytes(2)
+            + quality.to_bytes(2, 'big') + (total if nbytes is None else nbytes).to_bytes(4, 'big')
+            + (len(headers) + 1 if nframes is None else nframes).to_bytes(4, 'big')
+            + bytes(2) + (1).to_bytes(2, 'big') + (1).to_bytes(2, 'big') + (1).to_bytes(2, 'big'))
+    return head + bytes(length(first) - len(head)) + body
+
+
 def mp3_lame(headers, first=b'\x90\x00', mono=False, tag=b'Xing', version=b'LAME3.99r', method=1, quality=0,
              lowpass=0, abrmin=0, flags=0, srcfreq=1, noise=1, stereo=3, ath=2, preset=0):
     """An MPEG-1 Layer III stream led by a Xing/Info header frame that carries
@@ -1242,6 +1258,17 @@ def programs(data):
                                           + mp3_lame([b'\x90\x00', b'\xb0\x00'] * 19, method=3)
                                           + id3v1_tag(b'From v1'), 'audio/mpeg'),
                                       get('/wp/v2/media/{last}&context=edit')]),
+        # Fraunhofer VBRI header frames: the codec, "VBR q<quality>" options
+        # and a bitrate from the header's counts; constant frames read as CBR.
+        ('raw-mp3-vbri-vbr', [raw('vbri.mp3', mp3_vbri([b'\x90\x00', b'\xb0\x00', b'\x50\x00', b'\xa0\x00'] * 10),
+                                  'audio/mpeg'),
+                              get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-vbri-cbr-id3', [async_upload(data, 'vbricbr.mp3', id3v2_tag([('TIT2', 'VBRI CBR', 0)])
+                                                 + mp3_vbri([b'\x90\x00'] * 38, quality=80), 'audio/mpeg'),
+                                    ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-vbri-no-bytes', [raw('vbrinobytes.mp3', mp3_vbri([b'\x90\x00', b'\xb0\x00'] * 10, quality=0, nbytes=0),
+                                       'audio/mpeg'),
+                                   get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

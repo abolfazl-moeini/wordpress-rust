@@ -5,8 +5,9 @@
 //! tag of common text frames (id3v2()), or one led by a Xing/Info header
 //! (with or without a LAME tag, lame_tag()) whose frames may differ in
 //! bitrate. A trailing plain-ASCII ID3v1 tag is read after CBR and Xing/Info
-//! streams (id3v1()). Anything else (other ID3v2 frames, APE/Lyrics tags, VBRI
-//! headers, LAME tags older than 3.90, free format, other layers or versions,
+//! streams (id3v1()); Fraunhofer VBRI headers read like Xing ones
+//! (vbri_header()). Anything else (other ID3v2 frames, APE/Lyrics tags,
+//! LAME tags older than 3.90, free format, other layers or versions,
 //! variable frames) refuses; so does the minimal MP4 shape
 //! read_video_metadata() reads.
 use crate::MediaError;
@@ -1383,6 +1384,31 @@ fn intval(part: &[u8]) -> i64 {
 /// header carries one. `data` is the audio data (ending before an ID3v1
 /// tag, getID3's avdataend); the encoder string is searched for in its last
 /// frame.
+/// The fields of a Fraunhofer VBRI header that reach the metadata.
+struct Vbri {
+    quality: u32,
+    bytes: u32,
+    frames: u32,
+}
+
+/// Reads the VBRI header at offset 36 of the first frame. The seek table
+/// must lie inside that frame, as it does in real files.
+fn vbri_header(data: &[u8], first: &Frame) -> Result<Vbri, MediaError> {
+    let Some(h) = data.get(36..62).filter(|_| first.length >= 62) else {
+        return unsupported("truncated VBRI headers");
+    };
+    let be16 = |at: usize| usize::from(u16::from_be_bytes([h[at], h[at + 1]]));
+    let be32 = |at: usize| u32::from_be_bytes([h[at], h[at + 1], h[at + 2], h[at + 3]]);
+    if 62 + be16(18) * be16(22) > first.length {
+        return unsupported("VBRI seek tables beyond the first frame");
+    }
+    Ok(Vbri {
+        quality: u32::from(u16::from_be_bytes([h[8], h[9]])),
+        bytes: be32(10),
+        frames: be32(14),
+    })
+}
+
 fn lame_tag(data: &[u8], xo: usize, first: &Frame) -> Result<Option<Lame>, MediaError> {
     if data.get(xo + 120..xo + 124) != Some(b"LAME") {
         return Ok(None);
@@ -1772,10 +1798,13 @@ fn read_audio_metadata_inner(
     // The Xing/Info or VBRI header follows the side information.
     let side_info = if first.channels == 1 { 17 } else { 32 };
     let marker = data.get(4 + side_info..8 + side_info).unwrap_or_default();
-    let xing = marker == b"Xing" || marker == b"Info";
-    if data.get(36..40) == Some(b"VBRI") {
-        return unsupported("VBR headers");
-    }
+    // Fraunhofer's VBRI header sits at a fixed offset and wins over Xing.
+    let vbri = if data.get(36..40) == Some(b"VBRI") {
+        Some(vbri_header(data, &first)?)
+    } else {
+        None
+    };
+    let xing = vbri.is_none() && (marker == b"Xing" || marker == b"Info");
     // The frames' bitrates in stream order; without a Xing/Info header
     // they must all match the first frame's header exactly.
     let mut bitrates = Vec::new();
@@ -1783,7 +1812,7 @@ fn read_audio_metadata_inner(
     while at < data.len() {
         let head = data.get(at..at + 4).unwrap_or_default();
         let this = frame(head)?;
-        let same = if xing {
+        let same = if xing || vbri.is_some() {
             // Only the bitrate and the mode extension may differ.
             head[2] & 0x0f == header[2] & 0x0f && head[3] & !0x30 == header[3] & !0x30
         } else {
@@ -1885,6 +1914,40 @@ fn read_audio_metadata_inner(
         let audio = (data.len() as i64 - frame_length.floor() as i64) as f64;
         playtime = audio * 8.0 / value;
         compression_ratio = compression(value);
+    } else if let Some(v) = &vbri {
+        // VBR_bitrate needs both the stream's frame and byte counts; without
+        // it the first frame's bitrate stands.
+        let mut mode = "vbr";
+        let mut value = first.bitrate as f64;
+        if v.frames > 0 && v.bytes > 0 {
+            let vbr = (f64::from(v.bytes) / f64::from(v.frames))
+                * 8.0
+                * (first.sample_rate as f64 / 1152.0);
+            if vbr > 0.0 {
+                value = vbr;
+                bitrate_value = AudioValue::Float(vbr);
+                // RecursiveFrameScanning(): see the Xing branch.
+                let mut seen: Vec<i64> = bitrates.iter().skip(1).take(50).copied().collect();
+                seen.sort_unstable();
+                seen.dedup();
+                if let [only] = seen[..] {
+                    if (vbr - only as f64).abs() / (only as f64) < 0.01 {
+                        mode = "cbr";
+                    }
+                }
+            }
+        }
+        bitrate_mode = mode;
+        encoder_options = if v.quality != 0 {
+            format!("VBR q{}", v.quality)
+        } else if mode == "cbr" {
+            format!("CBR{}", (value / 1000.0).round() as i64)
+        } else {
+            "VBR".to_string()
+        };
+        // The header frame is not part of the original encoding.
+        playtime = (data.len() - first.length) as f64 * 8.0 / value;
+        compression_ratio = compression(value);
     } else {
         let bitrate = first.bitrate as f64;
         bitrate_mode = "cbr";
@@ -1898,9 +1961,15 @@ fn read_audio_metadata_inner(
         ("channels", AudioValue::Int(first.channels)),
         ("sample_rate", AudioValue::Int(first.sample_rate)),
         ("bitrate", bitrate_value),
+    ];
+    // The VBRI branch names the codec before the channel mode is read.
+    if vbri.is_some() {
+        out.push(("codec", AudioValue::Text("Fraunhofer".into())));
+    }
+    out.extend([
         ("channelmode", AudioValue::Text(first.channelmode.into())),
         ("bitrate_mode", AudioValue::Text(bitrate_mode.into())),
-    ];
+    ]);
     if let Some(l) = &lame {
         out.push(("codec", AudioValue::Text("LAME".into())));
         out.push((
@@ -2287,6 +2356,72 @@ mod tests {
         assert_eq!(meta[3], ("bitrate", AudioValue::Float(158185.41666666666)));
         assert!(read_audio_metadata(&xing_stream(b"Xing", &[0x90, 0xb0], 3, Some(5))).is_err());
         assert!(read_audio_metadata(&xing_stream(b"Xing", &[0x90, 0xb0], 0, None)).is_err());
+    }
+
+    /// An MPEG-1 stereo stream led by a Fraunhofer VBRI header frame.
+    fn vbri_stream(rates: &[u8], quality: u16, bytes: Option<u32>, frames: Option<u32>) -> Vec<u8> {
+        let length = |b: u8| {
+            144 * [
+                0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+            ][usize::from(b)]
+                * 1000
+                / 44100
+        };
+        let mut first = vec![0xff, 0xfb, 0x90, 0x00];
+        first.extend([0; 32]);
+        first.extend(b"VBRI");
+        first.extend([0, 1, 0, 0]);
+        first.extend(quality.to_be_bytes());
+        let total = length(9) + rates.iter().map(|r| length(r >> 4)).sum::<usize>();
+        first.extend(bytes.unwrap_or(total as u32).to_be_bytes());
+        first.extend(frames.unwrap_or(rates.len() as u32 + 1).to_be_bytes());
+        first.extend([0, 0, 0, 1, 0, 1, 0, 1]);
+        first.resize(length(9), 0);
+        let mut data = first;
+        for r in rates {
+            let mut f = vec![0xff, 0xfb, *r, 0x00];
+            f.resize(length(r >> 4), 0);
+            data.extend(f);
+        }
+        data
+    }
+
+    #[test]
+    fn vbri_streams() {
+        // Values from getID3 itself.
+        let rates = [0x90, 0xb0, 0x50, 0xa0].repeat(10);
+        let meta = read_audio_metadata(&vbri_stream(&rates, 75, None, None)).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(135549.23780487807)));
+        assert_eq!(meta[6], ("bitrate_mode", AudioValue::Text("vbr".into())));
+        assert_eq!(meta[4], ("codec", AudioValue::Text("Fraunhofer".into())));
+        assert_eq!(
+            meta[8],
+            ("encoder_options", AudioValue::Text("VBR q75".into()))
+        );
+        assert_eq!(
+            meta[9],
+            ("compression_ratio", AudioValue::Float(0.09605246443089432))
+        );
+        let meta = read_audio_metadata(&vbri_stream(&rates, 0, None, None)).unwrap();
+        assert_eq!(meta[8], ("encoder_options", AudioValue::Text("VBR".into())));
+        // Constant frames within 1% of the header's bitrate read as CBR.
+        let meta = read_audio_metadata(&vbri_stream(&[0x90; 38], 80, None, None)).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(127706.25)));
+        assert_eq!(meta[6], ("bitrate_mode", AudioValue::Text("cbr".into())));
+        assert_eq!(
+            meta[8],
+            ("encoder_options", AudioValue::Text("VBR q80".into()))
+        );
+        // Without a byte count the first frame's bitrate stands.
+        let rates = [0x90, 0xb0].repeat(10);
+        let meta = read_audio_metadata(&vbri_stream(&rates, 10, Some(0), None)).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Int(128000)));
+        let meta = read_audio_metadata(&vbri_stream(&rates, 10, None, Some(0))).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Int(128000)));
+        let meta = read_audio_metadata(&vbri_stream(&rates, 10, Some(12345), None)).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(180031.25)));
+        let meta = read_audio_metadata(&vbri_stream(&rates, 10, None, Some(500))).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(6643.787499999999)));
     }
 
     #[test]
