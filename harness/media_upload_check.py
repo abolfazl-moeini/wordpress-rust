@@ -1172,6 +1172,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     setup_state = local / 'media-setup-checkpoint.json'
     payload = local / 'media-contract-private.json'
     state = local / 'media-state-check.json'
+    compared = local / 'media-compare-check.json'
     php = root / 'harness/php/media-upload-check.php'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     target_root = local / 'media-root'
@@ -1189,12 +1190,17 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('eval-file', snapshot_php, mode, str(state))
         return checked(mode)
 
-    def restore_and_transfer(checkpoint):
-        # One WP-CLI process for the restore and the fixture transfer after
-        # it (harness/php/chain.php): a WordPress boot less per program.
+    def restore_and_transfer(checkpoint, compare=False):
+        # One WP-CLI process for the state comparison (when asked), the
+        # restore and the fixture transfer after it (harness/php/chain.php):
+        # WordPress boots less per program. The comparison is written to
+        # `compared`, the transfer to `state`.
+        steps = [[checkpoint_php, 'restore', checkpoint], [snapshot_php, 'transfer', state]]
+        if compare:
+            compared.unlink(missing_ok=True)
+            steps.insert(0, [snapshot_php, 'compare', compared])
         native.wp('eval-file', str(root / 'harness/php/chain.php'),
-                  *(json.dumps([str(part) for part in step]) for step in
-                    ([checkpoint_php, 'restore', checkpoint], [snapshot_php, 'transfer', state])))
+                  *(json.dumps([str(part) for part in step]) for step in steps))
         return json.loads(state.read_text())
 
     setup_state.unlink(missing_ok=True)
@@ -1251,6 +1257,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                     with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
                         shutil.copyfileobj(source, output)
                     before = {side: set(snapshot_files(path)) for side, path in uploads.items()}
+                    restored = False
                     try:
                         if not synced:
                             snapshot('transfer')
@@ -1258,14 +1265,20 @@ def cases(native, root, local, binary, config, selected, fetch):
                         errors, stable = run_program(steps, data, fetch, base, native)
                         if stable:
                             errors.extend(compare_files(uploads, before))
-                            after = snapshot('compare')
+                            # Read before the chained restore rewrites the
+                            # options; reported only when the states differ.
+                            options = option_rows(native)
+                            # A failed transfer here is raised by the next
+                            # program's own transfer, under that program's name.
+                            synced = restore_and_transfer(program_checkpoint, compare=True)['passed']
+                            restored = True
+                            after = json.loads(compared.read_text())
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences'],
-                                               'options': option_differences(native)})
+                                               'options': option_differences(options)})
                     finally:
-                        # A failed transfer here is raised by the next
-                        # program's own transfer, under that program's name.
-                        synced = restore_and_transfer(program_checkpoint)['passed']
+                        if not restored:
+                            synced = restore_and_transfer(program_checkpoint)['passed']
                         for side, path in uploads.items():
                             for rel, file in snapshot_files(path).items():
                                 if rel not in before[side]:
@@ -1290,26 +1303,40 @@ def cases(native, root, local, binary, config, selected, fetch):
                 raise RuntimeError('Media fixture transfer differs (restore)')
         finally:
             payload.unlink(missing_ok=True)
+            compared.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
             setup_state.unlink(missing_ok=True)
     return [{'id': SUITE, 'kind': 'media', 'passed': all(row['passed'] for row in rows),
              'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}]
 
 
-def option_differences(native):
-    """Diagnostic only: the wp_options rows that differ between the two
-    databases by name and autoload, and each table's next ID; values are
-    stored differently (JSON vs serialize) and are not compared here."""
-    rows = {}
-    for side, database in (('reference', instance.REFERENCE_DB), ('wprs', instance.TARGET_DB)):
-        output = native.sql(f'SELECT option_name, autoload FROM {database}.wp_options')
-        rows[side] = set(output.splitlines())
-    names = lambda side: sorted({row.split('\t')[0] for row in rows[side] - rows['wprs' if side == 'reference' else 'reference']})
-    result = {'reference_only': names('reference'), 'wprs_only': names('wprs')}
-    for side, database in (('reference', instance.REFERENCE_DB), ('wprs', instance.TARGET_DB)):
-        result[side + '_next_id'] = native.sql(
-            f"SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA='{database}' AND TABLE_NAME='wp_options'").strip()
+def option_rows(native):
+    """Each database's wp_options names and autoload values, and the table's
+    next ID, in one MySQL client call: {side: (set of rows, next ID)}."""
+    sides = (('reference', instance.REFERENCE_DB), ('wprs', instance.TARGET_DB))
+    output = native.sql(''.join(
+        f"SELECT '{side}', 'row', option_name, autoload FROM {database}.wp_options;"
+        f"SELECT '{side}', 'next', AUTO_INCREMENT FROM information_schema.TABLES "
+        f"WHERE TABLE_SCHEMA='{database}' AND TABLE_NAME='wp_options';" for side, database in sides))
+    result = {side: (set(), '') for side, _ in sides}
+    for line in output.splitlines():
+        side, kind, value = line.split('\t', 2)
+        if kind == 'row':
+            result[side][0].add(value)
+        else:
+            result[side] = (result[side][0], value.strip())
     return result
+
+
+def option_differences(rows):
+    """Diagnostic only (from option_rows): the wp_options rows that differ
+    between the two databases by name and autoload, and each table's next ID;
+    values are stored differently (JSON vs serialize) and are not compared
+    here."""
+    names = lambda side: sorted({row.split('\t')[0] for row in
+                                 rows[side][0] - rows['wprs' if side == 'reference' else 'reference'][0]})
+    return {'reference_only': names('reference'), 'wprs_only': names('wprs'),
+            'reference_next_id': rows['reference'][1], 'wprs_next_id': rows['wprs'][1]}
 
 
 # Generated image files: `name-300x225.jpg`, `name-scaled.jpg`,
