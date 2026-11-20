@@ -14,6 +14,7 @@ import subprocess
 import re
 import time
 
+import fixed_clock
 import instance
 from compare import differences, normalized
 
@@ -582,9 +583,10 @@ def flow(fetch, origins, data, user, steps):
         path = path.replace('{id}', post_id)
         body = json.loads(json.dumps(body).replace('"{id}"', post_id).replace('{id}', post_id)) if body is not None else None
         actor = data['users']['anonymous'] if not path.startswith('/?rest_route=') else user
-        # Writes stamp the current time: start both together after a
-        # second boundary.
-        time.sleep(1.05 - time.time() % 1)
+        # Writes stamp the current time: both start on a later fixed second
+        # (harness/fixed_clock.py). A front-end or REST GET writes nothing
+        # dated and may share the previous step's second.
+        fixed_clock.step(distinct=method != 'GET' or path.startswith('/wp-admin/'))
         with ThreadPoolExecutor(2) as pool:
             futures = {side: pool.submit(fetch_as, fetch, origins[side], path, actor, method, body) for side in origins}
             responses = {side: future.result() for side, future in futures.items()}
@@ -631,7 +633,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             raise RuntimeError('Editor fixture transfer differs')
         with (local / 'editor-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Editor target exited; inspect editor-server.log')
@@ -654,8 +657,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                     continue
                 user = data['users'][role]
                 # Editor screens write (auto-drafts, edit locks) and embed the
-                # current time, so both sides start together after a second
-                # boundary, as admin_screens_check does.
+                # current time, so both sides start on a later fixed second
+                # (harness/fixed_clock.py), as admin_screens_check does.
                 screen = path.startswith('/wp-admin/')
                 write = screen or method not in ('GET', 'OPTIONS')
                 diffs = []
@@ -668,7 +671,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             native.wp(*step)
                         if not snapshot('transfer')['passed']:
                             raise RuntimeError('Editor case setup differs')
-                    time.sleep(1.05 - time.time() % 1)
+                    fixed_clock.step()
                 try:
                     if method == 'FLOW':
                         diffs, responses = flow(fetch, origins, data, user, body)

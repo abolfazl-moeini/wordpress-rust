@@ -14,6 +14,7 @@ import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import instance
+import fixed_clock
 
 ROOT = Path(__file__).resolve().parents[1]
 # SHARED holds the MySQL server, tools and credentials used by every instance.
@@ -123,7 +124,15 @@ def wp(*args, check_missing=False, **kwargs):
         # `wp option get` exits 1 for an absent option; report that as None.
         result = subprocess.run([str(x) for x in command], text=True, capture_output=True)
         return result.stdout.strip() if result.returncode == 0 else None
-    return run(command, **kwargs)
+    # WPRS_WP_TIMING=<file> appends "start seconds command" per call, to
+    # profile where a slow check script spends its time.
+    started = time.time()
+    try:
+        return run(command, **kwargs)
+    finally:
+        if os.environ.get('WPRS_WP_TIMING'):
+            with open(os.environ['WPRS_WP_TIMING'], 'a') as log:
+                log.write('%.3f %.3f %s\n' % (started, time.time() - started, ' '.join(str(a) for a in args)[:150]))
 
 
 def health_marker():
@@ -140,20 +149,28 @@ def start_http():
     try:
         with http_get('/wprs-native-health.txt', timeout=2) as response:
             if response.read().decode() == marker:
-                return
+                # A server started before the fixed clock (or with another
+                # build of it) is restarted so both sides read one clock.
+                if fixed_clock.active() or not fixed_clock.marker():
+                    return
+                stop_http()
     except OSError:
         pass
     available(port)
     with (LOCAL / 'php.log').open('a') as log:
         # The built-in server handles one request at a time unless it forks
         # workers; parallel corpus runs need several.
-        env = {**os.environ, 'PHP_CLI_SERVER_WORKERS': os.environ.get('WPRS_PHP_WORKERS', '8')}
-        child = subprocess.Popen([PHP, '-d', 'opcache.enable_cli=1', '-S',
+        env = {**os.environ, 'PHP_CLI_SERVER_WORKERS': os.environ.get('WPRS_PHP_WORKERS', '8'),
+               **fixed_clock.env()}
+        fixed_clock.MARKER.unlink(missing_ok=True)
+        fixed_clock.reset()
+        child = subprocess.Popen([fixed_clock.php(PHP), '-d', 'opcache.enable_cli=1', '-S',
                                   f'127.0.0.1:{port}', '-t', str(SITE),
                                   str(ROOT / 'harness/native-router.php')],
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                  start_new_session=True, env=env)
     (LOCAL / 'php.pid').write_text(str(child.pid))
+    fixed_clock.MARKER.write_text(fixed_clock.marker())
     for _ in range(100):
         try:
             with http_get('/wprs-native-health.txt', timeout=1) as response:
@@ -304,19 +321,28 @@ def check():
     print('Native reference environment ready:', instance.reference_base(), f'(Host: {instance.HOST})')
 
 
-def stop(everything=False):
-    # MySQL is shared by every instance, so only `stop --all` shuts it down.
-    # Its shutdown authenticates to our socket; never touch the global service.
-    if everything and ping():
-        run([MYSQL / 'bin/mysqladmin', f'--defaults-file={CLIENT}', 'shutdown'])
+def stop_http():
     pidfile = LOCAL / 'php.pid'
+    fixed_clock.MARKER.unlink(missing_ok=True)
     if pidfile.exists():
         pid = int(pidfile.read_text())
         command = subprocess.run(['ps', '-p', str(pid), '-o', 'command='],
                                  text=True, capture_output=True).stdout
         if str(ROOT / 'harness/native-router.php') in command:
             os.kill(pid, 15)
+            for _ in range(50):
+                if subprocess.run(['ps', '-p', str(pid)], capture_output=True).returncode:
+                    break
+                time.sleep(0.1)
         pidfile.unlink()
+
+
+def stop(everything=False):
+    # MySQL is shared by every instance, so only `stop --all` shuts it down.
+    # Its shutdown authenticates to our socket; never touch the global service.
+    if everything and ping():
+        run([MYSQL / 'bin/mysqladmin', f'--defaults-file={CLIENT}', 'shutdown'])
+    stop_http()
     print('Reference server for instance', instance.NAME, 'stopped; databases preserved.'
           + (' Shared MySQL stopped.' if everything else ' Shared MySQL left running (use stop --all).'))
 

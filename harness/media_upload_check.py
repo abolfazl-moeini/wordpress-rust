@@ -32,6 +32,7 @@ import threading
 import time
 from pathlib import Path
 
+import fixed_clock
 import instance
 from compare import differences, normalized
 
@@ -1203,21 +1204,44 @@ def cases(native, root, local, binary, config, selected, fetch):
     native.available(port)
     pristine = local / 'media-fixture-checkpoint.json'
     program_checkpoint = local / 'media-program-checkpoint.json'
+    # Every program starts from the same post-setup state (each restores it),
+    # so it is saved once; each program restores a private copy because
+    # rest-write-state.php deletes the checkpoint it restores.
+    setup_state = local / 'media-setup-checkpoint.json'
     payload = local / 'media-contract-private.json'
     state = local / 'media-state-check.json'
+    compared = local / 'media-compare-check.json'
     php = root / 'harness/php/media-upload-check.php'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     target_root = local / 'media-root'
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
+    snapshot_php = str(root / 'harness/php/snapshot.php')
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+    def checked(mode):
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError('Media fixture transfer differs (' + current[0] + ')')
         return result
 
+    def snapshot(mode):
+        native.wp('eval-file', snapshot_php, mode, str(state))
+        return checked(mode)
+
+    def restore_and_transfer(checkpoint, compare=False):
+        # One WP-CLI process for the state comparison (when asked), the
+        # restore and the fixture transfer after it (harness/php/chain.php):
+        # WordPress boots less per program. The comparison is written to
+        # `compared`, the transfer to `state`.
+        steps = [[checkpoint_php, 'restore', checkpoint], [snapshot_php, 'transfer', state]]
+        if compare:
+            compared.unlink(missing_ok=True)
+            steps.insert(0, [snapshot_php, 'compare', compared])
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+        return json.loads(state.read_text())
+
+    setup_state.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     rows = []
     server = None
@@ -1236,6 +1260,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             admin_payload.unlink(missing_ok=True)
         native.wp('eval-file', str(php), 'setup', str(payload))
         data = json.loads(payload.read_text())
+        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
         uploads = {'reference': Path(data['uploads']), 'wprs': target_root / 'wp-content' / 'uploads'}
         shutil.rmtree(target_root, ignore_errors=True)
         uploads['wprs'].mkdir(parents=True)
@@ -1246,7 +1271,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             shutil.copy2(path, target)
         with (local / 'media-upload-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(target_root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                       env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Media target exited; inspect media-upload-server.log')
@@ -1258,22 +1284,39 @@ def cases(native, root, local, binary, config, selected, fetch):
                 time.sleep(.05)
             else:
                 raise RuntimeError('Media target did not become ready')
+            # True while the target already holds the transferred setup state
+            # (the previous program's restore transferred it).
+            synced = False
             for name, steps in programs(data):
                 current[0] = name
                 for _attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    program_checkpoint.unlink(missing_ok=True)
+                    fd = os.open(program_checkpoint, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+                        shutil.copyfileobj(source, output)
                     before = {side: set(snapshot_files(path)) for side, path in uploads.items()}
+                    restored = False
                     try:
-                        snapshot('transfer')
+                        if not synced:
+                            snapshot('transfer')
+                        synced = False
                         errors, stable = run_program(steps, data, fetch, base, native)
                         if stable:
                             errors.extend(compare_files(uploads, before))
-                            after = snapshot('compare')
+                            # Read before the chained restore rewrites the
+                            # options; reported only when the states differ.
+                            options = option_rows(native)
+                            # A failed transfer here is raised by the next
+                            # program's own transfer, under that program's name.
+                            synced = restore_and_transfer(program_checkpoint, compare=True)['passed']
+                            restored = True
+                            after = json.loads(compared.read_text())
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences'],
-                                               'options': option_differences(native)})
+                                               'options': option_differences(options)})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        if not restored:
+                            synced = restore_and_transfer(program_checkpoint)['passed']
                         for side, path in uploads.items():
                             for rel, file in snapshot_files(path).items():
                                 if rel not in before[side]:
@@ -1293,30 +1336,45 @@ def cases(native, root, local, binary, config, selected, fetch):
                 server.kill()
                 server.wait()
         try:
-            native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
             current[0] = 'restore'
-            snapshot('transfer')
+            if not restore_and_transfer(pristine)['passed']:
+                raise RuntimeError('Media fixture transfer differs (restore)')
         finally:
             payload.unlink(missing_ok=True)
+            compared.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
     return [{'id': SUITE, 'kind': 'media', 'passed': all(row['passed'] for row in rows),
              'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}]
 
 
-def option_differences(native):
-    """Diagnostic only: the wp_options rows that differ between the two
-    databases by name and autoload, and each table's next ID; values are
-    stored differently (JSON vs serialize) and are not compared here."""
-    rows = {}
-    for side, database in (('reference', instance.REFERENCE_DB), ('wprs', instance.TARGET_DB)):
-        output = native.sql(f'SELECT option_name, autoload FROM {database}.wp_options')
-        rows[side] = set(output.splitlines())
-    names = lambda side: sorted({row.split('\t')[0] for row in rows[side] - rows['wprs' if side == 'reference' else 'reference']})
-    result = {'reference_only': names('reference'), 'wprs_only': names('wprs')}
-    for side, database in (('reference', instance.REFERENCE_DB), ('wprs', instance.TARGET_DB)):
-        result[side + '_next_id'] = native.sql(
-            f"SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA='{database}' AND TABLE_NAME='wp_options'").strip()
+def option_rows(native):
+    """Each database's wp_options names and autoload values, and the table's
+    next ID, in one MySQL client call: {side: (set of rows, next ID)}."""
+    sides = (('reference', instance.REFERENCE_DB), ('wprs', instance.TARGET_DB))
+    output = native.sql(''.join(
+        f"SELECT '{side}', 'row', option_name, autoload FROM {database}.wp_options;"
+        f"SELECT '{side}', 'next', AUTO_INCREMENT FROM information_schema.TABLES "
+        f"WHERE TABLE_SCHEMA='{database}' AND TABLE_NAME='wp_options';" for side, database in sides))
+    result = {side: (set(), '') for side, _ in sides}
+    for line in output.splitlines():
+        side, kind, value = line.split('\t', 2)
+        if kind == 'row':
+            result[side][0].add(value)
+        else:
+            result[side] = (result[side][0], value.strip())
     return result
+
+
+def option_differences(rows):
+    """Diagnostic only (from option_rows): the wp_options rows that differ
+    between the two databases by name and autoload, and each table's next ID;
+    values are stored differently (JSON vs serialize) and are not compared
+    here."""
+    names = lambda side: sorted({row.split('\t')[0] for row in
+                                 rows[side][0] - rows['wprs' if side == 'reference' else 'reference'][0]})
+    return {'reference_only': names('reference'), 'wprs_only': names('wprs'),
+            'reference_next_id': rows['reference'][1], 'wprs_next_id': rows['wprs'][1]}
 
 
 # Generated image files: `name-300x225.jpg`, `name-scaled.jpg`,
@@ -1537,8 +1595,10 @@ def run_program(steps, data, fetch, base, native=None):
             headers['Cookie'] = data['users'][user]['cookie']
             if 'path' not in step:
                 headers['X-WP-Nonce'] = data['users'][user]['nonce']
-        # Start both requests on the same second boundary (as editor_check).
-        time.sleep(1.05 - time.time() % 1)
+        # Both requests read the same second (harness/fixed_clock.py). A
+        # REST or front-end GET writes nothing dated, so it may share the
+        # previous step's second; wp-admin screens may write and keep their own.
+        fixed_clock.step(distinct=step['method'] != 'GET' or step.get('path', '').startswith('/wp-admin/'))
         started = time.time()
         responses = {}
 
@@ -1558,7 +1618,7 @@ def run_program(steps, data, fetch, base, native=None):
             thread.join()
         # Writes and REST responses depend on time(); a front-end page
         # read (`path` steps) does not and may take longer than a second.
-        straddled = int(time.time()) != int(started)
+        straddled = not fixed_clock.active() and int(time.time()) != int(started)
         upload = is_upload(step) and native is not None
         if ('path' not in step or step.get('timed')) and straddled and not upload:
             errors.append({'step': index, 'field': 'elapsed', 'seconds': elapsed})

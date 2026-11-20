@@ -91,6 +91,12 @@ SCREENS = [
 ]
 
 # Compared after option_setup stored each user's dashboard layout.
+# The dashboards render Quick Draft, which saves a dated auto-draft: each keeps
+# a second of its own on the fixed clock. Every other screen is a GET that
+# writes nothing ordered by date, so it may share the previous step's second
+# (harness/NORMALISE.md, "Fixed clock").
+DATED_SCREENS = frozenset({'dashboard', 'dashboard-author', 'dashboard-sorted', 'dashboard-closed-hidden',
+                           'dashboard-author-sorted'})
 OPTION_SCREENS = [
     ('dashboard-sorted', 'administrator', '/wp-admin/'),
     ('dashboard-closed-hidden', 'editor', '/wp-admin/'),
@@ -796,7 +802,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         return admin_users_check.run(
         native, root, local, binary, config, selected, fetch, name='core', screen_suite=SCREEN_SUITE,
         write_suite=WRITE_SUITE, screen_list=SCREENS, option_screens=OPTION_SCREENS, option_setup=option_layouts,
-        programs=programs, nonce_setup=nonce_setup)
+        programs=programs, nonce_setup=nonce_setup, read_only_screens=True,
+        dated_screens=DATED_SCREENS)
 
 
 if __name__ == '__main__':

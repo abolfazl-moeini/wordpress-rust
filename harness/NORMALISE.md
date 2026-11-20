@@ -49,6 +49,25 @@ startup probes modify only the target, restoring the original fields afterward.
 
 Focused live-clock contracts:
 
+- Fixed clock (`harness/fixed_clock.py`, `harness/clock/fixed_clock.c`). The
+  reference PHP server and the wprs servers that `site-editor:*`,
+  `media:upload`, `editor:*`, the admin screen, term and comment moderation
+  suites, `comment:*`, `cron:*`, `preview:*`, the login, lost-password,
+  registration, privacy-request and confirm-action suites and the media sizes
+  report start are
+  preloaded with a shim that reads their wall clock
+  (time, gettimeofday, clock_gettime REALTIME) from one record in the instance
+  directory. Each comparison step sets it to the current whole second, slowed
+  a thousandfold, so both servers stamp the same second however long the step
+  takes; a step waits for a real second boundary only when the previous step
+  began in the same second, so each step keeps its own second as before. A
+  read-only step (a screen GET) may instead share the previous step's second. The
+  clock never runs ahead of real time, monotonic clocks are untouched, and
+  WP-CLI setup reads the real clock. Nothing is aligned or masked: this only
+  replaces the per-step sleep to a second boundary, and every existing
+  alignment below still applies unchanged. When the shim cannot be built
+  (`WPRS_FIXED_CLOCK=0`, no C compiler) the steps sleep to a boundary as before.
+
 - `assets:public` compares the standalone loaders' live Expires timestamps within
   five seconds; content, ETags and Cache-Control remain exact. Each loader derives
   expiration from its own request time plus one year.
@@ -62,7 +81,7 @@ Focused live-clock contracts:
   their previous comparison rules. This adds coverage of new reauth responses;
   it does not relax any existing case or failure baseline.
 
-- `media:upload` starts each step on the same second boundary for both
+- `media:upload` starts each step on the same second (fixed clock) for both
   servers. An upload step (a POST to `/wp/v2/media`, a `/sideload` route or
   `wp-admin/async-upload.php` without `fetch`) may take longer than a second
   while sub-sizes are generated. When such a step's requests straddle a
