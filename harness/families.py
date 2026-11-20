@@ -265,7 +265,9 @@ def run(runner, command, selected):
             if not selected or selected == f'state:{name}:fixture-transfer':
                 snapshot = json.loads((runner.LOCAL / 'snapshot.json').read_text())
                 report['cases'].append({'id': f'state:{name}:fixture-transfer', 'kind': 'state', **snapshot})
-            cases = [c for c in json.loads(corpus_path.read_text())['cases'] if not selected or c['id'] == selected]
+            # A selection ending in ':' is an ID prefix (http:custom:feed:).
+            cases = [c for c in json.loads(corpus_path.read_text())['cases']
+                     if not selected or c['id'] == selected or (selected.endswith(':') and c['id'].startswith(selected))]
             if not cases:
                 continue
             with rust_server(runner):

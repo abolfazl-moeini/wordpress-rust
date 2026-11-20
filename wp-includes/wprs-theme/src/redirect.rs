@@ -914,10 +914,10 @@ fn canonical_url<C: ThemeContext>(
             if !in_term && let Some(post) = load_post(ctx, queried_id)? {
                 redirect_url = Some(pl::get_permalink(ctx, &post)?);
                 redirect_obj = Some(post);
-            } else if !in_term {
-                // get_permalink( 0 ) / get_post( 0 ) fall back to the global post.
-                return unsupported("canonical %category% checks without a queried post");
             }
+            // Otherwise get_permalink( 0 ) / get_post( 0 ) read the global post,
+            // which WP::register_globals() sets to $wp_query->post: null when
+            // the single query found nothing, so there is no redirect.
         }
         if f.is_singular && truthy(var(main, "page")) {
             let page = var_int(main, "page");
