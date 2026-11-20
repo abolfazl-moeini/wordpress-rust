@@ -19,6 +19,39 @@ pub(crate) fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<String,
         _ => String::new(),
     })
 }
+/// wp_admin_bar_site_menu()'s site icon branch: the `<img>` prepended to the
+/// title and the `has-site-icon` class, when has_site_icon() holds.
+fn site_icon_title<C: ThemeContext>(
+    ctx: &mut C,
+    title: &str,
+) -> Result<(String, &'static str), ThemeError> {
+    // has_site_icon() is filterable; its callbacks are not ported.
+    if ctx.hooks().has("has_site_icon", None, None).to_bool() {
+        return unsupported("has_site_icon callbacks");
+    }
+    // (bool) get_site_icon_url( 512 ).
+    if crate::page::site_icon_url(ctx, 512)?.is_empty() {
+        return Ok((title.to_string(), ""));
+    }
+    let url = crate::page::site_icon_url(ctx, 32)?;
+    let url2x = crate::page::site_icon_url(ctx, 64)?;
+    let src = content::esc_url(ctx, &url)?;
+    let srcset = if !url2x.is_empty() && url != url2x {
+        format!(
+            " srcset=\"{} 2x\"",
+            String::from_utf8_lossy(&content::esc_url(ctx, &url2x)?)
+        )
+    } else {
+        String::new()
+    };
+    Ok((
+        format!(
+            "<img class=\"site-icon\" src=\"{}\"{srcset} alt=\"\" width=\"20\" height=\"20\" />{title}",
+            String::from_utf8_lossy(&src)
+        ),
+        "has-site-icon",
+    ))
+}
 /// wp_admin_bar_site_menu(): get_bloginfo( 'name' ) (home URL without the
 /// scheme and `www.` when empty), then wp_html_excerpt( $blogname, 40, '&hellip;' ).
 fn site_title<C: ThemeContext>(ctx: &mut C) -> Result<String, ThemeError> {
@@ -321,12 +354,13 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             return unsupported("the toolbar's custom header link");
         }
     }
-    top.push(
-        Item::new("site-name", &blog, &admin)
-            .label(&blog)
-            .group("site-name-default", "ab-submenu", site_items)
-            .group("appearance", "ab-submenu", appearance),
-    );
+    let (site_title_html, site_class) = site_icon_title(ctx, &blog)?;
+    let mut site_node = Item::new("site-name", &site_title_html, &admin)
+        .label(&blog)
+        .group("site-name-default", "ab-submenu", site_items)
+        .group("appearance", "ab-submenu", appearance);
+    site_node.class = site_class.into();
+    top.push(site_node);
     if !classic && ctx.theme_can("edit_theme_options", &[])? {
         let template = ctx.theme_state().template_id.clone();
         top.push(Item::new(
@@ -611,15 +645,17 @@ pub fn render_admin<C: ThemeContext>(
     ));
     top.push(wp_logo(&admin));
     let blog = site_title(ctx)?;
-    if !matches!(option(ctx, "site_icon")?.as_str(), "" | "0") {
-        return unsupported("toolbar site icons");
-    }
+    let (site_title_html, site_class) = site_icon_title(ctx, &blog)?;
     let home = String::from_utf8_lossy(&content::home_url(ctx, b"/")?).into_owned();
-    top.push(Item::new("site-name", &blog, &home).label(&blog).group(
-        "site-name-default",
-        "ab-submenu",
-        vec![Item::new("view-site", "Visit Site", &home)],
-    ));
+    let mut site_node = Item::new("site-name", &site_title_html, &home)
+        .label(&blog)
+        .group(
+            "site-name-default",
+            "ab-submenu",
+            vec![Item::new("view-site", "Visit Site", &home)],
+        );
+    site_node.class = site_class.into();
+    top.push(site_node);
     if toolbar.command_palette {
         let label = if ctx.theme_state().apple_os {
             "\u{2318}K"
