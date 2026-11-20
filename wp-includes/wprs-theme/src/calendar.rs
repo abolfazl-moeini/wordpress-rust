@@ -90,7 +90,7 @@ fn month_abbrev(month: i64) -> Result<String, ThemeError> {
 }
 
 /// get_calendar( true, false ) with the `$m`, `$monthnum` and `$year` globals.
-fn get_calendar<C: ThemeContext>(
+pub(crate) fn get_calendar<C: ThemeContext>(
     ctx: &mut C,
     monthnum: &Value,
     year: &Value,

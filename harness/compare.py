@@ -61,6 +61,89 @@ def parsed_css(source, declarations=False):
     return ['invalid-css', source] if has_error(parsed) else parsed
 
 
+# NORMALISE.md, "Site Health runtime tests": these Site Health test results
+# describe the server runtime (PHP, its extensions and limits, the disk), which
+# wprs reports as its own facts (docs/DEVIATIONS.md). Their structure, test
+# name, status and badge stay exact; only the human text is set aside.
+SITE_HEALTH_RUNTIME_TESTS = {
+    'php_version', 'php_extensions', 'php_default_timezone', 'php_sessions', 'ssl_support',
+    'file_uploads', 'opcode_cache', 'available_updates_disk_space', 'update_temp_backup_writable',
+    'autoloaded_options', 'dotorg_communication', 'background_updates', 'page_cache',
+}
+SITE_HEALTH_TEXT = ('label', 'description', 'actions')
+
+
+def site_health_result(value):
+    """A Site Health test result (or wp_send_json_success() of one) with its
+    runtime text set aside."""
+    if isinstance(value, dict) and value.keys() == {'success', 'data'} and value['success'] is True:
+        return {'success': True, 'data': site_health_result(value['data'])}
+    if (isinstance(value, dict) and value.get('test') in SITE_HEALTH_RUNTIME_TESTS
+            and {'label', 'status', 'badge', 'description'} <= value.keys()):
+        return {k: ('{runtime}' if k in SITE_HEALTH_TEXT else v) for k, v in value.items()}
+    return value
+
+
+# NORMALISE.md, "Site Health Info runtime fields": the PHP, server and image
+# runtime sections and the database driver, account and memory-limit fields
+# of the Info tab (site-health.php?tab=debug), in its tables and in its
+# clipboard text. Section headings, row labels and every other value stay
+# exact.
+SITE_HEALTH_INFO_SECTIONS = ('wp-media', 'wp-server')
+SITE_HEALTH_INFO_ROWS = {
+    'wp-core': ('Communication with WordPress.org',),
+    'wp-database': ('Database Extension', 'Client version', 'Database username', 'Database host',
+                    'Database name'),
+    'wp-constants': ('WP_HOME', 'WP_SITEURL', 'WP_MEMORY_LIMIT', 'WP_MAX_MEMORY_LIMIT'),
+}
+SITE_HEALTH_INFO_KEYS = ('extension', 'client_version', 'WP_HOME', 'WP_SITEURL', 'WP_MEMORY_LIMIT',
+                         'WP_MAX_MEMORY_LIMIT')
+
+
+def site_health_info(body):
+    """The Info tab with its runtime sections and fields set aside."""
+    if 'id="health-check-accordion-block-' not in body or 'data-clipboard-text="' not in body:
+        return body
+
+    def block(match):
+        section, inner = match.group(2), match.group(3)
+        if section in SITE_HEALTH_INFO_SECTIONS:
+            inner = re.sub(r'(<tbody>).*(</tbody>)', r'\1{runtime}\2', inner, flags=re.S)
+        for label in SITE_HEALTH_INFO_ROWS.get(section, ()):
+            inner = re.sub(r'(<tr><th scope="row">%s</th><td[^>]*>).*?(</td></tr>)' % re.escape(label),
+                           r'\1{runtime}\2', inner, flags=re.S)
+        return match.group(1) + inner + match.group(4)
+
+    body = re.sub(r'(<div id="health-check-accordion-block-([\w-]+)"[^>]*>)(.*?)(</table>)', block, body,
+                  flags=re.S)
+
+    def clipboard(match):
+        text = match.group(2)
+        for section in SITE_HEALTH_INFO_SECTIONS:
+            text = re.sub(r'(### %s ###\n\n).*?(\n\n)' % re.escape(section), r'\1{runtime}\2', text, flags=re.S)
+        for key in SITE_HEALTH_INFO_KEYS:
+            text = re.sub(r'^(%s: ).*$' % re.escape(key), r'\1{runtime}', text, flags=re.M)
+        return match.group(1) + text + match.group(3)
+
+    return re.sub(r'(data-clipboard-text=")([^"]*)(")', clipboard, body)
+
+
+def site_health_script(text):
+    """`var SiteHealth = {...};` with the direct runtime results set aside."""
+    match = re.search(r'^var SiteHealth = (\{.*\});$', text, re.M)
+    if not match:
+        return text
+    data = json.loads(match.group(1))
+    direct = data.get('site_status', {}).get('direct') if isinstance(data.get('site_status'), dict) else None
+    if not isinstance(direct, list):
+        return text
+    masked = [site_health_result(result) for result in direct]
+    if masked == direct:
+        return text
+    data['site_status']['direct'] = masked
+    return text[:match.start(1)] + json.dumps(data, ensure_ascii=False) + text[match.end(1):]
+
+
 def html_body(body):
     document = html5lib.parse(body, treebuilder='etree', namespaceHTMLElements=False)
 
@@ -77,7 +160,7 @@ def html_body(body):
         elif element.tag == 'script' and element.attrib.get('type', '').lower() in ('application/json', 'application/ld+json', 'importmap', 'speculationrules'):
             content = ['json', json.loads(element.text or '')]
         elif element.tag in ('pre', 'textarea', 'script'):
-            content = [element.text or '']
+            content = [site_health_script(element.text or '') if element.tag == 'script' else element.text or '']
             for child in element:
                 content.extend([node(child), child.tail or ''])
         else:
@@ -126,9 +209,9 @@ def normalized(response):
         body = EMBED_RAND.sub(r'\1{rand}', body)
         body = EMBED_SECRET.sub(r'\1{secret}', body)
     if 'json' in content_type:
-        body = json.loads(body)
+        body = site_health_result(json.loads(body))
     elif 'html' in content_type:
-        body = html_body(body)
+        body = html_body(site_health_info(body))
     elif 'xml' in content_type or 'rss' in content_type or 'atom' in content_type:
         body = ET.canonicalize(body, with_comments=True)
     return {'status': response['status'], 'headers': headers, 'body': body}

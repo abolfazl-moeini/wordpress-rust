@@ -369,8 +369,9 @@ fn media_handle_upload(
     let (meta_title, meta_caption) =
         media_writes::upload_meta_defaults(&handled.file).map_err(rest_err)?;
     let title = meta_title.unwrap_or(title);
-    // Audio: wp_read_audio_metadata() supplies no tags for the streams the
-    // port reads, so the content is the file-name title.
+    // Audio: wp_read_audio_metadata()'s ID3 title and the description
+    // built from its title, album, artist, year, track and genre.
+    let mut title = title;
     let content = if handled.mime.starts_with("audio/") {
         if handled.mime != "audio/mpeg" {
             return super::unsupported("audio uploads other than MP3");
@@ -380,7 +381,63 @@ fn media_handle_upload(
         if let Err(e) = wprs_media::id3::read_audio_metadata(&data) {
             return super::unsupported(&e.to_string());
         }
-        [b"\"".as_slice(), &title, b"\"."].concat()
+        let tags = wprs_media::id3::audio_tags(&data).map_err(|e| e.to_string())?;
+        let tag = |name: &str| {
+            tags.iter()
+                .find(|(n, v)| *n == name && !v.is_empty() && v != "0")
+                .map(|(_, v)| v.as_bytes().to_vec())
+        };
+        if let Some(tagged) = tag("title") {
+            title = tagged;
+        }
+        let mut content: Vec<u8> = Vec::new();
+        let (album, artist) = (tag("album"), tag("artist"));
+        if !title.is_empty() && title != b"0" {
+            let quoted = [b"\"".as_slice(), &title, b"\""].concat();
+            content.extend(match (&album, &artist) {
+                (Some(album), Some(artist)) => {
+                    [quoted.as_slice(), b" from ", album, b" by ", artist, b"."].concat()
+                }
+                (Some(album), None) => [quoted.as_slice(), b" from ", album, b"."].concat(),
+                (None, Some(artist)) => [quoted.as_slice(), b" by ", artist, b"."].concat(),
+                (None, None) => [quoted.as_slice(), b"."].concat(),
+            });
+        } else if let Some(album) = &album {
+            content.extend(match &artist {
+                Some(artist) => [album.as_slice(), b" by ", artist, b"."].concat(),
+                None => [album.as_slice(), b"."].concat(),
+            });
+        } else if let Some(artist) = &artist {
+            content.extend([artist.as_slice(), b"."].concat());
+        }
+        if let Some(year) = tag("year") {
+            // sprintf( 'Released: %d.' ).
+            let year = wprs_php::Value::String(year).to_int();
+            content.extend(format!(" Released: {year}.").as_bytes());
+        }
+        if let Some(track) = tag("track_number") {
+            // explode( '/', ... ): the reader has already split "n/total".
+            let numeric = |v: &[u8]| {
+                wprs_php::Value::String(v.to_vec())
+                    .numeric_value()
+                    .is_some()
+            };
+            if numeric(&track) {
+                if wprs_php::Value::String(track.clone())
+                    .to_int()
+                    .to_string()
+                    .into_bytes()
+                    != track
+                {
+                    return super::unsupported("track numbers number_format_i18n would change");
+                }
+                content.extend(format!(" Track {}.", String::from_utf8_lossy(&track)).as_bytes());
+            }
+        }
+        if let Some(genre) = tag("genre") {
+            content.extend([b" Genre: ".as_slice(), &genre, b"."].concat());
+        }
+        content
     } else {
         Vec::new()
     };

@@ -228,6 +228,11 @@ pub(crate) struct Admin {
     pub default_editor: bool,
     /// wp_enqueue_media() ran (wp_print_media_templates on admin_footer).
     pub media_templates: bool,
+    /// widgets.php: the core widgets' admin_print_scripts-widgets.php and
+    /// admin_head-widgets.php callbacks run in the header.
+    pub widgets_screen: bool,
+    /// admin_footer-{$hook_suffix} output (after the footer scripts).
+    pub screen_footer: String,
     /// $_GET['error'] is 'deprecated' (the media templates' notice).
     pub media_deprecated: bool,
     /// A removable_query_args filter that replaces the list (upload.php's
@@ -252,8 +257,10 @@ impl Admin {
         let (scripts, mut styles) = registries(&site)?;
         // wp_default_styles(): the classic layout styles are a wp-edit-blocks
         // dependency only for themes without theme.json (every bundled
-        // theme has one).
-        styles.remove_dependency("wp-edit-blocks", "wp-editor-classic-layout-styles");
+        // theme has one; the classic themes have none).
+        if wprs_theme::classic::loaded(ctx).is_none() {
+            styles.remove_dependency("wp-edit-blocks", "wp-editor-classic-layout-styles");
+        }
         Ok(Self {
             pagenow,
             user_id: ctx.current_user,
@@ -283,6 +290,8 @@ impl Admin {
             block_editor: false,
             default_editor: false,
             media_templates: false,
+            widgets_screen: false,
+            screen_footer: String::new(),
             media_deprecated: false,
             removable_query_args: None,
             admin_body_class: String::new(),
@@ -760,7 +769,6 @@ pub(crate) const UNPORTED_EXTRA: &[&str] = &[
     "customize-controls",
     "wp-embed",
     "wp-customize-widgets",
-    "wp-edit-widgets",
     "customize-loader",
     "jquery-ui-datepicker",
 ];
@@ -796,6 +804,11 @@ pub(crate) fn count_moderated(ctx: &mut Ctx, prefix: &str) -> Result<i64> {
 /// sanitize_url( get_rest_url() ): the rest_route query under plain
 /// permalinks, /wp-json/ under pretty ones (after /index.php for index
 /// permalinks, WP_Rewrite::using_index_permalinks()).
+/// rest_url( $path ).
+pub(crate) fn rest_url_path(ctx: &mut Ctx, path: &str) -> Result<String> {
+    Ok(format!("{}{path}", rest_url(ctx)?))
+}
+
 fn rest_url(ctx: &mut Ctx) -> Result<String> {
     require_unhooked(ctx, "rest_url")?;
     require_unhooked(ctx, "rest_url_prefix")?;
@@ -935,7 +948,6 @@ pub(crate) fn update_counts(ctx: &mut Ctx, admin: &mut Admin) -> Result<UpdateCo
 pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Result<Vec<u8>> {
     for hook in [
         "admin_title",
-        "admin_body_class",
         "admin_enqueue_scripts",
         "admin_print_styles",
         "admin_print_scripts",
@@ -1043,6 +1055,10 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     if matches!(admin.hook_suffix.as_str(), "post.php" | "post-new.php") {
         buffer.extend_from_slice(b"\t<script>\n\t\tif ( typeof performance !== 'undefined' && performance.navigation && performance.navigation.type === 2 ) {\n\t\t\tdocument.location.reload( true );\n\t\t}\n\t</script>\n\t");
     }
+    // admin_print_scripts-widgets.php: the core widgets' callbacks.
+    if admin.widgets_screen {
+        super::widgets_screen::admin_print_scripts(ctx, admin)?;
+    }
     // admin_print_scripts: print_head_scripts (20). The emoji detection
     // script moves to admin_print_footer_scripts.
     wprs_scripts::wp_print_head_scripts(ctx, &mut admin.scripts, &settings, &mut buffer)
@@ -1125,7 +1141,22 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     if template != stylesheet {
         return unsupported("child theme body classes");
     }
-    let body_classes = format!("{} {class}", admin.admin_body_class);
+    // apply_filters( 'admin_body_class', '' ): a classic theme's callbacks
+    // (registered before the screen's own, which admin_body_class holds).
+    let mut theme_classes = String::new();
+    if ctx.hooks().has("admin_body_class", None, None).to_bool() {
+        if wprs_theme::classic::loaded(ctx).is_none() {
+            return unsupported("admin_body_class callbacks");
+        }
+        let filtered =
+            wprs_hooks::apply_filters(ctx, "admin_body_class", Value::String(Vec::new()), &[]);
+        wprs_theme::classic::take_hook_error(ctx).map_err(|e| e.to_string())?;
+        let Value::String(filtered) = filtered else {
+            return unsupported("non-string admin_body_class results");
+        };
+        theme_classes = lossy(&filtered);
+    }
+    let body_classes = format!("{theme_classes}{} {class}", admin.admin_body_class);
     let body_classes = body_classes.trim_start();
     out.push_str(&format!(
         "</head>\n<body class=\"wp-admin wp-core-ui no-js {}\">\n<script>\n\tdocument.body.className = document.body.className.replace('no-js','js');\n</script>\n\n",
@@ -1223,7 +1254,21 @@ fn admin_enqueue_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     // wp-block-library and the enqueue_block_assets callbacks.
     if admin.block_editor {
         admin.enqueue_style("wp-block-library")?;
-        super::iframe_assets::enqueue_block_styles_assets(ctx, &mut admin.styles)?;
+        // current_theme_supports( 'wp-block-styles' ); separate core block
+        // assets never load in the admin.
+        if wprs_theme::theme_info::current_theme_supports(ctx, "wp-block-styles")
+            .map_err(|e| e.to_string())?
+        {
+            admin.enqueue_style("wp-block-library-theme")?;
+        }
+        let empty = |kind| wprs_scripts::Dependencies::new(kind, "", "", &[]);
+        let (mut scripts, mut styles) = (
+            std::mem::replace(&mut admin.scripts, empty(wprs_scripts::Kind::Scripts)),
+            std::mem::replace(&mut admin.styles, empty(wprs_scripts::Kind::Styles)),
+        );
+        let result = super::iframe_assets::enqueue_block_assets(ctx, &mut scripts, &mut styles);
+        (admin.scripts, admin.styles) = (scripts, styles);
+        result?;
     } else if admin.screen.base == "post" && admin.screen.post_type != "attachment" {
         // The classic editor screen returns early (not the block editor);
         // only the attachment screen is ported.
@@ -1710,6 +1755,8 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
         let linking = nonce(ctx, "internal-linking")?;
         out.push_str(&super::dashboard::LINK_DIALOG.replace("{nonce:internal-linking}", &linking));
     }
+    // admin_footer-{$hook_suffix}.
+    out.push_str(&std::mem::take(&mut admin.screen_footer));
     // compression_test() while can_compress_scripts is unset.
     let can_compress = wprs_options::site::get(ctx, "can_compress_scripts", Value::Bool(false))
         .map_err(|e| e.to_string())?;

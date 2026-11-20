@@ -201,12 +201,18 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         "admin_bar_menu",
         "wp_before_admin_bar_render",
         "wp_after_admin_bar_render",
-        "customize_register",
         "wp_admin_bar_show_site_icons",
     ] {
         if ctx.hooks().has(hook, None, None).to_bool() {
             return unsupported(&format!("{hook} callbacks"));
         }
+    }
+    // wp_admin_bar_customize_menu() shows the Customize node for a block
+    // theme only when something hooks customize_register.
+    if crate::classic::loaded(ctx).is_none()
+        && ctx.hooks().has("customize_register", None, None).to_bool()
+    {
+        return unsupported("customize_register callbacks");
     }
     let site = option(ctx, "siteurl")?;
     let admin = format!("{site}/wp-admin/");
@@ -248,9 +254,41 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             &format!("{admin}plugins.php"),
         ));
     }
+    let classic = crate::classic::loaded(ctx).is_some();
     let mut appearance = Vec::new();
     if ctx.theme_can("switch_themes", &[])? {
         appearance.push(Item::new("themes", "Themes", &format!("{admin}themes.php")));
+    }
+    // wp_admin_bar_appearance_menu(): the theme feature screens.
+    if classic && ctx.theme_can("edit_theme_options", &[])? {
+        use crate::classic::supports::current_theme_supports;
+        let widgets = current_theme_supports(ctx, "widgets", &[])?;
+        if widgets {
+            appearance.push(Item::new(
+                "widgets",
+                "Widgets",
+                &format!("{admin}widgets.php"),
+            ));
+        }
+        if widgets || current_theme_supports(ctx, "menus", &[])? {
+            appearance.push(Item::new(
+                "menus",
+                "Menus",
+                &format!("{admin}nav-menus.php"),
+            ));
+        }
+        if current_theme_supports(ctx, "custom-background", &[])? {
+            let mut background = Item::new(
+                "background",
+                "Background",
+                &format!("{admin}themes.php?page=custom-background"),
+            );
+            background.class = "hide-if-customize".into();
+            appearance.push(background);
+        }
+        if current_theme_supports(ctx, "custom-header", &[])? {
+            return unsupported("the toolbar's custom header link");
+        }
     }
     top.push(
         Item::new("site-name", &blog, &admin)
@@ -258,7 +296,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             .group("site-name-default", "ab-submenu", site_items)
             .group("appearance", "ab-submenu", appearance),
     );
-    if ctx.theme_can("edit_theme_options", &[])? {
+    if !classic && ctx.theme_can("edit_theme_options", &[])? {
         let template = ctx.theme_state().template_id.clone();
         top.push(Item::new(
             "site-editor",
@@ -268,6 +306,38 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
                 template
             ),
         ));
+    }
+    // wp_admin_bar_customize_menu(): classic themes (a block theme shows it
+    // only when something hooks customize_register, which refuses above).
+    let mut customize_support = Vec::new();
+    if classic && ctx.theme_can("customize", &[])? {
+        let current = [
+            b"http://".as_slice(),
+            &ctx.request_host(),
+            &ctx.request_uri(),
+        ]
+        .concat();
+        let base = format!("{admin}customize.php");
+        let base = String::from_utf8_lossy(&content::esc_url(ctx, base.as_bytes())?).into_owned();
+        let href = wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(
+                b"url".to_vec(),
+                Value::String(wprs_formatting::query_arg::urlencode(&current)),
+            )],
+            base.as_bytes(),
+        )
+        .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
+        let mut customize = Item::new("customize", "Customize", &String::from_utf8_lossy(&href));
+        customize.class = "hide-if-no-customize".into();
+        top.push(customize);
+        // add_action( 'wp_before_admin_bar_render', 'wp_customize_support_script' ).
+        let script = format!(
+            "{}\n//# sourceURL=wp_customize_support_script",
+            include_str!("customize_support.js")
+        );
+        customize_support = wprs_scripts::wp_get_inline_script_tag(ctx, &script, Vec::new())
+            .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
     }
     if ctx.theme_can("edit_posts", &[])? {
         let p = ctx.table_prefix();
@@ -365,10 +435,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     search.tabindex = Some(-1);
     let mobile = ctx.theme_state().mobile;
     let mobile = apply_filters(ctx, "wp_is_mobile", Value::Bool(mobile), &[]).to_bool();
-    let mut out = format!(
+    let mut out = String::from_utf8_lossy(&customize_support).into_owned();
+    out.push_str(&format!(
         "<div id=\"wpadminbar\" class=\"nojq nojs{}\"><div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">",
         if mobile { " mobile" } else { "" }
-    );
+    ));
     out.push_str(&group(
         ctx,
         &Group {

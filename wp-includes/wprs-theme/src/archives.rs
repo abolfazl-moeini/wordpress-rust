@@ -104,7 +104,7 @@ fn local_date<C: ThemeContext>(ctx: &mut C, mysql: &str) -> Result<Vec<u8>, Them
 
 /// wp_get_archives( array( 'type' => $type, 'format' => $format,
 /// 'show_post_count' => $show_post_count, 'echo' => 0 ) ).
-fn wp_get_archives<C: ThemeContext>(
+pub(crate) fn wp_get_archives<C: ThemeContext>(
     ctx: &mut C,
     kind: &[u8],
     format: &str,

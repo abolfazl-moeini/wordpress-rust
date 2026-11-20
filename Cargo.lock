@@ -2195,6 +2195,7 @@ dependencies = [
  "wprs-rest",
  "wprs-scripts",
  "wprs-theme",
+ "wprs-theme-twentytwentyone",
 ]
 
 [[package]]
@@ -2426,6 +2427,27 @@ dependencies = [
  "wprs-php",
  "wprs-query",
  "wprs-scripts",
+ "wprs-theme-macros",
+]
+
+[[package]]
+name = "wprs-theme-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "wprs-theme-twentytwentyone"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "wprs-hooks",
+ "wprs-options",
+ "wprs-php",
+ "wprs-theme",
 ]
 
 [[package]]

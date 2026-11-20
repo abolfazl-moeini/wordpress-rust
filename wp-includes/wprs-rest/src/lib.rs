@@ -45,9 +45,13 @@ mod revisions;
 pub mod routes;
 mod search;
 mod settings;
+mod sidebars;
+mod site_health;
 mod site_terms;
 mod templates;
 mod term_writes;
+mod widget_types;
+mod widgets;
 pub use term_writes::{
     Deleted, TermError, TermUpdate, wp_delete_term, wp_insert_term, wp_update_term,
 };
@@ -156,6 +160,10 @@ pub trait RestContext:
     /// write behaviour is not ported; writes refuse while one is set.
     fn unported_write_constant(&self) -> Option<&'static str> {
         None
+    }
+    /// WP_Site_Health::get_test_{check}() for the REST test routes.
+    fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
+        Err(format!("the Site Health {check} test"))
     }
     /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
@@ -330,6 +338,12 @@ fn logged_in_ported(route: &str) -> bool {
         || matches!(
             route,
             "/wp/v2/users/me"
+                | "/wp-site-health/v1/tests/background-updates"
+                | "/wp-site-health/v1/tests/loopback-requests"
+                | "/wp-site-health/v1/tests/https-status"
+                | "/wp-site-health/v1/tests/dotorg-communication"
+                | "/wp-site-health/v1/tests/authorization-header"
+                | "/wp-site-health/v1/tests/page-cache"
                 | "/wp/v2/settings"
                 | "/wp/v2/menu-locations"
                 | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
@@ -371,6 +385,12 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
                 | "/wp-block-editor/v1/navigation-fallback"
                 | "/wp/v2/view-config"
+                | "/wp/v2/widget-types"
+                | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#
+                | "/wp/v2/widgets"
+                | r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#
+                | "/wp/v2/sidebars"
+                | r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#
                 | oembed::EMBED
                 | "/wp/v2/users"
                 | templates::TEMPLATES_ITEM
@@ -519,6 +539,9 @@ fn permission<C: RestContext>(
         ("/wp/v2/view-config", "GET") => view_config::permission(ctx, q),
         // WP_oEmbed_Controller: permission_callback __return_true.
         (oembed::EMBED, "GET") => Ok(Ok(())),
+        (route, "GET") if site_health::test_name(route).is_some() => {
+            site_health::permission(ctx, site_health::test_name(route).unwrap_or_default())
+        }
         ("/wp-block-editor/v1/navigation-fallback", "GET") => {
             navigation_fallback::permission(ctx, q)
         }
@@ -608,6 +631,25 @@ fn permission<C: RestContext>(
             font_families::write_permission(ctx, matched, true, true)
         }
         // WP_REST_Menus_Controller: the terms checks, then read-only access.
+        // WP_REST_Widget_Types_Controller.
+        ("/wp/v2/widget-types", "GET") => widget_types::read_permission(ctx),
+        (r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#, "GET") => {
+            widget_types::get_item_permission(ctx, matched)
+        }
+        // WP_REST_Widgets_Controller.
+        ("/wp/v2/widgets", "GET") => widgets::get_items_permission(ctx, q),
+        ("/wp/v2/widgets", "POST") => widgets::manage_permission(ctx),
+        (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "GET") => widgets::get_item_permission(ctx, matched),
+        (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "POST" | "PUT" | "PATCH" | "DELETE") => {
+            widgets::manage_permission(ctx)
+        }
+        // WP_REST_Sidebars_Controller.
+        ("/wp/v2/sidebars", "GET") => sidebars::get_items_permission(ctx),
+        (r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, "GET") => sidebars::get_item_permission(ctx, matched),
+        // update_item_permissions_check() (the Allow header's other methods).
+        (r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, "POST" | "PUT" | "PATCH") => {
+            sidebars::manage_permission(ctx)
+        }
         ("/wp/v2/menus", "GET") => match terms::get_items_permission(ctx, &terms::NAV_MENU, q)? {
             Ok(()) => terms::check_menu_read_access(ctx),
             denied => Ok(denied),
@@ -1464,6 +1506,9 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
                     oembed::EMBED => oembed::get_item(ctx, get),
+                    route if site_health::test_name(route).is_some() => {
+                        site_health::test(ctx, site_health::test_name(route).unwrap_or_default())
+                    }
                     r"/wp/v2/navigation/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::WP_NAVIGATION, &matched, &query)
                     }
@@ -1483,9 +1528,9 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp/v2/users" => users::get_items(ctx, &query),
                     "/wp/v2/search" => search::get_items(ctx, &query),
                     "/wp/v2/settings" => settings::get_item(ctx),
-                    "/wp/v2/menu-locations" => registries::menu_locations(ctx),
+                    "/wp/v2/menu-locations" => registries::menu_locations(ctx, &query),
                     r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
-                        registries::menu_location(ctx, &matched)
+                        registries::menu_location(ctx, &matched, &query)
                     }
                     "/wp/v2/block-patterns/categories" => registries::pattern_categories(ctx),
                     "/wp/v2/block-patterns/patterns" => block_patterns::get_items(ctx),
@@ -1502,6 +1547,16 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
                     "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
+                    "/wp/v2/widget-types" => widget_types::get_items(ctx, &query),
+                    r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"# => {
+                        widget_types::get_item(ctx, &matched, &query)
+                    }
+                    "/wp/v2/widgets" => widgets::get_items(ctx, &query),
+                    r#"/wp/v2/widgets/(?P<id>[\w\-]+)"# => widgets::get_item(ctx, &matched, &query),
+                    "/wp/v2/sidebars" => sidebars::get_items(ctx, &query),
+                    r#"/wp/v2/sidebars/(?P<id>[\w-]+)"# => {
+                        sidebars::get_item(ctx, &matched, &query)
+                    }
                     "/wp/v2/menus" => terms::get_items(ctx, &terms::NAV_MENU, &query),
                     font_families::FAMILIES => font_families::get_families(ctx, &query),
                     font_families::FAMILY => font_families::get_family(ctx, &matched, &query),
@@ -1873,9 +1928,6 @@ pub fn serve<C: RestContext + 'static>(
     {
         return unsupported("post-password and commenter cookies on REST requests");
     }
-    if ctx.has_authorization() {
-        return unsupported("Authorization headers on REST requests");
-    }
     let jsonp_enabled = apply_filters(ctx, "rest_jsonp_enabled", Value::Bool(true), &[]).to_bool();
     let _ = jsonp_enabled;
     if get.get(&Key::from_bytes(b"_jsonp".to_vec())).is_some() {
@@ -1955,6 +2007,13 @@ pub fn serve<C: RestContext + 'static>(
     // (application passwords at 90, rest_cookie_check_errors at 100).
     require_unhooked(ctx, "rest_authentication_errors")?;
     let auth = authenticate(ctx)?;
+    // determine_current_user: wp_validate_logged_in_cookie runs before
+    // wp_validate_application_password (both priority 20, added in that
+    // order), so a cookie session makes an Authorization header irrelevant
+    // to authentication. Application passwords themselves are not ported.
+    if ctx.has_authorization() && auth.user_id == 0 {
+        return unsupported("Authorization headers on REST requests");
+    }
     let mut logged_in = auth.user_id != 0;
     let mut force_nocache = false;
     let mut auth_error = None;

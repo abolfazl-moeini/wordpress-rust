@@ -687,11 +687,8 @@ pub(crate) fn categories<C: FeedContext>(
                 list.extend_from_slice(b"\" />");
             }
             FeedKind::Rss2 | FeedKind::Rss => {
-                if name.contains(&b'&') {
-                    return unsupported("html_entity_decode of term names with entities");
-                }
                 list.extend_from_slice(b"\t\t<category><![CDATA[");
-                list.extend_from_slice(&name);
+                list.extend(html_entity_decode_compat(&name)?);
                 list.extend_from_slice(b"]]></category>\n");
             }
         }
@@ -869,5 +866,68 @@ fn item<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
         }
     }
     out.extend_from_slice(b"\n\t\t\t</item>\n");
+    Ok(out)
+}
+
+/// html_entity_decode( $text, ENT_COMPAT, 'UTF-8' ): `&amp;`, `&lt;`,
+/// `&gt;`, `&quot;` and numeric references to printable ASCII other than
+/// the single quote, which ENT_COMPAT leaves encoded. Other references in
+/// the HTML 4.01 table refuse.
+fn html_entity_decode_compat(text: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        if text[i] != b'&' {
+            out.push(text[i]);
+            i += 1;
+            continue;
+        }
+        let Some(len) = text[i + 1..].iter().position(|c| *c == b';') else {
+            out.extend_from_slice(&text[i..]);
+            break;
+        };
+        let name = &text[i + 1..i + 1 + len];
+        let decoded = match name {
+            b"amp" => Some(b'&'),
+            b"lt" => Some(b'<'),
+            b"gt" => Some(b'>'),
+            b"quot" => Some(b'"'),
+            [b'#', rest @ ..] if !rest.is_empty() => {
+                let code = match rest {
+                    [b'x' | b'X', hex @ ..]
+                        if !hex.is_empty() && hex.iter().all(u8::is_ascii_hexdigit) =>
+                    {
+                        u32::from_str_radix(std::str::from_utf8(hex).unwrap_or(""), 16).ok()
+                    }
+                    digits if digits.iter().all(u8::is_ascii_digit) => std::str::from_utf8(digits)
+                        .ok()
+                        .and_then(|d| d.parse().ok()),
+                    _ => None,
+                };
+                match code {
+                    Some(0x27) => None,
+                    Some(code @ 0x20..=0x7e) => Some(code as u8),
+                    Some(_) => {
+                        return unsupported("html_entity_decode of non-ASCII numeric references");
+                    }
+                    None => None,
+                }
+            }
+            name if !name.is_empty() && name.iter().all(u8::is_ascii_alphanumeric) => {
+                return unsupported("html_entity_decode of named references beyond the XML set");
+            }
+            _ => None,
+        };
+        match decoded {
+            Some(byte) => {
+                out.push(byte);
+                i += len + 2;
+            }
+            None => {
+                out.push(b'&');
+                i += 1;
+            }
+        }
+    }
     Ok(out)
 }

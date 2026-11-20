@@ -19,6 +19,7 @@ pub struct Config {
 
 #[derive(Deserialize)]
 #[serde(untagged)]
+#[derive(Clone)]
 pub enum Constant {
     Bool(bool),
     Integer(i64),

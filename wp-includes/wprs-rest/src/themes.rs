@@ -1,5 +1,6 @@
-//! WP_REST_Themes_Controller for the active bundled block theme: the
-//! collection with `status=active` and its permission checks.
+//! WP_REST_Themes_Controller for the active theme (a bundled block theme
+//! or the loaded classic theme): the collection with `status=active` and
+//! its permission checks.
 use crate::url::rest_url;
 use crate::{
     Links, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link, assoc, can,
@@ -7,7 +8,54 @@ use crate::{
 };
 use wprs_php::Value;
 use wprs_theme::bundled::Bundled;
-use wprs_theme::theme_info::{TAG_NAMES, file_header, theme_support};
+use wprs_theme::theme_info::{TAG_NAMES, style_header, theme_support};
+
+/// The active theme's files the controller reads.
+#[derive(Clone, Copy)]
+pub(crate) struct Source {
+    stylesheet: &'static str,
+    style_css: &'static str,
+    /// WP_Theme::get_screenshot( 'relative' ).
+    screenshot: &'static str,
+    bundled: Option<&'static Bundled>,
+}
+
+fn current<C: RestContext + 'static>(ctx: &mut C) -> Result<Source, RestError> {
+    let (stylesheet, bundled) = crate::global_styles::current_theme(ctx)?;
+    if let Some(theme) = bundled {
+        return Ok(Source {
+            stylesheet,
+            style_css: theme.style_css,
+            screenshot: theme.screenshot,
+            bundled,
+        });
+    }
+    let Some(active) = wprs_theme::classic::active(ctx)? else {
+        return unsupported("the themes controller without an active theme");
+    };
+    if active.is_child_theme() {
+        return unsupported("child themes in the themes controller");
+    }
+    let theme = active.stylesheet;
+    let files = theme.files();
+    let Some(screenshot) = ["png", "gif", "jpg", "jpeg", "webp"]
+        .iter()
+        .find_map(|ext| {
+            files
+                .iter()
+                .find(|f| f.strip_prefix("screenshot.") == Some(ext))
+                .copied()
+        })
+    else {
+        return unsupported("classic themes without a screenshot");
+    };
+    Ok(Source {
+        stylesheet,
+        style_css: theme.style_css(),
+        screenshot,
+        bundled: None,
+    })
+}
 
 /// check_read_active_theme_permission.
 fn read_active_permission<C: RestContext>(
@@ -40,8 +88,8 @@ pub(crate) fn item_permission<C: RestContext>(
     if can(ctx, b"switch_themes", &[])? || can(ctx, b"manage_network_themes", &[])? {
         return Ok(Ok(()));
     }
-    let theme = crate::global_styles::active_theme(ctx)?;
-    if matched.param("stylesheet").unwrap_or_default() == theme.stylesheet.as_bytes() {
+    let (stylesheet, _) = crate::global_styles::current_theme(ctx)?;
+    if matched.param("stylesheet").unwrap_or_default() == stylesheet.as_bytes() {
         return read_active_permission(ctx);
     }
     Ok(Err(RestErrorResponse {
@@ -99,8 +147,8 @@ fn esc_url<C: RestContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, RestErr
 }
 
 /// WP_Theme::get( $header ) for the string headers (sanitize_header).
-fn header<C: RestContext>(ctx: &mut C, theme: &Bundled, name: &str) -> Result<Vec<u8>, RestError> {
-    let value = file_header(theme, name);
+fn header<C: RestContext>(ctx: &mut C, theme: Source, name: &str) -> Result<Vec<u8>, RestError> {
+    let value = style_header(theme.style_css, name);
     Ok(match name {
         "Name" | "Author" | "Description" => kses_plain(&value)?.into_bytes(),
         "ThemeURI" | "AuthorURI" => sanitize_url(ctx, &value)?,
@@ -115,8 +163,8 @@ fn header<C: RestContext>(ctx: &mut C, theme: &Bundled, name: &str) -> Result<Ve
 }
 
 /// WP_Theme::get( 'Tags' ): strip_tags, split on commas, trim, drop empties.
-fn tags(theme: &Bundled) -> Result<Vec<String>, RestError> {
-    let value = file_header(theme, "Tags");
+fn tags(theme: Source) -> Result<Vec<String>, RestError> {
+    let value = style_header(theme.style_css, "Tags");
     if value.contains('<') {
         return unsupported("theme tags with markup");
     }
@@ -147,7 +195,7 @@ fn translate_tags(tags: Vec<String>, admin: bool) -> Vec<String> {
 }
 
 /// get_stylesheet_directory_uri() for a bundled theme.
-fn theme_dir_uri<C: RestContext>(ctx: &mut C, theme: &Bundled) -> Result<Vec<u8>, RestError> {
+fn theme_dir_uri<C: RestContext>(ctx: &mut C, theme: Source) -> Result<Vec<u8>, RestError> {
     for hook in [
         "content_url",
         "theme_root_uri",
@@ -394,10 +442,230 @@ fn theme_supports(theme: &Bundled) -> Value {
     assoc(out)
 }
 
-/// Fields of WP_REST_Themes_Controller::prepare_item_for_response.
-fn prepare<C: RestContext>(
+/// A theme feature's REST schema type, after register_theme_feature().
+#[derive(Clone, Copy)]
+enum Ty {
+    Str,
+    Uri,
+    Int,
+    Bool,
+    Num,
+    StrList,
+}
+
+/// The registered schemas of the object-shaped features and of the items
+/// of the array-shaped ones (create_initial_theme_features()).
+fn feature_schema(feature: &str) -> Option<&'static [(&'static str, Ty)]> {
+    use Ty::*;
+    Some(match feature {
+        "custom-background" => &[
+            ("default-image", Uri),
+            ("default-preset", Str),
+            ("default-position-x", Str),
+            ("default-position-y", Str),
+            ("default-size", Str),
+            ("default-repeat", Str),
+            ("default-attachment", Str),
+            ("default-color", Str),
+        ],
+        "custom-header" => &[
+            ("default-image", Uri),
+            ("random-default", Bool),
+            ("width", Int),
+            ("height", Int),
+            ("flex-height", Bool),
+            ("flex-width", Bool),
+            ("default-text-color", Str),
+            ("header-text", Bool),
+            ("uploads", Bool),
+            ("video", Bool),
+        ],
+        "custom-logo" => &[
+            ("width", Int),
+            ("height", Int),
+            ("flex-width", Bool),
+            ("flex-height", Bool),
+            ("header-text", StrList),
+            ("unlink-homepage-logo", Bool),
+        ],
+        "editor-color-palette" => &[("name", Str), ("slug", Str), ("color", Str)],
+        "editor-font-sizes" => &[("name", Str), ("size", Num), ("slug", Str)],
+        "editor-gradient-presets" => &[("name", Str), ("gradient", Str), ("slug", Str)],
+        "editor-spacing-sizes" => &[("name", Str), ("size", Str), ("slug", Str)],
+        _ => return None,
+    })
+}
+
+/// rest_sanitize_value_from_schema() for one scalar or string list.
+fn sanitize_scalar<C: RestContext>(ctx: &mut C, value: &Value, ty: Ty) -> Result<Value, RestError> {
+    let string = |value: &Value| -> Result<Vec<u8>, RestError> {
+        match value {
+            Value::String(s) => Ok(s.clone()),
+            Value::Int(n) => Ok(n.to_string().into_bytes()),
+            Value::Bool(b) => Ok(if *b { b"1".to_vec() } else { Vec::new() }),
+            Value::Null => Ok(Vec::new()),
+            _ => unsupported("non-scalar theme support values"),
+        }
+    };
+    Ok(match ty {
+        Ty::Str => Value::String(string(value)?),
+        Ty::Uri => {
+            let raw = string(value)?;
+            Value::String(sanitize_url(ctx, &String::from_utf8_lossy(&raw))?)
+        }
+        Ty::Int => Value::Int(value.to_int()),
+        // rest_sanitize_boolean().
+        Ty::Bool => Value::Bool(match value {
+            Value::String(s) if s.eq_ignore_ascii_case(b"false") => false,
+            other => other.to_bool(),
+        }),
+        Ty::Num => match value {
+            Value::Int(n) => Value::Float(*n as f64),
+            Value::Float(f) => Value::Float(*f),
+            _ => return unsupported("non-numeric theme support numbers"),
+        },
+        // rest_sanitize_array(): a scalar is wp_parse_list()ed.
+        Ty::StrList => match value {
+            Value::Array(items) => {
+                let mut out = Vec::new();
+                for (_, item) in items.iter() {
+                    out.push(Value::String(string(item)?));
+                }
+                list(out)
+            }
+            Value::Null | Value::Object { .. } => list(Vec::new()),
+            scalar => list(
+                string(scalar)?
+                    .split(|b| b" \t\n\r\x0b\x0c,".contains(b))
+                    .filter(|part| !part.is_empty())
+                    .map(|part| Value::String(part.to_vec()))
+                    .collect(),
+            ),
+        },
+    })
+}
+
+/// rest_sanitize_value_from_schema() for an object with additionalProperties
+/// false: the known properties in the value's order, cast.
+fn sanitize_object<C: RestContext>(
     ctx: &mut C,
-    theme: &'static Bundled,
+    value: &Value,
+    schema: &[(&str, Ty)],
+) -> Result<Value, RestError> {
+    let Value::Array(map) = value else {
+        return unsupported("non-array theme support objects");
+    };
+    let mut out = wprs_php::PhpArray::new();
+    for (key, item) in map.iter() {
+        let wprs_php::Key::String(name) = key else {
+            continue;
+        };
+        let Some((_, ty)) = schema.iter().find(|(n, _)| n.as_bytes() == name.as_slice()) else {
+            continue;
+        };
+        out.insert(key.clone(), sanitize_scalar(ctx, item, *ty)?);
+    }
+    Ok(Value::Array(out))
+}
+
+/// The theme_supports field for the loaded classic theme: each registered
+/// feature's schema default when unsupported, else prepare_theme_support().
+fn classic_theme_supports<C: RestContext>(ctx: &mut C) -> Result<Value, RestError> {
+    use wprs_theme::classic::supports::{current_theme_supports, get_theme_support};
+    let mut out: Vec<(&str, Value)> = Vec::new();
+    for feature in [
+        "align-wide",
+        "automatic-feed-links",
+        "block-templates",
+        "block-template-parts",
+        "custom-background",
+        "custom-header",
+        "custom-logo",
+        "customize-selective-refresh-widgets",
+        "dark-editor-style",
+        "disable-custom-colors",
+        "disable-custom-font-sizes",
+        "disable-custom-gradients",
+        "disable-layout-styles",
+        "editor-color-palette",
+        "editor-font-sizes",
+        "editor-gradient-presets",
+        "editor-spacing-sizes",
+        "editor-styles",
+        "html5",
+        "post-formats",
+        "post-thumbnails",
+        "responsive-embeds",
+        "title-tag",
+        "wp-block-styles",
+    ] {
+        require_unhooked(ctx, &format!("current_theme_supports-{feature}"))?;
+        let name = if feature == "post-formats" {
+            "formats"
+        } else {
+            feature
+        };
+        if !current_theme_supports(ctx, feature, &[])? {
+            let default = if feature == "post-formats" {
+                list(vec![text(b"standard")])
+            } else {
+                Value::Bool(false)
+            };
+            out.push((name, default));
+            continue;
+        }
+        let support = get_theme_support(ctx, feature, &[]);
+        // Non-variadic array features prepare $support[0].
+        let first = match &support {
+            Value::Array(values) => values.iter().next().map(|(_, v)| v.clone()),
+            _ => None,
+        };
+        let value = match feature {
+            "post-formats" => {
+                let mut formats = vec![text(b"standard")];
+                if let Some(Value::Array(given)) = &first {
+                    for (_, format) in given.iter() {
+                        formats.push(format.clone());
+                    }
+                }
+                list(formats)
+            }
+            "html5" => match &first {
+                Some(value) => sanitize_scalar(ctx, value, Ty::StrList)?,
+                None => return unsupported("html5 support without a list"),
+            },
+            "custom-background" | "custom-header" | "custom-logo" => {
+                let schema = feature_schema(feature).unwrap_or(&[]);
+                match &first {
+                    Some(value) => sanitize_object(ctx, value, schema)?,
+                    None => return unsupported("object theme supports without arguments"),
+                }
+            }
+            "editor-color-palette"
+            | "editor-font-sizes"
+            | "editor-gradient-presets"
+            | "editor-spacing-sizes" => {
+                let schema = feature_schema(feature).unwrap_or(&[]);
+                let Some(Value::Array(items)) = &first else {
+                    return unsupported("array theme supports without a list");
+                };
+                let mut prepared = Vec::new();
+                for (_, item) in items.iter() {
+                    prepared.push(sanitize_object(ctx, item, schema)?);
+                }
+                list(prepared)
+            }
+            _ => Value::Bool(true),
+        };
+        out.push((name, value));
+    }
+    Ok(assoc(out))
+}
+
+/// Fields of WP_REST_Themes_Controller::prepare_item_for_response.
+fn prepare<C: RestContext + 'static>(
+    ctx: &mut C,
+    theme: Source,
     q: &crate::params::Query,
     admin: bool,
 ) -> Result<RestResponse, RestError> {
@@ -508,9 +776,13 @@ fn prepare<C: RestContext>(
     ));
     data.push(("status", text(b"active")));
     if includes("theme_supports") {
-        data.push(("theme_supports", theme_supports(theme)));
+        let supports = match theme.bundled {
+            Some(bundled) => theme_supports(bundled),
+            None => classic_theme_supports(ctx)?,
+        };
+        data.push(("theme_supports", supports));
     }
-    data.push(("is_block_theme", Value::Bool(true)));
+    data.push(("is_block_theme", Value::Bool(theme.bundled.is_some())));
     let dir = theme_dir_uri(ctx, theme)?;
     data.push(("stylesheet_uri", text(&dir)));
     data.push(("template_uri", text(&dir)));
@@ -564,7 +836,7 @@ pub(crate) fn get_items<C: RestContext + 'static>(
     if !(status.len() == 1 && status[0] == b"active") {
         return unsupported("theme statuses other than active");
     }
-    let theme = crate::global_styles::active_theme(ctx)?;
+    let theme = current(ctx)?;
     let response = prepare(ctx, theme, q, admin)?;
     let item = for_collection(ctx, response)?;
     let mut response = RestResponse::new(list(vec![item]));

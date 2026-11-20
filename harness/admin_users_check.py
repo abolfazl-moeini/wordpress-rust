@@ -502,6 +502,8 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                             options['setup'](native, users)
                         snapshot('transfer')
                         headers = {'Cookie': users[role]['cookie']}
+                        for name, value in options.get('headers', {}).items():
+                            headers[name] = resolve(value, nonces)
                         body = None
                         if form is not None:
                             body = urlencode([(key, resolve(value, nonces)) for key, value in form]).encode()
