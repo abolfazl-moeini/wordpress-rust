@@ -716,7 +716,7 @@ pub(crate) fn write_permission<C: RestContext>(
 /// post a comment or note is moved onto must be editable by the user (or,
 /// for comments, the user must moderate), and a note's post must support
 /// notes, not be trashed and be readable.
-fn check_target_post_permission<C: RestContext>(
+pub(crate) fn check_target_post_permission<C: RestContext>(
     ctx: &mut C,
     post_id: i64,
     note: bool,

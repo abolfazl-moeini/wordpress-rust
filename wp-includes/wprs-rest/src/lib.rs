@@ -244,6 +244,8 @@ pub struct NewRestComment {
     pub agent: Vec<u8>,
     /// A moderator's `author_ip` (else REMOTE_ADDR or 127.0.0.1).
     pub ip: Option<Vec<u8>>,
+    /// comment_type 'note': approved without wp_allow_comment.
+    pub note: bool,
     /// comment_date when the request set one (else the current local time).
     pub date: Option<Vec<u8>>,
     pub date_gmt: Vec<u8>,

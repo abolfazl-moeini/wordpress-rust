@@ -1260,7 +1260,11 @@ pub(crate) fn insert_rest_comment(
         email: comment.email.clone(),
         url: comment.url.clone(),
         content: comment.content.clone(),
-        kind: b"comment".to_vec(),
+        kind: if comment.note {
+            b"note".to_vec()
+        } else {
+            b"comment".to_vec()
+        },
         parent: comment.parent,
         user_id: comment.user_id,
         ip,
@@ -1273,15 +1277,23 @@ pub(crate) fn insert_rest_comment(
         date,
         date_gmt: comment.date_gmt.clone(),
     };
-    let approved = match allow_comment(ctx, &data)? {
-        Ok(approved) => approved,
-        Err(failure) => {
-            return Ok(wprs_rest::CommentInsert::Refused {
-                code: failure.code,
-                message: failure.message,
-            });
+    // Notes skip the duplicate and flood checks: comment_approved is '1'.
+    let approved = if comment.note {
+        Approved::Int(1)
+    } else {
+        match allow_comment(ctx, &data)? {
+            Ok(approved) => approved,
+            Err(failure) => {
+                return Ok(wprs_rest::CommentInsert::Refused {
+                    code: failure.code,
+                    message: failure.message,
+                });
+            }
         }
     };
+    if comment.note {
+        crate::comment_notify::note_check(ctx, data.user_id, data.post_id, &data.content)?;
+    }
     let kses = !can(ctx, b"unfiltered_html", &[])?;
     let slashed = CommentData {
         author: addslashes(&data.author),

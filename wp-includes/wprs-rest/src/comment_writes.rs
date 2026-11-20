@@ -31,7 +31,7 @@ fn check_args(args: &PhpArray) -> Result<(), RestError> {
     }
     match arg(args, "type") {
         None => {}
-        Some(Value::String(t)) if t == b"comment" => {}
+        Some(Value::String(t)) if t == b"comment" || t == b"note" => {}
         Some(_) => return unsupported("REST comment creation with a `type`"),
     }
     for name in [
@@ -204,6 +204,11 @@ fn int_arg(args: &PhpArray, name: &str) -> Result<i64, RestError> {
     }
 }
 
+/// 'note' === $request['type'].
+fn is_note(args: &PhpArray) -> bool {
+    matches!(arg(args, "type"), Some(Value::String(t)) if t == b"note")
+}
+
 /// create_item_permissions_check for a logged-in user.
 pub(crate) fn create_permission<C: RestContext>(
     ctx: &mut C,
@@ -222,11 +227,6 @@ pub(crate) fn create_permission<C: RestContext>(
             "author_ip",
             "rest_comment_invalid_author_ip",
             "Sorry, you are not allowed to edit 'author_ip' for comments.",
-        ),
-        (
-            "status",
-            "rest_comment_invalid_status",
-            "Sorry, you are not allowed to edit 'status' for comments.",
         ),
     ] {
         let forbidden = arg(args, name).is_some()
@@ -251,6 +251,25 @@ pub(crate) fn create_permission<C: RestContext>(
         }
     }
     let post_id = int_arg(args, "post")?;
+    let note = is_note(args);
+    if note
+        && post_id != 0
+        && let Err(error) = crate::comments::check_target_post_permission(ctx, post_id, true)?
+    {
+        return Ok(Err(error));
+    }
+    let can_status = if note {
+        crate::can(ctx, b"edit_post", &[Value::Int(post_id)])?
+    } else {
+        moderator
+    };
+    if arg(args, "status").is_some() && !can_status {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_invalid_status",
+            message: "Sorry, you are not allowed to edit 'status' for comments.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
     let invalid_post = RestErrorResponse {
         code: "rest_comment_invalid_post_id",
         message: "Sorry, you are not allowed to create this comment without a post.",
@@ -258,6 +277,11 @@ pub(crate) fn create_permission<C: RestContext>(
     };
     if post_id == 0 {
         return Ok(Err(invalid_post));
+    }
+    // A note's target post was checked above; drafts and closed
+    // discussion do not apply to notes.
+    if note {
+        return Ok(Ok(()));
     }
     let Some(post) = crate::posts::get_post(ctx, post_id)? else {
         return Ok(Err(invalid_post));
@@ -332,6 +356,7 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
         post_id: int_arg(args, "post")?,
         parent: int_arg(args, "parent")?,
         content,
+        note: is_note(args),
         ..Default::default()
     };
     match author_arg(ctx, args)? {

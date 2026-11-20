@@ -1230,5 +1230,20 @@ foreach ([
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// REST note creation (no notification email is due in these cases).
+foreach ([
+    'rest-comment-create-note-admin' => [['post' => $ids['published'], 'type' => 'note', 'content' => 'An editorial <b>note</b>.'], $logged_in_cookie, 1],
+    'rest-comment-create-note-admin-draft' => [['post' => $ids['draft'], 'type' => 'note', 'content' => 'Note on a draft'], $logged_in_cookie, 1],
+    'rest-comment-create-note-admin-hold' => [['post' => $ids['published'], 'type' => 'note', 'content' => 'Held note', 'status' => 'hold'], $logged_in_cookie, 1],
+    'rest-comment-create-note-admin-reply' => [['post' => $ids['published'], 'type' => 'note', 'content' => 'Note reply', 'parent' => $fixture_comments[0]], $logged_in_cookie, 1],
+    'rest-comment-create-note-empty' => [['post' => $ids['published'], 'type' => 'note', 'content' => ' '], $logged_in_cookie, 1],
+    'rest-comment-create-note-no-post' => [['type' => 'note', 'content' => 'Orphan note'], $logged_in_cookie, 1],
+    'rest-comment-create-note-missing-post' => [['post' => 999999, 'type' => 'note', 'content' => 'Missing'], $logged_in_cookie, 1],
+    'rest-comment-create-note-subscriber' => [['post' => $ids['published'], 'type' => 'note', 'content' => 'Sub note'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-note-author-other' => [['post' => $ids['published'], 'type' => 'note', 'content' => 'Not mine', 'status' => 'hold'], $author_cookie, $author_id],
+] as $case => [$body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/comments');
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
