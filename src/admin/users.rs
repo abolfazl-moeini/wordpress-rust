@@ -255,7 +255,6 @@ fn orderby_column(orderby: &str) -> Result<Option<&'static str>> {
         "registered" | "user_registered" => "user_registered",
         "name" | "display_name" => "display_name",
         "ID" | "id" => "ID",
-        "post_count" => return unsupported("sorting users by post count"),
         "meta_value" | "meta_value_num" => return unsupported("sorting users by meta value"),
         _ => return Ok(None),
     }))
@@ -479,7 +478,26 @@ fn query_users(
             if part.is_empty() || part == "0" {
                 continue;
             }
-            if let Some(column) = orderby_column(part)? {
+            if part == "post_count" {
+                // The LEFT OUTER JOIN on published posts per author
+                // (get_posts_by_author_sql( 'post' )).
+                if orderby_array
+                    .iter()
+                    .any(|o: &String| o.starts_with("post_count "))
+                {
+                    return unsupported("repeated post_count sorting (duplicate JOIN alias)");
+                }
+                require_unhooked(ctx, "pub_priv_sql_capability")?;
+                let status = if can(ctx, "read_private_posts", &[])? {
+                    "post_status = 'publish' OR post_status = 'private'"
+                } else {
+                    "post_status = 'publish'"
+                };
+                from.push_str(&format!(
+                    " LEFT OUTER JOIN (SELECT post_author, COUNT(*) as post_count FROM {p}posts WHERE ( post_type = 'post' AND ( {status} ) ) GROUP BY post_author) p ON ({users}.ID = p.post_author)"
+                ));
+                orderby_array.push(format!("post_count {order}"));
+            } else if let Some(column) = orderby_column(part)? {
                 orderby_array.push(format!("{column} {order}"));
             }
         }

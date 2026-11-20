@@ -41,6 +41,8 @@ SCREENS = [
     ('orderby-email-desc', 'administrator', '/wp-admin/users.php?orderby=email&order=desc'),
     ('orderby-login-asc', 'administrator', '/wp-admin/users.php?orderby=login&order=asc'),
     ('orderby-name', 'administrator', '/wp-admin/users.php?orderby=name'),
+    ('orderby-post-count', 'administrator', '/wp-admin/users.php?orderby=post_count&order=desc'),
+    ('orderby-post-count-asc', 'administrator', '/wp-admin/users.php?orderby=post_count&order=asc'),
     ('orderby-unknown', 'administrator', '/wp-admin/users.php?orderby=frob&order=asc'),
     ('order-only', 'administrator', '/wp-admin/users.php?order=desc'),
     ('paged-past-end', 'administrator', '/wp-admin/users.php?paged=9'),
