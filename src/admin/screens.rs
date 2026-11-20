@@ -746,7 +746,7 @@ fn post_php_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
             die(ctx, &admin, &message, None, status)
         }
         super::edit_form_attachment::Saved::Ays => {
-            let referer = request.request("_wp_http_referer");
+            let referer = super::options::nonce_ays_referer(ctx, &request);
             super::options::nonce_ays(ctx, &admin, referer.as_deref())
         }
     }

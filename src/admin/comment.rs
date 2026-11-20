@@ -52,35 +52,14 @@ pub(crate) fn validated(ctx: &mut Ctx, referer: Vec<u8>) -> Result<Option<Vec<u8
     if referer.is_empty() {
         return Ok(None);
     }
-    let home = super::page::option_bytes(ctx, "home")?;
-    let origin_end = home
-        .iter()
-        .enumerate()
-        .skip(8)
-        .find(|(_, b)| **b == b'/')
-        .map_or(home.len(), |(at, _)| at);
-    let origin = home[..origin_end].to_vec();
-    let path = if referer.starts_with(b"/") && !referer.starts_with(b"//") {
-        &referer[..]
-    } else if referer.starts_with(&origin) && referer[origin.len()..].starts_with(b"/") {
-        &referer[origin.len()..]
-    } else {
-        return unsupported("comment.php referers outside the site");
-    };
-    if !path
-        .iter()
-        .all(|b| b.is_ascii_alphanumeric() || b"/._-?=&%#".contains(b))
-    {
-        return unsupported("comment.php referers with unusual characters");
-    }
-    Ok(Some(referer))
+    Ok(crate::login_post::wp_validate_redirect(ctx, &referer)?.filter(|r| !r.is_empty()))
 }
 
 /// wp_get_referer(): `_wp_http_referer`, else the Referer header, unless it
 /// is the current request.
 pub(crate) fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<Vec<u8>>> {
     let raw = match request
-        .request("_wp_http_referer")
+        .request_slashed("_wp_http_referer")
         .filter(|v| !v.is_empty())
     {
         Some(value) => unslash(&value),
@@ -147,11 +126,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Res
     // check_admin_referer( $nonce_action ).
     require_unhooked(ctx, "check_admin_referer")?;
     if !verify_nonce(ctx, request, &nonce_action)? {
-        let referer = request
-            .request("_wp_http_referer")
-            .filter(|v| !v.is_empty())
-            .map(|v| unslash(&v))
-            .or_else(|| ctx.http_referer.clone());
+        let referer = super::options::nonce_ays_referer(ctx, request);
         return nonce_ays(ctx, admin, referer.as_deref());
     }
     let noredir = request.request("noredir").is_some();
@@ -166,7 +141,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Res
     }
     let referer = wp_get_referer(ctx, request)?;
     let original = match request
-        .request("_wp_original_http_referer")
+        .request_slashed("_wp_original_http_referer")
         .filter(|v| !v.is_empty())
     {
         Some(value) => validated(ctx, unslash(&value))?,

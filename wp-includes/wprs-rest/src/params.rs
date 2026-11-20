@@ -295,6 +295,36 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.insert(0, ("id", Unported));
             args.insert(0, ("font_family_id", Unported));
         }
+        crate::menu_items::COLLECTION => {
+            // The posts controller's parameters for nav_menu_item (title and
+            // editor support, the nav_menu taxonomy), then the menu items
+            // controller's menu_order, order and orderby (per_page defaults
+            // to 100 in validate).
+            let any_int = Int {
+                min: None,
+                max: None,
+            };
+            args.extend([PAGE, PER_PAGE, ("search", Search)]);
+            args.extend([("after", Arg::DateTime), ("modified_after", Arg::DateTime)]);
+            args.extend([
+                ("before", Arg::DateTime),
+                ("modified_before", Arg::DateTime),
+            ]);
+            args.extend([("exclude", IntArray), ("include", IntArray)]);
+            args.push(("search_semantics", Enum(&["exact"])));
+            args.push(("offset", any_int));
+            args.push(("order", Enum(&["asc", "desc"])));
+            args.push(("orderby", Enum(PAGE_ORDERBY)));
+            args.push((
+                "search_columns",
+                Arg::EnumList(&["post_title", "post_content", "post_excerpt"]),
+            ));
+            args.push(("slug", Arg::Slugs));
+            args.push(("status", Arg::Statuses));
+            args.push(("tax_relation", Enum(&["AND", "OR"])));
+            args.extend([("menus", Arg::Terms), ("menus_exclude", Arg::Terms)]);
+            args.push(("menu_order", any_int));
+        }
         "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/blocks" | "/wp/v2/navigation" => {
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.extend([("after", Arg::DateTime), ("modified_after", Arg::DateTime)]);
@@ -482,7 +512,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         | r"/wp/v2/categories/(?P<id>[\d]+)"
         | r"/wp/v2/tags/(?P<id>[\d]+)"
         | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
-        | r"/wp/v2/menus/(?P<id>[\d]+)" => {
+        | r"/wp/v2/menus/(?P<id>[\d]+)"
+        | crate::menu_items::ITEM => {
             args.insert(0, ("id", Unported));
         }
         "/wp/v2/search" => {
@@ -878,6 +909,10 @@ pub(crate) fn validate<C: crate::RestContext>(
         lists: Vec::new(),
         term_objects: Vec::new(),
     };
+    if route == crate::menu_items::COLLECTION {
+        // $query_params['per_page']['default'] = 100.
+        query.per_page = 100;
+    }
     let mut invalid = Vec::new();
     for (name, arg) in args {
         let Some(value) = get.get(&key(name)) else {
@@ -905,6 +940,8 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | "/wp/v2/wp_pattern_category"
                                 | "/wp/v2/menus"
                                 | r"/wp/v2/menus/(?P<id>[\d]+)"
+                                | crate::menu_items::COLLECTION
+                                | crate::menu_items::ITEM
                                 | crate::font_families::FAMILIES
                                 | crate::font_families::FAMILY
                                 | crate::font_families::FACES

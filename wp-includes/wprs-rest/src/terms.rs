@@ -89,6 +89,19 @@ fn int(bytes: &[u8]) -> i64 {
     Value::String(bytes.to_vec()).to_int()
 }
 
+/// The registrations above by taxonomy name.
+pub(crate) fn by_name(name: &[u8]) -> Option<&'static Taxonomy> {
+    [
+        &CATEGORY,
+        &POST_TAG,
+        &LINK_CATEGORY,
+        &WP_PATTERN_CATEGORY,
+        &NAV_MENU,
+    ]
+    .into_iter()
+    .find(|tax| tax.name.as_bytes() == name)
+}
+
 pub(crate) fn invalid() -> RestErrorResponse {
     RestErrorResponse {
         code: "rest_term_invalid",
@@ -174,7 +187,7 @@ fn shared_term<C: RestContext>(ctx: &mut C, term: &Row) -> Result<bool, RestErro
 }
 
 /// taxonomy.php::get_term_link on plain permalinks.
-fn term_link<C: RestContext>(
+pub(crate) fn term_link<C: RestContext>(
     ctx: &mut C,
     tax: &Taxonomy,
     term: &Row,

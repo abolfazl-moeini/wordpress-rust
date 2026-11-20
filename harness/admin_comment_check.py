@@ -9,12 +9,14 @@ is restricted to the named disposable fixture databases.
 """
 import json
 import os
+import shutil
 import subprocess
 import threading
 import time
 from urllib.parse import urlencode
 
 import instance
+import fixed_clock
 import mail_capture
 from compare import differences, normalized
 
@@ -71,6 +73,10 @@ PROGRAMS = [
     ('bad-nonce', 'administrator', 'trashcomment', None, {}, None),
     ('referer-param', 'administrator', 'trashcomment', 'delete',
      {'_wp_http_referer': '/wp-admin/edit-comments.php?comment_status=all&paged=2&approved=1'}, None),
+    ('referer-param-backslash', 'administrator', 'trashcomment', 'delete',
+     {'_wp_http_referer': '/wp-admin/edit-comments.php?s=a\\b\\\\c'}, None),
+    ('bad-nonce-referer-backslash', 'administrator', 'trashcomment', None,
+     {'_wp_http_referer': '/wp-admin/edit-comments.php?s=a\\b\\\\c'}, None),
     ('referer-header', 'administrator', 'spamcomment', 'delete', {}, '{home}/wp-admin/edit-comments.php?comment_status=moderated'),
     ('referer-comment-php', 'administrator', 'trashcomment', 'delete',
      {'_wp_http_referer': '/wp-admin/comment.php?action=editcomment&c=1'}, None),
@@ -142,6 +148,10 @@ def cases(native, root, local, binary, config, selected, fetch):
     native.available(port)
     pristine = local / 'moderation-fixture-checkpoint.json'
     program_checkpoint = local / 'moderation-program-checkpoint.json'
+    # Every program starts from the same post-setup state (each restores it),
+    # so it is saved once; each program restores a private copy because
+    # rest-write-state.php deletes the checkpoint it restores.
+    setup_state = local / 'moderation-setup-checkpoint.json'
     payload = local / 'moderation-contract-private.json'
     admin_payload = local / 'moderation-admin-private.json'
     state = local / 'moderation-state-check.json'
@@ -149,18 +159,38 @@ def cases(native, root, local, binary, config, selected, fetch):
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
+    snapshot_php = str(root / 'harness/php/snapshot.php')
+    # The next program's checkpoint, before step and fixture transfer run in
+    # the previous program's compare+restore chain.
+    next_checkpoint = local / 'moderation-next-checkpoint.json'
+    ready = local / 'moderation-ready-check.json'
+
+    def chain(*steps):
+        # One WP-CLI process for several harness scripts (harness/php/chain.php):
+        # a WordPress boot less per step.
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+
+    def checked(mode, path=state):
+        result = json.loads(path.read_text())
+        if mode == 'transfer' and not result['passed']:
+            raise RuntimeError('Moderation fixture transfer differs (' + current[0] + ')')
+        return result
+
+    def prepare_program_checkpoint(target=program_checkpoint):
+        target.unlink(missing_ok=True)
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+            shutil.copyfileobj(source, output)
 
     def oracle(mode):
         native.wp('eval-file', str(php), mode, str(payload))
 
     def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
-        result = json.loads(state.read_text())
-        if mode == 'transfer' and not result['passed']:
-            raise RuntimeError('Moderation fixture transfer differs (' + current[0] + ')')
-        return result
+        native.wp('eval-file', snapshot_php, mode, str(state))
+        return checked(mode)
 
-    for stale in (payload, admin_payload):
+    for stale in (payload, admin_payload, setup_state, next_checkpoint, ready):
         stale.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     rows = []
@@ -174,9 +204,11 @@ def cases(native, root, local, binary, config, selected, fetch):
         users = json.loads(admin_payload.read_text())['users']
         oracle('setup')
         data = json.loads(payload.read_text())
+        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
         with (local / 'moderation-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Moderation target exited; inspect moderation-server.log')
@@ -191,31 +223,46 @@ def cases(native, root, local, binary, config, selected, fetch):
             screen_rows = []
             if SCREEN_SUITE in suites:
                 current[0] = 'screens'
-                native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
-                oracle('screens')
-                snapshot('transfer')
+                prepare_program_checkpoint()
+                chain([php, 'screens', payload], [snapshot_php, 'transfer', state])
+                checked('transfer')
                 for name, role, query in SCREENS:
                     query = query.replace('{post}', str(data['ids']['published'])).replace('{page}', str(data['ids']['page']))
                     path = '/wp-admin/edit-comments.php' + ('?' + query if query else '')
                     errors, stable = [], False
                     for _attempt in range(3):
-                        errors, stable = send(fetch, base, path, {'Cookie': users[role]['cookie']},
+                        # A screen GET writes nothing dated: it may share the
+                        # previous step's second (NORMALISE.md "Fixed clock").
+                        errors, stable = send(fetch, base, path, {'Cookie': users[role]['cookie']}, distinct=False,
                                               dump=local / f'edit-comments-{name}' if os.environ.get('WPRS_DUMP') else None)
                         if stable:
                             break
                     screen_rows.append({'id': name, 'passed': stable and not errors, 'errors': errors})
                 native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
             programs = [(p, r, None, n, q, h) for p, r, n, q, h in BULK_PROGRAMS] + PROGRAMS
-            for name, role, action, nonce, extra, referer in (programs if SUITE in suites else []):
+            programs = programs if SUITE in suites else []
+            # True once the previous program's chain has restored the setup
+            # state, run this program's before step on it and transferred the
+            # result: what this program's first attempt would run first. Its
+            # checkpoint is then already in place (prepared before that chain).
+            prepared = False
+            for index, (name, role, action, nonce, extra, referer) in enumerate(programs):
                 current[0] = name
+                following = programs[index + 1][0] if index + 1 < len(programs) else None
                 for _attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    restored = False
                     try:
-                        data['case'] = {'program': name}
-                        payload.write_text(json.dumps(data))
-                        oracle('before')
-                        data = json.loads(payload.read_text())
-                        snapshot('transfer')
+                        if prepared:
+                            prepared = False
+                            data = json.loads(payload.read_text())
+                            checked('transfer', ready)
+                        else:
+                            prepare_program_checkpoint()
+                            data['case'] = {'program': name}
+                            payload.write_text(json.dumps(data))
+                            chain([php, 'before', payload], [snapshot_php, 'transfer', state])
+                            data = json.loads(payload.read_text())
+                            checked('transfer')
                         wpnonce = data['nonces'][role][nonce] if nonce else '0123456789'
                         if action is None:
                             targets = {f'{{t{i}}}': str(t) for i, t in enumerate(data.get('targets', []))}
@@ -238,11 +285,31 @@ def cases(native, root, local, binary, config, selected, fetch):
                             sent = mail_capture.count()
                             if sent != MAIL.get(name, 0):
                                 errors.append({'field': 'mail-count', 'expected': MAIL.get(name, 0), 'reference': sent})
-                            after = snapshot('compare')
+                            steps = [[snapshot_php, 'compare', state], [checkpoint_php, 'restore', program_checkpoint]]
+                            if following:
+                                # The next program's first attempt, chained:
+                                # its checkpoint (the setup state), a cache
+                                # flush (the restore bypasses the object
+                                # cache), its before step and its transfer.
+                                prepare_program_checkpoint(next_checkpoint)
+                                data['case'] = {'program': following}
+                                payload.write_text(json.dumps(data))
+                                steps += [[root / 'harness/php/cache-flush.php'], [php, 'before', payload],
+                                          [snapshot_php, 'transfer', ready]]
+                            try:
+                                chain(*steps)
+                            finally:
+                                # The restore deletes the checkpoint it applied.
+                                restored = not program_checkpoint.exists()
+                            if following:
+                                next_checkpoint.rename(program_checkpoint)
+                                prepared = True
+                            after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        if not restored:
+                            native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     if stable:
                         break
                 else:
@@ -264,6 +331,9 @@ def cases(native, root, local, binary, config, selected, fetch):
             payload.unlink(missing_ok=True)
             admin_payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
+            next_checkpoint.unlink(missing_ok=True)
+            ready.unlink(missing_ok=True)
             mail_capture.reset()
     out = []
     if SUITE in suites:
@@ -275,11 +345,11 @@ def cases(native, root, local, binary, config, selected, fetch):
     return out
 
 
-def send(fetch, base, path, headers, dump=None):
+def send(fetch, base, path, headers, dump=None, distinct=True):
     """GET the same path from both servers at once; returns (errors, stable)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     responses = {}
-    time.sleep(1.1 - time.time() % 1)
+    fixed_clock.step(distinct)
     started = int(time.time())
 
     def run(side):
@@ -289,7 +359,7 @@ def send(fetch, base, path, headers, dump=None):
         thread.start()
     for thread in threads:
         thread.join()
-    if int(time.time()) != started:
+    if not fixed_clock.active() and int(time.time()) != started:
         return [], False
     for side in origins:
         if side not in responses:

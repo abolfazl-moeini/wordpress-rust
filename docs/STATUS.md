@@ -39,8 +39,12 @@ capabilities) and M5 (REST reads).
   revisions, trash and force-delete; comment create/update/trash/delete
   (not notes); wp-links-opml.php (writes verified with database state).
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
-  builders and canonical redirects (unit postname variant: 420 of 698 sampled
-  HTTP cases pass); pretty comment links and speculative-loading scripts.
+  builders and canonical redirects, pretty comment links and speculative-loading
+  scripts. Front-end HTTP parity, 2026-11-21 (main + this branch): unit family,
+  full corpus (`WPRS_CORPUS_LIMIT=0`, 12 variants x 1875 requests incl. classic
+  Twenty Twenty-One and the 2023/2024 block themes) fails only `locale-*` (deferred)
+  and the i18n language switcher on entry:login, rest:index, rest:pretty-index;
+  smoke `suite http:` 759 of 759 pass; scale family (default limit) passes.
 - Front end (Twenty Twenty-Five, plain permalinks): complete block-theme
   documents through template-canvas.php (wp_head styles queue, global styles,
   block supports, scripts, fonts, footer): home, paged, single posts and
@@ -50,6 +54,10 @@ capabilities) and M5 (REST reads).
   Latest-posts (excerpts, author, dates, category/author filters, legacy and
   grid layouts): 132 exact probes (`harness/latest_posts_check.py`). Featured
   images with a thumbnail, `full_post` content and string categories refuse.
+- Front end, final 2026-11-21: nested navigation-link submenus, site-logo block,
+  custom-header support, toolbar updates node ported (navigation_items_check 144/144).
+  Still refusing: playlist tracks, legacy widget with id/idBase, widget group inner
+  blocks, responsive/pseudo block-style nodes in stylesheet.rs, gallery array sizes.
 - Logged-in TT5 pages: persisted cookie sessions, role/capability-visible private
   posts, toolbar nodes/assets/bump styles, body classes, comment edit links,
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
@@ -57,11 +65,13 @@ capabilities) and M5 (REST reads).
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
 - Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
   text and COMM frames in any encoding, genre references, Xing/Info VBR headers
-  with or without a LAME tag (3.90+), TXXX/WXXX/URL/PRIV/UFID/PCNT/POPM/RBUF/POSS/ENCR/GRID/SEEK/AENC/OWNE/COMR/SIGN/ASPI/ETCO/SYTC/MLLT/RGAD/RVA2/EQU2/RVAD/EQUA/RVRB/GEOB/SYLT/CHAP frames, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+  with or without a LAME tag (3.90+), TXXX/WXXX/URL/PRIV/UFID/PCNT/POPM/RBUF/POSS/ENCR/GRID/SEEK/AENC/OWNE/COMR/SIGN/ASPI/ETCO/SYTC/MLLT/RGAD/RVA2/EQU2/RVAD/EQUA/RVRB/GEOB/SYLT/CHAP frames, USER/USLT/LINK frames and ASCII MCDI, ID3v1/1.1 tags after CBR streams (Latin-1 bytes that are not UTF-8 save no metadata, as wpdb rejects them), H.264 MP4 with or without an AAC audio track), REST edit/post-process/sideload, upload.php, attachment post.php,
   media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
-  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 253
-  programs). Refused: local-URL oEmbeds, cover art and other non-text ID3 frames (APIC, CTOC, ...),
-  VBRI headers and LAME tags before 3.90, ID3v1/APE tags, YouTube/Vimeo.
+  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 284
+  programs). Refused: local-URL oEmbeds, IPLS, binary MCDI and other non-text ID3 frames (non-GIF/JPEG/PNG APIC, CTOC, ...),
+  VBRI headers and LAME tags before 3.90, ID3v1 text in the media-modal description path and ID3v1 after Xing streams, YouTube/Vimeo.
+  Media 2026-11-21 (final): MP4 also covers moov-after-mdat, rotated tracks and iTunes ilst tags; still refused:
+  audio-only MP4/M4A/mov/webm, other udta items, HEVC/other codecs, version-1 headers. Worklist was empty.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
@@ -92,6 +102,10 @@ capabilities) and M5 (REST reads).
   auto-draft or trashed posts and pages is ported; other owned content,
   mail (reset, new user, password/email change) and the user-new.php and
   user-edit.php forms (random `data-pw`, owner rule pending) refuse.
+- Admin agent final note (2026-11-21): users.php also handles orderby=post_count
+  and role=a,b; plugins.php validates plugin paths (plugin_basename/validate_file).
+  Still refusing: orderby=meta_value, array users.php/plugins.php arguments,
+  plugin files needing real plugin PHP, themes-not-installed (PHP fatal).
 - Settings: options-discussion.php (with the forced-default avatar picker),
   options-media.php, options-privacy.php (set-privacy-page, missing/trashed
   page errors, create-privacy-page, the policy guide with its suggested
@@ -111,6 +125,10 @@ capabilities) and M5 (REST reads).
   list item and button (`site-editor:administrator:pattern-overrides`);
   post-meta/post-data/term-data values and image overrides still refuse.
   Next: re-measure M6 (docs/M6-E2E.md) with TT4 active.
+- Block editor, 2026-11-21 (final): M6 setup now activates TT1 on wprs
+  (`[themes] installed`); navigation.spec.js 23/25. Left: classic-theme REST
+  routes (block-types/patterns) and the TT1 front-end wp_styles_for_blocks
+  transient differ from PHP.
 - Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
@@ -139,7 +157,9 @@ capabilities) and M5 (REST reads).
   (lists, media library, settings, dashboard, themes.php, block editor
   and block widgets editor with the core widgets' admin scripts; themes,
   global-styles and pattern-category REST), nav-menus.php's Edit Menus view
-  and Manage Locations tab with its save. Done; leftovers: nav-menus.php's
+  and Manage Locations tab with its save; switching block theme <-> TT1 from
+  themes.php (sidebars, menu locations, wp_classic_sidebars), listed when
+  `wprs.toml` `[themes] installed` names it. Done; leftovers: nav-menus.php's
   other write actions (add/update/delete menu, menu items), customize.php,
   and the block-types and block-patterns REST routes refuse for classic themes.
 

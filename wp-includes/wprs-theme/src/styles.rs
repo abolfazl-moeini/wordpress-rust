@@ -133,7 +133,15 @@ pub(crate) fn style_tag<C: ThemeContext>(
     if let Some(src) = &style.src {
         require_unhooked(ctx, "style_loader_src")?;
         require_unhooked(ctx, "style_loader_tag")?;
-        let href = [src.as_slice(), b"?ver=", style.ver.as_bytes()].concat();
+        // WP_Styles::_css_href: a relative src gets the base URL (site_url()).
+        let absolute =
+            src.starts_with(b"http://") || src.starts_with(b"https://") || src.starts_with(b"//");
+        let base = if absolute {
+            Vec::new()
+        } else {
+            crate::page::site_url(ctx, "")?
+        };
+        let href = [&base, src.as_slice(), b"?ver=", style.ver.as_bytes()].concat();
         let href = esc_url(ctx, &href)?;
         let id = esc_attr(ctx, style.handle.as_bytes())?;
         out.extend(

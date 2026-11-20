@@ -522,6 +522,21 @@ pub fn wp_get_attachment_image_with<C: ThemeContext>(
     attr: &[(Vec<u8>, Value)],
     post_thumbnail: bool,
 ) -> Result<Vec<u8>, ThemeError> {
+    wp_get_attachment_image_resized(ctx, id, size, attr, post_thumbnail, None)
+}
+
+/// wp_get_attachment_image_with() under the site-logo block's
+/// `wp_get_attachment_image_src` filter: with a non-empty `width` and a
+/// source image of known size, the returned width is `width` and the height
+/// keeps the ratio.
+pub fn wp_get_attachment_image_resized<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+    attr: &[(Vec<u8>, Value)],
+    post_thumbnail: bool,
+    logo_width: Option<f64>,
+) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(
         ctx,
         &[
@@ -536,9 +551,18 @@ pub fn wp_get_attachment_image_with<C: ThemeContext>(
         // image_downsize() finds no URL or image metadata: no image.
         return Ok(Vec::new());
     };
-    let Some((src, width, height)) = image_downsize(ctx, &attachment, size)? else {
+    let Some((src, mut width, mut height)) = image_downsize(ctx, &attachment, size)? else {
         return Ok(Vec::new());
     };
+    if let Some(wanted) = logo_width
+        && wanted != 0.0
+        && width != 0
+        && height != 0
+    {
+        let adjusted = wanted / (width as f64 / height as f64);
+        width = wanted as i64;
+        height = adjusted as i64;
+    }
     image_tag(
         ctx,
         id,

@@ -519,60 +519,39 @@ pub fn render<C: ThemeContext>(
         // later in the_content.
         Some(b"core/shortcode") => wprs_formatting::autop::wpautop(inner, true)
             .map_err(|e| ThemeError::Unsupported(format!("wpautop: {e:?}")))?,
-        Some(b"core/site-logo") => {
-            // get_theme_mod() reads the mods of get_stylesheet(), bundled
-            // or classic.
-            let stylesheet = match wprs_options::get(ctx, "stylesheet", None)? {
-                Value::String(stylesheet) => stylesheet,
-                _ => return unsupported("non-string stylesheet option"),
-            };
-            let stylesheet = String::from_utf8_lossy(&stylesheet).into_owned();
-            let mods = wprs_options::get(ctx, &format!("theme_mods_{stylesheet}"), None)?;
-            let logo = if let Value::Array(mods) = mods {
-                registry::array_get(&mods, &["custom_logo"])
-                    .cloned()
-                    .unwrap_or(Value::Bool(false))
-            } else {
-                Value::Bool(false)
-            };
-            let logo = apply_filters(ctx, "theme_mod_custom_logo", logo, &[]);
-            if logo.to_bool() {
-                return unsupported("custom logo image rendering");
-            }
-            let html = apply_filters(
-                ctx,
-                "get_custom_logo",
-                Value::String(Vec::new()),
-                &[Value::Int(0)],
-            );
-            if html.to_bool() {
-                return unsupported("filtered custom logo rendering");
-            }
-            return Ok(Some(Vec::new()));
-        }
         Some(b"core/navigation-link") => {
             if !crate::navigation_items::should_render(ctx, block)? {
                 return Ok(Some(Vec::new()));
-            }
-            if !block.inner_blocks.is_empty() {
-                return unsupported("navigation link submenu");
             }
             let Some(label) =
                 string(block, "label").filter(|label| !label.is_empty() && label != b"0")
             else {
                 return Ok(Some(Vec::new()));
             };
+            // The callback renders its inner blocks first (inter-block text is
+            // dropped) to see whether any item will display.
+            let mut inner_html = Vec::new();
+            for child in &block.inner_blocks {
+                inner_html.extend(
+                    wprs_blocks::render::render(ctx, child)
+                        .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
+                );
+            }
+            let trimmed = wprs_php::functions::trim_default(&inner_html);
+            let has_submenu = !trimmed.is_empty() && trimmed != b"0";
             let plain_label = |value: &[u8]| !value.iter().any(|byte| b"<&\\\0".contains(byte));
             if !plain_label(&label) {
                 return unsupported("navigation label post KSES");
             }
             let is_active = crate::navigation_items::is_active(ctx, block)?;
-            let classes: &[u8] = if is_active {
-                b"wp-block-navigation-item current-menu-item"
-            } else {
-                b"wp-block-navigation-item"
-            };
-            let attrs = wrapper(ctx, block, classes)?;
+            let mut classes = b"wp-block-navigation-item".to_vec();
+            if has_submenu {
+                classes.extend(b" has-child");
+            }
+            if is_active {
+                classes.extend(b" current-menu-item");
+            }
+            let attrs = wrapper(ctx, block, &classes)?;
             let mut html = [
                 b"<li ".as_slice(),
                 &attrs,
@@ -626,7 +605,20 @@ pub fn render<C: ThemeContext>(
                     .concat(),
                 );
             }
-            html.extend(b"</a></li>");
+            html.extend(b"</a>");
+            if has_submenu {
+                if crate::navigation_items::context(ctx, "showSubmenuIcon")
+                    .is_some_and(|value| value.to_bool())
+                {
+                    html.extend(b"<span class=\"wp-block-navigation__submenu-icon\">");
+                    html.extend(crate::navigation::SUBMENU_ICON);
+                    html.extend(b"</span>");
+                }
+                html.extend(b"<ul class=\"wp-block-navigation__submenu-container\">");
+                html.extend(&inner_html);
+                html.extend(b"</ul>");
+            }
+            html.extend(b"</li>");
             html
         }
         Some(b"core/navigation") => {
@@ -1648,7 +1640,14 @@ pub fn render<C: ThemeContext>(
                 Value::String(s) => s,
                 _ => return unsupported("non-string bloginfo name"),
             };
-            if title.iter().all(|b| b" \t\n\r\0\x0b".contains(b)) {
+            // ! trim( $site_title ): "0" is falsy too.
+            let blank = |b: &u8| b" \t\n\r\0\x0b".contains(b);
+            let from = title.iter().position(|b| !blank(b)).unwrap_or(title.len());
+            let to = title
+                .iter()
+                .rposition(|b| !blank(b))
+                .map_or(from, |at| at + 1);
+            if from == to || &title[from..to] == b"0" {
                 return Ok(Some(Vec::new()));
             }
             title = escape_html(ctx, &title)?;

@@ -1155,13 +1155,27 @@ pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Opt
             id3.insert(key.into(), value);
         }
         out.insert("meta".into(), Json::Object(id3));
-        if meta_value_int(ctx, id, "_thumbnail_id")? != 0 {
-            return unsupported("audio and video attachments with a featured image");
+        let thumbnail = meta_value_int(ctx, id, "_thumbnail_id")?;
+        if thumbnail != 0 {
+            // get_post_thumbnail_id() through post_thumbnail_id.
+            require_unhooked(ctx, "post_thumbnail_id")?;
+            for (key, size) in [("image", b"full".as_slice()), ("thumb", b"thumbnail")] {
+                if let Some((src, width, height)) =
+                    wprs_theme::attachment::wp_get_attachment_image_src(ctx, thumbnail, size)
+                        .map_err(|e| e.to_string())?
+                {
+                    out.insert(
+                        key.into(),
+                        json!({"src": lossy(&src), "width": width, "height": height}),
+                    );
+                }
+            }
+        } else {
+            let src = mime_type_icon(ctx, file.as_bytes(), &mime)?;
+            let icon = json!({"src": src, "width": 48, "height": 64});
+            out.insert("image".into(), icon.clone());
+            out.insert("thumb".into(), icon);
         }
-        let src = mime_type_icon(ctx, file.as_bytes(), &mime)?;
-        let icon = json!({"src": src, "width": 48, "height": 64});
-        out.insert("image".into(), icon.clone());
-        out.insert("thumb".into(), icon);
     }
     // get_compat_media_markup(): no attachment taxonomies or fields.
     for hook in [

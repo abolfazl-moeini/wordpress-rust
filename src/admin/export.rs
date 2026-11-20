@@ -141,9 +141,9 @@ struct Args {
 
 fn args(request: &Request) -> Result<Args> {
     let get = |name: &str| -> Result<Option<Vec<u8>>> {
-        match request.get.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+        match request.get_value_slashed(name) {
             None => Ok(None),
-            Some(Value::String(s)) => Ok(Some(super::options::unslash(s))),
+            Some(Value::String(s)) => Ok(Some(super::options::unslash(&s))),
             Some(_) => unsupported(&format!("array {name} export arguments")),
         }
     };

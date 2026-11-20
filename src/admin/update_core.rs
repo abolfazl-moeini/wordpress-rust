@@ -20,9 +20,9 @@ fn can(ctx: &mut Ctx, admin: &mut Admin, cap: &str) -> Result<bool> {
 }
 
 fn get_value(request: &Request, name: &str) -> Result<Option<Vec<u8>>> {
-    match request.get.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+    match request.get_value_slashed(name) {
         None => Ok(None),
-        Some(Value::String(s)) => Ok(Some(super::options::unslash(s))),
+        Some(Value::String(s)) => Ok(Some(super::options::unslash(&s))),
         Some(_) => unsupported("array update-core.php arguments"),
     }
 }

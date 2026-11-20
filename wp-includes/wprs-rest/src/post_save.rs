@@ -442,7 +442,11 @@ pub(crate) fn unique_post_slug<C: RestContext>(
                 ty.name
             )
         };
-        Ok(!ctx.query_column(&sql)?.is_empty())
+        // $wpdb->get_var: a found '' or '0' slug is falsy.
+        Ok(ctx
+            .query_column(&sql)?
+            .first()
+            .is_some_and(|found| !found.is_empty() && found != b"0"))
     };
     let taken = check(ctx, &slug)?;
     let bad = if ty.hierarchical {
@@ -1251,10 +1255,12 @@ pub(crate) fn after_insert_revision<C: RestContext>(ctx: &mut C, id: i64) -> Res
     let post_type = ctx.query_column(&format!(
         "SELECT post_type FROM {prefix}posts WHERE ID = {id}"
     ))?;
-    if post_type
-        .first()
-        .is_some_and(|t| matches!(t.as_slice(), b"wp_font_family" | b"wp_font_face"))
-    {
+    if post_type.first().is_some_and(|t| {
+        matches!(
+            t.as_slice(),
+            b"wp_font_family" | b"wp_font_face" | b"nav_menu_item"
+        )
+    }) {
         return Ok(());
     }
     if !ctx

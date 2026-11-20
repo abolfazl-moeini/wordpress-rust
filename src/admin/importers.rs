@@ -113,8 +113,10 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             return unsupported("a cached wordpress.org importer list");
         }
     }
-    let invalid = match request.get.get(&Key::from_bytes(b"invalid".to_vec())) {
-        Some(Value::String(s)) if !s.is_empty() && s != b"0" => Some(super::options::unslash(s)),
+    // import.php reads $_GET['invalid'] without wp_unslash(): the slashed
+    // value is compared and printed.
+    let invalid = match request.get_value_slashed("invalid") {
+        Some(Value::String(s)) if !s.is_empty() && s != b"0" => Some(s),
         Some(Value::String(_)) | None => None,
         Some(_) => return unsupported("array invalid arguments"),
     };

@@ -49,6 +49,7 @@ mod redirect;
 mod reusable_block;
 pub mod script_modules;
 mod search;
+mod site_logo;
 pub mod style_engine;
 mod styles;
 pub mod stylesheet;
@@ -201,6 +202,13 @@ pub trait ThemeContext:
     /// template hooks see. Template files are compiled in, never read.
     fn abspath(&self) -> Vec<u8> {
         b"/".to_vec()
+    }
+    /// check_theme_switched(), hooked to `init` at priority 99: the
+    /// `after_switch_theme` callbacks once after a theme switch.
+    fn check_theme_switched(&mut self) -> Result<(), ThemeError> {
+        Err(ThemeError::Unsupported(
+            "the first request after a theme switch".into(),
+        ))
     }
     /// pluggable.php::wp_hash( $data ) with the default auth scheme.
     fn theme_hash(&mut self, _data: &[u8]) -> Result<Vec<u8>, ThemeError> {

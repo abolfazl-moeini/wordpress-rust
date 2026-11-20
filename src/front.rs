@@ -249,8 +249,12 @@ pub(crate) fn serve(
             get: &get,
             post: &post,
             path,
+            // PHP_SELF is the requested path: the reference serves /INDEX.PHP
+            // from index.php on a case-insensitive file system.
             script: if trackback_entry {
                 "wp-trackback.php"
+            } else if path.eq_ignore_ascii_case("/index.php") {
+                path.trim_start_matches('/')
             } else {
                 "index.php"
             },

@@ -1,7 +1,9 @@
 name: Checks
+# Manual only: the merge queue (~/developer/bin/mergeq) runs these checks and
+# the full differential gate before anything reaches main. Running on every
+# push of agent, ready/* branches and queue tags used up the Actions budget
+# (288 runs in a day, 2026-11-20).
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 jobs:
   rust-and-harness:

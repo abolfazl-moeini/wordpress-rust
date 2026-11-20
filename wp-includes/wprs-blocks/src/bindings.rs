@@ -187,6 +187,16 @@ pub(crate) fn process<C: RenderContext>(
         let Some(value) = value else {
             continue;
         };
+        if matches!(source, Source::PostData | Source::TermData) && is_navigation(block_type) {
+            // navigation-link and navigation-submenu `url` has no HTML
+            // source: only the render callback reads the value.
+            if let Some(slot) = computed.values.iter_mut().find(|(a, _)| a == attribute) {
+                slot.1 = value;
+            } else {
+                computed.values.push((attribute, value));
+            }
+            continue;
+        }
         if !matches!(
             source,
             Source::PatternOverrides | Source::PostData | Source::PostMeta | Source::TermData

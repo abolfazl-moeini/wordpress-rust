@@ -139,7 +139,7 @@ def wprs_config(e):
     lines = ['[database]', 'host = "127.0.0.1"', f'port = {instance.MYSQL_PORT}', f'name = "{WPRS_DB}"',
              'user = "wprs_test"', 'password = ' + json.dumps(c['wprs_password']), 'charset = "utf8mb4"',
              'prefix = "wp_"', '[mail]', 'transport = "log"', 'log_path = ' + json.dumps(str(M6 / 'wprs-mail.jsonl')),
-             '[wordpress]']
+             '[themes]', 'installed = ["twentytwentyone"]', '[wordpress]']
     lines += [f'{k} = {json.dumps(v)}' for k, v in c['salts'].items()]
     load_native()['private_file'](path, '\n'.join(lines) + '\n')
     return path

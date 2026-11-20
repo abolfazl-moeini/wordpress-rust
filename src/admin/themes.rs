@@ -45,15 +45,21 @@ impl Installed {
     }
 }
 
-/// The compiled classic theme that is active. The compiled classic themes
-/// ship in every wprs install root, while a WordPress site has a classic
-/// theme's directory only when it was installed; the active one certainly
-/// was, so only it is listed.
+/// The compiled classic themes `wprs.toml` names under `[themes] installed`.
+pub(crate) static INSTALLED_CLASSIC_THEMES: std::sync::OnceLock<Vec<String>> =
+    std::sync::OnceLock::new();
+
+/// The compiled classic themes the site has installed. They ship in every
+/// wprs install root, while a WordPress site has a classic theme's directory
+/// only when it was installed: the ones `[themes] installed` names, and the
+/// active one, which certainly was.
 fn classic_installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
     let mut out = Vec::new();
     let active = wprs_theme::classic::active(ctx).map_err(|e| e.to_string())?;
+    let configured = INSTALLED_CLASSIC_THEMES.get();
     for theme in wprs_theme::ThemeContext::classic_themes(ctx) {
-        if active.is_none_or(|a| a.stylesheet.stylesheet() != theme.stylesheet()) {
+        let named = configured.is_some_and(|names| names.iter().any(|n| n == theme.stylesheet()));
+        if !named && active.is_none_or(|a| a.stylesheet.stylesheet() != theme.stylesheet()) {
             continue;
         }
         let files = theme.files();
@@ -83,7 +89,8 @@ const TEMPLATES: &str = include_str!("templates/themes.html");
 pub(crate) const UPDATE_NOTICES: &str = include_str!("templates/update_notices.html");
 
 /// The query arguments themes.php reads.
-const KNOWN: [&str; 14] = [
+const KNOWN: [&str; 15] = [
+    "_wp_http_referer",
     "action",
     "stylesheet",
     "_wpnonce",
@@ -818,13 +825,13 @@ fn check_referer(
 ) -> Result<Option<Response>> {
     require_unhooked(ctx, "check_admin_referer")?;
     let nonce = request
-        .request("_wpnonce")
+        .request_slashed("_wpnonce")
         .map(|n| super::options::unslash(&n))
         .unwrap_or_default();
     if super::media_ajax::verify_nonce(ctx, &nonce, &lossy(action))? {
         return Ok(None);
     }
-    let referer = request.request("_wp_http_referer");
+    let referer = super::options::nonce_ays_referer(ctx, request);
     super::options::nonce_ays(ctx, admin, referer.as_deref()).map(Some)
 }
 
@@ -879,9 +886,6 @@ fn action_request(
                 )
                 .map(Some);
             };
-            if theme.bundled.is_none() {
-                return unsupported("switching to a classic theme");
-            }
             super::theme_switch::switch_theme(ctx, theme.stylesheet)?;
             redirect(ctx, admin, "themes.php?activated=true")
         }

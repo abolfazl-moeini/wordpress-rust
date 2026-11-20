@@ -4,8 +4,10 @@
 //! padding or CRC, and tile the rest of the file, after an optional ID3v2
 //! tag of common text frames (id3v2()), or one led by a Xing/Info header
 //! (with or without a LAME tag, lame_tag()) whose frames may differ in
-//! bitrate. Anything else (other ID3v2 frames, ID3v1/APE/Lyrics tags, VBRI
-//! headers, LAME tags older than 3.90, free format, other layers or versions,
+//! bitrate. A trailing plain-ASCII ID3v1 tag is read after CBR and Xing/Info
+//! streams (id3v1()); Fraunhofer VBRI headers read like Xing ones
+//! (vbri_header()). Anything else (other ID3v2 frames, APE/Lyrics tags,
+//! LAME tags older than 3.90, free format, other layers or versions,
 //! variable frames) refuses; so does the minimal MP4 shape
 //! read_video_metadata() reads.
 use crate::MediaError;
@@ -17,6 +19,8 @@ pub enum AudioValue {
     Float(f64),
     Bool(bool),
     Text(String),
+    /// A nested array, such as the `audio` entry of video metadata.
+    Array(Vec<(&'static str, AudioValue)>),
 }
 
 fn unsupported<T>(what: &str) -> Result<T, MediaError> {
@@ -307,8 +311,86 @@ fn registration_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
 pub type Tags = Vec<(&'static str, String)>;
 
 fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
+    id3v2_with_cover(data).map(|(offset, comments, _)| (offset, comments))
+}
+
+/// The first attached picture of an ID3v2 tag (`$info['id3v2']['APIC']`,
+/// reset()) with a displayable GIF, JPEG or PNG: wp_read_audio_metadata()'s
+/// `$metadata['image']`.
+pub struct Cover {
+    pub mime: &'static str,
+    pub width: i64,
+    pub height: i64,
+    pub data: Vec<u8>,
+}
+
+/// getID3's APIC frame (ID3v2.3/2.4): `Ok(None)` for a frame with no picture
+/// data, which sets no image. Pictures the port cannot describe like getID3
+/// (no description terminator, no data, an unknown image type) refuse.
+fn apic_frame(version: u8, frame: &[u8]) -> Result<Option<Cover>, MediaError> {
+    let Some(&encoding) = frame.first() else {
+        return unsupported("empty ID3v2 APIC frames");
+    };
+    if (version == 3 && encoding > 1) || encoding > 3 {
+        return unsupported("ID3v2 APIC frames with invalid text encodings");
+    }
+    let terminator: &[u8] = if matches!(encoding, 1 | 2) {
+        b"\0\0"
+    } else {
+        b"\0"
+    };
+    let find = |from: usize, needle: &[u8]| {
+        frame
+            .get(from..)
+            .and_then(|rest| rest.windows(needle.len()).position(|w| w == needle))
+            .map(|p| p + from)
+    };
+    let Some(mime_end) = find(1, b"\0") else {
+        return unsupported("ID3v2 APIC frames without a MIME type terminator");
+    };
+    // The picture type byte, then the description.
+    let offset = mime_end + 2;
+    if offset >= frame.len() {
+        return unsupported("ID3v2 APIC frames without picture data");
+    }
+    let Some(mut end) = find(offset, terminator) else {
+        return unsupported("ID3v2 APIC frames without a description terminator");
+    };
+    if frame.get(end + terminator.len()) == Some(&0) {
+        // strpos() fooled by the second byte of a Unicode character.
+        end += 1;
+    }
+    let picture = frame.get(end + terminator.len()..).unwrap_or_default();
+    if picture.is_empty() {
+        return Ok(None);
+    }
+    let Some(size) = crate::image::getimagesize(picture)? else {
+        return unsupported("ID3v2 APIC pictures that are not GIF, JPEG or PNG");
+    };
+    if !(1..=3).contains(&size.image_type) || size.width == 0 || size.height == 0 {
+        return unsupported("ID3v2 APIC pictures that are not GIF, JPEG or PNG");
+    }
+    Ok(Some(Cover {
+        mime: size.mime,
+        width: size.width,
+        height: size.height,
+        data: picture.to_vec(),
+    }))
+}
+
+/// The embedded picture wp_read_audio_metadata() attaches as the cover of an
+/// MP3 (the same files read_audio_metadata() accepts). Files under 170 bytes
+/// keep only their size, so they have none.
+pub fn audio_cover(data: &[u8]) -> Result<Option<Cover>, MediaError> {
+    if data.len() < 170 {
+        return Ok(None);
+    }
+    Ok(id3v2_with_cover(data)?.2)
+}
+
+fn id3v2_with_cover(data: &[u8]) -> Result<(usize, Tags, Option<Cover>), MediaError> {
     if !data.starts_with(b"ID3") {
-        return Ok((0, Vec::new()));
+        return Ok((0, Vec::new(), None));
     }
     let header = data.get(..10).unwrap_or_default();
     if header.len() < 10 || !matches!(header[3], 3 | 4) || header[4] != 0 || header[5] != 0 {
@@ -327,6 +409,8 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
     let mut comments: Tags = Vec::new();
     let mut total = None;
     let mut genres: Vec<String> = Vec::new();
+    let mut cover = None;
+    let mut first_picture = true;
     let mut at = 0;
     while at + 10 <= body.len() {
         let id = &body[at..at + 4];
@@ -365,6 +449,17 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
             at += 10 + length;
             continue;
         }
+        if id == b"APIC" {
+            // Only the first picture counts; the others are parsed (and refuse
+            // when malformed) but never read.
+            let picture = apic_frame(version, frame)?;
+            if first_picture {
+                first_picture = false;
+                cover = picture;
+            }
+            at += 10 + length;
+            continue;
+        }
         if let Some((name, value)) = link_or_user_text(version, id, frame)? {
             if value.contains(['<', '&', '>']) {
                 return unsupported("ID3v2 text with markup");
@@ -372,6 +467,22 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
             if !comments.iter().any(|(n, _)| *n == name) {
                 comments.push((name, value));
             }
+            at += 10 + length;
+            continue;
+        }
+        if let Some((name, value)) = lyric_terms_or_link(version, id, frame)? {
+            if value.contains(['<', '&', '>']) {
+                return unsupported("ID3v2 text with markup");
+            }
+            if !comments.iter().any(|(n, _)| *n == name) {
+                comments.push((name, value));
+            }
+            at += 10 + length;
+            continue;
+        }
+        if matches!(id, b"USLT" | b"USER" | b"MCDI" | b"LINK") {
+            // A frame of these types that adds no comment (empty or "0"
+            // text, no URL) has been parsed without a warning.
             at += 10 + length;
             continue;
         }
@@ -545,7 +656,7 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
             comments.push(("year", year));
         }
     }
-    Ok((10 + size, comments))
+    Ok((10 + size, comments, cover))
 }
 
 /// getid3_id3v1::ArrayOfGenres( true ): the ID3v1 genres with SCMPX's
@@ -939,6 +1050,95 @@ fn comment_text(version: u8, frame: &[u8]) -> Result<Option<String>, MediaError>
     Ok(Some(value))
 }
 
+/// getID3's USLT, USER, MCDI and LINK branches (ID3v2.3+): the comment a
+/// frame adds as (name, value), None when it adds none or is another frame.
+/// USLT keeps its text after the terminated description under
+/// "unsynchronised_lyric" (the COMM rules); USER its text after the
+/// language under "terms_of_use" (WordPress mends a leading "yright
+/// notice."); MCDI its binary data under "music_cd_identifier" (only
+/// printable ASCII is accepted, binary data refuses); LINK its URL after the
+/// four byte frame id under "linked_information". Malformed frames refuse.
+fn lyric_terms_or_link(
+    version: u8,
+    id: &[u8],
+    frame: &[u8],
+) -> Result<Option<(&'static str, String)>, MediaError> {
+    match id {
+        b"USLT" => Ok(comment_text(version, frame)?.map(|t| ("unsynchronised_lyric", t))),
+        b"USER" => {
+            let Some(&encoding) = frame.first() else {
+                return unsupported("empty ID3v2 USER frames");
+            };
+            if encoding > 3 || (version == 3 && encoding > 1) {
+                return unsupported("ID3v2 USER frames with invalid text encodings");
+            }
+            let terminator: &[u8] = if matches!(encoding, 1 | 2) {
+                &[0, 0]
+            } else {
+                &[0]
+            };
+            let text = frame.get(4..).unwrap_or_default();
+            let text = text.strip_suffix(terminator).unwrap_or(text);
+            if text.is_empty() || text == b"0" {
+                return Ok(None);
+            }
+            let value = match encoding {
+                0 => text.iter().map(|b| char::from(*b)).collect::<String>(),
+                3 => match std::str::from_utf8(text) {
+                    Ok(t) => t.to_string(),
+                    Err(_) => return unsupported("invalid UTF-8 ID3v2 USER text"),
+                },
+                _ => utf16(encoding, text)?,
+            };
+            if value.contains('\0') {
+                return unsupported("ID3v2 USER text with nulls");
+            }
+            let value = match value.strip_prefix("yright notice.") {
+                Some(rest) => format!("Copyright notice.{rest}"),
+                None => value,
+            };
+            Ok(Some(("terms_of_use", value)))
+        }
+        b"MCDI" => {
+            // An empty frame is read as padding (a getID3 warning): refuse.
+            if frame.is_empty() {
+                return unsupported("empty ID3v2 MCDI frames");
+            }
+            if frame == b"0" {
+                return Ok(None);
+            }
+            if !frame.iter().all(|b| (0x20..0x7f).contains(b)) {
+                return unsupported("binary ID3v2 MCDI frames");
+            }
+            Ok(Some((
+                "music_cd_identifier",
+                frame.iter().map(|b| char::from(*b)).collect(),
+            )))
+        }
+        b"LINK" => {
+            // Frame id, URL, NUL, extra data. A frame shorter than the id
+            // makes strpos() raise an error and refuses. Without a NUL,
+            // substr() gets a false length (-4): the URL is the text after
+            // the id minus its last four bytes.
+            let Some(rest) = frame.get(4..) else {
+                return unsupported("ID3v2 LINK frames shorter than their frame id");
+            };
+            let url = match rest.iter().position(|b| *b == 0) {
+                Some(found) => &rest[..found],
+                None => &rest[..rest.len().saturating_sub(4)],
+            };
+            if url.is_empty() || url == b"0" {
+                return Ok(None);
+            }
+            Ok(Some((
+                "linked_information",
+                url.iter().map(|b| char::from(*b)).collect(),
+            )))
+        }
+        _ => Ok(None),
+    }
+}
+
 /// URL frames with a FrameNameShortLookup() name, and the TXXX/WXXX frames.
 const URL_FRAMES: &[(&[u8; 4], &str)] = &[
     (b"WCOM", "commercial_information"),
@@ -1115,10 +1315,14 @@ fn utf16(encoding: u8, element: &[u8]) -> Result<String, MediaError> {
     Ok(out)
 }
 
-/// The ID3v2 comments of an MP3 the reader accepts, for
-/// media_handle_upload()'s title and description.
+/// The ID3v2 comments of an MP3 the reader accepts (the ID3v1 ones when the
+/// ID3v2 tag gave none), for media_handle_upload()'s title and description.
 pub fn audio_tags(data: &[u8]) -> Result<Tags, MediaError> {
-    Ok(id3v2(data)?.1)
+    let (offset, comments) = id3v2(data)?;
+    if comments.is_empty() {
+        return Ok(id3v1(data, offset)?.unwrap_or(comments));
+    }
+    Ok(comments)
 }
 
 /// The LAME tag after a Xing/Info header (getID3's `mpeg.audio.LAME`), with
@@ -1141,6 +1345,166 @@ struct Lame {
     stereo_mode: u8,
     ath_type: u8,
     abrbitrate_minbitrate: u8,
+}
+
+/// getid3_id3v1::Analyze() for the last 128 bytes of the file: `None` when
+/// they carry no "TAG", else the comments in getID3's key order (title,
+/// artist, album, year, comment, track_number, genre; empty fields stay
+/// empty, an "Unknown" genre is dropped). Fields are cut at the first NUL
+/// and trimmed. Anything the port cannot reproduce refuses: bytes outside
+/// printable ASCII (getID3's ISO-8859-1/Windows-1251 handling), markup or
+/// backslashes (wp_kses_post), a genre number with no name (it would add a
+/// genreid comment) and a second ID3v1 tag before this one (iTunes).
+fn id3v1(full: &[u8], v2_end: usize) -> Result<Option<Tags>, MediaError> {
+    match id3v1_raw(full, v2_end)? {
+        Some((_, true)) => unsupported("ID3v1 fields beyond plain ASCII"),
+        Some((tags, false)) => Ok(Some(tags)),
+        None => Ok(None),
+    }
+}
+
+/// The ID3v1 tag, with a flag that a field is not valid UTF-8: getID3 keeps
+/// the ISO-8859-1 bytes unconverted in `comments`, so the serialised
+/// attachment metadata is rejected by wpdb and never saved.
+fn id3v1_raw(full: &[u8], v2_end: usize) -> Result<Option<(Tags, bool)>, MediaError> {
+    if full.len() < 128 + v2_end || &full[full.len() - 128..full.len() - 125] != b"TAG" {
+        return Ok(None);
+    }
+    let invalid = std::cell::Cell::new(false);
+    if full.len() >= 256 + v2_end && &full[full.len() - 256..full.len() - 253] == b"TAG" {
+        return unsupported("duplicate ID3v1 tags");
+    }
+    let tag = &full[full.len() - 128..];
+    let cut = |bytes: &[u8]| -> Result<String, MediaError> {
+        let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+        let text = &bytes[..end];
+        if text.iter().any(|b| *b < 0x20 || *b == 0x7f)
+            || text.iter().any(|b| matches!(b, b'<' | b'>' | b'&' | b'\\'))
+        {
+            return unsupported("ID3v1 fields with control characters or markup");
+        }
+        let Ok(text) = std::str::from_utf8(text) else {
+            invalid.set(true);
+            return Ok(String::new());
+        };
+        Ok(text.trim_matches(' ').to_string())
+    };
+    let mut out: Tags = vec![
+        ("title", cut(&tag[3..33])?),
+        ("artist", cut(&tag[33..63])?),
+        ("album", cut(&tag[63..93])?),
+        ("year", cut(&tag[93..97])?),
+    ];
+    // ID3v1.1: a NUL then a non-NUL byte at the end of the comment is the
+    // track number.
+    let version_1_1 = tag[125] == 0 && tag[126] != 0;
+    let comment = if version_1_1 {
+        &tag[97..125]
+    } else {
+        &tag[97..127]
+    };
+    out.push(("comment", cut(comment)?));
+    if version_1_1 {
+        out.push(("track_number", tag[126].to_string()));
+    }
+    match GENRES.get(usize::from(tag[127])).copied().flatten() {
+        Some("Unknown") => {}
+        Some(name) => out.push(("genre", name.replace('&', "&amp;"))),
+        None => return unsupported("ID3v1 genre numbers without a genre"),
+    }
+    Ok(Some((out, invalid.get())))
+}
+
+/// getid3_apetag::Analyze(): an APEv2 tag whose footer ends the file (or sits
+/// just before the ID3v1 tag) ends the audio data; WordPress reads none of its
+/// items, only the audio data's length changes. `data` is the audio after the
+/// ID3v1 tag was dropped. Anything else refuses: the footer probe is made at
+/// `len - 160` whether or not an ID3v1 tag is there, a tag with no ID3v1
+/// behind it that shows "TAG" at `len - 128` (getID3 ignores that false
+/// ID3v1), APEv1 tags, sizes beyond the file, and a Lyrics3 tag before it.
+fn strip_ape_tag<'a>(data: &'a [u8], full: &[u8], has_v1: bool) -> Result<&'a [u8], MediaError> {
+    let at_v1 = full.len() >= 160 && &full[full.len() - 160..full.len() - 152] == b"APETAGEX";
+    let at_end = &full[full.len() - 32..full.len() - 24] == b"APETAGEX";
+    if !at_v1 && !at_end {
+        return Ok(data);
+    }
+    if at_v1 && !has_v1 {
+        return unsupported("APE tags before bytes that are not an ID3v1 tag");
+    }
+    if !at_v1 && has_v1 {
+        return unsupported("APE tags inside what looks like an ID3v1 tag");
+    }
+    let footer = &data[data.len().saturating_sub(32)..];
+    if footer.len() < 32 || &footer[..8] != b"APETAGEX" {
+        return unsupported("APE tags that overlap the ID3v2 tag");
+    }
+    let le = |at: usize| u32::from_le_bytes(footer[at..at + 4].try_into().unwrap());
+    if le(8) < 2000 {
+        return unsupported("APEv1 tags");
+    }
+    let size = le(12) as usize;
+    let header = le(20) & 0x8000_0000 != 0;
+    let total = if header { size + 32 } else { size };
+    if size < 32 || total > data.len() {
+        return unsupported("APE tags with an impossible size");
+    }
+    let audio = &data[..data.len() - total];
+    if audio.ends_with(b"LYRICSEND") || audio.ends_with(b"LYRICS200") {
+        return unsupported("Lyrics3 tags before an APE tag");
+    }
+    Ok(audio)
+}
+
+/// getid3_lyrics3::Analyze(): a Lyrics3 v1/v2 tag that ends the file (or sits
+/// just before the ID3v1 tag) ends the audio data; WordPress reads none of its
+/// fields (only id3v2 and id3v1 comments), so only the audio data's length
+/// changes. `data` is the audio after the ID3v2 and ID3v1 tags were dropped.
+/// Refused: a v2 size field that is not digits, a tag that does not start with
+/// "LYRICSBEGIN" at the computed offset or reaches into the ID3v2 tag, a probe
+/// that only hits because the ID3v1 tag is (not) there, and an APE tag before it.
+fn strip_lyrics3_tag<'a>(
+    data: &'a [u8],
+    full: &[u8],
+    has_v1: bool,
+) -> Result<&'a [u8], MediaError> {
+    let tail = &full[full.len() - 143..];
+    let probe = &tail[6..15];
+    let at_v1 = probe == b"LYRICSEND" || probe == b"LYRICS200";
+    let end = &full[full.len() - 9..];
+    let at_end = end == b"LYRICSEND" || end == b"LYRICS200";
+    if !at_v1 && !at_end {
+        return Ok(data);
+    }
+    if at_v1 != has_v1 || (at_end && has_v1) {
+        return unsupported("Lyrics3 tags next to bytes that are not an ID3v1 tag");
+    }
+    let (marker, size_field) = if at_v1 {
+        (probe, &tail[..6])
+    } else {
+        (end, &full[full.len() - 15..full.len() - 9])
+    };
+    let size = if marker == b"LYRICSEND" {
+        5100
+    } else {
+        if !size_field.iter().all(u8::is_ascii_digit) {
+            return unsupported("Lyrics3 tags with a size field that is not digits");
+        }
+        std::str::from_utf8(size_field)
+            .ok()
+            .and_then(|f| f.parse::<usize>().ok())
+            .map_or(usize::MAX, |n| n + 15)
+    };
+    let Some(start) = data.len().checked_sub(size) else {
+        return unsupported("Lyrics3 tags larger than the audio data");
+    };
+    if !data.ends_with(marker) || !data[start..].starts_with(b"LYRICSBEGIN") {
+        return unsupported("Lyrics3 tags without LYRICSBEGIN at the computed start");
+    }
+    let before = &data[..start];
+    if before.len() < 32 || &before[before.len() - 32..before.len() - 24] == b"APETAGEX" {
+        return unsupported("Lyrics3 tags before an APE tag");
+    }
+    Ok(before)
 }
 
 /// LAMEvbrMethodLookup(): the method's name, or None for ids getID3 maps to "".
@@ -1202,14 +1566,35 @@ fn intval(part: &[u8]) -> i64 {
 }
 
 /// The LAME tag at the Xing id offset `xo` of the first frame, if the
-/// header carries one. `full` is the whole file (the encoder string is
-/// searched for in its last frame).
-fn lame_tag(
-    data: &[u8],
-    full: &[u8],
-    xo: usize,
-    first: &Frame,
-) -> Result<Option<Lame>, MediaError> {
+/// header carries one. `data` is the audio data (ending before an ID3v1
+/// tag, getID3's avdataend); the encoder string is searched for in its last
+/// frame.
+/// The fields of a Fraunhofer VBRI header that reach the metadata.
+struct Vbri {
+    quality: u32,
+    bytes: u32,
+    frames: u32,
+}
+
+/// Reads the VBRI header at offset 36 of the first frame. The seek table
+/// must lie inside that frame, as it does in real files.
+fn vbri_header(data: &[u8], first: &Frame) -> Result<Vbri, MediaError> {
+    let Some(h) = data.get(36..62).filter(|_| first.length >= 62) else {
+        return unsupported("truncated VBRI headers");
+    };
+    let be16 = |at: usize| usize::from(u16::from_be_bytes([h[at], h[at + 1]]));
+    let be32 = |at: usize| u32::from_be_bytes([h[at], h[at + 1], h[at + 2], h[at + 3]]);
+    if 62 + be16(18) * be16(22) > first.length {
+        return unsupported("VBRI seek tables beyond the first frame");
+    }
+    Ok(Vbri {
+        quality: u32::from(u16::from_be_bytes([h[8], h[9]])),
+        bytes: be32(10),
+        frames: be32(14),
+    })
+}
+
+fn lame_tag(data: &[u8], xo: usize, first: &Frame) -> Result<Option<Lame>, MediaError> {
     if data.get(xo + 120..xo + 124) != Some(b"LAME") {
         return Ok(None);
     }
@@ -1262,14 +1647,14 @@ fn lame_tag(
     // A version that does not end in a digit or parenthesis may continue in
     // the last frame's padding: look for a longer string there.
     if encoder.starts_with(b"LAME3.") {
-        if full.len() < 1441 {
+        if data.len() < 1441 {
             return unsupported("LAME tags in streams shorter than one frame of padding");
         }
         let mut search = encoder.clone();
         if matches!(search.last(), Some(b'a' | b'b')) {
             search.pop();
         }
-        let tail = &full[full.len() - 1441..];
+        let tail = &data[data.len() - 1441..];
         if let Some(found) = tail.windows(search.len()).position(|w| w == search) {
             let rest = &tail[found..];
             let span = rest
@@ -1554,6 +1939,16 @@ fn lame_encoder_options(l: &Lame, mode: &str, bitrate: f64, sample_rate: i64) ->
 }
 
 pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)>, MediaError> {
+    let mut invalid = false;
+    let meta = read_audio_metadata_inner(data, &mut invalid)?;
+    // wp_update_attachment_metadata() fails on invalid UTF-8: nothing is saved.
+    Ok(if invalid { Vec::new() } else { meta })
+}
+
+fn read_audio_metadata_inner(
+    data: &[u8],
+    invalid: &mut bool,
+) -> Result<Vec<(&'static str, AudioValue)>, MediaError> {
     let (offset, comments) = id3v2(data)?;
     let full = data;
     let data = &data[offset..];
@@ -1566,15 +1961,41 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
         }
         return Ok(vec![("filesize", AudioValue::Int(full.len() as i64))]);
     }
+    // A trailing ID3v1 tag ends the audio data; its fields are the comments
+    // when the ID3v2 tag gave none (wp_add_id3_tag_data() stops at the first
+    // of id3v2 and id3v1 with comments).
+    let v1 = id3v1_raw(full, offset)?.map(|(tags, bad)| {
+        // Only the comments that win (no ID3v2 ones) reach the metadata.
+        *invalid = bad && comments.is_empty();
+        tags
+    });
+    let data = if v1.is_some() {
+        &data[..data.len() - 128]
+    } else {
+        data
+    };
+    let ape = strip_ape_tag(data, full, v1.is_some())?;
+    let data = if ape.len() == data.len() {
+        strip_lyrics3_tag(data, full, v1.is_some())?
+    } else {
+        ape
+    };
+    let comments = match v1 {
+        Some(tags) if comments.is_empty() => tags,
+        _ => comments,
+    };
     let header = data.get(..4).unwrap_or_default();
     let first = frame(header)?;
     // The Xing/Info or VBRI header follows the side information.
     let side_info = if first.channels == 1 { 17 } else { 32 };
     let marker = data.get(4 + side_info..8 + side_info).unwrap_or_default();
-    let xing = marker == b"Xing" || marker == b"Info";
-    if data.get(36..40) == Some(b"VBRI") {
-        return unsupported("VBR headers");
-    }
+    // Fraunhofer's VBRI header sits at a fixed offset and wins over Xing.
+    let vbri = if data.get(36..40) == Some(b"VBRI") {
+        Some(vbri_header(data, &first)?)
+    } else {
+        None
+    };
+    let xing = vbri.is_none() && (marker == b"Xing" || marker == b"Info");
     // The frames' bitrates in stream order; without a Xing/Info header
     // they must all match the first frame's header exactly.
     let mut bitrates = Vec::new();
@@ -1582,7 +2003,7 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     while at < data.len() {
         let head = data.get(at..at + 4).unwrap_or_default();
         let this = frame(head)?;
-        let same = if xing {
+        let same = if xing || vbri.is_some() {
             // Only the bitrate and the mode extension may differ.
             head[2] & 0x0f == header[2] & 0x0f && head[3] & !0x30 == header[3] & !0x30
         } else {
@@ -1598,7 +2019,7 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
         return unsupported("streams whose frames do not tile the file");
     }
     let lame = if xing {
-        lame_tag(data, full, 4 + side_info, &first)?
+        lame_tag(data, 4 + side_info, &first)?
     } else {
         None
     };
@@ -1684,6 +2105,40 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
         let audio = (data.len() as i64 - frame_length.floor() as i64) as f64;
         playtime = audio * 8.0 / value;
         compression_ratio = compression(value);
+    } else if let Some(v) = &vbri {
+        // VBR_bitrate needs both the stream's frame and byte counts; without
+        // it the first frame's bitrate stands.
+        let mut mode = "vbr";
+        let mut value = first.bitrate as f64;
+        if v.frames > 0 && v.bytes > 0 {
+            let vbr = (f64::from(v.bytes) / f64::from(v.frames))
+                * 8.0
+                * (first.sample_rate as f64 / 1152.0);
+            if vbr > 0.0 {
+                value = vbr;
+                bitrate_value = AudioValue::Float(vbr);
+                // RecursiveFrameScanning(): see the Xing branch.
+                let mut seen: Vec<i64> = bitrates.iter().skip(1).take(50).copied().collect();
+                seen.sort_unstable();
+                seen.dedup();
+                if let [only] = seen[..]
+                    && (vbr - only as f64).abs() / (only as f64) < 0.01
+                {
+                    mode = "cbr";
+                }
+            }
+        }
+        bitrate_mode = mode;
+        encoder_options = if v.quality != 0 {
+            format!("VBR q{}", v.quality)
+        } else if mode == "cbr" {
+            format!("CBR{}", (value / 1000.0).round() as i64)
+        } else {
+            "VBR".to_string()
+        };
+        // The header frame is not part of the original encoding.
+        playtime = (data.len() - first.length) as f64 * 8.0 / value;
+        compression_ratio = compression(value);
     } else {
         let bitrate = first.bitrate as f64;
         bitrate_mode = "cbr";
@@ -1697,9 +2152,15 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
         ("channels", AudioValue::Int(first.channels)),
         ("sample_rate", AudioValue::Int(first.sample_rate)),
         ("bitrate", bitrate_value),
+    ];
+    // The VBRI branch names the codec before the channel mode is read.
+    if vbri.is_some() {
+        out.push(("codec", AudioValue::Text("Fraunhofer".into())));
+    }
+    out.extend([
         ("channelmode", AudioValue::Text(first.channelmode.into())),
         ("bitrate_mode", AudioValue::Text(bitrate_mode.into())),
-    ];
+    ]);
     if let Some(l) = &lame {
         out.push(("codec", AudioValue::Text("LAME".into())));
         out.push((
@@ -1793,6 +2254,157 @@ fn child<'a>(list: &[Atom<'a>], name: &str) -> Option<&'a [u8]> {
         .map(|(_, payload)| *payload)
 }
 
+/// The handler type (`vide`, `soun`, ...) of a `trak` atom's payload.
+fn track_handler(trak: &[u8]) -> Result<[u8; 4], MediaError> {
+    let trak = children(trak, &["tkhd", "edts", "mdia"], &["tkhd", "mdia"])?;
+    let mdia = children(
+        child(&trak, "mdia").unwrap_or_default(),
+        &["mdhd", "hdlr", "minf"],
+        &["mdhd", "hdlr", "minf"],
+    )?;
+    match child(&mdia, "hdlr").and_then(|h| h.get(8..12)) {
+        Some(b) => Ok([b[0], b[1], b[2], b[3]]),
+        None => unsupported("truncated MP4 headers"),
+    }
+}
+
+/// The `stbl` children of a track whose handler is known, and its `tkhd`.
+fn track_tables<'a>(
+    trak: &'a [u8],
+    media_header: &str,
+    optional: &[&str],
+) -> Result<(&'a [u8], Vec<Atom<'a>>), MediaError> {
+    let trak = children(trak, &["tkhd", "edts", "mdia"], &["tkhd", "mdia"])?;
+    let tkhd = child(&trak, "tkhd").unwrap_or_default();
+    if tkhd.first() != Some(&0) {
+        return unsupported("version 1 track headers");
+    }
+    let mdia = children(
+        child(&trak, "mdia").unwrap_or_default(),
+        &["mdhd", "hdlr", "minf"],
+        &["mdhd", "hdlr", "minf"],
+    )?;
+    let minf = children(
+        child(&mdia, "minf").unwrap_or_default(),
+        &[media_header, "dinf", "stbl"],
+        &[media_header, "stbl"],
+    )?;
+    let mut allowed = vec!["stsd", "stts", "stsc", "stsz", "stco"];
+    allowed.extend_from_slice(optional);
+    let stbl = children(
+        child(&minf, "stbl").unwrap_or_default(),
+        &allowed,
+        &["stsd", "stts", "stsc", "stsz", "stco"],
+    )?;
+    Ok((tkhd, stbl))
+}
+
+/// The width and height of an H.264 video track: getID3 takes the sample
+/// entry's size over the track header's (`tkhd` holds the display size of a
+/// rotated phone clip), and the rotation matrix is not used by WordPress.
+fn video_track(trak: &[u8]) -> Result<(i64, i64), MediaError> {
+    let (_tkhd, stbl) = track_tables(trak, "vmhd", &["stss", "ctts"])?;
+    let stsd = child(&stbl, "stsd").unwrap_or_default();
+    // One sample entry: size, 'avc1', then the visual sample entry fields.
+    if be32(stsd, 4)? != 1 || stsd.get(12..16) != Some(b"avc1") {
+        return unsupported("MP4 tracks other than one H.264 sample entry");
+    }
+    let (Some(w), Some(h)) = (stsd.get(40..42), stsd.get(42..44)) else {
+        return unsupported("truncated MP4 headers");
+    };
+    let width = i64::from(u16::from_be_bytes([w[0], w[1]]));
+    let height = i64::from(u16::from_be_bytes([h[0], h[1]]));
+    if width == 0 || height == 0 {
+        return unsupported("MP4 tracks without a sample size");
+    }
+    Ok((width, height))
+}
+
+/// Skips an `esds` descriptor's tag and its variable-length size.
+fn esds_descriptor(esds: &[u8], at: &mut usize, tag: u8) -> Result<(), MediaError> {
+    if esds.get(*at) != Some(&tag) {
+        return unsupported("esds atoms without the expected descriptors");
+    }
+    *at += 1;
+    for _ in 0..5 {
+        let Some(&b) = esds.get(*at) else {
+            return unsupported("truncated MP4 headers");
+        };
+        *at += 1;
+        if b & 0x80 == 0 {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// What getID3 reads from an AAC (`mp4a`) audio track.
+struct AacTrack {
+    channels: u16,
+    bits_per_sample: u16,
+    sample_rate: f64,
+    bitrate: u32,
+}
+
+/// One `mp4a` sample entry with an `esds` atom (and a `btrt` one), as getID3 reads it:
+/// channels, bit depth and rate from the entry, the average bitrate from
+/// the elementary stream descriptor.
+fn audio_track(trak: &[u8]) -> Result<AacTrack, MediaError> {
+    let (_, stbl) = track_tables(trak, "smhd", &["sgpd", "sbgp"])?;
+    let stsd = child(&stbl, "stsd").unwrap_or_default();
+    if be32(stsd, 4)? != 1 || stsd.get(12..16) != Some(b"mp4a") {
+        return unsupported("MP4 tracks other than one AAC sample entry");
+    }
+    let entry_size = be32(stsd, 8)? as usize;
+    if entry_size != stsd.len().saturating_sub(8) || entry_size < 36 {
+        return unsupported("truncated MP4 headers");
+    }
+    // Version 0 entries from a null vendor, no compression, no packet size.
+    let fixed = |at: usize| {
+        stsd.get(at..at + 2)
+            .map(|b| u16::from_be_bytes([b[0], b[1]]))
+    };
+    if fixed(24) != Some(0)
+        || fixed(26) != Some(0)
+        || stsd.get(28..32) != Some(&[0; 4])
+        || fixed(36) != Some(0)
+        || fixed(38) != Some(0)
+    {
+        return unsupported("MP4 audio entries other than version 0");
+    }
+    let (Some(channels), Some(bits_per_sample)) = (fixed(32), fixed(34)) else {
+        return unsupported("truncated MP4 headers");
+    };
+    let sample_rate =
+        f64::from(fixed(40).unwrap_or(0)) + f64::from(fixed(42).unwrap_or(0)) / 65536.0;
+    let subs = children(
+        stsd.get(44..).unwrap_or_default(),
+        &["esds", "btrt"],
+        &["esds"],
+    )?;
+    let esds = child(&subs, "esds").unwrap_or_default();
+    // version/flags, ES_Descr (0x03) with no dependency, URL or OCR flags,
+    // DecoderConfigDescr (0x04): object type, stream type, buffer size,
+    // maximum and average bitrate.
+    let mut at = 4;
+    esds_descriptor(esds, &mut at, 0x03)?;
+    if esds.get(at + 2) != Some(&0) {
+        return unsupported("esds stream dependency, URL or OCR flags");
+    }
+    at += 3;
+    esds_descriptor(esds, &mut at, 0x04)?;
+    let bitrate = be32(esds, at + 9)?;
+    if channels == 0 || sample_rate == 0.0 || bits_per_sample == 0 || bitrate == 0 {
+        return unsupported("MP4 audio entries without rate, channels or bitrate");
+    }
+    Ok(AacTrack {
+        channels,
+        bits_per_sample,
+        sample_rate,
+        bitrate,
+    })
+}
+
 /// Whether `data` starts like the MP4 files read_video_metadata accepts,
 /// for fileinfo's "ISO Media, MP4 Base Media v1" (video/mp4).
 pub fn is_isom_mp4(data: &[u8]) -> bool {
@@ -1812,14 +2424,24 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     let names: Vec<&[u8]> = top.iter().map(|(k, _)| k.as_slice()).collect();
     let layout_ok = matches!(
         names.as_slice(),
-        [b"ftyp", b"moov", b"mdat"] | [b"ftyp", b"moov", b"free", b"mdat"]
+        [b"ftyp", b"moov", b"mdat"]
+            | [b"ftyp", b"moov", b"free", b"mdat"]
+            | [b"ftyp", b"mdat", b"moov"]
+            | [b"ftyp", b"free", b"mdat", b"moov"]
     );
     if !layout_ok {
         return unsupported("MP4 files with other top-level layouts");
     }
     let moov = child(&top, "moov").unwrap_or_default();
     let mdat = child(&top, "mdat").unwrap_or_default();
-    let movie = children(moov, &["mvhd", "trak", "udta"], &["mvhd", "trak"])?;
+    let movie = atoms(moov)?;
+    let count = |name: &[u8]| movie.iter().filter(|(k, _)| k == name).count();
+    let known = movie
+        .iter()
+        .all(|(k, _)| matches!(k.as_slice(), b"mvhd" | b"trak" | b"udta"));
+    if !known || count(b"mvhd") != 1 || count(b"udta") > 1 || !(1..=2).contains(&count(b"trak")) {
+        return unsupported("MP4 files with other atom layouts");
+    }
     if let Some(udta) = child(&movie, "udta") {
         // Only an empty iTunes metadata box (an mdir handler, no items).
         let meta = children(udta, &["meta"], &["meta"])?;
@@ -1829,10 +2451,25 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
             &["hdlr", "ilst"],
             &["hdlr"],
         )?;
-        if child(&inner, "hdlr").and_then(|h| h.get(8..12)) != Some(b"mdir")
-            || child(&inner, "ilst").is_some_and(|items| !items.is_empty())
-        {
+        if child(&inner, "hdlr").and_then(|h| h.get(8..12)) != Some(b"mdir") {
             return unsupported("MP4 user data");
+        }
+        // iTunes-style items (ffmpeg's encoder tag, title, artist, ...): each
+        // a list of `data` atoms (plus `mean`/`name` for `----` items). The
+        // tags land in getID3's quicktime comments, which
+        // wp_read_video_metadata() never copies, so they do not change the
+        // result.
+        if let Some(items) = child(&inner, "ilst") {
+            for (_, item) in atoms(items)? {
+                let parts = atoms(item)?;
+                let tidy = !parts.is_empty()
+                    && parts.iter().all(|(k, body)| {
+                        matches!(k.as_slice(), b"data" | b"mean" | b"name") && body.len() >= 4
+                    });
+                if !tidy {
+                    return unsupported("MP4 user data");
+                }
+            }
         }
     }
     let mvhd = child(&movie, "mvhd").unwrap_or_default();
@@ -1845,62 +2482,42 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     if time_scale == 0 || duration == 0 {
         return unsupported("MP4 files without a duration");
     }
-    let trak = children(
-        child(&movie, "trak").unwrap_or_default(),
-        &["tkhd", "edts", "mdia"],
-        &["tkhd", "mdia"],
-    )?;
-    let tkhd = child(&trak, "tkhd").unwrap_or_default();
-    if tkhd.first() != Some(&0) {
-        return unsupported("version 1 track headers");
-    }
-    let mdia = children(
-        child(&trak, "mdia").unwrap_or_default(),
-        &["mdhd", "hdlr", "minf"],
-        &["mdhd", "hdlr", "minf"],
-    )?;
-    if child(&mdia, "hdlr").and_then(|h| h.get(8..12)) != Some(b"vide") {
-        return unsupported("MP4 tracks other than video");
-    }
-    let minf = children(
-        child(&mdia, "minf").unwrap_or_default(),
-        &["vmhd", "dinf", "stbl"],
-        &["vmhd", "stbl"],
-    )?;
-    let stbl = children(
-        child(&minf, "stbl").unwrap_or_default(),
-        &["stsd", "stts", "stss", "ctts", "stsc", "stsz", "stco"],
-        &["stsd", "stts", "stsc", "stsz", "stco"],
-    )?;
-    let stsd = child(&stbl, "stsd").unwrap_or_default();
-    // One sample entry: size, 'avc1', then the visual sample entry fields.
-    if be32(stsd, 4)? != 1 || stsd.get(12..16) != Some(b"avc1") {
-        return unsupported("MP4 tracks other than one H.264 sample entry");
-    }
-    let entry_width = i64::from(u16::from_be_bytes([stsd[40], stsd[41]]));
-    let entry_height = i64::from(u16::from_be_bytes([stsd[42], stsd[43]]));
-    // tkhd (version 0): width and height as 16.16 fixed point at 76/80.
-    let width = i64::from(be32(tkhd, 76)? >> 16);
-    let height = i64::from(be32(tkhd, 80)? >> 16);
-    if (width, height) != (entry_width, entry_height) || width == 0 || height == 0 {
-        return unsupported("MP4 tracks whose header and sample sizes differ");
-    }
-    // The matrix (36..72 of tkhd) must be the identity: no rotation.
-    let identity: [u32; 9] = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000];
-    for (i, expected) in identity.iter().enumerate() {
-        if be32(tkhd, 40 + i * 4)? != *expected {
-            return unsupported("rotated MP4 tracks");
+    let mut video = None;
+    let mut audio = None;
+    for (_, payload) in movie.iter().filter(|(k, _)| k == b"trak") {
+        match &track_handler(payload)? {
+            b"vide" if video.is_none() => video = Some(video_track(payload)?),
+            b"soun" if audio.is_none() => audio = Some(audio_track(payload)?),
+            _ => return unsupported("MP4 tracks other than one video and one audio track"),
         }
     }
+    let Some((width, height)) = video else {
+        return unsupported("MP4 tracks other than video");
+    };
     let playtime = f64::from(duration) / f64::from(time_scale);
-    // ( avdataend - avdataoffset ) * 8 / playtime_seconds, cast to int.
-    let bitrate = (mdat.len() as f64 * 8.0 / playtime) as i64;
+    // ( avdataend - avdataoffset ) * 8 / playtime_seconds; with an audio
+    // track the video's share is what the audio bitrate leaves.
+    // getID3 takes the data from the media data atom's payload to the end of
+    // the file, so a movie atom after it counts too.
+    let mdat_start = (mdat.as_ptr() as usize).saturating_sub(data.as_ptr() as usize);
+    let bitrate = data.len().saturating_sub(mdat_start) as f64 * 8.0 / playtime;
+    let video_bitrate = match &audio {
+        None => bitrate as i64,
+        Some(a) if bitrate > f64::from(a.bitrate) => (bitrate - f64::from(a.bitrate)) as i64,
+        Some(_) => return unsupported("MP4 files whose audio bitrate exceeds the file's"),
+    };
     let mut out = Vec::new();
-    if bitrate != 0 {
-        out.push(("bitrate", AudioValue::Int(bitrate)));
+    if video_bitrate != 0 {
+        out.push(("bitrate", AudioValue::Int(video_bitrate)));
     }
     out.push(("filesize", AudioValue::Int(data.len() as i64)));
-    out.push(("mime_type", AudioValue::Text("video/quicktime".into())));
+    // An mp4a audio track makes getID3 call the file MP4.
+    let mime = if audio.is_some() {
+        "video/mp4"
+    } else {
+        "video/quicktime"
+    };
+    out.push(("mime_type", AudioValue::Text(mime.into())));
     out.push(("length", AudioValue::Int(playtime.round() as i64)));
     out.push((
         "length_formatted",
@@ -1911,6 +2528,32 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     out.push(("fileformat", AudioValue::Text("mp4".into())));
     out.push(("dataformat", AudioValue::Text("quicktime".into())));
     out.push(("codec", AudioValue::Text("H.264/MPEG-4 AVC".into())));
+    if let Some(a) = audio {
+        let channelmode = match a.channels {
+            1 => Some("mono"),
+            2 => Some("stereo"),
+            _ => None,
+        };
+        let ratio = f64::from(a.bitrate)
+            / (f64::from(a.channels) * a.sample_rate * f64::from(a.bits_per_sample));
+        let mut fields = vec![
+            ("dataformat", AudioValue::Text("mp4".into())),
+            ("bitrate", AudioValue::Int(i64::from(a.bitrate))),
+            ("codec", AudioValue::Text("ISO/IEC 14496-3 AAC".into())),
+            ("sample_rate", AudioValue::Float(a.sample_rate)),
+            ("channels", AudioValue::Int(i64::from(a.channels))),
+            (
+                "bits_per_sample",
+                AudioValue::Int(i64::from(a.bits_per_sample)),
+            ),
+            ("lossless", AudioValue::Bool(false)),
+        ];
+        if let Some(mode) = channelmode {
+            fields.push(("channelmode", AudioValue::Text(mode.into())));
+        }
+        fields.push(("compression_ratio", AudioValue::Float(ratio)));
+        out.push(("audio", AudioValue::Array(fields)));
+    }
     // wp_get_media_creation_timestamp(): the Mac-epoch creation time.
     out.push((
         "created_timestamp",
@@ -1922,6 +2565,50 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aac_video() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/media/");
+        let mono = std::fs::read(format!("{dir}64x48-aac-mono.mp4")).unwrap();
+        let meta = read_video_metadata(&mono).unwrap();
+        let text = |s: &str| AudioValue::Text(s.into());
+        assert_eq!(meta[0], ("bitrate", AudioValue::Int(16471)));
+        let audio = meta.iter().find(|(k, _)| *k == "audio").unwrap();
+        let AudioValue::Array(audio) = &audio.1 else {
+            panic!("audio is an array")
+        };
+        assert_eq!(audio[0], ("dataformat", text("mp4")));
+        assert_eq!(audio[1], ("bitrate", AudioValue::Int(66065)));
+        assert_eq!(audio[3], ("sample_rate", AudioValue::Float(44100.0)));
+        assert_eq!(audio[7], ("channelmode", text("mono")));
+        let stereo = std::fs::read(format!("{dir}320x240-aac-stereo.mp4")).unwrap();
+        assert!(read_video_metadata(&stereo).is_ok());
+    }
+
+    #[test]
+    fn tagged_video() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/media/");
+        for name in [
+            "64x48-lavf",
+            "64x48-tags",
+            "96x64-tail-tags",
+            "64x48-aac-tags",
+        ] {
+            let data = std::fs::read(format!("{dir}{name}.mp4")).unwrap();
+            assert!(read_video_metadata(&data).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn rotated_video() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/media/");
+        for name in ["64x48-rot90", "64x48-rot180", "64x48-portrait"] {
+            let data = std::fs::read(format!("{dir}{name}.mp4")).unwrap();
+            let meta = read_video_metadata(&data).unwrap();
+            assert!(meta.contains(&("width", AudioValue::Int(64))), "{name}");
+            assert!(meta.contains(&("height", AudioValue::Int(48))), "{name}");
+        }
+    }
 
     #[test]
     fn playtime_strings() {
@@ -1944,6 +2631,91 @@ mod tests {
         assert!(read_audio_metadata(&data[..data.len() - 1]).is_err());
         let short = read_audio_metadata(&data[..144]).unwrap();
         assert_eq!(short, vec![("filesize", AudioValue::Int(144))]);
+    }
+
+    /// A 128-byte ID3v1 tag.
+    fn v1_tag(fields: [&[u8]; 5], genre: u8, track: Option<u8>) -> Vec<u8> {
+        let pad = |b: &[u8], n: usize| {
+            let mut v = b.to_vec();
+            v.resize(n, 0);
+            v
+        };
+        let mut tag = b"TAG".to_vec();
+        for (field, n) in fields[..4].iter().zip([30, 30, 30, 4]) {
+            tag.extend(pad(field, n));
+        }
+        match track {
+            Some(t) => {
+                tag.extend(pad(fields[4], 28));
+                tag.extend([0, t]);
+            }
+            None => tag.extend(pad(fields[4], 30)),
+        }
+        tag.push(genre);
+        tag
+    }
+
+    #[test]
+    fn id3v1_tags() {
+        let frames = [&[0xff, 0xfb, 0x90, 0x00][..], &[0; 413]]
+            .concat()
+            .repeat(38);
+        let with = |tag: Vec<u8>| read_audio_metadata(&[frames.clone(), tag].concat());
+        let text = |s: &str| AudioValue::Text(s.into());
+        // Probed against getID3 1.9: audio fields cover the stream only.
+        let meta = with(v1_tag(
+            [b"Title", b"Artist", b"Album", b"2020", b"A comment"],
+            17,
+            None,
+        ))
+        .unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Int(128_000)));
+        assert_eq!(meta[10], ("filesize", AudioValue::Int(15974)));
+        assert_eq!(meta[13], ("length_formatted", text("0:01")));
+        assert_eq!(
+            meta[14..],
+            [
+                ("title", text("Title")),
+                ("artist", text("Artist")),
+                ("album", text("Album")),
+                ("year", text("2020")),
+                ("comment", text("A comment")),
+                ("genre", text("Rock")),
+            ]
+        );
+        // ID3v1.1 adds the track number; genre 14 is "R&B".
+        let meta = with(v1_tag([b"T", b"", b"", b"1999", b"cm"], 14, Some(7))).unwrap();
+        assert_eq!(meta[19], ("track_number", text("7")));
+        assert_eq!(meta[20], ("genre", text("R&amp;B")));
+        // Empty fields stay empty and the "Unknown" genre adds nothing.
+        let meta = with(v1_tag([b"", b"", b"", b"", b""], 255, None)).unwrap();
+        assert_eq!(meta.len(), 19);
+        assert_eq!(meta[14], ("title", text("")));
+        // Unnamed genres, non-ASCII or markup fields and duplicate tags refuse.
+        assert!(with(v1_tag([b"x", b"", b"", b"", b""], 200, None)).is_err());
+        assert!(with(v1_tag([b"a\x01", b"", b"", b"", b""], 0, None)).is_err());
+        // Latin-1 bytes are invalid UTF-8: wpdb rejects the metadata, so none
+        // is saved (the ID3v2 comments win when present); valid UTF-8 stays.
+        assert!(
+            with(v1_tag([b"caf\xe9", b"", b"", b"", b""], 0, None))
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            audio_tags(
+                &[
+                    frames.clone(),
+                    v1_tag([b"caf\xe9", b"", b"", b"", b""], 0, None)
+                ]
+                .concat()
+            )
+            .is_err()
+        );
+        let meta = with(v1_tag([b"caf\xc3\xa9", b"", b"", b"", b""], 0, None)).unwrap();
+        assert_eq!(meta[14], ("title", text("café")));
+        assert!(with(v1_tag([b"<b>", b"", b"", b"", b""], 0, None)).is_err());
+        let one = v1_tag([b"x", b"", b"", b"", b""], 0, None);
+        assert!(with([one.clone(), one].concat()).is_err());
     }
 
     /// An MPEG-1 stereo stream led by a header frame carrying `tag`.
@@ -2003,6 +2775,211 @@ mod tests {
         assert!(read_audio_metadata(&xing_stream(b"Xing", &[0x90, 0xb0], 0, None)).is_err());
     }
 
+    /// An MPEG-1 stereo stream led by a Fraunhofer VBRI header frame.
+    fn vbri_stream(rates: &[u8], quality: u16, bytes: Option<u32>, frames: Option<u32>) -> Vec<u8> {
+        let length = |b: u8| {
+            144 * [
+                0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+            ][usize::from(b)]
+                * 1000
+                / 44100
+        };
+        let mut first = vec![0xff, 0xfb, 0x90, 0x00];
+        first.extend([0; 32]);
+        first.extend(b"VBRI");
+        first.extend([0, 1, 0, 0]);
+        first.extend(quality.to_be_bytes());
+        let total = length(9) + rates.iter().map(|r| length(r >> 4)).sum::<usize>();
+        first.extend(bytes.unwrap_or(total as u32).to_be_bytes());
+        first.extend(frames.unwrap_or(rates.len() as u32 + 1).to_be_bytes());
+        first.extend([0, 0, 0, 1, 0, 1, 0, 1]);
+        first.resize(length(9), 0);
+        let mut data = first;
+        for r in rates {
+            let mut f = vec![0xff, 0xfb, *r, 0x00];
+            f.resize(length(r >> 4), 0);
+            data.extend(f);
+        }
+        data
+    }
+
+    #[test]
+    fn vbri_streams() {
+        // Values from getID3 itself.
+        let rates = [0x90, 0xb0, 0x50, 0xa0].repeat(10);
+        let meta = read_audio_metadata(&vbri_stream(&rates, 75, None, None)).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(135549.23780487807)));
+        assert_eq!(meta[6], ("bitrate_mode", AudioValue::Text("vbr".into())));
+        assert_eq!(meta[4], ("codec", AudioValue::Text("Fraunhofer".into())));
+        assert_eq!(
+            meta[8],
+            ("encoder_options", AudioValue::Text("VBR q75".into()))
+        );
+        assert_eq!(
+            meta[9],
+            ("compression_ratio", AudioValue::Float(0.09605246443089432))
+        );
+        let meta = read_audio_metadata(&vbri_stream(&rates, 0, None, None)).unwrap();
+        assert_eq!(meta[8], ("encoder_options", AudioValue::Text("VBR".into())));
+        // Constant frames within 1% of the header's bitrate read as CBR.
+        let meta = read_audio_metadata(&vbri_stream(&[0x90; 38], 80, None, None)).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(127706.25)));
+        assert_eq!(meta[6], ("bitrate_mode", AudioValue::Text("cbr".into())));
+        assert_eq!(
+            meta[8],
+            ("encoder_options", AudioValue::Text("VBR q80".into()))
+        );
+        // Without a byte count the first frame's bitrate stands.
+        let rates = [0x90, 0xb0].repeat(10);
+        let meta = read_audio_metadata(&vbri_stream(&rates, 10, Some(0), None)).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Int(128000)));
+        let meta = read_audio_metadata(&vbri_stream(&rates, 10, None, Some(0))).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Int(128000)));
+        let meta = read_audio_metadata(&vbri_stream(&rates, 10, Some(12345), None)).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(180031.25)));
+        let meta = read_audio_metadata(&vbri_stream(&rates, 10, None, Some(500))).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(6643.787499999999)));
+    }
+
+    #[test]
+    fn xing_streams_with_id3v1() {
+        // The ID3v1 tag ends the audio data: the stream's own byte count
+        // still matches, and the metadata is the untagged stream's plus the
+        // tag's comments.
+        let tag = v1_tag([b"Title", b"Artist", b"", b"2001", b"Hi"], 17, None);
+        for (stream, flags) in [
+            (
+                xing_stream(b"Xing", &[0x90, 0xb0, 0x50, 0xa0].repeat(10), 3, None),
+                3,
+            ),
+            (xing_stream(b"Info", &[0x90; 38], 3, None), 3),
+            (xing_stream(b"Xing", &[0x90, 0xb0].repeat(10), 1, None), 1),
+        ] {
+            let plain = read_audio_metadata(&stream).unwrap();
+            let tagged = read_audio_metadata(&[stream.clone(), tag.clone()].concat()).unwrap();
+            let n = plain.len();
+            let mut expected: Vec<_> = plain.clone();
+            for (name, value) in [
+                ("title", "Title"),
+                ("artist", "Artist"),
+                ("album", ""),
+                ("year", "2001"),
+                ("comment", "Hi"),
+                ("genre", "Rock"),
+            ] {
+                expected.push((name, AudioValue::Text(value.into())));
+            }
+            // filesize grows by the tag; bitrate and length are unchanged
+            // when the header names its byte count (flags & 2).
+            let size = expected.iter().position(|(n, _)| *n == "filesize").unwrap();
+            expected[size].1 = AudioValue::Int(stream.len() as i64 + 128);
+            assert_eq!(tagged[..n].len(), n, "flags {flags}");
+            assert_eq!(tagged, expected, "flags {flags}");
+        }
+        // A byte count that includes the tag no longer matches the audio data.
+        let stream = xing_stream(b"Xing", &[0x90, 0xb0], 3, Some(0));
+        assert!(read_audio_metadata(&[stream, tag].concat()).is_err());
+    }
+
+    /// An APEv2 tag (optionally with a header) around a few items.
+    fn ape_tag(header: bool, version: u32) -> Vec<u8> {
+        let item = |k: &[u8], v: &[u8]| {
+            [&(v.len() as u32).to_le_bytes()[..], &[0; 4], k, &[0], v].concat()
+        };
+        let body = [item(b"Title", b"Hello"), item(b"Artist", b"Me")].concat();
+        let size = (body.len() + 32) as u32;
+        let edge = |flags: u32| {
+            [
+                b"APETAGEX".as_slice(),
+                &version.to_le_bytes(),
+                &size.to_le_bytes(),
+                &2u32.to_le_bytes(),
+                &flags.to_le_bytes(),
+                &[0; 8],
+            ]
+            .concat()
+        };
+        let top = if header { 0x8000_0000 } else { 0 };
+        let head = if header {
+            edge(top | 0x2000_0000)
+        } else {
+            Vec::new()
+        };
+        [head, body, edge(top | 0x4000_0000)].concat()
+    }
+
+    #[test]
+    fn ape_tags_end_the_audio_data() {
+        let frames = [&[0xff, 0xfb, 0x90, 0x00][..], &[0; 413]]
+            .concat()
+            .repeat(38);
+        let plain = read_audio_metadata(&frames).unwrap();
+        let size = plain.iter().position(|(n, _)| *n == "filesize").unwrap();
+        let v1 = v1_tag([b"Title", b"", b"", b"", b""], 17, None);
+        for header in [true, false] {
+            let ape = ape_tag(header, 2000);
+            let tagged = read_audio_metadata(&[frames.clone(), ape.clone()].concat()).unwrap();
+            let mut expected = plain.clone();
+            expected[size].1 = AudioValue::Int((frames.len() + ape.len()) as i64);
+            assert_eq!(tagged, expected, "header {header}");
+            // An ID3v1 tag behind it adds its comments.
+            let both =
+                read_audio_metadata(&[frames.clone(), ape.clone(), v1.clone()].concat()).unwrap();
+            assert_eq!(both.len(), expected.len() + 6, "header {header}");
+            assert_eq!(both[..size], expected[..size]);
+        }
+        // APEv1 tags and tags bigger than the file refuse.
+        assert!(read_audio_metadata(&[frames.clone(), ape_tag(true, 1000)].concat()).is_err());
+        let mut big = ape_tag(false, 2000);
+        let n = big.len();
+        big[n - 20..n - 16].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(read_audio_metadata(&[frames, big].concat()).is_err());
+    }
+
+    fn lyrics3(version: u8) -> Vec<u8> {
+        if version == 1 {
+            let mut v = b"LYRICSBEGIN".to_vec();
+            v.resize(5100 - 9, b' ');
+            v.extend_from_slice(b"LYRICSEND");
+            return v;
+        }
+        let mut body = b"LYRICSBEGINETT00005HelloEAR00002Me".to_vec();
+        let size = format!("{:06}", body.len());
+        body.extend_from_slice(size.as_bytes());
+        body.extend_from_slice(b"LYRICS200");
+        body
+    }
+
+    #[test]
+    fn lyrics3_tags_end_the_audio_data() {
+        let frames = [&[0xff, 0xfb, 0x90, 0x00][..], &[0; 413]]
+            .concat()
+            .repeat(38);
+        let plain = read_audio_metadata(&frames).unwrap();
+        let size = plain.iter().position(|(n, _)| *n == "filesize").unwrap();
+        let v1 = v1_tag([b"Title", b"", b"", b"", b""], 17, None);
+        for version in [1, 2] {
+            let ly = lyrics3(version);
+            let tagged = read_audio_metadata(&[frames.clone(), ly.clone()].concat()).unwrap();
+            let mut expected = plain.clone();
+            expected[size].1 = AudioValue::Int((frames.len() + ly.len()) as i64);
+            assert_eq!(tagged, expected, "version {version}");
+            let both =
+                read_audio_metadata(&[frames.clone(), ly.clone(), v1.clone()].concat()).unwrap();
+            assert_eq!(both.len(), expected.len() + 6, "version {version}");
+            assert_eq!(both[..size], expected[..size]);
+        }
+        // A size field that is not digits, or that points before the tag
+        // start, refuses.
+        let mut bad = lyrics3(2);
+        let n = bad.len();
+        bad[n - 15..n - 9].copy_from_slice(b"00ab12");
+        assert!(read_audio_metadata(&[frames.clone(), bad].concat()).is_err());
+        let mut bad = lyrics3(2);
+        bad[n - 15..n - 9].copy_from_slice(b"000010");
+        assert!(read_audio_metadata(&[frames, bad].concat()).is_err());
+    }
+
     fn tag(version: u8, frames: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
         let mut body = Vec::new();
         for (id, data) in frames {
@@ -2019,6 +2996,43 @@ mod tests {
             n as u8 & 0x7f,
         ];
         [b"ID3".as_slice(), &[version, 0, 0], &size, &body].concat()
+    }
+
+    #[test]
+    fn apic_frames_set_the_cover() {
+        let png = [
+            0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0,
+            0, 0, 5, 0, 0, 0, 3, 8, 2, 0, 0, 0,
+        ];
+        let frame = |mime: &[u8], desc: &[u8], enc: u8, picture: &[u8]| {
+            let term: &[u8] = if enc == 1 { b"\0\0" } else { b"\0" };
+            let mut body = vec![enc];
+            body.extend_from_slice(mime);
+            body.extend_from_slice(&[0, 3]);
+            body.extend_from_slice(desc);
+            body.extend_from_slice(term);
+            body.extend_from_slice(picture);
+            body
+        };
+        let cover = apic_frame(3, &frame(b"image/png", b"Front", 0, &png))
+            .unwrap()
+            .unwrap();
+        assert_eq!((cover.mime, cover.width, cover.height), ("image/png", 5, 3));
+        assert_eq!(cover.data, png);
+        // Empty picture data sets no image; other bytes are not a picture.
+        assert!(
+            apic_frame(3, &frame(b"image/png", b"", 0, b""))
+                .unwrap()
+                .is_none()
+        );
+        assert!(apic_frame(3, &frame(b"image/png", b"", 0, b"not an image")).is_err());
+        assert!(apic_frame(3, &frame(b"image/png", b"", 3, &png)).is_err());
+        assert!(
+            apic_frame(4, &frame(b"image/png", b"", 3, &png))
+                .unwrap()
+                .is_some()
+        );
+        assert!(apic_frame(3, b"\0image/png").is_err());
     }
 
     #[test]
@@ -2097,6 +3111,107 @@ mod tests {
             ]
         );
         assert!(audio_tags(&tag(4, &[(b"TXXX", latin("x"))])).is_err());
+    }
+
+    #[test]
+    fn lyric_terms_and_link_frames() {
+        // Probed against the pinned getID3 (module.tag.id3v2.php).
+        let u16 = |t: &str| {
+            let mut v = vec![0xff, 0xfe];
+            for c in t.encode_utf16() {
+                v.extend_from_slice(&c.to_le_bytes());
+            }
+            v
+        };
+        for version in [3u8, 4] {
+            let tags = |frames: &[(&[u8; 4], Vec<u8>)]| audio_tags(&tag(version, frames));
+            let one = |id: &'static [u8; 4], data: &[u8], name: &'static str, value: &str| {
+                assert_eq!(
+                    tags(&[(id, data.to_vec())]).unwrap(),
+                    vec![(name, value.to_string())],
+                    "{}",
+                    String::from_utf8_lossy(id)
+                );
+            };
+            let none = |id: &'static [u8; 4], data: &[u8]| {
+                assert!(tags(&[(id, data.to_vec())]).unwrap().is_empty());
+            };
+            one(b"USER", b"\0engDo not copy", "terms_of_use", "Do not copy");
+            one(b"USER", b"\0engTerms\0", "terms_of_use", "Terms");
+            one(b"USER", b"\0eng\xe9", "terms_of_use", "\u{e9}");
+            one(
+                b"USER",
+                &[b"\x01eng".to_vec(), u16("H\u{e9}llo"), vec![0, 0]].concat(),
+                "terms_of_use",
+                "H\u{e9}llo",
+            );
+            one(
+                b"USER",
+                b"\0engyright notice. all",
+                "terms_of_use",
+                "Copyright notice. all",
+            );
+            none(b"USER", b"\0eng");
+            none(b"USER", b"\0en");
+            none(b"USER", b"\0eng0");
+            assert!(tags(&[(b"USER", vec![])]).is_err());
+            assert!(tags(&[(b"USER", b"\x09engx".to_vec())]).is_err());
+            // The first non-empty frame is the one WordPress keeps.
+            assert_eq!(
+                tags(&[
+                    (b"USER", b"\0eng".to_vec()),
+                    (b"USER", b"\0engsecond".to_vec()),
+                    (b"USER", b"\0engthird".to_vec()),
+                ])
+                .unwrap(),
+                vec![("terms_of_use", "second".to_string())]
+            );
+            one(
+                b"USLT",
+                b"\0engdesc\0la la la",
+                "unsynchronised_lyric",
+                "la la la",
+            );
+            one(b"USLT", b"\0eng\0la la", "unsynchronised_lyric", "la la");
+            // Markup characters refuse (wp_kses_post could change them).
+            assert!(tags(&[(b"USLT", b"\0eng\0a & b".to_vec())]).is_err());
+            none(b"USLT", b"\0eng\0");
+            none(b"USLT", b"\0en");
+            assert!(tags(&[(b"USLT", b"\0engabc".to_vec())]).is_err());
+            one(b"MCDI", b"CDTOC123", "music_cd_identifier", "CDTOC123");
+            none(b"MCDI", b"0");
+            assert!(tags(&[(b"MCDI", vec![])]).is_err());
+            assert!(tags(&[(b"MCDI", vec![0, 1, 2, 3])]).is_err());
+            one(
+                b"LINK",
+                b"TIT2http://example.com/x\0extra",
+                "linked_information",
+                "http://example.com/x",
+            );
+            one(b"LINK", b"TIT2h\xe9\0", "linked_information", "h\u{e9}");
+            one(b"LINK", b"TIT2http://a", "linked_information", "http");
+            none(b"LINK", b"TIT2\0extra");
+            none(b"LINK", b"TIT20\0");
+            none(b"LINK", b"TIT2");
+            assert!(tags(&[(b"LINK", b"TIT".to_vec())]).is_err());
+            assert_eq!(
+                tags(&[
+                    (b"TIT2", b"\0Song".to_vec()),
+                    (b"USER", b"\0engTerms".to_vec()),
+                    (b"USLT", b"\0eng\0lyr".to_vec()),
+                    (b"MCDI", b"ABC".to_vec()),
+                    (b"LINK", b"TALBhttp://u\0".to_vec()),
+                ])
+                .unwrap(),
+                vec![
+                    ("title", "Song".to_string()),
+                    ("terms_of_use", "Terms".to_string()),
+                    ("unsynchronised_lyric", "lyr".to_string()),
+                    ("music_cd_identifier", "ABC".to_string()),
+                    ("linked_information", "http://u".to_string()),
+                ]
+            );
+        }
     }
 
     #[test]

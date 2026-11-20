@@ -216,6 +216,7 @@ fn all<C: RestContext + 'static>() -> Vec<Handler<C>> {
         crate::media_edit::handlers(),
         crate::media_sideload::handlers(),
         crate::media_writes::handlers(),
+        crate::menu_items::handlers(),
         crate::navigation_fallback::handlers(),
         crate::oembed::handlers(),
         crate::post_deletes::handlers(),
@@ -275,6 +276,7 @@ fn all_permissions<C: RestContext>() -> Vec<Permission<C>> {
         crate::media_edit::permissions(),
         crate::media_sideload::permissions(),
         crate::media_writes::permissions(),
+        crate::menu_items::permissions(),
         crate::navigation_fallback::permissions(),
         crate::oembed::permissions(),
         crate::post_deletes::permissions(),
@@ -323,6 +325,7 @@ fn all_validators<C: RestContext>() -> Vec<Validator<C>> {
     [
         crate::font_families::validators(),
         crate::media_sideload::validators(),
+        crate::menu_items::validators(),
         crate::oembed::validators(),
         crate::posts::validators(),
         crate::templates::validators(),
@@ -359,6 +362,10 @@ const HANDLER_VALIDATED_ARGS: &[(&str, &[&str])] = &[
     (
         "/wp/v2/comments",
         &crate::comment_writes::HANDLER_VALIDATED_ARGS,
+    ),
+    (
+        crate::menu_items::COLLECTION,
+        &crate::menu_items::HANDLER_VALIDATED_ARGS,
     ),
 ];
 

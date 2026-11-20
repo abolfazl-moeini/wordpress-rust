@@ -14,6 +14,7 @@ import subprocess
 import re
 import time
 
+import fixed_clock
 import instance
 from compare import differences, normalized
 
@@ -216,6 +217,10 @@ def requests(data):
     get('administrator:screen-edit-private', 'administrator', f'/wp-admin/post.php?post={ids["private"]}&action=edit')
     get('administrator:screen-edit-missing', 'administrator', '/wp-admin/post.php?post=999999&action=edit')
     get('administrator:screen-edit-no-id', 'administrator', '/wp-admin/post.php?action=edit')
+    # The shareable revision URL: the server ignores `revision` (the block
+    # editor reads it in the browser), valid, invalid or missing.
+    get('administrator:screen-edit-revision', 'administrator', f'/wp-admin/post.php?post={published}&action=edit&revision={revision}')
+    get('administrator:screen-edit-revision-invalid', 'administrator', f'/wp-admin/post.php?post={published}&action=edit&revision=999999')
     get('anonymous:screen-post-new', 'anonymous', '/wp-admin/post-new.php')
     # core/page-list escapes page titles with wp_kses_post() (markup and
     # ampersands), rendered in a page's content.rendered.
@@ -494,6 +499,246 @@ def requests(data):
                 '/?rest_route=/wp/v2/menus/990301&force=true', None, None, None, [['eval', menu]]))
     out.append(('administrator:menu-delete-unforced', 'administrator', 'DELETE',
                 '/?rest_route=/wp/v2/menus/990301', None, None, None, [['eval', menu]]))
+    # deleteAllMenus and getNavigationMenus send GET with a JSON body:
+    # WP_REST_Request::get_parameter_order puts JSON before GET for any
+    # method with a JSON content type.
+    statuses = {'status': ['publish', 'pending', 'draft', 'auto-draft', 'future', 'private', 'inherit', 'trash']}
+    out.append(('administrator:navigation-get-json-body', 'administrator', 'GET', '/?rest_route=/wp/v2/navigation/',
+                statuses, None, None, batch_setup))
+    out.append(('administrator:menus-get-json-body', 'administrator', 'GET', '/?rest_route=/wp/v2/menus/',
+                statuses, None, None, [['eval', menu]]))
+    # createClassicMenu and the menus editor: WP_REST_Menus_Controller
+    # create_item / update_item (wp_update_nav_menu_object, locations,
+    # auto_add).
+    menus = '/?rest_route=/wp/v2/menus/'
+    other = ("global $wpdb; $wpdb->insert($wpdb->terms, ['term_id' => 990302, 'name' => 'Other menu', "
+             "'slug' => 'other-menu']); $wpdb->insert($wpdb->term_taxonomy, ['term_taxonomy_id' => 990302, "
+             "'term_id' => 990302, 'taxonomy' => 'nav_menu', 'description' => 'Kept', 'parent' => 0, 'count' => 0]); "
+             "update_option('nav_menu_options', ['auto_add' => [990302, 990301]]);")
+    for role in ['administrator', 'editor']:
+        out.append((f'{role}:menu-create', role, 'POST', menus, {'name': 'Test Classic 1'}))
+    for name, body in [('full', {'name': 'Fish & <b>Chips</b>', 'description': 'A <em>menu</em>',
+                                 'locations': [], 'auto_add': True}),
+                       ('exists', {'name': 'batch MENU'}),
+                       ('missing-name', {'description': 'x'}),
+                       ('empty-name', {'name': '  '}),
+                       ('slug-ignored', {'name': 'Slugged', 'slug': 'custom-slug'}),
+                       ('parent', {'name': 'Child', 'parent': 990301}),
+                       ('bad-location', {'name': 'Placed', 'locations': ['nowhere']})]:
+        out.append((f'administrator:menu-create-{name}', 'administrator', 'POST', menus, body,
+                    None, None, [['eval', menu]]))
+    for name, body in [('rename', {'name': 'Renamed menu', 'auto_add': True}),
+                       ('description', {'description': 'Only a description'}),
+                       ('locations', {'locations': [], 'auto_add': False}),
+                       ('auto-add-off', {'auto_add': False}),
+                       ('conflict', {'name': 'Other menu'}),
+                       ('same-name', {'name': 'Batch menu', 'description': 'New'}),
+                       ('nothing', {})]:
+        out.append((f'administrator:menu-update-{name}', 'administrator', 'POST', menus + '990301', body,
+                    None, None, [['eval', menu], ['eval', other]]))
+    out.append(('administrator:menu-update-missing', 'administrator', 'POST', menus + '999999',
+                {'name': 'Nope'}))
+    # createClassicMenu batches custom links: WP_REST_Menu_Items_Controller
+    # create_item (wp_update_nav_menu_item, wp_setup_nav_menu_item).
+    items = '/?rest_route=/wp/v2/menu-items&menus=990301'
+    link = {'title': 'Custom link', 'url': 'http://localhost:8889/', 'type': 'custom', 'menu_order': 1}
+    for role in ['administrator', 'editor']:
+        out.append((f'{role}:menu-item-create', role, 'POST', items, link, None, None, [['eval', menu]]))
+    for name, body in [('draft', {**link, 'status': 'pending', 'menu_order': 3}),
+                       ('fields', {'title': {'raw': 'Fish & "chips"'}, 'url': ' https://example.org/a b ',
+                                   'target': '_blank', 'classes': 'one two!', 'xfn': ['me', 'friend x'],
+                                   'parent': 5, 'object': 'Page', 'object_id': 7}),
+                       ('defaults', {'title': 'Plain', 'url': 'https://example.org/plain'}),
+                       ('no-title', {'url': 'https://example.org/'}),
+                       ('no-url', {'title': 'No url'}),
+                       ('exists', {**link, 'id': 990301})]:
+        out.append((f'administrator:menu-item-create-{name}', 'administrator', 'POST', items, body,
+                    None, None, [['eval', menu]]))
+    out.append(('administrator:menu-item-create-bad-menu', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items&menus=999999', link))
+    out.append(('administrator:batch-create-menu-items', 'administrator', 'POST', batch,
+                {'requests': [{'method': 'POST', 'path': '/wp/v2/menu-items?menus=990301', 'body': link},
+                              {'method': 'POST', 'path': '/wp/v2/menu-items?menus=990301',
+                               'body': {**link, 'title': 'Second', 'menu_order': 2}}],
+                 'validation': 'require-all-validate'}, None, None, [['eval', menu]]))
+    # The Navigation block's classic menu import: WP_REST_Menu_Items_Controller
+    # get_items (menus filter, menu_order asc, per_page 100) and get_item.
+    def item_php(id, menu, title, order, status='publish', extra=''):
+        return (f"wp_insert_post(['import_id' => {id}, 'post_type' => 'nav_menu_item', 'post_status' => '{status}', "
+                f"'post_title' => '{title}', 'menu_order' => {order}]); "
+                f"foreach (['_menu_item_type' => 'custom', '_menu_item_object' => 'custom', "
+                f"'_menu_item_object_id' => {id}, '_menu_item_menu_item_parent' => 0, '_menu_item_target' => '', "
+                f"'_menu_item_xfn' => '', '_menu_item_url' => 'https://example.org/{id}'] as $k => $v) "
+                f"update_post_meta({id}, $k, $v); {extra}"
+                f"wp_set_object_terms({id}, [{menu}], 'nav_menu');")
+    menu_items = ' '.join([
+        item_php(990311, 990301, 'Second', 2, extra="update_post_meta(990311, '_menu_item_classes', ['']); "),
+        item_php(990312, 990301, 'First & one', 1,
+                 extra="update_post_meta(990312, '_menu_item_classes', ['a', 'b']); "
+                       "update_post_meta(990312, '_menu_item_target', '_blank'); "
+                       "update_post_meta(990312, '_menu_item_xfn', 'me friend'); "),
+        item_php(990313, 990302, 'Elsewhere', 1),
+        item_php(990314, 990301, 'Drafted', 3, status='draft'),
+    ])
+    items_setup = [['eval', menu], ['eval', other], ['eval', menu_items]]
+    items = '/?rest_route=/wp/v2/menu-items'
+    for name, query in [('menu', '&menus=990301'),
+                        ('edit', '&menus=990301&context=edit'),
+                        ('all', ''),
+                        ('paged', '&menus=990301&per_page=1&page=2'),
+                        ('title-desc', '&menus=990301&orderby=title&order=desc'),
+                        ('draft', '&menus=990301&status=draft'),
+                        ('exclude-menu', '&menus_exclude=990301'),
+                        ('menu-order', '&menu_order=1'),
+                        ('bad-order', '&order=up')]:
+        out.append((f'administrator:menu-items-get-{name}', 'administrator', 'GET', items + query, None,
+                    None, None, items_setup))
+    out.append(('editor:menu-items-get', 'editor', 'GET', items + '&menus=990301', None, None, None, items_setup))
+    for name, id in [('item', '990312&context=edit'), ('item-view', '990311'), ('item-draft', '990314'),
+                     ('item-missing', '999999'), ('item-not-menu-item', '1')]:
+        out.append((f'administrator:menu-items-get-{name}', 'administrator', 'GET', f'{items}/{id}', None,
+                    None, None, items_setup))
+    # Page links (wp_update_nav_menu_item / wp_setup_nav_menu_item post_type
+    # branches): the item stores an empty title when it repeats the page's.
+    pages = ("wp_insert_post(['import_id' => 990321, 'post_type' => 'page', 'post_status' => 'publish', "
+             "'post_title' => 'About us', 'post_name' => 'about-us']); "
+             "wp_insert_post(['import_id' => 990322, 'post_type' => 'page', 'post_status' => 'publish', "
+             "'post_title' => 'Team', 'post_name' => 'team', 'post_parent' => 990321]); "
+             "wp_insert_post(['import_id' => 990323, 'post_type' => 'page', 'post_status' => 'trash', "
+             "'post_title' => '', 'post_name' => 'gone']);")
+    page_link = {'type': 'post_type', 'object': 'page', 'object_id': 990321, 'title': 'About us'}
+    items = '/?rest_route=/wp/v2/menu-items&menus=990301'
+    for name, body in [('page', page_link),
+                       ('page-renamed', {**page_link, 'title': 'Our story', 'menu_order': 2}),
+                       ('page-no-object', {'type': 'post_type', 'object_id': 990322, 'status': 'draft'}),
+                       ('page-no-title', {'type': 'post_type', 'object': 'page', 'object_id': 990322}),
+                       ('page-trashed', {'type': 'post_type', 'object_id': 990323}),
+                       ('page-missing', {'type': 'post_type', 'object_id': 999999}),
+                       ('page-bad-type', {'type': 'post_type', 'object': 'nosuch', 'object_id': 990321})]:
+        out.append((f'administrator:menu-item-create-{name}', 'administrator', 'POST', items, body,
+                    None, None, [['eval', menu], ['eval', pages]]))
+    # Term and post type archive links (the taxonomy and post_type_archive
+    # branches of the same functions).
+    terms = ("global $wpdb; foreach ([[990331, 'News', 'news', 'category', 0], "
+             "[990332, 'Local', 'local', 'category', 990331], [990333, 'Tips', 'tips', 'post_tag', 0]] "
+             "as [$id, $name, $slug, $tax, $parent]) { $wpdb->insert($wpdb->terms, ['term_id' => $id, "
+             "'name' => $name, 'slug' => $slug]); $wpdb->insert($wpdb->term_taxonomy, ['term_taxonomy_id' => $id, "
+             "'term_id' => $id, 'taxonomy' => $tax, 'description' => '', 'parent' => $parent, 'count' => 0]); } "
+             "clean_term_cache([990331, 990332, 990333]);")
+    news = {'type': 'taxonomy', 'object': 'category', 'object_id': 990331, 'title': 'News'}
+    for name, body in [('category', news),
+                       ('category-renamed', {**news, 'title': 'Latest'}),
+                       ('category-no-object', {'type': 'taxonomy', 'object_id': 990332}),
+                       ('tag-no-object', {'type': 'taxonomy', 'object_id': 990333, 'status': 'draft'}),
+                       ('term-missing', {'type': 'taxonomy', 'object_id': 999999}),
+                       ('term-bad-taxonomy', {'type': 'taxonomy', 'object': 'nosuch', 'object_id': 990331}),
+                       ('archive-post', {'type': 'post_type_archive', 'object': 'post'}),
+                       ('archive-post-titled', {'type': 'post_type_archive', 'object': 'post', 'title': 'Blog'}),
+                       ('archive-no-object', {'type': 'post_type_archive'}),
+                       ('archive-bad-type', {'type': 'post_type_archive', 'object': 'nosuch'})]:
+        out.append((f'administrator:menu-item-create-{name}', 'administrator', 'POST', items, body,
+                    None, None, [['eval', menu], ['eval', terms]]))
+    # Removing items in the menus editor and the Navigation block's classic
+    # menu conversion: WP_REST_Menu_Items_Controller::delete_item (force only,
+    # wp_delete_post, the nav_menu count).
+    page_item = ("wp_insert_post(['import_id' => 990315, 'post_type' => 'nav_menu_item', 'post_status' => 'publish', "
+                 "'post_title' => '', 'menu_order' => 4]); foreach (['_menu_item_type' => 'post_type', "
+                 "'_menu_item_object' => 'page', '_menu_item_object_id' => 990321, '_menu_item_menu_item_parent' => 0, "
+                 "'_menu_item_target' => '', '_menu_item_xfn' => '', '_menu_item_url' => ''] as $k => $v) "
+                 "update_post_meta(990315, $k, $v); wp_set_object_terms(990315, [990301], 'nav_menu');")
+    delete_setup = [['eval', menu], ['eval', other], ['eval', menu_items], ['eval', pages], ['eval', page_item]]
+    items = '/?rest_route=/wp/v2/menu-items/'
+    for name, path in [('', '990312&force=true'), ('-edit', '990312&force=true&context=edit'),
+                       ('-draft', '990314&force=true'), ('-unforced', '990311'),
+                       ('-force-false', '990311&force=false'), ('-missing', '999999&force=true'),
+                       ('-not-menu-item', '1&force=true')]:
+        out.append((f'administrator:menu-item-delete{name}', 'administrator', 'DELETE', items + path, None,
+                    None, None, delete_setup))
+    out.append(('editor:menu-item-delete', 'editor', 'DELETE', items + '990312&force=true', None,
+                None, None, delete_setup))
+    out.append(('administrator:menu-item-delete-page-link', 'administrator', 'DELETE',
+                items + '990315&force=true', None, None, None, delete_setup))
+    # Deleting a linked page: _wp_delete_post_menu_item (delete_post) deletes
+    # its post_type items (drafts too); trashing leaves them.
+    linked_draft = ("wp_insert_post(['import_id' => 990316, 'post_type' => 'nav_menu_item', 'post_status' => 'draft', "
+                    "'post_title' => 'Later', 'menu_order' => 5]); foreach (['_menu_item_type' => 'post_type', "
+                    "'_menu_item_object' => 'page', '_menu_item_object_id' => 990321, "
+                    "'_menu_item_menu_item_parent' => 0, '_menu_item_target' => '', '_menu_item_xfn' => '', "
+                    "'_menu_item_url' => ''] as $k => $v) update_post_meta(990316, $k, $v); "
+                    "wp_set_object_terms(990316, [990301], 'nav_menu');")
+    pages_route = '/?rest_route=/wp/v2/pages/'
+    for name, path in [('', '990321?force=true'), ('-trash', '990321')]:
+        out.append((f'administrator:page-delete-menu-linked{name}', 'administrator', 'DELETE',
+                    pages_route + path.replace('?', '&'), None, None, None,
+                    delete_setup + [['eval', linked_draft]]))
+    out.append(('administrator:batch-delete-menu-items', 'administrator', 'POST', batch,
+                {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/menu-items/{n}?force=true'}
+                              for n in (990311, 990312, 990313)],
+                 'validation': 'require-all-validate'}, None, None, delete_setup))
+    # The Navigation block's fallback with no wp_navigation post but classic
+    # menus: WP_Navigation_Fallback::create_classic_menu_fallback (the menu at
+    # the primary location, else slugged primary, else the newest) and
+    # WP_Classic_To_Block_Menu_Converter::convert.
+    no_navigation = ("foreach (get_posts(['post_type' => 'wp_navigation', 'post_status' => 'any', "
+                     "'numberposts' => -1, 'fields' => 'ids']) as $id) wp_delete_post($id, true);")
+    fallback = '/?rest_route=/wp-block-editor/v1/navigation-fallback&_embed=true'
+    primary_slug = "wp_update_term(990301, 'nav_menu', ['slug' => 'primary']);"
+    for name, extra in [('', []), ('-primary-slug', [['eval', primary_slug]]),
+                        ('-primary-location', [['eval', "wp_update_term(990302, 'nav_menu', ['slug' => 'primary']); "
+                                                        "set_theme_mod('nav_menu_locations', ['primary' => 990301]);"]])]:
+        out.append((f'administrator:navigation-fallback-classic-menu{name}', 'administrator', 'GET', fallback,
+                    None, None, None, delete_setup + [['eval', no_navigation]] + extra))
+    # Saving items in the menus editor: WP_REST_Menu_Items_Controller::
+    # update_item (prepare_item_for_database merges the stored item, then
+    # wp_update_nav_menu_item with its ID runs wp_update_post).
+    for name, id, body in [('', 990312, {'title': 'Renamed'}),
+                           ('-fields', 990312, {'url': 'https://example.org/new', 'target': '',
+                                                'classes': ['c'], 'xfn': 'met', 'parent': 990311}),
+                           ('-move', 990311, {'menus': 990302, 'menu_order': 5}),
+                           ('-unpublish', 990311, {'status': 'pending'}),
+                           ('-publish', 990314, {'status': 'publish'}),
+                           ('-nothing', 990311, {}),
+                           ('-no-url', 990311, {'url': ''}),
+                           ('-no-title', 990311, {'title': ''}),
+                           ('-raw-empty', 990311, {'title': {'raw': ''}}),
+                           ('-to-page', 990311, {'type': 'post_type', 'object_id': 990321}),
+                           ('-page', 990315, {'menu_order': 2}),
+                           ('-page-renamed', 990315, {'title': 'Who we are'}),
+                           ('-page-other', 990315, {'object_id': 990322}),
+                           ('-missing', 999999, {'title': 'Nope'}),
+                           ('-not-menu-item', 1, {'title': 'Nope'})]:
+        out.append((f'administrator:menu-item-update{name}', 'administrator', 'POST', f'{items}{id}', body,
+                    None, None, delete_setup))
+    out.append(('editor:menu-item-update', 'editor', 'POST', items + '990312', {'title': 'Renamed'},
+                None, None, delete_setup))
+    out.append(('administrator:batch-update-menu-items', 'administrator', 'POST', batch,
+                {'requests': [{'method': 'PUT', 'path': f'/wp/v2/menu-items/{n}', 'body': {'menu_order': o}}
+                              for n, o in ((990311, 1), (990312, 2))],
+                 'validation': 'require-all-validate'}, None, None, delete_setup))
+    # Menu item title attributes and descriptions (wp_setup_nav_menu_item:
+    # nav_menu_attr_title and nav_menu_description run wptexturize and
+    # strip_tags; the description is wp_trim_words( ..., 200 ) first).
+    long_words = ' '.join(f'w{n}' for n in range(205))
+    texts = ("global $wpdb; $wpdb->update($wpdb->posts, ['post_excerpt' => 'Say \"hi\" -- <b>now</b>...', "
+             "'post_content' => \"It's <em>here</em>\\n\\tand   there\"], ['ID' => 990311]); "
+             f"$wpdb->update($wpdb->posts, ['post_content' => '{long_words}'], ['ID' => 990312]); "
+             "clean_post_cache(990311); clean_post_cache(990312);")
+    texts_setup = delete_setup + [['eval', texts]]
+    get_items = '/?rest_route=/wp/v2/menu-items'
+    for name, query in [('texts', '&menus=990301&context=edit'), ('texts-view', '/990311')]:
+        path = get_items + query if query.startswith('&') else f'{get_items}{query}'
+        out.append((f'administrator:menu-items-get-{name}', 'administrator', 'GET', path, None,
+                    None, None, texts_setup))
+    out.append(('administrator:menu-item-create-texts', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items&menus=990301',
+                {**link, 'attr_title': 'Go "there" -- now', 'description': "It's <b>bold</b> & new"},
+                None, None, [['eval', menu]]))
+    for name, id, body in [('-texts', 990312, {'attr_title': "Rock 'n' roll", 'description': 'A -- B'}),
+                           ('-texts-kept', 990311, {'title': 'Kept texts'})]:
+        out.append((f'administrator:menu-item-update{name}', 'administrator', 'POST', f'{items}{id}', body,
+                    None, None, texts_setup))
+    out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
     # the widget's update callback; otherwise the widget moves to
     # wp_inactive_widgets), alone and through a batch.
@@ -582,9 +827,10 @@ def flow(fetch, origins, data, user, steps):
         path = path.replace('{id}', post_id)
         body = json.loads(json.dumps(body).replace('"{id}"', post_id).replace('{id}', post_id)) if body is not None else None
         actor = data['users']['anonymous'] if not path.startswith('/?rest_route=') else user
-        # Writes stamp the current time: start both together after a
-        # second boundary.
-        time.sleep(1.05 - time.time() % 1)
+        # Writes stamp the current time: both start on a later fixed second
+        # (harness/fixed_clock.py). A front-end or REST GET writes nothing
+        # dated and may share the previous step's second.
+        fixed_clock.step(distinct=method != 'GET' or path.startswith('/wp-admin/'))
         with ThreadPoolExecutor(2) as pool:
             futures = {side: pool.submit(fetch_as, fetch, origins[side], path, actor, method, body) for side in origins}
             responses = {side: future.result() for side, future in futures.items()}
@@ -631,7 +877,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             raise RuntimeError('Editor fixture transfer differs')
         with (local / 'editor-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Editor target exited; inspect editor-server.log')
@@ -654,10 +901,12 @@ def cases(native, root, local, binary, config, selected, fetch):
                     continue
                 user = data['users'][role]
                 # Editor screens write (auto-drafts, edit locks) and embed the
-                # current time, so both sides start together after a second
-                # boundary, as admin_screens_check does.
+                # current time, so both sides start on a later fixed second
+                # (harness/fixed_clock.py), as admin_screens_check does.
                 screen = path.startswith('/wp-admin/')
-                write = screen or method not in ('GET', 'OPTIONS')
+                # A read with setup steps needs the same checkpoint and
+                # transfer as a write.
+                write = screen or method not in ('GET', 'OPTIONS') or bool(setup)
                 diffs = []
                 if write:
                     native.wp('eval-file', checkpoint_php, 'save', str(prepared))
@@ -668,7 +917,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             native.wp(*step)
                         if not snapshot('transfer')['passed']:
                             raise RuntimeError('Editor case setup differs')
-                    time.sleep(1.05 - time.time() % 1)
+                    fixed_clock.step()
                 try:
                     if method == 'FLOW':
                         diffs, responses = flow(fetch, origins, data, user, body)

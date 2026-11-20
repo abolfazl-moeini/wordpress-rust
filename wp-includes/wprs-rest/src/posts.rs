@@ -151,6 +151,14 @@ pub(crate) const WP_TEMPLATE_PART: PostType = site_type(
 );
 /// register_post_type( 'wp_navigation' ): title, editor and revisions.
 pub(crate) const WP_NAVIGATION: PostType = site_type("wp_navigation", "navigation", &[], false);
+/// register_post_type( 'nav_menu_item' ): title and editor, the nav_menu
+/// taxonomy.
+pub(crate) const NAV_MENU_ITEM: PostType = site_type(
+    "nav_menu_item",
+    "menu-items",
+    &[("nav_menu", "/wp/v2/menus")],
+    false,
+);
 /// register_post_type( 'wp_font_family' ): title only (no revisions).
 pub(crate) const WP_FONT_FAMILY: PostType =
     site_type("wp_font_family", "font-families", &[], false);
@@ -327,7 +335,7 @@ fn create_cap(ty: &PostType) -> &'static [u8] {
         "attachment" => b"upload_files",
         // register_post_type( 'wp_block' ): create_posts => publish_posts.
         "wp_block" => b"publish_posts",
-        "wp_navigation" => b"edit_theme_options",
+        "wp_navigation" | "nav_menu_item" => b"edit_theme_options",
         _ => b"edit_posts",
     }
 }
@@ -528,7 +536,7 @@ fn post_format(data: &PostData) -> Option<Vec<u8>> {
 }
 
 /// formatting.php::sanitize_html_class.
-fn sanitize_html_class<C: RestContext>(
+pub(crate) fn sanitize_html_class<C: RestContext>(
     ctx: &mut C,
     class: &[u8],
     fallback: &[u8],
@@ -1287,6 +1295,11 @@ fn prepare_for<C: RestContext + 'static>(
     data: &PostData,
     q: &crate::params::Query,
 ) -> Result<RestResponse, RestError> {
+    // WP_REST_Menu_Items_Controller::prepare_item_for_response: every
+    // field but title.raw is in the view, edit and embed contexts.
+    if ty.name == NAV_MENU_ITEM.name {
+        return crate::menu_items::item_response(ctx, post_id(post), q.edit);
+    }
     // WP_Navigation_Fallback::update_wp_navigation_post_schema (on
     // rest_wp_navigation_item_schema) adds the embed context to status,
     // content and its raw, rendered and block_version, and title.raw.
@@ -1388,7 +1401,13 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             crate::list(ids.iter().map(|id| Value::Int(*id)).collect())
         })
     };
-    let orderby = q.string("orderby").unwrap_or(b"date").to_vec();
+    // WP_REST_Menu_Items_Controller::get_collection_params: order asc,
+    // orderby menu_order.
+    let menu_items = ty.name == NAV_MENU_ITEM.name;
+    let orderby = q
+        .string("orderby")
+        .unwrap_or(if menu_items { b"menu_order" } else { b"date" })
+        .to_vec();
     if orderby == b"relevance" && q.string("search").is_none_or(|s| s.is_empty() || s == b"0") {
         return Ok(Err(RestErrorResponse {
             code: "rest_no_search_term_defined",
@@ -1432,7 +1451,13 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         args.push(("offset", Value::Int(offset[0])));
     }
     args.extend([
-        ("order", text(q.string("order").unwrap_or(b"desc"))),
+        (
+            "order",
+            text(
+                q.string("order")
+                    .unwrap_or(if menu_items { b"asc" } else { b"desc" }),
+            ),
+        ),
         ("orderby", text(&orderby)),
         ("paged", Value::Int(q.page)),
     ]);
@@ -1810,47 +1835,53 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     ]
 }
 
-/// The argument check of each endpoint: the `status` collection parameter's
+/// The GET collection check: the `status` collection parameter's
 /// sanitize_callback, which may refuse statuses the user cannot read.
+pub(crate) fn status_validator<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    v: &crate::handlers::Validate<'_>,
+) -> Result<Option<RestResponse>, RestError> {
+    let Err(error) = sanitize_statuses(ctx, ty, v.query)? else {
+        return Ok(None);
+    };
+    let mut response = RestResponse::new(assoc(vec![
+        ("code", text(b"rest_invalid_param")),
+        ("message", text(b"Invalid parameter(s): status")),
+        (
+            "data",
+            assoc(vec![
+                ("status", Value::Int(400)),
+                (
+                    "params",
+                    assoc(vec![("status", text(error.message.as_bytes()))]),
+                ),
+                (
+                    "details",
+                    assoc(vec![("status", error.into_response().data)]),
+                ),
+            ]),
+        ),
+    ]));
+    response.status = 400;
+    Ok(Some(response))
+}
+
+/// The argument check of each endpoint.
 pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
     use crate::handlers::{READABLE, Validator};
-    fn check<C: RestContext>(
-        ctx: &mut C,
-        ty: &PostType,
-        v: &crate::handlers::Validate<'_>,
-    ) -> Result<Option<RestResponse>, RestError> {
-        let Err(error) = sanitize_statuses(ctx, ty, v.query)? else {
-            return Ok(None);
-        };
-        let mut response = RestResponse::new(assoc(vec![
-            ("code", text(b"rest_invalid_param")),
-            ("message", text(b"Invalid parameter(s): status")),
-            (
-                "data",
-                assoc(vec![
-                    ("status", Value::Int(400)),
-                    (
-                        "params",
-                        assoc(vec![("status", text(error.message.as_bytes()))]),
-                    ),
-                    (
-                        "details",
-                        assoc(vec![("status", error.into_response().data)]),
-                    ),
-                ]),
-            ),
-        ]));
-        response.status = 400;
-        Ok(Some(response))
-    }
     vec![
-        Validator::new("/wp/v2/posts", READABLE, |ctx, v| check(ctx, &POST, v)),
-        Validator::new("/wp/v2/pages", READABLE, |ctx, v| check(ctx, &PAGE, v)),
+        Validator::new("/wp/v2/posts", READABLE, |ctx, v| {
+            status_validator(ctx, &POST, v)
+        }),
+        Validator::new("/wp/v2/pages", READABLE, |ctx, v| {
+            status_validator(ctx, &PAGE, v)
+        }),
         Validator::new("/wp/v2/media", READABLE, |ctx, v| {
-            check(ctx, &ATTACHMENT, v)
+            status_validator(ctx, &ATTACHMENT, v)
         }),
         Validator::new("/wp/v2/navigation", READABLE, |ctx, v| {
-            check(ctx, &WP_NAVIGATION, v)
+            status_validator(ctx, &WP_NAVIGATION, v)
         }),
     ]
 }

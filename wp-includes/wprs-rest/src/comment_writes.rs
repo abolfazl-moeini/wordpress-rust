@@ -530,7 +530,7 @@ pub(crate) fn update<C: RestContext>(
 }
 
 /// sanitize_key: lower-case ASCII letters, digits, `_` and `-`.
-fn sanitize_key(key: &[u8]) -> Vec<u8> {
+pub(crate) fn sanitize_key(key: &[u8]) -> Vec<u8> {
     key.iter()
         .map(u8::to_ascii_lowercase)
         .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))

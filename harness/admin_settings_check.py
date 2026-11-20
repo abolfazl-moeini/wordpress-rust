@@ -113,7 +113,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     return admin_users_check.run(
         native, root, local, binary, config, selected, fetch, name='settings', screen_suite=SCREEN_SUITE,
         write_suite=WRITE_SUITE, screen_list=SCREENS, option_screens=OPTION_SCREENS, option_setup=changed_options,
-        programs=PROGRAMS, nonce_setup=settings_nonces)
+        programs=PROGRAMS, nonce_setup=settings_nonces, read_only_screens=True)
 
 
 if __name__ == '__main__':

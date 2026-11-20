@@ -938,8 +938,22 @@ fn submitbox_metadata(ctx: &mut Ctx, _admin: &mut Admin, post: &Row) -> Result<S
             };
             out.push_str(&format!("\t\t\t<div class=\"misc-pub-section misc-pub-mime-meta misc-pub-{key}\">\n\t\t\t\t{label}\t\t\t\t<strong>\n\t\t\t\t{shown}\t\t\t\t</strong>\n\t\t\t</div>\n\t\t\t"));
         }
-        if get("audio").is_some() {
-            return unsupported("audio stream metadata in the submit box");
+        // $meta['audio']: the stream fields of video files with sound.
+        match get("audio") {
+            None => {}
+            Some(Value::Array(audio)) => {
+                for (key, label) in [("dataformat", "Audio Format:"), ("codec", "Audio Codec:")] {
+                    let Some(value) = audio
+                        .get(&wprs_php::Key::from_bytes(key.as_bytes().to_vec()))
+                        .filter(|v| v.to_bool())
+                    else {
+                        continue;
+                    };
+                    let shown = esc_html(ctx, &bytes(value))?;
+                    out.push_str(&format!("\t\t\t<div class=\"misc-pub-section misc-pub-audio misc-pub-{key}\">\n\t\t\t\t{label} <strong>{shown}</strong>\n\t\t\t</div>\n\t\t\t"));
+                }
+            }
+            Some(_) => return unsupported("non-array audio stream metadata"),
         }
     }
     if !dims.is_empty() {
@@ -1164,7 +1178,7 @@ pub(crate) fn edit_post(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let field_of = |name: &str| request.request(name).map(|v| unslash(&v));
+    let field_of = |name: &str| request.request_slashed(name).map(|v| unslash(&v));
     // check_admin_referer( 'update-post_' . $post_id ).
     let nonce = field_of("_wpnonce").unwrap_or_default();
     if !super::media_ajax::verify_nonce(ctx, &nonce, &format!("update-post_{id}"))? {
@@ -1340,22 +1354,21 @@ fn is_audio(mime: &[u8], file: &[u8]) -> bool {
         && matches!(ext.as_slice(), b"mp3" | b"ogg" | b"flac" | b"m4a" | b"wav")
 }
 
-/// post_thumbnail_meta_box(): _wp_post_thumbnail_html() without a featured
-/// image (one set refuses).
+/// post_thumbnail_meta_box(): _wp_post_thumbnail_html() with the raw
+/// `_thumbnail_id` meta (the featured image shows at 266 by 266).
 fn post_thumbnail_box(ctx: &mut Ctx, id: i64) -> Result<String> {
     require_unhooked(ctx, "image_upload_iframe_src")?;
+    require_unhooked(ctx, "admin_post_thumbnail_size")?;
     let p = ctx.table_prefix();
     let thumbnail = ctx
         .query_column(&format!(
             "SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id LIMIT 1"
         ))
         .map_err(|e| e.to_string())?;
-    if thumbnail
+    let thumbnail = thumbnail
         .first()
-        .is_some_and(|v| Value::String(v.clone()).to_bool())
-    {
-        return unsupported("attachments with a featured image");
-    }
+        .filter(|v| Value::String((*v).clone()).to_bool())
+        .cloned();
     // get_upload_iframe_src( 'image', $post->ID ).
     let src = login::admin_url(ctx, "media-upload.php", "admin")?;
     let src = login::add_query_arg(
@@ -1368,9 +1381,39 @@ fn post_thumbnail_box(ctx: &mut Ctx, id: i64) -> Result<String> {
         &src,
     )?;
     let src = esc_url(ctx, &src)?;
-    Ok(format!(
-        "<p class=\"hide-if-no-js\"><a href=\"{src}\" id=\"set-post-thumbnail\" class=\"thickbox\" role=\"button\" aria-haspopup=\"dialog\" aria-controls=\"wp-media-modal\">Set featured image</a></p><input type=\"hidden\" id=\"_thumbnail_id\" name=\"_thumbnail_id\" value=\"-1\" />"
-    ))
+    let link = |described: &str, label: &str| {
+        format!(
+            "<p class=\"hide-if-no-js\"><a href=\"{src}\" id=\"set-post-thumbnail\"{described} class=\"thickbox\" role=\"button\" aria-haspopup=\"dialog\" aria-controls=\"wp-media-modal\">{label}</a></p>"
+        )
+    };
+    let mut content = link("", "Set featured image");
+    if let Some(thumbnail) = &thumbnail {
+        let thumb_id = Value::String(thumbnail.clone()).to_int();
+        let html = wprs_theme::attachment::wp_get_attachment_image_dims(
+            ctx,
+            thumb_id,
+            (266, 266),
+            None,
+            &[],
+        )
+        .map_err(|e| e.to_string())?;
+        if !html.is_empty() {
+            content = link(
+                " aria-describedby=\"set-post-thumbnail-desc\"",
+                &lossy(&html),
+            );
+            content.push_str("<p class=\"hide-if-no-js howto\" id=\"set-post-thumbnail-desc\">Click the image to edit or update</p>");
+            content.push_str("<p class=\"hide-if-no-js\"><a href=\"#\" id=\"remove-post-thumbnail\" role=\"button\">Remove featured image</a></p>");
+        }
+    }
+    let value = match &thumbnail {
+        Some(t) => esc_attr(ctx, t)?,
+        None => "-1".to_string(),
+    };
+    content.push_str(&format!(
+        "<input type=\"hidden\" id=\"_thumbnail_id\" name=\"_thumbnail_id\" value=\"{value}\" />"
+    ));
+    Ok(content)
 }
 
 /// attachment_id3_data_meta_box(): wp_get_attachment_id3_keys( 'edit' ).

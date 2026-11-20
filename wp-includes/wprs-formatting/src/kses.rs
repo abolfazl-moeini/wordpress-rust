@@ -295,6 +295,10 @@ fn filtered_policy<C: HookContext>(
     };
     Ok(tags)
 }
+/// wp_kses_allowed_html( 'post' ).
+pub fn allowed_html_post<C: HookContext>(ctx: &mut C) -> Result<PhpArray, ProtocolError> {
+    policy(ctx, &Value::String(b"post".to_vec()))
+}
 fn policy<C: HookContext>(ctx: &mut C, context: &Value) -> Result<PhpArray, ProtocolError> {
     if let Value::String(name) = context
         && name == b"post"

@@ -1128,13 +1128,26 @@ pub(crate) fn command_palette_settings(ctx: &mut Ctx, admin: &mut Admin) -> Resu
                 continue;
             }
             let sub_label = root_text(&sub[0])?;
-            if !is_php_slug(&sub[2]) {
-                return unsupported("menu commands for plugin pages");
-            }
+            // A page add_theme_page() registered (Custom_Background) is kept
+            // under its href; its slug is the page name and its URL
+            // menu_page_url()'s absolute admin URL.
+            let (url, name) = match sub[2].strip_prefix(&format!("{slug}?page=")) {
+                Some(page) if !page.contains(['&', '=']) => (
+                    String::from_utf8_lossy(&crate::login::admin_url(ctx, &sub[2], "admin")?)
+                        .into_owned(),
+                    page.to_string(),
+                ),
+                _ => {
+                    if !is_php_slug(&sub[2]) {
+                        return unsupported("menu commands for plugin pages");
+                    }
+                    (sub[2].clone(), sub[2].clone())
+                }
+            };
             commands.push(serde_json::json!({
                 "label": format!("{label} > {sub_label}"),
-                "url": sub[2],
-                "name": format!("{slug}-{}", sub[2]),
+                "url": url,
+                "name": format!("{slug}-{name}"),
             }));
         }
     }

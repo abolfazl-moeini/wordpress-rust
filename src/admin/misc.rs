@@ -164,7 +164,7 @@ pub(crate) fn admin_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
     };
     ctx.current_user = user;
     super::screens::admin_init_events(ctx)?;
-    let action = match request.request_value("action") {
+    let action = match request.request_value_slashed("action") {
         None => Vec::new(),
         Some(Value::String(a)) => super::options::unslash(&a),
         Some(_) => return unsupported("array admin-post.php actions"),

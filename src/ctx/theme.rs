@@ -45,9 +45,10 @@ impl wprs_theme::ThemeContext for Ctx {
         .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
     }
     fn classic_themes(&self) -> &'static [&'static dyn wprs_theme::classic::Theme<Self>] {
-        static THEMES: [&dyn wprs_theme::classic::Theme<Ctx>; 1] =
-            [&wprs_theme_twentytwentyone::THEME];
-        &THEMES
+        &crate::CLASSIC_THEMES
+    }
+    fn check_theme_switched(&mut self) -> Result<(), wprs_theme::ThemeError> {
+        crate::admin::check_theme_switched(self).map_err(wprs_theme::ThemeError::Unsupported)
     }
     fn theme_hash(&mut self, data: &[u8]) -> Result<Vec<u8>, wprs_theme::ThemeError> {
         wprs_auth::cookie::wp_hash(self, data, "auth")

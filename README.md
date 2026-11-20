@@ -97,3 +97,17 @@ new user notifications from Add New User (user-new.php). Attachments, embedded i
 refused explicitly.
 
 The standing implementation goal and active queue are in [TASKS.md](TASKS.md).
+
+## Themes
+
+The bundled block themes are always installed. The compiled classic themes
+(ADR 0014; today Twenty Twenty-One) ship in every build, but a WordPress site
+only lists a classic theme it installed, so `wprs.toml` names them:
+
+```toml
+[themes]
+installed = ["twentytwentyone"]
+```
+
+Appearance > Themes then lists and activates them like WordPress. The active
+theme is always listed.
