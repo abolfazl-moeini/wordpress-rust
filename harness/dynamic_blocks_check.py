@@ -150,6 +150,14 @@ BLOCKS = {
         '<!-- wp:heading {"style":{"@mobile":{"elements":{"h2":{"color":{"text":"red"}},"link":{"typography":{"textAlign":"right"}}}}}} --><h2 class="wp-block-heading">a</h2><!-- /wp:heading -->',
         '<!-- wp:image {"id":12,"style":{"@tablet":{"elements":{"caption":{"typography":{"fontStyle":"italic"}}}}}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/12.jpg" alt="" class="wp-image-12"/></figure><!-- /wp:image -->',
     ],
+    # block_core_navigation_add_support_classes_to_container (navigation.php).
+    'navigation-states': [
+        '<!-- wp:navigation {"style":{"@mobile":{"layout":{"orientation":"vertical"}}},"layout":{"type":"flex","justifyContent":"center"}} --><!-- wp:navigation-link {"label":"A","url":"#a"} /--><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"style":{"@tablet":{"layout":{"justifyContent":"right","flexWrap":"nowrap"}},"@mobile":{"layout":{"justifyContent":"space-between","orientation":"vertical"}}}} --><!-- wp:navigation-link {"label":"A","url":"#a"} /--><!-- wp:navigation-submenu {"label":"S","url":"#s"} --><!-- wp:navigation-link {"label":"B","url":"#b"} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"style":{":hover":{"color":{"text":"#ff0000"}}}} --><!-- wp:navigation-link {"label":"A","url":"#a"} /--><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"style":{"@mobile":{"color":{"background":"#00ff00"},"layout":{"orientation":"vertical","justifyContent":"left"}}},"layout":{"type":"flex","orientation":"horizontal","justifyContent":"bogus"}} --><!-- wp:navigation-link {"label":"A","url":"#a"} /--><!-- wp:navigation-submenu {"label":"S","url":"#s"} --><!-- wp:navigation-link {"label":"B","url":"#b"} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"style":{"@mobile":{"layout":[]}}} --><!-- wp:navigation-link {"label":"A","url":"#a"} /--><!-- /wp:navigation -->',
+    ],
     'video': [
         '<!-- wp:video {"id":%s} --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"%s></video></figure><!-- /wp:video -->' % (id, extra)
         for id, extra in [('90101', ''), ('90101', ' style="max-width:100%"'), ('"90101"', ''), ('90102', ''), ('90103', ''),
@@ -192,6 +200,7 @@ PATHS = {
     'layout-viewport': ['/'],
     'layout-child': ['/'],
     'states': ['/'],
+    'navigation-states': ['/'],
     'video': ['/'],
     'image': ['/'],
     'navigation-overlay-close': ['/'],

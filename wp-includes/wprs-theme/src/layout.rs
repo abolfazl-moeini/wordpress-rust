@@ -269,6 +269,172 @@ fn add_gap(store: &mut StyleStore, selector: &str, gap: &Json) -> Result<(), The
     Ok(())
 }
 
+/// navigation.php::block_core_navigation_get_layout_custom_property_declarations.
+fn navigation_layout_declarations(layout: &Map<String, Json>) -> Vec<(Vec<u8>, Value)> {
+    let justify_content = match layout.get("justifyContent") {
+        None | Some(Json::Null) => "left",
+        Some(Json::String(value))
+            if ["left", "center", "right", "space-between"].contains(&value.as_str()) =>
+        {
+            value.as_str()
+        }
+        Some(_) => "left",
+    };
+    let justification = match justify_content {
+        "center" => "center",
+        "right" => "flex-end",
+        "space-between" => "space-between",
+        _ => "flex-start",
+    };
+    let is_vertical = layout.get("orientation").and_then(Json::as_str) == Some("vertical");
+    let (mut align, mut justify) = ("center", justification);
+    if is_vertical {
+        align = if matches!(justify_content, "center" | "right") {
+            justification
+        } else {
+            "flex-start"
+        };
+        justify = if justify_content == "left" {
+            "initial"
+        } else {
+            justification
+        };
+    }
+    let wrap = if layout.get("flexWrap").and_then(Json::as_str) == Some("nowrap") {
+        "nowrap"
+    } else {
+        "wrap"
+    };
+    [
+        ("--navigation-layout-justification-setting", justification),
+        (
+            "--navigation-layout-direction",
+            if is_vertical { "column" } else { "row" },
+        ),
+        ("--navigation-layout-wrap", wrap),
+        ("--navigation-layout-justify", justify),
+        ("--navigation-layout-align", align),
+    ]
+    .into_iter()
+    .map(|(property, value)| (property.as_bytes().to_vec(), Value::String(value.into())))
+    .collect()
+}
+
+/// preg_match( '/\bwp-states-[a-f0-9]{8}\b/', $class ): the first match.
+fn state_class_in(class: &[u8]) -> Option<Vec<u8>> {
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    const PREFIX: &[u8] = b"wp-states-";
+    (0..class.len()).find_map(|start| {
+        let end = start + PREFIX.len() + 8;
+        let candidate = class.get(start..end)?;
+        let ok = candidate.starts_with(PREFIX)
+            && candidate[PREFIX.len()..]
+                .iter()
+                .all(|c| matches!(c, b'a'..=b'f' | b'0'..=b'9'))
+            && (start == 0 || !word(class[start - 1]))
+            && class.get(end).is_none_or(|c| !word(*c));
+        ok.then(|| candidate.to_vec())
+    })
+}
+
+fn class_attribute(tags: &mut TagProcessor) -> Option<Vec<u8>> {
+    match tags.get_attribute(b"class") {
+        Some(Attribute::Value(class)) => Some(class),
+        _ => None,
+    }
+}
+
+/// navigation.php::block_core_navigation_add_support_classes_to_container
+/// (render_block, priority 11) for a non-empty core/navigation block: the
+/// wrapper's `wp-states-*` class and a per-instance class scoping the
+/// viewport layout custom properties are copied onto the inner
+/// `wp-block-navigation__container` lists.
+pub fn navigation_container<C: ThemeContext>(
+    ctx: &mut C,
+    value: &Value,
+    content: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let block = wprs_blocks::render::block_from_value(value)
+        .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
+    let style = attr(&block, &["style"])?;
+    let mut viewport_layouts = Vec::new();
+    for (breakpoint, media_query) in VIEWPORT_MEDIA_QUERIES {
+        match &style[breakpoint]["layout"] {
+            Json::Object(layout) if !layout.is_empty() => {
+                viewport_layouts.push((media_query, layout.clone()))
+            }
+            // array_replace() with list keys leaves the declarations alone.
+            Json::Array(layout) if !layout.is_empty() => {
+                viewport_layouts.push((media_query, Map::new()))
+            }
+            _ => {}
+        }
+    }
+    let has_viewport_style = style
+        .as_object()
+        .is_some_and(|style| style.keys().any(|key| key.starts_with('@')));
+    if has_viewport_style
+        && global_styles::data(ctx)?["settings"]
+            .get("viewport")
+            .is_some()
+    {
+        // get_viewport_media_queries() for custom breakpoints.
+        return Ok(None);
+    }
+    let mut tags = TagProcessor::new(content);
+    if !tags.next_tag(None) {
+        return Ok(Some(content.to_vec()));
+    }
+    let state_class = class_attribute(&mut tags).and_then(|class| state_class_in(&class));
+    let mut layout_class = None;
+    if !viewport_layouts.is_empty() {
+        let base = match attr(&block, &["layout"])? {
+            Json::Object(layout) => layout,
+            _ => Map::new(),
+        };
+        let class = String::from_utf8_lossy(&crate::wp_unique_id(ctx, b"wp-block-navigation-"))
+            .into_owned();
+        let selector = format!(
+            ".wp-block-navigation.{class},.wp-block-navigation.wp-block-navigation__container.{class}"
+        );
+        tags.add_class(class.as_bytes());
+        for (media_query, viewport) in viewport_layouts {
+            let mut layout = base.clone();
+            layout.extend(viewport);
+            let declarations = crate::style_engine::declarations_object(
+                ctx,
+                &crate::style_engine::Declarations(navigation_layout_declarations(&layout)),
+            )?;
+            crate::style_engine::store_grouped_rule(ctx, &selector, media_query, &declarations)?;
+        }
+        layout_class = Some(class);
+    }
+    if state_class.is_none() && layout_class.is_none() {
+        return Ok(Some(content.to_vec()));
+    }
+    while tags.next_tag(None) {
+        if tags.has_class(b"wp-block-navigation") == Some(true)
+            && tags.has_class(b"wp-block-navigation__container") != Some(true)
+        {
+            break;
+        }
+        if tags.has_class(b"wp-block-navigation__container") != Some(true) {
+            continue;
+        }
+        if let Some(class) = &layout_class {
+            tags.add_class(class.as_bytes());
+        }
+        let Some(state_class) = &state_class else {
+            continue;
+        };
+        if class_attribute(&mut tags).is_some_and(|class| state_class_in(&class).is_some()) {
+            continue;
+        }
+        tags.add_class(state_class);
+    }
+    Ok(Some(tags.get_updated_html()))
+}
+
 /// wp_render_block_states_support (block-supports/states.php).
 pub fn states<C: ThemeContext>(
     ctx: &mut C,
@@ -1188,4 +1354,30 @@ fn grid_styles(
         styles.add(selector.to_string(), vec![("gap".into(), gap)]);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::state_class_in;
+
+    #[test]
+    fn matches_state_class_on_word_boundaries() {
+        let found =
+            |class: &str| state_class_in(class.as_bytes()).map(|c| String::from_utf8(c).unwrap());
+        assert_eq!(
+            found("a wp-states-0123abcd b").as_deref(),
+            Some("wp-states-0123abcd")
+        );
+        assert_eq!(
+            found("x-wp-states-0123abcd").as_deref(),
+            Some("wp-states-0123abcd")
+        );
+        assert_eq!(
+            found("wp-states-0123abcd-y").as_deref(),
+            Some("wp-states-0123abcd")
+        );
+        assert_eq!(found("wp-states-0123abcde"), None);
+        assert_eq!(found("xwp-states-0123abcd"), None);
+        assert_eq!(found("wp-states-0123ABCD"), None);
+    }
 }

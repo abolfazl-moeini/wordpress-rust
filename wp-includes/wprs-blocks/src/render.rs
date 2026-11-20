@@ -169,6 +169,15 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
+    /// navigation.php::block_core_navigation_add_support_classes_to_container
+    /// for a non-empty core/navigation block. None keeps it explicit.
+    fn navigation_container_classes(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
     /// wp_render_block_style_variation_support_styles for a parsed block whose
     /// className names a style variation.
     fn block_style_variation(&mut self, _block: Value) -> Result<Value, RenderError> {
@@ -1321,12 +1330,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "block_core_navigation_add_support_classes_to_container",
         11,
         2,
-        |_, a| {
+        |ctx, a| {
             if block_name(block_of(a)).as_deref() != Some(b"core/navigation") || empty(a.first()) {
                 return Ok(Value::String(content_of(a)));
             }
             let block = block_of(a);
-            if class_with_prefix(block, b"wp-states-").is_none()
+            let content = content_of(a);
+            if let Some(content) = ctx.navigation_container_classes(block, &content)? {
+                return Ok(Value::String(content));
+            }
+            if !content.windows(10).any(|w| w == b"wp-states-")
                 && empty(attr(block, &["style", "@mobile", "layout"]))
                 && empty(attr(block, &["style", "@tablet", "layout"]))
             {
