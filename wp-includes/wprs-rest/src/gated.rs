@@ -33,6 +33,29 @@ fn edit_posts<C: RestContext>(ctx: &mut C, code: &'static str, message: &'static
     require(ctx, &[b"edit_posts"], code, message)
 }
 
+/// WP_REST_Menu_Items_Controller::check_has_read_only_access.
+pub(crate) fn menu_read_access<C: RestContext>(ctx: &mut C) -> Check {
+    crate::require_unhooked(ctx, "rest_menu_read_access")?;
+    for cap in [&b"edit_theme_options"[..], b"edit_posts"] {
+        if can(ctx, cap, &[])? {
+            return Ok(Ok(()));
+        }
+    }
+    for ty in crate::users::REST_POST_TYPES {
+        if let Some(cap) = wprs_auth::capabilities::post_type(ty.as_bytes())
+            .and_then(|caps| caps.get("edit_posts"))
+            && can(ctx, cap.as_bytes(), &[])?
+        {
+            return Ok(Ok(()));
+        }
+    }
+    Ok(Err(RestErrorResponse {
+        code: "rest_cannot_view",
+        message: "Sorry, you are not allowed to view menu items.",
+        status: auth_required_code(ctx),
+    }))
+}
+
 fn is_icons(route: &str) -> bool {
     route.starts_with("/wp/v2/icons/")
 }
@@ -153,6 +176,26 @@ pub(crate) fn permission<C: RestContext>(
     Ok(Some(check?))
 }
 
+/// The abilities core registers on wp_abilities_api_init (wp_register_core_abilities).
+const CORE_ABILITIES: &[&[u8]] = &[
+    b"core/get-site-info",
+    b"core/get-user-info",
+    b"core/get-environment-info",
+];
+
+/// WP_REST_Abilities_V1_Run_Controller::check_ability_permissions for a name
+/// that is no registered ability.
+pub(crate) fn run_permission(name: &[u8]) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if CORE_ABILITIES.contains(&name) {
+        return crate::unsupported("running a registered ability");
+    }
+    Ok(Err(RestErrorResponse {
+        code: "rest_ability_not_found",
+        message: "Ability not found.",
+        status: 404,
+    }))
+}
+
 /// The registered argument names of a gated route; a request that supplies
 /// one is `Unsupported`, as its validation is not ported.
 pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
@@ -183,6 +226,11 @@ pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
         r if r.starts_with("/wp-abilities/v1/abilities/") && !r.ends_with("/run") => {
             &["name", "context"]
         }
+        // `input` accepts every JSON type; `name` is the URL's.
+        r if r.starts_with("/wp-abilities/v1/abilities/") => &[],
+        // slug (string, required) and the optional is_active and template_prefix
+        // matter only to the handler, which a logged-out request never reaches.
+        "/wp/v2/template-parts/lookup" => &[],
         _ => return None,
     })
 }
@@ -194,6 +242,10 @@ pub(crate) fn required_args(route: &str, method: &str) -> &'static [&'static str
         ("/wp/v2/block-directory/search", "GET") => &["term"],
         ("/wp/v2/plugins", "POST") => &["slug"],
         ("/oembed/1.0/proxy", "GET") => &["url"],
+        ("/batch/v1", "POST") => &["requests"],
+        ("/wp/v2/template-parts/lookup", "GET") => &["slug"],
+        ("/wp/v2/menus" | "/wp/v2/wp_pattern_category", "POST") => &["name"],
+        (r"/wp/v2/media/(?P<id>[\d]+)/edit", "POST") => &["src"],
         _ => &[],
     }
 }

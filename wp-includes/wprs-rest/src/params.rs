@@ -477,6 +477,32 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         r"/wp/v2/media/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
         }
+        "/wp/v2/menu-items" => args.extend(unported(&[
+            "page",
+            "per_page",
+            "search",
+            "after",
+            "modified_after",
+            "before",
+            "modified_before",
+            "exclude",
+            "include",
+            "menu_order",
+            "search_semantics",
+            "offset",
+            "order",
+            "orderby",
+            "search_columns",
+            "slug",
+            "status",
+            "tax_relation",
+            "menus",
+            "menus_exclude",
+        ])),
+        r"/wp/v2/menu-items/(?P<id>[\d]+)" => {
+            args.insert(0, ("id", Unported));
+            args.push(("password", Arg::Str));
+        }
         r"/wp/v2/comments/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
             args.push(("password", Arg::Str));
@@ -496,7 +522,9 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         }
         "/wp/v2/types" | "/wp/v2/statuses" | "/wp/v2/users/me" => {}
         r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
-        | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions" => {
+        | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions"
+        | r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions"
+        | r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions" => {
             args.insert(0, ("parent", Unported));
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.extend([("exclude", IntArray), ("include", IntArray)]);
@@ -521,14 +549,24 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 ]),
             ));
         }
-        r"/wp/v2/posts/(?P<id>[\d]+)/autosaves" | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves" => {
+        r"/wp/v2/posts/(?P<id>[\d]+)/autosaves"
+        | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves"
+        | r"/wp/v2/blocks/(?P<id>[\d]+)/autosaves"
+        | r"/wp/v2/navigation/(?P<id>[\d]+)/autosaves"
+        | r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves" => {
             args.insert(0, ("parent", Unported));
             args.insert(1, ("id", Unported));
         }
         r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
         | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
         | r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
-        | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)" => {
+        | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+        | r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+        | r"/wp/v2/blocks/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+        | r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+        | r"/wp/v2/navigation/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+        | r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+        | r"/wp/v2/global-styles/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)" => {
             args.insert(0, ("parent", Unported));
             args.insert(1, ("id", Unported));
         }
@@ -937,6 +975,19 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | "/wp/v2/template-parts"
                                 | "/wp/v2/navigation"
                                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
+                                | "/wp/v2/menu-items"
+                                | r"/wp/v2/menu-items/(?P<id>[\d]+)"
+                                | r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions"
+                                | r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                                | r"/wp/v2/blocks/(?P<id>[\d]+)/autosaves"
+                                | r"/wp/v2/blocks/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                                | r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions"
+                                | r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                                | r"/wp/v2/navigation/(?P<id>[\d]+)/autosaves"
+                                | r"/wp/v2/navigation/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                                | r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves"
+                                | r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                                | r"/wp/v2/global-styles/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
                                 | crate::templates::TEMPLATES_ITEM
                                 | crate::templates::PARTS_ITEM
                                 | crate::templates::TEMPLATE_REVISIONS

@@ -670,7 +670,7 @@ fn permission<C: RestContext>(
         (templates::PARTS_ITEM, "POST" | "PUT" | "PATCH" | "DELETE") => {
             templates::manage_permission(ctx)
         }
-        ("/wp/v2/templates/lookup", "GET")
+        ("/wp/v2/templates/lookup" | "/wp/v2/template-parts/lookup", "GET")
         | (
             r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"#,
             "GET",
@@ -793,6 +793,72 @@ fn permission<C: RestContext>(
         }
         (r"/wp/v2/blocks/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
             post_save::update_permission(ctx, &posts::WP_BLOCK, matched, args)
+        }
+        (r#"/wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run"#, _) => {
+            gated::run_permission(matched.param("name").unwrap_or_default())
+        }
+        ("/wp/v2/menu-items", "GET") => {
+            match posts::get_items_permission(ctx, &posts::NAV_MENU_ITEM, q)? {
+                Ok(()) => gated::menu_read_access(ctx),
+                error => Ok(error),
+            }
+        }
+        ("/wp/v2/menu-items", "POST") => {
+            post_save::create_permission(ctx, &posts::NAV_MENU_ITEM, args)
+        }
+        (r"/wp/v2/menu-items/(?P<id>[\d]+)", "GET") => {
+            match posts::get_item_permission(ctx, &posts::NAV_MENU_ITEM, matched, q)? {
+                Ok(()) => gated::menu_read_access(ctx),
+                error => Ok(error),
+            }
+        }
+        (r"/wp/v2/menu-items/(?P<id>[\d]+)", "DELETE") => {
+            posts::write_permission(ctx, &posts::NAV_MENU_ITEM, matched, true)
+        }
+        (r"/wp/v2/menu-items/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+            post_save::update_permission(ctx, &posts::NAV_MENU_ITEM, matched, args)
+        }
+        (r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves", "GET") => {
+            revisions::permission(ctx, &posts::NAV_MENU_ITEM, matched, true)
+        }
+        (r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)", "GET") => {
+            revisions::permission(ctx, &posts::NAV_MENU_ITEM, matched, false)
+        }
+        (r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves", "POST") => {
+            post_save::update_permission(ctx, &posts::NAV_MENU_ITEM, matched, args)
+        }
+        (
+            r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions"
+            | r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+            | r"/wp/v2/blocks/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            "GET",
+        ) => revisions::permission(ctx, &posts::WP_BLOCK, matched, false),
+        (
+            r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions"
+            | r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+            | r"/wp/v2/navigation/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            "GET",
+        ) => revisions::permission(ctx, &posts::WP_NAVIGATION, matched, false),
+        (r"/wp/v2/blocks/(?P<id>[\d]+)/autosaves", "GET") => {
+            revisions::permission(ctx, &posts::WP_BLOCK, matched, true)
+        }
+        (r"/wp/v2/navigation/(?P<id>[\d]+)/autosaves", "GET") => {
+            revisions::permission(ctx, &posts::WP_NAVIGATION, matched, true)
+        }
+        (r"/wp/v2/blocks/(?P<id>[\d]+)/autosaves", "POST") => {
+            post_save::update_permission(ctx, &posts::WP_BLOCK, matched, args)
+        }
+        (r"/wp/v2/navigation/(?P<id>[\d]+)/autosaves", "POST") => {
+            post_save::update_permission(ctx, &posts::WP_NAVIGATION, matched, args)
+        }
+        (r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)", "DELETE") => {
+            revisions::delete_permission(ctx, &posts::WP_BLOCK, matched)
+        }
+        (r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)", "DELETE") => {
+            revisions::delete_permission(ctx, &posts::WP_NAVIGATION, matched)
+        }
+        (r"/wp/v2/global-styles/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)", "GET") => {
+            global_styles::revisions_permission(ctx, matched)
         }
         (r"/wp/v2/users/(?P<id>[\d]+)", "GET") => users::get_item_permission(ctx, matched),
         ("/wp/v2/users/me", "GET") => Ok(Ok(())),

@@ -72,15 +72,17 @@ pub(crate) fn permission<C: RestContext>(
         }
     };
     let kind = optional("kind")?.unwrap_or_default();
-    let Some(name) = optional("name")? else {
-        return match kind {
-            b"postType" | b"taxonomy" => Ok(Err(RestErrorResponse {
+    // A null name resolves no post type or taxonomy; the other kinds ignore it.
+    let name = match optional("name")? {
+        Some(name) => name,
+        None if matches!(kind, b"postType" | b"taxonomy") => {
+            return Ok(Err(RestErrorResponse {
                 code: "rest_view_config_invalid_entity",
                 message: "Invalid entity kind or name.",
                 status: 404,
-            })),
-            _ => unsupported("view-config permission checks without a name"),
-        };
+            }));
+        }
+        None => b"",
     };
     let capability = match kind {
         b"postType" => match entity(kind, name) {
