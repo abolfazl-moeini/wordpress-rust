@@ -1,7 +1,7 @@
 //! class-wp-rest-menu-items-controller.php create_item (with its permission
 //! check, prepare_item_for_database and prepare_item_for_response) and
 //! nav-menu.php wp_update_nav_menu_item / wp_setup_nav_menu_item, for
-//! custom-link menu items. Items of the post_type, post_type_archive and
+//! custom-link and post_type menu items. Items of the post_type_archive and
 //! taxonomy types are not ported yet and fail with 501.
 use crate::post_save::{self, Prepared};
 use crate::post_writes::{model_error, param};
@@ -200,6 +200,9 @@ fn read_only_access<C: RestContext>(
 /// A wp_update_nav_menu_item argument array (the `menu-item-*` keys).
 struct NavItem {
     menu_id: i64,
+    item_type: Vec<u8>,
+    object: Vec<u8>,
+    object_id: i64,
     parent_id: i64,
     position: i64,
     title: Vec<u8>,
@@ -231,9 +234,9 @@ fn prepare_item<C: RestContext>(
     }
     let item_type = string_param(args, "type")?.unwrap_or_else(|| b"custom".to_vec());
     match item_type.as_slice() {
-        b"custom" => {}
-        b"taxonomy" | b"post_type" | b"post_type_archive" => {
-            return unsupported("menu items of the taxonomy and post type types");
+        b"custom" | b"post_type" => {}
+        b"taxonomy" | b"post_type_archive" => {
+            return unsupported("menu items of the taxonomy and post type archive types");
         }
         _ => return unsupported("menu item type values outside the schema enum"),
     }
@@ -279,27 +282,37 @@ fn prepare_item<C: RestContext>(
         Some(value) => sanitize_text(ctx, value)?,
         None => Vec::new(),
     };
-    // object and object_id (sanitize_key, absint): a custom item's become
+    // object (sanitize_key) and object_id (absint): a custom item's become
     // 'custom' and its own ID on save.
-    string_param(args, "object")?;
+    let mut object = string_param(args, "object")?
+        .map(|object| crate::comment_writes::sanitize_key(&object))
+        .unwrap_or_default();
     let classes = class_list(ctx, args, "classes")?.unwrap_or_default();
     let xfn = class_list(ctx, args, "xfn")?.unwrap_or_default();
     // The schema defaults: parent 0, menu_order 1, object_id 0.
     let parent_id = int_arg(args, "parent", 0)?.unwrap_or(0);
     let position = int_arg(args, "menu_order", 1)?.unwrap_or(1);
-    int_arg(args, "object_id", 0)?;
+    let object_id = int_arg(args, "object_id", 0)?.unwrap_or(0);
     // ! empty( $request['menus'] ): absint.
     let menu_id = int_arg(args, "menus", 0)?.unwrap_or(0);
-    // The custom type requires a title and a url.
     let mut errors = Vec::new();
-    if title.is_empty() {
+    // A post_type item without an object takes its post's type.
+    if object.is_empty() && item_type == b"post_type" {
+        match posts::get_post(ctx, object_id)? {
+            Some(post) => object = crate::post_writes::field(&post, "post_type"),
+            None => errors.push(error("rest_post_invalid_id", "Invalid post ID.", 400)),
+        }
+    }
+    // The custom type requires a title and a url.
+    let custom = item_type == b"custom";
+    if custom && title.is_empty() {
         errors.push(error(
             "rest_title_required",
             "The title is required when using a custom menu item type.",
             400,
         ));
     }
-    if url.is_empty() || url == b"0" {
+    if custom && (url.is_empty() || url == b"0") {
         errors.push(error(
             "rest_url_required",
             "The url is required when using a custom menu item type.",
@@ -314,6 +327,9 @@ fn prepare_item<C: RestContext>(
     require_unhooked(ctx, "rest_pre_insert_nav_menu_item")?;
     Ok(Ok(NavItem {
         menu_id,
+        item_type,
+        object,
+        object_id,
         parent_id,
         position,
         title,
@@ -372,7 +388,8 @@ fn add_array_meta<C: RestContext>(
     Ok(())
 }
 
-/// wp_update_nav_menu_item( $menu_id, 0, $item, false ) for a new custom item.
+/// wp_update_nav_menu_item( $menu_id, 0, $item, false ) for a new custom or
+/// post_type item.
 fn insert_nav_menu_item<C: RestContext>(
     ctx: &mut C,
     item: &NavItem,
@@ -384,13 +401,38 @@ fn insert_nav_menu_item<C: RestContext>(
         require_unhooked(ctx, hook)?;
     }
     let position = if item.menu_id == 0 { 1 } else { item.position };
+    let custom = item.item_type == b"custom";
+    let mut title = item.title.clone();
+    let mut description = item.description.clone();
+    let mut original_parent = 0;
+    if !custom {
+        // The post_type branch: the item keeps no URL, and a title equal to
+        // its post's is stored empty.
+        let mut original_title = Vec::new();
+        if let Some(original) = posts::get_post(ctx, item.object_id)? {
+            original_parent =
+                Value::String(crate::post_writes::field(&original, "post_parent")).to_int();
+            original_title = crate::post_writes::field(&original, "post_title");
+        }
+        if title.contains(&b'\\') {
+            return unsupported("wp_unslash of menu item titles with backslashes");
+        }
+        if title == original_title {
+            title.clear();
+        }
+        // Hack to get wp to create a post object when too many properties
+        // are empty.
+        if title.is_empty() && description.is_empty() {
+            description = b" ".to_vec();
+        }
+    }
     let prepared: Prepared = vec![
         ("menu_order", position.to_string().into_bytes()),
         ("ping_status", Vec::new()),
-        ("post_content", item.description.clone()),
+        ("post_content", description),
         ("post_excerpt", item.attr_title.clone()),
-        ("post_parent", b"0".to_vec()),
-        ("post_title", item.title.clone()),
+        ("post_parent", original_parent.to_string().into_bytes()),
+        ("post_title", title),
         ("post_type", b"nav_menu_item".to_vec()),
         ("post_status", item.status.clone()),
     ];
@@ -410,20 +452,30 @@ fn insert_nav_menu_item<C: RestContext>(
         post_save::set_object_terms(ctx, id, &[item.menu_id], "nav_menu")?;
     }
     // A custom item points at itself.
+    let (object_id, object) = if custom {
+        (id, b"custom".to_vec())
+    } else {
+        (item.object_id, item.object.clone())
+    };
     let parent = if item.parent_id == id {
         0
     } else {
         item.parent_id
     };
-    post_save::update_post_meta(ctx, id, "_menu_item_type", b"custom")?;
+    post_save::update_post_meta(ctx, id, "_menu_item_type", &item.item_type)?;
     post_save::update_post_meta(
         ctx,
         id,
         "_menu_item_menu_item_parent",
         parent.to_string().as_bytes(),
     )?;
-    post_save::update_post_meta(ctx, id, "_menu_item_object_id", id.to_string().as_bytes())?;
-    post_save::update_post_meta(ctx, id, "_menu_item_object", b"custom")?;
+    post_save::update_post_meta(
+        ctx,
+        id,
+        "_menu_item_object_id",
+        object_id.to_string().as_bytes(),
+    )?;
+    post_save::update_post_meta(ctx, id, "_menu_item_object", &object)?;
     // sanitize_key( '_blank' | '' ) keeps the value.
     post_save::update_post_meta(ctx, id, "_menu_item_target", &item.target)?;
     let mut classes = Vec::new();
@@ -436,7 +488,11 @@ fn insert_nav_menu_item<C: RestContext>(
     }
     add_array_meta(ctx, id, "_menu_item_classes", &classes)?;
     post_save::update_post_meta(ctx, id, "_menu_item_xfn", &xfn.join(&b' '))?;
-    let url = sanitize_url(ctx, item.url.trim_ascii())?;
+    let url = if custom {
+        sanitize_url(ctx, item.url.trim_ascii())?
+    } else {
+        Vec::new()
+    };
     post_save::update_post_meta(ctx, id, "_menu_item_url", &url)?;
     if item.menu_id == 0 {
         let now = wprs_auth::cookie::AuthContext::now(ctx);
@@ -487,9 +543,11 @@ fn meta_value<C: RestContext>(ctx: &mut C, id: i64, key: &str) -> Result<Vec<u8>
         .unwrap_or_default())
 }
 
-/// wp_setup_nav_menu_item for a custom-link nav_menu_item post.
+/// wp_setup_nav_menu_item for a custom-link or post_type nav_menu_item post.
 struct MenuItem {
     title: Vec<u8>,
+    type_label: Vec<u8>,
+    invalid: bool,
     url: Vec<u8>,
     item_type: Vec<u8>,
     object: Vec<u8>,
@@ -516,19 +574,74 @@ fn setup_nav_menu_item<C: RestContext>(
         require_unhooked(ctx, hook)?;
     }
     let item_type = meta_value(ctx, id, "_menu_item_type")?;
+    let object = meta_value(ctx, id, "_menu_item_object")?;
+    let object_id_meta = meta_value(ctx, id, "_menu_item_object_id")?;
+    let object_id = Value::String(object_id_meta.clone()).to_int();
+    let post_title = crate::post_writes::field(post, "post_title");
+    let mut invalid = false;
     // Any type but post_type, post_type_archive and taxonomy (an empty one
     // too) takes the custom-link branch.
-    if matches!(
-        item_type.as_slice(),
-        b"post_type" | b"post_type_archive" | b"taxonomy"
-    ) {
-        return unsupported("responses for menu items of the taxonomy and post type types");
-    }
+    let (title, url, type_label) = match item_type.as_slice() {
+        b"post_type_archive" | b"taxonomy" => {
+            return unsupported(
+                "responses for menu items of the taxonomy and post type archive types",
+            );
+        }
+        b"post_type" => {
+            let object_name = String::from_utf8_lossy(&object).into_owned();
+            // get_post_states is an admin function, not loaded for REST
+            // requests, so the label is the type's singular name.
+            let type_label = match crate::type_objects::post_type_singular_name(ctx, &object_name)?
+            {
+                Some(label) => label.into_bytes(),
+                None => {
+                    invalid = true;
+                    object.clone()
+                }
+            };
+            let (url, original_title) = match posts::get_post(ctx, object_id)? {
+                Some(original) => {
+                    if crate::post_writes::field(&original, "post_status") == b"trash" {
+                        invalid = true;
+                    }
+                    let url = wprs_feeds::content::get_permalink(ctx, &original)?;
+                    // apply_filters( 'the_title', $post_title, $ID ).
+                    let mut title_row = original.clone();
+                    crate::post_writes::set(&mut title_row, "post_password", Vec::new());
+                    crate::post_writes::set(&mut title_row, "post_status", b"publish".to_vec());
+                    (url, wprs_feeds::content::get_the_title(ctx, &title_row)?)
+                }
+                None => {
+                    invalid = true;
+                    (Vec::new(), Vec::new())
+                }
+            };
+            let original_title = if original_title.is_empty() {
+                // sprintf( '#%d (no title)', $menu_item->object_id ): %d of
+                // the meta string.
+                format!("#{object_id} (no title)").into_bytes()
+            } else {
+                original_title
+            };
+            let title = if post_title.is_empty() {
+                original_title
+            } else {
+                post_title
+            };
+            (title, url, type_label)
+        }
+        _ => (
+            post_title,
+            meta_value(ctx, id, "_menu_item_url")?,
+            b"Custom Link".to_vec(),
+        ),
+    };
     let attr_title = crate::post_writes::field(post, "post_excerpt");
     let content = crate::post_writes::field(post, "post_content");
     // nav_menu_attr_title and nav_menu_description run wptexturize and
-    // strip_tags, and the description goes through wp_trim_words first.
-    if !attr_title.is_empty() || !content.is_empty() {
+    // strip_tags, and the description goes through wp_trim_words first;
+    // wp_trim_words empties whitespace-only content (the post_type ' ').
+    if !attr_title.is_empty() || !content.trim_ascii().is_empty() {
         return unsupported("menu item attr_title and description display filters");
     }
     // (array) get_post_meta( $id, '_menu_item_classes', true ): a missing or
@@ -539,10 +652,12 @@ fn setup_nav_menu_item<C: RestContext>(
         other => vec![other],
     };
     Ok(MenuItem {
-        title: crate::post_writes::field(post, "post_title"),
-        url: meta_value(ctx, id, "_menu_item_url")?,
-        object: meta_value(ctx, id, "_menu_item_object")?,
-        object_id: Value::String(meta_value(ctx, id, "_menu_item_object_id")?).to_int(),
+        title,
+        type_label,
+        invalid,
+        url,
+        object,
+        object_id,
         parent: Value::String(meta_value(ctx, id, "_menu_item_menu_item_parent")?).to_int(),
         target: meta_value(ctx, id, "_menu_item_target")?,
         item_type,
@@ -603,7 +718,7 @@ pub(crate) fn item_response<C: RestContext + 'static>(
         ("attr_title", text(&item.attr_title)),
         ("description", text(&item.description)),
         ("type", text(&item.item_type)),
-        ("type_label", text(b"Custom Link")),
+        ("type_label", text(&item.type_label)),
         ("object", text(&item.object)),
         ("object_id", Value::Int(item.object_id.abs())),
         ("parent", Value::Int(item.parent)),
@@ -612,9 +727,9 @@ pub(crate) fn item_response<C: RestContext + 'static>(
             Value::Int(Value::String(crate::post_writes::field(&post, "menu_order")).to_int()),
         ),
         ("target", text(&item.target)),
-        ("classes", list(item.classes)),
+        ("classes", list(item.classes.clone())),
         ("xfn", list(xfn)),
-        ("invalid", Value::Bool(false)),
+        ("invalid", Value::Bool(item.invalid)),
         ("meta", list(Vec::new())),
     ];
     let menu = item_menu(ctx, id)?;
@@ -622,7 +737,7 @@ pub(crate) fn item_response<C: RestContext + 'static>(
         fields.push(("menus", Value::Int(menu)));
     }
     let mut response = RestResponse::new(assoc(fields));
-    response.links = prepare_links(ctx, id)?;
+    response.links = prepare_links(ctx, id, &item)?;
     if edit {
         let self_href = response.links["self"][0].0.clone();
         for rel in available_actions(ctx)? {
@@ -632,10 +747,14 @@ pub(crate) fn item_response<C: RestContext + 'static>(
     Ok(response)
 }
 
-/// WP_REST_Menu_Items_Controller::prepare_links for a custom item: the
-/// posts controller's links (no author, replies, revisions or attachments
-/// for nav_menu_item) and no linked object.
-fn prepare_links<C: RestContext>(ctx: &mut C, id: i64) -> Result<Links, RestError> {
+/// WP_REST_Menu_Items_Controller::prepare_links: the posts controller's
+/// links (no author, replies, revisions or attachments for nav_menu_item)
+/// and, for a post_type item, its linked object.
+fn prepare_links<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    item: &MenuItem,
+) -> Result<Links, RestError> {
     let mut links = Links::new();
     let self_url = rest_url(ctx, format!("{COLLECTION}/{id}").as_bytes())?;
     add_link(&mut links, "self", self_url, Vec::new());
@@ -654,6 +773,25 @@ fn prepare_links<C: RestContext>(ctx: &mut C, id: i64) -> Result<Links, RestErro
             ("embeddable".into(), Value::Bool(true)),
         ],
     );
+    if item.object_id != 0 && item.item_type == b"post_type" {
+        let path = crate::discovery::route_for_post(ctx, item.object_id)?;
+        // get_post_type( $object_id ).
+        let ty = posts::get_post(ctx, item.object_id)?
+            .map(|post| crate::post_writes::field(&post, "post_type"))
+            .unwrap_or_default();
+        if !path.is_empty() && !ty.is_empty() {
+            let href = rest_url(ctx, &path)?;
+            add_link(
+                &mut links,
+                "https://api.w.org/menu-item-object",
+                href,
+                vec![
+                    ("post_type".into(), text(&ty)),
+                    ("embeddable".into(), Value::Bool(true)),
+                ],
+            );
+        }
+    }
     Ok(links)
 }
 

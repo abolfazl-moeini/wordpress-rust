@@ -1027,3 +1027,18 @@ pub(crate) fn taxonomy_edit<C: RestContext>(
         ]),
     })
 }
+
+/// get_post_type_object( $name )->labels->singular_name; None for a post
+/// type that is not registered.
+pub(crate) fn post_type_singular_name<C: RestContext>(
+    ctx: &mut C,
+    name: &str,
+) -> Result<Option<String>, RestError> {
+    let Some(ty) = post_type_args(name) else {
+        return Ok(None);
+    };
+    let labels = post_type_labels(ctx, ty)?;
+    Ok(Some(
+        get(&labels, "singular_name").cloned().unwrap_or_default(),
+    ))
+}

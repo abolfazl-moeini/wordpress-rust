@@ -413,7 +413,11 @@ pub(crate) fn unique_post_slug<C: RestContext>(
                 ty.name
             )
         };
-        Ok(!ctx.query_column(&sql)?.is_empty())
+        // $wpdb->get_var: a found '' or '0' slug is falsy.
+        Ok(ctx
+            .query_column(&sql)?
+            .first()
+            .is_some_and(|found| !found.is_empty() && found != b"0"))
     };
     let taken = check(ctx, &slug)?;
     let bad = if ty.hierarchical {

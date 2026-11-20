@@ -597,6 +597,25 @@ def requests(data):
                      ('item-missing', '999999'), ('item-not-menu-item', '1')]:
         out.append((f'administrator:menu-items-get-{name}', 'administrator', 'GET', f'{items}/{id}', None,
                     None, None, items_setup))
+    # Page links (wp_update_nav_menu_item / wp_setup_nav_menu_item post_type
+    # branches): the item stores an empty title when it repeats the page's.
+    pages = ("wp_insert_post(['import_id' => 990321, 'post_type' => 'page', 'post_status' => 'publish', "
+             "'post_title' => 'About us', 'post_name' => 'about-us']); "
+             "wp_insert_post(['import_id' => 990322, 'post_type' => 'page', 'post_status' => 'publish', "
+             "'post_title' => 'Team', 'post_name' => 'team', 'post_parent' => 990321]); "
+             "wp_insert_post(['import_id' => 990323, 'post_type' => 'page', 'post_status' => 'trash', "
+             "'post_title' => '', 'post_name' => 'gone']);")
+    page_link = {'type': 'post_type', 'object': 'page', 'object_id': 990321, 'title': 'About us'}
+    items = '/?rest_route=/wp/v2/menu-items&menus=990301'
+    for name, body in [('page', page_link),
+                       ('page-renamed', {**page_link, 'title': 'Our story', 'menu_order': 2}),
+                       ('page-no-object', {'type': 'post_type', 'object_id': 990322, 'status': 'draft'}),
+                       ('page-no-title', {'type': 'post_type', 'object': 'page', 'object_id': 990322}),
+                       ('page-trashed', {'type': 'post_type', 'object_id': 990323}),
+                       ('page-missing', {'type': 'post_type', 'object_id': 999999}),
+                       ('page-bad-type', {'type': 'post_type', 'object': 'nosuch', 'object_id': 990321})]:
+        out.append((f'administrator:menu-item-create-{name}', 'administrator', 'POST', items, body,
+                    None, None, [['eval', menu], ['eval', pages]]))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
