@@ -494,6 +494,17 @@ def requests(data):
                 '/?rest_route=/wp/v2/menus/990301&force=true', None, None, None, [['eval', menu]]))
     out.append(('administrator:menu-delete-unforced', 'administrator', 'DELETE',
                 '/?rest_route=/wp/v2/menus/990301', None, None, None, [['eval', menu]]))
+    # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
+    # the widget's update callback; otherwise the widget moves to
+    # wp_inactive_widgets), alone and through a batch.
+    widget = '/?rest_route=/wp/v2/widgets/'
+    out.append(('administrator:widget-delete', 'administrator', 'DELETE', widget + 'block-2&force=true', None))
+    out.append(('administrator:widget-delete-unforced', 'administrator', 'DELETE', widget + 'block-3', None))
+    out.append(('administrator:widget-delete-missing', 'administrator', 'DELETE', widget + 'block-99&force=true', None))
+    out.append(('editor:widget-delete', 'editor', 'DELETE', widget + 'block-2&force=true', None))
+    out.append(('administrator:batch-delete-widgets', 'administrator', 'POST', batch,
+                {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/widgets/block-{n}?force=true'} for n in (2, 5, 6)],
+                 'validation': 'require-all-validate'}))
     # Pattern category items (WP_REST_Terms_Controller).
     category = '/?rest_route=/wp/v2/wp_pattern_category/990101'
     for role in ['administrator', 'subscriber']:

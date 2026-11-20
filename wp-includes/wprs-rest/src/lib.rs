@@ -1606,6 +1606,9 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
                     (r"/wp/v2/menus/(?P<id>[\d]+)", "DELETE") => {
                         term_writes::delete_menu(ctx, &matched, get)
                     }
+                    (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "DELETE") => {
+                        widgets::delete_item(ctx, &matched, get)
+                    }
                     (r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         term_writes::update(ctx, &terms::WP_PATTERN_CATEGORY, &matched, get)
                     }
