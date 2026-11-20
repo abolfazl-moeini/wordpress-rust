@@ -28,6 +28,7 @@ pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};
 pub use post_save::{gmt_from_date, wp_insert_draft_page, wp_update_post_fields};
+pub use users_delete::wp_delete_user;
 pub mod json;
 mod media;
 mod media_edit;
@@ -72,6 +73,7 @@ pub use user_requests::{
 };
 mod users;
 mod users_create;
+mod users_delete;
 mod users_update;
 mod view_config;
 
@@ -1302,6 +1304,29 @@ fn dispatch<C: RestContext + 'static>(
         }
     }
     let route_pattern = routes::ROUTES[matched.index].0;
+    // `reassign` is a required argument of both user DELETE routes.
+    if method == "DELETE"
+        && matches!(
+            route_pattern,
+            r"/wp/v2/users/(?P<id>[\d]+)" | "/wp/v2/users/me"
+        )
+        && users_delete::missing_reassign(get)
+    {
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"rest_missing_callback_param")),
+            ("message", text(b"Missing parameter(s): reassign")),
+            (
+                "data",
+                assoc(vec![
+                    ("status", Value::Int(400)),
+                    ("params", list(vec![text(b"reassign")])),
+                ]),
+            ),
+        ]));
+        response.status = 400;
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
     let creating_user = method == "POST" && route_pattern == "/wp/v2/users";
     let updating_user = matches!(method, "POST" | "PUT" | "PATCH")
         && route_pattern == r"/wp/v2/users/(?P<id>[\d]+)";
@@ -1629,6 +1654,16 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     ("/wp/v2/users/me", "POST" | "PUT" | "PATCH") => {
                         users::update_current_item(ctx, get)
+                    }
+                    (r"/wp/v2/users/(?P<id>[\d]+)", "DELETE") => {
+                        let id = Value::String(matched.param("id").unwrap_or_default().to_vec())
+                            .to_int();
+                        users_delete::delete(ctx, id, get)
+                    }
+                    ("/wp/v2/users/me", "DELETE") => {
+                        let id =
+                            wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+                        users_delete::delete(ctx, id, get)
                     }
                     ("/wp/v2/settings", "POST" | "PUT" | "PATCH") => {
                         settings::update_item(ctx, get)
@@ -1969,6 +2004,11 @@ fn send_allow_header<C: RestContext + 'static>(
         if !matches!(method, "GET" | "OPTIONS")
             && result.status < 300
             && !(term_route && method == "DELETE")
+            && !(method == "DELETE"
+                && matches!(
+                    route_pattern,
+                    r"/wp/v2/users/(?P<id>[\d]+)" | "/wp/v2/users/me"
+                ))
         {
             allow_get.insert(
                 Key::from_bytes(b"context".to_vec()),

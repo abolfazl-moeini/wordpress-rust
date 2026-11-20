@@ -30,6 +30,18 @@ UPDATES = {
 }
 # Notices wp_update_user() sends for each update (password, email).
 UPDATE_MAIL = {'update-email': 1, 'update-password': 1, 'update-credentials': 2}
+# DELETE /wp/v2/users/<editor> or /users/me: ((target, query), status). reassign=0
+# gives the content to author 0 (absint(0) is not null); the error cases change nothing.
+DELETES = {
+    'delete-reassign': (('editor', '&force=true&reassign=1'), 200),
+    'delete-reassign-zero': (('editor', '&force=true&reassign=0'), 200),
+    'delete-me': (('me', '&force=true&reassign={editor}'), 200),
+    'delete-no-force': (('editor', '&reassign=1'), 501),
+    'delete-force-false': (('editor', '&force=false&reassign=1'), 501),
+    'delete-missing-reassign': (('editor', '&force=true'), 400),
+    'delete-reassign-self': (('editor', '&force=true&reassign={editor}'), 400),
+    'delete-reassign-unknown': (('editor', '&force=true&reassign=999999'), 400),
+}
 PASSWORD = 'Test-only password 2026!'
 PROGRAMS = {
     'default-role': ({}, ['subscriber']),
@@ -44,7 +56,7 @@ PROGRAMS = {
 
 
 def cases(native, root, local, binary, config, selected, fetch):
-    programs = [(name, *program) for name, program in {**PROGRAMS, **UPDATES}.items()
+    programs = [(name, *program) for name, program in {**PROGRAMS, **UPDATES, **DELETES}.items()
                 if selected in (None, SUITE, f'{SUITE}:{name}')]
     if not programs:
         return []
@@ -81,6 +93,10 @@ def cases(native, root, local, binary, config, selected, fetch):
                 raise RuntimeError('REST user create target did not start; inspect rest-user-create-server.log')
 
             for case, fields, roles in programs:
+                if case in DELETES:
+                    results.append(delete_case(native, fetch, wp_check, case, fields, roles, headers,
+                                               reference, target, checkpoint, state))
+                    continue
                 if case in UPDATES:
                     results.append(update_case(native, fetch, wp_check, case, fields, roles, headers,
                                                reference, target, checkpoint, state, payload))
@@ -183,3 +199,38 @@ def update_case(native, fetch, wp_check, case, fields, roles, headers, reference
         wp_check('snapshot.php', 'transfer', state)
         if not json.loads(state.read_text())['passed']:
             raise RuntimeError('REST user update fixture restore differs')
+
+
+def delete_case(native, fetch, wp_check, case, request, status, headers, reference, target, checkpoint, state):
+    """One DELETE on both servers, compared with a fresh read and the database."""
+    target_user, query = request
+    listing = normalized(fetch(reference, '/?rest_route=/wp/v2/users&roles=editor&context=edit', headers))
+    user_id = listing['body'][0]['id']
+    route = '/me' if target_user == 'me' else f'/{user_id}'
+    path = f'/?rest_route=/wp/v2/users{route}' + query.format(editor=user_id)
+    wp_check('rest-write-state.php', 'save', checkpoint)
+    try:
+        with ThreadPoolExecutor(2) as pool:
+            time.sleep(1.05 - time.time() % 1)
+            replies = [pool.submit(fetch, base, path, headers, 'DELETE') for base in (reference, target)]
+            expected, actual = [normalized(reply.result()) for reply in replies]
+        errors = differences(expected, actual)
+        for side, response in [('reference', expected), ('wprs', actual)]:
+            if response['status'] != status:
+                errors.append({'field': 'delete', 'side': side, 'status': response['status']})
+        if expected['status'] == actual['status'] == 200:
+            gone = f'/?rest_route=/wp/v2/users/{user_id}' if target_user == 'editor' else None
+            if gone:
+                read_ref, read_target = [normalized(fetch(base, gone, headers, 'GET'))
+                                         for base in (reference, target)]
+                errors += differences(read_ref, read_target)
+        wp_check('snapshot.php', 'compare', state)
+        snapshot = json.loads(state.read_text())
+        if not snapshot['passed']:
+            errors.append({'field': 'database-state', 'differences': snapshot['differences']})
+        return {'id': f'{SUITE}:{case}', 'kind': 'state', 'passed': not errors, 'differences': errors}
+    finally:
+        wp_check('rest-write-state.php', 'restore', checkpoint)
+        wp_check('snapshot.php', 'transfer', state)
+        if not json.loads(state.read_text())['passed']:
+            raise RuntimeError('REST user delete fixture restore differs')
