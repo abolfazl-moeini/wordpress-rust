@@ -1025,14 +1025,35 @@ pub fn render<C: ThemeContext>(
                     ctx.theme_state().lightbox_filter = lightbox;
                 }
                 Some(Value::Null) | None => {
-                    let data = crate::global_styles::data(ctx)?;
-                    if !data["settings"]["lightbox"].is_null()
-                        || !data["settings"]["blocks"]["core/image"]["lightbox"]["enabled"]
-                            .is_null()
-                    {
-                        return unsupported("theme image lightbox settings");
+                    // wp_get_global_settings( array( 'lightbox' ), array(
+                    // 'block_name' => 'core/image' ) ): the block-level value,
+                    // else the whole settings tree, whose top-level
+                    // `lightbox` is then read. A classic theme reads the
+                    // 'theme' origin (core and theme supports, no user
+                    // styles), where neither key carries `enabled`.
+                    let enabled = if crate::classic::loaded(ctx).is_some() {
+                        false
+                    } else {
+                        let data = crate::global_styles::data(ctx)?;
+                        let settings = &data["settings"];
+                        let block_level = &settings["blocks"]["core/image"]["lightbox"];
+                        let lightbox = if !block_level.is_null() {
+                            block_level
+                        } else if !settings["lightbox"].is_null() {
+                            &settings["lightbox"]
+                        } else {
+                            // The whole settings tree: `enabled` is a
+                            // top-level setting key only in a theme that
+                            // defines one.
+                            &settings
+                        };
+                        lightbox["enabled"] == serde_json::Value::Bool(true)
+                    };
+                    let lightbox = enabled && !linked;
+                    if lightbox {
+                        crate::script_modules::enqueue(ctx, "@wordpress/block-library/image/view");
                     }
-                    ctx.theme_state().lightbox_filter = false;
+                    ctx.theme_state().lightbox_filter = lightbox;
                 }
                 Some(_) => return unsupported("non-array image lightbox attributes"),
             }

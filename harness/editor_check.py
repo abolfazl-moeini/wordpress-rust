@@ -362,6 +362,24 @@ def requests(data):
         ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Lightbox', 'content': lightbox, 'status': 'publish'}),
         ('GET', '/?p={id}', None),
     ]))
+    # block_core_image_get_lightbox_settings from the user's global styles:
+    # the block-level `lightbox` wins even without `enabled`; only when it is
+    # absent is the top-level `lightbox` read. A linked image or a block
+    # `lightbox` attribute skips the theme settings.
+    themed = ('<!-- wp:image {"id":3} -->\n<figure class="wp-block-image"><img src="https://example.com/a.jpg" alt="A" class="wp-image-3"/></figure>\n<!-- /wp:image -->\n\n'
+              '<!-- wp:image {"linkDestination":"custom"} -->\n<figure class="wp-block-image"><a href="https://example.com/"><img src="https://example.com/b.jpg" alt=""/></a></figure>\n<!-- /wp:image -->\n\n'
+              '<!-- wp:image {"lightbox":{"enabled":false}} -->\n<figure class="wp-block-image"><img src="https://example.com/c.jpg" alt=""/></figure>\n<!-- /wp:image -->')
+    user_styles = f'/?rest_route=/wp/v2/global-styles/{styles}'
+    out.append(('administrator:flow-image-lightbox-theme', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Themed lightbox', 'content': themed, 'status': 'publish'}),
+        ('POST', user_styles, {'id': int(styles), 'settings': {'blocks': {'core/image': {'lightbox': {'enabled': True}}}}}),
+        ('GET', '/?p={id}', None),
+        ('POST', user_styles, {'id': int(styles), 'settings': {'lightbox': {'enabled': True}}}),
+        ('GET', '/?p={id}', None),
+        ('POST', user_styles, {'id': int(styles), 'settings': {'lightbox': {'enabled': True},
+                                                              'blocks': {'core/image': {'lightbox': {'allowEditing': False}}}}}),
+        ('GET', '/?p={id}', None),
+    ]))
     # Users without unfiltered_html: the kses save filters on title,
     # content and excerpt (post policy, style filtering, value rules).
     unsafe = ('<!-- wp:paragraph {"style":{"color":{"text":"#f00"}}} -->\n'
