@@ -399,13 +399,15 @@ def cases(native, root, local, binary, config, selected, fetch):
 
 
 def run(native, root, local, binary, config, selected, fetch, *, name, screen_suite, write_suite, screen_list,
-        option_screens, option_setup, programs, nonce_setup, read_only_screens=False):
+        option_screens, option_setup, programs, nonce_setup, read_only_screens=False, dated_screens=()):
     """Screens, then screens after `option_setup`, then write programs with
     database-state comparison; each against a fresh fixture transfer.
     `read_only_screens`: the screens are GETs that write nothing ordered by
     date (at most a settings-cookie time both servers stamp alike), so each
     may share the previous step's second (harness/NORMALISE.md, "Fixed
-    clock") instead of waiting for a new one."""
+    clock") instead of waiting for a new one. `dated_screens` names the
+    screens that may still write a dated row (a dashboard's Quick Draft
+    auto-draft): they keep a second of their own."""
     prefix = name
     SCREEN_SUITE, WRITE_SUITE, SCREENS, OPTION_SCREENS, PROGRAMS = (
         screen_suite, write_suite, screen_list, option_screens, programs)
@@ -495,7 +497,7 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                     for _attempt in range(3):
                         errors, stable = send(fetch, base, resolve(path, nonces), {'Cookie': cookie},
                                               dump=local / f'{prefix}-{case}' if os.environ.get('WPRS_DUMP') else None,
-                                              distinct=not read_only_screens)
+                                              distinct=not read_only_screens or case in dated_screens)
                         if stable:
                             break
                     screen_rows.append({'id': case, 'passed': stable and not errors, 'errors': errors})
