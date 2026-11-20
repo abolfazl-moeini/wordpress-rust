@@ -2950,6 +2950,11 @@ fn dispatch(
             path,
             script: if trackback_entry {
                 "wp-trackback.php"
+            } else if path != "/index.php" && path.eq_ignore_ascii_case("/index.php") {
+                // A case-insensitive file system serves index.php for
+                // `/INDEX.PHP`, and PHP_SELF keeps the requested spelling,
+                // so WP::parse_request sees a request for itself.
+                &path[1..]
             } else {
                 "index.php"
             },
