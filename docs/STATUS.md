@@ -182,6 +182,13 @@ and future previews, remaining theme branches. Galleries, media playback,
 shortcodes in HTML attributes and non-hover navigation colors refuse.
 Missing-static-path fallthrough is deferred (asset checks require 404).
 
+Site Editor (2026-11-21, final): global-styles block CSS covers pseudo,
+custom-state and responsive nodes, button width calc(), paragraph
+textIndent and duotone filter rules (`site_editor_check` 0 failing).
+Still refused: global-styles duotone presets on the front end,
+background-image style engine declarations, nested variations, root styles
+in variation stylesheets, pseudo-element nested custom CSS.
+
 ## Next tasks
 
 1. Continue remaining dynamic blocks, element/colour wrapper supports, then
