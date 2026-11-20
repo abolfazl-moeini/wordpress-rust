@@ -1462,6 +1462,15 @@ impl wprs_model::RowContext for Ctx {
             .update_rows(&mut self.connection, table, set, conditions)
             .map_err(|_| wprs_model::ModelError::Database)
     }
+    fn delete_rows(
+        &mut self,
+        table: &str,
+        conditions: &[(&str, wprs_model::Field)],
+    ) -> Result<u64, wprs_model::ModelError> {
+        self.database
+            .delete_rows(&mut self.connection, table, conditions)
+            .map_err(|_| wprs_model::ModelError::Database)
+    }
     fn select_column(
         &mut self,
         table: &str,

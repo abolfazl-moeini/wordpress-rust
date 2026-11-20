@@ -466,6 +466,28 @@ impl Database {
         Ok(connection.affected_rows())
     }
 
+    /// class-wpdb.php::delete with bound AND-joined equality conditions.
+    /// Returns MySQL's affected-row count.
+    pub fn delete_rows(
+        &self,
+        connection: &mut Connection,
+        table: &str,
+        conditions: &[(&str, Field)],
+    ) -> Result<u64, DbError> {
+        if conditions.is_empty() {
+            return Err(DbError::Query("Refusing an unconditional delete"));
+        }
+        let table = self.table(table)?;
+        let filter = assignments_where(conditions)?;
+        connection
+            .exec_drop(
+                format!("DELETE FROM {table} WHERE {filter}"),
+                params(conditions),
+            )
+            .map_err(|_| DbError::Query("Could not delete rows"))?;
+        Ok(connection.affected_rows())
+    }
+
     /// wpdb::get_col for one validated column with AND-joined equality
     /// conditions, ordered by a validated column (ascending).
     pub fn select_column(

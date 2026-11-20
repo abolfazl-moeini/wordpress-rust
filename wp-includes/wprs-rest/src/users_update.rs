@@ -187,12 +187,7 @@ pub(crate) fn update_for<C: RestContext>(ctx: &mut C, id: i64, args: &PhpArray) 
         field("locale"),
     )?;
     let preferences = match args.get(&key("meta")) {
-        Some(Value::Array(meta)) if !meta.is_empty() => {
-            match crate::users::persisted_preferences(meta)? {
-                Some(preferences) => Some(preferences),
-                None => return unsupported("deleting persisted preferences"),
-            }
-        }
+        Some(Value::Array(meta)) if !meta.is_empty() => crate::users::persisted_preferences(meta)?,
         _ => None,
     };
     for hook in [

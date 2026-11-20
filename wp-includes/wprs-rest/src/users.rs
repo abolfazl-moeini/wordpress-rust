@@ -924,20 +924,28 @@ pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) 
         return unsupported("a current user without a users row");
     };
     update_user_noop(ctx, &user)?;
-    if let Some(preferences) = preferences {
-        if let Some(error) = write_persisted_preferences(ctx, id, preferences)? {
-            return Ok(Err(error));
-        }
-    } else {
-        return unsupported("deleting persisted preferences");
+    if let Some(preferences) = preferences
+        && let Some(error) = write_persisted_preferences(ctx, id, preferences)?
+    {
+        return Ok(Err(error));
     }
     Ok(Ok(prepare_item_edit(ctx, &user)?))
 }
 
+/// What a user write does to the `persisted_preferences` meta.
+pub(crate) enum PreferencesWrite {
+    Set(PhpArray),
+    /// A null value: WP_Rest_Meta_Fields::update_value() resets the field.
+    Delete,
+}
+
 /// Checks the `meta` object of a user write: only `persisted_preferences` (the
 /// one registered user meta) is ported, as an object with an optional
-/// `_modified` date. `Ok(None)` is a `meta` object without it.
-pub(crate) fn persisted_preferences(meta: &PhpArray) -> Result<Option<PhpArray>, RestError> {
+/// `_modified` date, or null to delete it. `Ok(None)` is a `meta` object
+/// without it.
+pub(crate) fn persisted_preferences(
+    meta: &PhpArray,
+) -> Result<Option<PreferencesWrite>, RestError> {
     if meta
         .iter()
         .any(|(k, _)| *k != Key::from_bytes(b"persisted_preferences".to_vec()))
@@ -948,6 +956,7 @@ pub(crate) fn persisted_preferences(meta: &PhpArray) -> Result<Option<PhpArray>,
     }
     let preferences = match meta.get(&Key::from_bytes(b"persisted_preferences".to_vec())) {
         None => None,
+        Some(Value::Null) => return Ok(Some(PreferencesWrite::Delete)),
         Some(Value::Array(p)) => Some(p.clone()),
         Some(_) => {
             return Err(RestError::Unsupported(
@@ -973,15 +982,19 @@ pub(crate) fn persisted_preferences(meta: &PhpArray) -> Result<Option<PhpArray>,
             }
         }
     }
-    Ok(preferences)
+    Ok(preferences.map(PreferencesWrite::Set))
 }
 
 /// WP_REST_Meta_Fields::update_value() for `persisted_preferences`.
 pub(crate) fn write_persisted_preferences<C: RestContext>(
     ctx: &mut C,
     id: i64,
-    preferences: PhpArray,
+    write: PreferencesWrite,
 ) -> Result<Option<RestErrorResponse>, RestError> {
+    let preferences = match write {
+        PreferencesWrite::Set(preferences) => preferences,
+        PreferencesWrite::Delete => return delete_persisted_preferences(ctx, id),
+    };
     let prefix = ctx.table_prefix();
     let key = format!("{prefix}persisted_preferences");
     let value = Value::Array(preferences);
@@ -1013,5 +1026,62 @@ pub(crate) fn write_persisted_preferences<C: RestContext>(
         value,
     )
     .map_err(|e| RestError::Unsupported(format!("user meta update: {e:?}")))?;
+    Ok(None)
+}
+
+/// WP_REST_Meta_Fields::update_value() for a null `persisted_preferences`,
+/// then delete_meta_value().
+fn delete_persisted_preferences<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<RestErrorResponse>, RestError> {
+    let prefix = ctx.table_prefix();
+    let key = format!("{prefix}persisted_preferences");
+    let stored = ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id"
+    ))?;
+    // get_metadata( ..., true ) is validated against the object schema: an
+    // empty string (no row) and objects pass.
+    if let Some(first) = stored.first() {
+        match wprs_php::storage::decode_stored(first) {
+            Value::Array(_) => {}
+            Value::String(s) if s.is_empty() => {}
+            _ => {
+                return Ok(Some(RestErrorResponse {
+                    code: "rest_invalid_stored_value",
+                    message: "The persisted_preferences property has an invalid stored value, and cannot be updated to null.",
+                    status: 500,
+                }));
+            }
+        }
+    }
+    if !crate::can(
+        ctx,
+        b"delete_user_meta",
+        &[Value::Int(id), text(key.as_bytes())],
+    )? {
+        return Ok(Some(RestErrorResponse {
+            code: "rest_cannot_delete",
+            message: "Sorry, you are not allowed to edit the persisted_preferences custom field.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    if stored.is_empty() {
+        return Ok(None);
+    }
+    if !wprs_model::meta::delete(
+        ctx,
+        wprs_model::meta::MetaType::User,
+        id as u64,
+        key.as_bytes(),
+    )
+    .map_err(|e| RestError::Unsupported(format!("user meta delete: {e:?}")))?
+    {
+        return Ok(Some(RestErrorResponse {
+            code: "rest_meta_database_error",
+            message: "Could not delete meta value from database.",
+            status: 500,
+        }));
+    }
     Ok(None)
 }

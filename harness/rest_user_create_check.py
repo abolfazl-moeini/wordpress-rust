@@ -32,18 +32,30 @@ UPDATES = {
         ['author', 'editor']),
     'update-preferences-profile': ({'first_name': 'Pref', 'meta': {'persisted_preferences': {
         'core/edit-post': {'welcomeGuide': False}}}}, ['author', 'editor']),
+    # A null value resets the meta: with stored preferences (seeded first) and without any.
+    'update-preferences-delete': ({'meta': {'persisted_preferences': None}}, ['author', 'editor']),
+    'update-preferences-delete-absent': ({'meta': {'persisted_preferences': None}}, ['author', 'editor']),
+    'update-preferences-delete-profile': ({'first_name': 'Gone', 'meta': {'persisted_preferences': None}},
+                                          ['author', 'editor']),
     # PUT /wp/v2/users/me as the administrator.
     'update-me-profile': ({
         'name': 'Admin "Co" <b>Boss</b>', 'first_name': 'Ad & Co', 'last_name': "O'Min",
         'nickname': '  <i>AD</i>  ', 'description': '<b>Bio</b><script>text</script>',
         'url': 'https://example.test/?a=1&b=2',
     }, ['administrator']),
+    'update-me-preferences-delete': ({'meta': {'persisted_preferences': None}}, ['administrator']),
     'update-me-email': ({'email': 'rest_admin_new@example.test'}, ['administrator']),
     'update-me-slug': ({'slug': 'rest-admin-renamed'}, ['administrator']),
     'update-me-roles': ({'roles': ['administrator']}, ['administrator']),
     # Changing your own password re-issues the auth cookies (wp_update_user).
     'update-me-password': ({'password': "Me-only 'password' 2027!"}, ['administrator']),
 }
+# Updates that first store these preferences (on both servers, after the checkpoint).
+UPDATE_SEED = {'update-preferences-delete': {'meta': {'persisted_preferences': {
+                   '_modified': '2026-11-20T09:00:00.000Z', 'core': {'editorMode': 'visual'}}}},
+               'update-me-preferences-delete': {'meta': {'persisted_preferences': {'core': {'a': 1}}}},
+               'update-preferences-delete-profile': {'meta': {'persisted_preferences': {
+                   'core/edit-post': {'welcomeGuide': True}}}}}
 # Notices wp_update_user() sends for each update (password, email).
 UPDATE_MAIL = {'update-me-email': 1, 'update-me-password': 1, 'update-email': 1, 'update-password': 1, 'update-credentials': 2}
 # DELETE /wp/v2/users/<editor> or /users/me: ((target, query), status). reassign=0
@@ -212,6 +224,11 @@ def update_case(native, fetch, wp_check, case, fields, roles, headers, reference
     wp_check('rest-write-state.php', 'save', checkpoint)
     mail_capture.reset()
     try:
+        if case in UPDATE_SEED:
+            seed = json.dumps(UPDATE_SEED[case]).encode()
+            for base in (reference, target):
+                if fetch(base, path, headers, 'PUT', seed)['status'] != 200:
+                    raise RuntimeError(f'{case}: seeding preferences failed on {base}')
         with ThreadPoolExecutor(2) as pool:
             time.sleep(1.05 - time.time() % 1)
             replies = [pool.submit(fetch, base, path, headers, 'PUT', body) for base in (reference, target)]
