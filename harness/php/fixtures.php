@@ -1308,5 +1308,26 @@ foreach ([
     $add($case, $base . '/?rest_route=/wp/v2/comments' . ($note_id ? '/' . $note_id : ''));
     $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $logged_in_cookie], 'wp_nonce_user' => 1, 'wp_nonce_user_action' => 'wp_rest'];
 }
+$new_user = ['username' => 'rest_new_user', 'email' => 'rest-new@example.test', 'password' => 'Test-only password 2026!'];
+foreach ([
+    'rest-user-create-missing' => [null, 0, []],
+    'rest-user-create-anonymous' => [null, 0, $new_user],
+    'rest-user-create-editor' => [$editor_cookie, $editor_id, $new_user],
+    'rest-user-create-invalid-username-password' => [$logged_in_cookie, 1, ['username' => '<bad>', 'password' => 'back\\slash'] + $new_user],
+    'rest-user-create-empty-password' => [$logged_in_cookie, 1, ['password' => '0'] + $new_user],
+    'rest-user-create-email-schema' => [$logged_in_cookie, 1, ['email' => 'invalid', 'password' => ''] + $new_user],
+    'rest-user-create-roles-schema' => [$logged_in_cookie, 1, ['roles' => ['editor', 2]] + $new_user],
+    'rest-user-create-unknown-role' => [$logged_in_cookie, 1, ['roles' => 'editor, nonexisting'] + $new_user],
+    'rest-user-create-locale' => [$logged_in_cookie, 1, ['locale' => 'unknown_LOCALE'] + $new_user],
+    'rest-user-create-duplicate-login' => [$logged_in_cookie, 1, ['username' => get_userdata(1)->user_login] + $new_user],
+    'rest-user-create-duplicate-email' => [$logged_in_cookie, 1, ['email' => get_userdata(1)->user_email] + $new_user],
+    'rest-user-create-existing-id' => [$logged_in_cookie, 1, ['id' => 1] + $new_user],
+] as $case => [$cookie, $user, $body]) {
+    $add($case, $base . '/?rest_route=/wp/v2/users');
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body];
+    if ($cookie !== null) {
+        $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+    }
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

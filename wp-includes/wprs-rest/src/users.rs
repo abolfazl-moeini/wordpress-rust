@@ -588,16 +588,18 @@ fn user_meta<C: RestContext>(
     Ok(rows.into_iter().next())
 }
 
-/// A non-empty PHP array as `(object)`; an empty one would encode as `{}`.
-fn object_of(array: PhpArray, what: &str) -> Result<Value, RestError> {
-    if array.is_empty() {
-        return crate::unsupported(format!("users with empty {what}"));
+fn object_of(properties: PhpArray) -> Value {
+    Value::Object {
+        class: "stdClass".into(),
+        properties,
     }
-    Ok(Value::Array(array))
 }
 
 /// WP_REST_Users_Controller::prepare_item_for_response in the edit context.
-fn prepare_item_edit<C: RestContext>(ctx: &mut C, user: &Row) -> Result<RestResponse, RestError> {
+pub(crate) fn prepare_item_edit<C: RestContext>(
+    ctx: &mut C,
+    user: &Row,
+) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, "rest_prepare_user")?;
     let id = id_of(user);
     let nicename = field(user, "user_nicename");
@@ -660,14 +662,8 @@ fn prepare_item_edit<C: RestContext>(ctx: &mut C, user: &Row) -> Result<RestResp
         ("slug", text(&nicename)),
         ("roles", roles),
         ("registered_date", text(registered.as_bytes())),
-        (
-            "capabilities",
-            object_of(caps_user.allcaps, "capabilities")?,
-        ),
-        (
-            "extra_capabilities",
-            object_of(caps_user.caps, "extra capabilities")?,
-        ),
+        ("capabilities", object_of(caps_user.allcaps)),
+        ("extra_capabilities", object_of(caps_user.caps)),
         ("avatar_urls", avatar_urls(ctx, &field(user, "user_email"))?),
         ("meta", assoc(vec![("persisted_preferences", preferences)])),
     ]);

@@ -5,7 +5,7 @@ use crate::meta::{self, MetaType};
 use crate::{Field, ModelError, defer, take_deferred};
 use wprs_auth::roles::RoleContext;
 use wprs_formatting::kses::KsesContext;
-use wprs_hooks::{HookContext, apply_filters, do_action};
+use wprs_hooks::{apply_filters, do_action};
 use wprs_options::{OptionsWriteContext, transients::TransientContext};
 use wprs_php::{Key, PhpArray, Value, decode_stored};
 
@@ -96,22 +96,24 @@ pub fn pre_user_email<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Vec<u
     )
 }
 
-/// Login-derived names contain only `[A-Za-z0-9 _.@-]`, for which the default
-/// sanitize_text_field/wp_filter_kses/_wp_specialchars callbacks are identity.
-fn pre_user_name<C: HookContext>(
+fn pre_user_name<C: UserContext>(
     ctx: &mut C,
     hook: &'static str,
     value: &[u8],
 ) -> Result<Vec<u8>, ModelError> {
-    if !value
-        .iter()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b' ' | b'_' | b'.' | b'@' | b'-'))
-    {
-        return Err(ModelError::Unsupported(
-            "default user name filters for free text",
-        ));
-    }
-    string(apply_filters(ctx, hook, text(value), &[]), hook)
+    let value = string(
+        wprs_formatting::text::sanitize_text_field(ctx, text(value))?,
+        hook,
+    )?;
+    let value = wprs_formatting::kses::kses_context(ctx, &value, &text(hook.as_bytes()))?;
+    let value = wprs_formatting::escaping::specialchars(
+        ctx,
+        &value,
+        &Value::Int(0),
+        &Value::Bool(false),
+        false,
+    )?;
+    string(apply_filters(ctx, hook, text(&value), &[]), hook)
 }
 
 /// user.php::wp_create_user. Returns the new user ID.
@@ -131,6 +133,38 @@ pub fn insert_user<C: UserContext>(
     password: &[u8],
     email: &[u8],
 ) -> Result<u64, ModelError> {
+    insert_new_user(
+        ctx,
+        &NewUser {
+            login,
+            password,
+            email,
+            ..NewUser::default()
+        },
+    )
+}
+
+#[derive(Default)]
+pub struct NewUser<'a> {
+    pub login: &'a [u8],
+    pub password: &'a [u8],
+    pub email: &'a [u8],
+    pub nicename: Option<&'a [u8]>,
+    pub url: Option<&'a [u8]>,
+    pub nickname: Option<&'a [u8]>,
+    pub first_name: Option<&'a [u8]>,
+    pub last_name: Option<&'a [u8]>,
+    pub display_name: Option<&'a [u8]>,
+    pub description: Option<&'a [u8]>,
+    pub locale: Option<&'a [u8]>,
+    pub skip_default_role: bool,
+}
+
+pub fn insert_new_user<C: UserContext>(
+    ctx: &mut C,
+    input: &NewUser<'_>,
+) -> Result<u64, ModelError> {
+    let (login, password, email) = (input.login, input.password, input.email);
     if password.is_empty() {
         return Err(ModelError::Unsupported(
             "creating a user without a password (reset-flow warning)",
@@ -145,7 +179,7 @@ pub fn insert_user<C: UserContext>(
         "non-string pre_user_login",
     )?;
     let user_login = trim(&user_login).to_vec();
-    if user_login.is_empty() {
+    if empty(&user_login) {
         return Err(ModelError::Invalid(
             "empty_user_login",
             "Cannot create a user with an empty login name.",
@@ -187,14 +221,19 @@ pub fn insert_user<C: UserContext>(
         ));
     }
 
-    let base = &user_login[..user_login.len().min(50)];
+    let base = match nonempty(input.nicename) {
+        Some(value) => {
+            wprs_formatting::slug::sanitize_user::<_, std::convert::Infallible>(ctx, value, true)?
+        }
+        None => user_login[..user_login.len().min(50)].to_vec(),
+    };
     let nicename =
-        wprs_formatting::slug::sanitize_title::<_, std::convert::Infallible>(ctx, base, b"")?;
+        wprs_formatting::slug::sanitize_title::<_, std::convert::Infallible>(ctx, &base, b"")?;
     let nicename = string(
         apply_filters(ctx, "pre_user_nicename", text(&nicename), &[]),
         "non-string pre_user_nicename",
     )?;
-    if nicename.is_empty() {
+    if empty(&nicename) {
         return Err(ModelError::Invalid(
             "empty_user_nicename",
             "Cannot create a user with an empty nicename.",
@@ -218,12 +257,8 @@ pub fn insert_user<C: UserContext>(
             "Sorry, that email address is already used!",
         ));
     }
-    // The empty URL passes wp_strip_all_tags/sanitize_url/wp_filter_kses unchanged.
-    let user_url = string(
-        apply_filters(ctx, "pre_user_url", text(b""), &[]),
-        "non-string pre_user_url",
-    )?;
-    if user_url.len() > 100 {
+    let user_url = pre_user_url(ctx, nonempty(input.url).unwrap_or_default())?;
+    if String::from_utf8_lossy(&user_url).chars().count() > 100 {
         return Err(ModelError::Invalid(
             "user_url_too_long",
             "User URL may not be longer than 100 characters.",
@@ -232,24 +267,51 @@ pub fn insert_user<C: UserContext>(
     let user_registered = wprs_php::date::gmdate_mysql(ctx.unix_time()?);
 
     let mut meta = PhpArray::new();
-    let nickname = pre_user_name(ctx, "pre_user_nickname", &user_login)?;
+    let nickname = pre_user_name(
+        ctx,
+        "pre_user_nickname",
+        nonempty(input.nickname).unwrap_or(&user_login),
+    )?;
     meta.insert(key("nickname"), text(&nickname));
-    let first_name = pre_user_name(ctx, "pre_user_first_name", b"")?;
+    let first_name = pre_user_name(
+        ctx,
+        "pre_user_first_name",
+        nonempty(input.first_name).unwrap_or_default(),
+    )?;
     meta.insert(key("first_name"), text(&first_name));
-    let last_name = pre_user_name(ctx, "pre_user_last_name", b"")?;
+    let last_name = pre_user_name(
+        ctx,
+        "pre_user_last_name",
+        nonempty(input.last_name).unwrap_or_default(),
+    )?;
     meta.insert(key("last_name"), text(&last_name));
-    // display_name falls back to the login when no first/last name is given.
-    let display_name = match (first_name.is_empty(), last_name.is_empty()) {
-        (true, true) => user_login.clone(),
-        _ => {
-            return Err(ModelError::Unsupported(
-                "translated first/last display names",
-            ));
+    let display_name = match (
+        nonempty(input.display_name),
+        empty(&first_name),
+        empty(&last_name),
+    ) {
+        (Some(name), _, _) => name.to_vec(),
+        (_, false, false) => {
+            let locale = wprs_options::get(ctx, "WPLANG", None)?;
+            if locale.to_bool() && locale != text(b"en_US") {
+                return Err(ModelError::Unsupported(
+                    "translated first/last display names",
+                ));
+            }
+            [first_name.as_slice(), b" ", &last_name].concat()
         }
+        (_, false, true) => first_name,
+        (_, true, false) => last_name,
+        (_, true, true) => user_login.clone(),
     };
     let display_name = pre_user_name(ctx, "pre_user_display_name", &display_name)?;
+    let description = wprs_formatting::kses::kses_context(
+        ctx,
+        nonempty(input.description).unwrap_or_default(),
+        &text(b"pre_user_description"),
+    )?;
     let description = string(
-        apply_filters(ctx, "pre_user_description", text(b""), &[]),
+        apply_filters(ctx, "pre_user_description", text(&description), &[]),
         "non-string pre_user_description",
     )?;
     meta.insert(key("description"), text(&description));
@@ -261,15 +323,32 @@ pub fn insert_user<C: UserContext>(
         ("admin_color", "modern"),
         ("use_ssl", "0"),
         ("show_admin_bar_front", "true"),
-        ("locale", ""),
     ] {
         meta.insert(key(name), text(value.as_bytes()));
     }
+    meta.insert(key("locale"), text(input.locale.unwrap_or_default()));
 
     let mut userdata = PhpArray::new();
     userdata.insert(key("user_login"), text(login));
     userdata.insert(key("user_email"), text(email));
     userdata.insert(key("user_pass"), text(password));
+    for (name, value) in [
+        ("user_nicename", input.nicename),
+        ("user_url", input.url),
+        ("nickname", input.nickname),
+        ("first_name", input.first_name),
+        ("last_name", input.last_name),
+        ("display_name", input.display_name),
+        ("description", input.description),
+        ("locale", input.locale),
+    ] {
+        if let Some(value) = value {
+            userdata.insert(key(name), text(value));
+        }
+    }
+    if input.skip_default_role {
+        userdata.insert(key("role"), Value::Bool(false));
+    }
     let mut data = PhpArray::new();
     for (name, value) in [
         ("user_pass", user_pass.as_slice()),
@@ -349,10 +428,13 @@ pub fn insert_user<C: UserContext>(
         };
         meta::add(ctx, MetaType::User, user_id, name, value.clone(), false)?;
     }
-    let role = wprs_options::get(ctx, "default_role", None)?;
-    let role = match role {
-        Value::String(role) => role,
-        _ => return Err(ModelError::Unsupported("non-string default_role")),
+    let role = if input.skip_default_role {
+        Vec::new()
+    } else {
+        match wprs_options::get(ctx, "default_role", None)? {
+            Value::String(role) => role,
+            _ => return Err(ModelError::Unsupported("non-string default_role")),
+        }
     };
     set_role(ctx, user_id, &role)?;
     do_action(
@@ -413,19 +495,21 @@ fn capabilities_key<C: UserContext>(ctx: &C) -> Vec<u8> {
     format!("{}capabilities", ctx.blog_prefix()).into_bytes()
 }
 
-/// class-wp-user.php::WP_User::set_role, with caps read from the database.
-pub fn set_role<C: UserContext>(ctx: &mut C, user_id: u64, role: &[u8]) -> Result<(), ModelError> {
-    let cap_key = capabilities_key(ctx);
+fn user_roles<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+    cap_key: &[u8],
+) -> Result<(PhpArray, Vec<Vec<u8>>), ModelError> {
     let stored = ctx.select_column(
         "usermeta",
         "meta_value",
         &[
             ("user_id", Field::Int(user_id as i64)),
-            ("meta_key", Field::Text(cap_key.clone())),
+            ("meta_key", Field::text(cap_key)),
         ],
         "umeta_id",
     )?;
-    let mut caps = match stored.first().map(|v| decode_stored(v)) {
+    let caps = match stored.first().map(|v| decode_stored(v)) {
         Some(Value::Array(caps)) => caps,
         _ => PhpArray::new(),
     };
@@ -438,6 +522,30 @@ pub fn set_role<C: UserContext>(ctx: &mut C, user_id: u64, role: &[u8]) -> Resul
             roles.push(name.clone());
         }
     }
+    Ok((caps, roles))
+}
+
+pub fn add_role<C: UserContext>(ctx: &mut C, user_id: u64, role: &[u8]) -> Result<(), ModelError> {
+    let cap_key = capabilities_key(ctx);
+    let (mut caps, mut roles) = user_roles(ctx, user_id, &cap_key)?;
+    if role.is_empty() || roles.iter().any(|existing| existing == role) {
+        return Ok(());
+    }
+    caps.insert(Key::from_bytes(role.to_vec()), Value::Bool(true));
+    roles.push(role.to_vec());
+    save_user_roles(ctx, user_id, &cap_key, caps, &roles)?;
+    do_action(
+        ctx,
+        "add_user_role",
+        &[Value::Int(user_id as i64), text(role)],
+    );
+    take_deferred(ctx)
+}
+
+/// class-wp-user.php::WP_User::set_role, with caps read from the database.
+pub fn set_role<C: UserContext>(ctx: &mut C, user_id: u64, role: &[u8]) -> Result<(), ModelError> {
+    let cap_key = capabilities_key(ctx);
+    let (mut caps, roles) = user_roles(ctx, user_id, &cap_key)?;
     if roles.len() == 1 && roles[0] == role {
         return Ok(());
     }
@@ -450,14 +558,7 @@ pub fn set_role<C: UserContext>(ctx: &mut C, user_id: u64, role: &[u8]) -> Resul
         caps.insert(Key::from_bytes(role.to_vec()), Value::Bool(true));
         vec![role.to_vec()]
     };
-    meta::update(
-        ctx,
-        MetaType::User,
-        user_id,
-        &cap_key,
-        Value::Array(caps.clone()),
-    )?;
-    update_user_level_from_caps(ctx, user_id, &caps, &new_roles)?;
+    save_user_roles(ctx, user_id, &cap_key, caps, &new_roles)?;
     for old in &roles {
         if old.is_empty() || old == role {
             continue;
@@ -489,6 +590,23 @@ pub fn set_role<C: UserContext>(ctx: &mut C, user_id: u64, role: &[u8]) -> Resul
         ],
     );
     Ok(())
+}
+
+fn save_user_roles<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+    cap_key: &[u8],
+    caps: PhpArray,
+    roles: &[Vec<u8>],
+) -> Result<(), ModelError> {
+    meta::update(
+        ctx,
+        MetaType::User,
+        user_id,
+        cap_key,
+        Value::Array(caps.clone()),
+    )?;
+    update_user_level_from_caps(ctx, user_id, &caps, roles)
 }
 
 fn key_text(name: &Key) -> Vec<u8> {
@@ -611,6 +729,10 @@ fn user_meta_single<C: UserContext>(
 /// PHP empty() on a string.
 fn empty(value: &[u8]) -> bool {
     value.is_empty() || value == b"0"
+}
+
+fn nonempty(value: Option<&[u8]>) -> Option<&[u8]> {
+    value.filter(|value| !empty(value))
 }
 
 /// user.php::wp_update_user( array( 'ID' => $id, 'user_activation_key' =>

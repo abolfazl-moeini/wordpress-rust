@@ -71,6 +71,7 @@ pub use user_requests::{
     wp_privacy_completed_request,
 };
 mod users;
+mod users_create;
 mod view_config;
 
 use indexmap::IndexMap;
@@ -130,6 +131,7 @@ pub trait RestContext:
     + wprs_auth::cookie::SessionStore
     + wprs_auth::capabilities::CapabilityContext
     + wprs_model::RowContext
+    + wprs_model::user::UserContext
     + wprs_options::OptionsWriteContext
 {
     /// wp_set_current_user.
@@ -1294,14 +1296,32 @@ fn dispatch<C: RestContext + 'static>(
             }
         }
     }
-    let query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)? {
+    let route_pattern = routes::ROUTES[matched.index].0;
+    let creating_user = method == "POST" && route_pattern == "/wp/v2/users";
+    let validation_route = if creating_user {
+        validation_args.remove(&Key::from_bytes(b"context".to_vec()));
+        "/wp/v2/users/me"
+    } else {
+        route_pattern
+    };
+    let query = match params::validate(ctx, validation_route, &validation_args)? {
         Ok(query) => query,
         Err(mut response) => {
             response.matched_route = Some(matched.index);
             return Ok(response);
         }
     };
-    let route_pattern = routes::ROUTES[matched.index].0;
+    let user_create_args = if creating_user {
+        match users_create::validate(ctx, get)? {
+            Ok(args) => Some(args),
+            Err(mut response) => {
+                response.matched_route = Some(matched.index);
+                return Ok(response);
+            }
+        }
+    } else {
+        None
+    };
     if method == "GET"
         && matches!(
             route_pattern,
@@ -1585,6 +1605,12 @@ fn dispatch<C: RestContext + 'static>(
                     (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         post_save::update(ctx, &posts::PAGE, &matched, get)
                     }
+                    ("/wp/v2/users", "POST") => users_create::create(
+                        ctx,
+                        user_create_args
+                            .as_ref()
+                            .expect("validated user creation arguments"),
+                    ),
                     ("/wp/v2/users/me", "POST" | "PUT" | "PATCH") => {
                         users::update_current_item(ctx, get)
                     }

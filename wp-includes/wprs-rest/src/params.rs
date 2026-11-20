@@ -652,7 +652,7 @@ fn parse_list_values(value: &Value) -> Result<Vec<Value>, RestError> {
 }
 
 /// wp_sprintf's `%l` list formatting (en_US).
-fn sprintf_l(items: &[&str]) -> String {
+pub(crate) fn sprintf_l(items: &[&str]) -> String {
     match items {
         [] => String::new(),
         [one] => (*one).to_string(),
@@ -738,11 +738,11 @@ fn int_value(value: &Value) -> i64 {
     }
 }
 
-struct Invalid {
-    name: &'static str,
-    code: &'static str,
-    message: String,
-    data: Value,
+pub(crate) struct Invalid {
+    pub name: &'static str,
+    pub code: &'static str,
+    pub message: String,
+    pub data: Value,
 }
 
 /// rest_validate_value_from_schema for the ported integer schemas.
@@ -1442,6 +1442,10 @@ pub(crate) fn validate<C: crate::RestContext>(
     if invalid.is_empty() {
         return Ok(Ok(query));
     }
+    Ok(Err(invalid_response(invalid)))
+}
+
+pub(crate) fn invalid_response(invalid: Vec<Invalid>) -> RestResponse {
     let names: Vec<&str> = invalid.iter().map(|i| i.name).collect();
     let mut params = PhpArray::new();
     let mut details = PhpArray::new();
@@ -1470,7 +1474,7 @@ pub(crate) fn validate<C: crate::RestContext>(
         ),
     ]));
     response.status = 400;
-    Ok(Err(response))
+    response
 }
 
 /// wp_parse_list for a `_fields` value.
