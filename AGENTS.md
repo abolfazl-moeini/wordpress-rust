@@ -32,6 +32,26 @@ Full gates run only in the merge queue. See `docs/WORKFLOW.md`.
 - Before queueing work on front-end, query, rewrite, feed or REST read paths,
   also run `WPRS_FAMILY=unit ./harness/run quick` (its own small instance).
 
+## Small contexts (from 2026-11-20)
+
+Long sessions re-read their whole history on every step, which is most of the
+token cost. So:
+
+- One slice per session. When the slice is queued (or you are blocked), update
+  your handoff note and end the turn with one line saying what you queued. The
+  integrator's scheduler starts your next session fresh.
+- Handoff note: `$(git rev-parse --git-dir)/wprs-handoff.md` (inside the
+  worktree's git dir, never committed). At most 40 lines: branch, what was
+  queued or rejected, the next 3 slices in order, and traps you hit (commands,
+  case IDs, file:line). Read it first in every session; rewrite it, do not
+  append forever.
+- Read narrowly: `grep -n`, `sed -n 'a,bp'` or ranged reads, never whole large
+  files (`runner.py`, big Rust modules, PHP core files) unless you need all of it.
+  Read only your area's section of `docs/STATUS.md`.
+- Send long command output to a file and read only the failing lines; never
+  print full harness reports, diffs of generated files, or build logs.
+- Do not re-read a file you have already read in this session unless it changed.
+
 ## The oracle is not yours to change
 
 `harness/oracle_guard.py` runs inside the gate and in CI. It blocks:

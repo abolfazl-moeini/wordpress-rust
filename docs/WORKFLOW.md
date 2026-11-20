@@ -75,6 +75,15 @@ example to check a harness change.
 - Agents start new sessions with a short brief instead of resuming very long
   threads, which re-read a large context on every turn.
 
+## Small contexts
+
+Each agent does one slice per session, writes a handoff note of 40 lines or
+fewer to `$(git rev-parse --git-dir)/wprs-handoff.md`, and ends its turn. A
+scheduled integrator task, "wprs restarter", runs every 20 minutes. It starts
+each idle agent again with a fresh context and a short standard brief, so no
+session builds up a long history. The rules for reading files and output are
+in `AGENTS.md`, under "Small contexts".
+
 ## Operating the queue
 
 ```sh
