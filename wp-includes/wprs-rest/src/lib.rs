@@ -176,6 +176,8 @@ pub struct RestCommentUpdate {
     pub url: Option<Vec<u8>>,
     pub user_id: Option<i64>,
     pub parent: Option<i64>,
+    /// comment_date (wp_update_comment recomputes the GMT date from it).
+    pub date: Option<Vec<u8>>,
 }
 
 /// A REST comment ready for wp_allow_comment (unslashed values).
@@ -189,6 +191,8 @@ pub struct NewRestComment {
     pub url: Vec<u8>,
     pub content: Vec<u8>,
     pub agent: Vec<u8>,
+    /// comment_date when the request set one (else the current local time).
+    pub date: Option<Vec<u8>>,
     pub date_gmt: Vec<u8>,
 }
 

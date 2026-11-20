@@ -1279,9 +1279,12 @@ pub(crate) fn insert_rest_comment(
         .filter(|ip| ip.parse::<std::net::IpAddr>().is_ok())
         .unwrap_or_else(|| "127.0.0.1".into())
         .into_bytes();
-    let date = wprs_theme::date::current_time_mysql(ctx, false)
-        .map_err(theme)?
-        .into_bytes();
+    let date = match &comment.date {
+        Some(date) => date.clone(),
+        None => wprs_theme::date::current_time_mysql(ctx, false)
+            .map_err(theme)?
+            .into_bytes(),
+    };
     let data = CommentData {
         post_id: comment.post_id,
         author: comment.author.clone(),
@@ -1392,7 +1395,12 @@ pub(crate) fn update_rest_comment(
         user_id,
         ip: slashed(ip),
         agent: slashed(agent.unwrap_or_else(|| field(&old, "comment_agent"))),
-        date: slashed(field(&old, "comment_date")),
+        date: slashed(
+            update
+                .date
+                .clone()
+                .unwrap_or_else(|| field(&old, "comment_date")),
+        ),
         date_gmt: slashed(field(&old, "comment_date_gmt")),
     };
     let data = filter_comment(ctx, data, kses)?;

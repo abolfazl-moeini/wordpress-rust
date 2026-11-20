@@ -1156,5 +1156,16 @@ foreach ([
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// REST comment dates.
+foreach ([
+    'rest-comment-create-date' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Dated', 'date' => '2024-05-01T10:00:00'], $logged_in_cookie, 1],
+    'rest-comment-create-date-gmt' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Dated GMT', 'date_gmt' => '2024-05-01T10:00:00'], $logged_in_cookie, 1],
+    'rest-comment-create-both-dates' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Both', 'date' => '2024-05-02T08:30:00', 'date_gmt' => '2020-01-01T00:00:00'], $logged_in_cookie, 1],
+    'rest-comment-update-date' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['date' => '2023-12-31T23:59:59'], $logged_in_cookie, 1],
+    'rest-comment-update-date-gmt' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['date_gmt' => '2023-12-31T23:59:59'], $logged_in_cookie, 1],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

@@ -23,15 +23,7 @@ fn arg<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
 
 /// The ported arguments; anything else this controller reads refuses.
 fn check_args(args: &PhpArray) -> Result<(), RestError> {
-    for name in [
-        "id",
-        "author_ip",
-        "author_user_agent",
-        "date",
-        "date_gmt",
-        "meta",
-        "password",
-    ] {
+    for name in ["id", "author_ip", "author_user_agent", "meta", "password"] {
         if arg(args, name).is_some() {
             return unsupported(format!("REST comment creation with `{name}`"));
         }
@@ -93,6 +85,26 @@ fn author_arg<C: RestContext>(
         field(&row, "user_email"),
         field(&row, "user_url"),
     ))))
+}
+
+/// A (site time, GMT) MySQL datetime pair.
+type LocalAndGmt = (Vec<u8>, Vec<u8>);
+
+/// prepare_item_for_database's dates: `date` (site time) wins over
+/// `date_gmt`; empty values are ignored.
+fn dates_arg<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+) -> Result<Option<LocalAndGmt>, RestError> {
+    for (name, utc) in [("date", false), ("date_gmt", true)] {
+        if let Some(Value::String(value)) = arg(args, name)
+            && !value.is_empty()
+            && value != b"0"
+        {
+            return crate::post_save::rest_date(ctx, value, utc).map(Some);
+        }
+    }
+    Ok(None)
 }
 
 /// `author_name` through its sanitize_text_field callback.
@@ -292,19 +304,28 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     if let Some(url) = url_arg(ctx, args)? {
         comment.url = url;
     }
+    // The User-Agent header is filled in by insert_rest_comment.
+    let dates = dates_arg(ctx, args)?;
     let empty = |v: &[u8]| v.is_empty() || v == b"0";
     let missing_author = comment.user_id == 0
         && empty(&comment.author)
         && empty(&comment.email)
         && empty(&comment.url);
-    // The User-Agent header is filled in by insert_rest_comment.
     // check_is_comment_content_allowed (allow_empty_comment is unhooked).
     if comment.content.is_empty() {
         return bad_request("rest_comment_content_invalid", "Invalid comment content.");
     }
-    comment.date_gmt = wprs_theme::date::current_time_mysql(ctx, true)
-        .map_err(|e| RestError::Unsupported(format!("current_time: {e:?}")))?
-        .into_bytes();
+    match dates {
+        Some((local, gmt)) => {
+            comment.date = Some(local);
+            comment.date_gmt = gmt;
+        }
+        None => {
+            comment.date_gmt = wprs_theme::date::current_time_mysql(ctx, true)
+                .map_err(|e| RestError::Unsupported(format!("current_time: {e:?}")))?
+                .into_bytes();
+        }
+    }
     // A logged-in user with no author fields comments as themselves.
     let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
     if user != 0 && missing_author {
@@ -396,8 +417,6 @@ pub(crate) fn update<C: RestContext>(
     for name in [
         "author_ip",
         "author_user_agent",
-        "date",
-        "date_gmt",
         "meta",
         "post",
         "password",
@@ -461,6 +480,9 @@ pub(crate) fn update<C: RestContext>(
     }
     if let Some(url) = url_arg(ctx, args)? {
         update.url = Some(url);
+    }
+    if let Some((local, _)) = dates_arg(ctx, args)? {
+        update.date = Some(local);
     }
     if update.content.as_ref().is_some_and(|c| c.is_empty()) {
         return bad_request("rest_comment_content_invalid", "Invalid comment content.");

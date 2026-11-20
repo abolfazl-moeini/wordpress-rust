@@ -327,7 +327,7 @@ fn text_arg(args: &PhpArray, name: &str) -> Result<Option<Vec<u8>>, RestError> {
 }
 
 /// rest_get_date_with_gmt for dates without a timezone designator.
-fn rest_date<C: RestContext>(
+pub(crate) fn rest_date<C: RestContext>(
     ctx: &mut C,
     value: &[u8],
     is_utc: bool,
