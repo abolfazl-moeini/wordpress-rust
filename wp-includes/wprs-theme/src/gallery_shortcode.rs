@@ -1,8 +1,7 @@
 //! media.php::gallery_shortcode for the html5 gallery markup of block
 //! themes, with post-template.php::wp_get_attachment_link.
 //!
-//! The `exclude` argument, non-default item/icon/caption tags, array
-//! sizes, feeds, other orderings and the filters below refuse.
+//! Array sizes, feeds without links and the filters below refuse.
 use crate::widgets::unsupported;
 use crate::{ThemeContext, ThemeError};
 use wprs_feeds::content;
@@ -50,6 +49,22 @@ fn id_list(value: &[u8]) -> Vec<i64> {
         }
     }
     out
+}
+
+fn id_array(ids: &[i64]) -> Value {
+    let mut out = PhpArray::new();
+    for (i, id) in ids.iter().enumerate() {
+        out.insert(Key::Int(i as i64), Value::Int(*id));
+    }
+    Value::Array(out)
+}
+
+/// tag_escape(): strtolower( preg_replace( '/[^a-zA-Z0-9_:]/', '', $tag ) ).
+fn tag_escape(tag: &[u8]) -> String {
+    tag.iter()
+        .filter(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b':'))
+        .map(|b| b.to_ascii_lowercase() as char)
+        .collect()
 }
 
 /// gallery_shortcode( $attr ).
@@ -106,52 +121,35 @@ pub fn render<C: ThemeContext>(
     let atts = wprs_feeds::content::shortcodes::shortcode_atts(ctx, defaults, &attr, "gallery")?;
     let get = |name: &str| bytes(atts.get(&key(name)));
     let id = Value::String(get("id")).to_int();
-    if !empty(&get("exclude")) {
-        return unsupported("gallery shortcode exclude");
-    }
-    if get("itemtag") != b"figure" || get("icontag") != b"div" || get("captiontag") != b"figcaption"
-    {
-        return unsupported("gallery shortcode item, icon or caption tags");
-    }
     if matches!(atts.get(&key("size")), Some(Value::Array(_))) {
         return unsupported("gallery shortcode array sizes");
     }
-    let order = match get("order").to_ascii_uppercase().as_slice() {
-        b"DESC" => "DESC",
-        _ => "ASC",
-    };
     let include = get("include");
-    let p = ctx.table_prefix();
-    let mut sql = format!(
-        "SELECT * FROM {p}posts WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_mime_type LIKE 'image/%'"
-    );
-    let mut unordered = false;
+    let exclude = get("exclude");
+    // get_posts( $args ) / get_children( $args ): WP_Query with get_posts'
+    // forced arguments; a missing order or orderby is left to WP_Query.
+    let mut vars = PhpArray::new();
+    vars.insert(key("numberposts"), Value::Int(-1));
+    vars.insert(key("post_status"), text(b"inherit"));
+    vars.insert(key("post_type"), text(b"attachment"));
+    vars.insert(key("post_mime_type"), text(b"image"));
+    vars.insert(key("order"), text(&get("order")));
+    vars.insert(key("orderby"), text(&get("orderby")));
+    vars.insert(key("ignore_sticky_posts"), Value::Bool(true));
+    vars.insert(key("no_found_rows"), Value::Bool(true));
     let parent_check = if !empty(&include) {
-        // get_posts( include ): post__in, posts_per_page = count( $include ).
         let list = id_list(&include);
         if list.is_empty() {
             return Ok(Vec::new());
         }
-        let joined = list
-            .iter()
-            .map(i64::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        sql.push_str(&format!(" AND ID IN ({joined})"));
-        match get("orderby").as_slice() {
-            b"post__in" => sql.push_str(&format!(" ORDER BY FIELD( ID, {joined} )")),
-            b"menu_order ID" => sql.push_str(&format!(" ORDER BY menu_order {order}, ID {order}")),
-            // Other orderings (rand, ...) only matter when images match.
-            _ => unordered = true,
-        }
-        sql.push_str(&format!(" LIMIT 0, {}", list.len()));
+        vars.insert(key("posts_per_page"), Value::Int(list.len() as i64));
+        vars.insert(key("post__in"), id_array(&list));
         0
     } else {
-        // get_children( post_parent ).
-        sql.push_str(&format!(" AND post_parent = {id}"));
-        match get("orderby").as_slice() {
-            b"menu_order ID" => sql.push_str(&format!(" ORDER BY menu_order {order}, ID {order}")),
-            _ => unordered = true,
+        vars.insert(key("posts_per_page"), Value::Int(-1));
+        vars.insert(key("post_parent"), Value::Int(id));
+        if !empty(&exclude) {
+            vars.insert(key("post__not_in"), id_array(&id_list(&exclude)));
         }
         id
     };
@@ -166,12 +164,11 @@ pub fn render<C: ThemeContext>(
             return unsupported("gallery shortcode for non-public or protected parents");
         }
     }
-    let attachments = ctx.query_rows(&sql)?;
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    query.query(ctx, vars)?;
+    let attachments = query.posts;
     if attachments.is_empty() {
         return Ok(Vec::new());
-    }
-    if unordered {
-        return unsupported("gallery shortcode orderings");
     }
     if ctx
         .feed_state()
@@ -197,6 +194,22 @@ pub fn render<C: ThemeContext>(
         }
         return Ok(output);
     }
+    let valid_tags = wprs_formatting::kses::allowed_html_post(ctx)
+        .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?;
+    let tag_for = |name: &str, fallback: &str| {
+        let tag = tag_escape(&get(name));
+        if valid_tags
+            .get(&Key::String(tag.clone().into_bytes()))
+            .is_some_and(|v| !matches!(v, Value::Null))
+        {
+            tag
+        } else {
+            fallback.to_string()
+        }
+    };
+    let itemtag = tag_for("itemtag", "dl");
+    let captiontag = tag_for("captiontag", "dd");
+    let icontag = tag_for("icontag", "dt");
     let columns = Value::String(get("columns")).to_int();
     let size = get("size");
     let size_class = crate::query_loop::sanitize_html_class(ctx, &size, b"")?;
@@ -239,25 +252,25 @@ pub fn render<C: ThemeContext>(
             }
             _ => "",
         };
-        out.extend(b"<figure class='gallery-item'>");
+        out.extend(format!("<{itemtag} class='gallery-item'>").as_bytes());
         out.extend(
-            format!("\n\t\t\t<div class='gallery-icon {orientation}'>\n\t\t\t\t").as_bytes(),
+            format!("\n\t\t\t<{icontag} class='gallery-icon {orientation}'>\n\t\t\t\t").as_bytes(),
         );
         out.extend(&image_output);
-        out.extend(b"\n\t\t\t</div>");
+        out.extend(format!("\n\t\t\t</{icontag}>").as_bytes());
         if !trim(&excerpt).is_empty() {
             let caption = wprs_formatting::texturize::wptexturize(ctx, &excerpt)
                 .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?;
             out.extend(
                 format!(
-                    "\n\t\t\t\t<figcaption class='wp-caption-text gallery-caption' id='{selector}-{att_id}'>\n\t\t\t\t"
+                    "\n\t\t\t\t<{captiontag} class='wp-caption-text gallery-caption' id='{selector}-{att_id}'>\n\t\t\t\t"
                 )
                 .as_bytes(),
             );
             out.extend(&caption);
-            out.extend(b"\n\t\t\t\t</figcaption>");
+            out.extend(format!("\n\t\t\t\t</{captiontag}>").as_bytes());
         }
-        out.extend(b"</figure>");
+        out.extend(format!("</{itemtag}>").as_bytes());
     }
     out.extend(b"\n\t\t</div>\n");
     Ok(out)
