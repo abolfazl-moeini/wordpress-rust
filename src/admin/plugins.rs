@@ -454,10 +454,9 @@ fn action_request(
             if let Some(ays) = check_referer(ctx, admin, request, &nonce_action)? {
                 return Ok(Some(ays));
             }
-            // deactivate_plugins(): nothing is active.
-            if plugin.is_empty() || plugin.contains(&b'\\') {
-                return unsupported("deactivating empty or escaped plugin names");
-            }
+            // deactivate_plugins(): nothing is active, so plugin_basename()
+            // of the name changes nothing; recently_activated keeps the name
+            // as it came in (unslashed, not trimmed).
             let now = wprs_auth::cookie::AuthContext::now(ctx);
             let mut recent = PhpArray::new();
             recent.insert(Key::from_bytes(plugin.to_vec()), Value::Int(now));
@@ -657,9 +656,24 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Some(Value::String(_)) | None => None,
         Some(_) => return unsupported("array plugin actions"),
     };
-    let plugin = text(request.request_value("plugin"), "plugin")?
-        .map(|p| unslash(&p))
-        .unwrap_or_default();
+    // wp_unslash( $_REQUEST['plugin'] ): only the POST half of the request is
+    // held slashed; the GET half is already the value wp_unslash() returns.
+    let plugin = match (
+        request
+            .post
+            .get(&Key::from_bytes(b"plugin".to_vec()))
+            .cloned(),
+        request
+            .get
+            .get(&Key::from_bytes(b"plugin".to_vec()))
+            .cloned(),
+    ) {
+        (Some(Value::String(p)), _) => unslash(&p),
+        (Some(_), _) => return unsupported("array plugin arguments"),
+        (None, Some(Value::String(p))) => p,
+        (None, Some(_)) => return unsupported("array plugin arguments"),
+        (None, None) => Vec::new(),
+    };
     let s = s_raw
         .as_ref()
         .map(|s| lossy(&wprs_formatting::query_arg::urlencode(&unslash(s))))
