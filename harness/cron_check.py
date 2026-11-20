@@ -12,6 +12,7 @@ compared. All mutation is restricted to the named disposable fixture databases.
 """
 import json
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -66,6 +67,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     native.available(port)
     pristine = local / 'cron-fixture-checkpoint.json'
     program_checkpoint = local / 'cron-program-checkpoint.json'
+    setup_state = local / 'cron-setup-checkpoint.json'
     payload = local / 'cron-contract.json'
     state = local / 'cron-state-check.json'
     php = root / 'harness/php/cron-check.php'
@@ -76,12 +78,31 @@ def cases(native, root, local, binary, config, selected, fetch):
     def oracle(mode):
         native.wp('eval-file', str(php), mode, str(payload))
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+    snapshot_php = root / 'harness/php/snapshot.php'
+
+    def chain(*steps):
+        """Run several harness scripts in one WP-CLI process (chain.php)."""
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+
+    def checked(mode):
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError('Cron fixture transfer differs (' + current[0] + ')')
         return result
+
+    def snapshot(mode):
+        native.wp('eval-file', str(snapshot_php), mode, str(state))
+        return checked(mode)
+
+    def prepare_program_checkpoint():
+        # Every program starts from the same state (each restores it), so
+        # its checkpoint is a private copy of the one saved once:
+        # rest-write-state.php deletes the checkpoint it restores.
+        program_checkpoint.unlink(missing_ok=True)
+        fd = os.open(program_checkpoint, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+            shutil.copyfileobj(source, output)
 
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     rows = []
@@ -92,6 +113,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             json.dump({}, output)
         oracle('setup')
         data = json.loads(payload.read_text())
+        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
         with (local / 'cron-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
                                        '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
@@ -110,22 +132,27 @@ def cases(native, root, local, binary, config, selected, fetch):
             for name, method, query, form in PROGRAMS:
                 current[0] = name
                 for _attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    prepare_program_checkpoint()
                     try:
                         data['case'] = {'program': name}
                         payload.write_text(json.dumps(data))
-                        oracle('before')
-                        snapshot('transfer')
+                        chain([php, 'before', payload], [snapshot_php, 'transfer', state])
+                        checked('transfer')
                         if method == 'SCHEDULER':
                             errors, stable = run_scheduler(local, binary, config, root, fetch)
                         else:
                             errors, stable = run_request(method, query, form, fetch, base)
                         if stable:
-                            after = snapshot('compare')
+                            chain([snapshot_php, 'compare', state],
+                                  [checkpoint_php, 'restore', program_checkpoint])
+                            after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        # The restore deletes the checkpoint it applied; a
+                        # chain that stopped before it leaves it in place.
+                        if program_checkpoint.exists():
+                            native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     if stable:
                         break
                 else:
@@ -146,6 +173,7 @@ def cases(native, root, local, binary, config, selected, fetch):
         finally:
             payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
     return [{'id': SUITE, 'kind': 'cron', 'passed': all(row['passed'] for row in rows),
              'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}]
 

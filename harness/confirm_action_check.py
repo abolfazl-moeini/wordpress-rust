@@ -14,6 +14,7 @@ disposable fixture databases.
 """
 import json
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -53,12 +54,31 @@ def cases(native, root, local, binary, config, selected, fetch):
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+    snapshot_php = root / 'harness/php/snapshot.php'
+
+    def chain(*steps):
+        """Run several harness scripts in one WP-CLI process (chain.php)."""
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+
+    def checked(mode):
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError('Confirm-action fixture transfer differs (' + current[0] + ')')
         return result
+
+    def snapshot(mode):
+        native.wp('eval-file', str(snapshot_php), mode, str(state))
+        return checked(mode)
+
+    def prepare_program_checkpoint():
+        # Every program starts from the same state (each restores it), so
+        # its checkpoint is a private copy of the one saved once:
+        # rest-write-state.php deletes the checkpoint it restores.
+        program_checkpoint.unlink(missing_ok=True)
+        fd = os.open(program_checkpoint, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output, pristine.open('rb') as source:
+            shutil.copyfileobj(source, output)
 
     for stale in (payload, program_checkpoint):
         stale.unlink(missing_ok=True)
@@ -85,26 +105,31 @@ def cases(native, root, local, binary, config, selected, fetch):
                 current[0] = name
                 errors, stable = [], False
                 for _attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    prepare_program_checkpoint()
                     try:
                         payload.unlink(missing_ok=True)
                         fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                         with os.fdopen(fd, 'w') as output:
                             json.dump({'program': name}, output)
-                        native.wp('eval-file', str(php), 'before', str(payload))
+                        chain([php, 'before', payload], [snapshot_php, 'transfer', state])
                         data = json.loads(payload.read_text())
-                        snapshot('transfer')
+                        checked('transfer')
                         args = {k: v.replace('{id}', str(data['request_id'])).replace('{key}', data['key'])
                                 for k, v in query.items()}
                         path = '/wp-login.php?' + urlencode({'action': 'confirmaction', **args})
                         errors, stable = send(fetch, base, path, mails)
                         if stable:
-                            after = snapshot('compare')
+                            chain([snapshot_php, 'compare', state],
+                                  [checkpoint_php, 'restore', program_checkpoint])
+                            after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
                         payload.unlink(missing_ok=True)
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        # The restore deletes the checkpoint it applied; a
+                        # chain that stopped before it leaves it in place.
+                        if program_checkpoint.exists():
+                            native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     if stable:
                         break
                 else:
