@@ -196,23 +196,34 @@ pub(crate) fn run_permission(name: &[u8]) -> Result<Result<(), RestErrorResponse
     }))
 }
 
-/// The registered argument names of a gated route; a request that supplies
-/// one is `Unsupported`, as its validation is not ported.
+/// Whether `context=edit` is accepted on a gated route: every one of these
+/// checks a capability a logged-out request lacks (the permission callback
+/// does not read the context), and a logged-in request reaches a handler that
+/// is `Unsupported`.
+pub(crate) fn edit_context(route: &str) -> bool {
+    matches!(
+        route,
+        "/wp/v2/block-types"
+            | r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)"#
+            | r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)/(?P<name>[a-zA-Z0-9_-]+)"#
+            | "/wp/v2/icons"
+            | "/wp/v2/icon-collections"
+            | "/wp/v2/plugins"
+            | "/wp-abilities/v1/categories"
+    ) || route.starts_with("/wp/v2/icons/")
+        || route.starts_with("/wp/v2/icon-collections/")
+        || route.starts_with("/wp/v2/plugins/")
+}
+
+/// The registered argument names of a gated route whose validation is not
+/// ported (the others are in `params::gated_args`); a request that supplies
+/// one is `Unsupported`.
 pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
     Some(match route {
-        "/wp/v2/block-types" => &["context", "namespace"],
-        r if r.starts_with("/wp/v2/block-types/") => &["context", "namespace", "name"],
         "/wp/v2/pattern-directory/patterns" => &[
             "context", "per_page", "search", "category", "keyword", "slug", "offset", "order",
             "orderby",
         ],
-        "/wp/v2/icons" => &["context", "per_page", "page", "search", "collection"],
-        r if is_icons(r) => &["context", "collection", "name"],
-        "/wp/v2/icon-collections" => &["context", "per_page", "page", "search"],
-        r if r.starts_with("/wp/v2/icon-collections/") => &["context", "slug"],
-        "/wp/v2/plugins" => &["context", "search", "status", "slug", "page", "per_page"],
-        r if r.starts_with("/wp/v2/plugins/") => &["context", "plugin", "status"],
-        "/wp/v2/block-directory/search" => &["context", "term", "search"],
         "/wp-block-editor/v1/export" => &[],
         "/oembed/1.0/proxy" => &["url", "format", "maxwidth", "maxheight", "discover"],
         r if r.starts_with("/wp/v2/widget-types/")
@@ -220,9 +231,7 @@ pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
         {
             &["id", "instance", "form_data"]
         }
-        "/wp-abilities/v1/categories" => &["context", "page", "per_page"],
         "/wp-abilities/v1/abilities" => &["context", "page", "per_page", "category"],
-        r if r.starts_with("/wp-abilities/v1/categories/") => &["slug", "context"],
         r if r.starts_with("/wp-abilities/v1/abilities/") && !r.ends_with("/run") => {
             &["name", "context"]
         }
