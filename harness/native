@@ -82,7 +82,13 @@ def available(port):
         # Match the servers' reuse policy: closed connections in TIME_WAIT do
         # not mean a listener still owns the port. Active listeners still fail.
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(('127.0.0.1', port))
+        try:
+            sock.bind(('127.0.0.1', port))
+        except OSError as error:
+            owner = subprocess.run(['lsof', '-nP', f'-iTCP:{port}', '-sTCP:LISTEN'], text=True,
+                                   capture_output=True).stdout.strip().splitlines()[1:2]
+            raise OSError(error.errno, f'port {port} is already in use by: '
+                          + (' '.join(owner[0].split()[:2]) if owner else 'unknown')) from error
 
 
 def start_mysql():
