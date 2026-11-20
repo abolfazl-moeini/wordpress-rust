@@ -176,10 +176,11 @@ module, never as a new arm, field or branch in a central file:
 - Tooling subcommands: a function in `src/tooling.rs`, with a single-call
   arm in main.rs. `wprs vectors` functions: one line in `src/vectors.rs`
   `VECTORS`.
-- Per-request theme state (a PHP static or global): a
+- Per-request theme or block-render state (a PHP static or global): a
   `#[derive(Debug, Default)]` type in your module, reached with
-  `ctx.theme_state().features.get_mut::<T>()` (`StateMap`). Do not add
-  fields to `ThemeState`.
+  `ctx.theme_state().features.get_mut::<T>()` or
+  `ctx.render_state().features.get_mut::<T>()` (`wprs_hooks::StateMap`).
+  Do not add fields to `ThemeState` or `RenderState`.
 - A method on a crate's context trait (`impl <crate>::...Context for Ctx`):
   that crate's file in `src/ctx/`, not main.rs. (RowContext, RenderContext
   and RestContext still sit in main.rs until they move.)

@@ -9,7 +9,7 @@
 use crate::Block;
 use crate::registry::{self, BlockType, block_has_support, should_skip_serialization};
 use std::fmt;
-use wprs_hooks::{Callback, HookContext, Registry, apply_filters};
+use wprs_hooks::{Callback, HookContext, Registry, StateMap, apply_filters};
 use wprs_html::tag_processor::TagProcessor;
 use wprs_php::{Key, PhpArray, Value};
 
@@ -48,6 +48,9 @@ pub struct RenderState {
     /// WP_Block::render's static $root_interactive_block is set: only the
     /// outermost interactive block processes directives.
     pub interactive_root: bool,
+    /// Request state owned by one feature module (see [`StateMap`]): add
+    /// new block-rendering state there, not as a field here.
+    pub features: StateMap,
 }
 
 pub trait RenderContext: HookContext {
