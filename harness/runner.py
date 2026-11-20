@@ -1100,12 +1100,20 @@ SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check', 'admin_set
 
 def state_suite(module, selected):
     # Suites create their fixture checkpoints and private payloads
-    # exclusively; a run that was killed leaves them behind and every later
-    # run would then fail. The suites run one at a time on an instance whose
-    # fixture was just transferred, so a leftover file holds nothing to keep.
+    # exclusively. A killed run leaves them behind, and its suite's writes
+    # stay in the reference database (fixtures.php only adds rows). The
+    # pristine `*-fixture-checkpoint.json` holds the state from before those
+    # writes: restore it, reload this checkout's fixtures and transfer, then
+    # remove every leftover file.
+    stale = sorted(LOCAL.glob('*-fixture-checkpoint.json'))
+    if stale:
+        native.wp('eval-file', str(ROOT / 'harness/php/rest-write-state.php'), 'restore', str(stale[0]))
     for pattern in ('*-checkpoint.json', '*-private.json'):
-        for stale in LOCAL.glob(pattern):
-            stale.unlink(missing_ok=True)
+        for leftover in LOCAL.glob(pattern):
+            leftover.unlink(missing_ok=True)
+    if stale:
+        prepare_instance()
+        transfer()
     cases = importlib.import_module(module).cases
     return cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch)
 
