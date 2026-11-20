@@ -48,16 +48,26 @@ pub fn redirect_response<C: crate::ThemeContext>(
             "filtered redirect sanitization/status".into(),
         ));
     }
-    let charset = string(wprs_options::get(ctx, "blog_charset", None)?)?;
-    let mime = string(wprs_options::get(ctx, "html_type", None)?)?;
-    let mut headers = vec![(
-        "Content-Type".into(),
-        format!(
-            "{}; charset={}",
-            String::from_utf8_lossy(&mime),
-            String::from_utf8_lossy(&charset)
-        ),
-    )];
+    // WP::send_headers ran before template_redirect: a feed request already
+    // carries the feed Content-Type, Last-Modified and ETag.
+    let mut headers: Vec<(String, String)> =
+        match wprs_feeds::rss2::send_headers_feed(ctx, &main.vars)
+            .map_err(|error| ThemeError::Unsupported(error.to_string()))?
+        {
+            Some(feed_headers) => feed_headers,
+            None => {
+                let charset = string(wprs_options::get(ctx, "blog_charset", None)?)?;
+                let mime = string(wprs_options::get(ctx, "html_type", None)?)?;
+                vec![(
+                    "Content-Type".into(),
+                    format!(
+                        "{}; charset={}",
+                        String::from_utf8_lossy(&mime),
+                        String::from_utf8_lossy(&charset)
+                    ),
+                )]
+            }
+        };
     // WP::send_headers ran before template_redirect: nocache for the 404s
     // WP::handle_404 sent and for logged-in viewers.
     let _ = main;

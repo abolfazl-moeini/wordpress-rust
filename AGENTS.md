@@ -39,7 +39,8 @@ Full gates run only in the merge queue. See `docs/WORKFLOW.md`.
   (areas: query-rest, front-end, i18n, admin, site-editor, media,
   block-editor, harness). It lists failing cases clustered by likely cause,
   largest first, regenerated from main every few hours. Take the largest
-  cluster you can fix in one slice. If your area's list is empty, use your
+  cluster you can fix in one slice. Skip `locale-*` cases: translations and
+  locales are deferred to the end of the port. If your area's list is empty, use your
   `docs/STATUS.md` section and `docs/M6-E2E.md`.
 - Never ask the owner or the integrator anything and never wait for an answer.
   When a decision is needed, pick the option most faithful to WordPress

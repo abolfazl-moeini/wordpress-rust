@@ -147,10 +147,31 @@ fn empty(s: &str) -> bool {
 }
 
 struct Entry {
+    attribute_name: Vec<u8>,
     namespace: Option<String>,
     value: J,
     suffix: Option<String>,
     unique_id: Option<String>,
+}
+
+fn is_bindable_object_attribute(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with("aria-")
+        || (name.starts_with("data-") && !name.starts_with("data-wp-"))
+        || matches!(
+            name.as_str(),
+            "class"
+                | "dir"
+                | "height"
+                | "hidden"
+                | "id"
+                | "lang"
+                | "role"
+                | "style"
+                | "tabindex"
+                | "title"
+                | "width"
+        )
 }
 
 /// parse_directive_name: (prefix, suffix, unique ID).
@@ -317,6 +338,7 @@ impl<C: ThemeContext> Processor<'_, C> {
             };
             let (namespace, value) = extract_directive_value(&value, self.default_namespace())?;
             entries.push(Entry {
+                attribute_name: name,
                 namespace,
                 value,
                 suffix,
@@ -533,8 +555,9 @@ impl<C: ThemeContext> Processor<'_, C> {
             if entry.unique_id.is_some() {
                 continue;
             }
-            if p.get_tag().as_deref() == Some(b"OBJECT") {
-                return unsupported("data-wp-bind on object elements");
+            if p.get_tag().as_deref() == Some(b"OBJECT") && !is_bindable_object_attribute(&suffix) {
+                p.remove_attribute(&entry.attribute_name);
+                continue;
             }
             if suffix.starts_with("on") {
                 continue;
@@ -659,10 +682,12 @@ fn replace_recursive(
     for (key, value) in replacement {
         match (base.get_mut(&key), value) {
             (Some(J::Object(existing)), J::Object(new)) => replace_recursive(existing, new)?,
-            (Some(J::Array(a)), J::Array(b)) if a.is_empty() || b.is_empty() => {
-                if !b.is_empty() {
-                    base.insert(key, J::Array(b));
-                }
+            (Some(J::Array(a)), J::Array(b))
+                if a.is_empty()
+                    || b.is_empty()
+                    || b.iter().all(|v| !v.is_array() && !v.is_object()) =>
+            {
+                a.splice(..a.len().min(b.len()), b);
             }
             (Some(J::Object(_)), J::Array(b)) if b.is_empty() => {}
             (Some(J::Array(a)), J::Object(o)) if a.is_empty() => {

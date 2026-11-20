@@ -417,20 +417,52 @@ pub(crate) fn get_block_editor_settings(
     Ok(settings.into_value())
 }
 
-/// wp_get_custom_css(): the active theme's custom_css post content.
+/// wp_get_custom_css(): the active theme's custom_css post content, through
+/// wp_get_custom_css_post(), which caches the lookup in the
+/// custom_css_post_id theme mod (-1 when no post exists).
 fn custom_css(ctx: &mut Ctx) -> Result<Vec<u8>> {
     require_unhooked(ctx, "wp_get_custom_css")?;
     let stylesheet = option_bytes(ctx, "stylesheet")?;
     let p = wprs_query::QueryContext::table_prefix(ctx);
-    let rows = wprs_query::QueryContext::query_column(
-        ctx,
-        &format!(
-            "SELECT post_content FROM {p}posts WHERE post_type = 'custom_css' AND post_name = '{}' AND post_status = 'publish' LIMIT 1",
-            lossy(&stylesheet).replace('\'', "")
-        ),
-    )
-    .map_err(|e| e.to_string())?;
-    if rows.first().is_some_and(|c| !c.is_empty()) {
+    let post_id = super::theme_switch::theme_mod(ctx, "custom_css_post_id")?;
+    let mut content = None;
+    if post_id.to_int() > 0 {
+        let rows = wprs_query::QueryContext::query_column(
+            ctx,
+            &format!(
+                "SELECT post_content FROM {p}posts WHERE ID = {} LIMIT 1",
+                post_id.to_int()
+            ),
+        )
+        .map_err(|e| e.to_string())?;
+        content = rows.into_iter().next();
+    }
+    if content.is_none() && post_id != Value::Int(-1) {
+        // The WP_Query: any registered status, name = sanitize_title(),
+        // newest first.
+        if lossy(&stylesheet)
+            .bytes()
+            .any(|b| !(b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_'))
+        {
+            return unsupported("custom CSS lookups for stylesheets sanitize_title() changes");
+        }
+        let rows = wprs_query::QueryContext::query_rows(
+            ctx,
+            &format!(
+                "SELECT ID, post_content FROM {p}posts WHERE post_type = 'custom_css' AND post_name = '{}' ORDER BY post_date DESC LIMIT 1",
+                lossy(&stylesheet)
+            ),
+        )
+        .map_err(|e| e.to_string())?;
+        let found = rows.into_iter().next();
+        let id = match &found {
+            Some(row) => Value::Int(wprs_query::wp_query::post_id(row)),
+            None => Value::Int(-1),
+        };
+        super::theme_switch::set_theme_mod(ctx, "custom_css_post_id", id)?;
+        content = found.map(|row| wprs_feeds::content::field(&row, "post_content"));
+    }
+    if content.is_some_and(|c| !c.is_empty()) {
         return unsupported("Customizer custom CSS");
     }
     Ok(Vec::new())

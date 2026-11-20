@@ -51,7 +51,7 @@ fn theme_mods(ctx: &mut Ctx) -> Result<PhpArray> {
 }
 
 /// get_theme_mod( $name ) without a default.
-fn theme_mod(ctx: &mut Ctx, name: &str) -> Result<Value> {
+pub(super) fn theme_mod(ctx: &mut Ctx, name: &str) -> Result<Value> {
     require_unhooked(ctx, &format!("theme_mod_{name}"))?;
     Ok(theme_mods(ctx)?
         .get(&Key::from_bytes(name.as_bytes().to_vec()))
@@ -60,7 +60,7 @@ fn theme_mod(ctx: &mut Ctx, name: &str) -> Result<Value> {
 }
 
 /// set_theme_mod( $name, $value ).
-fn set_theme_mod(ctx: &mut Ctx, name: &str, value: Value) -> Result<()> {
+pub(crate) fn set_theme_mod(ctx: &mut Ctx, name: &str, value: Value) -> Result<()> {
     require_unhooked(ctx, &format!("pre_set_theme_mod_{name}"))?;
     let mut mods = theme_mods(ctx)?;
     mods.insert(Key::from_bytes(name.as_bytes().to_vec()), value);

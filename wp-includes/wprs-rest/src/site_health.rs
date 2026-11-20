@@ -7,6 +7,8 @@ use crate::{
 use wprs_php::Value;
 
 /// (route, test name for validate_request_permission and the callback).
+pub(crate) const SIZES: &str = "/wp-site-health/v1/directory-sizes";
+
 pub(crate) const TESTS: [(&str, &str); 6] = [
     (
         "/wp-site-health/v1/tests/background-updates",
@@ -55,4 +57,17 @@ pub(crate) fn test<C: RestContext>(ctx: &mut C, check: &str) -> Outcome {
         .site_health_test(check)
         .map_err(RestError::Unsupported)?;
     Ok(Ok(RestResponse::new(Value::from_json(result))))
+}
+
+/// get_directory_sizes(): WP_Error( 'not_available', 500 ) when the total
+/// size is not available.
+pub(crate) fn sizes<C: RestContext>(ctx: &mut C) -> Outcome {
+    match ctx.site_health_sizes().map_err(RestError::Unsupported)? {
+        Ok(sizes) => Ok(Ok(RestResponse::new(Value::from_json(sizes)))),
+        Err(_) => Ok(Err(RestErrorResponse {
+            code: "not_available",
+            message: "Directory sizes could not be returned.",
+            status: 500,
+        })),
+    }
 }

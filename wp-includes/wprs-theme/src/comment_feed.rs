@@ -271,36 +271,10 @@ pub fn serve<C: ThemeContext>(
         ("ETag".into(), etag),
     ];
     // is_singular: X-Pingback when the queried post allows pings.
-    let pings = match post {
-        Some(post) => {
-            let open = content::field(post, "ping_status") == b"open";
-            filter(
-                ctx,
-                "pings_open",
-                Value::Bool(open),
-                &[Value::Int(post_id(post))],
-            )?
-            .to_bool()
-        }
-        None => false,
-    };
-    if pings {
-        let site = option_bytes(ctx, "siteurl")?;
-        if !site.starts_with(b"http://") {
-            return unsupported("non-HTTP siteurl for pingback URLs");
-        }
-        let url = [site.as_slice(), b"/xmlrpc.php"].concat();
-        let url = filter_string(
-            ctx,
-            "site_url",
-            &url,
-            &[text(b"xmlrpc.php"), Value::Null, Value::Null],
-        )?;
-        let url = filter_string(ctx, "bloginfo_url", &url, &[text(b"pingback_url")])?;
-        headers.push((
-            "X-Pingback".into(),
-            String::from_utf8_lossy(&url).into_owned(),
-        ));
+    if let Some(post) = post
+        && let Some(header) = pingback_header(ctx, post)?
+    {
+        headers.push(header);
     }
     if post.is_some_and(|post| !content::field(post, "post_password").is_empty()) {
         return unsupported("comment feeds of password-protected posts");
@@ -668,4 +642,39 @@ fn atom_body<C: ThemeContext>(
     }
     out.extend(b"</feed>\n");
     Ok(out)
+}
+
+/// WP::send_headers: X-Pingback when pings_open( $post ), with
+/// get_bloginfo( 'pingback_url', 'display' ).
+pub(crate) fn pingback_header<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Row,
+) -> Result<Option<(String, String)>, ThemeError> {
+    let open = content::field(post, "ping_status") == b"open";
+    let open = filter(
+        ctx,
+        "pings_open",
+        Value::Bool(open),
+        &[Value::Int(post_id(post))],
+    )?
+    .to_bool();
+    if !open {
+        return Ok(None);
+    }
+    let site = option_bytes(ctx, "siteurl")?;
+    if !site.starts_with(b"http://") {
+        return unsupported("non-HTTP siteurl for pingback URLs");
+    }
+    let url = [site.as_slice(), b"/xmlrpc.php"].concat();
+    let url = filter_string(
+        ctx,
+        "site_url",
+        &url,
+        &[text(b"xmlrpc.php"), Value::Null, Value::Null],
+    )?;
+    let url = filter_string(ctx, "bloginfo_url", &url, &[text(b"pingback_url")])?;
+    Ok(Some((
+        "X-Pingback".into(),
+        String::from_utf8_lossy(&url).into_owned(),
+    )))
 }

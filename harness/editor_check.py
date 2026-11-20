@@ -183,6 +183,21 @@ def requests(data):
         ('custom-and-prefix', 'front-page&is_custom=true&template_prefix=page'),
     ]:
         get(f'administrator:template-lookup-{name}', 'administrator', lookup + query)
+    # The link control's searches (WP_REST_Search_Controller) for logged-in users.
+    search = '/?rest_route=/wp/v2/search&_locale=user'
+    for role in ['administrator', 'contributor', 'subscriber']:
+        get(f'{role}:search-posts', role, search + '&search=hello&per_page=20&type=post&subtype=any')
+    for name, query in [
+        ('page', '&search=sample&per_page=20&type=post&subtype=page'),
+        ('empty', '&per_page=20&type=post&subtype=post'),
+        ('include', f'&type=post&include={published},{page}'),
+        ('exclude', f'&type=post&exclude={published}'),
+        ('terms', '&search=un&per_page=20&type=term&subtype=category'),
+        ('formats', '&type=post-format'),
+        ('page-two', '&type=post&per_page=1&page=2'),
+        ('embed', '&search=hello&type=post&context=embed'),
+    ]:
+        get(f'administrator:search-{name}', 'administrator', search + query)
     # OPTIONS route descriptions with schemas (the preloaded ones).
     for role in ['administrator', 'author', 'contributor', 'subscriber', 'anonymous']:
         for route in ['posts', 'pages', 'media', 'blocks', 'templates', 'settings', f'global-styles/{styles}']:
@@ -211,6 +226,23 @@ def requests(data):
                   '--post_title=Fish &amp; <em>chips</em> <script>x</script> & more'],
                  ['post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Page list host',
                   '--post_name=page-list-host', '--post_content=<!-- wp:page-list /-->']]))
+    # Force-deleting a page reparents its child pages and attachments to its
+    # parent; a child of another type keeps the deleted parent (wp_delete_post).
+    out.append(('administrator:force-delete-page-children', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/pages/990001&force=true', None, None, None,
+                [['post', 'create', '--import_id=990001', '--post_type=page', '--post_status=publish',
+                  '--post_title=Delete parent', '--post_parent=12'],
+                 ['post', 'create', '--import_id=990002', '--post_type=page', '--post_status=draft',
+                  '--post_title=Delete child', '--post_parent=990001'],
+                 ['post', 'create', '--import_id=990003', '--post_type=attachment', '--post_status=inherit',
+                  '--post_title=Delete attachment', '--post_parent=990001', '--post_mime_type=image/png'],
+                 ['post', 'create', '--import_id=990004', '--post_status=draft',
+                  '--post_title=Post under a page', '--post_parent=990001']]))
+    out.append(('administrator:force-delete-post-attachment', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/posts/990011&force=true', None, None, None,
+                [['post', 'create', '--import_id=990011', '--post_status=publish', '--post_title=Delete with media'],
+                 ['post', 'create', '--import_id=990012', '--post_type=attachment', '--post_status=inherit',
+                  '--post_title=Attached media', '--post_parent=990011', '--post_mime_type=image/png']]))
     # Excerpts render the allowed blocks inside wrapper blocks (group,
     # columns, column), recursively (_excerpt_render_inner_blocks).
     out.append(('administrator:excerpt-wrapper-blocks', 'administrator', 'GET',
@@ -411,6 +443,78 @@ def requests(data):
         out.append((f'{role}:localhost-index', role, 'GET', '/?rest_route=/', None, None, 'localhost'))
     out.append(('administrator:localhost-namespace-wp-v2', 'administrator', 'GET', '/?rest_route=/wp/v2', None, None, 'localhost'))
     out.append(('administrator:sub-localhost-index-preload', 'administrator', 'GET', preload, None, None, 'media.localhost:8080'))
+    # requestUtils.batchRest (deleteAllBlocks, deleteAllMenus,
+    # deleteAllPatternCategories): WP_REST_Server::serve_batch_request_v1.
+    term = ("global $wpdb; $wpdb->insert($wpdb->terms, ['term_id' => 990101, 'name' => 'Batch cat', "
+            "'slug' => 'batch-cat']); $wpdb->insert($wpdb->term_taxonomy, ['term_taxonomy_id' => 990101, "
+            "'term_id' => 990101, 'taxonomy' => 'wp_pattern_category', 'description' => '', 'parent' => 0, "
+            "'count' => 0]);")
+    batch_setup = [['post', 'create', '--import_id=990201', '--post_type=wp_block', '--post_status=publish',
+                    '--post_title=Batch block one', '--post_content=<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->'],
+                   ['post', 'create', '--import_id=990202', '--post_type=wp_block', '--post_status=draft',
+                    '--post_title=Batch block two'],
+                   ['post', 'create', '--import_id=990203', '--post_type=wp_navigation', '--post_status=publish',
+                    '--post_title=Batch navigation'],
+                   ['eval', term]]
+    batch = '/?rest_route=/batch/v1&_locale=user'
+    deletes = [{'method': 'DELETE', 'path': '/wp/v2/blocks/990201?force=true'},
+               {'method': 'DELETE', 'path': '/wp/v2/blocks/990202?force=true'},
+               {'method': 'DELETE', 'path': '/wp/v2/navigation/990203?force=true'},
+               {'method': 'DELETE', 'path': '/wp/v2/wp_pattern_category/990101?force=true'}]
+    out.append(('administrator:batch-empty', 'administrator', 'POST', batch,
+                {'requests': [], 'validation': 'require-all-validate'}))
+    for role in ['administrator', 'contributor']:
+        out.append((f'{role}:batch-delete-all', role, 'POST', batch,
+                    {'requests': deletes, 'validation': 'require-all-validate'}, None, None, batch_setup))
+    mixed = [deletes[0],
+             {'method': 'DELETE', 'path': '/wp/v2/nothing-here/1'},
+             {'method': 'POST', 'path': '/wp/v2/templates', 'body': {'slug': 'x'}},
+             {'path': '/wp/v2/blocks/990202', 'body': {'title': 'Renamed in a batch'}},
+             {'method': 'DELETE', 'path': '/wp/v2/blocks/990299?force=true'},
+             {'method': 'DELETE', 'path': '/wp/v2/blocks/990202'}]
+    for mode in ['require-all-validate', 'normal']:
+        out.append((f'administrator:batch-mixed-{mode}', 'administrator', 'POST', batch,
+                    {'requests': mixed, 'validation': mode}, None, None, batch_setup))
+    out.append(('administrator:batch-default-validation', 'administrator', 'POST', batch,
+                {'requests': [deletes[1], {'method': 'PUT', 'path': '/wp/v2/blocks/990201?_fields=id,title',
+                                           'body': {'status': 'draft'}}]}, None, None, batch_setup))
+    # deleteAllMenus: WP_REST_Menus_Controller::delete_item through a batch
+    # (wp_delete_nav_menu: its items, the term, the locations holding it).
+    menu = ("global $wpdb; $wpdb->insert($wpdb->terms, ['term_id' => 990301, 'name' => 'Batch menu', "
+            "'slug' => 'batch-menu']); $wpdb->insert($wpdb->term_taxonomy, ['term_taxonomy_id' => 990301, "
+            "'term_id' => 990301, 'taxonomy' => 'nav_menu', 'description' => '', 'parent' => 0, 'count' => 0]); "
+            "wp_update_nav_menu_item(990301, 0, ['menu-item-title' => 'One', 'menu-item-url' => 'https://example.org/', "
+            "'menu-item-status' => 'publish']); wp_update_nav_menu_item(990301, 0, ['menu-item-title' => 'Two', "
+            "'menu-item-url' => 'https://example.org/two', 'menu-item-status' => 'draft']); "
+            "set_theme_mod('nav_menu_locations', ['primary' => 990301, 'footer' => 7]);")
+    menu_delete = {'method': 'DELETE', 'path': '/wp/v2/menus/990301?force=true'}
+    for role in ['administrator', 'editor']:
+        out.append((f'{role}:batch-delete-menus', role, 'POST', batch,
+                    {'requests': [menu_delete], 'validation': 'require-all-validate'}, None, None, [['eval', menu]]))
+    out.append(('administrator:menu-delete', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/menus/990301&force=true', None, None, None, [['eval', menu]]))
+    out.append(('administrator:menu-delete-unforced', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/menus/990301', None, None, None, [['eval', menu]]))
+    # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
+    # the widget's update callback; otherwise the widget moves to
+    # wp_inactive_widgets), alone and through a batch.
+    widget = '/?rest_route=/wp/v2/widgets/'
+    out.append(('administrator:widget-delete', 'administrator', 'DELETE', widget + 'block-2&force=true', None))
+    out.append(('administrator:widget-delete-unforced', 'administrator', 'DELETE', widget + 'block-3', None))
+    out.append(('administrator:widget-delete-missing', 'administrator', 'DELETE', widget + 'block-99&force=true', None))
+    out.append(('editor:widget-delete', 'editor', 'DELETE', widget + 'block-2&force=true', None))
+    out.append(('administrator:batch-delete-widgets', 'administrator', 'POST', batch,
+                {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/widgets/block-{n}?force=true'} for n in (2, 5, 6)],
+                 'validation': 'require-all-validate'}))
+    # Pattern category items (WP_REST_Terms_Controller).
+    category = '/?rest_route=/wp/v2/wp_pattern_category/990101'
+    for role in ['administrator', 'subscriber']:
+        out.append((f'{role}:pattern-category-update', role, 'POST', category,
+                    {'name': 'Renamed cat', 'description': 'About'}, None, None, [['eval', term]]))
+        out.append((f'{role}:pattern-category-delete', role, 'DELETE', category + '&force=true', None, None, None,
+                    [['eval', term]]))
+    for role in ['administrator', 'anonymous']:
+        get(f'{role}:pattern-category-get-missing', role, category)
     out.append(('administrator:sideload-not-registered', 'administrator', 'POST',
                 f'/?rest_route=/wp/v2/media/{published}/sideload', {'image_size': 'thumbnail'}))
     for role in ['administrator', 'author', 'contributor']:

@@ -239,6 +239,28 @@ Personal data export archives (owner delegated to the integrator, approved
   lines `extension`, `client_version`, `WP_HOME`, `WP_SITEURL`,
   `WP_MEMORY_LIMIT` and `WP_MAX_MEMORY_LIMIT`. Section headings, row labels,
   counts and every other value are exact.
+- Theme file editor tree (docs/DEVIATIONS.md, "Compiled-in themes cannot be
+  deleted from themes.php"): on a page with theme-editor.php's
+  `<ul role="tree" aria-labelledby="theme-files-label">`, that list's items
+  are replaced by `{theme files}`. A wprs theme directory is the Rust-crate
+  equivalent of the PHP theme (SPEC 8.1), so its files differ by
+  construction. The selected file, its content, the theme list and the rest
+  of the page are exact. `recently_edited` (database state) stores the edited
+  file's absolute path; `admin_core_check.py` replaces the target's install
+  directory with the reference's in that one option before comparing, the
+  database counterpart of "Install paths".
+- Site Health directory sizes (docs/DEVIATIONS.md, "Site Health Info reports
+  wprs's install"): in a JSON response holding `raw`, `wordpress_size` and
+  `database_size` (the directory-sizes route, or the deprecated Ajax
+  action's `data`), each entry's `raw` key is dropped and its `size` and
+  `debug` become `{runtime}` unless `debug` is one of the fixed states
+  (`directory not found`, `not accessible`, `timeout while calculating size`,
+  `not available`). The entries, their order and the states are exact. The
+  `dirsize_cache` transient (absolute paths and byte counts of each install)
+  is copied from the reference to the target before the database comparison,
+  after checking that the target wrote both of its rows. These two programs
+  may end in a later second than they started (`same_second: False`): the
+  size walk is long, and the cache's timeout is its only time-stamped state.
 
 - `wp-links-opml.php` prints `gmdate( 'D, d M Y H:i:s' )` as its
   `<dateCreated>`. When each canonical XML body carries exactly one, both parse

@@ -458,8 +458,10 @@ def cases(native, root, local, binary, config, selected, fetch):
     return out
 
 
-def send(fetch, base, path, headers, method='GET', body=None, dump=None, distinct=True):
-    """Send the same request to both servers at once; returns (errors, stable)."""
+def send(fetch, base, path, headers, method='GET', body=None, dump=None, distinct=True, same_second=True):
+    """Send the same request to both servers at once; returns (errors, stable).
+    `same_second=False` accepts answers that end in a later second (programs
+    whose only time-stamped state is aligned before the comparison)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     responses = {}
     fixed_clock.step(distinct)
@@ -472,7 +474,7 @@ def send(fetch, base, path, headers, method='GET', body=None, dump=None, distinc
         thread.start()
     for thread in threads:
         thread.join()
-    if not fixed_clock.active() and int(time.time()) != started:
+    if same_second and not fixed_clock.active() and int(time.time()) != started:
         return [], False
     for side in origins:
         if side not in responses:

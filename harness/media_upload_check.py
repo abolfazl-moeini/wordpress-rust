@@ -98,6 +98,47 @@ def mp3_frames(header, count):
     return (b'\xff\xfb' + header + bytes(length - 4)) * count
 
 
+def mp3_xing(tag, headers, flags=3, first=b'\x90\x00', mono=False):
+    """An MPEG-1 Layer III stream led by a Xing/Info header frame (no LAME
+    tag) over frames whose two header bytes are given one by one."""
+    bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+    rates = [44100, 48000, 32000]
+
+    def length(h):
+        return 144 * bitrates[h[0] >> 4] * 1000 // rates[(h[0] >> 2) & 3]
+    body = b''.join(b'\xff\xfb' + h + bytes(length(h) - 4) for h in headers)
+    head = b'\xff\xfb' + first + bytes(17 if mono else 32) + tag + flags.to_bytes(4, 'big')
+    if flags & 1:
+        head += (len(headers) + 1).to_bytes(4, 'big')
+    if flags & 2:
+        head += (length(first) + len(body)).to_bytes(4, 'big')
+    return head + bytes(length(first) - len(head)) + body
+
+
+def mp3_lame(headers, first=b'\x90\x00', mono=False, tag=b'Xing', version=b'LAME3.99r', method=1, quality=0,
+             lowpass=0, abrmin=0, flags=0, srcfreq=1, noise=1, stereo=3, ath=2, preset=0):
+    """An MPEG-1 Layer III stream led by a Xing/Info header frame that carries
+    a LAME tag (revision 0) over frames whose two header bytes are given."""
+    stream = mp3_xing(tag, headers, first=first, mono=mono)
+    at = (21 if mono else 36) + 120 - 1  # the quality byte, then LAME's 0x9C..0xBF
+    lame = bytes([quality]) + version.ljust(9, b'\0')[:9] + bytes([method, lowpass]) + bytes(8)
+    lame += bytes([flags & 0xf0 | ath, abrmin]) + bytes(3)
+    lame += bytes([noise & 3 | (stereo & 7) << 2 | (srcfreq & 3) << 6, 0]) + preset.to_bytes(2, 'big')
+    return stream[:at] + lame + stream[at + len(lame):]
+
+
+def id3v2_raw_tag(frames, version=3):
+    """An ID3v2.3/2.4 tag of frames given as (frame id, body bytes)."""
+    def size(n, synchsafe):
+        if synchsafe:
+            return bytes([(n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f])
+        return struct.pack('>I', n)
+    body = b''
+    for fid, data in frames:
+        body += fid.encode() + size(len(data), version == 4) + b'\x00\x00' + data
+    return b'ID3' + bytes([version, 0, 0]) + size(len(body), True) + body
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -938,6 +979,114 @@ def programs(data):
                                                                                ('TPE1', 'Café', 2), ('TCON', ' Jazz ', 1)])
                                                 + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                    ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        # Genre references: "(n)" and bare numbers looked up in getID3's
+        # ID3v1 table (R&B through wp_kses_post), "((" unescaped.
+        ('async-mp3-id3v2-genre-refs', [async_upload(data, 'genres.mp3', id3v2_tag([('TIT2', 'Refs', 0), ('TCON', '(14)Eurodisco', 0)])
+                                                     + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-genre-refs', [raw('genres.mp3', id3v2_tag([('TCON', '(55)((I think...)', 3)], version=4)
+                                                     + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                       get('/wp/v2/media/{last}&context=edit')]),
+        # Every named text frame becomes metadata (length aside), unnamed
+        # ones are ignored, and a 2.4 recording time supplies the year.
+        ('raw-mp3-id3v24-text-frames', [raw('frames.mp3', id3v2_tag([('TIT2', 'Frames', 3), ('TPE2', 'The Ensemble', 3),
+                                                                      ('TCOM', 'A. Composer', 3), ('TPOS', '1/2', 3),
+                                                                      ('TQQQ', 'unnamed', 3), ('TLEN', '1000', 3),
+                                                                      ('TDRC', '2021-05-01', 3), ('TBPM', '120', 3)], version=4)
+                                                    + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        get('/wp/v2/media/{last}&context=edit')]),
+        # COMM frames: the first non-empty comment text, whatever its
+        # description, is the comment.
+        ('async-mp3-id3v2-comment', [async_upload(data, 'comment.mp3', id3v2_tag([('TIT2', 'Commented', 0),
+                                                                                   ('COMM', 'engdesc\x000', 0),
+                                                                                   ('COMM', 'eng\x00Recorded live, 2024.', 0),
+                                                                                   ('COMM', 'engother\x00Second', 0)])
+                                                  + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                     ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        # Xing/Info header frames without a LAME tag: bitrate and length come
+        # from the header's frame and byte counts, and a stream whose frames
+        # share one bitrate within 1% of that is CBR.
+        ('raw-mp3-xing-vbr', [raw('vbr.mp3', mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00', b'\x50\x00', b'\xa0\x00'] * 10),
+                                  'audio/mpeg'),
+                              get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-info-cbr-id3', [async_upload(data, 'info.mp3', id3v2_tag([('TIT2', 'Info CBR', 0)])
+                                                 + mp3_xing(b'Info', [b'\x90\x00'] * 38), 'audio/mpeg'),
+                                    ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-xing-no-bytes', [raw('nobytes.mp3', id3v2_tag([('TIT2', 'No bytes', 0)])
+                                       + mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00'] * 10, flags=1), 'audio/mpeg'),
+                                   get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-xing-mono-vbr', [raw('monovbr.mp3', mp3_xing(b'Xing', [b'\x54\xc0', b'\x74\xc0', b'\x34\xc0'] * 12,
+                                                              first=b'\x54\xc0', mono=True), 'audio/mpeg'),
+                                   get('/wp/v2/media/{last}&context=edit')]),
+        # LAME tags after the Xing/Info header: the encoder, the VBR method
+        # and the settings it implies, and the options getID3 guesses.
+        ('async-mp3-lame-cbr-id3', [async_upload(data, 'lamecbr.mp3', id3v2_tag([('TIT2', 'LAME CBR', 0)])
+                                                 + mp3_lame([b'\x90\x00'] * 38, tag=b'Info', srcfreq=2), 'audio/mpeg'),
+                                    ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-lame-vbr-preset', [raw('lamevbr.mp3', mp3_lame([b'\x90\x00', b'\xb0\x00', b'\x50\x00', b'\xa0\x00'] * 10,
+                                                                method=3, preset=1001, lowpass=160, abrmin=32),
+                                     'audio/mpeg'),
+                                 get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-lame-abr', [raw('lameabr.mp3', mp3_lame([b'\x90\x00', b'\xb0\x00'] * 19, method=2, abrmin=160),
+                                  'audio/mpeg'),
+                              get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-lame-mono-v', [raw('lamemono.mp3', mp3_lame([b'\x54\xc0', b'\x74\xc0', b'\x34\xc0'] * 12, first=b'\x54\xc0',
+                                                             mono=True, method=4, quality=30, version=b'LAME3.100'),
+                                     'audio/mpeg'),
+                                 get('/wp/v2/media/{last}&context=edit')]),
+        # TXXX/WXXX/URL frames add comments (text, url_user, url_file, ...);
+        # PRIV and unnamed frames add none.
+        ('async-mp3-id3v2-user-frames', [async_upload(data, 'userframes.mp3', id3v2_raw_tag([
+                                              ('TIT2', b'\x00User frames'),
+                                              ('TXXX', b'\x00skip\x000'),
+                                              ('TXXX', b'\x00mood\x00Calm  '),
+                                              ('WXXX', b'\x00site\x00http://example.org/a?b=1'),
+                                              ('PRIV', b'owner\x00\x01\x02\x03'),
+                                              ('WOAF', b'  http://example.org/file  '),
+                                              ('WCOP', b'http://example.org/copy'),
+                                              ('WQQQ', b'http://example.org/unnamed')])
+                                              + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                         ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-user-frames', [raw('userframes24.mp3', id3v2_raw_tag([
+                                            ('TIT2', b'\x03Wide user frames'),
+                                            ('TXXX', b'\x03d\x00Zo\xc3\xab \xe2\x9c\x93'),
+                                            ('WXXX', b'\x03d\x00http://example.org/x'),
+                                            ('WPUB', b'http://example.org/pub')], version=4)
+                                            + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        get('/wp/v2/media/{last}&context=edit')]),
+        # UFID, PCNT and POPM keep their values in the frame array: no comment.
+        ('async-mp3-id3v2-id-count-frames', [async_upload(data, 'idframes.mp3', id3v2_raw_tag([
+                                                 ('TIT2', b'\x00Counted'),
+                                                 ('UFID', b'http://musicbrainz.org\x00' + bytes(range(16))),
+                                                 ('PCNT', b'\x00\x00\x01\x2c'),
+                                                 ('POPM', b'me@example.org\x00\xc4\x00\x00\x00\x07'),
+                                                 ('TALB', b'\x00Album')])
+                                                 + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                             ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-id-count-frames', [raw('idframes24.mp3', id3v2_raw_tag([
+                                                ('TIT2', b'\x03Counted 2.4'),
+                                                ('POPM', b'\x00\x80\x01'),
+                                                ('PCNT', b'\x05'),
+                                                ('UFID', b'owner\x00id')], version=4)
+                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                            get('/wp/v2/media/{last}&context=edit')]),
+        # RBUF, POSS, ENCR, GRID and SEEK keep their values in the frame array: no comment.
+        ('async-mp3-id3v2-registration-frames', [async_upload(data, 'regframes.mp3', id3v2_raw_tag([
+                                                     ('TIT2', b'\x00Registered'),
+                                                     ('RBUF', b'\x00\x10\x00\x01\x00\x00\x00\x09'),
+                                                     ('POSS', b'\x02\x00\x00\x01\x00'),
+                                                     ('ENCR', b'owner\x00\x05xyz'),
+                                                     ('GRID', b'owner\x00\x80grp'),
+                                                     ('TALB', b'\x00Album')])
+                                                     + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                                 ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-seek-frames', [raw('seekframes24.mp3', id3v2_raw_tag([
+                                                ('TIT2', b'\x03Seekable'),
+                                                ('SEEK', b'\x00\x00\x10\x00'),
+                                                ('RBUF', b'\x00\x00\x01\x01\x00\x00\x00\x00'),
+                                                ('GRID', b'o\x00\x01')], version=4)
+                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                            get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

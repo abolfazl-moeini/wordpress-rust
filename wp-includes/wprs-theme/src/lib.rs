@@ -22,6 +22,7 @@ pub mod classic;
 pub mod comment_feed;
 pub mod comments;
 pub mod date;
+pub mod duotone;
 pub mod elements;
 mod excerpt;
 pub mod files;
@@ -46,11 +47,13 @@ mod post_time_to_read;
 pub(crate) mod query_loop;
 mod redirect;
 mod reusable_block;
+pub mod script_modules;
 mod search;
 pub mod style_engine;
 mod styles;
 pub mod stylesheet;
 pub mod supports;
+mod tabs;
 mod tag_cloud;
 pub mod template;
 mod term_blocks;
@@ -122,6 +125,7 @@ pub struct ThemeState {
     /// The User-Agent matches /Macintosh|Mac OS X|Mac_PowerPC/i.
     pub apple_os: bool,
     pub rendering_content: Vec<i64>,
+    pub(crate) rendering_latest_posts: Vec<i64>,
     pub rendering_patterns: Vec<String>,
     pub rendering_parts: Vec<String>,
     pub duotone_enabled: Option<bool>,
@@ -133,12 +137,14 @@ pub struct ThemeState {
     /// enclosing navigation block's context.
     pub navigation_overlay_classes: Vec<u8>,
     pub unique_id: usize,
+    /// block_core_tab_panel_render's static $tab_counters.
+    pub tab_counters: Vec<(Vec<u8>, i64)>,
     /// render_block_core_categories' static $block_id.
     pub categories_block_id: usize,
     /// wp_unique_prefixed_id() counters, keyed by prefix.
     pub prefixed_ids: Vec<(String, usize)>,
-    /// Script module IDs in wp_enqueue_script_module() order.
-    pub view_modules: Vec<&'static str>,
+    /// WP_Script_Modules::$queue.
+    pub script_modules: Vec<String>,
     /// block_core_image_render_lightbox is on `render_block_core/image`.
     pub lightbox_filter: bool,
     /// block_core_image_print_lightbox_overlay is on wp_footer.
@@ -157,6 +163,8 @@ pub struct ThemeState {
     pub enqueued_scripts: Vec<String>,
     /// render_block_core_block's static $seen_refs.
     pub seen_block_refs: Vec<i64>,
+    /// WP_Duotone's static filter and CSS state.
+    pub duotone: duotone::DuotoneState,
     /// Classic-style theme state (output buffers, included templates, supports).
     pub classic: classic::ClassicState,
     /// wp_playlist_shortcode's static $is_loaded: wp_playlist_scripts ran,
@@ -213,14 +221,6 @@ pub trait ThemeContext:
     }
 }
 
-/// wp_enqueue_script_module( $id ) for a core module (page::MODULES).
-pub(crate) fn enqueue_view_module<C: ThemeContext>(ctx: &mut C, name: &'static str) {
-    let modules = &mut ctx.theme_state().view_modules;
-    if !modules.contains(&name) {
-        modules.push(name);
-    }
-}
-
 /// The wp_get_current_commenter() array.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Commenter {
@@ -229,45 +229,30 @@ pub struct Commenter {
     pub url: Vec<u8>,
 }
 
+/// functions.php::wp_unique_id( $prefix ).
+pub fn wp_unique_id<C: ThemeContext>(ctx: &mut C, prefix: &[u8]) -> Vec<u8> {
+    ctx.theme_state().unique_id += 1;
+    [prefix, ctx.theme_state().unique_id.to_string().as_bytes()].concat()
+}
+
 pub fn process_interactivity<C: ThemeContext>(
     ctx: &mut C,
-    block: &wprs_blocks::Block,
+    _block: &wprs_blocks::Block,
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    // core/navigation keeps its own processor (its markup carries no
-    // server state); the general one handles every other namespace.
-    let mut tags = wprs_html::tag_processor::TagProcessor::new(content);
-    let (mut navigation, mut other) = (false, false);
-    while tags.next_tag(None) {
-        if let Some(wprs_html::tag_processor::Attribute::Value(ns)) =
-            tags.get_attribute(b"data-wp-interactive")
-        {
-            if ns == b"core/navigation" {
-                navigation = true;
-            } else {
-                other = true;
-            }
-        }
+    // WP_Interactivity_API::add_hooks: the render_block pass runs only while
+    // interactivity_process_directives is true.
+    if !wprs_hooks::apply_filters(
+        ctx,
+        "interactivity_process_directives",
+        Value::Bool(true),
+        &[],
+    )
+    .to_bool()
+    {
+        return Ok(Some(content.to_vec()));
     }
-    match (navigation, other) {
-        (true, false) => navigation::process(ctx, block, content),
-        (true, true) => Err(ThemeError::Unsupported(
-            "core/navigation directives inside another interactive block".into(),
-        )),
-        _ => {
-            if !wprs_hooks::apply_filters(
-                ctx,
-                "interactivity_process_directives",
-                Value::Bool(true),
-                &[],
-            )
-            .to_bool()
-            {
-                return Ok(Some(content.to_vec()));
-            }
-            interactivity::process_directives(ctx, content).map(Some)
-        }
-    }
+    interactivity::process_directives(ctx, content).map(Some)
 }
 
 /// The priority-10 template_redirect callbacks that can end the request with
@@ -279,7 +264,18 @@ pub fn template_redirect<C: ThemeContext>(
 ) -> Result<Option<Response>, ThemeError> {
     // WP_Query::get_posts: update_post_caches() primes the main query's terms.
     wprs_feeds::terms::prime_post_terms(ctx, &main.posts)?;
-    redirect::redirect_canonical(ctx, main)
+    let Some(mut response) = redirect::redirect_canonical(ctx, main)? else {
+        return Ok(None);
+    };
+    // WP::send_headers ran before template_redirect: its X-Pingback stays.
+    if main.flags.is_singular
+        && !main.flags.is_404
+        && let Some(post) = main.posts.first().cloned()
+        && let Some(header) = comment_feed::pingback_header(ctx, &post)?
+    {
+        response.headers.push(header);
+    }
+    Ok(Some(response))
 }
 
 /// template-loader.php for the theme document, after template_redirect.
@@ -323,6 +319,40 @@ pub fn serve<C: ThemeContext + 'static>(
 /// wp-trackback.php for a GET request (no trackback fields posted): the
 /// redirect to the post's permalink.
 pub fn trackback<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+    trackback_response(ctx, main, false)
+}
+
+/// wp-trackback.php requested directly: wp( array( 'tb' => '1' ) ) without
+/// template_redirect, so no Link headers.
+pub fn trackback_entry<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+) -> Result<Response, ThemeError> {
+    if ctx.hooks().has("wp", None, None).to_bool() {
+        return Err(ThemeError::Unsupported(
+            "wp action callbacks on wp-trackback.php".into(),
+        ));
+    }
+    trackback_response(ctx, main, true)
+}
+
+fn trackback_response<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    entry: bool,
+) -> Result<Response, ThemeError> {
+    let document_headers =
+        |ctx: &mut C, main: &WpQuery| -> Result<Vec<(String, String)>, ThemeError> {
+            let headers = document_headers(ctx, main)?;
+            Ok(if entry {
+                headers
+                    .into_iter()
+                    .filter(|(name, _)| name != "Link")
+                    .collect()
+            } else {
+                headers
+            })
+        };
     // Without $_GET['tb_id'] the post ID is the last REQUEST_URI segment.
     let uri = ctx.request_uri();
     let tb_id = wprs_php::functions::parse_str(
@@ -343,9 +373,26 @@ pub fn trackback<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Respons
         post_id = main.posts.first().map_or(0, wprs_query::wp_query::post_id);
     }
     if post_id == 0 {
-        return Err(ThemeError::Unsupported(
-            "trackback responses without a post ID".into(),
-        ));
+        // trackback_response( 1, __( 'I really need an ID for this to work.' ) ):
+        // its header() replaces send_headers' Content-Type in place.
+        ctx.theme_state().main = Some(main.clone());
+        let mut headers = document_headers(ctx, main)?;
+        let charset = match wprs_options::get(ctx, "blog_charset", None)? {
+            Value::String(s) => s,
+            _ => return Err(ThemeError::Unsupported("non-string blog_charset".into())),
+        };
+        let content_type = format!("text/xml; charset={}", String::from_utf8_lossy(&charset));
+        for header in headers.iter_mut() {
+            if header.0.eq_ignore_ascii_case("Content-Type") {
+                header.1 = content_type.clone();
+            }
+        }
+        let status = if ctx.theme_state().sent_404 { 404 } else { 200 };
+        return Ok(Response {
+            status,
+            headers,
+            body: b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<response>\n<error>1</error>\n<message>I really need an ID for this to work.</message>\n</response>".to_vec(),
+        });
     }
     let Some(post) = crate::comments::get_post(ctx, post_id)? else {
         return Err(ThemeError::Unsupported(
@@ -413,6 +460,14 @@ pub(crate) fn document_headers<C: ThemeContext>(
         "text/html; charset=UTF-8".to_string(),
     )];
     headers.extend(page::link_headers(ctx, main)?);
+    // WP::send_headers: X-Pingback for a singular post that allows pings.
+    if main.flags.is_singular
+        && !main.flags.is_404
+        && let Some(post) = main.posts.first()
+        && let Some(header) = comment_feed::pingback_header(ctx, post)?
+    {
+        headers.push(header);
+    }
     // WP::send_headers: nocache for logged-in viewers and protected singulars.
     let sent_404 = ctx.theme_state().sent_404;
     if sent_404

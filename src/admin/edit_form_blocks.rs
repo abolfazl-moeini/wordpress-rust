@@ -155,15 +155,10 @@ pub(crate) fn build(
         ));
     }
     block_editor_rest_api_preload(ctx, admin, &paths)?;
-    let data = wprs_blocks::editor_data::get();
-    // The pinned definitions were generated with that bundled theme active;
-    // the classic themes register no block types of their own.
     let bundled = wprs_theme::bundled::current(ctx)
         .map_err(|e| e.to_string())?
         .1;
-    if bundled.is_some_and(|theme| data["stylesheet"].as_str() != Some(theme.stylesheet)) {
-        return unsupported("block editor definitions for another theme");
-    }
+    let (definitions, sources) = editor_registry(ctx)?;
     for hook in [
         "block_categories_all",
         "block_categories",
@@ -190,12 +185,6 @@ pub(crate) fn build(
             initial_edits.push(("excerpt", text(&field(post, "post_excerpt"))));
         }
     }
-    // The template-part variations depend on the stored template parts.
-    let mut definitions = data["definitions"].clone();
-    definitions["core/template-part"]["variations"] =
-        wprs_theme::block_templates::build_template_part_block_variations(ctx)
-            .map_err(|e| e.to_string())?;
-    let definitions = Value::from_json(definitions);
     admin.scripts.add_inline_script(
         "wp-blocks",
         &format!(
@@ -204,7 +193,6 @@ pub(crate) fn build(
         ),
         true,
     );
-    let sources = Value::from_json(data["bindings_sources"].clone());
     if !matches!(&sources, Value::Array(a) if a.is_empty()) {
         admin.scripts.add_inline_script(
             "wp-blocks",
@@ -245,8 +233,7 @@ pub(crate) fn build(
     require_unhooked(ctx, "theme_templates")?;
     require_unhooked(ctx, "default_page_template_title")?;
     let available_templates = match bundled {
-        Some(theme) if ty.name == "page" => page_templates(theme)?,
-        Some(_) => Vec::new(),
+        Some(_) => post_templates(ctx, ty.name)?,
         // A classic theme's Template Name headers.
         None if super::edit::classic_has_page_templates(ctx)? => {
             return unsupported("classic theme page templates");
@@ -458,27 +445,36 @@ pub(crate) fn block_categories() -> Value {
     )
 }
 
-/// WP_Theme::get_page_templates( $post ): the theme.json customTemplates
-/// for the post type (block themes have no PHP page templates).
-fn page_templates(theme: &wprs_theme::bundled::Bundled) -> Result<Vec<(String, String)>> {
-    let data: serde_json::Value =
-        serde_json::from_str(theme.theme_json).map_err(|_| "theme.json".to_string())?;
-    Ok(data["customTemplates"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|t| {
-            t["postTypes"]
-                .as_array()
-                .is_none_or(|types| types.iter().any(|v| v == "page"))
-        })
-        .filter_map(|t| {
-            Some((
-                t["name"].as_str()?.to_string(),
-                t["title"].as_str()?.to_string(),
-            ))
-        })
-        .collect())
+/// WP_Theme::get_post_templates() for a block theme: the custom block
+/// templates of get_block_templates( array(), 'wp_template' ), in its order,
+/// for each public post type the template allows.
+fn post_templates(ctx: &mut Ctx, post_type: &str) -> Result<Vec<(String, String)>> {
+    // get_post_types( array( 'public' => true ) ).
+    if !matches!(post_type, "post" | "page" | "attachment") {
+        return Ok(Vec::new());
+    }
+    let templates = wprs_theme::block_templates::get_block_templates(
+        ctx,
+        &wprs_theme::block_templates::TemplateQuery::default(),
+        "wp_template",
+    )
+    .map_err(|e| e.to_string())?;
+    let mut out: Vec<(String, String)> = Vec::new();
+    for template in templates {
+        if !template.is_custom
+            || template
+                .post_types
+                .as_ref()
+                .is_some_and(|types| !types.iter().any(|t| t == post_type))
+        {
+            continue;
+        }
+        match out.iter_mut().find(|(slug, _)| *slug == template.slug) {
+            Some(entry) => entry.1 = template.title,
+            None => out.push((template.slug, template.title)),
+        }
+    }
+    Ok(out)
 }
 
 /// wp_set_post_lock(): update_post_meta( '_edit_lock', "time:user" ).
@@ -747,6 +743,46 @@ pub(crate) fn enqueue_block_editor_assets_with(
     result
 }
 
+/// The server-registered block definitions
+/// (get_block_editor_server_block_settings()) and block bindings sources
+/// for the active theme. The pinned data was generated under Twenty
+/// Twenty-Five; the other bundled block themes differ from it only where
+/// that theme's functions.php reaches the registries: its
+/// `twentytwentyfive/format` bindings source, and post-formats support,
+/// which makes the post_format taxonomy show_in_nav_menus and so a
+/// core/navigation-link variation. The classic themes register no block
+/// types of their own. The template-part variations depend on the stored
+/// template parts.
+pub(crate) fn editor_registry(ctx: &mut Ctx) -> Result<(Value, Value)> {
+    let data = wprs_blocks::editor_data::get();
+    let mut definitions = data["definitions"].clone();
+    let mut sources = data["bindings_sources"].clone();
+    let bundled = wprs_theme::bundled::current(ctx)
+        .map_err(|e| e.to_string())?
+        .1;
+    if let Some(theme) = bundled
+        && data["stylesheet"].as_str() != Some(theme.stylesheet)
+    {
+        if data["stylesheet"].as_str() != Some("twentytwentyfive")
+            || !matches!(theme.stylesheet, "twentytwentyfour" | "twentytwentythree")
+        {
+            return unsupported("block editor definitions for another theme");
+        }
+        if let Some(list) = sources.as_array_mut() {
+            list.retain(|source| source["name"] != "twentytwentyfive/format");
+        }
+        if theme.post_formats.is_none()
+            && let Some(list) = definitions["core/navigation-link"]["variations"].as_array_mut()
+        {
+            list.retain(|variation| variation["name"] != "post_format");
+        }
+    }
+    definitions["core/template-part"]["variations"] =
+        wprs_theme::block_templates::build_template_part_block_variations(ctx)
+            .map_err(|e| e.to_string())?;
+    Ok((Value::from_json(definitions), Value::from_json(sources)))
+}
+
 /// WP_Block_Styles_Registry::get_all_registered(): the theme's
 /// register_block_style() calls (init), then the block style variations
 /// registered from its styles/ partials, grouped by block.
@@ -765,6 +801,16 @@ fn registered_block_styles(
         };
     match theme.stylesheet {
         "twentytwentyfive" => add("core/list", "checkmark-list", "Checkmark"),
+        // twentytwentyfour_block_styles().
+        "twentytwentyfour" => {
+            add("core/details", "arrow-icon-details", "Arrow icon");
+            add("core/post-terms", "pill", "Pill");
+            add("core/list", "checkmark-list", "Checkmark");
+            add("core/navigation-link", "arrow-link", "With arrow");
+            add("core/heading", "asterisk", "With asterisk");
+        }
+        // Twenty Twenty-Three has no functions.php.
+        "twentytwentythree" => {}
         _ => return unsupported("this theme's registered block styles"),
     }
     for source in theme.partials {
