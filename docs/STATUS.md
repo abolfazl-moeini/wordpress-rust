@@ -6,6 +6,7 @@ appending. Slice history is in the commit log and, up to 2026-11-16, in
 
 Updated: 2026-11-20 (REST user email, password and slug updates).
 Updated: 2026-11-20 (editors under every bundled block theme).
+Updated: 2026-11-21 (query/REST: logged-in GET menu-items list and item verified against PHP by probe; remaining gated logged-in routes: plugins, block-types, widget-types writes, icons, menu-items writes; `context=<invalid>` is still Unsupported).
 
 ## Scope and priority
 
