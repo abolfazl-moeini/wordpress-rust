@@ -2299,9 +2299,11 @@ fn track_tables<'a>(
     Ok((tkhd, stbl))
 }
 
-/// The width and height of an H.264 video track with the identity matrix.
+/// The width and height of an H.264 video track: getID3 takes the sample
+/// entry's size over the track header's (`tkhd` holds the display size of a
+/// rotated phone clip), and the rotation matrix is not used by WordPress.
 fn video_track(trak: &[u8]) -> Result<(i64, i64), MediaError> {
-    let (tkhd, stbl) = track_tables(trak, "vmhd", &["stss", "ctts"])?;
+    let (_tkhd, stbl) = track_tables(trak, "vmhd", &["stss", "ctts"])?;
     let stsd = child(&stbl, "stsd").unwrap_or_default();
     // One sample entry: size, 'avc1', then the visual sample entry fields.
     if be32(stsd, 4)? != 1 || stsd.get(12..16) != Some(b"avc1") {
@@ -2310,20 +2312,10 @@ fn video_track(trak: &[u8]) -> Result<(i64, i64), MediaError> {
     let (Some(w), Some(h)) = (stsd.get(40..42), stsd.get(42..44)) else {
         return unsupported("truncated MP4 headers");
     };
-    let entry_width = i64::from(u16::from_be_bytes([w[0], w[1]]));
-    let entry_height = i64::from(u16::from_be_bytes([h[0], h[1]]));
-    // tkhd (version 0): width and height as 16.16 fixed point at 76/80.
-    let width = i64::from(be32(tkhd, 76)? >> 16);
-    let height = i64::from(be32(tkhd, 80)? >> 16);
-    if (width, height) != (entry_width, entry_height) || width == 0 || height == 0 {
-        return unsupported("MP4 tracks whose header and sample sizes differ");
-    }
-    // The matrix (36..72 of tkhd) must be the identity: no rotation.
-    let identity: [u32; 9] = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000];
-    for (i, expected) in identity.iter().enumerate() {
-        if be32(tkhd, 40 + i * 4)? != *expected {
-            return unsupported("rotated MP4 tracks");
-        }
+    let width = i64::from(u16::from_be_bytes([w[0], w[1]]));
+    let height = i64::from(u16::from_be_bytes([h[0], h[1]]));
+    if width == 0 || height == 0 {
+        return unsupported("MP4 tracks without a sample size");
     }
     Ok((width, height))
 }
@@ -2576,6 +2568,17 @@ mod tests {
         assert_eq!(audio[7], ("channelmode", text("mono")));
         let stereo = std::fs::read(format!("{dir}320x240-aac-stereo.mp4")).unwrap();
         assert!(read_video_metadata(&stereo).is_ok());
+    }
+
+    #[test]
+    fn rotated_video() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/media/");
+        for name in ["64x48-rot90", "64x48-rot180", "64x48-portrait"] {
+            let data = std::fs::read(format!("{dir}{name}.mp4")).unwrap();
+            let meta = read_video_metadata(&data).unwrap();
+            assert!(meta.contains(&("width", AudioValue::Int(64))), "{name}");
+            assert!(meta.contains(&("height", AudioValue::Int(48))), "{name}");
+        }
     }
 
     #[test]

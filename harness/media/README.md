@@ -15,3 +15,9 @@ The `-aac-` clips add an AAC audio track (`-c:a aac`, `-flags:a +bitexact`):
 The `-tail` clips keep ffmpeg's default layout (moov after mdat, no
 faststart; same flags otherwise plus `-flags:v +bitexact`): 64x48-tail (1 s,
 5 fps, red) and 96x64-tail (2 s, 10 fps, blue).
+
+The `-rot90` and `-rot180` clips are 64x48 copies with a rotated tkhd matrix
+(`ffmpeg -display_rotation N -i 64x48.mp4 -c copy -map_metadata -1 -flags:v
++bitexact -fflags +bitexact`); `64x48-portrait` is `-rot90` with the tkhd
+width and height swapped to 48x64 as phones write them (the sample entry still
+says 64x48).

@@ -359,7 +359,7 @@ def with_iptc(jpeg, records):
 def programs(data):
     ids = data['ids']
     image = {key: base64.b64decode(value) for key, value in data['images'].items()}
-    video = {name: (Path(__file__).resolve().parent / 'media' / f'{name}.mp4').read_bytes() for name in ('64x48', '320x240', '160x90', '48x64', '64x48-aac-mono', '320x240-aac-stereo', '64x48-tail', '96x64-tail')}
+    video = {name: (Path(__file__).resolve().parent / 'media' / f'{name}.mp4').read_bytes() for name in ('64x48', '320x240', '160x90', '48x64', '64x48-aac-mono', '320x240-aac-stereo', '64x48-tail', '96x64-tail', '64x48-rot90', '64x48-rot180', '64x48-portrait')}
     prose = b'Hello from the media harness.\nSecond line of plain prose.\n'
     png = image['png-64x48']
     thumb, medium = image['jpeg-150x150'], image['jpeg-300x225']
@@ -872,6 +872,11 @@ def programs(data):
         # bitrate counts the movie atom as part of the data.
         ('raw-mp4-moov-last', [raw('clip.mp4', video['64x48-tail'], 'video/mp4'), get('/wp/v2/media/{last}'),
                                raw('live.mp4', video['96x64-tail'], 'video/mp4'), get('/wp/v2/media/{last}')]),
+        # Rotated tracks: getID3 reports the sample entry's size whatever the
+        # tkhd matrix and display size say.
+        ('raw-mp4-rotated', [raw('r90.mp4', video['64x48-rot90'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                             raw('r180.mp4', video['64x48-rot180'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                             raw('phone.mp4', video['64x48-portrait'], 'video/mp4'), get('/wp/v2/media/{last}')]),
         # MP4 with an AAC audio track: the nested `audio` array and the
         # video bitrate left after the audio's.
         ('raw-mp4-aac-mono', [raw('clip.mp4', video['64x48-aac-mono'], 'video/mp4'), get('/wp/v2/media/{last}')]),
