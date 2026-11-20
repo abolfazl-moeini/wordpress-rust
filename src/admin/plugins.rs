@@ -91,11 +91,12 @@ fn plugin_basename(plugin: &[u8], root: &std::path::Path) -> Vec<u8> {
     for dir in ["wp-content/plugins", "wp-content/mu-plugins"] {
         let dir = root.join(dir);
         let dir = wprs_theme::classic::hierarchy::normalize_path(dir.to_string_lossy().as_bytes());
-        if let Some(rest) = file.strip_prefix(dir.as_slice()) {
-            if let Some(rest) = rest.strip_prefix(b"/") {
-                file = rest;
-                break;
-            }
+        if let Some(rest) = file
+            .strip_prefix(dir.as_slice())
+            .and_then(|rest| rest.strip_prefix(b"/"))
+        {
+            file = rest;
+            break;
         }
     }
     let start = file.iter().position(|&b| b != b'/').unwrap_or(file.len());
