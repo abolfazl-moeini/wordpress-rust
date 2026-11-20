@@ -1148,6 +1148,24 @@ def programs(data):
                                               ('EQUA', b'\x08\x80\x64\x10\x01\xc8\x20')], version=4)
                                               + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                           get('/wp/v2/media/{last}&context=edit')]),
+        # GEOB, SYLT and CHAP (no sub-frames) keep their values in the frame array: no comment.
+        ('async-mp3-id3v23-object-frames', [async_upload(data, 'object.mp3', id3v2_raw_tag([
+                                                ('TIT2', b'\x00Objects'),
+                                                ('GEOB', b'\x00text/plain\x00a.txt\x00desc\x00DATA'),
+                                                ('SYLT', b'\x00eng\x02\x01desc\x00hello\x00\x00\x00\x03\xe8world\x00\x00\x00\x07\xd0'),
+                                                ('CHAP', b'ch1\x00' + b'\x00' * 8 + b'\xff' * 8),
+                                                ('TALB', b'\x00Album')])
+                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                            ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-object-frames', [raw('object24.mp3', id3v2_raw_tag([
+                                              ('TIT2', b'\x03Objects 2.4'),
+                                              ('GEOB', b'\x03application/x\x00f.bin\x00d\x00\x01\x02'),
+                                              ('GEOB', b'\x02x\x00\x00a\x00\x00\x00b\x00\x00xyz'),
+                                              ('SYLT', b'\x03eng\x02\x01\x00abc\x00\x00\x00\x00\x01'),
+                                              ('CHAP', b'ch2\x00' + b'\x00\x00\x03\xe8' + b'\x00\x00\x07\xd0' + b'\x00' * 8)],
+                                             version=4)
+                                              + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                          get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

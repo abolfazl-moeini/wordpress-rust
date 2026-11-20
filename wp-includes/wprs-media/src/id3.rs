@@ -199,6 +199,51 @@ fn volume_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
     }
 }
 
+/// Whether a GEOB, SYLT or CHAP frame is one getID3 parses without a PHP
+/// error or a text conversion (the frames add no comment either way).
+fn object_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
+    let Some(&encoding) = frame.first() else {
+        return false;
+    };
+    match id {
+        b"CHAP" => {
+            // Element ID, then four 4-byte times and offsets. Embedded
+            // sub-frames (text conversions) refuse.
+            let element = frame.iter().position(|b| *b == 0).unwrap_or(frame.len());
+            element + 1 + 16 >= frame.len()
+        }
+        b"SYLT" => encoding <= if version == 4 { 3 } else { 1 },
+        _ => {
+            // GEOB: MIME type, file name and description, each ended by the
+            // encoding's terminator. A missing terminator makes getID3
+            // increment a boolean (a PHP deprecation), so it refuses.
+            if encoding > if version == 4 { 3 } else { 1 } {
+                return false;
+            }
+            let width = if matches!(encoding, 1 | 2) { 2 } else { 1 };
+            let find = |from: usize| -> Option<usize> {
+                let rest = frame.get(from..)?;
+                (0..rest.len())
+                    .find(|i| {
+                        rest[*i..].len() >= width && rest[*i..*i + width].iter().all(|b| *b == 0)
+                    })
+                    .map(|i| from + i)
+            };
+            let Some(mime) = frame.get(1..).and_then(|r| r.iter().position(|b| *b == 0)) else {
+                return false;
+            };
+            let Some(mut end) = find(mime + 2) else {
+                return false;
+            };
+            // strpos() is fooled by the second byte of a Unicode character.
+            if frame.get(end + width) == Some(&0) {
+                end += 1;
+            }
+            find(end + width).is_some()
+        }
+    }
+}
+
 /// Whether an AENC, OWNE, COMR, SIGN or ASPI frame holds every fixed field
 /// getID3 reads (so that it reads nothing past the end of the frame).
 fn registration_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
@@ -408,6 +453,17 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
                 return unsupported(
                     "malformed ID3v2 ETCO, SYTC, MLLT, RGAD, SEEK, SIGN or ASPI frames",
                 );
+            }
+            at += 10 + length;
+            continue;
+        }
+        if matches!(id, b"GEOB" | b"SYLT" | b"CHAP") {
+            // General encapsulated object, synchronised lyrics and chapter
+            // frames (without embedded sub-frames) keep their values in the
+            // frame array and add no comment. A frame getID3 parses with a
+            // PHP deprecation, a warning, or a sub-frame conversion refuses.
+            if !object_frame_ok(version, id, frame) {
+                return unsupported("malformed ID3v2 GEOB, SYLT or CHAP frames");
             }
             at += 10 + length;
             continue;
@@ -2312,6 +2368,45 @@ mod tests {
             ));
             assert!(!ok(version, b"RVRB", b"\0\x10\0\x20\x01"));
         }
+        // GEOB, SYLT and CHAP (without sub-frames) add no comments.
+        let ok = |version: u8, id: &[u8; 4], data: &[u8]| {
+            audio_tags(&tag(version, &[(id, data.to_vec())])).is_ok()
+        };
+        for version in [3, 4] {
+            assert!(ok(version, b"GEOB", b"\0text/plain\0a.txt\0desc\0DATA"));
+            assert!(ok(version, b"GEOB", b"\0x\0\0\0\0DATA"));
+            assert!(ok(
+                version,
+                b"GEOB",
+                b"\x01x\0\xff\xfea\0\0\0\xff\xfeb\0\0DATA"
+            ));
+            assert!(!ok(version, b"GEOB", b"\0x\0f\0"));
+            assert!(!ok(version, b"GEOB", b"\0x\0f"));
+            assert!(!ok(version, b"GEOB", b"\0\0\0\0"));
+            assert!(!ok(version, b"GEOB", b"\x01x\0a\0\0"));
+            assert!(!ok(version, b"GEOB", b"\x09x\0f\0d\0z"));
+            assert!(!ok(version, b"GEOB", b""));
+            assert!(ok(version, b"SYLT", b"\0eng\x02\x01d\0hi\0\0\0\x03\xe8"));
+            assert!(ok(version, b"SYLT", b"\0eng"));
+            assert!(!ok(version, b"SYLT", b"\x09eng\x02\x01d\0hi\0"));
+            assert!(!ok(version, b"SYLT", b""));
+            assert!(ok(
+                version,
+                b"CHAP",
+                &[b"ch1\0".as_slice(), &[0; 16]].concat()
+            ));
+            assert!(ok(version, b"CHAP", b"ch1"));
+            assert!(!ok(
+                version,
+                b"CHAP",
+                &[b"ch1\0".as_slice(), &[0; 17]].concat()
+            ));
+            assert!(!ok(version, b"CHAP", b""));
+        }
+        assert!(ok(4, b"GEOB", b"\x02x\0\0a\0\0\0b\0\0xyz"));
+        assert!(!ok(3, b"GEOB", b"\x02x\0\0a\0\0\0b\0\0xyz"));
+        assert!(ok(4, b"SYLT", b"\x03eng\x02\x01d\0hi\0"));
+        assert!(!ok(3, b"SYLT", b"\x03eng\x02\x01d\0hi\0"));
         // Markup and a missing description terminator refuse.
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0k\0a<b".to_vec())])).is_err());
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0nodesc".to_vec())])).is_err());
