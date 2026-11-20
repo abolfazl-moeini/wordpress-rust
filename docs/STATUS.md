@@ -119,7 +119,8 @@ capabilities) and M5 (REST reads).
   plugin-install.php, theme-install.php and update.php are ported offline
   (the reactivation success frame is ported with iframe_header/footer; bulk
   update frames, the failure frame and zip installs refuse). plugins.php
-  delete-selected shows its confirmation page (verify-delete refuses). link.php and logged-out
+  delete-selected shows its confirmation page; verify-delete works for plugins in missing
+  folders (installed plugins and delete errors refuse). link.php and logged-out
   admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
