@@ -178,7 +178,7 @@ fn load_checks(ctx: &mut Ctx) -> Result<()> {
         .map(|t| {
             (
                 t.stylesheet.to_string(),
-                wprs_theme::theme_info::file_header(t, "Version"),
+                super::themes::file_header(t, "Version"),
             )
         })
         .collect();

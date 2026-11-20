@@ -177,7 +177,7 @@ fn theme_version(ctx: &mut Ctx) -> Result<Json> {
         themes
             .iter()
             .find(|t| t.stylesheet == slug)
-            .map(|t| wprs_theme::theme_info::file_header(t, "Name"))
+            .map(|t| super::themes::file_header(t, "Name"))
     };
     let stylesheet = lossy(&page::option_bytes(ctx, "stylesheet")?);
     let template = lossy(&page::option_bytes(ctx, "template")?);
@@ -1330,8 +1330,7 @@ fn wp_themes(ctx: &mut Ctx) -> Result<(Section, Section)> {
     if stylesheet != template {
         return unsupported("Site Health info for child themes");
     }
-    let header =
-        |t: &wprs_theme::bundled::Bundled, h: &str| wprs_theme::theme_info::file_header(t, h);
+    let header = |t: &super::themes::Installed, h: &str| super::themes::file_header(t, h);
     let Some(active) = themes.iter().find(|t| t.stylesheet == stylesheet) else {
         return unsupported("a missing active theme");
     };
@@ -1346,10 +1345,13 @@ fn wp_themes(ctx: &mut Ctx) -> Result<(Section, Section)> {
         "widgets-block-editor",
         "block-templates",
     ];
-    if active.post_formats.is_some() {
+    let Some(bundled) = active.bundled else {
+        return unsupported("Site Health info for classic themes");
+    };
+    if bundled.post_formats.is_some() {
         features.push("post-formats");
     }
-    if !active.editor_styles.is_empty() {
+    if !bundled.editor_styles.is_empty() {
         features.push("editor-style");
     }
     let uri = header(active, "AuthorURI");
