@@ -565,7 +565,7 @@ fn canonical_url<C: ThemeContext>(
     };
     let get = match wprs_php::functions::parse_str(get_query) {
         Some(g) => g,
-        None => return unsupported("array canonical query arguments"),
+        None => wprs_php::functions::parse_str_arrays(get_query),
     };
     let mut cache: Option<Queried> = None;
     let mut redirect = original.clone();

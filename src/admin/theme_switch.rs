@@ -94,7 +94,7 @@ fn require_hooks(ctx: &mut Ctx) -> Result<()> {
 /// The pattern cache site transient of a theme. WP_Theme::$cache_hash is
 /// md5( theme root path . '/' . stylesheet ), a path wprs does not have; the
 /// cached entry is recognized by its pattern slugs instead.
-fn delete_pattern_cache(ctx: &mut Ctx, stylesheet: &str) -> Result<()> {
+pub(crate) fn delete_pattern_cache(ctx: &mut Ctx, stylesheet: &str) -> Result<()> {
     use wprs_query::QueryContext as _;
     let p = ctx.table_prefix();
     let rows = ctx
