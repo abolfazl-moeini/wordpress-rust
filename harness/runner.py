@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Differential harness: failures stay failures, including unfinished features."""
 import argparse
+import atexit
+import signal
 from contextlib import contextmanager
 import hashlib
 import importlib.machinery
@@ -181,6 +183,13 @@ def prepare_instance():
     that adds fixture rows sees them, and no run depends on what an earlier
     run left behind."""
     execute([ROOT / 'harness/native', 'start'])
+    # A run killed during a REST write case leaves that write in the reference
+    # database and its pristine checkpoint on disk (saved exclusively, so every
+    # later write case would fail). Restore it before loading fixtures.
+    stale = LOCAL / 'rest-write-checkpoint.json'
+    if stale.exists():
+        native.wp('eval-file', str(ROOT / 'harness/php/rest-write-state.php'), 'restore', str(stale))
+        stale.unlink(missing_ok=True)
     print(native.wp('eval-file', str(ROOT / 'harness/php/fixtures.php'), str(LOCAL / 'corpus.json')))
     target_config()
 
@@ -1193,7 +1202,21 @@ def start_shards():
                                    cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
         shards.append((name, modules, process, log))
     print('State suites running on shard instances: ' + ', '.join(n for n, *_ in shards))
+    # A main run that fails must not leave shards (and their servers) holding
+    # ports for the next run.
+    atexit.register(stop_shards, shards)
     return shards
+
+
+def stop_shards(shards):
+    for _name, _modules, process, _log in shards:
+        if process.poll() is None:
+            process.terminate()
+    for _name, _modules, process, _log in shards:
+        try:
+            process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            process.kill()
 
 
 def join_shards(shards):
@@ -1552,6 +1575,9 @@ def main():
 
 
 if __name__ == '__main__':
+    # SIGTERM unwinds like an exception, so `finally` blocks stop the wprs
+    # servers this run started instead of orphaning them on fixed ports.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         sys.exit(main())
     except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as error:
