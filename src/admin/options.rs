@@ -197,15 +197,18 @@ impl Request {
     /// held slashed already, the GET half is slashed here, so callers can
     /// wp_unslash() it exactly once.
     pub(crate) fn request_value_slashed(&self, name: &str) -> Option<Value> {
-        get(&self.post, name).or_else(|| {
-            let value = get(&self.get, name)?;
-            let mut one = PhpArray::new();
-            one.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
-            crate::login::add_magic_quotes(one)
-                .iter()
-                .next()
-                .map(|(_, v)| v.clone())
-        })
+        get(&self.post, name).or_else(|| self.get_value_slashed(name))
+    }
+    /// $_GET[ $name ] as wp_magic_quotes() leaves it (slashed), so callers
+    /// can wp_unslash() it exactly once.
+    pub(crate) fn get_value_slashed(&self, name: &str) -> Option<Value> {
+        let value = get(&self.get, name)?;
+        let mut one = PhpArray::new();
+        one.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        crate::login::add_magic_quotes(one)
+            .iter()
+            .next()
+            .map(|(_, v)| v.clone())
     }
 }
 

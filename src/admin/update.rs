@@ -40,7 +40,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     {
         return empty(ctx, &admin);
     }
-    let action = String::from_utf8_lossy(&text(request.request_value("action"))?).into_owned();
+    let action =
+        String::from_utf8_lossy(&text(request.request_value_slashed("action"))?).into_owned();
     match action.as_str() {
         "install-plugin" | "install-theme" => {
             let plugin = action == "install-plugin";
@@ -59,11 +60,11 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
                 return super::screens::die(ctx, &admin, message, None, 500);
             }
             let slug = if plugin {
-                String::from_utf8_lossy(text(request.request_value("plugin"))?.trim_ascii())
+                String::from_utf8_lossy(text(request.request_value_slashed("plugin"))?.trim_ascii())
                     .into_owned()
             } else {
                 // urldecode( $_REQUEST['theme'] ).
-                let raw = text(request.request_value("theme"))?;
+                let raw = text(request.request_value_slashed("theme"))?;
                 String::from_utf8_lossy(&wprs_php::functions::urldecode(&raw)).into_owned()
             };
             let nonce_action = format!(
@@ -98,11 +99,13 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             let (cap, slug) = if plugin {
                 (
                     "update_plugins",
-                    String::from_utf8_lossy(text(request.request_value("plugin"))?.trim_ascii())
-                        .into_owned(),
+                    String::from_utf8_lossy(
+                        text(request.request_value_slashed("plugin"))?.trim_ascii(),
+                    )
+                    .into_owned(),
                 )
             } else {
-                let raw = text(request.request_value("theme"))?;
+                let raw = text(request.request_value_slashed("theme"))?;
                 (
                     "update_themes",
                     String::from_utf8_lossy(&wprs_php::functions::urldecode(&raw)).into_owned(),
@@ -186,8 +189,10 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
                     500,
                 );
             }
-            let slug = String::from_utf8_lossy(text(request.request_value("plugin"))?.trim_ascii())
-                .into_owned();
+            let slug = String::from_utf8_lossy(
+                text(request.request_value_slashed("plugin"))?.trim_ascii(),
+            )
+            .into_owned();
             if let Some(page) = super::terms::check_admin_referer(
                 ctx,
                 &admin,
@@ -265,13 +270,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             if super::page::option(ctx, "active_plugins")?.to_bool() {
                 return unsupported("active plugins");
             }
-            let token = String::from_utf8_lossy(&text(
-                request
-                    .get
-                    .get(&Key::from_bytes(b"_wpnonce".to_vec()))
-                    .cloned(),
-            )?)
-            .into_owned();
+            let token =
+                String::from_utf8_lossy(&text(request.get_value_slashed("_wpnonce"))?).into_owned();
             let encoded =
                 String::from_utf8_lossy(&wprs_formatting::query_arg::urlencode(slug.as_bytes()))
                     .into_owned();
@@ -410,13 +410,9 @@ fn bulk_update(
         return Ok(page);
     }
     let mut items: Vec<Vec<u8>> = Vec::new();
-    if let Some(value) = request
-        .get
-        .get(&Key::from_bytes(param.as_bytes().to_vec()))
-        .cloned()
-    {
-        // explode( ',', stripslashes( $_GET[...] ) ), the request is already
-        // slashed by wp_magic_quotes().
+    if let Some(value) = request.get_value_slashed(param) {
+        // explode( ',', stripslashes( $_GET[...] ) ), the request is
+        // slashed by wp_magic_quotes() (the GET half is slashed here).
         match value {
             Value::String(s) => {
                 let raw = super::options::unslash(&s);

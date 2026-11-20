@@ -6,15 +6,15 @@ use super::page::{self, esc_attr, esc_url, lossy, nonce};
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
-use wprs_php::{Key, Value};
+use wprs_php::Value;
 
 /// plugins_api()'s 'plugins_api_failed' message.
 const API_FAILED: &str = "An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href=\"https://wordpress.org/support/forums/\">support forums</a>.";
 
 fn get_text(request: &Request, name: &str) -> Result<Option<Vec<u8>>> {
-    match request.get.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+    match request.get_value_slashed(name) {
         None => Ok(None),
-        Some(Value::String(s)) => Ok(Some(super::options::unslash(s))),
+        Some(Value::String(s)) => Ok(Some(super::options::unslash(&s))),
         Some(_) => unsupported("array plugin-install.php arguments"),
     }
 }

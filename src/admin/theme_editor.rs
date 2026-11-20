@@ -86,7 +86,7 @@ fn allowed_files(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
 
 /// sanitize_text_field() for the plain values this screen takes.
 fn field(request: &Request, name: &str) -> Result<String> {
-    match request.request_value(name) {
+    match request.request_value_slashed(name) {
         None => Ok(String::new()),
         Some(Value::String(s)) => {
             let s = super::options::unslash(&s);
