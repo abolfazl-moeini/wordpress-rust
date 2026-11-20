@@ -114,6 +114,18 @@ def mp3_xing(tag, headers, flags=3, first=b'\x90\x00', mono=False):
     return head + bytes(length(first) - len(head)) + body
 
 
+def mp3_lame(headers, first=b'\x90\x00', mono=False, tag=b'Xing', version=b'LAME3.99r', method=1, quality=0,
+             lowpass=0, abrmin=0, flags=0, srcfreq=1, noise=1, stereo=3, ath=2, preset=0):
+    """An MPEG-1 Layer III stream led by a Xing/Info header frame that carries
+    a LAME tag (revision 0) over frames whose two header bytes are given."""
+    stream = mp3_xing(tag, headers, first=first, mono=mono)
+    at = (21 if mono else 36) + 120 - 1  # the quality byte, then LAME's 0x9C..0xBF
+    lame = bytes([quality]) + version.ljust(9, b'\0')[:9] + bytes([method, lowpass]) + bytes(8)
+    lame += bytes([flags & 0xf0 | ath, abrmin]) + bytes(3)
+    lame += bytes([noise & 3 | (stereo & 7) << 2 | (srcfreq & 3) << 6, 0]) + preset.to_bytes(2, 'big')
+    return stream[:at] + lame + stream[at + len(lame):]
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -993,6 +1005,22 @@ def programs(data):
         ('raw-mp3-xing-mono-vbr', [raw('monovbr.mp3', mp3_xing(b'Xing', [b'\x54\xc0', b'\x74\xc0', b'\x34\xc0'] * 12,
                                                               first=b'\x54\xc0', mono=True), 'audio/mpeg'),
                                    get('/wp/v2/media/{last}&context=edit')]),
+        # LAME tags after the Xing/Info header: the encoder, the VBR method
+        # and the settings it implies, and the options getID3 guesses.
+        ('async-mp3-lame-cbr-id3', [async_upload(data, 'lamecbr.mp3', id3v2_tag([('TIT2', 'LAME CBR', 0)])
+                                                 + mp3_lame([b'\x90\x00'] * 38, tag=b'Info', srcfreq=2), 'audio/mpeg'),
+                                    ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-lame-vbr-preset', [raw('lamevbr.mp3', mp3_lame([b'\x90\x00', b'\xb0\x00', b'\x50\x00', b'\xa0\x00'] * 10,
+                                                                method=3, preset=1001, lowpass=160, abrmin=32),
+                                     'audio/mpeg'),
+                                 get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-lame-abr', [raw('lameabr.mp3', mp3_lame([b'\x90\x00', b'\xb0\x00'] * 19, method=2, abrmin=160),
+                                  'audio/mpeg'),
+                              get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-lame-mono-v', [raw('lamemono.mp3', mp3_lame([b'\x54\xc0', b'\x74\xc0', b'\x34\xc0'] * 12, first=b'\x54\xc0',
+                                                             mono=True, method=4, quality=30, version=b'LAME3.100'),
+                                     'audio/mpeg'),
+                                 get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
