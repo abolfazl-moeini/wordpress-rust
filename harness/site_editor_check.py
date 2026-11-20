@@ -284,6 +284,37 @@ VARIATION_STATE_STYLES = {
     },
 }
 
+BUTTON_WIDTH_SETTINGS = {
+    'typography': {'textIndent': 'all'},
+    'dimensions': {'dimensionSizes': [{'slug': 'half', 'name': 'Half', 'size': '50%'},
+                                      {'slug': 'wide', 'name': 'Wide', 'size': '20rem'}]},
+}
+BUTTON_WIDTH_STYLES = {
+    'blocks': {
+        'core/button': {
+            'dimensions': {'width': '25%'},
+            ':hover': {'dimensions': {'width': '33.5%'}},
+            '@mobile': {'dimensions': {'width': 'var:preset|dimension|half'}},
+            'variations': {
+                'outline': {
+                    'dimensions': {'width': 'var:preset|dimension|half'},
+                    ':hover': {'dimensions': {'width': 'var:preset|dimension|wide'}},
+                    '@tablet': {'dimensions': {'width': '12.5%'}},
+                },
+            },
+        },
+        'core/paragraph': {'typography': {'textIndent': '2em', 'fontSize': '15px'}},
+    },
+}
+BUTTON_WIDTH_CONTENT = (
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button -->'
+    '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button">One</a></div><!-- /wp:button -->'
+    '<!-- wp:button {"className":"is-style-outline"} -->'
+    '<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button">Two</a></div>'
+    '<!-- /wp:button --></div><!-- /wp:buttons -->'
+    '<!-- wp:paragraph --><p>First</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Second</p><!-- /wp:paragraph -->'
+)
+
 VISIBILITY_CONTENT = (
     '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"tablet":false,"mobile":false,"desktop":true}}}} -->'
     '<p class="lead">Hidden on small screens</p><!-- /wp:paragraph -->'
@@ -478,6 +509,16 @@ SAVES = [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': VARIATION_STATE_STYLES}),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VARIATION_STATE_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > button width: percentage widths (direct and dimension
+    # presets) become the block-gap calc() in block, pseudo, responsive and
+    # variation rules; paragraph textIndent "all" retargets its selector.
+    ('save-button-width', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': BUTTON_WIDTH_SETTINGS, 'styles': BUTTON_WIDTH_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': BUTTON_WIDTH_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
     ('save-site-identity', [

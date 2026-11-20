@@ -1404,29 +1404,9 @@ fn styles_for_node(meta: &StyleNode, data: &Value) -> Result<String, ThemeError>
     let c = theme_json::constants();
     let mut node = path_get(data, &meta.path).clone();
     let selector = meta.selector.as_str();
-    let features = feature_declarations(&meta.selectors, &mut node, data)?;
-    let mut features = features;
-    if meta.name.as_deref() == Some("core/paragraph") {
-        let indent = data["settings"]["blocks"]["core/paragraph"]["typography"]["textIndent"]
-            .as_str()
-            .or(data["settings"]["typography"]["textIndent"].as_str())
-            .unwrap_or("subsequent");
-        if indent == "all" {
-            for (feature_selector, _) in features.iter_mut() {
-                if feature_selector == ".wp-block-paragraph + .wp-block-paragraph" {
-                    *feature_selector = ".wp-block-paragraph".into();
-                }
-            }
-        }
-    }
-    if features
-        .iter()
-        .any(|(s, d)| s == ".wp-block-button" && d.iter().any(|(n, _)| n == "width"))
-    {
-        return Err(ThemeError::Unsupported(
-            "button width feature declarations".into(),
-        ));
-    }
+    let mut features = feature_declarations(&meta.selectors, &mut node, data)?;
+    update_paragraph_text_indent_selector(&mut features, data, meta.name.as_deref());
+    update_button_width_declarations(&mut features, data)?;
     let is_element = meta.path.iter().any(|p| p == "elements");
     let current_element = is_element.then(|| meta.path.last().cloned()).flatten();
     let allowed: Vec<String> = current_element
@@ -1621,28 +1601,132 @@ fn variation_feature_selector(variation: &VariationNode, feature_selector: &str)
     block_style_variation_selector(&variation.name, &parts.join(", "))
 }
 
-/// Feature declarations for a variation (or one of its states), with the
-/// get_styles_for_block selector updates that are not ported yet refused.
+/// Feature declarations for a variation (or one of its states), after the
+/// paragraph text-indent and button width updates of get_styles_for_block.
 fn variation_features(
     meta: &StyleNode,
     node: &mut Value,
     data: &Value,
 ) -> Result<FeatureDeclarations, ThemeError> {
-    let features = feature_declarations(&meta.selectors, node, data)?;
-    if features
-        .iter()
-        .any(|(s, d)| s == ".wp-block-button" && d.iter().any(|(n, _)| n == "width"))
-    {
-        return Err(ThemeError::Unsupported(
-            "button width feature declarations".into(),
-        ));
-    }
-    if meta.name.as_deref() == Some("core/paragraph") && !features.is_empty() {
-        return Err(ThemeError::Unsupported(
-            "paragraph feature declarations in block style variations".into(),
-        ));
-    }
+    let mut features = feature_declarations(&meta.selectors, node, data)?;
+    update_paragraph_text_indent_selector(&mut features, data, meta.name.as_deref());
+    update_button_width_declarations(&mut features, data)?;
     Ok(features)
+}
+
+/// WP_Theme_JSON::update_paragraph_text_indent_selector: with textIndent
+/// "all", the subsequent-paragraph selector becomes `.wp-block-paragraph`
+/// (unset and re-set, so it moves to the end unless that key exists).
+fn update_paragraph_text_indent_selector(
+    features: &mut FeatureDeclarations,
+    data: &Value,
+    block_name: Option<&str>,
+) {
+    if block_name != Some("core/paragraph") {
+        return;
+    }
+    let settings = &data["settings"];
+    let block_indent = &settings["blocks"]["core/paragraph"]["typography"]["textIndent"];
+    let indent = if block_indent.is_null() {
+        &settings["typography"]["textIndent"]
+    } else {
+        block_indent
+    };
+    if indent.as_str() != Some("all") {
+        return;
+    }
+    let old_selector = ".wp-block-paragraph + .wp-block-paragraph";
+    let new_selector = ".wp-block-paragraph";
+    let Some(at) = features.iter().position(|(s, _)| s == old_selector) else {
+        return;
+    };
+    let (_, declarations) = features.remove(at);
+    if let Some(slot) = features.iter_mut().find(|(s, _)| s == new_selector) {
+        slot.1 = declarations;
+    } else {
+        features.push((new_selector.into(), declarations));
+    }
+}
+
+/// WP_Theme_JSON::update_button_width_declarations: a percentage width on
+/// `.wp-block-button` (direct, or a percentage dimension preset) becomes the
+/// block-gap aware calc() of the button block stylesheet.
+fn update_button_width_declarations(
+    features: &mut FeatureDeclarations,
+    data: &Value,
+) -> Result<(), ThemeError> {
+    let Some((_, declarations)) = features.iter_mut().find(|(s, _)| s == ".wp-block-button") else {
+        return Ok(());
+    };
+    let settings = &data["settings"];
+    for (name, value) in declarations.iter_mut() {
+        if name != "width" {
+            continue;
+        }
+        let mut percentage = None;
+        if value.ends_with('%') {
+            percentage = Some(crate::layout::php_floatval(Some(&Value::String(
+                value.clone(),
+            )))?);
+        }
+        let prefix = "var(--wp--preset--dimension--";
+        if percentage.is_none() && value.starts_with(prefix) {
+            // substr( $value, strlen( $prefix ), -1 ).
+            let rest = &value[prefix.len()..];
+            let slug = rest
+                .char_indices()
+                .last()
+                .map_or("", |(i, _)| &rest[..i])
+                .to_owned();
+            // Block-level origins first, then top-level origins not already
+            // present (PHP array union).
+            let mut origins: Vec<(String, &Value)> = Vec::new();
+            for sizes in [
+                &settings["blocks"]["core/button"]["dimensions"]["dimensionSizes"],
+                &settings["dimensions"]["dimensionSizes"],
+            ] {
+                let entries: Vec<(String, &Value)> = match sizes {
+                    Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), v)).collect(),
+                    Value::Array(list) => list
+                        .iter()
+                        .enumerate()
+                        .map(|(i, v)| (i.to_string(), v))
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                for (key, sizes) in entries {
+                    if !origins.iter().any(|(k, _)| *k == key) {
+                        origins.push((key, sizes));
+                    }
+                }
+            }
+            'origins: for (_, origin_sizes) in origins {
+                let presets: Vec<&Value> = match origin_sizes {
+                    Value::Object(map) => map.values().collect(),
+                    Value::Array(list) => list.iter().collect(),
+                    _ => continue,
+                };
+                for preset in presets {
+                    if preset["slug"].as_str() == Some(slug.as_str()) && !preset["size"].is_null() {
+                        if let Some(size) = preset["size"].as_str().filter(|s| s.ends_with('%')) {
+                            percentage = Some(crate::layout::php_floatval(Some(&Value::String(
+                                size.to_owned(),
+                            )))?);
+                        }
+                        break 'origins;
+                    }
+                }
+            }
+        }
+        let Some(percentage) = percentage else {
+            continue;
+        };
+        let number = wprs_php::storage::php_float_string(percentage);
+        *value = format!(
+            "calc({number} * 1% - (var(--wp--style--block-gap, 0.5em) * (1 - {number} / 100)))"
+        );
+    }
+    Ok(())
 }
 
 /// WP_Theme_JSON::process_pseudo_selectors for a block style variation node.

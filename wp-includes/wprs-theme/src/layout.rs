@@ -777,7 +777,7 @@ fn set_declaration(declarations: &mut Vec<(String, String)>, property: &str, val
 }
 
 /// PHP floatval() of a layout value (ints and leading-numeric strings).
-fn php_floatval(value: Option<&Json>) -> Result<f64, ThemeError> {
+pub(crate) fn php_floatval(value: Option<&Json>) -> Result<f64, ThemeError> {
     let text = match value {
         None | Some(Json::Null) | Some(Json::Bool(false)) => return Ok(0.0),
         Some(Json::Bool(true)) => return Ok(1.0),
