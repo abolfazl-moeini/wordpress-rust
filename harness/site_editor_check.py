@@ -224,6 +224,31 @@ RESPONSIVE_STYLES = {
     },
 }
 
+PSEUDO_CONTENT = (
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button -->'
+    '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Go</a></div>'
+    '<!-- /wp:button --></div><!-- /wp:buttons -->'
+    '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-link {"label":"Home","url":"/"} /-->'
+    '<!-- /wp:navigation -->'
+)
+PSEUDO_STYLES = {
+    'blocks': {
+        'core/button': {
+            'color': {'background': '#111111'},
+            ':hover': {'color': {'background': '#222222', 'text': '#ffffff'},
+                       'typography': {'writingMode': 'vertical-rl'}, 'css': 'outline:1px solid red'},
+            ':focus-visible': {'border': {'color': '#333333', 'width': '2px', 'style': 'solid'}},
+            ':visited': {'color': {'text': '#444444'}},
+            '@mobile': {'color': {'background': '#555555'}, ':active': {'color': {'background': '#666666'}}},
+            '@tablet': {':hover': {'typography': {'fontSize': '20px'}}},
+        },
+        'core/navigation-link': {
+            ':focus': {'color': {'text': '#777777'}},
+            '-current': {'color': {'text': '#888888'}, ':hover': {'color': {'text': '#999999'}}},
+        },
+    },
+}
+
 VISIBILITY_CONTENT = (
     '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"tablet":false,"mobile":false,"desktop":true}}}} -->'
     '<p class="lead">Hidden on small screens</p><!-- /wp:paragraph -->'
@@ -400,6 +425,15 @@ SAVES = [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
          {'id': '{gs}', 'settings': {'viewport': {'mobile': '500px'}}, 'styles': RESPONSIVE_STYLES}),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > block states: core/button and core/navigation-link pseudo
+    # selector nodes (with pseudo-scoped feature selectors), their
+    # responsive @media nodes, and the navigation-link -current custom state.
+    ('save-pseudo-styles', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': PSEUDO_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': PSEUDO_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
     ('save-site-identity', [

@@ -1149,10 +1149,24 @@ fn style_nodes_with(
         return Ok(nodes);
     };
     for (name, block) in blocks {
+        let pseudos: Vec<&str> = c["VALID_BLOCK_PSEUDO_SELECTORS"][name.as_str()]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let custom_states: Vec<&str> = c["VALID_BLOCK_CUSTOM_STATES"][name.as_str()]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
         for key in block.as_object().into_iter().flatten().map(|(k, _)| k) {
-            if key.starts_with(':') || key.starts_with('-') {
+            if (key.starts_with(':') && !pseudos.contains(&key.as_str()))
+                || (key.starts_with('-') && !custom_states.contains(&key.as_str()))
+            {
                 return Err(ThemeError::Unsupported(
-                    "block pseudo-selector and state style nodes".into(),
+                    "block pseudo-selector or state not valid for the block".into(),
                 ));
             }
         }
@@ -1197,12 +1211,12 @@ fn style_nodes_with(
             let Some(state) = block.get(*breakpoint) else {
                 continue;
             };
-            if state
-                .as_object()
-                .is_some_and(|m| m.keys().any(|k| k.starts_with(':')))
-            {
+            if state.as_object().is_some_and(|m| {
+                m.keys()
+                    .any(|k| k.starts_with(':') && !pseudos.contains(&k.as_str()))
+            }) {
                 return Err(ThemeError::Unsupported(
-                    "responsive block pseudo-selector style nodes".into(),
+                    "responsive block pseudo-selector not valid for the block".into(),
                 ));
             }
             nodes.push(StyleNode {
@@ -1219,6 +1233,77 @@ fn style_nodes_with(
                 variations: variations.clone(),
                 css: meta.selector.clone(),
             });
+        }
+        // Pseudo selector nodes (.block:hover{} then @media{.block:hover{}}),
+        // with the pseudo appended to every feature selector.
+        for pseudo in &pseudos {
+            let has_pseudo = block.get(*pseudo).is_some();
+            let has_responsive = queries
+                .iter()
+                .any(|(breakpoint, _)| block[*breakpoint].get(*pseudo).is_some());
+            if !has_pseudo && !has_responsive {
+                continue;
+            }
+            let selectors = pseudo_feature_selectors(&meta.selectors, pseudo);
+            let selector = append_to_selector(&meta.selector, pseudo);
+            let pseudo_node = |path: Vec<String>, media_query: Option<String>| StyleNode {
+                path,
+                selector: selector.clone(),
+                name: Some(name.clone()),
+                selectors: selectors.clone(),
+                media_query,
+                variations: variations.clone(),
+                css: selector.clone(),
+            };
+            let block_path = |rest: &[&str]| {
+                ["styles", "blocks", name.as_str()]
+                    .iter()
+                    .chain(rest)
+                    .map(|p| (*p).to_owned())
+                    .collect::<Vec<_>>()
+            };
+            if has_pseudo {
+                nodes.push(pseudo_node(block_path(&[pseudo]), None));
+            }
+            for (breakpoint, query) in &queries {
+                if block[*breakpoint].get(*pseudo).is_some() {
+                    nodes.push(pseudo_node(
+                        block_path(&[breakpoint, pseudo]),
+                        Some(query.clone()),
+                    ));
+                }
+            }
+        }
+        // Custom states (navigation-link -current) map to the block.json
+        // `selectors.states` class selector, then their own pseudo states.
+        for state in &custom_states {
+            let Some(state_selector) = block
+                .get(*state)
+                .and(meta.selectors["states"][*state].as_str())
+            else {
+                continue;
+            };
+            let state_node = |path: Vec<&str>, selector: String| StyleNode {
+                path: path.into_iter().map(str::to_owned).collect(),
+                css: selector.clone(),
+                selector,
+                name: Some(name.clone()),
+                selectors: meta.selectors.clone(),
+                media_query: None,
+                variations: variations.clone(),
+            };
+            nodes.push(state_node(
+                vec!["styles", "blocks", name, state],
+                state_selector.to_owned(),
+            ));
+            for pseudo in &pseudos {
+                if block[*state].get(*pseudo).is_some() {
+                    nodes.push(state_node(
+                        vec!["styles", "blocks", name, state, pseudo],
+                        append_to_selector(state_selector, pseudo),
+                    ));
+                }
+            }
         }
         // Elements styled outside any breakpoint, inside one, or both.
         let mut element_names: Vec<&String> = Vec::new();
@@ -1283,6 +1368,35 @@ fn style_nodes_with(
         }
     }
     Ok(nodes)
+}
+
+/// get_block_nodes: a block's feature selectors with a pseudo selector
+/// appended to each (sub)feature selector.
+fn pseudo_feature_selectors(selectors: &Value, pseudo: &str) -> Value {
+    let Some(features) = selectors.as_object() else {
+        return Value::Array(Vec::new());
+    };
+    let append = |v: &Value| match v {
+        Value::String(s) => Value::String(append_to_selector(s, pseudo)),
+        other => other.clone(),
+    };
+    let mut out = serde_json::Map::new();
+    for (feature, selector) in features {
+        let value = match selector {
+            Value::Object(subs) => Value::Object(
+                subs.iter()
+                    .map(|(sub, s)| (sub.clone(), append(s)))
+                    .collect(),
+            ),
+            other => append(other),
+        };
+        out.insert(feature.clone(), value);
+    }
+    if out.is_empty() {
+        Value::Array(Vec::new())
+    } else {
+        Value::Object(out)
+    }
 }
 
 /// WP_Theme_JSON::get_styles_for_block for a non-root node.
