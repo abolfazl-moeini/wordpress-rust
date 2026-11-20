@@ -1207,5 +1207,17 @@ foreach ([
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// The Allow header's create check with author_ip on comment collections.
+foreach ([
+    'rest-comments-subscriber-author-ip' => ['/wp/v2/comments&author_ip=127.0.0.1', $subscriber_cookie, $subscriber->ID],
+    'rest-comments-author-note-own-ip' => ['/wp/v2/comments&type=note&status=all&post=' . $ids['published'] . '&author_ip=127.0.0.1', $author_cookie, $author_id],
+    'rest-comments-author-note-other-ip' => ['/wp/v2/comments&type=note&status=all&post=' . $ids['published'] . '&author_ip=10.0.0.1', $author_cookie, $author_id],
+    'rest-comments-admin-note-other-ip' => ['/wp/v2/comments&type=note&status=all&post=' . $ids['published'] . '&author_ip=10.0.0.1', $logged_in_cookie, 1],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

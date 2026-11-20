@@ -732,8 +732,12 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
             status: crate::auth_required_code(ctx),
         }));
     }
-    if has("author_ip") && !moderator {
-        return unsupported("comment author_ip permission checks");
+    if has("author_ip") && !moderator && foreign_author_ip(ctx, q) {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_invalid_author_ip",
+            message: "Sorry, you are not allowed to edit 'author_ip' for comments.",
+            status: crate::auth_required_code(ctx),
+        }));
     }
     let post_id = match &q.post {
         Some(ids) if !ids.is_empty() => 1,
@@ -793,6 +797,18 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
     Ok(Ok(()))
 }
 
+/// empty( $_SERVER['REMOTE_ADDR'] ) || $request['author_ip'] !== REMOTE_ADDR.
+fn foreign_author_ip<C: RestContext>(ctx: &C, q: &crate::params::Query) -> bool {
+    let remote = ctx.remote_addr().unwrap_or_default();
+    if remote.is_empty() || remote == b"0" {
+        return true;
+    }
+    !matches!(
+        q.raw.get(&wprs_php::Key::from_bytes(b"author_ip".to_vec())),
+        Some(Value::String(ip)) if *ip == remote
+    )
+}
+
 /// create_item_permissions_check for a logged-in user on a GET request that
 /// is not for notes. Only allowed or denied matters (the Allow header).
 fn create_permission_for_get_comment<C: RestContext>(
@@ -816,8 +832,8 @@ fn create_permission_for_get_comment<C: RestContext>(
     if has("author") && !moderator {
         return denied();
     }
-    if has("author_ip") && !moderator {
-        return unsupported("comment author_ip permission checks");
+    if has("author_ip") && !moderator && foreign_author_ip(ctx, q) {
+        return denied();
     }
     // `status` defaults to 'approve', so it is always set.
     if !moderator {
