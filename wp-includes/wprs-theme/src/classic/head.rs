@@ -1470,6 +1470,17 @@ fn print_footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> 
     let toolbar = crate::admin_bar::scripts(ctx)?;
     echo(ctx, toolbar);
     print_scripts(ctx, true)?;
+    // A script the theme enqueued is already printed above; the comment form
+    // block's own enqueue of it is then a no-op (WP_Dependencies::enqueue).
+    if assets(ctx)
+        .scripts_done
+        .iter()
+        .any(|h| h == "comment-reply")
+    {
+        ctx.theme_state()
+            .enqueued_scripts
+            .retain(|h| h != "comment-reply");
+    }
     let core = crate::comments::footer_scripts(ctx)?;
     echo(ctx, core);
     Ok(())
@@ -1536,13 +1547,21 @@ fn print_into<C: ThemeContext>(ctx: &mut C, handles: &[String]) -> Result<Vec<u8
 fn capture_late_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     sync_block_styles(ctx)?;
     let queue = assets(ctx).styles.queue.clone();
-    // Core block style handles in block registration order.
+    // array_intersect( every core block type's style_handles, queue ): block
+    // registration order, each block's own handles in their declared order
+    // (core/post-comments-form lists wp-block-buttons before wp-block-button),
+    // duplicates kept. Handles dropped from a block type at run time (the
+    // non-interactive core/query) are absent.
+    let removed = ctx.render_state().removed_styles.clone();
     let mut core_handles = Vec::new();
     for block in wprs_blocks::registry::registration_order() {
-        if let Some(name) = block.name.strip_prefix("core/") {
-            let handle = format!("wp-block-{name}");
-            if queue.contains(&handle) {
-                core_handles.push(handle);
+        if !block.name.starts_with("core/") {
+            continue;
+        }
+        for handle in &block.style_handles {
+            let dropped = removed.iter().any(|(n, h)| *n == block.name && h == handle);
+            if !dropped && queue.contains(handle) {
+                core_handles.push(handle.clone());
             }
         }
     }
