@@ -15,6 +15,7 @@ import time
 from urllib.parse import urlencode
 
 import instance
+import fixed_clock
 import mail_capture
 from compare import differences, normalized
 
@@ -176,7 +177,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         data = json.loads(payload.read_text())
         with (local / 'moderation-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Moderation target exited; inspect moderation-server.log')
@@ -279,7 +281,7 @@ def send(fetch, base, path, headers, dump=None):
     """GET the same path from both servers at once; returns (errors, stable)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     responses = {}
-    time.sleep(1.1 - time.time() % 1)
+    fixed_clock.step()
     started = int(time.time())
 
     def run(side):
@@ -289,7 +291,7 @@ def send(fetch, base, path, headers, dump=None):
         thread.start()
     for thread in threads:
         thread.join()
-    if int(time.time()) != started:
+    if not fixed_clock.active() and int(time.time()) != started:
         return [], False
     for side in origins:
         if side not in responses:

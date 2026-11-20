@@ -25,6 +25,7 @@ import time
 from urllib.parse import quote, urlencode
 
 import instance
+import fixed_clock
 import mail_capture
 from compare import differences, normalized
 
@@ -95,7 +96,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             json.dump({}, output)
         with (local / 'mail-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Mail target exited; inspect mail-server.log')
@@ -186,7 +188,7 @@ def run_program(steps, login, oracle, fetch, base):
                 headers[side]['Content-Type'] = 'application/x-www-form-urlencoded'
             cookies = {'wordpress_test_cookie': 'WP%20Cookie%20check', **jars[side]}
             headers[side]['Cookie'] = '; '.join(f'{k}={v}' for k, v in cookies.items())
-        time.sleep(1.1 - time.time() % 1)
+        fixed_clock.step()
         started = time.time()
         responses = {}
 
@@ -197,7 +199,7 @@ def run_program(steps, login, oracle, fetch, base):
             thread.start()
         for thread in threads:
             thread.join()
-        if int(time.time()) != int(started):
+        if not fixed_clock.active() and int(time.time()) != int(started):
             return errors, False
         for side in origins:
             if side not in responses:

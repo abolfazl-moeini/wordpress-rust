@@ -51,7 +51,10 @@ Focused live-clock contracts:
 
 - Fixed clock (`harness/fixed_clock.py`, `harness/clock/fixed_clock.c`). The
   reference PHP server and the wprs servers that `site-editor:*`,
-  `media:upload`, `editor:*`, the admin screen and term suites and `comment:*` start are
+  `media:upload`, `editor:*`, the admin screen, term and comment moderation
+  suites, `comment:*`, `cron:*`, `preview:*`, the login, lost-password,
+  registration, privacy-request and confirm-action suites and the media sizes
+  report start are
   preloaded with a shim that reads their wall clock
   (time, gettimeofday, clock_gettime REALTIME) from one record in the instance
   directory. Each comparison step sets it to the current whole second, slowed

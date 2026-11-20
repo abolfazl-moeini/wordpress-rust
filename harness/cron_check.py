@@ -18,6 +18,7 @@ import time
 from urllib.parse import urlencode
 
 import instance
+import fixed_clock
 from compare import differences, normalized
 
 SUITE = 'cron:wp-cron'
@@ -93,7 +94,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         data = json.loads(payload.read_text())
         with (local / 'cron-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Cron target exited; inspect cron-server.log')
@@ -187,7 +189,7 @@ def run_request(method, query, form, fetch, base):
         body = urlencode(form).encode()
         headers['Content-Type'] = 'application/x-www-form-urlencoded'
     responses = {}
-    time.sleep(1.1 - time.time() % 1)
+    fixed_clock.step()
     started = int(time.time())
 
     def send(side):
@@ -197,7 +199,7 @@ def run_request(method, query, form, fetch, base):
         thread.start()
     for thread in threads:
         thread.join()
-    if int(time.time()) != started:
+    if not fixed_clock.active() and int(time.time()) != started:
         return [], False
     for side in origins:
         if side not in responses:

@@ -26,6 +26,7 @@ from urllib.parse import urlencode
 from pathlib import Path
 
 import instance
+import fixed_clock
 import mail_capture
 from compare import differences, normalized
 
@@ -196,7 +197,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                        'wprs': target_root / 'wp-content' / 'uploads' / 'wp-personal-data-exports'}
         with (local / 'privacy-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(target_root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Privacy request target exited; inspect privacy-server.log')
@@ -409,7 +411,7 @@ def send(fetch, base, path, headers, method, body):
     (errors, stable, responses)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     responses = {}
-    time.sleep(1.1 - time.time() % 1)
+    fixed_clock.step()
     started = int(time.time())
 
     def run(side):
@@ -419,7 +421,7 @@ def send(fetch, base, path, headers, method, body):
         thread.start()
     for thread in threads:
         thread.join()
-    if int(time.time()) != started:
+    if not fixed_clock.active() and int(time.time()) != started:
         return [], False, responses
     for side in origins:
         if side not in responses:
