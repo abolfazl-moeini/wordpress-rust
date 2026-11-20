@@ -210,6 +210,8 @@ pub(crate) fn edit_context(route: &str) -> bool {
             | "/wp/v2/icon-collections"
             | "/wp/v2/plugins"
             | "/wp-abilities/v1/categories"
+            | "/wp-abilities/v1/abilities"
+            | "/wp/v2/pattern-directory/patterns"
     ) || route.starts_with("/wp/v2/icons/")
         || route.starts_with("/wp/v2/icon-collections/")
         || route.starts_with("/wp/v2/plugins/")
@@ -220,10 +222,6 @@ pub(crate) fn edit_context(route: &str) -> bool {
 /// one is `Unsupported`.
 pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
     Some(match route {
-        "/wp/v2/pattern-directory/patterns" => &[
-            "context", "per_page", "search", "category", "keyword", "slug", "offset", "order",
-            "orderby",
-        ],
         "/wp-block-editor/v1/export" => &[],
         "/oembed/1.0/proxy" => &["url", "format", "maxwidth", "maxheight", "discover"],
         r if r.starts_with("/wp/v2/widget-types/")
@@ -231,11 +229,8 @@ pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
         {
             &["id", "instance", "form_data"]
         }
-        "/wp-abilities/v1/abilities" => &["context", "page", "per_page", "category"],
-        r if r.starts_with("/wp-abilities/v1/abilities/") && !r.ends_with("/run") => {
-            &["name", "context"]
-        }
-        // `input` accepts every JSON type; `name` is the URL's.
+        // The item route registers `name` only (the URL's); `input` of /run
+        // accepts every JSON type.
         r if r.starts_with("/wp-abilities/v1/abilities/") => &[],
         // slug (string, required) and the optional is_active and template_prefix
         // matter only to the handler, which a logged-out request never reaches.

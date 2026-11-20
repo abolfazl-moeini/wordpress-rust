@@ -120,6 +120,64 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 ("term", Arg::TextMin1),
             ]
         }
+        // per_page keeps its 1..100 bounds; search has minLength 1; the added
+        // arguments carry a type only (sanitize stage).
+        "/wp/v2/pattern-directory/patterns" => vec![
+            ("context", Context),
+            PAGE,
+            PER_PAGE,
+            ("search", Arg::TextMin1),
+            (
+                "category",
+                Int {
+                    min: Some(1),
+                    max: None,
+                },
+            ),
+            (
+                "keyword",
+                Int {
+                    min: Some(1),
+                    max: None,
+                },
+            ),
+            ("slug", Arg::Strings),
+            (
+                "offset",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ),
+            ("order", Enum(&["asc", "desc"])),
+            (
+                "orderby",
+                Enum(&[
+                    "author",
+                    "date",
+                    "id",
+                    "include",
+                    "modified",
+                    "parent",
+                    "relevance",
+                    "slug",
+                    "include_slugs",
+                    "title",
+                    "favorite_count",
+                ]),
+            ),
+        ],
+        // page and per_page carry no callbacks (sanitize stage); category and
+        // namespace validate as strings then sanitize_key. meta (an object
+        // schema) is not ported.
+        "/wp-abilities/v1/abilities" => vec![
+            ("context", Context),
+            PAGE,
+            PER_PAGE,
+            ("category", Arg::Key),
+            ("namespace", Arg::Key),
+            ("meta", Unported),
+        ],
         "/wp-abilities/v1/categories" => vec![("context", Context), PAGE, PER_PAGE],
         // The item route registers the slug only (a URL parameter).
         r#"/wp-abilities/v1/categories/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)"# => vec![],
@@ -1141,6 +1199,13 @@ pub(crate) fn validate<C: crate::RestContext>(
                         data: Value::Null,
                     });
                 }
+                // A string schema rejects an array before it checks the enum.
+                Value::Array(_) => invalid.push(Invalid {
+                    name,
+                    code: "rest_invalid_type",
+                    message: format!("{name} is not of type string."),
+                    data: assoc(vec![("param", text(name.as_bytes()))]),
+                }),
                 _ => return unsupported("non-scalar enum arguments"),
             },
             Arg::Key => match value {
@@ -1157,6 +1222,12 @@ pub(crate) fn validate<C: crate::RestContext>(
                     query.raw.insert(key(name), text(&clean));
                     query.strings.push((name, clean));
                 }
+                Value::Array(_) => invalid.push(Invalid {
+                    name,
+                    code: "rest_invalid_type",
+                    message: format!("{name} is not of type string."),
+                    data: assoc(vec![("param", text(name.as_bytes()))]),
+                }),
                 _ => return unsupported(format!("non-string {name} on {route}")),
             },
             Arg::DateTime => match value {
@@ -1647,6 +1718,11 @@ fn is_sanitize_stage(route: &str, name: &str) -> bool {
             | ("/wp/v2/icons", "collection")
             | ("/wp/v2/plugins", "status")
             | ("/wp/v2/block-directory/search", "term")
+            | ("/wp-abilities/v1/abilities", "page" | "per_page")
+            | (
+                "/wp/v2/pattern-directory/patterns",
+                "category" | "keyword" | "slug" | "offset" | "order" | "orderby"
+            )
     )
 }
 
