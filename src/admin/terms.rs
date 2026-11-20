@@ -1793,7 +1793,7 @@ pub(crate) fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<
     if raw == uri || raw == [home.as_slice(), &uri].concat() {
         return Ok(None);
     }
-    Ok(validated(ctx, raw)?)
+    validated(ctx, raw)
 }
 
 /// remove_query_arg( $keys, $url ).
