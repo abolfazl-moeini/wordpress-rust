@@ -18,23 +18,33 @@ fn context<C: ThemeContext>(ctx: &mut C, name: &str) -> Option<Value> {
         .filter(|v| !matches!(v, Value::Null))
 }
 
+/// get_term( $id, $taxonomy ) for an integer ID and a taxonomy name: None
+/// for a WP_Error (unregistered taxonomy) or a missing term.
+pub(crate) fn get_term<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    taxonomy: &[u8],
+) -> Result<Option<Row>, ThemeError> {
+    crate::widgets::require_unhooked(ctx, &["get_term"])?;
+    if id <= 0 || wprs_model::registry::taxonomy(taxonomy).is_none() {
+        return Ok(None);
+    }
+    let taxonomy = String::from_utf8_lossy(taxonomy).into_owned();
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_rows(&format!(
+            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id} AND tt.taxonomy = '{taxonomy}' LIMIT 1"
+        ))?
+        .into_iter()
+        .next())
+}
+
 /// get_term( termId, taxonomy ) from context, else a WP_Term queried object.
 fn term<C: ThemeContext>(ctx: &mut C) -> Result<Option<Row>, ThemeError> {
     crate::widgets::require_unhooked(ctx, &["get_term"])?;
     if let (Some(id), Some(taxonomy)) = (context(ctx, "termId"), context(ctx, "taxonomy")) {
-        let id = id.to_int();
         let taxonomy = strval(&taxonomy)?;
-        if id <= 0 || wprs_model::registry::taxonomy(&taxonomy).is_none() {
-            return Ok(None);
-        }
-        let taxonomy = String::from_utf8_lossy(&taxonomy).into_owned();
-        let prefix = ctx.table_prefix();
-        return Ok(ctx
-            .query_rows(&format!(
-                "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id} AND tt.taxonomy = '{taxonomy}' LIMIT 1"
-            ))?
-            .into_iter()
-            .next());
+        return get_term(ctx, id.to_int(), &taxonomy);
     }
     let Some(main) = ctx.theme_state().main.clone() else {
         return Ok(None);

@@ -3,8 +3,8 @@
 //!
 //! Every path on which a source returns null is ported: the block then
 //! renders as if it had no binding, as WP_Block::render does when the
-//! computed attributes are empty. core/pattern-overrides and core/post-data
-//! values are spliced into the markup by [`replace_html`] for the blocks
+//! computed attributes are empty. core/pattern-overrides, core/post-data,
+//! core/post-meta and core/term-data values are spliced into the markup by [`replace_html`] for the blocks
 //! whose render callbacks never read the bound attribute (paragraph,
 //! heading, list item, button), and reach render_block_core_post_date as its
 //! `datetime` attribute. Other values stay an explicit
@@ -166,12 +166,20 @@ pub(crate) fn process<C: RenderContext>(
             Source::PatternOverrides => {
                 pattern_overrides(attrs, computed.metadata.as_ref(), context, attribute)
             }
-            Source::PostMeta => post_meta(ctx, &args, context)?.then_some(Value::Null),
+            Source::PostMeta => match post_meta(ctx, &args, context)? {
+                Some((post_id, meta_key)) => ctx.post_meta_value(&post_id, &meta_key)?,
+                None => None,
+            },
             Source::PostData => match post_data(block_type, &args, attrs, context) {
                 Some((post_id, field)) => ctx.post_data_value(&post_id, &field)?,
                 None => None,
             },
-            Source::TermData => term_data(block_type, &args, attrs, context).then_some(Value::Null),
+            Source::TermData => match term_data(block_type, &args, attrs, context) {
+                Some((term_id, taxonomy, field)) => {
+                    ctx.term_data_value(&term_id, &taxonomy, &field)?
+                }
+                None => None,
+            },
             Source::Theme => Some(Value::Null),
         };
         // WP_Block_Bindings_Source::get_value filters every value.
@@ -179,7 +187,10 @@ pub(crate) fn process<C: RenderContext>(
         let Some(value) = value else {
             continue;
         };
-        if !matches!(source, Source::PatternOverrides | Source::PostData) {
+        if !matches!(
+            source,
+            Source::PatternOverrides | Source::PostData | Source::PostMeta | Source::TermData
+        ) {
             return unsupported(format!(
                 "block bindings: {} values for {}",
                 String::from_utf8_lossy(name),
@@ -255,35 +266,42 @@ fn php_key(value: &Value) -> Option<Key> {
     }
 }
 
-/// _block_bindings_post_meta_get_value up to its first database read.
-/// True when it would read the post.
+/// _block_bindings_post_meta_get_value up to get_post_meta: the post ID and
+/// meta key it would read, or None when it returns null first.
 fn post_meta<C: RenderContext>(
     ctx: &mut C,
     args: &PhpArray,
     context: &PhpArray,
-) -> Result<bool, RenderError> {
+) -> Result<Option<(Value, Vec<u8>)>, RenderError> {
     let meta_key = match args.get(&key("key")) {
-        v if empty(v) => return Ok(false),
+        v if empty(v) => return Ok(None),
         Some(Value::String(s)) => s.clone(),
         Some(Value::Int(i)) => i.to_string().into_bytes(),
         _ => return unsupported("block bindings: non-string post meta keys"),
     };
-    if empty(context_value(context, "postId")) {
-        return Ok(false);
-    }
+    let Some(post_id) = context_value(context, "postId").filter(|v| !empty(Some(v))) else {
+        return Ok(None);
+    };
     // The post visibility check only ever returns null, so it can follow
-    // the checks that need no database.
+    // the checks that need no database (the caller makes it).
     if is_protected_meta(ctx, &meta_key)? {
-        return Ok(false);
+        return Ok(None);
     }
-    // get_registered_meta_keys(): core registers `footnotes` (post types
-    // with editor, custom-fields and revisions support) and
-    // `wp_pattern_sync_status` (wp_block), both shown in REST. wprs runs no
-    // plugins, so no other post meta is registered.
-    Ok(matches!(
-        meta_key.as_slice(),
-        b"footnotes" | b"wp_pattern_sync_status"
-    ))
+    // get_registered_meta_keys( 'post', $context['postType'] ) merged with
+    // the keys for every subtype (none): core registers `footnotes` for the
+    // post types with editor, custom-fields and revisions support (post,
+    // page, wp_block) and `wp_pattern_sync_status` for wp_block, both shown
+    // in REST. wprs runs no plugins, so no other post meta is registered.
+    let post_type = match context_value(context, "postType") {
+        Some(Value::String(t)) => t.as_slice(),
+        _ => b"",
+    };
+    let registered = match meta_key.as_slice() {
+        b"footnotes" => matches!(post_type, b"post" | b"page" | b"wp_block"),
+        b"wp_pattern_sync_status" => post_type == b"wp_block",
+        _ => false,
+    };
+    Ok(registered.then(|| (post_id.clone(), meta_key)))
 }
 
 /// meta.php::is_protected_meta( $key, 'post' ).
@@ -344,16 +362,15 @@ fn post_data(
     }
 }
 
-/// _block_bindings_term_data_get_value: whether it would read a term.
+/// _block_bindings_term_data_get_value up to get_term: the term ID,
+/// taxonomy and field it would read, or None when it returns null first.
 fn term_data(
     block_type: &BlockType,
     args: &PhpArray,
     attrs: &PhpArray,
     context: &PhpArray,
-) -> bool {
-    let Some(field) = args.get(&key("field")).filter(|v| !empty(Some(v))) else {
-        return false;
-    };
+) -> Option<(Value, Value, Vec<u8>)> {
+    let field = args.get(&key("field")).filter(|v| !empty(Some(v)))?;
     let (term_id, taxonomy) = if is_navigation(block_type) {
         let taxonomy = match attrs.get(&key("type")) {
             Some(Value::String(t)) if t == b"tag" => Some(Value::String(b"post_tag".to_vec())),
@@ -367,12 +384,21 @@ fn term_data(
         )
     };
     if empty(term_id) || empty(taxonomy.as_ref()) {
-        return false;
+        return None;
     }
-    matches!(field, Value::String(f) if matches!(
-        f.as_slice(),
-        b"id" | b"name" | b"link" | b"slug" | b"description" | b"parent" | b"count"
-    ))
+    // Other fields fall through to an implicit null (after the term read,
+    // which has no side effect).
+    match field {
+        Value::String(f)
+            if matches!(
+                f.as_slice(),
+                b"id" | b"name" | b"link" | b"slug" | b"description" | b"parent" | b"count"
+            ) =>
+        {
+            Some((term_id?.clone(), taxonomy?, f.clone()))
+        }
+        _ => None,
+    }
 }
 
 /// `$block_type->attributes[ $name ]` source and selector (pinned block.json)
