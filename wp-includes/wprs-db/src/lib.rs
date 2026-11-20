@@ -1215,6 +1215,10 @@ impl Database {
         connection: &mut Connection,
         sql: &str,
     ) -> Result<Vec<Vec<u8>>, DbError> {
+        if sql.contains('\0') {
+            // wpdb::query() fails on invalid UTF-8; see wprs_query::sql_text.
+            return Ok(Vec::new());
+        }
         let rows: Vec<mysql::Row> = connection
             .query(sql)
             .map_err(|_| DbError::Query("Could not run core query"))?;
@@ -1237,6 +1241,10 @@ impl Database {
         connection: &mut Connection,
         sql: &str,
     ) -> Result<Vec<Vec<(String, Option<Vec<u8>>)>>, DbError> {
+        if sql.contains('\0') {
+            // wpdb::query() fails on invalid UTF-8; see wprs_query::sql_text.
+            return Ok(Vec::new());
+        }
         let rows: Vec<mysql::Row> = connection
             .query(sql)
             .map_err(|_| DbError::Query("Could not run core query"))?;
