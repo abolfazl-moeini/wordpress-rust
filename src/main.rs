@@ -26,6 +26,7 @@ mod tag_vectors;
 mod texturize_vectors;
 mod transient_vectors;
 mod url_vectors;
+mod vectors;
 mod xmlrpc;
 
 use axum::{
@@ -1195,143 +1196,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::CapCheck { config } => {
             cap_check::run(&config::Config::read(&config)?)?;
         }
-        Command::Vectors { function } => {
-            use std::io::{BufRead, Write};
-            let mut output = std::io::BufWriter::new(std::io::stdout().lock());
-            for line in std::io::stdin().lock().lines() {
-                let input_json: serde_json::Value = serde_json::from_str(&line?)?;
-                let input = wprs_php::Value::from_json(input_json.clone());
-                let value = match function.as_str() {
-                    "theme-css-front" => match wprs_theme::theme_json::resolve(input_json).and_then(|data| {
-                        Ok(json!({
-                            "base": wprs_theme::stylesheet::global_base(&data["merged"])?,
-                            "blocks": wprs_theme::stylesheet::block_node_styles(&data["merged"])?,
-                        }))
-                    }) {
-                        Ok(value) => value,
-                        Err(error) => json!({"error": error.to_string()}),
-                    },
-                    "theme-css-styles" => match wprs_theme::theme_json::resolve(input_json)
-                        .and_then(|data| wprs_theme::stylesheet::styles(&data["merged"]))
-                    {
-                        Ok(css) => json!(css),
-                        Err(error) => json!({"error": error.to_string()}),
-                    },
-                    "theme-css-body" => json!(wprs_theme::stylesheet::body(
-                        &wprs_theme::theme_json::resolve(input_json)?["merged"]
-                    )?),
-                    "theme-css-root-layout" => json!(wprs_theme::stylesheet::root_layout(
-                        &wprs_theme::theme_json::resolve(input_json)?["merged"]
-                    )?),
-                    "theme-css-presets" => json!(wprs_theme::stylesheet::presets(
-                        &wprs_theme::theme_json::resolve(input_json)?["merged"]
-                    )?),
-                    "theme-css-variables" => json!(wprs_theme::stylesheet::variables(
-                        &wprs_theme::theme_json::resolve(input_json)?["merged"]
-                    )?),
-                    "theme-json" => wprs_theme::theme_json::resolve(input_json)?,
-                    "theme-json-constants" => wprs_theme::theme_json::constants().clone(),
-                    "theme-pattern" => {
-                        let slug = input_json
-                            .as_str()
-                            .ok_or("theme-pattern needs a slug string")?;
-                        json!(wprs_theme::patterns::get(slug)?)
-                    }
-                    "WP_HTML_Decoder::decode" => html_vectors::replay(input_json)?,
-                    "WP_HTML_Tag_Processor::next_token" => tag_vectors::replay(input_json)?,
-                    "do_blocks" => render_vectors::replay(input_json)?,
-                    "wptexturize" | "wpautop" | "shortcode_unautop" | "capital_P_dangit"
-                    | "ent2ncr" | "convert_chars" | "wp_trim_words" | "convert_smilies" => {
-                        texturize_vectors::replay(&function, input_json)?
-                    }
-                    "filter_block_content" => block_vectors::replay_filter(input_json)?,
-                    "parse_blocks" => block_vectors::replay(input_json)?,
-                    "hooks" => hook_vectors::replay(input_json)?,
-                    "cache" => cache_vectors::replay(input_json)?,
-                    "options" => option_vectors::replay(input_json)?,
-                    "transients" => transient_vectors::replay(input_json)?,
-                    "autoload" => autoload_vectors::replay(input_json)?,
-                    "sanitize-option" => sanitize_option_vectors::replay(input_json)?,
-                    "wp_allowed_protocols"
-                    | "esc_url"
-                    | "sanitize_url"
-                    | "esc_url_raw"
-                    | "wp_parse_url"
-                    | "_deep_replace"
-                    | "wp_kses_no_null"
-                    | "wp_kses_decode_entities"
-                    | "wp_kses_bad_protocol"
-                    | "wp_kses_bad_protocol_once"
-                    | "wp_kses_bad_protocol_once2"
-                    | "wp_kses_hair"
-                    | "wp_kses_data" => url_vectors::replay(&function, input_json)?,
-                    "wp_strip_all_tags"
-                    | "wp_pre_kses_less_than"
-                    | "_sanitize_text_fields"
-                    | "sanitize_text_field"
-                    | "sanitize_textarea_field"
-                    | "_wp_specialchars"
-                    | "_canonical_charset"
-                    | "esc_html"
-                    | "esc_attr" => escaping_vectors::replay(&function, input_json)?,
-                    "wp_kses_normalize_entities" | "valid_unicode" => {
-                        sanitize_option_vectors::replay_entities(&function, input_json)?
-                    }
-                    "wp_check_invalid_utf8" => {
-                        sanitize_option_vectors::replay_utf8_request(input_json)?
-                    }
-                    "wp_is_valid_utf8" | "wp_scrub_utf8" | "_is_utf8_charset" => {
-                        sanitize_option_vectors::replay_utf8(&function, input_json)?
-                    }
-                    "sanitize_email" | "is_email" => {
-                        sanitize_option_vectors::replay_email(&function, input_json)?
-                    }
-                    "db_determine_charset" => {
-                        let wprs_php::Value::Array(array) = &input else {
-                            return Err("Database charset vector must be an array".into());
-                        };
-                        let strings = array
-                            .iter()
-                            .map(|(_, value)| match value {
-                                wprs_php::Value::String(bytes) => std::str::from_utf8(bytes)
-                                    .map_err(|_| "Invalid UTF-8 in charset vector"),
-                                _ => Err("Charset vector values must be strings"),
-                            })
-                            .collect::<Result<Vec<_>, _>>()?;
-                        if strings.len() != 2 {
-                            return Err("Database charset vector needs charset/collate".into());
-                        }
-                        let (charset, collate) = wprs_db::determine_charset(strings[0], strings[1]);
-                        serde_json::json!({"charset":charset, "collate":collate})
-                    }
-                    "db_sql_modes" => {
-                        let wprs_php::Value::String(bytes) = &input else {
-                            return Err("SQL mode vector must be a string".into());
-                        };
-                        let mut modes = wprs_db::compatible_sql_modes(std::str::from_utf8(bytes)?);
-                        modes.sort();
-                        serde_json::json!(modes)
-                    }
-                    "stored_value" => {
-                        let bytes = wprs_php::encode_stored(&input)?;
-                        serde_json::json!(String::from_utf8(bytes)?)
-                    }
-                    "absint" => match wprs_php::absint(&input) {
-                        wprs_php::Value::Int(value) => serde_json::json!(value),
-                        wprs_php::Value::Float(value) => serde_json::json!(value),
-                        _ => unreachable!("absint returns an int or float"),
-                    },
-                    "wp_validate_boolean" => {
-                        serde_json::json!(wprs_php::wp_validate_boolean(&input))
-                    }
-                    _ => return Err(format!("Function {function} is not implemented").into()),
-                };
-                let mut encoder = serde_json::Serializer::new(&mut output);
-                serde::Serialize::serialize(&value, serde_stacker::Serializer::new(&mut encoder))?;
-                writeln!(output)?;
-            }
-            output.flush()?;
-        }
+        Command::Vectors { function } => vectors::run(&function)?,
         Command::Parity {
             inventory,
             ports,

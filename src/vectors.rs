@@ -1,0 +1,268 @@
+//! `wprs vectors <function>`: replay oracle vectors read as JSON lines from
+//! stdin and write one JSON result per line to stdout.
+//!
+//! To add a vector, add one line to `VECTORS` (keep it next to related names)
+//! and, if it needs more than a call, a small function below the table.
+
+use serde_json::{Value as Json, json};
+use std::error::Error;
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Replay = fn(&str, Json) -> Result<Json>;
+
+/// Every replayable function, by the name the oracle script passes.
+const VECTORS: &[(&str, Replay)] = &[
+    // Theme JSON and global styles.
+    ("theme-css-front", theme_css_front),
+    ("theme-css-styles", theme_css_styles),
+    ("theme-css-body", |_, input| {
+        Ok(json!(wprs_theme::stylesheet::body(&merged_theme(input)?)?))
+    }),
+    ("theme-css-root-layout", |_, input| {
+        Ok(json!(wprs_theme::stylesheet::root_layout(&merged_theme(
+            input
+        )?)?))
+    }),
+    ("theme-css-presets", |_, input| {
+        Ok(json!(wprs_theme::stylesheet::presets(&merged_theme(
+            input
+        )?)?))
+    }),
+    ("theme-css-variables", |_, input| {
+        Ok(json!(wprs_theme::stylesheet::variables(&merged_theme(
+            input
+        )?)?))
+    }),
+    ("theme-json", |_, input| {
+        Ok(wprs_theme::theme_json::resolve(input)?)
+    }),
+    ("theme-json-constants", |_, _| {
+        Ok(wprs_theme::theme_json::constants().clone())
+    }),
+    ("theme-pattern", theme_pattern),
+    // HTML API and blocks.
+    ("WP_HTML_Decoder::decode", |_, input| {
+        Ok(crate::html_vectors::replay(input)?)
+    }),
+    ("WP_HTML_Tag_Processor::next_token", |_, input| {
+        Ok(crate::tag_vectors::replay(input)?)
+    }),
+    ("do_blocks", |_, input| {
+        Ok(crate::render_vectors::replay(input)?)
+    }),
+    ("filter_block_content", |_, input| {
+        Ok(crate::block_vectors::replay_filter(input)?)
+    }),
+    ("parse_blocks", |_, input| {
+        Ok(crate::block_vectors::replay(input)?)
+    }),
+    // Formatting.
+    ("wptexturize", texturize),
+    ("wpautop", texturize),
+    ("shortcode_unautop", texturize),
+    ("capital_P_dangit", texturize),
+    ("ent2ncr", texturize),
+    ("convert_chars", texturize),
+    ("wp_trim_words", texturize),
+    ("convert_smilies", texturize),
+    // Hooks, cache, options and transients.
+    ("hooks", |_, input| Ok(crate::hook_vectors::replay(input)?)),
+    ("cache", |_, input| Ok(crate::cache_vectors::replay(input)?)),
+    ("options", |_, input| {
+        Ok(crate::option_vectors::replay(input)?)
+    }),
+    ("transients", |_, input| {
+        Ok(crate::transient_vectors::replay(input)?)
+    }),
+    ("autoload", |_, input| {
+        Ok(crate::autoload_vectors::replay(input)?)
+    }),
+    ("sanitize-option", |_, input| {
+        Ok(crate::sanitize_option_vectors::replay(input)?)
+    }),
+    // URLs and KSES.
+    ("wp_allowed_protocols", url),
+    ("esc_url", url),
+    ("sanitize_url", url),
+    ("esc_url_raw", url),
+    ("wp_parse_url", url),
+    ("_deep_replace", url),
+    ("wp_kses_no_null", url),
+    ("wp_kses_decode_entities", url),
+    ("wp_kses_bad_protocol", url),
+    ("wp_kses_bad_protocol_once", url),
+    ("wp_kses_bad_protocol_once2", url),
+    ("wp_kses_hair", url),
+    ("wp_kses_data", url),
+    // Escaping.
+    ("wp_strip_all_tags", escaping),
+    ("wp_pre_kses_less_than", escaping),
+    ("_sanitize_text_fields", escaping),
+    ("sanitize_text_field", escaping),
+    ("sanitize_textarea_field", escaping),
+    ("_wp_specialchars", escaping),
+    ("_canonical_charset", escaping),
+    ("esc_html", escaping),
+    ("esc_attr", escaping),
+    // Entities, UTF-8 and email.
+    ("wp_kses_normalize_entities", entities),
+    ("valid_unicode", entities),
+    ("wp_check_invalid_utf8", |_, input| {
+        Ok(crate::sanitize_option_vectors::replay_utf8_request(input)?)
+    }),
+    ("wp_is_valid_utf8", utf8),
+    ("wp_scrub_utf8", utf8),
+    ("_is_utf8_charset", utf8),
+    ("sanitize_email", email),
+    ("is_email", email),
+    // Database and PHP values.
+    ("db_determine_charset", db_determine_charset),
+    ("db_sql_modes", db_sql_modes),
+    ("stored_value", |_, input| {
+        let bytes = wprs_php::encode_stored(&wprs_php::Value::from_json(input))?;
+        Ok(json!(String::from_utf8(bytes)?))
+    }),
+    ("absint", absint),
+    ("wp_validate_boolean", |_, input| {
+        Ok(json!(wprs_php::wp_validate_boolean(
+            &wprs_php::Value::from_json(input)
+        )))
+    }),
+];
+
+/// Run the vectors command: one JSON value per stdin line in, one per line out.
+pub fn run(function: &str) -> Result<()> {
+    use std::io::{BufRead, Write};
+    let replay = VECTORS
+        .iter()
+        .find(|(name, _)| *name == function)
+        .map(|(_, replay)| *replay);
+    let mut output = std::io::BufWriter::new(std::io::stdout().lock());
+    for line in std::io::stdin().lock().lines() {
+        let input: Json = serde_json::from_str(&line?)?;
+        let Some(replay) = replay else {
+            return Err(format!("Function {function} is not implemented").into());
+        };
+        let value = replay(function, input)?;
+        let mut encoder = serde_json::Serializer::new(&mut output);
+        serde::Serialize::serialize(&value, serde_stacker::Serializer::new(&mut encoder))?;
+        writeln!(output)?;
+    }
+    output.flush()?;
+    Ok(())
+}
+
+fn merged_theme(input: Json) -> Result<Json> {
+    Ok(wprs_theme::theme_json::resolve(input)?["merged"].clone())
+}
+
+fn theme_css_front(_: &str, input: Json) -> Result<Json> {
+    Ok(
+        match wprs_theme::theme_json::resolve(input).and_then(|data| {
+            Ok(json!({
+                "base": wprs_theme::stylesheet::global_base(&data["merged"])?,
+                "blocks": wprs_theme::stylesheet::block_node_styles(&data["merged"])?,
+            }))
+        }) {
+            Ok(value) => value,
+            Err(error) => json!({"error": error.to_string()}),
+        },
+    )
+}
+
+fn theme_css_styles(_: &str, input: Json) -> Result<Json> {
+    Ok(
+        match wprs_theme::theme_json::resolve(input)
+            .and_then(|data| wprs_theme::stylesheet::styles(&data["merged"]))
+        {
+            Ok(css) => json!(css),
+            Err(error) => json!({"error": error.to_string()}),
+        },
+    )
+}
+
+fn theme_pattern(_: &str, input: Json) -> Result<Json> {
+    let slug = input.as_str().ok_or("theme-pattern needs a slug string")?;
+    Ok(json!(wprs_theme::patterns::get(slug)?))
+}
+
+fn texturize(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::texturize_vectors::replay(function, input)?)
+}
+
+fn url(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::url_vectors::replay(function, input)?)
+}
+
+fn escaping(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::escaping_vectors::replay(function, input)?)
+}
+
+fn entities(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::sanitize_option_vectors::replay_entities(
+        function, input,
+    )?)
+}
+
+fn utf8(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::sanitize_option_vectors::replay_utf8(
+        function, input,
+    )?)
+}
+
+fn email(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::sanitize_option_vectors::replay_email(
+        function, input,
+    )?)
+}
+
+fn db_determine_charset(_: &str, input: Json) -> Result<Json> {
+    let wprs_php::Value::Array(array) = &wprs_php::Value::from_json(input) else {
+        return Err("Database charset vector must be an array".into());
+    };
+    let strings = array
+        .iter()
+        .map(|(_, value)| match value {
+            wprs_php::Value::String(bytes) => {
+                std::str::from_utf8(bytes).map_err(|_| "Invalid UTF-8 in charset vector")
+            }
+            _ => Err("Charset vector values must be strings"),
+        })
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    if strings.len() != 2 {
+        return Err("Database charset vector needs charset/collate".into());
+    }
+    let (charset, collate) = wprs_db::determine_charset(strings[0], strings[1]);
+    Ok(json!({"charset":charset, "collate":collate}))
+}
+
+fn db_sql_modes(_: &str, input: Json) -> Result<Json> {
+    let wprs_php::Value::String(bytes) = &wprs_php::Value::from_json(input) else {
+        return Err("SQL mode vector must be a string".into());
+    };
+    let mut modes = wprs_db::compatible_sql_modes(std::str::from_utf8(bytes)?);
+    modes.sort();
+    Ok(json!(modes))
+}
+
+fn absint(_: &str, input: Json) -> Result<Json> {
+    Ok(match wprs_php::absint(&wprs_php::Value::from_json(input)) {
+        wprs_php::Value::Int(value) => json!(value),
+        wprs_php::Value::Float(value) => json!(value),
+        _ => unreachable!("absint returns an int or float"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::VECTORS;
+
+    #[test]
+    fn vector_names_are_unique() {
+        let mut names: Vec<_> = VECTORS.iter().map(|(name, _)| *name).collect();
+        names.sort_unstable();
+        let count = names.len();
+        names.dedup();
+        assert_eq!(names.len(), count, "duplicate name in VECTORS");
+    }
+}
