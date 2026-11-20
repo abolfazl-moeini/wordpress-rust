@@ -440,10 +440,12 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.insert(0, ("id", Unported));
             args.insert(0, ("font_family_id", Unported));
         }
-        "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/blocks" | "/wp/v2/navigation" => {
+        "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/blocks" | "/wp/v2/navigation"
+        | "/wp/v2/menu-items" => {
+            let menu_items = route == "/wp/v2/menu-items";
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.extend([("after", Arg::DateTime), ("modified_after", Arg::DateTime)]);
-            if route != "/wp/v2/blocks" && route != "/wp/v2/navigation" {
+            if route != "/wp/v2/blocks" && route != "/wp/v2/navigation" && !menu_items {
                 args.extend([("author", IntArray), ("author_exclude", IntArray)]);
             }
             args.extend([
@@ -451,7 +453,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 ("modified_before", Arg::DateTime),
             ]);
             args.extend([("exclude", IntArray), ("include", IntArray)]);
-            if route == "/wp/v2/pages" {
+            if route == "/wp/v2/pages" || menu_items {
                 args.push((
                     "menu_order",
                     Int {
@@ -471,7 +473,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.push(("order", Enum(&["asc", "desc"])));
             args.push((
                 "orderby",
-                Enum(if route == "/wp/v2/pages" {
+                Enum(if route == "/wp/v2/pages" || menu_items {
                     PAGE_ORDERBY
                 } else {
                     POST_ORDERBY
@@ -504,6 +506,10 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                     "wp_pattern_category",
                     "wp_pattern_category_exclude",
                 ]));
+            }
+            if menu_items {
+                args.push(("tax_relation", Enum(&["AND", "OR"])));
+                args.extend([("menus", Arg::Terms), ("menus_exclude", Arg::Terms)]);
             }
         }
         "/wp/v2/users" => {
@@ -619,28 +625,6 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         r"/wp/v2/media/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
         }
-        "/wp/v2/menu-items" => args.extend(unported(&[
-            "page",
-            "per_page",
-            "search",
-            "after",
-            "modified_after",
-            "before",
-            "modified_before",
-            "exclude",
-            "include",
-            "menu_order",
-            "search_semantics",
-            "offset",
-            "order",
-            "orderby",
-            "search_columns",
-            "slug",
-            "status",
-            "tax_relation",
-            "menus",
-            "menus_exclude",
-        ])),
         r"/wp/v2/menu-items/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
             args.push(("password", Arg::Str));
@@ -1066,7 +1050,12 @@ pub(crate) fn validate<C: crate::RestContext>(
     let mut query = Query {
         raw: get.clone(),
         page: 1,
-        per_page: 10,
+        // The menu items collection defaults to 100 items.
+        per_page: if route == "/wp/v2/menu-items" {
+            100
+        } else {
+            10
+        },
         embed: false,
         edit: false,
         post: None,

@@ -37,6 +37,7 @@ mod media;
 mod media_edit;
 mod media_sideload;
 pub mod media_writes;
+mod menu_items;
 pub mod navigation_fallback;
 mod oembed;
 mod options;
@@ -474,6 +475,8 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp/v2/template-parts"
                 | "/wp/v2/navigation"
                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
+                | "/wp/v2/menu-items"
+                | r"/wp/v2/menu-items/(?P<id>[\d]+)"
                 | "/wp-block-editor/v1/navigation-fallback"
                 | "/wp/v2/view-config"
                 | "/wp/v2/widget-types"
@@ -1875,6 +1878,10 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
                     "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
                     "/wp/v2/blocks" => posts::get_items(ctx, &posts::WP_BLOCK, &query),
                     "/wp/v2/navigation" => posts::get_items(ctx, &posts::WP_NAVIGATION, &query),
+                    "/wp/v2/menu-items" => posts::get_items(ctx, &posts::NAV_MENU_ITEM, &query),
+                    r"/wp/v2/menu-items/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::NAV_MENU_ITEM, &matched, &query)
+                    }
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
                     oembed::EMBED => oembed::get_item(ctx, get),

@@ -1857,6 +1857,8 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         "single_cat_title",
         "single_tag_title",
         "single_month_title",
+        "nav_menu_attr_title",
+        "nav_menu_description",
     ] {
         add(registry, hook, "wptexturize", 10, 1, wptexturize_cb::<C>);
         add(registry, hook, "strip_tags", 10, 1, strip_tags_cb::<C>);

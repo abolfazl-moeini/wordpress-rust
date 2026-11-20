@@ -74,7 +74,9 @@ pub struct MenuItem {
     pub current: bool,
     pub current_item_ancestor: bool,
     pub current_item_parent: bool,
-    invalid: bool,
+    /// `$menu_item->type_label`.
+    pub type_label: Vec<u8>,
+    pub invalid: bool,
 }
 
 impl MenuItem {
@@ -160,7 +162,7 @@ pub fn wp_get_nav_menu_object<C: ThemeContext>(
 }
 
 /// wp_setup_nav_menu_item( $menu_item ) for a nav_menu_item post.
-fn setup<C: ThemeContext>(ctx: &mut C, post: Row) -> Result<MenuItem, ThemeError> {
+pub fn setup<C: ThemeContext>(ctx: &mut C, post: Row) -> Result<MenuItem, ThemeError> {
     let id = int(&field(&post, "ID"));
     let menu_item_parent = int(&meta_bytes(ctx, id, "_menu_item_menu_item_parent")?);
     let object_id = int(&meta_bytes(ctx, id, "_menu_item_object_id")?);
@@ -168,11 +170,16 @@ fn setup<C: ThemeContext>(ctx: &mut C, post: Row) -> Result<MenuItem, ThemeError
     let kind = meta_bytes(ctx, id, "_menu_item_type")?;
     let post_title = field(&post, "post_title");
     let mut invalid = false;
+    let mut type_label = "Custom Link";
     let (title, url) = match kind.as_slice() {
         b"post_type" => {
-            if !matches!(object.as_slice(), b"post" | b"page" | b"attachment") {
-                return unsupported("menu items for other post types");
-            }
+            // get_post_type_object()->labels->singular_name.
+            type_label = match object.as_slice() {
+                b"post" => "Post",
+                b"page" => "Page",
+                b"attachment" => "Media",
+                _ => return unsupported("menu items for other post types"),
+            };
             let original = crate::comments::get_post(ctx, object_id)?;
             if original
                 .as_ref()
@@ -210,9 +217,12 @@ fn setup<C: ThemeContext>(ctx: &mut C, post: Row) -> Result<MenuItem, ThemeError
         }
         b"taxonomy" => {
             let taxonomy = String::from_utf8_lossy(&object).into_owned();
-            if !matches!(taxonomy.as_str(), "category" | "post_tag" | "post_format") {
-                return unsupported("menu items for other taxonomies");
-            }
+            type_label = match taxonomy.as_str() {
+                "category" => "Category",
+                "post_tag" => "Tag",
+                "post_format" => "Format",
+                _ => return unsupported("menu items for other taxonomies"),
+            };
             let term = wprs_feeds::permalinks::term_row(ctx, object_id, &taxonomy)?;
             let (url, original_title) = match &term {
                 Some(term) => (
@@ -286,6 +296,7 @@ fn setup<C: ThemeContext>(ctx: &mut C, post: Row) -> Result<MenuItem, ThemeError
         current: false,
         current_item_ancestor: false,
         current_item_parent: false,
+        type_label: type_label.into(),
         invalid,
     })
 }

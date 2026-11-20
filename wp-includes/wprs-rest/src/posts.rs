@@ -152,7 +152,12 @@ pub(crate) const WP_TEMPLATE_PART: PostType = site_type(
 /// register_post_type( 'wp_navigation' ): title, editor and revisions.
 pub(crate) const WP_NAVIGATION: PostType = site_type("wp_navigation", "navigation", &[], false);
 /// register_post_type( 'nav_menu_item' ), for its permission callbacks.
-pub(crate) const NAV_MENU_ITEM: PostType = site_type("nav_menu_item", "menu-items", &[], false);
+pub(crate) const NAV_MENU_ITEM: PostType = site_type(
+    "nav_menu_item",
+    "menu-items",
+    &[("nav_menu", "/wp/v2/menus")],
+    false,
+);
 /// register_post_type( 'wp_font_family' ): title only (no revisions).
 pub(crate) const WP_FONT_FAMILY: PostType =
     site_type("wp_font_family", "font-families", &[], false);
@@ -530,7 +535,7 @@ fn post_format(data: &PostData) -> Option<Vec<u8>> {
 }
 
 /// formatting.php::sanitize_html_class.
-fn sanitize_html_class<C: RestContext>(
+pub(crate) fn sanitize_html_class<C: RestContext>(
     ctx: &mut C,
     class: &[u8],
     fallback: &[u8],
@@ -1030,7 +1035,10 @@ pub(crate) fn type_cap(ty: &PostType, name: &str) -> Result<&'static str, RestEr
 }
 
 /// WP_REST_Posts_Controller::get_available_actions in the edit context.
-fn available_actions<C: RestContext>(ctx: &mut C, ty: &PostType) -> Result<Vec<String>, RestError> {
+pub(crate) fn available_actions<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+) -> Result<Vec<String>, RestError> {
     let mut rels = Vec::new();
     if !ty.media && crate::can(ctx, type_cap(ty, "publish_posts")?.as_bytes(), &[])? {
         rels.push("https://api.w.org/action-publish".to_string());
@@ -1058,6 +1066,8 @@ fn available_actions<C: RestContext>(ctx: &mut C, ty: &PostType) -> Result<Vec<S
             "post_tag" => (b"edit_post_tags", b"assign_post_tags"),
             // The default taxonomy capabilities.
             "wp_pattern_category" => (b"manage_categories", b"edit_posts"),
+            // Every nav_menu term capability is edit_theme_options.
+            "nav_menu" => (b"edit_theme_options", b"edit_theme_options"),
             _ => return unsupported("action links for other taxonomies"),
         };
         let create = if *taxonomy == "category" {
@@ -1131,7 +1141,7 @@ pub(crate) fn latest_revision<C: RestContext>(
 }
 
 /// WP_REST_Posts_Controller::prepare_links for the post type.
-fn prepare_links<C: RestContext>(
+pub(crate) fn prepare_links<C: RestContext>(
     ctx: &mut C,
     ty: &PostType,
     post: &Row,
@@ -1166,12 +1176,14 @@ fn prepare_links<C: RestContext>(
             vec![("embeddable".into(), Value::Bool(true))],
         );
     }
-    let (latest, count) = if ty.media {
+    // post_type_supports( 'revisions' ): nav_menu_item posts have none.
+    let revisions = !ty.media && ty.name != "nav_menu_item";
+    let (latest, count) = if !revisions {
         (0, 0)
     } else {
         latest_revision(ctx, id)?
     };
-    if !ty.media {
+    if revisions {
         let history = rest_url(ctx, format!("{base}/{id}/revisions").as_bytes())?;
         add_link(
             &mut links,
@@ -1227,7 +1239,7 @@ fn prepare_links<C: RestContext>(
     }
     if ty.media {
         crate::media::attached_to_link(ctx, post, &mut links)?;
-    } else {
+    } else if ty.name != "nav_menu_item" {
         let media = rest_url(ctx, b"/wp/v2/media")?;
         let attachments = add_query_arg(ctx, &[(b"parent".to_vec(), Value::Int(id))], &media)?;
         add_link(
@@ -1289,6 +1301,10 @@ fn prepare_for<C: RestContext + 'static>(
     data: &PostData,
     q: &crate::params::Query,
 ) -> Result<RestResponse, RestError> {
+    if ty.name == "nav_menu_item" {
+        let menus: Vec<i64> = data.terms(b"nav_menu").map(|t| t.id).collect();
+        return crate::menu_items::prepare(ctx, ty, post, &menus, q.edit, q.embed);
+    }
     // WP_Navigation_Fallback::update_wp_navigation_post_schema (on
     // rest_wp_navigation_item_schema) adds the embed context to status,
     // content and its raw, rendered and block_version, and title.raw.
@@ -1390,7 +1406,12 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             crate::list(ids.iter().map(|id| Value::Int(*id)).collect())
         })
     };
-    let orderby = q.string("orderby").unwrap_or(b"date").to_vec();
+    // The menu items controller defaults to menu_order, ascending.
+    let menu_items = ty.name == "nav_menu_item";
+    let orderby = q
+        .string("orderby")
+        .unwrap_or(if menu_items { b"menu_order" } else { b"date" })
+        .to_vec();
     if orderby == b"relevance" && q.string("search").is_none_or(|s| s.is_empty() || s == b"0") {
         return Ok(Err(RestErrorResponse {
             code: "rest_no_search_term_defined",
@@ -1434,7 +1455,13 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         args.push(("offset", Value::Int(offset[0])));
     }
     args.extend([
-        ("order", text(q.string("order").unwrap_or(b"desc"))),
+        (
+            "order",
+            text(
+                q.string("order")
+                    .unwrap_or(if menu_items { b"asc" } else { b"desc" }),
+            ),
+        ),
         ("orderby", text(&orderby)),
         ("paged", Value::Int(q.page)),
     ]);
