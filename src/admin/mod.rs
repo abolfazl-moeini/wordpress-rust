@@ -32,6 +32,7 @@ mod permalink;
 mod permalink_template;
 mod plugin_install;
 mod plugins;
+mod pre_admin;
 mod privacy;
 mod privacy_export;
 mod privacy_requests;
@@ -98,74 +99,9 @@ pub fn ajax_logged_out_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
     ajax::serve(ctx, query)
 }
 
-/// wp-admin files that exit at once unless included (no ABSPATH).
-const GUARDED_INCLUDES: [&str; 17] = [
-    "/wp-admin/admin-footer.php",
-    "/wp-admin/admin-functions.php",
-    "/wp-admin/admin-header.php",
-    "/wp-admin/custom-background.php",
-    "/wp-admin/custom-header.php",
-    "/wp-admin/edit-form-advanced.php",
-    "/wp-admin/edit-form-blocks.php",
-    "/wp-admin/edit-form-comment.php",
-    "/wp-admin/edit-link-form.php",
-    "/wp-admin/edit-tag-form.php",
-    "/wp-admin/link-parse-opml.php",
-    "/wp-admin/menu-header.php",
-    "/wp-admin/menu.php",
-    "/wp-admin/options-head.php",
-    "/wp-admin/site-health-info.php",
-    "/wp-admin/widgets-form-blocks.php",
-    "/wp-admin/widgets-form.php",
-];
-
 pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>> {
-    // Include files that start with `if ( ! defined( 'ABSPATH' ) ) exit;`:
-    // requested directly, nothing has defined ABSPATH, so PHP answers an
-    // empty page with its default content type.
-    if GUARDED_INCLUDES.contains(&path) {
-        return Ok(Some(Response {
-            status: 200,
-            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
-            body: Vec::new(),
-        }));
-    }
-    // install-helper.php loads wp-load.php and only defines functions.
-    if path == "/wp-admin/install-helper.php" {
-        return Ok(Some(Response {
-            status: 200,
-            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
-            body: Vec::new(),
-        }));
-    }
-    // upgrade-functions.php calls _deprecated_file() before anything loads
-    // WordPress: PHP's fatal error, as the reference's PHP prints it.
-    if path == "/wp-admin/upgrade-functions.php" {
-        let root = crate::login::INSTALL_ROOT
-            .get()
-            .and_then(|r| r.to_str().map(str::to_string))
-            .ok_or("no install root")?;
-        let file = format!("{root}/wp-admin/upgrade-functions.php");
-        let body = format!(
-            "<br />\n<b>Fatal error</b>:  Uncaught Error: Call to undefined function _deprecated_file() in {file}:11\nStack trace:\n#0 {{main}}\n  thrown in <b>{file}</b> on line <b>11</b><br />\n"
-        );
-        return Ok(Some(Response {
-            status: 200,
-            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
-            body: body.into_bytes(),
-        }));
-    }
-    // moderation.php loads wp-load.php only: no admin bootstrap.
-    if path == "/wp-admin/moderation.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
-        return misc::moderation(ctx).map(Some);
-    }
-    // upgrade.php: wp-load.php only.
-    if path == "/wp-admin/upgrade.php" && ctx.method == "GET" {
-        return misc::upgrade(ctx, query).map(Some);
-    }
-    // admin-post.php: wp-load.php and admin_init, no auth_redirect().
-    if path == "/wp-admin/admin-post.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
-        return misc::admin_post(ctx, query).map(Some);
+    if let Some(response) = pre_admin::serve(ctx, path, query)? {
+        return Ok(Some(response));
     }
     let Some(screen) = routes::find(path) else {
         return Ok(None);
