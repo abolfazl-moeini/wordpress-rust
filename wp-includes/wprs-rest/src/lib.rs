@@ -433,6 +433,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                 | r"/wp/v2/tags/(?P<id>[\d]+)"
                 | "/wp/v2/types"
+                | "/wp/v2/search"
                 | "/wp/v2/themes"
                 | "/wp/v2/templates/lookup"
                 | "/wp/v2/templates"

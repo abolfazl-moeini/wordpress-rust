@@ -182,6 +182,21 @@ def requests(data):
         ('custom-and-prefix', 'front-page&is_custom=true&template_prefix=page'),
     ]:
         get(f'administrator:template-lookup-{name}', 'administrator', lookup + query)
+    # The link control's searches (WP_REST_Search_Controller) for logged-in users.
+    search = '/?rest_route=/wp/v2/search&_locale=user'
+    for role in ['administrator', 'contributor', 'subscriber']:
+        get(f'{role}:search-posts', role, search + '&search=hello&per_page=20&type=post&subtype=any')
+    for name, query in [
+        ('page', '&search=sample&per_page=20&type=post&subtype=page'),
+        ('empty', '&per_page=20&type=post&subtype=post'),
+        ('include', f'&type=post&include={published},{page}'),
+        ('exclude', f'&type=post&exclude={published}'),
+        ('terms', '&search=un&per_page=20&type=term&subtype=category'),
+        ('formats', '&type=post-format'),
+        ('page-two', '&type=post&per_page=1&page=2'),
+        ('embed', '&search=hello&type=post&context=embed'),
+    ]:
+        get(f'administrator:search-{name}', 'administrator', search + query)
     # OPTIONS route descriptions with schemas (the preloaded ones).
     for role in ['administrator', 'author', 'contributor', 'subscriber', 'anonymous']:
         for route in ['posts', 'pages', 'media', 'blocks', 'templates', 'settings', f'global-styles/{styles}']:
