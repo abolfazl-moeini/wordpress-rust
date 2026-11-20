@@ -570,6 +570,69 @@ DATA_BINDINGS = [
     ('GET', '/?page_id={databound}', None),
 ]
 
+# core/post-meta values: a page's registered `footnotes` meta (shown in
+# REST for post, page and wp_block) spliced into rich text and a button;
+# a protected key, a key registered only for wp_block and an unregistered
+# key leave the markup as saved.
+META_BOUND_CONTENT = (
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"footnotes"}}}}} -->\n'
+    '<p>Bound footnotes</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:heading {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"wp_pattern_sync_status"}}}}} -->\n'
+    '<h2 class="wp-block-heading">Sync status</h2>\n<!-- /wp:heading -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"_edit_last"}}}}} -->\n'
+    '<p>Protected</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"wprs_unregistered"}}}}} -->\n'
+    '<p>Unregistered</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:buttons -->\n<div class="wp-block-buttons"><!-- wp:button {"metadata":{"bindings":{"text":{"source":"core/post-meta","args":{"key":"footnotes"}}}}} -->\n'
+    '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://example.com/">Notes</a></div>\n'
+    '<!-- /wp:button --></div>\n<!-- /wp:buttons -->'
+)
+META_BINDINGS = [
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Meta bound page', 'slug': 'wprs-meta-bound-page', 'status': 'publish',
+      'content': META_BOUND_CONTENT, 'meta': {'footnotes': '[{"content":"A bound note","id":"n1"}]'}}),
+    ('GET', '/?page_id={metabound}', None),
+]
+
+# core/term-data values: each tag a terms-query lists (hideEmpty off)
+# provides termId/taxonomy context to its template's paragraphs and button,
+# whose bound fields are escaped (description through wp_kses_post); an
+# unknown field and a missing field leave the markup as saved.
+TERM_BOUND_CONTENT = (
+    '<!-- wp:terms-query {"termQuery":{"perPage":3,"taxonomy":"post_tag","order":"desc","orderBy":"name","include":[],"hideEmpty":false,"showNested":false,"inherit":false}} -->\n'
+    '<div class="wp-block-terms-query"><!-- wp:term-template -->\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/term-data","args":{"field":"id"}}}}} -->\n'
+    '<p>Term id</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/term-data","args":{"field":"name"}}}}} -->\n'
+    '<p>Term name</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/term-data","args":{"field":"slug"}}}}} -->\n'
+    '<p>Term slug</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/term-data","args":{"field":"description"}}}}} -->\n'
+    '<p>Term description</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/term-data","args":{"field":"parent"}}}}} -->\n'
+    '<p>Term parent</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/term-data","args":{"field":"count"}}}}} -->\n'
+    '<p>Term count</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/term-data","args":{"field":"bogus"}}}}} -->\n'
+    '<p>Term bogus</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/term-data"}}}} -->\n'
+    '<p>No field</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:buttons -->\n<div class="wp-block-buttons"><!-- wp:button {"metadata":{"bindings":{"url":{"source":"core/term-data","args":{"field":"link"}},"text":{"source":"core/term-data","args":{"field":"name"}}}}} -->\n'
+    '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://example.com/">Term link</a></div>\n'
+    '<!-- /wp:button --></div>\n<!-- /wp:buttons -->\n'
+    '<!-- /wp:term-template --></div>\n<!-- /wp:terms-query -->'
+)
+TERM_BINDINGS = [
+    ('POST', '/?rest_route=/wp/v2/tags&_locale=user',
+     {'name': 'Zz bound <tag> & co', 'slug': 'zz-bound-tag',
+      'description': 'Tag <b>bold</b><script>alert(1)</script> & text'}),
+    ('POST', '/?rest_route=/wp/v2/tags&_locale=user', {'name': 'Zy plain', 'slug': 'zy-plain'}),
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Term bound page', 'slug': 'wprs-term-bound-page', 'status': 'publish',
+      'content': TERM_BOUND_CONTENT}),
+    ('GET', '/?page_id={termbound}', None),
+]
+
 # Pattern overrides: a synced pattern whose named blocks bind every
 # supported attribute (`__default`), placed on a page by a core/block whose
 # `content` overrides some of them. WP_Block::replace_html splices the values
@@ -696,6 +759,8 @@ PLACEHOLDERS = {
     '{bound}': 'echo (int) ( get_page_by_path( "wprs-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{card}': 'echo (int) ( get_page_by_path( "wprs-card-page", OBJECT, "page" )->ID ?? 0 );',
     '{databound}': 'echo (int) ( get_page_by_path( "wprs-data-bound-page", OBJECT, "page" )->ID ?? 0 );',
+    '{metabound}': 'echo (int) ( get_page_by_path( "wprs-meta-bound-page", OBJECT, "page" )->ID ?? 0 );',
+    '{termbound}': 'echo (int) ( get_page_by_path( "wprs-term-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
 
@@ -818,6 +883,8 @@ def site_editor_requests():
     out.append(('administrator:block-bindings', 'administrator', 'STEPS', '', BINDINGS, 'site-editor'))
     out.append(('administrator:pattern-overrides', 'administrator', 'STEPS', '', PATTERN_OVERRIDES, 'site-editor'))
     out.append(('administrator:post-data-bindings', 'administrator', 'STEPS', '', DATA_BINDINGS, 'site-editor'))
+    out.append(('administrator:post-meta-bindings', 'administrator', 'STEPS', '', META_BINDINGS, 'site-editor'))
+    out.append(('administrator:term-data-bindings', 'administrator', 'STEPS', '', TERM_BINDINGS, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),
