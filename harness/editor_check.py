@@ -661,6 +661,19 @@ def requests(data):
                 {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/menu-items/{n}?force=true'}
                               for n in (990311, 990312, 990313)],
                  'validation': 'require-all-validate'}, None, None, delete_setup))
+    # The Navigation block's fallback with no wp_navigation post but classic
+    # menus: WP_Navigation_Fallback::create_classic_menu_fallback (the menu at
+    # the primary location, else slugged primary, else the newest) and
+    # WP_Classic_To_Block_Menu_Converter::convert.
+    no_navigation = ("foreach (get_posts(['post_type' => 'wp_navigation', 'post_status' => 'any', "
+                     "'numberposts' => -1, 'fields' => 'ids']) as $id) wp_delete_post($id, true);")
+    fallback = '/?rest_route=/wp-block-editor/v1/navigation-fallback&_embed=true'
+    primary_slug = "wp_update_term(990301, 'nav_menu', ['slug' => 'primary']);"
+    for name, extra in [('', []), ('-primary-slug', [['eval', primary_slug]]),
+                        ('-primary-location', [['eval', "wp_update_term(990302, 'nav_menu', ['slug' => 'primary']); "
+                                                        "set_theme_mod('nav_menu_locations', ['primary' => 990301]);"]])]:
+        out.append((f'administrator:navigation-fallback-classic-menu{name}', 'administrator', 'GET', fallback,
+                    None, None, None, delete_setup + [['eval', no_navigation]] + extra))
     # Saving items in the menus editor: WP_REST_Menu_Items_Controller::
     # update_item (prepare_item_for_database merges the stored item, then
     # wp_update_nav_menu_item with its ID runs wp_update_post).
