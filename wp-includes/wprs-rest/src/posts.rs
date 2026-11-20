@@ -1212,12 +1212,9 @@ fn prepare_links<C: RestContext>(
             None => false,
         };
         if public || crate::can(ctx, b"read_post", &[Value::Int(featured)])? {
-            require_unhooked(ctx, "rest_route_for_post")?;
-            match attachment.as_ref().map(|row| field(row, "post_type")) {
-                Some(t) if t == b"attachment" => {}
-                _ => return unsupported("featured media that is not an attachment"),
-            }
-            let href = rest_url(ctx, format!("/wp/v2/media/{featured}").as_bytes())?;
+            // rest_url( rest_get_route_for_post( $featured_media ) ).
+            let route = crate::discovery::route_for_post(ctx, featured)?;
+            let href = rest_url(ctx, &route)?;
             add_link(
                 &mut links,
                 "https://api.w.org/featuredmedia",
