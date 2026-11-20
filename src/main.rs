@@ -2025,6 +2025,15 @@ impl wprs_blocks::render::RenderContext for Ctx {
         wprs_theme::layout::states(self, block, content)
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
+    fn render_block_visibility(
+        &mut self,
+        viewport: &wprs_php::Value,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::block_visibility::render(self, viewport, content)
+            .map(Some)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
     fn navigation_container_classes(
         &mut self,
         block: &wprs_php::Value,

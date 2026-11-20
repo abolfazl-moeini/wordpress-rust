@@ -200,6 +200,20 @@ VIEWPORT_CONTENT = (
     '<figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.png" alt=""/></figure><!-- /wp:image --></figure><!-- /wp:gallery -->'
 )
 
+VISIBILITY_CONTENT = (
+    '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"tablet":false,"mobile":false,"desktop":true}}}} -->'
+    '<p class="lead">Hidden on small screens</p><!-- /wp:paragraph -->'
+    '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"desktop":false,"wide":false}}}} -->'
+    '<p>Hidden on desktop</p><!-- /wp:paragraph -->'
+    '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"mobile":true,"tablet":0}}}} -->'
+    '<p>Visible everywhere</p><!-- /wp:paragraph -->'
+    '<!-- wp:image {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}} -->'
+    '<figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.png" alt=""/></figure><!-- /wp:image -->'
+    '<!-- wp:group {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}},"layout":{"type":"constrained"}} -->'
+    '<div class="wp-block-group"><!-- wp:image --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/b.png" alt=""/></figure>'
+    '<!-- /wp:image --></div><!-- /wp:group -->'
+)
+
 SAVES = [
     ('save-header', [
         ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header', {'id': 'twentytwentyfive//header', 'content': HEADER}),
@@ -335,6 +349,20 @@ SAVES = [
         ('GET', '/?p=1', None),
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
          {'id': '{gs}', 'settings': {'viewport': {'mobile': '40%', 'tablet': 700}}}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Viewport block visibility (block-supports/block-visibility.php):
+    # wp-block-hidden-<viewport> classes, their `display:none !important`
+    # rules in each breakpoint's media query (desktop included) and
+    # fetchpriority=auto on the hidden block's images.
+    ('save-viewport-visibility', [
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VISIBILITY_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '500px', 'tablet': '900px'}}}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '600px', 'tablet': '10px'}}}),
         ('GET', '/?p=1', None),
     ]),
     ('save-site-identity', [

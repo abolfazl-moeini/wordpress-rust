@@ -169,6 +169,15 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
+    /// wp_render_block_visibility_support for a non-empty
+    /// `metadata.blockVisibility.viewport` array. None keeps it explicit.
+    fn render_block_visibility(
+        &mut self,
+        _viewport: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
     /// navigation.php::block_core_navigation_add_support_classes_to_container
     /// for a non-empty core/navigation block. None keeps it explicit.
     fn navigation_container_classes(
@@ -1254,7 +1263,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_block_visibility_support",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let content = content_of(a);
             let block = block_of(a);
             let Some(t) = block_type_of(block) else {
@@ -1271,7 +1280,13 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 && !config.is_empty()
             {
                 let viewport = registry::array_get(config, &["viewport"]);
-                if !matches!(viewport, Some(Value::Array(v)) if !v.is_empty()) {
+                let Some(viewport @ Value::Array(v)) = viewport else {
+                    return Ok(Value::String(content));
+                };
+                if v.is_empty() {
+                    return Ok(Value::String(content));
+                }
+                if let Some(content) = ctx.render_block_visibility(viewport, &content)? {
                     return Ok(Value::String(content));
                 }
                 return unsupported("viewport block visibility");
