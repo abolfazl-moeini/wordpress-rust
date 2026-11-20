@@ -92,6 +92,10 @@ capabilities) and M5 (REST reads).
   auto-draft or trashed posts and pages is ported; other owned content,
   mail (reset, new user, password/email change) and the user-new.php and
   user-edit.php forms (random `data-pw`, owner rule pending) refuse.
+- Admin agent final note (2026-11-21): users.php also handles orderby=post_count
+  and role=a,b; plugins.php validates plugin paths (plugin_basename/validate_file).
+  Still refusing: orderby=meta_value, array users.php/plugins.php arguments,
+  plugin files needing real plugin PHP, themes-not-installed (PHP fatal).
 - Settings: options-discussion.php (with the forced-default avatar picker),
   options-media.php, options-privacy.php (set-privacy-page, missing/trashed
   page errors, create-privacy-page, the policy guide with its suggested

@@ -663,6 +663,9 @@ def programs(data):
         ('upload-filter-redirect', [admin_page(data, '/wp-admin/upload.php?mode=list&m=0&filter_action=Filter'
                                                '&_wp_http_referer=%2Fwp-admin%2Fupload.php%3Fmode%3Dlist&_wpnonce='
                                                + data['users']['administrator']['bulk_media_nonce'])]),
+        ('upload-filter-redirect-array', [admin_page(data, '/wp-admin/upload.php?mode=list&m=0&filter_action=Filter'
+                                                    '&_wp_http_referer%5B%5D=%2Fwp-admin%2Fupload.php&_wpnonce='
+                                                    + data['users']['administrator']['bulk_media_nonce'])]),
         ('upload-list-deleted-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&deleted=2')]),
         ('upload-list-detach-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&detach=1&paged=1')]),
         ('upload-list-message-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&message=1')]),

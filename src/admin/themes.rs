@@ -82,7 +82,8 @@ const TEMPLATES: &str = include_str!("templates/themes.html");
 pub(crate) const UPDATE_NOTICES: &str = include_str!("templates/update_notices.html");
 
 /// The query arguments themes.php reads.
-const KNOWN: [&str; 14] = [
+const KNOWN: [&str; 15] = [
+    "_wp_http_referer",
     "action",
     "stylesheet",
     "_wpnonce",
@@ -817,13 +818,13 @@ fn check_referer(
 ) -> Result<Option<Response>> {
     require_unhooked(ctx, "check_admin_referer")?;
     let nonce = request
-        .request("_wpnonce")
+        .request_slashed("_wpnonce")
         .map(|n| super::options::unslash(&n))
         .unwrap_or_default();
     if super::media_ajax::verify_nonce(ctx, &nonce, &lossy(action))? {
         return Ok(None);
     }
-    let referer = request.request("_wp_http_referer");
+    let referer = super::options::nonce_ays_referer(ctx, request);
     super::options::nonce_ays(ctx, admin, referer.as_deref()).map(Some)
 }
 

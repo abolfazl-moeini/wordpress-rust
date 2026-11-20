@@ -1260,7 +1260,7 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         // check_admin_referer( 'save-menu-locations' ).
         require_unhooked(ctx, "check_admin_referer")?;
         if !super::options::verify_nonce(ctx, &request, "save-menu-locations")? {
-            let referer = request.request("_wp_http_referer");
+            let referer = super::options::nonce_ays_referer(ctx, &request);
             return super::options::nonce_ays(ctx, &admin, referer.as_deref());
         }
         if wprs_theme::ThemeContext::theme_state(ctx)

@@ -219,7 +219,14 @@ fn args(request: &Request) -> Result<Args> {
         .map(|s| unslash(wprs_auth::pluggable::php_trim(&s)))
         .unwrap_or_default();
     let role = string("role")?.unwrap_or_default();
-    if !plain(&role) {
+    // A comma-separated role list is allowed (WP_User_Query splits on ',').
+    if !plain(
+        &role
+            .iter()
+            .copied()
+            .filter(|b| *b != b',')
+            .collect::<Vec<u8>>(),
+    ) {
         return unsupported("users.php roles outside plain identifiers");
     }
     let orderby = string("orderby")?;
@@ -255,7 +262,6 @@ fn orderby_column(orderby: &str) -> Result<Option<&'static str>> {
         "registered" | "user_registered" => "user_registered",
         "name" | "display_name" => "display_name",
         "ID" | "id" => "ID",
-        "post_count" => return unsupported("sorting users by post count"),
         "meta_value" | "meta_value_num" => return unsupported("sorting users by meta value"),
         _ => return Ok(None),
     }))
@@ -392,16 +398,33 @@ fn query_users(
                 seen.push(role);
             }
         }
-        from.push_str(&format!(
-            " INNER JOIN {p}usermeta ON ( {users}.ID = {p}usermeta.user_id )"
-        ));
-        if seen.len() > 1 {
-            return unsupported("users.php with several roles");
+        // WP_Meta_Query joins clauses connected by AND separately: the first
+        // on {p}usermeta, the rest on mt1, mt2, ... Users must match each role.
+        let mut clauses = Vec::new();
+        for (i, role) in seen.iter().enumerate() {
+            let alias = if i == 0 {
+                format!("{p}usermeta")
+            } else {
+                format!("mt{i}")
+            };
+            let table = if i == 0 {
+                alias.clone()
+            } else {
+                format!("{p}usermeta AS {alias}")
+            };
+            from.push_str(&format!(
+                " INNER JOIN {table} ON ( {users}.ID = {alias}.user_id )"
+            ));
+            let like = like_escape(format!("\"{role}\"").as_bytes());
+            clauses.push(format!(
+                "( {alias}.meta_key = '{p}capabilities' AND {alias}.meta_value LIKE '%{like}%' )"
+            ));
         }
-        let like = like_escape(format!("\"{}\"", seen[0]).as_bytes());
-        wheres.push_str(&format!(
-            " AND ( {p}usermeta.meta_key = '{p}capabilities' AND {p}usermeta.meta_value LIKE '%{like}%' )"
-        ));
+        if clauses.len() == 1 {
+            wheres.push_str(&format!(" AND {}", clauses[0]));
+        } else {
+            wheres.push_str(&format!(" AND ( {} )", clauses.join(" AND ")));
+        }
     }
     // The search, wrapped in '*' wildcards by the list table.
     if !args.search.is_empty() {
@@ -479,7 +502,26 @@ fn query_users(
             if part.is_empty() || part == "0" {
                 continue;
             }
-            if let Some(column) = orderby_column(part)? {
+            if part == "post_count" {
+                // The LEFT OUTER JOIN on published posts per author
+                // (get_posts_by_author_sql( 'post' )).
+                if orderby_array
+                    .iter()
+                    .any(|o: &String| o.starts_with("post_count "))
+                {
+                    return unsupported("repeated post_count sorting (duplicate JOIN alias)");
+                }
+                require_unhooked(ctx, "pub_priv_sql_capability")?;
+                let status = if can(ctx, "read_private_posts", &[])? {
+                    "post_status = 'publish' OR post_status = 'private'"
+                } else {
+                    "post_status = 'publish'"
+                };
+                from.push_str(&format!(
+                    " LEFT OUTER JOIN (SELECT post_author, COUNT(*) as post_count FROM {p}posts WHERE ( post_type = 'post' AND ( {status} ) ) GROUP BY post_author) p ON ({users}.ID = p.post_author)"
+                ));
+                orderby_array.push(format!("post_count {order}"));
+            } else if let Some(column) = orderby_column(part)? {
                 orderby_array.push(format!("{column} {order}"));
             }
         }
@@ -646,8 +688,16 @@ const KNOWN: &[&str] = &[
 
 /// users.php.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
-    let request =
-        Request::parse_with_lists(ctx, query, &["users", "delete_option", "reassign_user"])?;
+    let request = Request::parse_with_lists(
+        ctx,
+        query,
+        &[
+            "users",
+            "delete_option",
+            "reassign_user",
+            "_wp_http_referer",
+        ],
+    )?;
     for array in [&request.get, &request.post] {
         for (key, _) in array.iter() {
             let key = lossy(&key_text(key));
@@ -740,6 +790,15 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     if action.as_deref() == Some("\0") {
         return unsupported("array users.php actions");
     }
+    // The action branches read the referer as a string.
+    if action.is_some()
+        && matches!(
+            request.request_value("_wp_http_referer"),
+            Some(Value::Array(_))
+        )
+    {
+        return unsupported("users.php actions with an array _wp_http_referer");
+    }
     match action.as_deref() {
         Some("promote") => return promote(ctx, &mut admin, &request, &redirect),
         Some("dodelete") => return dodelete(ctx, &mut admin, &request, &redirect),
@@ -770,7 +829,11 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         _ => {}
     }
     // The default branch.
-    if matches!(request.get.get(&Key::from_bytes(b"_wp_http_referer".to_vec())), Some(Value::String(r)) if !r.is_empty() && r != b"0")
+    // ! empty( $_GET['_wp_http_referer'] ): a non-empty array counts too.
+    if request
+        .get
+        .get(&Key::from_bytes(b"_wp_http_referer".to_vec()))
+        .is_some_and(Value::to_bool)
     {
         let uri = ctx.request_uri.clone();
         let location = super::terms::remove_args(ctx, &["_wp_http_referer", "_wpnonce"], &uri)?;

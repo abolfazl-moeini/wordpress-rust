@@ -1768,40 +1768,17 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<S
 }
 
 /// wp_validate_redirect( $location, false ) for the referers the term forms
-/// carry: a root-relative path, or an absolute URL on the site's host.
-pub(crate) fn validated(ctx: &mut Ctx, location: Vec<u8>) -> Result<Vec<u8>> {
-    let home = page::option_bytes(ctx, "home")?;
-    let origin_end = home
-        .iter()
-        .enumerate()
-        .skip(8)
-        .find(|(_, b)| **b == b'/')
-        .map_or(home.len(), |(at, _)| at);
-    let origin = &home[..origin_end];
-    let path = if location.starts_with(b"/") && !location.starts_with(b"//") {
-        &location[..]
-    } else if location.starts_with(origin) && location[origin.len()..].starts_with(b"/") {
-        &location[origin.len()..]
-    } else {
-        return unsupported("term screen referers outside the site");
-    };
-    let lower = String::from_utf8_lossy(path).to_ascii_lowercase();
-    if !path
-        .iter()
-        .all(|b| b.is_ascii_alphanumeric() || b"-~+_.?#=&;,/:%!*[]()@".contains(b))
-        || lower.contains("%0d")
-        || lower.contains("%0a")
-    {
-        return unsupported("term screen referers that wp_sanitize_redirect changes");
-    }
-    Ok(location)
+/// carry: a root-relative path, or an absolute URL on the site's host, after
+/// wp_sanitize_redirect() has stripped what a location cannot hold.
+pub(crate) fn validated(ctx: &mut Ctx, location: Vec<u8>) -> Result<Option<Vec<u8>>> {
+    crate::login_post::wp_validate_redirect(ctx, &location)
 }
 
 /// wp_get_referer(): `_wp_http_referer`, else the Referer header, unless it
 /// is the current request.
 pub(crate) fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<Vec<u8>>> {
-    let raw = match request.request_value("_wp_http_referer") {
-        Some(Value::String(value)) if !value.is_empty() && value != b"0" => unslash(&value),
+    let raw = match request.request_slashed("_wp_http_referer") {
+        Some(value) if !value.is_empty() && value != b"0" => unslash(&value),
         _ => match ctx
             .http_referer
             .clone()
@@ -1816,7 +1793,7 @@ pub(crate) fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<
     if raw == uri || raw == [home.as_slice(), &uri].concat() {
         return Ok(None);
     }
-    validated(ctx, raw).map(Some)
+    validated(ctx, raw)
 }
 
 /// remove_query_arg( $keys, $url ).
@@ -2264,7 +2241,10 @@ fn edit_form(ctx: &mut Ctx, request: &Request, tax: &Tax, term: &Row) -> Result<
         };
         let mut html = format!("<p><strong>{message}</strong></p>");
         if !wp_http_referer.is_empty() {
-            let back = validated(ctx, wp_http_referer.clone())?;
+            let back = match validated(ctx, wp_http_referer.clone())? {
+                Some(back) => back,
+                None => login::admin_url(ctx, &format!("term.php?taxonomy={t}"), "admin")?,
+            };
             let back = esc_url(ctx, &back)?;
             html.push_str(&format!(
                 "<p><a href=\"{back}\">{}</a></p>",
@@ -2291,7 +2271,7 @@ fn edit_form(ctx: &mut Ctx, request: &Request, tax: &Tax, term: &Row) -> Result<
             if referer == uri || referer == [home.as_slice(), &uri].concat() {
                 String::new()
             } else {
-                let referer = validated(ctx, referer)?;
+                let referer = validated(ctx, referer)?.unwrap_or_default();
                 esc_attr(ctx, &referer)?
             }
         }
