@@ -1,8 +1,7 @@
 //! class-wp-rest-menu-items-controller.php create_item (with its permission
 //! check, prepare_item_for_database and prepare_item_for_response) and
 //! nav-menu.php wp_update_nav_menu_item / wp_setup_nav_menu_item, for
-//! custom-link and post_type menu items. Items of the post_type_archive and
-//! taxonomy types are not ported yet and fail with 501.
+//! menu items of every type; post type archives only for `post`.
 use crate::post_save::{self, Prepared};
 use crate::post_writes::{model_error, param};
 use crate::url::{add_query_arg, rest_url};
@@ -234,10 +233,7 @@ fn prepare_item<C: RestContext>(
     }
     let item_type = string_param(args, "type")?.unwrap_or_else(|| b"custom".to_vec());
     match item_type.as_slice() {
-        b"custom" | b"post_type" => {}
-        b"taxonomy" | b"post_type_archive" => {
-            return unsupported("menu items of the taxonomy and post type archive types");
-        }
+        b"custom" | b"post_type" | b"taxonomy" | b"post_type_archive" => {}
         _ => return unsupported("menu item type values outside the schema enum"),
     }
     let status = string_param(args, "status")?.unwrap_or_else(|| b"publish".to_vec());
@@ -296,12 +292,23 @@ fn prepare_item<C: RestContext>(
     // ! empty( $request['menus'] ): absint.
     let menu_id = int_arg(args, "menus", 0)?.unwrap_or(0);
     let mut errors = Vec::new();
-    // A post_type item without an object takes its post's type.
+    // A post_type or taxonomy item without an object takes its post's type
+    // or its term's taxonomy.
     if object.is_empty() && item_type == b"post_type" {
         match posts::get_post(ctx, object_id)? {
             Some(post) => object = crate::post_writes::field(&post, "post_type"),
             None => errors.push(error("rest_post_invalid_id", "Invalid post ID.", 400)),
         }
+    }
+    if object.is_empty() && item_type == b"taxonomy" {
+        match term_row(ctx, object_id, None)? {
+            Some(term) => object = crate::post_writes::field(&term, "taxonomy"),
+            None => errors.push(error("rest_term_invalid_id", "Invalid term ID.", 400)),
+        }
+    }
+    // A post type archive item needs a registered post type.
+    if item_type == b"post_type_archive" && !post_type_registered(&object)? {
+        errors.push(error("rest_post_invalid_type", "Invalid post type.", 400));
     }
     // The custom type requires a title and a url.
     let custom = item_type == b"custom";
@@ -349,6 +356,65 @@ fn prepare_item<C: RestContext>(
 }
 
 /// wp_get_nav_menu_object( $menu_id ): whether the nav_menu term exists.
+/// Core post types registered without REST support, which `type_objects`
+/// does not describe.
+const UNDESCRIBED_POST_TYPES: &[&[u8]] = &[
+    b"revision",
+    b"customize_changeset",
+    b"oembed_cache",
+    b"user_request",
+];
+
+/// get_post_type_object( $name ) is not null.
+fn post_type_registered(name: &[u8]) -> Result<bool, RestError> {
+    if UNDESCRIBED_POST_TYPES.contains(&name) {
+        return unsupported("post type archive menu items of post types without REST support");
+    }
+    Ok(crate::type_objects::post_type_args(&String::from_utf8_lossy(name)).is_some())
+}
+
+/// get_term( $id ) (any taxonomy) or get_term( $id, $taxonomy ): the term
+/// row, or None for a missing term or an unregistered taxonomy.
+fn term_row<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    taxonomy: Option<&[u8]>,
+) -> Result<Option<Row>, RestError> {
+    if id <= 0 {
+        return Ok(None);
+    }
+    if let Some(taxonomy) = taxonomy
+        && wprs_model::registry::taxonomy(taxonomy).is_none()
+    {
+        return Ok(None);
+    }
+    require_unhooked(ctx, "get_term")?;
+    let prefix = ctx.table_prefix();
+    let rows: Vec<Row> = ctx
+        .query_rows(&format!(
+            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id}"
+        ))?
+        .into_iter()
+        .filter(|row| {
+            let tax = crate::post_writes::field(row, "taxonomy");
+            taxonomy.is_none_or(|wanted| tax == wanted)
+        })
+        .collect();
+    match rows.len() {
+        0 => Ok(None),
+        1 => {
+            let row = rows.into_iter().next().unwrap_or_default();
+            let tax = crate::post_writes::field(&row, "taxonomy");
+            if wprs_model::registry::taxonomy(&tax).is_none() {
+                return Ok(None);
+            }
+            require_unhooked(ctx, &format!("get_{}", String::from_utf8_lossy(&tax)))?;
+            Ok(Some(row))
+        }
+        _ => unsupported("menu items of terms shared between taxonomies"),
+    }
+}
+
 fn menu_exists<C: RestContext>(ctx: &mut C, menu_id: i64) -> Result<bool, RestError> {
     let prefix = ctx.table_prefix();
     Ok(!ctx
@@ -406,13 +472,32 @@ fn insert_nav_menu_item<C: RestContext>(
     let mut description = item.description.clone();
     let mut original_parent = 0;
     if !custom {
-        // The post_type branch: the item keeps no URL, and a title equal to
-        // its post's is stored empty.
+        // The item keeps no URL, and a title equal to its object's is
+        // stored empty.
         let mut original_title = Vec::new();
-        if let Some(original) = posts::get_post(ctx, item.object_id)? {
-            original_parent =
-                Value::String(crate::post_writes::field(&original, "post_parent")).to_int();
-            original_title = crate::post_writes::field(&original, "post_title");
+        match item.item_type.as_slice() {
+            b"taxonomy" => {
+                if let Some(term) = term_row(ctx, item.object_id, Some(&item.object))? {
+                    original_parent =
+                        Value::String(crate::post_writes::field(&term, "parent")).to_int();
+                    original_title = crate::post_writes::field(&term, "name");
+                }
+            }
+            b"post_type" => {
+                if let Some(original) = posts::get_post(ctx, item.object_id)? {
+                    original_parent =
+                        Value::String(crate::post_writes::field(&original, "post_parent")).to_int();
+                    original_title = crate::post_writes::field(&original, "post_title");
+                }
+            }
+            _ => {
+                let name = String::from_utf8_lossy(&item.object).into_owned();
+                if post_type_registered(&item.object)?
+                    && let Some(label) = crate::type_objects::post_type_archives_label(ctx, &name)?
+                {
+                    original_title = label.into_bytes();
+                }
+            }
         }
         if title.contains(&b'\\') {
             return unsupported("wp_unslash of menu item titles with backslashes");
@@ -582,10 +667,61 @@ fn setup_nav_menu_item<C: RestContext>(
     // Any type but post_type, post_type_archive and taxonomy (an empty one
     // too) takes the custom-link branch.
     let (title, url, type_label) = match item_type.as_slice() {
-        b"post_type_archive" | b"taxonomy" => {
-            return unsupported(
-                "responses for menu items of the taxonomy and post type archive types",
-            );
+        b"post_type_archive" => {
+            if object != b"post" {
+                // Other core types have no archive link (false) or a
+                // description, and an unregistered one leaves the title unset.
+                return unsupported("post type archive menu items of types other than post");
+            }
+            let title = if post_title.is_empty() {
+                crate::type_objects::post_type_archives_label(ctx, "post")?
+                    .unwrap_or_default()
+                    .into_bytes()
+            } else {
+                post_title
+            };
+            (
+                title,
+                post_archive_link(ctx)?,
+                b"Post Type Archive".to_vec(),
+            )
+        }
+        b"taxonomy" => {
+            let object_name = String::from_utf8_lossy(&object).into_owned();
+            let type_label = if wprs_model::registry::taxonomy(&object).is_some() {
+                match crate::type_objects::taxonomy_singular_name(ctx, &object_name)? {
+                    Some(label) => label.into_bytes(),
+                    None => return unsupported("menu items of this taxonomy"),
+                }
+            } else {
+                invalid = true;
+                object.clone()
+            };
+            let (url, original_title) = match term_row(ctx, object_id, Some(&object))? {
+                Some(term) => {
+                    let Some(tax) = crate::terms::by_name(&object) else {
+                        return unsupported("term links of this taxonomy");
+                    };
+                    let url = crate::terms::term_link(ctx, tax, &term)?;
+                    (url, crate::post_writes::field(&term, "name"))
+                }
+                None => {
+                    invalid = true;
+                    (Vec::new(), Vec::new())
+                }
+            };
+            let original_title = if original_title.is_empty() {
+                // sprintf( '#%d (no title)', $menu_item->object_id ).
+                format!("#{object_id} (no title)").into_bytes()
+            } else {
+                original_title
+            };
+            let title = if post_title.is_empty() {
+                original_title
+            } else {
+                post_title
+            };
+            (title, url, type_label)
         }
         b"post_type" => {
             let object_name = String::from_utf8_lossy(&object).into_owned();
@@ -747,6 +883,20 @@ pub(crate) fn item_response<C: RestContext + 'static>(
     Ok(response)
 }
 
+/// get_post_type_archive_link( 'post' ): the posts page or the home URL.
+fn post_archive_link<C: RestContext>(ctx: &mut C) -> Result<Vec<u8>, RestError> {
+    require_unhooked(ctx, "post_type_archive_link")?;
+    let show = wprs_options::get(ctx, "show_on_front", None)?;
+    let page_for_posts = wprs_options::get(ctx, "page_for_posts", None)?;
+    if show == text(b"page") && page_for_posts.to_bool() {
+        return match posts::get_post(ctx, page_for_posts.to_int())? {
+            Some(page) => Ok(wprs_feeds::content::get_permalink(ctx, &page)?),
+            None => unsupported("a missing page_for_posts page"),
+        };
+    }
+    Ok(wprs_feeds::content::home_url(ctx, b"")?)
+}
+
 /// WP_REST_Menu_Items_Controller::prepare_links: the posts controller's
 /// links (no author, replies, revisions or attachments for nav_menu_item)
 /// and, for a post_type item, its linked object.
@@ -773,6 +923,33 @@ fn prepare_links<C: RestContext>(
             ("embeddable".into(), Value::Bool(true)),
         ],
     );
+    if item.object_id != 0 && item.item_type == b"taxonomy" {
+        // rest_get_route_for_term( $object_id ) and
+        // get_term_field( 'taxonomy', $object_id ).
+        if let Some(term) = term_row(ctx, item.object_id, None)? {
+            let ty = crate::post_writes::field(&term, "taxonomy");
+            let route = match crate::terms::by_name(&ty) {
+                Some(tax) if !tax.rest_base.is_empty() => {
+                    require_unhooked(ctx, "rest_route_for_taxonomy_items")?;
+                    require_unhooked(ctx, "rest_route_for_term")?;
+                    format!("/wp/v2/{}/{}", tax.rest_base, item.object_id)
+                }
+                _ => String::new(),
+            };
+            if !route.is_empty() {
+                let href = rest_url(ctx, route.as_bytes())?;
+                add_link(
+                    &mut links,
+                    "https://api.w.org/menu-item-object",
+                    href,
+                    vec![
+                        ("taxonomy".into(), text(&ty)),
+                        ("embeddable".into(), Value::Bool(true)),
+                    ],
+                );
+            }
+        }
+    }
     if item.object_id != 0 && item.item_type == b"post_type" {
         let path = crate::discovery::route_for_post(ctx, item.object_id)?;
         // get_post_type( $object_id ).

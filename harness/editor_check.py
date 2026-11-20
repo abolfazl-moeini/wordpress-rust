@@ -616,6 +616,27 @@ def requests(data):
                        ('page-bad-type', {'type': 'post_type', 'object': 'nosuch', 'object_id': 990321})]:
         out.append((f'administrator:menu-item-create-{name}', 'administrator', 'POST', items, body,
                     None, None, [['eval', menu], ['eval', pages]]))
+    # Term and post type archive links (the taxonomy and post_type_archive
+    # branches of the same functions).
+    terms = ("global $wpdb; foreach ([[990331, 'News', 'news', 'category', 0], "
+             "[990332, 'Local', 'local', 'category', 990331], [990333, 'Tips', 'tips', 'post_tag', 0]] "
+             "as [$id, $name, $slug, $tax, $parent]) { $wpdb->insert($wpdb->terms, ['term_id' => $id, "
+             "'name' => $name, 'slug' => $slug]); $wpdb->insert($wpdb->term_taxonomy, ['term_taxonomy_id' => $id, "
+             "'term_id' => $id, 'taxonomy' => $tax, 'description' => '', 'parent' => $parent, 'count' => 0]); } "
+             "clean_term_cache([990331, 990332, 990333]);")
+    news = {'type': 'taxonomy', 'object': 'category', 'object_id': 990331, 'title': 'News'}
+    for name, body in [('category', news),
+                       ('category-renamed', {**news, 'title': 'Latest'}),
+                       ('category-no-object', {'type': 'taxonomy', 'object_id': 990332}),
+                       ('tag-no-object', {'type': 'taxonomy', 'object_id': 990333, 'status': 'draft'}),
+                       ('term-missing', {'type': 'taxonomy', 'object_id': 999999}),
+                       ('term-bad-taxonomy', {'type': 'taxonomy', 'object': 'nosuch', 'object_id': 990331}),
+                       ('archive-post', {'type': 'post_type_archive', 'object': 'post'}),
+                       ('archive-post-titled', {'type': 'post_type_archive', 'object': 'post', 'title': 'Blog'}),
+                       ('archive-no-object', {'type': 'post_type_archive'}),
+                       ('archive-bad-type', {'type': 'post_type_archive', 'object': 'nosuch'})]:
+        out.append((f'administrator:menu-item-create-{name}', 'administrator', 'POST', items, body,
+                    None, None, [['eval', menu], ['eval', terms]]))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs

@@ -1042,3 +1042,38 @@ pub(crate) fn post_type_singular_name<C: RestContext>(
         get(&labels, "singular_name").cloned().unwrap_or_default(),
     ))
 }
+
+/// get_post_type_object( $name )->labels->archives; None for a post type
+/// that is not registered.
+pub(crate) fn post_type_archives_label<C: RestContext>(
+    ctx: &mut C,
+    name: &str,
+) -> Result<Option<String>, RestError> {
+    let Some(ty) = post_type_args(name) else {
+        return Ok(None);
+    };
+    let labels = post_type_labels(ctx, ty)?;
+    Ok(Some(get(&labels, "archives").cloned().unwrap_or_default()))
+}
+
+/// get_taxonomy( $name )->labels->singular_name for a taxonomy whose
+/// registration this module carries.
+pub(crate) fn taxonomy_singular_name<C: RestContext>(
+    ctx: &mut C,
+    name: &str,
+) -> Result<Option<String>, RestError> {
+    let Some(tax) = taxonomy_args(name) else {
+        return Ok(None);
+    };
+    let edit = taxonomy_edit(ctx, tax)?;
+    let labels = match &edit.labels {
+        Value::Object { properties, .. } | Value::Array(properties) => properties.clone(),
+        _ => PhpArray::new(),
+    };
+    Ok(
+        match labels.get(&Key::from_bytes(b"singular_name".to_vec())) {
+            Some(Value::String(s)) => Some(String::from_utf8_lossy(s).into_owned()),
+            _ => Some(String::new()),
+        },
+    )
+}
