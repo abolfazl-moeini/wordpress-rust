@@ -38,9 +38,11 @@ fn require_unhooked<C: ThemeContext>(ctx: &mut C, hook: &str) -> Result<(), Them
 }
 
 fn main_query<C: ThemeContext>(ctx: &mut C) -> Result<wprs_query::wp_query::WpQuery, ThemeError> {
+    // REST requests end in parse_request, before WP::query_posts, so the
+    // global $wp_query stays the fresh WP_Query from wp-settings.php.
     match ctx.theme_state().main.clone() {
         Some(main) => Ok(main),
-        None => unsupported("query blocks without a main query"),
+        None => Ok(wprs_query::wp_query::WpQuery::default()),
     }
 }
 
@@ -972,8 +974,15 @@ pub(crate) fn default_base_format<C: ThemeContext>(
 ) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
     let first = decode_esc_url(&pagenum_link(ctx, 1)?)?;
     let base_url = first.split(|c| *c == b'?').next().unwrap_or_default();
-    let base = [trailingslashit(base_url).as_slice(), b"%_%"].concat();
     let rw = wprs_feeds::permalinks::rewrite(ctx)?;
+    // Sites whose permalinks end without a slash link /page/2, not /page/2/.
+    let no_slashes = rw.using_permalinks() && !rw.use_trailing_slashes;
+    let base = if no_slashes {
+        wprs_feeds::permalinks::untrailingslashit(base_url.to_vec())
+    } else {
+        trailingslashit(base_url)
+    };
+    let base = [base.as_slice(), b"%_%"].concat();
     let mut format = Vec::new();
     if rw.using_index_permalinks() && !first.windows(9).any(|w| w == b"index.php") {
         format.extend(b"index.php/");
@@ -987,6 +996,13 @@ pub(crate) fn default_base_format<C: ThemeContext>(
         format.extend(tail);
     } else {
         format.extend(b"?paged=%#%");
+    }
+    if no_slashes {
+        let trimmed = format
+            .iter()
+            .position(|c| *c != b'/')
+            .map_or(Vec::new(), |i| format[i..].to_vec());
+        format = [b"/".as_slice(), &trimmed].concat();
     }
     Ok((base, format))
 }

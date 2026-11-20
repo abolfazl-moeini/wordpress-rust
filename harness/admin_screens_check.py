@@ -43,7 +43,7 @@ PATHS = ['/wp-admin/tools.php', '/wp-admin/', '/wp-admin/index.php', '/wp-admin/
          '/wp-admin/edit.php?post_type=page&post_status=draft', '/wp-admin/edit.php?post_type=page&post_status=trash',
          '/wp-admin/edit.php?post_type=page&orderby=title&order=desc', '/wp-admin/edit.php?post_type=page&s=Harness',
          '/wp-admin/edit.php?post_type=page&paged=2',
-         '/wp-admin/options-reading.php', '/wp-admin/media-new.php',
+         '/wp-admin/options-reading.php', '/wp-admin/options-permalink.php', '/wp-admin/media-new.php',
          # The Media Library grid: the default mode, the mode switch (stored
          # as a user option) and the search box value.
          '/wp-admin/upload.php', '/wp-admin/upload.php?mode=grid', '/wp-admin/upload.php?s=pixel%20%22q%22',
@@ -87,6 +87,27 @@ ADMIN_EMAIL_STEPS = [
     ('dismiss', 'GET', '/wp-admin/options.php?dismiss=new_admin_email&_wpnonce={nonce}', None),
     ('request-again', 'POST', '/wp-admin/options.php', 'hash'),
     ('confirm', 'GET', '/wp-admin/options.php?adminhash={hash}', 'notice'),
+]
+# The permalink settings form (options-permalink.php), last: a custom
+# structure with a category base, the settings-updated screen (which
+# flushes the regenerated rewrite rules), a stale nonce, then a default
+# structure and back to plain. (case name, method, path, form fields).
+PERMALINK_STEPS = [
+    ('custom', 'POST', '/wp-admin/options-permalink.php',
+     {'selection': 'custom', 'permalink_structure': '//%postname%#/', 'category_base': 'topics//x', 'tag_base': ''}),
+    ('custom-screen', 'GET', '/wp-admin/options-permalink.php?settings-updated=true', None),
+    # The regenerated rules route a category archive under the base.
+    ('custom-category-archive', 'GET', '/topics/x/uncategorized/', None),
+    ('bad-nonce', 'POST', '/wp-admin/options-permalink.php',
+     {'selection': '', 'permalink_structure': '', 'category_base': '', 'tag_base': ''}),
+    ('day-name', 'POST', '/wp-admin/options-permalink.php',
+     {'selection': '/index.php/%year%/%monthnum%/%day%/%postname%/', 'permalink_structure': '/ignored/%postname%/',
+      'category_base': '', 'tag_base': 'labels'}),
+    ('day-name-screen', 'GET', '/wp-admin/options-permalink.php?settings-updated=true', None),
+    ('day-name-tag-archive', 'GET', '/index.php/labels/wprs-tag/', None),
+    ('plain', 'POST', '/wp-admin/options-permalink.php',
+     {'selection': '', 'permalink_structure': '', 'category_base': '', 'tag_base': ''}),
+    ('plain-screen', 'GET', '/wp-admin/options-permalink.php', None),
 ]
 ADMINHASH = re.compile(rb'options\.php\?adminhash=([0-9a-f]{32})')
 # Screens compared after the form posts: the settings-updated notice reads and
@@ -164,6 +185,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     ids += [f'admin:form:{role}:{name}' for name, roles, _ in FORMS for role in roles]
     ids += [f'admin:screen:{role}:{path}' for path, roles in AFTER_FORMS_PATHS for role in roles]
     ids += [f'admin:email:administrator:{name}' for name, *_ in ADMIN_EMAIL_STEPS]
+    ids += [f'admin:permalink:administrator:{name}' for name, *_ in PERMALINK_STEPS]
     if selected is not None and selected not in ids:
         return []
     port = instance.ports()[1]
@@ -250,6 +272,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             forms = [f'admin:form:{role}:{name}' for name, roles, _ in FORMS for role in roles]
             forms += [f'admin:screen:{role}:{path}' for path, roles in AFTER_FORMS_PATHS for role in roles]
             forms += [f'admin:email:administrator:{name}' for name, *_ in ADMIN_EMAIL_STEPS]
+            forms += [f'admin:permalink:administrator:{name}' for name, *_ in PERMALINK_STEPS]
             if selected is None or selected in forms:
                 options = json.loads(payload.read_text())['options']
                 third = []
@@ -313,6 +336,27 @@ def cases(native, root, local, binary, config, selected, fetch):
                                                      [instance.reference_base(), base])
                         diffs = differences(normalized(reference), normalized(actual))
                         diffs += admin_email_mail(native, root, local, mail, hashes if mail == 'hash' else None)
+                        third.append({'id': case_id, 'kind': 'admin', 'passed': not diffs, 'path': path.split('?')[0],
+                                      'reference_status': reference['status'], 'wprs_status': actual['status'],
+                                      'differences': diffs})
+                    # The permalink form; the steps depend on each other.
+                    for name, method, path, fields in PERMALINK_STEPS:
+                        case_id = f'admin:permalink:administrator:{name}'
+                        if selected is not None and not selected.startswith('admin:permalink:'):
+                            continue
+                        role = 'administrator'
+                        headers = {'Cookie': users[role]['cookie'], 'User-Agent': 'wprs-harness-admin'}
+                        body = None
+                        if method == 'POST':
+                            from urllib.parse import urlencode
+                            nonce = '0123456789' if name == 'bad-nonce' else users[role]['nonces']['update-permalink']
+                            body = urlencode({'_wpnonce': nonce, '_wp_http_referer': '/wp-admin/options-permalink.php',
+                                              **fields, 'submit': 'Save Changes'}).encode()
+                            headers['Content-Type'] = 'application/x-www-form-urlencoded'
+                        time.sleep(1.02 - time.time() % 1)
+                        reference, actual = pool.map(lambda origin: fetch(origin, path, headers, method, body),
+                                                     [instance.reference_base(), base])
+                        diffs = differences(normalized(reference), normalized(actual))
                         third.append({'id': case_id, 'kind': 'admin', 'passed': not diffs, 'path': path.split('?')[0],
                                       'reference_status': reference['status'], 'wprs_status': actual['status'],
                                       'differences': diffs})

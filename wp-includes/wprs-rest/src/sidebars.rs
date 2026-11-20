@@ -25,7 +25,7 @@ fn key_bytes(key: &Key) -> Vec<u8> {
 
 /// The core widget classes wp_widgets_init() registers, in order:
 /// (id_base, option_name, alt_option_name).
-const CORE_WIDGETS: &[(&str, &str, Option<&str>)] = &[
+pub(crate) const CORE_WIDGETS: &[(&str, &str, Option<&str>)] = &[
     ("pages", "widget_pages", None),
     ("calendar", "widget_calendar", None),
     ("archives", "widget_archives", None),

@@ -179,7 +179,23 @@ pub fn render<C: ThemeContext>(
         .as_ref()
         .is_some_and(|q| q.flags.is_feed)
     {
-        return unsupported("gallery shortcode in feeds");
+        // is_feed(): one attachment link (or image) per line.
+        let link = get("link");
+        let mut output = b"\n".to_vec();
+        for attachment in &attachments {
+            if !empty(&link) {
+                if link == b"none" {
+                    // wp_get_attachment_image( ..., $attr ) with the shortcode's
+                    // own attributes as image attributes.
+                    return unsupported("feed galleries without links");
+                }
+                output.extend(attachment_link(ctx, attachment, &get("size"), false, &[])?);
+            } else {
+                output.extend(attachment_link(ctx, attachment, &get("size"), true, &[])?);
+            }
+            output.push(b'\n');
+        }
+        return Ok(output);
     }
     let columns = Value::String(get("columns")).to_int();
     let size = get("size");

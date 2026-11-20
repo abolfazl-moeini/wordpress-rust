@@ -930,6 +930,11 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         Handler::new("/wp/v2/wp_pattern_category", READABLE, |ctx, c| {
             get_items(ctx, &WP_PATTERN_CATEGORY, c.query)
         }),
+        Handler::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_item(ctx, &WP_PATTERN_CATEGORY, c.matched, c.query),
+        ),
     ]
 }
 

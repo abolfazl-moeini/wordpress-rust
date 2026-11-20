@@ -111,7 +111,10 @@ fn prepare<C: RestContext>(
 }
 
 /// _inject_theme_attribute_in_template_part_block over the pattern blocks.
-fn inject_theme(mut blocks: Vec<wprs_blocks::Block>, stylesheet: &str) -> Vec<wprs_blocks::Block> {
+pub(crate) fn inject_theme(
+    mut blocks: Vec<wprs_blocks::Block>,
+    stylesheet: &str,
+) -> Vec<wprs_blocks::Block> {
     fn visit(blocks: &mut [wprs_blocks::Block], stylesheet: &str) {
         for block in blocks {
             if block.name.as_deref() == Some(b"core/template-part")

@@ -9,6 +9,7 @@
 //! ported and raise [`RestError::Unsupported`] before any output is produced.
 //! Routes that are registered by core but not ported also raise Unsupported,
 //! so an unported endpoint is never reported as `rest_no_route`.
+mod batch;
 mod block_patterns;
 mod comment_deletes;
 pub use comment_deletes::{
@@ -167,6 +168,13 @@ pub trait RestContext:
     /// WP_Site_Health::get_test_{check}() for the REST test routes.
     fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
         Err(format!("the Site Health {check} test"))
+    }
+    /// WP_Debug_Data::get_sizes() shaped as the directory-sizes route returns
+    /// it; Err(sizes) when the total is not available.
+    fn site_health_sizes(
+        &mut self,
+    ) -> Result<Result<serde_json::Value, serde_json::Value>, String> {
+        Err("Site Health directory sizes".into())
     }
     /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
@@ -401,6 +409,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp-site-health/v1/tests/dotorg-communication"
                 | "/wp-site-health/v1/tests/authorization-header"
                 | "/wp-site-health/v1/tests/page-cache"
+                | "/wp-site-health/v1/directory-sizes"
                 | "/wp/v2/settings"
                 | "/wp/v2/menu-locations"
                 | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
@@ -422,6 +431,8 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp/v2/categories"
                 | "/wp/v2/tags"
                 | "/wp/v2/wp_pattern_category"
+                | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
+                | "/batch/v1"
                 | "/wp/v2/menus"
                 | font_families::FAMILIES
                 | font_families::FAMILY
@@ -434,6 +445,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                 | r"/wp/v2/tags/(?P<id>[\d]+)"
                 | "/wp/v2/types"
+                | "/wp/v2/search"
                 | "/wp/v2/themes"
                 | "/wp/v2/templates/lookup"
                 | "/wp/v2/templates"
@@ -915,7 +927,23 @@ fn dispatch<C: RestContext + 'static>(
     get: &PhpArray,
 ) -> Result<RestResponse, RestError> {
     let (arguments, multipart) = request_arguments(ctx, route, method, get)?;
-    let get = &arguments;
+    dispatch_request(ctx, route, method, &arguments, multipart.as_ref(), false)?
+        .ok_or_else(|| RestError::Unsupported("REST dispatch without a response".into()))
+}
+
+/// WP_REST_Server::dispatch for a request whose parameters are already
+/// merged. With `validate_only` (the first pass of serve_batch_request_v1),
+/// a request that passes has_valid_params and sanitize_params returns None
+/// before its permission check.
+pub(crate) fn dispatch_request<C: RestContext + 'static>(
+    ctx: &mut C,
+    route: &[u8],
+    method: &str,
+    arguments: &PhpArray,
+    multipart: Option<&media_writes::Multipart>,
+    validate_only: bool,
+) -> Result<Option<RestResponse>, RestError> {
+    let get = arguments;
     for name in [
         "rest_pre_dispatch",
         "rest_request_before_callbacks",
@@ -925,15 +953,17 @@ fn dispatch<C: RestContext + 'static>(
         require_unhooked(ctx, name)?;
     }
     if method == "OPTIONS" {
-        return options::handle(ctx, route);
+        return options::handle(ctx, route).map(Some);
     }
     let Some(matched) = match_route(ctx, route, method)? else {
-        return Ok(RestErrorResponse {
-            code: "rest_no_route",
-            message: "No route was found matching the URL and request method.",
-            status: 404,
-        }
-        .into_response());
+        return Ok(Some(
+            RestErrorResponse {
+                code: "rest_no_route",
+                message: "No route was found matching the URL and request method.",
+                status: 404,
+            }
+            .into_response(),
+        ));
     };
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
         && !logged_in_ported(routes::ROUTES[matched.index].0)
@@ -997,7 +1027,7 @@ fn dispatch<C: RestContext + 'static>(
         Ok(query) => query,
         Err(mut response) => {
             response.matched_route = Some(matched.index);
-            return Ok(response);
+            return Ok(Some(response));
         }
     };
     let route_pattern = routes::ROUTES[matched.index].0;
@@ -1034,7 +1064,7 @@ fn dispatch<C: RestContext + 'static>(
             ]));
             response.status = 400;
             response.matched_route = Some(matched.index);
-            return Ok(response);
+            return Ok(Some(response));
         }
     }
     if method == "GET"
@@ -1042,7 +1072,7 @@ fn dispatch<C: RestContext + 'static>(
         && let Some(mut response) = url_details::validate_params(ctx, get)?
     {
         response.matched_route = Some(matched.index);
-        return Ok(response);
+        return Ok(Some(response));
     }
     if method == "GET"
         && route_pattern == oembed::EMBED
@@ -1061,7 +1091,7 @@ fn dispatch<C: RestContext + 'static>(
         ]));
         response.status = 400;
         response.matched_route = Some(matched.index);
-        return Ok(response);
+        return Ok(Some(response));
     }
     if method == "GET" && route_pattern == "/wp/v2/view-config" {
         // WP_REST_Request::has_valid_params: required arguments come first.
@@ -1092,7 +1122,7 @@ fn dispatch<C: RestContext + 'static>(
             ]));
             response.status = 400;
             response.matched_route = Some(matched.index);
-            return Ok(response);
+            return Ok(Some(response));
         }
     }
     if method == "POST"
@@ -1113,7 +1143,7 @@ fn dispatch<C: RestContext + 'static>(
         ]));
         response.status = 400;
         response.matched_route = Some(matched.index);
-        return Ok(response);
+        return Ok(Some(response));
     }
     if method == "POST"
         && matches!(
@@ -1125,22 +1155,24 @@ fn dispatch<C: RestContext + 'static>(
         && let Some(mut response) = media_sideload::validate_params(ctx, route_pattern, get)?
     {
         response.matched_route = Some(matched.index);
-        return Ok(response);
+        return Ok(Some(response));
     }
     let files: &[(Vec<u8>, media_writes::UploadedFile)] =
-        multipart.as_ref().map_or(&[], |m| m.files.as_slice());
+        multipart.map_or(&[], |m| m.files.as_slice());
     if let Some(mut response) = templates::validate_params(route_pattern, method, get)? {
         response.matched_route = Some(matched.index);
-        return Ok(response);
+        return Ok(Some(response));
     }
     if let Some(mut response) =
         font_families::validate_params(ctx, route_pattern, method, get, files)?
     {
         response.matched_route = Some(matched.index);
-        return Ok(response);
+        return Ok(Some(response));
+    }
+    if validate_only {
+        return Ok(None);
     }
     let upload_type = multipart
-        .as_ref()
         .and_then(|m| m.file.as_ref())
         .map(|f| f.mime.clone());
     let allowed = permission(ctx, &matched, method, &query, get, upload_type.as_deref())?;
@@ -1161,7 +1193,7 @@ fn dispatch<C: RestContext + 'static>(
                         matched: &matched,
                         query: &query,
                         args: get,
-                        multipart: multipart.as_ref(),
+                        multipart,
                         files,
                     },
                 ),
@@ -1174,7 +1206,7 @@ fn dispatch<C: RestContext + 'static>(
         Err(error) => error.into_response(),
     };
     response.matched_route = Some(matched.index);
-    Ok(response)
+    Ok(Some(response))
 }
 
 fn params_is_list(array: &PhpArray) -> bool {
@@ -1297,11 +1329,12 @@ fn embed_request<C: RestContext + 'static>(ctx: &mut C, href: &[u8]) -> Result<V
 }
 
 /// rest_send_allow_header for a dispatched request.
-fn send_allow_header<C: RestContext + 'static>(
+pub(crate) fn send_allow_header<C: RestContext + 'static>(
     ctx: &mut C,
     route: &[u8],
     method: &str,
     get: &PhpArray,
+    arguments: Option<&PhpArray>,
     result: &mut RestResponse,
 ) -> Result<(), RestError> {
     if let Some(index) = result.matched_route {
@@ -1337,6 +1370,8 @@ fn send_allow_header<C: RestContext + 'static>(
         let empty = PhpArray::new();
         let arguments = if matches!(method, "GET" | "OPTIONS") {
             empty
+        } else if let Some(arguments) = arguments {
+            arguments.clone()
         } else {
             request_arguments(ctx, route, method, get)?.0
         };
@@ -1357,7 +1392,7 @@ fn send_allow_header<C: RestContext + 'static>(
 
 /// rest_filter_response_fields, then WP_REST_Server::response_to_data with
 /// `_embed` (links and embedded resources).
-fn response_to_data<C: RestContext + 'static>(
+pub(crate) fn response_to_data<C: RestContext + 'static>(
     ctx: &mut C,
     get: &PhpArray,
     result: RestResponse,
@@ -1593,7 +1628,7 @@ pub fn serve<C: RestContext + 'static>(
     // rest_post_dispatch: rest_send_allow_header, then rest_filter_response_fields
     // (a no-op without `_fields`).
     require_unhooked(ctx, "rest_post_dispatch")?;
-    send_allow_header(ctx, &route, &method, get, &mut result)?;
+    send_allow_header(ctx, &route, &method, get, None, &mut result)?;
     for (name, value) in &result.headers {
         send_header(&mut headers, name, value.clone());
     }
@@ -1761,7 +1796,7 @@ pub fn preload<C: RestContext + 'static>(
         if result.status != 200 {
             continue;
         }
-        send_allow_header(ctx, route.as_bytes(), method, &get, &mut result)?;
+        send_allow_header(ctx, route.as_bytes(), method, &get, None, &mut result)?;
         let mut headers = PhpArray::new();
         for (name, value) in &result.headers {
             // The collections pass (int) totals to WP_REST_Response::header.

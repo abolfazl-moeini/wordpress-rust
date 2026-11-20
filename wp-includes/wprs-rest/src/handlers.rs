@@ -110,6 +110,7 @@ impl<C> Permission<C> {
 /// has at most one handler.
 fn all<C: RestContext + 'static>() -> Vec<Handler<C>> {
     [
+        crate::batch::handlers(),
         crate::block_patterns::handlers(),
         crate::comment_writes::handlers(),
         crate::comments::handlers(),
@@ -163,6 +164,7 @@ pub(crate) fn find<C: RestContext + 'static>(route: &str, method: &str) -> Optio
 /// method pair has at most one.
 fn all_permissions<C: RestContext>() -> Vec<Permission<C>> {
     [
+        crate::batch::permissions(),
         crate::block_patterns::permissions(),
         crate::comment_writes::permissions(),
         crate::comments::permissions(),
@@ -192,17 +194,10 @@ fn all_permissions<C: RestContext>() -> Vec<Permission<C>> {
         crate::view_config::permissions(),
         crate::widget_types::permissions(),
         crate::widgets::permissions(),
-        server_permissions(),
     ]
     .into_iter()
     .flatten()
     .collect()
-}
-
-/// WP_REST_Server's own routes.
-fn server_permissions<C: RestContext>() -> Vec<Permission<C>> {
-    // The batch route registers no permission_callback.
-    vec![Permission::new("/batch/v1", CREATABLE, |_, _| Ok(Ok(())))]
 }
 
 /// The ported permission callback for `method` on `route`, if any.

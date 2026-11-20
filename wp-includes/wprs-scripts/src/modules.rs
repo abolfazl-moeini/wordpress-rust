@@ -5,15 +5,17 @@
 use crate::{Dependencies, ScriptError, ScriptsContext, unsupported};
 use std::sync::OnceLock;
 
-struct Module {
-    id: String,
-    src: String,
-    version: Option<String>,
+pub struct Module {
+    pub id: String,
+    pub src: String,
+    pub version: Option<String>,
     /// (id, import type).
-    dependencies: Vec<(String, String)>,
+    pub dependencies: Vec<(String, String)>,
+    pub in_footer: bool,
+    pub fetchpriority: &'static str,
 }
 
-fn registry() -> &'static Vec<Module> {
+pub fn registry() -> &'static [Module] {
     static DATA: OnceLock<Vec<Module>> = OnceLock::new();
     DATA.get_or_init(|| {
         let document: serde_json::Value =
@@ -27,6 +29,13 @@ fn registry() -> &'static Vec<Module> {
                 id: m["id"].as_str().expect("id").into(),
                 src: m["src"].as_str().expect("src").into(),
                 version: m["version"].as_str().map(Into::into),
+                in_footer: m["in_footer"].as_bool().expect("in_footer"),
+                fetchpriority: match m["fetchpriority"].as_str() {
+                    Some("low") => "low",
+                    Some("auto") => "auto",
+                    Some("high") => "high",
+                    _ => panic!("unsupported fetchpriority in the pinned registry"),
+                },
                 dependencies: m["dependencies"]
                     .as_array()
                     .into_iter()
@@ -43,7 +52,7 @@ fn registry() -> &'static Vec<Module> {
     })
 }
 
-fn get(id: &str) -> Option<&'static Module> {
+pub fn get(id: &str) -> Option<&'static Module> {
     registry().iter().find(|m| m.id == id)
 }
 

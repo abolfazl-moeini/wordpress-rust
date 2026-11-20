@@ -110,6 +110,13 @@ Gate logs for each batch are written to `~/developer/wprs-queue/batch-*.log`.
 | One slice per session, a handoff note, a 20-minute restarter, narrow reads | Small contexts instead of threads 4,000 items long |
 | Disk guard in the queue (keeps 30 GiB free); old worktrees, instances and branches removed (unfinished work kept as `archive/2026-11-20/*` tags) | Builds no longer risk running out of disk |
 
+## Scope decisions
+
+- Translations and locales (i18n: `.mo` loading, locale switching, RTL) are
+  deferred to the end of the port by the owner (2026-11-20). Agents skip
+  `locale-*` cases and do not start i18n work. Earlier i18n work is kept in tag
+  `archive/2026-11-20/i18n` and on branch `port/i18n-2`.
+
 ## Next improvements, in order of value
 
 1. **Fixed clock** (Harness agent, in progress). Both servers read the same

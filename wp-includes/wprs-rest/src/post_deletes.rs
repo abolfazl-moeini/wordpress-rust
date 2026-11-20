@@ -289,14 +289,6 @@ fn delete_checks_with<C: RestContext>(
     ))? {
         crate::comment_deletes::delete_checks(ctx, &comment)?;
     }
-    if !ctx
-        .query_column(&format!(
-            "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type <> 'revision' LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("deleting posts with children or attachments");
-    }
     // _wp_delete_post_menu_item (delete_post) removes menu items for the post.
     if !ctx
         .query_column(&format!(
@@ -468,6 +460,46 @@ pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), Re
     ))?;
     for (taxonomy, tt_ids) in &recount {
         crate::post_save::update_term_count(ctx, tt_ids, taxonomy)?;
+    }
+    // Children of a hierarchical post (page) of the same type, then all
+    // attachments, point to the post's parent (raw $wpdb->update calls).
+    if let Some(row) = ctx
+        .query_rows(&format!(
+            "SELECT post_parent, post_type FROM {prefix}posts WHERE ID = {id}"
+        ))?
+        .into_iter()
+        .next()
+    {
+        let field = |name: &str| {
+            row.iter()
+                .find(|(k, _)| k == name)
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
+        let parent = Value::String(field("post_parent")).to_int();
+        let post_type = String::from_utf8(field("post_type"))
+            .map_err(|_| RestError::Unsupported("non-UTF-8 post types".into()))?;
+        // is_post_type_hierarchical(): of the core types only `page`.
+        if post_type == "page" {
+            ctx.update_rows(
+                "posts",
+                &[("post_parent", wprs_db::Field::Int(parent))],
+                &[
+                    ("post_parent", wprs_db::Field::Int(id)),
+                    ("post_type", wprs_db::Field::text(&post_type)),
+                ],
+            )
+            .map_err(crate::post_writes::model_error)?;
+        }
+        ctx.update_rows(
+            "posts",
+            &[("post_parent", wprs_db::Field::Int(parent))],
+            &[
+                ("post_parent", wprs_db::Field::Int(id)),
+                ("post_type", wprs_db::Field::text("attachment")),
+            ],
+        )
+        .map_err(crate::post_writes::model_error)?;
     }
     let revisions = ctx.query_column(&format!(
         "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision'"

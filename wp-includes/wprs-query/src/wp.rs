@@ -109,6 +109,9 @@ pub struct Request<'a> {
     pub post: &'a PhpArray,
     /// The path of REQUEST_URI (without the query string), as sent.
     pub path: &'a str,
+    /// $_SERVER['PHP_SELF'] without its leading slash: `index.php`, or the
+    /// entry point requested directly (wp-trackback.php).
+    pub script: &'a str,
 }
 
 fn string_cast(value: &Value) -> Result<Value, QueryError> {
@@ -320,7 +323,7 @@ impl Wp {
             .unwrap_or_default();
         let pathinfo: Vec<u8> = replace_bytes(&pathinfo, b"%", b"%25");
         let req_uri = raw_path.to_vec();
-        let mut self_script: Vec<u8> = b"index.php".to_vec();
+        let mut self_script: Vec<u8> = request.script.as_bytes().to_vec();
         let home = match wprs_options::get(ctx, "home", None)? {
             Value::String(s) => String::from_utf8_lossy(&s).into_owned(),
             _ => String::new(),

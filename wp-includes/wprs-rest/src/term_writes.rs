@@ -972,44 +972,54 @@ fn delete_tax_menu_items<C: RestContext>(
         {
             continue;
         }
-        for hook in [
-            "pre_delete_post",
-            "before_delete_post",
-            "delete_post",
-            "deleted_post",
-            "after_delete_post",
-            "delete_post_nav_menu_item",
-            "deleted_post_nav_menu_item",
-            "delete_postmeta",
-            "deleted_postmeta",
-            "delete_post_metadata_by_mid",
-            "delete_post_meta",
-            "deleted_post_meta",
-        ] {
-            require_unhooked(ctx, hook)?;
-        }
-        if !ctx
+        delete_menu_item_post(ctx, item)?;
+    }
+    Ok(())
+}
+
+/// wp_delete_post( $item, true ) for a nav_menu_item: the hooks and
+/// branches (children, comments, menu items pointing at it) are refused.
+fn delete_menu_item_post<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
+    for hook in [
+        "pre_delete_post",
+        "before_delete_post",
+        "delete_post",
+        "deleted_post",
+        "after_delete_post",
+        "delete_post_nav_menu_item",
+        "deleted_post_nav_menu_item",
+        "delete_postmeta",
+        "deleted_postmeta",
+        "delete_post_metadata_by_mid",
+        "delete_post_meta",
+        "deleted_post_meta",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if !ctx
+        .query_column(&format!(
+            "SELECT ID FROM {prefix}posts WHERE post_parent = {item} LIMIT 1"
+        ))?
+        .is_empty()
+        || !ctx
             .query_column(&format!(
-                "SELECT ID FROM {prefix}posts WHERE post_parent = {item} LIMIT 1"
+                "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {item} LIMIT 1"
             ))?
             .is_empty()
-            || !ctx
-                .query_column(&format!(
-                    "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {item} LIMIT 1"
-                ))?
-                .is_empty()
-            || !ctx
-                .query_column(&format!(
-                    "SELECT meta_id FROM {prefix}postmeta WHERE meta_key = '_menu_item_object_id' AND meta_value = '{item}' LIMIT 1"
-                ))?
-                .is_empty()
-        {
-            return unsupported("deleting menu items with children, comments or menu items");
-        }
-        // wp_delete_object_term_relationships(): the menu's count drops.
-        crate::post_save::set_object_terms(ctx, item, &[], "nav_menu")?;
-        crate::post_deletes::delete_rows(ctx, item)?;
+        || !ctx
+            .query_column(&format!(
+                // _wp_delete_post_menu_item: post_type items pointing at it
+                // (a custom link's own _menu_item_object_id is its ID).
+                "SELECT p.ID FROM {prefix}posts AS p INNER JOIN {prefix}postmeta AS m ON m.post_id = p.ID INNER JOIN {prefix}postmeta AS t ON t.post_id = p.ID WHERE p.post_type = 'nav_menu_item' AND p.post_status NOT IN ('trash', 'auto-draft') AND m.meta_key = '_menu_item_object_id' AND m.meta_value = '{item}' AND t.meta_key = '_menu_item_type' AND t.meta_value = 'post_type' LIMIT 1"
+            ))?
+            .is_empty()
+    {
+        return unsupported("deleting menu items with children, comments or menu items");
     }
+    // wp_delete_object_term_relationships(): the menu's count drops.
+    crate::post_save::set_object_terms(ctx, item, &[], "nav_menu")?;
+    crate::post_deletes::delete_rows(ctx, item)?;
     Ok(())
 }
 
@@ -1135,6 +1145,19 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         Handler::new("/wp/v2/wp_pattern_category", CREATABLE, |ctx, c| {
             create(ctx, &terms::WP_PATTERN_CATEGORY, c.args)
         }),
+        Handler::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            EDITABLE,
+            |ctx, c| update(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, c.args),
+        ),
+        Handler::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, c.args),
+        ),
+        Handler::new(r"/wp/v2/menus/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete_menu(ctx, c.matched, c.args)
+        }),
     ]
 }
 
@@ -1184,4 +1207,86 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
             |ctx, c| write_permission(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, true),
         ),
     ]
+}
+
+/// WP_REST_Menus_Controller::delete_item: wp_delete_nav_menu() deletes the
+/// menu's items, the term, and resets the locations that held the menu.
+pub(crate) fn delete_menu<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &PhpArray,
+) -> Outcome {
+    let tax = &terms::NAV_MENU;
+    require_term_write_hooks(ctx, tax)?;
+    for hook in [
+        "wp_delete_nav_menu",
+        "wp_get_nav_menu_object",
+        "pre_set_theme_mod_nav_menu_locations",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let id = int(matched.param("id").unwrap_or_default());
+    let term = terms::get_term(ctx, tax, id)?.ok_or(RestError::Database)?;
+    if !force(args)? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_trash_not_supported",
+            message: "Menus do not support trashing. Set 'force=true' to delete.",
+            status: 501,
+        }));
+    }
+    let previous = terms::prepare_item(ctx, tax, &term, None)?;
+    // get_objects_in_term( $menu->term_id, 'nav_menu' ), then
+    // wp_delete_post( $item ) for each.
+    let prefix = ctx.table_prefix();
+    let objects = ctx.query_column(&format!(
+        "SELECT tr.object_id FROM {prefix}term_relationships AS tr INNER JOIN {prefix}term_taxonomy AS tt ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ('nav_menu') AND tt.term_id IN ({id}) ORDER BY tr.object_id ASC"
+    ))?;
+    for object in objects {
+        let item = int(&object);
+        let post_type = ctx.query_column(&format!(
+            "SELECT post_type FROM {prefix}posts WHERE ID = {item}"
+        ))?;
+        match post_type.first().map(Vec::as_slice) {
+            Some(b"nav_menu_item") => delete_menu_item_post(ctx, item)?,
+            // wp_delete_post() of a missing post returns early.
+            None => {}
+            Some(_) => return unsupported("deleting menus holding posts other than menu items"),
+        }
+    }
+    if delete_term(ctx, tax, id)? != Deleted::Deleted {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_delete",
+            message: "The menu cannot be deleted.",
+            status: 500,
+        }));
+    }
+    // Remove this menu from any locations: $menu_id === $menu->term_id.
+    let mut locations = wprs_theme::classic::menus::get_nav_menu_locations(ctx)?;
+    let held: Vec<Key> = locations
+        .iter()
+        .filter(|(_, menu_id)| **menu_id == Value::Int(id))
+        .map(|(location, _)| location.clone())
+        .collect();
+    for location in held {
+        locations.insert(location, Value::Int(0));
+    }
+    // set_theme_mod( 'nav_menu_locations', $locations ).
+    let mut mods = wprs_theme::classic::mods::get_theme_mods(ctx)?;
+    mods.insert(
+        Key::from_bytes(b"nav_menu_locations".to_vec()),
+        Value::Array(locations),
+    );
+    let stylesheet = crate::string_of(wprs_options::get(ctx, "stylesheet", None)?, "stylesheet")?;
+    wprs_options::update(
+        ctx,
+        &format!("theme_mods_{}", String::from_utf8_lossy(&stylesheet)),
+        Value::Array(mods),
+        &Value::Null,
+    )?;
+    let mut response = RestResponse::new(assoc(vec![
+        ("deleted", Value::Bool(true)),
+        ("previous", previous.data),
+    ]));
+    response.status = 200;
+    Ok(Ok(response))
 }
