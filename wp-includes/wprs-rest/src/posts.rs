@@ -1295,6 +1295,11 @@ fn prepare_for<C: RestContext + 'static>(
     data: &PostData,
     q: &crate::params::Query,
 ) -> Result<RestResponse, RestError> {
+    // WP_REST_Menu_Items_Controller::prepare_item_for_response: every
+    // field but title.raw is in the view, edit and embed contexts.
+    if ty.name == NAV_MENU_ITEM.name {
+        return crate::menu_items::item_response(ctx, post_id(post), q.edit);
+    }
     // WP_Navigation_Fallback::update_wp_navigation_post_schema (on
     // rest_wp_navigation_item_schema) adds the embed context to status,
     // content and its raw, rendered and block_version, and title.raw.
@@ -1396,7 +1401,13 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             crate::list(ids.iter().map(|id| Value::Int(*id)).collect())
         })
     };
-    let orderby = q.string("orderby").unwrap_or(b"date").to_vec();
+    // WP_REST_Menu_Items_Controller::get_collection_params: order asc,
+    // orderby menu_order.
+    let menu_items = ty.name == NAV_MENU_ITEM.name;
+    let orderby = q
+        .string("orderby")
+        .unwrap_or(if menu_items { b"menu_order" } else { b"date" })
+        .to_vec();
     if orderby == b"relevance" && q.string("search").is_none_or(|s| s.is_empty() || s == b"0") {
         return Ok(Err(RestErrorResponse {
             code: "rest_no_search_term_defined",
@@ -1440,7 +1451,13 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         args.push(("offset", Value::Int(offset[0])));
     }
     args.extend([
-        ("order", text(q.string("order").unwrap_or(b"desc"))),
+        (
+            "order",
+            text(
+                q.string("order")
+                    .unwrap_or(if menu_items { b"asc" } else { b"desc" }),
+            ),
+        ),
         ("orderby", text(&orderby)),
         ("paged", Value::Int(q.page)),
     ]);

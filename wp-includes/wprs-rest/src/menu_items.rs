@@ -516,7 +516,12 @@ fn setup_nav_menu_item<C: RestContext>(
         require_unhooked(ctx, hook)?;
     }
     let item_type = meta_value(ctx, id, "_menu_item_type")?;
-    if item_type != b"custom" {
+    // Any type but post_type, post_type_archive and taxonomy (an empty one
+    // too) takes the custom-link branch.
+    if matches!(
+        item_type.as_slice(),
+        b"post_type" | b"post_type_archive" | b"taxonomy"
+    ) {
         return unsupported("responses for menu items of the taxonomy and post type types");
     }
     let attr_title = crate::post_writes::field(post, "post_excerpt");
@@ -526,10 +531,11 @@ fn setup_nav_menu_item<C: RestContext>(
     if !attr_title.is_empty() || !content.is_empty() {
         return unsupported("menu item attr_title and description display filters");
     }
+    // (array) get_post_meta( $id, '_menu_item_classes', true ): a missing or
+    // empty value is array( '' ).
     let classes = match wprs_php::decode_stored(&meta_value(ctx, id, "_menu_item_classes")?) {
         Value::Array(items) => items.iter().map(|(_, v)| v.clone()).collect(),
-        Value::String(value) if value.is_empty() => Vec::new(),
-        Value::Null | Value::Bool(false) => Vec::new(),
+        Value::Null => Vec::new(),
         other => vec![other],
     };
     Ok(MenuItem {
@@ -560,7 +566,7 @@ fn item_menu<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<i64>, RestEr
 }
 
 /// WP_REST_Menu_Items_Controller::prepare_item_for_response.
-fn item_response<C: RestContext + 'static>(
+pub(crate) fn item_response<C: RestContext + 'static>(
     ctx: &mut C,
     id: i64,
     edit: bool,

@@ -1335,6 +1335,11 @@ fn dispatch_with_query<C: RestContext + 'static>(
         ] {
             validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
         }
+        // The menu item write argument `menus` is validated by create_item,
+        // not as the collection's GET taxonomy filter.
+        if routes::ROUTES[matched.index].0 == menu_items::COLLECTION {
+            validation_args.remove(&Key::from_bytes(b"menus".to_vec()));
+        }
         // The comment write arguments are validated by their handlers, not
         // as the collection's GET filters of the same names.
         if routes::ROUTES[matched.index]
@@ -1374,10 +1379,15 @@ fn dispatch_with_query<C: RestContext + 'static>(
     if method == "GET"
         && matches!(
             route_pattern,
-            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/media" | "/wp/v2/navigation"
+            "/wp/v2/posts"
+                | "/wp/v2/pages"
+                | "/wp/v2/media"
+                | "/wp/v2/navigation"
+                | menu_items::COLLECTION
         )
     {
         let ty = match route_pattern {
+            menu_items::COLLECTION => &posts::NAV_MENU_ITEM,
             "/wp/v2/posts" => &posts::POST,
             "/wp/v2/pages" => &posts::PAGE,
             "/wp/v2/navigation" => &posts::WP_NAVIGATION,
@@ -1718,6 +1728,10 @@ fn dispatch_with_query<C: RestContext + 'static>(
                     "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
                     "/wp/v2/blocks" => posts::get_items(ctx, &posts::WP_BLOCK, &query),
                     "/wp/v2/navigation" => posts::get_items(ctx, &posts::WP_NAVIGATION, &query),
+                    menu_items::COLLECTION => posts::get_items(ctx, &posts::NAV_MENU_ITEM, &query),
+                    menu_items::ITEM => {
+                        posts::get_item(ctx, &posts::NAV_MENU_ITEM, &matched, &query)
+                    }
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
                     oembed::EMBED => oembed::get_item(ctx, get),

@@ -560,6 +560,43 @@ def requests(data):
                               {'method': 'POST', 'path': '/wp/v2/menu-items?menus=990301',
                                'body': {**link, 'title': 'Second', 'menu_order': 2}}],
                  'validation': 'require-all-validate'}, None, None, [['eval', menu]]))
+    # The Navigation block's classic menu import: WP_REST_Menu_Items_Controller
+    # get_items (menus filter, menu_order asc, per_page 100) and get_item.
+    def item_php(id, menu, title, order, status='publish', extra=''):
+        return (f"wp_insert_post(['import_id' => {id}, 'post_type' => 'nav_menu_item', 'post_status' => '{status}', "
+                f"'post_title' => '{title}', 'menu_order' => {order}]); "
+                f"foreach (['_menu_item_type' => 'custom', '_menu_item_object' => 'custom', "
+                f"'_menu_item_object_id' => {id}, '_menu_item_menu_item_parent' => 0, '_menu_item_target' => '', "
+                f"'_menu_item_xfn' => '', '_menu_item_url' => 'https://example.org/{id}'] as $k => $v) "
+                f"update_post_meta({id}, $k, $v); {extra}"
+                f"wp_set_object_terms({id}, [{menu}], 'nav_menu');")
+    menu_items = ' '.join([
+        item_php(990311, 990301, 'Second', 2, extra="update_post_meta(990311, '_menu_item_classes', ['']); "),
+        item_php(990312, 990301, 'First & one', 1,
+                 extra="update_post_meta(990312, '_menu_item_classes', ['a', 'b']); "
+                       "update_post_meta(990312, '_menu_item_target', '_blank'); "
+                       "update_post_meta(990312, '_menu_item_xfn', 'me friend'); "),
+        item_php(990313, 990302, 'Elsewhere', 1),
+        item_php(990314, 990301, 'Drafted', 3, status='draft'),
+    ])
+    items_setup = [['eval', menu], ['eval', other], ['eval', menu_items]]
+    items = '/?rest_route=/wp/v2/menu-items'
+    for name, query in [('menu', '&menus=990301'),
+                        ('edit', '&menus=990301&context=edit'),
+                        ('all', ''),
+                        ('paged', '&menus=990301&per_page=1&page=2'),
+                        ('title-desc', '&menus=990301&orderby=title&order=desc'),
+                        ('draft', '&menus=990301&status=draft'),
+                        ('exclude-menu', '&menus_exclude=990301'),
+                        ('menu-order', '&menu_order=1'),
+                        ('bad-order', '&order=up')]:
+        out.append((f'administrator:menu-items-get-{name}', 'administrator', 'GET', items + query, None,
+                    None, None, items_setup))
+    out.append(('editor:menu-items-get', 'editor', 'GET', items + '&menus=990301', None, None, None, items_setup))
+    for name, id in [('item', '990312&context=edit'), ('item-view', '990311'), ('item-draft', '990314'),
+                     ('item-missing', '999999'), ('item-not-menu-item', '1')]:
+        out.append((f'administrator:menu-items-get-{name}', 'administrator', 'GET', f'{items}/{id}', None,
+                    None, None, items_setup))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
@@ -725,7 +762,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                 # current time, so both sides start together after a second
                 # boundary, as admin_screens_check does.
                 screen = path.startswith('/wp-admin/')
-                write = screen or method not in ('GET', 'OPTIONS')
+                # A read with setup steps needs the same checkpoint and
+                # transfer as a write.
+                write = screen or method not in ('GET', 'OPTIONS') or bool(setup)
                 diffs = []
                 if write:
                     native.wp('eval-file', checkpoint_php, 'save', str(prepared))
