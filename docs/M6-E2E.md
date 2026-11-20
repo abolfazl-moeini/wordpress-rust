@@ -155,4 +155,7 @@ On main with differential cases (editor, http and theme suites):
 In order: theme registries for the other bundled themes (Site Editor
 owners); REST comment creation (reported); a third run to re-rank what is
 left; options-permalink.php (web-server detection and `.htaccess` writes);
-an outbound HTTP client for url-details and oEmbed.
+an outbound HTTP client for url-details and oEmbed. Since run 2 (current
+binary, single specs): quote 18/18, links 25/27; inserting-blocks 2/18 is
+blocked by logged-in `/batch/v1` (deleteAll* request utils), the next
+editor slice.
