@@ -1,11 +1,11 @@
 //! wp-includes/class-wp-query.php: parse_query, parse_tax_query, parse_search
 //! and get_posts for anonymous requests with `fields => all`.
 //!
-//! Not ported (explicit errors): meta queries, attachments,
-//! `post_name__in`, mime types, comment_count and password variables,
-//! logged-in visibility, `perm`, query caching and `posts_*` filters other
-//! than `posts_request`/`the_posts`, which run with their source arguments.
+//! Not ported (explicit errors): non-string post_mime_type, `perm` beyond the
+//! core types, query caching and `posts_*` filters other than
+//! `posts_request`/`the_posts`, which run with their source arguments.
 use crate::date_query::{DateQuery, wp_checkdate};
+use crate::meta_query::MetaQuery;
 use crate::tax_query::{Clause, TaxQuery, parse_id_list};
 use crate::{
     QueryContext, QueryError, Row, absint, empty, get, int, is_scalar, isset, key, ne_empty_string,
@@ -65,6 +65,8 @@ pub struct WpQuery {
     pub vars: PhpArray,
     pub flags: Flags,
     pub tax_query: TaxQuery,
+    /// get_posts' WP_Meta_Query.
+    pub meta_query: MetaQuery,
     /// The `date_query` argument's WP_Date_Query, once get_posts built it.
     pub date_query: Option<DateQuery>,
     pub request: Option<String>,
@@ -104,7 +106,7 @@ fn int_field(post: &Row, name: &str) -> i64 {
 /// post.php::get_post_status: attachments with the inherit status take
 /// their parent's status (or publish); other attachments publish unless
 /// private, trashed or auto-drafts.
-fn get_post_status<C: QueryContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, QueryError> {
+pub fn get_post_status<C: QueryContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, QueryError> {
     if ctx.hooks().has("get_post_status", None, None).to_bool() {
         return Err(QueryError::Unsupported("get_post_status callbacks"));
     }
@@ -473,7 +475,7 @@ impl WpQuery {
             }
             self.tax_query = parse_tax_query(ctx, q, f.is_singular, self.query_vars_changed)?;
             let f = &mut self.flags;
-            for clause in &self.tax_query.queries {
+            for clause in self.tax_query.first_order() {
                 if clause.operator != "NOT IN" {
                     match clause.taxonomy.as_str() {
                         "category" => f.is_category = true,
@@ -733,20 +735,8 @@ impl WpQuery {
         Self::fill_query_vars(&mut self.vars);
         let prefix = ctx.table_prefix();
         let posts = format!("{prefix}posts");
-        for name in [
-            "meta_key",
-            "meta_value",
-            "meta_query",
-            "comment_count",
-            "post_password",
-            "has_password",
-            "caller_get_posts",
-            "comment_status",
-            "ping_status",
-        ] {
-            if !var_empty(&self.vars, name) {
-                return Err(QueryError::Unsupported("advanced WP_Query arguments"));
-            }
+        if !var_empty(&self.vars, "caller_get_posts") {
+            return Err(QueryError::Unsupported("advanced WP_Query arguments"));
         }
         // apply_filters( 'wp_allow_query_attachment_by_filename', false ),
         // then remove_all_filters().
@@ -760,6 +750,8 @@ impl WpQuery {
             ));
         }
         let by_filename = std::mem::take(&mut self.allow_query_attachment_by_filename);
+        // Parse meta query.
+        self.meta_query = MetaQuery::parse_query_vars(&self.vars)?;
         let q = &mut self.vars;
         let f = self.flags;
         let mut where_ = String::new();
@@ -1199,7 +1191,7 @@ impl WpQuery {
                 set(&mut self.vars, "tag_id", Value::Int(term_id));
             }
         }
-        if !self.tax_query.queries.is_empty() || by_filename {
+        if !self.tax_query.is_empty() || !self.meta_query.queries.is_empty() || by_filename {
             groupby = format!("{posts}.ID");
         }
         let q = &mut self.vars;
@@ -1294,6 +1286,40 @@ impl WpQuery {
                 user.unwrap_or(0).unsigned_abs()
             );
         }
+        // Matching by comment count.
+        if let Some(count) = get(&self.vars, "comment_count").filter(|v| !matches!(v, Value::Null))
+        {
+            let clause: Option<(Vec<u8>, i64)> = match count {
+                Value::Array(clause) => match clause.get(&Key::from_bytes(b"value".to_vec())) {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Array(_)) => {
+                        return Err(QueryError::Unsupported("array comment_count values"));
+                    }
+                    Some(value) => {
+                        let compare = match clause.get(&Key::from_bytes(b"compare".to_vec())) {
+                            None => b"=".to_vec(),
+                            Some(Value::String(c)) => c.clone(),
+                            Some(_) => b"".to_vec(),
+                        };
+                        Some((compare, value.to_int()))
+                    }
+                },
+                v if v.numeric_value().is_some() || matches!(v, Value::Int(_)) => {
+                    Some((b"=".to_vec(), v.to_int()))
+                }
+                _ => None,
+            };
+            if let Some((compare, value)) = clause {
+                let compare = match compare.as_slice() {
+                    b"=" | b"!=" | b">" | b">=" | b"<" | b"<=" => compare,
+                    _ => b"=".to_vec(),
+                };
+                where_ += &format!(
+                    " AND {posts}.comment_count {} {value}",
+                    String::from_utf8_lossy(&compare)
+                );
+            }
+        }
         where_ += &search;
         where_ += &whichauthor;
         // MIME-Type stuff for attachment browsing.
@@ -1322,6 +1348,11 @@ impl WpQuery {
                 " LEFT JOIN {prefix}postmeta AS sq1 ON ( {posts}.ID = sq1.post_id AND sq1.meta_key = '_wp_attached_file' )"
             );
         }
+        if !self.meta_query.queries.is_empty() {
+            let clauses = self.meta_query.get_sql(ctx, "post", &posts, "ID")?;
+            join += &clauses.join;
+            where_ += &clauses.where_;
+        }
 
         // Order.
         let q = &mut self.vars;
@@ -1346,6 +1377,7 @@ impl WpQuery {
             _ => order,
         };
         set(q, "order", text(order.as_bytes()));
+        let mut text_orders: Vec<PhpArray> = Vec::new();
         let mut orderby = match get(q, "orderby") {
             None | Some(Value::Null) => format!("{posts}.post_date {order}"),
             Some(value) if empty(Some(value)) => {
@@ -1364,7 +1396,9 @@ impl WpQuery {
                 set(q, "orderby", Value::String(decoded.clone()));
                 let mut parsed = Vec::new();
                 for part in decoded.split(|c| *c == b' ') {
-                    if let Some(clause) = parse_orderby(&posts, q, part)? {
+                    if let Some(clause) =
+                        parse_orderby(&posts, q, &self.meta_query, part, &mut text_orders)?
+                    {
                         parsed.push(clause);
                     }
                 }
@@ -1376,8 +1410,34 @@ impl WpQuery {
                 }
                 orderby
             }
-            Some(_) => return Err(QueryError::Unsupported("array orderby values")),
+            Some(Value::Array(list)) => {
+                let list = list.clone();
+                let mut parsed = Vec::new();
+                for (k, value) in list.iter() {
+                    let name = match k {
+                        Key::Int(n) => n.to_string().into_bytes(),
+                        Key::String(s) => s.clone(),
+                    };
+                    let decoded = urldecode(&name);
+                    if decoded.contains(&b'\'')
+                        || decoded.contains(&b'"')
+                        || decoded.contains(&b'\\')
+                    {
+                        return Err(QueryError::Unsupported("slashed orderby values"));
+                    }
+                    if let Some(clause) =
+                        parse_orderby(&posts, q, &self.meta_query, &decoded, &mut text_orders)?
+                    {
+                        parsed.push(format!("{clause} {}", parse_order(Some(value))));
+                    }
+                }
+                parsed.join(", ")
+            }
+            Some(_) => return Err(QueryError::Unsupported("non-string orderby values")),
         };
+        for clause in &text_orders {
+            self.meta_query.guard_text_order(ctx, clause)?;
+        }
         if !var_empty(&self.vars, "s") {
             let q = &self.vars;
             let use_title = (!var_empty(q, "search_orderby_title")
@@ -1453,6 +1513,28 @@ impl WpQuery {
         } else {
             format!(" AND {posts}.post_type = 'post'")
         };
+        match get(&self.vars, "post_password") {
+            Some(v) if !matches!(v, Value::Null) => {
+                let password = php_string(Some(v))?;
+                where_ += &format!(" AND {posts}.post_password = {}", quote(&password)?);
+                if var_empty(&self.vars, "perm") {
+                    set(&mut self.vars, "perm", text(b"readable"));
+                }
+            }
+            _ => match get(&self.vars, "has_password") {
+                Some(v) if !matches!(v, Value::Null) => {
+                    let op = if v.to_bool() { "!=" } else { "=" };
+                    where_ += &format!(" AND {posts}.post_password {op} ''");
+                }
+                _ => {}
+            },
+        }
+        for column in ["comment_status", "ping_status"] {
+            if !var_empty(&self.vars, column) {
+                let value = php_string(get(&self.vars, column))?;
+                where_ += &format!(" AND {posts}.{column} = {} ", quote(&value)?);
+            }
+        }
         let mut q_status: Vec<Vec<u8>> = Vec::new();
         // An array post_status was sanitized and sorted by parse_query.
         let status_list: Option<Vec<Vec<u8>>> = match get(&self.vars, "post_status") {
@@ -2025,10 +2107,32 @@ impl WpQuery {
         }
         set(q, "search_terms", Value::Array(list));
         let exact = !var_empty(q, "exact");
+        let defaults = ["post_title", "post_excerpt", "post_content"];
+        // search_columns (wrapped when not an array), intersected with the
+        // defaults in the requested order; the parts array is keyed by column,
+        // so a repeated column keeps its first position.
+        let mut columns: Vec<&str> = Vec::new();
         if !var_empty(q, "search_columns") {
-            return Err(QueryError::Unsupported("custom search columns"));
+            let requested: Vec<Value> = match get(q, "search_columns") {
+                Some(Value::Array(items)) => items.iter().map(|(_, v)| v.clone()).collect(),
+                Some(other) => vec![other.clone()],
+                None => Vec::new(),
+            };
+            for item in &requested {
+                if !is_scalar(Some(item)) {
+                    return Err(QueryError::Unsupported("non-scalar search columns"));
+                }
+                let name = php_string(Some(item))?;
+                if let Some(column) = defaults.iter().find(|d| d.as_bytes() == name.as_slice())
+                    && !columns.contains(column)
+                {
+                    columns.push(column);
+                }
+            }
         }
-        let columns = ["post_title", "post_excerpt", "post_content"];
+        if columns.is_empty() {
+            columns = defaults.to_vec();
+        }
         if ctx.hooks().has("post_search_columns", None, None).to_bool() {
             return Err(QueryError::Unsupported(
                 "post_search_columns filter adapters",
@@ -2288,9 +2392,66 @@ fn parse_order(order: Option<&Value>) -> String {
 fn parse_orderby(
     posts: &str,
     vars: &PhpArray,
+    meta: &MetaQuery,
     orderby: &[u8],
+    text_orders: &mut Vec<PhpArray>,
 ) -> Result<Option<String>, QueryError> {
     let name = std::str::from_utf8(orderby).unwrap_or("");
+    // The meta keys: the primary clause's key, meta_value(_num) and the
+    // clause keys, once any meta clause exists.
+    if let Some((_, primary)) = meta.clauses.first() {
+        let field = |c: &PhpArray, n: &str| c.get(&key(n)).cloned().unwrap_or(Value::Null);
+        let text_of = |v: Value| php_string(Some(&v)).unwrap_or_default();
+        let primary_key = match field(primary, "key") {
+            v if v.to_bool() && is_scalar(Some(&v)) => Some(text_of(v)),
+            _ => None,
+        };
+        let alias = String::from_utf8_lossy(&text_of(field(primary, "alias"))).into_owned();
+        let core = [
+            "post_name",
+            "post_author",
+            "post_date",
+            "post_title",
+            "post_modified",
+            "post_parent",
+            "post_type",
+            "name",
+            "author",
+            "date",
+            "title",
+            "modified",
+            "parent",
+            "type",
+            "ID",
+            "menu_order",
+            "comment_count",
+            "rand",
+            "post__in",
+            "post_parent__in",
+            "post_name__in",
+        ];
+        if !core.contains(&name) {
+            if primary_key.as_deref() == Some(orderby) || name == "meta_value" {
+                text_orders.push(primary.clone());
+                return Ok(Some(if field(primary, "type").to_bool() {
+                    let cast =
+                        String::from_utf8_lossy(&text_of(field(primary, "cast"))).into_owned();
+                    format!("CAST({alias}.meta_value AS {cast})")
+                } else {
+                    format!("{alias}.meta_value")
+                }));
+            }
+            if name == "meta_value_num" {
+                return Ok(Some(format!("{alias}.meta_value+0")));
+            }
+            if let Some((_, clause)) = meta.clauses.iter().find(|(k, _)| k.as_bytes() == orderby) {
+                text_orders.push(clause.clone());
+                let alias = String::from_utf8_lossy(&text_of(field(clause, "alias"))).into_owned();
+                let cast = String::from_utf8_lossy(&text_of(field(clause, "cast"))).into_owned();
+                return Ok(Some(format!("CAST({alias}.meta_value AS {cast})")));
+            }
+        }
+    }
     Ok(match name {
         "post_name" | "post_author" | "post_date" | "post_title" | "post_modified"
         | "post_parent" | "post_type" | "ID" | "menu_order" | "comment_count" => {
@@ -2692,42 +2853,13 @@ fn parse_tax_query<C: QueryContext>(
     is_singular: bool,
     query_vars_changed: bool,
 ) -> Result<TaxQuery, QueryError> {
+    // A `tax_query` array is the base; the built-in variables append
+    // first-order clauses to it, under its relation.
+    let mut tax = match get(q, "tax_query") {
+        Some(Value::Array(tax_query)) if !tax_query.is_empty() => TaxQuery::from_array(tax_query)?,
+        _ => TaxQuery::from_array(&PhpArray::new())?,
+    };
     let mut clauses: Vec<Clause> = Vec::new();
-    // A flat `tax_query` of first-order clauses, AND-related (WP_Tax_Query::
-    // sanitize_query defaults); nested queries and OR relations are not ported.
-    let mut relation_or = false;
-    if let Some(Value::Array(tax_query)) = get(q, "tax_query").cloned() {
-        for (k, v) in tax_query.iter() {
-            if matches!(k, Key::String(name) if name == b"relation") {
-                relation_or = php_string(Some(v))?.eq_ignore_ascii_case(b"OR");
-                continue;
-            }
-            let Value::Array(clause) = v else { continue };
-            let field = |name: &str| clause.get(&Key::from_bytes(name.as_bytes().to_vec()));
-            let Some(taxonomy) = field("taxonomy") else {
-                return Err(QueryError::Unsupported("nested tax_query arrays"));
-            };
-            let taxonomy = php_string(Some(taxonomy))?;
-            let terms: Vec<Value> = match field("terms") {
-                Some(Value::Array(terms)) => terms.iter().map(|(_, t)| t.clone()).collect(),
-                None | Some(Value::Null) => Vec::new(),
-                Some(other) => vec![other.clone()],
-            };
-            let mut built = Clause::new(&String::from_utf8_lossy(&taxonomy), terms);
-            if let Some(f) = field("field") {
-                built = built.field(&String::from_utf8_lossy(&php_string(Some(f))?));
-            }
-            if let Some(op) = field("operator") {
-                built = built.operator(
-                    &String::from_utf8_lossy(&php_string(Some(op))?).to_ascii_uppercase(),
-                );
-            }
-            if let Some(children) = field("include_children") {
-                built = built.children(children.to_bool());
-            }
-            clauses.push(built);
-        }
-    }
     // `taxonomy` and `term`: one slug clause after the tax_query ones.
     if !var_empty(q, "taxonomy") && !var_empty(q, "term") {
         let (Some(Value::String(taxonomy)), Some(Value::String(term))) =
@@ -2923,10 +3055,9 @@ fn parse_tax_query<C: QueryContext>(
             None => clause,
         });
     }
-    if relation_or && clauses.len() > 1 {
-        return Err(QueryError::Unsupported("OR-related tax queries"));
+    for clause in clauses {
+        tax.push(clause);
     }
-    let tax = TaxQuery::new(clauses);
     do_action(ctx, "parse_tax_query", &[]);
     Ok(tax)
 }

@@ -124,6 +124,20 @@ def requests(data):
     get('editor:post-autosave', 'editor', f'/?rest_route=/wp/v2/posts/{published}/autosaves/1')
     get('author:post-autosave', 'author', f'/?rest_route=/wp/v2/posts/{published}/autosaves/1')
     get('subscriber:post-revision', 'subscriber', f'/?rest_route=/wp/v2/posts/{published}/revisions/{revision}')
+    # Revision collection parameters.
+    revs = f'/?rest_route=/wp/v2/posts/{published}/revisions'
+    for name, query in [
+        ('per-page', '&per_page=1&_fields=id'), ('page-past', '&per_page=1&page=3'),
+        ('offset-zero', '&offset=0&_fields=id'), ('offset-past', '&offset=5'),
+        ('orderby-id-asc', '&orderby=id&order=asc&_fields=id'), ('orderby-slug', '&orderby=slug&_fields=id'),
+        ('orderby-title', '&orderby=title&_fields=id'), ('relevance-no-search', '&orderby=relevance'),
+        ('search', '&search=Harness&_fields=id'), ('search-miss', '&search=zzzz&per_page=2&page=2'),
+        ('include', f'&include={revision}&_fields=id'), ('exclude', f'&exclude={revision}&_fields=id'),
+        ('orderby-include', f'&orderby=include&include={revision},999&_fields=id'),
+        ('orderby-include-missing', '&orderby=include'), ('per-page-invalid', '&per_page=0'),
+    ]:
+        get(f'administrator:post-revisions-{name}', 'administrator', revs + query)
+    get('administrator:page-revisions-page-two', 'administrator', f'/?rest_route=/wp/v2/pages/{page}/revisions&page=2')
     # Global styles and the active theme (edit-form-blocks.php preloads).
     styles = data['global_styles']
     theme = '/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive'

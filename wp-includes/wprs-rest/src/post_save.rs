@@ -335,7 +335,7 @@ fn text_arg(args: &PhpArray, name: &str) -> Result<Option<Vec<u8>>, RestError> {
 }
 
 /// rest_get_date_with_gmt for dates without a timezone designator.
-fn rest_date<C: RestContext>(
+pub(crate) fn rest_date<C: RestContext>(
     ctx: &mut C,
     value: &[u8],
     is_utc: bool,
@@ -354,7 +354,7 @@ fn rest_date<C: RestContext>(
 }
 
 /// get_gmt_from_date( $local ).
-fn gmt_from_date<C: RestContext>(ctx: &mut C, local: &[u8]) -> Result<Vec<u8>, RestError> {
+pub fn gmt_from_date<C: RestContext>(ctx: &mut C, local: &[u8]) -> Result<Vec<u8>, RestError> {
     Ok(local_datetime(ctx, local)?
         .with_timezone(&Utc)
         .format("%Y-%m-%d %H:%M:%S")

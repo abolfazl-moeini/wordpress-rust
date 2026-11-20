@@ -9,9 +9,9 @@ use crate::{
 };
 use wprs_feeds::content;
 use wprs_hooks::apply_filters;
-use wprs_php::Value;
+use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
-use wprs_query::wp_query::{post_field, post_id};
+use wprs_query::wp_query::{WpQuery, post_field, post_id};
 
 fn field(row: &Row, name: &str) -> Vec<u8> {
     post_field(row, name).unwrap_or_default().to_vec()
@@ -316,7 +316,8 @@ pub(crate) fn children<C: RestContext>(ctx: &mut C, parent: i64) -> Result<Vec<R
     ))?)
 }
 
-/// WP_REST_Revisions_Controller::get_items with the default parameters.
+/// WP_REST_Revisions_Controller::get_items: a WP_Query over the parent's
+/// revisions with the mapped collection parameters.
 pub(crate) fn get_items<C: RestContext + 'static>(
     ctx: &mut C,
     ty: &PostType,
@@ -327,50 +328,149 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         Ok(parent) => parent,
         Err(error) => return Ok(Err(error)),
     };
+    let orderby = q.string("orderby").unwrap_or(b"date").to_vec();
+    let search = q.string("search").map(<[u8]>::to_vec);
+    if orderby == b"relevance" && search.as_deref().is_none_or(|s| s.is_empty() || s == b"0") {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_no_search_term_defined",
+            message: "You need to define a search term to order by relevance.",
+            status: 400,
+        }));
+    }
+    if orderby == b"include" && q.ints("include").is_none_or(<[i64]>::is_empty) {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_orderby_include_missing_include",
+            message: "You need to define an include parameter to order by include.",
+            status: 400,
+        }));
+    }
     require_unhooked(ctx, "rest_revision_query")?;
     let parent_id = post_id(&parent);
     require_revision_defaults(ctx, ty)?;
-    let all = children(ctx, parent_id)?;
-    let total = all.len() as i64;
-    // `page` has the collection default 1 (always mapped to paged);
-    // `per_page` has none, so posts_per_page stays -1 without it.
-    let per_page_given = q
-        .raw
-        .get(&wprs_php::Key::from_bytes(b"per_page".to_vec()))
-        .is_some();
-    let per_page = if per_page_given { q.per_page } else { -1 };
-    let page = q.page;
-    let revisions: Vec<Row> = if per_page > 0 {
-        let start = ((page.max(1) - 1) * per_page) as usize;
-        all.into_iter()
-            .skip(start)
-            .take(per_page as usize)
-            .collect()
-    } else {
-        all
+    let ids = |name: &str| {
+        list(
+            q.ints(name)
+                .unwrap_or_default()
+                .iter()
+                .map(|id| Value::Int(*id))
+                .collect(),
+        )
     };
+    let per_page_given = q.raw.get(&Key::from_bytes(b"per_page".to_vec())).is_some();
+    let mut args: Vec<(&str, Value)> = vec![
+        ("post_parent", Value::Int(parent_id)),
+        ("post_type", text(b"revision")),
+        ("post_status", text(b"inherit")),
+        (
+            "posts_per_page",
+            Value::Int(if per_page_given { q.per_page } else { -1 }),
+        ),
+        // prepare_items_query maps the request orderby; 'date' resolves to
+        // 'date ID' for backward compatibility.
+        (
+            "orderby",
+            text(match orderby.as_slice() {
+                b"date" => b"date ID".as_slice(),
+                b"id" => b"ID",
+                b"include" => b"post__in",
+                b"slug" => b"post_name",
+                b"include_slugs" => b"post_name__in",
+                other => other,
+            }),
+        ),
+        ("order", text(q.string("order").unwrap_or(b"desc"))),
+        ("suppress_filters", Value::Bool(true)),
+        ("post__not_in", ids("exclude")),
+        ("post__in", ids("include")),
+        ("paged", Value::Int(q.page)),
+    ];
+    if let Some(offset) = q.ints("offset") {
+        args.push(("offset", Value::Int(offset[0])));
+    }
+    if let Some(search) = &search {
+        args.push(("s", text(search)));
+    }
+    for (name, _) in &args {
+        require_unhooked(ctx, &format!("rest_query_var-{name}"))?;
+    }
+    let offset = q.ints("offset").map_or(0, |o| o[0]);
+    let page = q.page;
+    let mut vars = PhpArray::new();
+    for (name, value) in &args {
+        vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value.clone());
+    }
+    let mut query = WpQuery::default();
+    query.query(ctx, vars.clone())?;
+    let mut total = query.found_posts;
+    if total < 1 {
+        // Out of bounds: count again without pagination or offset.
+        vars.remove(&Key::from_bytes(b"paged".to_vec()));
+        vars.remove(&Key::from_bytes(b"offset".to_vec()));
+        vars.insert(Key::from_bytes(b"fields".to_vec()), text(b"ids"));
+        vars.insert(Key::from_bytes(b"posts_per_page".to_vec()), Value::Int(1));
+        let mut count = WpQuery::default();
+        count.query(ctx, vars)?;
+        total = count.found_posts;
+    }
+    let per_page = query
+        .vars
+        .get(&Key::from_bytes(b"posts_per_page".to_vec()))
+        .map_or(0, Value::to_int);
     let max_pages = if per_page > 0 {
         (total + per_page - 1) / per_page
     } else {
         i64::from(total > 0)
     };
-    if total > 0 && page > max_pages {
-        return Ok(Err(RestErrorResponse {
-            code: "rest_revision_invalid_page_number",
-            message: "The page number requested is larger than the number of pages available.",
-            status: 400,
-        }));
+    if total > 0 {
+        if offset >= total {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_revision_invalid_offset_number",
+                message: "The offset number requested is larger than or equal to the number of available revisions.",
+                status: 400,
+            }));
+        } else if offset == 0 && page > max_pages {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_revision_invalid_page_number",
+                message: "The page number requested is larger than the number of pages available.",
+                status: 400,
+            }));
+        }
     }
     let mut items = Vec::new();
-    for revision in &revisions {
-        let response = prepare(ctx, ty, revision, q, false)?;
+    for revision in query.posts.clone() {
+        let response = prepare(ctx, ty, &revision, q, false)?;
         items.push(for_collection(ctx, response)?);
     }
     let mut response = RestResponse::new(list(items));
     response.header("X-WP-Total", total.to_string(), true);
     response.header("X-WP-TotalPages", max_pages.to_string(), true);
-    let route = format!("wp/v2/{}/{parent_id}/revisions", ty.rest_base);
-    crate::pagination_links(ctx, &mut response, q, route.as_bytes(), page, max_pages)?;
+    if page > 1 || max_pages > page {
+        let parent_param = int(matched.param("parent").unwrap_or_default());
+        let base_path = rest_url(
+            ctx,
+            format!("wp/v2/{}/{parent_param}/revisions", ty.rest_base).as_bytes(),
+        )?;
+        let encoded: Vec<(Vec<u8>, Value)> = crate::url::urlencode_flat(&q.raw)?
+            .iter()
+            .map(|(k, v)| {
+                let name = match k {
+                    Key::Int(n) => n.to_string().into_bytes(),
+                    Key::String(s) => s.clone(),
+                };
+                (name, v.clone())
+            })
+            .collect();
+        let base = add_query_arg(ctx, &encoded, &base_path)?;
+        if page > 1 {
+            let prev = (page - 1).min(max_pages);
+            let link = add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(prev))], &base)?;
+            response.link_header("prev", &link, &[]);
+        }
+        if max_pages > page {
+            let link = add_query_arg(ctx, &[(b"page".to_vec(), Value::Int(page + 1))], &base)?;
+            response.link_header("next", &link, &[]);
+        }
+    }
     Ok(Ok(response))
 }
 

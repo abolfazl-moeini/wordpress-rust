@@ -220,3 +220,10 @@ Personal data export archives (owner delegated to the integrator, approved
   lines `extension`, `client_version`, `WP_HOME`, `WP_SITEURL`,
   `WP_MEMORY_LIMIT` and `WP_MAX_MEMORY_LIMIT`. Section headings, row labels,
   counts and every other value are exact.
+
+- `wp-links-opml.php` prints `gmdate( 'D, d M Y H:i:s' )` as its
+  `<dateCreated>`. When each canonical XML body carries exactly one, both parse
+  and they lie within five seconds, the wprs value is aligned to the reference
+  before comparison. Only that one element of that one entry point moves;
+  headers, the rest of the body and every other case stay exact
+  (owner-delegated 2026-11-19).

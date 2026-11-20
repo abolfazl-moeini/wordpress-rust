@@ -606,3 +606,31 @@ pub(crate) fn get_status<C: RestContext>(
 pub(crate) fn show_in_rest_types() -> impl Iterator<Item = &'static str> {
     TYPES.iter().map(|ty| ty.name)
 }
+
+/// rest_get_route_for_post_type_items; core post types missing from
+/// `TYPES` are registered without show_in_rest (or not registered).
+pub(crate) fn route_for_post_type_items<C: RestContext>(
+    ctx: &mut C,
+    post_type: &[u8],
+) -> Result<Vec<u8>, RestError> {
+    let Some(ty) = TYPES.iter().find(|ty| ty.name.as_bytes() == post_type) else {
+        return Ok(Vec::new());
+    };
+    crate::require_unhooked(ctx, "rest_route_for_post_type_items")?;
+    Ok(ty.items_route.as_bytes().to_vec())
+}
+
+/// rest_get_route_for_post: '' for a missing post or a type without a route.
+pub(crate) fn route_for_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, RestError> {
+    let Some(post) = crate::posts::get_post(ctx, id)? else {
+        return Ok(Vec::new());
+    };
+    let post_type = wprs_feeds::content::field(&post, "post_type");
+    let base = route_for_post_type_items(ctx, &post_type)?;
+    if base.is_empty() {
+        return Ok(base);
+    }
+    crate::require_unhooked(ctx, "rest_route_for_post")?;
+    let id = wprs_query::wp_query::post_id(&post);
+    Ok(format!("{}/{id}", String::from_utf8_lossy(&base)).into_bytes())
+}
