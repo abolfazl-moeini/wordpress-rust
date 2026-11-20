@@ -115,3 +115,30 @@ fn upgrade_functions(_: &mut Ctx, _: &str) -> Result<Response> {
         body: body.into_bytes(),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ENTRIES;
+
+    /// serve() takes the first entry whose path and method match, so two
+    /// entries for one path must answer different methods, and an entry for
+    /// every method (empty list) must be the only one for its path.
+    #[test]
+    fn entries_do_not_shadow_each_other() {
+        for (i, a) in ENTRIES.iter().enumerate() {
+            assert!(a.path.starts_with("/wp-admin/"), "{}", a.path);
+            for b in &ENTRIES[i + 1..] {
+                if a.path != b.path {
+                    continue;
+                }
+                assert!(
+                    !a.methods.is_empty()
+                        && !b.methods.is_empty()
+                        && !a.methods.iter().any(|m| b.methods.contains(m)),
+                    "ENTRIES has overlapping entries for {}",
+                    a.path
+                );
+            }
+        }
+    }
+}

@@ -187,9 +187,9 @@ module, never as a new arm, field or branch in a central file:
 - A new request context: `Ctx::new` or `Ctx::booted`, then set only the
   fields that differ. Do not spell out every field.
 
-`VECTORS` and the admin screen tables have unit tests for duplicate keys, and
-REST lookups `debug_assert!` that one entry matches. A new table gets one of
-these checks too.
+`VECTORS`, the admin screen tables, `ENTRY_POINTS` and pre_admin `ENTRIES`
+have unit tests for duplicate keys, and REST lookups `debug_assert!` that one
+entry matches. A new table gets one of these checks too.
 
 ## Notes and status
 

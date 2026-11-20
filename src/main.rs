@@ -1336,3 +1336,20 @@ fn dispatch(
     }
     front::serve(ctx, path, query)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ENTRY_POINTS;
+
+    /// dispatch() takes the first entry whose path matches, so a second entry
+    /// for the same path would never answer.
+    #[test]
+    fn entry_point_paths_are_unique() {
+        let mut paths: Vec<&str> = ENTRY_POINTS.iter().map(|e| e.path).collect();
+        let count = paths.len();
+        paths.sort_unstable();
+        paths.dedup();
+        assert_eq!(paths.len(), count, "duplicate path in ENTRY_POINTS");
+        assert!(ENTRY_POINTS.iter().all(|e| e.path.starts_with('/')));
+    }
+}
