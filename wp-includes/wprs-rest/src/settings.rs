@@ -187,6 +187,7 @@ pub(crate) fn get_item<C: RestContext>(ctx: &mut C) -> Outcome {
 /// sanitize_option and no default update_option_{$name} callbacks.
 const WRITABLE: &[&str] = &[
     "title",
+    "timezone",
     "description",
     "date_format",
     "time_format",

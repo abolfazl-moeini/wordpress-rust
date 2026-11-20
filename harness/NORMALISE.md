@@ -90,9 +90,8 @@ Focused live-clock contracts:
   databases hold exactly one `_edit_lock` row for a post, for the same user,
   with times at most two seconds apart, the target row is set to the
   reference value before the comparison. Lock presence, the user and every
-  other row stay exact (owner-delegated 2026-11-20). The `site-editor:*`
-  suite applies the same rule before its database comparison (its
-  `post-new` screens and editor flows write the same lock).
+  other row stay exact (owner-delegated 2026-11-20). The `site-editor:*` suite
+  applies the same rule to its post editor screens.
 
 - HTTP cases (`http:*`) request the two servers one after the other. A
   cookie-clearing Set-Cookie (Max-Age=0, Expires = `time() - YEAR_IN_SECONDS`,
@@ -155,6 +154,17 @@ Upload error notice ids (integrator decision 2026-11-20, owner delegated):
   on every request; the prefixes, the rest of the notice and the script must
   match exactly.
 
+Image lightbox ids (owner delegated 2026-11-20):
+
+- In `editor:*` flow steps whose body renders an image lightbox
+  (`wp-lightbox-container`), each 13-hex-digit id found after `data-wp-key="`
+  or in the `imageId` context is replaced, on both sides, by
+  `<uniqid-N>` numbered by first appearance, everywhere it occurs (the
+  context, the key and the `core/image` state metadata).
+  block_core_image_render_lightbox names images with PHP's uniqid(), a
+  microsecond wall-clock value; the number of ids, their order, the markup,
+  the state and the footer overlay must match exactly.
+
 Captured mail (owner-approved 2026-11-18):
 
 - Suites that trigger `wp_mail` compare every captured message: the reference
@@ -210,3 +220,10 @@ Personal data export archives (owner delegated to the integrator, approved
   lines `extension`, `client_version`, `WP_HOME`, `WP_SITEURL`,
   `WP_MEMORY_LIMIT` and `WP_MAX_MEMORY_LIMIT`. Section headings, row labels,
   counts and every other value are exact.
+
+- `wp-links-opml.php` prints `gmdate( 'D, d M Y H:i:s' )` as its
+  `<dateCreated>`. When each canonical XML body carries exactly one, both parse
+  and they lie within five seconds, the wprs value is aligned to the reference
+  before comparison. Only that one element of that one entry point moves;
+  headers, the rest of the body and every other case stay exact
+  (owner-delegated 2026-11-19).

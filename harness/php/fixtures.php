@@ -342,10 +342,27 @@ foreach ([
     // Published posts: deleted with their comments and term counts.
     'rest-force-published' => ['/wp/v2/posts/' . $ids['third'], ['force' => true], $logged_in_cookie, 1],
     'rest-trash-published' => ['/wp/v2/posts/' . $ids['third'], [], $logged_in_cookie, 1],
+    // A sticky post is unstuck; the privacy policy page resets its option.
+    'rest-force-sticky' => ['/wp/v2/posts/' . $ids['published'], ['force' => true], $logged_in_cookie, 1],
+    'rest-force-privacy-page' => ['/wp/v2/pages/' . (int) get_option('wp_page_for_privacy_policy'), ['force' => true], $logged_in_cookie, 1],
 ] as $case => [$route, $body, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// /wp-block-editor/v1/url-details: has_valid_params (required, wp_http_validate_url),
+// then permissions; a blocked external fetch answers no_response.
+foreach ([
+    'rest-url-details-missing' => ['', $logged_in_cookie, 1],
+    'rest-url-details-private-ip' => ['&url=' . rawurlencode('http://192.168.1.10/page'), $logged_in_cookie, 1],
+    'rest-url-details-credentials' => ['&url=' . rawurlencode('https://user:pass@example.com/'), $logged_in_cookie, 1],
+    'rest-url-details-bad-port' => ['&url=' . rawurlencode('https://example.com:9999/'), $logged_in_cookie, 1],
+    'rest-url-details-blocked' => ['&url=' . rawurlencode('https://example.com/a-page/'), $logged_in_cookie, 1],
+    'rest-url-details-subscriber' => ['&url=' . rawurlencode('https://example.com/'), $subscriber_cookie, $subscriber->ID],
+] as $case => [$query, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp-block-editor/v1/url-details' . $query);
+    $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+$add('rest-url-details-anonymous', $base . '/?rest_route=/wp-block-editor/v1/url-details&url=' . rawurlencode('https://example.com/'));
 $add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
 $corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];
 $add('rest-anon-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
@@ -756,6 +773,9 @@ foreach ([
     'rest-settings-update-formats' => ['POST', ['date_format' => 'Y-m-d', 'time_format' => 'H:i', 'default_ping_status' => 'closed', 'default_category' => $cat_term], $logged_in_cookie, 1],
     'rest-settings-update-same' => ['POST', ['posts_per_page' => 2], $logged_in_cookie, 1],
     'rest-settings-update-empty' => ['POST', [], $logged_in_cookie, 1],
+    'rest-settings-update-timezone' => ['POST', ['timezone' => 'Pacific/Honolulu'], $logged_in_cookie, 1],
+    'rest-settings-update-timezone-link' => ['POST', ['timezone' => 'US/Eastern'], $logged_in_cookie, 1],
+    'rest-settings-update-timezone-invalid' => ['POST', ['timezone' => 'Mars/Olympus_Mons'], $logged_in_cookie, 1],
     'rest-settings-update-editor' => ['POST', ['title' => 'Editor title'], $editor_cookie, $editor_id],
     'rest-settings-update-subscriber' => ['POST', ['title' => 'Subscriber title'], $subscriber_cookie, $subscriber->ID],
 ] as $case => [$method, $body, $cookie, $user]) {
@@ -804,5 +824,377 @@ $editor_get([
     'rest-editor-taxonomy-tag-fields' => ['/wp/v2/taxonomies/post_tag&context=edit&_fields=capabilities.assign_terms,labels.name,visibility.show_ui', $editor_cookie, $editor_id],
     'rest-editor-type-embed' => ['/wp/v2/types/wp_block&context=embed', $author_cookie, $author_id],
 ]);
+// Featured media links: drafts (no anonymous listing shows them) whose
+// thumbnails are a published attachment, a private attachment, a missing
+// post and a post that is not an attachment.
+$thumb_ids = [];
+foreach ([
+    'thumb-unattached' => [$cap_ids['att-unattached'], 1],
+    'thumb-private' => [$cap_ids['att-private'], $contributor_id],
+    'thumb-missing' => [999999999, 1],
+    'thumb-post' => [$ids['published'], 1],
+] as $slug => [$thumbnail, $owner]) {
+    $thumb_ids[$slug] = $ensure_post('wprs-' . $slug, ['post_status' => 'draft', 'post_author' => $owner]);
+    update_post_meta($thumb_ids[$slug], '_thumbnail_id', $thumbnail);
+}
+foreach ([
+    'rest-featured-unattached' => ['/wp/v2/posts/' . $thumb_ids['thumb-unattached'], $logged_in_cookie, 1],
+    'rest-featured-unattached-embed' => ['/wp/v2/posts/' . $thumb_ids['thumb-unattached'] . '&_embed=wp:featuredmedia', $logged_in_cookie, 1],
+    'rest-featured-private-admin' => ['/wp/v2/posts/' . $thumb_ids['thumb-private'], $logged_in_cookie, 1],
+    'rest-featured-private-contributor' => ['/wp/v2/posts/' . $thumb_ids['thumb-private'], $contributor_cookie, $contributor_id],
+    'rest-featured-missing' => ['/wp/v2/posts/' . $thumb_ids['thumb-missing'], $logged_in_cookie, 1],
+    'rest-featured-post' => ['/wp/v2/posts/' . $thumb_ids['thumb-post'] . '&_embed=wp:featuredmedia', $logged_in_cookie, 1],
+    'rest-featured-drafts' => ['/wp/v2/posts&status=draft&search=thumb&_fields=id,featured_media,_links', $logged_in_cookie, 1],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
+// The `password` argument of single post reads (and its raw use in collections).
+foreach ([
+    'rest-password-match' => '/wp/v2/posts/' . $ids['password'] . '&password=harness-password',
+    'rest-password-wrong' => '/wp/v2/posts/' . $ids['password'] . '&password=wrong',
+    'rest-password-zero' => '/wp/v2/posts/' . $ids['password'] . '&password=0',
+    'rest-password-empty' => '/wp/v2/posts/' . $ids['password'] . '&password=',
+    'rest-password-unprotected' => '/wp/v2/posts/' . $ids['published'] . '&password=wrong',
+    'rest-password-page' => '/wp/v2/pages/' . $ids['page'] . '&password=harness-password',
+    'rest-password-collection' => '/wp/v2/posts&password=harness-password&_fields=id,content,excerpt',
+    'rest-password-embed' => '/wp/v2/posts/' . $ids['password'] . '&password=harness-password&context=embed',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// excerpt_length (registered on single reads, raw in collections).
+foreach ([
+    'rest-excerpt-length' => '/wp/v2/posts/' . $ids['published'] . '&excerpt_length=3&_fields=excerpt',
+    'rest-excerpt-length-zero' => '/wp/v2/posts/' . $ids['published'] . '&excerpt_length=0&_fields=excerpt',
+    'rest-excerpt-length-invalid' => '/wp/v2/posts/' . $ids['published'] . '&excerpt_length=abc',
+    'rest-excerpt-length-page' => '/wp/v2/pages/' . $ids['page'] . '&excerpt_length=2',
+    'rest-excerpt-length-collection' => '/wp/v2/posts&excerpt_length=4&_fields=id,excerpt',
+    'rest-excerpt-length-collection-text' => '/wp/v2/posts&excerpt_length=two&_fields=id,excerpt',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Comments of a password-protected post and the `password` argument.
+$protected_comment = (int) (get_comments(['post_id' => $ids['password'], 'meta_key' => 'wprs_protected_fixture', 'number' => 1, 'status' => 'all', 'fields' => 'ids'])[0] ?? 0);
+if (!$protected_comment) {
+    $protected_comment = wp_insert_comment(['comment_post_ID' => $ids['password'], 'comment_author' => 'Harness protected reader', 'comment_author_email' => 'protected@example.test', 'comment_content' => 'Protected comment', 'comment_approved' => '1', 'comment_date' => '2024-03-02 12:00:00', 'comment_date_gmt' => '2024-03-02 04:00:00']);
+    add_comment_meta($protected_comment, 'wprs_protected_fixture', '1');
+}
+foreach ([
+    'rest-comments-protected' => '/wp/v2/comments&post=' . $ids['password'],
+    'rest-comments-protected-password' => '/wp/v2/comments&post=' . $ids['password'] . '&password=harness-password',
+    'rest-comments-protected-wrong' => '/wp/v2/comments&post=' . $ids['password'] . '&password=wrong',
+    'rest-comments-protected-two-posts' => '/wp/v2/comments&post=' . $ids['password'] . ',' . $ids['published'] . '&password=harness-password',
+    'rest-comments-all-password' => '/wp/v2/comments&password=harness-password&_fields=id,post',
+    'rest-comment-protected' => '/wp/v2/comments/' . $protected_comment,
+    'rest-comment-protected-password' => '/wp/v2/comments/' . $protected_comment . '&password=harness-password',
+    'rest-comment-protected-wrong' => '/wp/v2/comments/' . $protected_comment . '&password=wrong',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// author_email: email validation, then a protected parameter.
+foreach ([
+    'rest-comments-author-email' => '/wp/v2/comments&author_email=reader0@example.test',
+    'rest-comments-author-email-invalid' => '/wp/v2/comments&author_email=not-an-email',
+    'rest-comments-author-email-empty' => '/wp/v2/comments&author_email=',
+    'rest-comments-author-email-with-type' => '/wp/v2/comments&author_email=reader0@example.test&type=pingback&status=hold',
+    'rest-comments-author-email-array' => '/wp/v2/comments&author_email[]=reader0@example.test',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// has_published_posts: boolean or a list of REST post types.
+foreach ([
+    'rest-users-published-true' => '/wp/v2/users&has_published_posts=true',
+    'rest-users-published-false' => '/wp/v2/users&has_published_posts=0',
+    'rest-users-published-page' => '/wp/v2/users&has_published_posts=page',
+    'rest-users-published-list' => '/wp/v2/users&has_published_posts=page,post',
+    'rest-users-published-array' => '/wp/v2/users&has_published_posts[]=attachment',
+    'rest-users-published-empty' => '/wp/v2/users&has_published_posts=',
+    'rest-users-published-invalid' => '/wp/v2/users&has_published_posts=post,revision',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// search_columns on post collections.
+foreach ([
+    'rest-posts-search-title' => '/wp/v2/posts&search=fixture&search_columns=post_title&_fields=id',
+    'rest-posts-search-content' => '/wp/v2/posts&search=fixture&search_columns=post_content&_fields=id',
+    'rest-posts-search-excerpt-title' => '/wp/v2/posts&search=third&search_columns=post_excerpt,post_title,post_excerpt&_fields=id',
+    'rest-posts-search-columns-invalid' => '/wp/v2/posts&search=fixture&search_columns=post_name',
+    'rest-posts-search-columns-no-search' => '/wp/v2/posts&search_columns[]=post_title&_fields=id',
+    'rest-pages-search-columns' => '/wp/v2/pages&search=page&search_columns=post_title&_fields=id',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// search_columns on the users collection (logged out: no email column).
+foreach ([
+    'rest-users-search-name' => '/wp/v2/users&search=admin&search_columns=name',
+    'rest-users-search-slug-id' => '/wp/v2/users&search=1&search_columns=slug,id,slug',
+    'rest-users-search-email-only' => '/wp/v2/users&search=example&search_columns=email',
+    'rest-users-search-columns-invalid' => '/wp/v2/users&search=admin&search_columns=url',
+    'rest-users-search-columns-no-search' => '/wp/v2/users&search_columns=username',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// REST search: term and post-format handlers, subtype.
+foreach ([
+    'rest-search-terms' => '/wp/v2/search&type=term',
+    'rest-search-terms-harness' => '/wp/v2/search&type=term&search=harness',
+    'rest-search-terms-tags' => '/wp/v2/search&type=term&subtype=post_tag',
+    'rest-search-terms-paged' => '/wp/v2/search&type=term&per_page=1&page=2',
+    'rest-search-terms-include' => '/wp/v2/search&type=term&include=1&exclude=1',
+    'rest-search-terms-exclude' => '/wp/v2/search&type=term&exclude=1&_fields=id,type',
+    'rest-search-terms-embed' => '/wp/v2/search&type=term&search=tag&_embed=1',
+    'rest-search-formats' => '/wp/v2/search&type=post-format',
+    'rest-search-formats-search' => '/wp/v2/search&type=post-format&search=ASI',
+    'rest-search-subtype-page' => '/wp/v2/search&subtype=page',
+    'rest-search-subtype-mixed' => '/wp/v2/search&subtype=category,post&per_page=1',
+    'rest-search-subtype-any' => '/wp/v2/search&subtype=page,any',
+    'rest-search-subtype-invalid' => '/wp/v2/search&subtype=post,post,bogus',
+    'rest-search-subtype-bad-type' => '/wp/v2/search&type=bogus&subtype=post',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Canonical redirect of the posts page requested by page_id.
+foreach ([
+    'canonical-posts-page' => ['/?page_id=' . $ids['page'], (string) $ids['page']],
+    'canonical-posts-page-paged' => ['/?page_id=' . $ids['page'] . '&paged=2', (string) $ids['page']],
+    'canonical-posts-page-other' => ['/?page_id=' . $ids['page'], '0'],
+] as $case => [$path, $posts_page]) {
+    $add($case, $base . $path);
+    $corpus[array_key_last($corpus)]['option_overrides'] = ['show_on_front' => 'page', 'page_for_posts' => $posts_page];
+}
+// Taxonomy relations and the format filter on post collections.
+foreach ([
+    'rest-posts-tax-or' => '/wp/v2/posts&categories=' . (int)$category['term_id'] . '&tags=' . (int)$tag['term_id'] . '&tax_relation=OR&_fields=id',
+    'rest-posts-tax-or-exclude' => '/wp/v2/posts&categories=1&categories_exclude=' . (int)$category['term_id'] . '&tax_relation=OR&_fields=id',
+    'rest-posts-tax-and' => '/wp/v2/posts&categories=' . (int)$category['term_id'] . '&tags=' . (int)$tag['term_id'] . '&tax_relation=AND&_fields=id',
+    'rest-posts-format-standard' => '/wp/v2/posts&format=standard&_fields=id,format',
+    'rest-posts-format-aside' => '/wp/v2/posts&format=aside&_fields=id,format',
+    'rest-posts-format-mixed' => '/wp/v2/posts&format=standard,aside&categories=' . (int)$category['term_id'] . '&_fields=id',
+    'rest-posts-format-or' => '/wp/v2/posts&format=aside&tags=' . (int)$tag['term_id'] . '&tax_relation=OR&_fields=id',
+    'rest-posts-format-duplicate' => '/wp/v2/posts&format=aside,aside',
+    'rest-posts-format-invalid' => '/wp/v2/posts&format=bogus',
+    'rest-posts-format-empty' => '/wp/v2/posts&format=&_fields=id',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// search_semantics=exact.
+foreach ([
+    'rest-posts-search-exact' => '/wp/v2/posts&search=Harness%20wprs-third&search_semantics=exact&_fields=id',
+    'rest-posts-search-exact-miss' => '/wp/v2/posts&search=third&search_semantics=exact&_fields=id',
+    'rest-posts-search-semantics-invalid' => '/wp/v2/posts&search=third&search_semantics=fuzzy',
+    'rest-pages-search-exact' => '/wp/v2/pages&search=Harness%20wprs-page&search_semantics=exact&_fields=id',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// Paths a web server hands to index.php: missing root PHP files (old feed
+// file names among them) and core directories without their slash.
+foreach ([
+    'index-missing-php' => '/missing.php',
+    'index-old-feed' => '/wp-rss2.php',
+    'index-old-atom' => '/wp-atom.php',
+    'index-wp-admin' => '/wp-admin',
+    'index-wp-content' => '/wp-content',
+    'index-wp-includes' => '/wp-includes?p=' . $ids['published'],
+] as $case => $path) {
+    $add($case, $base . $path);
+}
+// Term reads for one post by role (check_read_terms_permission_for_post).
+foreach ([
+    'rest-terms-post-draft-admin' => ['/wp/v2/categories&post=' . $ids['draft'], $logged_in_cookie, 1],
+    'rest-terms-post-private-admin' => ['/wp/v2/tags&post=' . $ids['private'], $logged_in_cookie, 1],
+    'rest-terms-post-private-subscriber' => ['/wp/v2/categories&post=' . $ids['private'], $subscriber_cookie, $subscriber->ID],
+    'rest-terms-post-published-subscriber' => ['/wp/v2/categories&post=' . $ids['published'], $subscriber_cookie, $subscriber->ID],
+    'rest-terms-post-draft-contributor' => ['/wp/v2/categories&post=' . $cap_ids['contributor-draft'], $contributor_cookie, $contributor_id],
+    'rest-terms-post-other-draft-contributor' => ['/wp/v2/categories&post=' . $cap_ids['author-draft'], $contributor_cookie, $contributor_id],
+    'rest-terms-page-admin' => ['/wp/v2/categories&post=' . $ids['page'], $logged_in_cookie, 1],
+    'rest-terms-post-missing-admin' => ['/wp/v2/tags&post=999999999', $logged_in_cookie, 1],
+    'rest-terms-post-embed-admin' => ['/wp/v2/posts/' . $ids['draft'] . '&_embed=wp:term', $logged_in_cookie, 1],
+    'rest-terms-post-embed-published-admin' => ['/wp/v2/posts/' . $ids['published'] . '&_embed=wp:term,author', $logged_in_cookie, 1],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
+// Logged-in comment collections with the default status and type.
+foreach ([
+    'rest-comments-admin' => ['/wp/v2/comments', $logged_in_cookie, 1],
+    'rest-comments-subscriber' => ['/wp/v2/comments', $subscriber_cookie, $subscriber->ID],
+    'rest-comments-contributor' => ['/wp/v2/comments&per_page=2&page=2', $contributor_cookie, $contributor_id],
+    'rest-comments-admin-protected' => ['/wp/v2/comments&post=' . $ids['password'], $logged_in_cookie, 1],
+    'rest-comments-subscriber-protected' => ['/wp/v2/comments&post=' . $ids['password'], $subscriber_cookie, $subscriber->ID],
+    'rest-comments-admin-search' => ['/wp/v2/comments&search=Comment&orderby=id&order=asc', $logged_in_cookie, 1],
+    'rest-comments-admin-embed-post' => ['/wp/v2/posts/' . $ids['published'] . '&_embed=replies', $logged_in_cookie, 1],
+    'rest-comments-editor-hold' => ['/wp/v2/comments&status=hold', $editor_cookie, $editor_id],
+    'rest-comments-editor-all' => ['/wp/v2/comments&status=all&_fields=id,status', $editor_cookie, $editor_id],
+    'rest-comments-admin-any' => ['/wp/v2/comments&status=any&_fields=id,status', $logged_in_cookie, 1],
+    'rest-comments-admin-spam' => ['/wp/v2/comments&status=spam', $logged_in_cookie, 1],
+    'rest-comments-subscriber-hold' => ['/wp/v2/comments&status=hold', $subscriber_cookie, $subscriber->ID],
+    'rest-comments-author-hold' => ['/wp/v2/comments&status=hold', $author_cookie, $author_id],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
+// User collections through WP_User_Query for list_users and authors.
+foreach ([
+    'rest-users-admin' => ['/wp/v2/users', $logged_in_cookie, 1],
+    'rest-users-admin-who-authors' => ['/wp/v2/users&who=authors&_fields=id,slug', $logged_in_cookie, 1],
+    'rest-users-admin-who-authors-roles' => ['/wp/v2/users&who=authors&roles=subscriber&_fields=id', $logged_in_cookie, 1],
+    'rest-users-editor-who-authors' => ['/wp/v2/users&who=authors&_fields=id,name', $editor_cookie, $editor_id],
+    'rest-users-author-who-authors-published' => ['/wp/v2/users&who=authors&has_published_posts=page&_fields=id', $author_cookie, $author_id],
+    'rest-users-subscriber-who-authors' => ['/wp/v2/users&who=authors', $subscriber_cookie, $subscriber->ID],
+    'rest-users-admin-roles' => ['/wp/v2/users&roles=administrator,editor&_fields=id,slug', $logged_in_cookie, 1],
+    'rest-users-admin-roles-missing' => ['/wp/v2/users&roles=nothing', $logged_in_cookie, 1],
+    'rest-users-admin-capabilities-multi' => ['/wp/v2/users&capabilities=edit_pages,upload_files&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-roles-capabilities' => ['/wp/v2/users&roles=subscriber&capabilities=read&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-search' => ['/wp/v2/users&search=wprs&_fields=id,slug', $logged_in_cookie, 1],
+    'rest-users-admin-search-email' => ['/wp/v2/users&search=example.test&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-search-columns' => ['/wp/v2/users&search=wprs&search_columns=email,username&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-orderby-email' => ['/wp/v2/users&orderby=email&order=desc&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-published' => ['/wp/v2/users&has_published_posts=true&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-exclude-paged' => ['/wp/v2/users&exclude=1&per_page=2&page=2&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-slug-order' => ['/wp/v2/users&slug=wprs_editor,admin,wprs_author&orderby=include_slugs&_fields=id', $logged_in_cookie, 1],
+    'rest-users-admin-edit' => ['/wp/v2/users&context=edit&roles=subscriber,author', $logged_in_cookie, 1],
+    'rest-users-subscriber-edit' => ['/wp/v2/users&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-users-editor-roles' => ['/wp/v2/users&roles=editor', $editor_cookie, $editor_id],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
+// Taxonomy filters in the object form.
+foreach ([
+    'rest-posts-tax-object-terms' => '/wp/v2/posts&categories[terms][]=' . (int)$category['term_id'] . '&categories[terms][]=1&_fields=id',
+    'rest-posts-tax-object-and' => '/wp/v2/posts&categories[terms]=' . (int)$category['term_id'] . ',1&categories[operator]=AND&_fields=id',
+    'rest-posts-tax-object-children' => '/wp/v2/posts&categories[terms]=1&categories[include_children]=true&_fields=id',
+    'rest-posts-tax-object-exclude' => '/wp/v2/posts&categories_exclude[terms]=' . (int)$category['term_id'] . '&categories_exclude[include_children]=1&_fields=id',
+    'rest-posts-tax-object-tags-or' => '/wp/v2/posts&tags[terms]=' . (int)$tag['term_id'] . '&tags[operator]=OR&_fields=id',
+    'rest-posts-tax-object-no-terms' => '/wp/v2/posts&categories[operator]=AND&_fields=id',
+    'rest-posts-tax-object-relation' => '/wp/v2/posts&categories[terms]=1&tags[terms][]=' . (int)$tag['term_id'] . '&tax_relation=OR&_fields=id',
+] as $case => $route) {
+    $add($case, $base . '/?rest_route=' . $route);
+}
+// wp-links-opml.php and its link_cat argument.
+foreach ([
+    'opml' => '/wp-links-opml.php',
+    'opml-all' => '/wp-links-opml.php?link_cat=all',
+    'opml-zero' => '/wp-links-opml.php?link_cat=0',
+    'opml-category' => '/wp-links-opml.php?link_cat=2',
+    'opml-letters' => '/wp-links-opml.php?link_cat=abc',
+] as $case => $path) {
+    $add($case, $base . $path);
+}
+// REST comment deletes: trash, force, permissions.
+$fixture_comments = array_map('intval', get_comments(['post_id' => $ids['published'], 'meta_key' => 'wprs_fixture', 'number' => 0, 'status' => 'all', 'orderby' => 'comment_ID', 'order' => 'ASC', 'fields' => 'ids']));
+foreach ([
+    'rest-comment-delete-trash' => ['/wp/v2/comments/' . $fixture_comments[2], [], $logged_in_cookie, 1],
+    'rest-comment-delete-force' => ['/wp/v2/comments/' . $fixture_comments[3] . '&force=true', [], $logged_in_cookie, 1],
+    'rest-comment-delete-held-force-body' => ['/wp/v2/comments/' . $fixture_comments[4], ['force' => true], $logged_in_cookie, 1],
+    'rest-comment-delete-parent-force' => ['/wp/v2/comments/' . $fixture_comments[0] . '&force=1', [], $logged_in_cookie, 1],
+    'rest-comment-delete-editor' => ['/wp/v2/comments/' . $fixture_comments[2], [], $editor_cookie, $editor_id],
+    'rest-comment-delete-subscriber' => ['/wp/v2/comments/' . $fixture_comments[2], [], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-delete-missing' => ['/wp/v2/comments/999999', [], $logged_in_cookie, 1],
+] as $case => [$route, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+$add('rest-comment-item-edit-anonymous', $base . '/?rest_route=/wp/v2/comments/' . $fixture_comments[0] . '&context=edit');
+// REST comment creation by logged-in users.
+foreach ([
+    'rest-comment-create-admin' => [['post' => $ids['published'], 'content' => '  REST comment body  '], $logged_in_cookie, 1],
+    'rest-comment-create-admin-html' => [['post' => $ids['published'], 'content' => 'Hello <b>bold</b> <a href="http://example.com/">link</a>'], $logged_in_cookie, 1],
+    'rest-comment-create-subscriber' => [['post' => $ids['published'], 'content' => 'Subscriber <b>says</b> <script>x()</script> <a href="http://example.com/">hi</a>'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-editor-reply' => [['post' => $ids['published'], 'parent' => $fixture_comments[0], 'content' => 'Editor reply'], $editor_cookie, $editor_id],
+    'rest-comment-create-author-name-only' => [['post' => $ids['published'], 'content' => 'Named', 'author_name' => 'Somebody'], $logged_in_cookie, 1],
+    'rest-comment-create-empty' => [['post' => $ids['published'], 'content' => '   '], $logged_in_cookie, 1],
+    'rest-comment-create-no-content' => [['post' => $ids['published']], $logged_in_cookie, 1],
+    'rest-comment-create-no-post' => [['content' => 'Orphan'], $logged_in_cookie, 1],
+    'rest-comment-create-missing-post' => [['post' => 999999, 'content' => 'Missing'], $logged_in_cookie, 1],
+    'rest-comment-create-draft-post' => [['post' => $ids['draft'], 'content' => 'On a draft'], $logged_in_cookie, 1],
+    'rest-comment-create-private-subscriber' => [['post' => $ids['private'], 'content' => 'Private'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-page' => [['post' => $ids['page'], 'content' => 'On a page', 'type' => 'comment'], $author_cookie, $author_id],
+    'rest-comment-create-string-post' => [['post' => (string)$ids['published'], 'content' => 'String post ID'], $logged_in_cookie, 1],
+] as $case => [$body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/comments');
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+// REST comment updates.
+foreach ([
+    'rest-comment-update-content' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['content' => ' Edited <b>text</b> <script>x()</script> <a href="http://example.com/">l</a> '], $logged_in_cookie, 1],
+    'rest-comment-update-put-name' => ['/wp/v2/comments/' . $fixture_comments[3], 'PUT', ['author_name' => ' Renamed <i>reader</i> '], $logged_in_cookie, 1],
+    'rest-comment-update-hold' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['status' => 'hold'], $logged_in_cookie, 1],
+    'rest-comment-update-spam' => ['/wp/v2/comments/' . $fixture_comments[1], 'PATCH', ['status' => 'spam'], $logged_in_cookie, 1],
+    'rest-comment-update-trash' => ['/wp/v2/comments/' . $fixture_comments[3], 'POST', ['status' => 'trash'], $logged_in_cookie, 1],
+    'rest-comment-update-same-status' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['status' => 'approved'], $logged_in_cookie, 1],
+    'rest-comment-update-bad-status' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['status' => 'Nonsense!'], $logged_in_cookie, 1],
+    'rest-comment-update-parent' => ['/wp/v2/comments/' . $fixture_comments[3], 'POST', ['parent' => $fixture_comments[2]], $logged_in_cookie, 1],
+    'rest-comment-update-empty' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['content' => '  '], $logged_in_cookie, 1],
+    'rest-comment-update-nothing' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', [], $logged_in_cookie, 1],
+    'rest-comment-update-editor' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['content' => 'Editor edit'], $editor_cookie, $editor_id],
+    'rest-comment-update-subscriber' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['content' => 'Nope'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-update-missing' => ['/wp/v2/comments/999999', 'POST', ['content' => 'Missing'], $logged_in_cookie, 1],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+// Logged-in single comment reads.
+foreach ([
+    'rest-comment-item-admin' => ['/wp/v2/comments/' . $fixture_comments[0], $logged_in_cookie, 1],
+    'rest-comment-item-admin-edit' => ['/wp/v2/comments/' . $fixture_comments[0] . '&context=edit', $logged_in_cookie, 1],
+    'rest-comment-item-admin-held' => ['/wp/v2/comments/' . $fixture_comments[4] . '&context=edit', $logged_in_cookie, 1],
+    'rest-comment-item-subscriber-held' => ['/wp/v2/comments/' . $fixture_comments[4], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-item-subscriber' => ['/wp/v2/comments/' . $fixture_comments[1], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-item-author-edit' => ['/wp/v2/comments/' . $fixture_comments[1] . '&context=edit', $author_cookie, $author_id],
+    'rest-comment-item-editor-held-embed' => ['/wp/v2/comments/' . $fixture_comments[4] . '&context=embed', $editor_cookie, $editor_id],
+    'rest-comment-item-protected-admin' => ['/wp/v2/comments/' . $protected_comment, $logged_in_cookie, 1],
+    'rest-comment-item-protected-subscriber' => ['/wp/v2/comments/' . $protected_comment, $subscriber_cookie, $subscriber->ID],
+    'rest-comment-item-missing-admin' => ['/wp/v2/comments/999999', $logged_in_cookie, 1],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
+// Anonymous REST comment creation (rest_allow_anonymous_comments is false).
+foreach ([
+    'rest-comment-create-anonymous' => ['post' => $ids['published'], 'content' => 'Anonymous', 'author_name' => 'Guest', 'author_email' => 'guest@example.test'],
+    'rest-comment-create-anonymous-note' => ['post' => $ids['published'], 'content' => 'Note', 'type' => 'note'],
+] as $case => $body) {
+    $add($case, $base . '/?rest_route=/wp/v2/comments');
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body];
+}
+// REST comment author fields and create-time status.
+foreach ([
+    'rest-comment-create-admin-as-subscriber' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'On behalf', 'author' => $subscriber->ID], $logged_in_cookie, 1],
+    'rest-comment-create-admin-guest' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Guest data', 'author_name' => 'Guest <b>Name</b>', 'author_email' => 'guest@example.test', 'author_url' => 'example.org/guest path'], $logged_in_cookie, 1],
+    'rest-comment-create-admin-hold' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Held on create', 'status' => 'hold'], $logged_in_cookie, 1],
+    'rest-comment-create-admin-bad-author' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Bad', 'author' => 999999], $logged_in_cookie, 1],
+    'rest-comment-create-admin-empty-email' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'No email', 'author_name' => 'Named', 'author_email' => ''], $logged_in_cookie, 1],
+    'rest-comment-create-subscriber-as-admin' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Spoof', 'author' => 1], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-subscriber-as-self' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Self', 'author' => $subscriber->ID], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-subscriber-status' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Status', 'status' => 'approve'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-update-email-url' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['author_email' => 'changed@example.test', 'author_url' => 'http://example.com/changed'], $logged_in_cookie, 1],
+    'rest-comment-update-author' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['author' => $editor_id], $logged_in_cookie, 1],
+    'rest-comment-update-bad-author' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['author' => 999999], $logged_in_cookie, 1],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+// REST comment dates.
+foreach ([
+    'rest-comment-create-date' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Dated', 'date' => '2024-05-01T10:00:00'], $logged_in_cookie, 1],
+    'rest-comment-create-date-gmt' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Dated GMT', 'date_gmt' => '2024-05-01T10:00:00'], $logged_in_cookie, 1],
+    'rest-comment-create-both-dates' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Both', 'date' => '2024-05-02T08:30:00', 'date_gmt' => '2020-01-01T00:00:00'], $logged_in_cookie, 1],
+    'rest-comment-update-date' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['date' => '2023-12-31T23:59:59'], $logged_in_cookie, 1],
+    'rest-comment-update-date-gmt' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['date_gmt' => '2023-12-31T23:59:59'], $logged_in_cookie, 1],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

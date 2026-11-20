@@ -1,10 +1,13 @@
-//! wp-includes/class-wp-tax-query.php for the first-order clauses WP_Query's
-//! parse_tax_query builds (AND relation). Nested `tax_query` arrays and the
-//! EXISTS operators are not ported.
-use crate::{QueryContext, QueryError, quote, sql_text};
+//! wp-includes/class-wp-tax-query.php: sanitize_query (first-order clauses,
+//! nested groups, relations, queried_terms) and the SQL of get_sql_for_query /
+//! get_sql_for_clause, including table alias sharing between IN siblings of
+//! an OR relation and the EXISTS / NOT EXISTS operators.
+use crate::{QueryContext, QueryError, php_string, quote, sql_text};
 use wprs_model::registry;
-use wprs_php::{PhpArray, Value};
+use wprs_php::{Key, PhpArray, Value};
 
+/// A sanitized first-order clause (array_merge of the defaults and the
+/// clause). `operator` is kept as given: only get_sql_for_clause uppercases it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Clause {
     pub taxonomy: String,
@@ -37,9 +40,27 @@ impl Clause {
     }
 }
 
+/// One entry of a sanitized query: a first-order clause or a nested query.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Node {
+    Clause(Clause),
+    Nested(Group),
+}
+
+/// A sanitized query array: its `relation` key (present on every nested
+/// query, and on the top level only when given) and its clauses.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Group {
+    pub relation: Option<String>,
+    pub nodes: Vec<Node>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct TaxQuery {
-    pub queries: Vec<Clause>,
+    /// WP_Tax_Query::$relation.
+    pub relation: String,
+    /// WP_Tax_Query::$queries.
+    pub queries: Group,
     /// `queried_terms`: taxonomy => (terms, field), in clause order.
     pub queried_terms: Vec<(String, Vec<Value>, String)>,
 }
@@ -49,32 +70,160 @@ pub struct Sql {
     pub where_: String,
 }
 
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+/// WP_Tax_Query::sanitize_relation.
+fn sanitize_relation(value: &Value) -> Result<String, QueryError> {
+    if matches!(value, Value::Array(_) | Value::Object { .. }) {
+        return Err(QueryError::Unsupported("non-scalar tax query relations"));
+    }
+    Ok(if php_string(Some(value))?.eq_ignore_ascii_case(b"OR") {
+        "OR".into()
+    } else {
+        "AND".into()
+    })
+}
+
+/// WP_Tax_Query::is_first_order_clause for an array.
+fn is_first_order(array: &PhpArray) -> bool {
+    array.is_empty()
+        || ["terms", "taxonomy", "include_children", "field", "operator"]
+            .iter()
+            .any(|name| array.get(&key(name)).is_some())
+}
+
+fn scalar_text(value: &Value, what: &'static str) -> Result<String, QueryError> {
+    match value {
+        Value::Array(_) | Value::Object { .. } | Value::Null => Err(QueryError::Unsupported(what)),
+        _ => Ok(String::from_utf8_lossy(&php_string(Some(value))?).into_owned()),
+    }
+}
+
 impl TaxQuery {
-    /// WP_Tax_Query::__construct / sanitize_query.
+    /// WP_Tax_Query::__construct for an already sanitized list of clauses.
     pub fn new(queries: Vec<Clause>) -> Self {
-        let mut queried_terms: Vec<(String, Vec<Value>, String)> = Vec::new();
-        for clause in &queries {
-            if !clause.taxonomy.is_empty() && clause.operator != "NOT IN" {
-                if !queried_terms.iter().any(|(t, _, _)| *t == clause.taxonomy) {
-                    queried_terms.push((clause.taxonomy.clone(), Vec::new(), String::new()));
-                }
-                let entry = queried_terms
-                    .iter_mut()
-                    .find(|(t, _, _)| *t == clause.taxonomy)
-                    .expect("queried taxonomy");
-                // The source only fills terms/field once per taxonomy.
-                if !clause.terms.is_empty() && entry.1.is_empty() {
-                    entry.1 = clause.terms.clone();
-                }
-                if !clause.field.is_empty() && entry.2.is_empty() {
-                    entry.2 = clause.field.clone();
+        let mut this = Self {
+            relation: "AND".into(),
+            ..Self::default()
+        };
+        for clause in queries {
+            this.record(&clause);
+            this.queries.nodes.push(Node::Clause(clause));
+        }
+        this
+    }
+
+    /// WP_Tax_Query::__construct( $tax_query ).
+    pub fn from_array(tax_query: &PhpArray) -> Result<Self, QueryError> {
+        let mut this = Self::default();
+        this.relation = match tax_query.get(&key("relation")) {
+            Some(relation) => sanitize_relation(relation)?,
+            None => "AND".into(),
+        };
+        this.queries = this.sanitize_query(tax_query)?;
+        Ok(this)
+    }
+
+    /// Append a first-order clause, as `$tax_query[] = array( ... )` does
+    /// before construction.
+    pub fn push(&mut self, clause: Clause) {
+        self.record(&clause);
+        self.queries.nodes.push(Node::Clause(clause));
+    }
+
+    /// The queried_terms bookkeeping of sanitize_query.
+    fn record(&mut self, clause: &Clause) {
+        if clause.taxonomy.is_empty() || clause.operator == "NOT IN" {
+            return;
+        }
+        if !self
+            .queried_terms
+            .iter()
+            .any(|(t, _, _)| *t == clause.taxonomy)
+        {
+            self.queried_terms
+                .push((clause.taxonomy.clone(), Vec::new(), String::new()));
+        }
+        let entry = self
+            .queried_terms
+            .iter_mut()
+            .find(|(t, _, _)| *t == clause.taxonomy)
+            .expect("queried taxonomy");
+        // terms/field are set once per taxonomy (isset checks).
+        if !clause.terms.is_empty() && entry.1.is_empty() {
+            entry.1 = clause.terms.clone();
+        }
+        if !clause.field.is_empty() && entry.2.is_empty() {
+            entry.2 = clause.field.clone();
+        }
+    }
+
+    /// WP_Tax_Query::sanitize_query.
+    fn sanitize_query(&mut self, queries: &PhpArray) -> Result<Group, QueryError> {
+        let mut group = Group::default();
+        for (k, query) in queries.iter() {
+            if matches!(k, Key::String(name) if name == b"relation") {
+                group.relation = Some(sanitize_relation(query)?);
+                continue;
+            }
+            let Value::Array(array) = query else { continue };
+            if is_first_order(array) {
+                let get = |name: &str| array.get(&key(name));
+                let taxonomy = match get("taxonomy") {
+                    None => String::new(),
+                    Some(v) => scalar_text(v, "non-scalar tax query taxonomies")?,
+                };
+                let terms = match get("terms") {
+                    None | Some(Value::Null) => Vec::new(),
+                    Some(Value::Array(list)) => list.iter().map(|(_, v)| v.clone()).collect(),
+                    Some(Value::Object { .. }) => {
+                        return Err(QueryError::Unsupported("object tax query terms"));
+                    }
+                    Some(other) => vec![other.clone()],
+                };
+                let field = match get("field") {
+                    None => "term_id".into(),
+                    Some(v) => scalar_text(v, "non-scalar tax query fields")?,
+                };
+                let operator = match get("operator") {
+                    None => "IN".into(),
+                    Some(v) => scalar_text(v, "non-scalar tax query operators")?,
+                };
+                let include_children = get("include_children").is_none_or(Value::to_bool);
+                let clause = Clause {
+                    taxonomy,
+                    terms,
+                    field,
+                    operator,
+                    include_children,
+                };
+                self.record(&clause);
+                group.nodes.push(Node::Clause(clause));
+            } else {
+                let mut nested = self.sanitize_query(array)?;
+                if nested.relation.is_some() || !nested.nodes.is_empty() {
+                    // All queries with children must have a relation.
+                    nested.relation.get_or_insert_with(|| "AND".into());
+                    group.nodes.push(Node::Nested(nested));
                 }
             }
         }
-        Self {
-            queries,
-            queried_terms,
-        }
+        Ok(group)
+    }
+
+    /// `! empty( $tax_query->queries )`.
+    pub fn is_empty(&self) -> bool {
+        self.queries.relation.is_none() && self.queries.nodes.is_empty()
+    }
+
+    /// The top-level first-order clauses (parse_query's flag loop).
+    pub fn first_order(&self) -> impl Iterator<Item = &Clause> {
+        self.queries.nodes.iter().filter_map(|node| match node {
+            Node::Clause(clause) => Some(clause),
+            Node::Nested(_) => None,
+        })
     }
 
     /// WP_Tax_Query::get_sql($primary_table, $primary_id_column).
@@ -84,62 +233,68 @@ impl TaxQuery {
         primary_table: &str,
         primary_id_column: &str,
     ) -> Result<Sql, QueryError> {
-        let prefix = ctx.table_prefix();
-        let relationships = format!("{prefix}term_relationships");
-        let mut aliases = 0usize;
+        let mut aliases: Vec<String> = Vec::new();
+        let (join, where_) = self.sql_for_query(
+            ctx,
+            &self.queries,
+            0,
+            &mut aliases,
+            primary_table,
+            primary_id_column,
+        )?;
+        Ok(Sql {
+            join,
+            where_: if where_.is_empty() {
+                where_
+            } else {
+                format!(" AND {where_}")
+            },
+        })
+    }
+
+    /// WP_Tax_Query::get_sql_for_query.
+    fn sql_for_query<C: QueryContext>(
+        &self,
+        ctx: &mut C,
+        group: &Group,
+        depth: usize,
+        aliases: &mut Vec<String>,
+        table: &str,
+        column: &str,
+    ) -> Result<(String, String), QueryError> {
+        let indent = "  ".repeat(depth);
         let mut joins: Vec<String> = Vec::new();
         let mut wheres: Vec<String> = Vec::new();
-        for clause in &self.queries {
-            let (join, where_) = match clean(ctx, clause)? {
-                None => (String::new(), "0 = 1".to_string()),
-                Some(terms) => {
-                    let operator = clause.operator.to_ascii_uppercase();
-                    let list = terms.join(",");
-                    match operator.as_str() {
-                        "IN" if terms.is_empty() => (String::new(), "0 = 1".to_string()),
-                        "IN" => {
-                            let alias = if aliases == 0 {
-                                relationships.clone()
-                            } else {
-                                format!("tt{aliases}")
-                            };
-                            let mut join = format!(" LEFT JOIN {relationships}");
-                            if aliases > 0 {
-                                join += &format!(" AS {alias}");
-                            }
-                            join += &format!(
-                                " ON ({primary_table}.{primary_id_column} = {alias}.object_id)"
-                            );
-                            aliases += 1;
-                            (
-                                join,
-                                format!("{alias}.term_taxonomy_id {operator} ({list})"),
-                            )
-                        }
-                        "NOT IN" if terms.is_empty() => (String::new(), String::new()),
-                        "NOT IN" => (
-                            String::new(),
-                            format!(
-                                "{primary_table}.{primary_id_column} NOT IN (\n\t\t\t\tSELECT object_id\n\t\t\t\tFROM {relationships}\n\t\t\t\tWHERE term_taxonomy_id IN ({list})\n\t\t\t)"
-                            ),
-                        ),
-                        "AND" if terms.is_empty() => (String::new(), String::new()),
-                        "AND" => (
-                            String::new(),
-                            format!(
-                                "(\n\t\t\t\tSELECT COUNT(1)\n\t\t\t\tFROM {relationships}\n\t\t\t\tWHERE term_taxonomy_id IN ({list})\n\t\t\t\tAND object_id = {primary_table}.{primary_id_column}\n\t\t\t) = {}",
-                                terms.len()
-                            ),
-                        ),
-                        _ => return Err(QueryError::Unsupported("EXISTS tax query operators")),
-                    }
+        // Earlier first-order siblings: (operator, alias) once processed.
+        let mut siblings: Vec<(String, Option<String>)> = Vec::new();
+        for node in &group.nodes {
+            match node {
+                Node::Clause(clause) => {
+                    let (clause_joins, clause_where) = self.sql_for_clause(
+                        ctx,
+                        clause,
+                        group,
+                        &mut siblings,
+                        aliases,
+                        table,
+                        column,
+                    )?;
+                    wheres.push(clause_where.unwrap_or_default());
+                    joins.extend(clause_joins);
                 }
-            };
-            joins.push(join);
-            wheres.push(where_);
+                Node::Nested(nested) => {
+                    let (join, where_) =
+                        self.sql_for_query(ctx, nested, depth + 1, aliases, table, column)?;
+                    wheres.push(where_);
+                    joins.push(join);
+                }
+            }
         }
-        let joins: Vec<String> = joins.into_iter().filter(|j| !j.is_empty()).collect();
-        let wheres: Vec<String> = wheres.into_iter().filter(|w| !w.is_empty()).collect();
+        // array_filter: '' and '0' are empty.
+        let keep = |s: &String| !s.is_empty() && s != "0";
+        let joins: Vec<String> = joins.into_iter().filter(keep).collect();
+        let wheres: Vec<String> = wheres.into_iter().filter(keep).collect();
+        let relation = group.relation.as_deref().unwrap_or("AND");
         let mut unique: Vec<String> = Vec::new();
         for join in joins {
             if !unique.contains(&join) {
@@ -149,12 +304,140 @@ impl TaxQuery {
         let where_ = if wheres.is_empty() {
             String::new()
         } else {
-            format!(" AND ( \n  {}\n)", wheres.join(" \n  AND \n  "))
+            format!(
+                "( \n  {indent}{}\n{indent})",
+                wheres.join(&format!(" \n  {indent}{relation} \n  {indent}"))
+            )
         };
-        Ok(Sql {
-            join: unique.join(" "),
-            where_,
-        })
+        Ok((unique.join(" "), where_))
+    }
+
+    /// WP_Tax_Query::get_sql_for_clause: the clause's joins and its single
+    /// WHERE string (None when the clause returns an empty `where` array).
+    #[allow(clippy::too_many_arguments)]
+    fn sql_for_clause<C: QueryContext>(
+        &self,
+        ctx: &mut C,
+        clause: &Clause,
+        parent: &Group,
+        siblings: &mut Vec<(String, Option<String>)>,
+        aliases: &mut Vec<String>,
+        table: &str,
+        column: &str,
+    ) -> Result<(Vec<String>, Option<String>), QueryError> {
+        let no_results = || Ok((vec![String::new()], Some("0 = 1".to_string())));
+        let Some(terms) = clean(ctx, clause)? else {
+            // The clause became a WP_Error: no longer an array sibling.
+            return no_results();
+        };
+        let prefix = ctx.table_prefix();
+        let relationships = format!("{prefix}term_relationships");
+        let operator = clause.operator.to_ascii_uppercase();
+        let list = terms.join(",");
+        let (join, where_) = match operator.as_str() {
+            "IN" => {
+                if terms.is_empty() {
+                    siblings.push((clause.operator.clone(), None));
+                    return no_results();
+                }
+                // find_compatible_table_alias: an IN clause under an OR
+                // relation shares the first earlier IN sibling's alias.
+                let shared = if clause.operator == "IN" && parent.relation.as_deref() == Some("OR")
+                {
+                    siblings
+                        .iter()
+                        .find(|(op, alias)| {
+                            !op.is_empty()
+                                && op != "0"
+                                && op.eq_ignore_ascii_case("IN")
+                                && alias.as_ref().is_some_and(|a| !a.is_empty() && a != "0")
+                        })
+                        .and_then(|(_, alias)| alias.clone())
+                        .map(|alias| {
+                            alias
+                                .chars()
+                                .map(|c| {
+                                    if c.is_ascii_alphanumeric() || c == '_' {
+                                        c
+                                    } else {
+                                        '_'
+                                    }
+                                })
+                                .collect::<String>()
+                        })
+                } else {
+                    None
+                };
+                let mut join = String::new();
+                let alias = match shared {
+                    Some(alias) => {
+                        siblings.push((clause.operator.clone(), None));
+                        alias
+                    }
+                    None => {
+                        let i = aliases.len();
+                        let alias = if i > 0 {
+                            format!("tt{i}")
+                        } else {
+                            relationships.clone()
+                        };
+                        aliases.push(alias.clone());
+                        siblings.push((clause.operator.clone(), Some(alias.clone())));
+                        join += &format!(" LEFT JOIN {relationships}");
+                        if i > 0 {
+                            join += &format!(" AS {alias}");
+                        }
+                        join += &format!(" ON ({table}.{column} = {alias}.object_id)");
+                        alias
+                    }
+                };
+                (
+                    join,
+                    format!("{alias}.term_taxonomy_id {operator} ({list})"),
+                )
+            }
+            "NOT IN" => {
+                siblings.push((clause.operator.clone(), None));
+                if terms.is_empty() {
+                    return Ok((Vec::new(), None));
+                }
+                (
+                    String::new(),
+                    format!(
+                        "{table}.{column} NOT IN (\n\t\t\t\tSELECT object_id\n\t\t\t\tFROM {relationships}\n\t\t\t\tWHERE term_taxonomy_id IN ({list})\n\t\t\t)"
+                    ),
+                )
+            }
+            "AND" => {
+                siblings.push((clause.operator.clone(), None));
+                if terms.is_empty() {
+                    return Ok((Vec::new(), None));
+                }
+                (
+                    String::new(),
+                    format!(
+                        "(\n\t\t\t\tSELECT COUNT(1)\n\t\t\t\tFROM {relationships}\n\t\t\t\tWHERE term_taxonomy_id IN ({list})\n\t\t\t\tAND object_id = {table}.{column}\n\t\t\t) = {}",
+                        terms.len()
+                    ),
+                )
+            }
+            "NOT EXISTS" | "EXISTS" => {
+                siblings.push((clause.operator.clone(), None));
+                let taxonomy_table = format!("{prefix}term_taxonomy");
+                (
+                    String::new(),
+                    format!(
+                        "{operator} (\n\t\t\t\t\tSELECT 1\n\t\t\t\t\tFROM {relationships}\n\t\t\t\t\tINNER JOIN {taxonomy_table}\n\t\t\t\t\tON {taxonomy_table}.term_taxonomy_id = {relationships}.term_taxonomy_id\n\t\t\t\t\tWHERE {taxonomy_table}.taxonomy = {}\n\t\t\t\t\tAND {relationships}.object_id = {table}.{column}\n\t\t\t\t)",
+                        quote(clause.taxonomy.as_bytes())?
+                    ),
+                )
+            }
+            _ => {
+                siblings.push((clause.operator.clone(), None));
+                (String::new(), String::new())
+            }
+        };
+        Ok((vec![join], Some(where_)))
     }
 }
 
@@ -181,12 +464,20 @@ pub(crate) fn parse_id_list(terms: &[Value]) -> Vec<i64> {
 /// WP_Tax_Query::clean_query, returning term_taxonomy_ids, or None for the
 /// WP_Error (no results) cases.
 fn clean<C: QueryContext>(ctx: &mut C, clause: &Clause) -> Result<Option<Vec<String>>, QueryError> {
-    let Some(taxonomy) = registry::taxonomy(clause.taxonomy.as_bytes()) else {
-        if clause.taxonomy.is_empty() && clause.field == "term_taxonomy_id" {
-            return Err(QueryError::Unsupported(
-                "taxonomy-less term_taxonomy_id clauses",
-            ));
+    if clause.taxonomy.is_empty() {
+        if clause.field != "term_taxonomy_id" {
+            return Ok(None);
         }
+        // include_children is forced off and transform_query is a no-op for
+        // the term_taxonomy_id field: the parsed ID list stays.
+        return Ok(Some(
+            parse_id_list(&clause.terms)
+                .into_iter()
+                .map(|id| id.to_string())
+                .collect(),
+        ));
+    }
+    let Some(taxonomy) = registry::taxonomy(clause.taxonomy.as_bytes()) else {
         return Ok(None);
     };
     let mut field = clause.field.clone();

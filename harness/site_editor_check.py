@@ -834,7 +834,6 @@ def cases(native, root, local, binary, config, selected, fetch):
                             if method == 'STEPS':
                                 found = [dict(d, step=f'{step_method} {step_path}') for d in found]
                             diffs += found
-                        # The `_edit_lock` rows screens and flows stamp (NORMALISE.md).
                         align_edit_locks(native)
                         after = snapshot('compare')
                         if not after['passed']:

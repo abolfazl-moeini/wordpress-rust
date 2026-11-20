@@ -42,11 +42,24 @@ pub struct RenderState {
     /// Style handles removed from a block type's style_handles during the
     /// request (render_block_core_query), as (block name, handle).
     pub removed_styles: Vec<(&'static str, String)>,
+    /// WP_Block::render's static $root_interactive_block is set: only the
+    /// outermost interactive block processes directives.
+    pub interactive_root: bool,
 }
 
 pub trait RenderContext: HookContext {
     fn render_state(&mut self) -> &mut RenderState;
     fn process_interactivity(
+        &mut self,
+        _block: &Block,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
+    /// The `render_block_core/image` filter at priority 15
+    /// (block_core_image_render_lightbox), when an image's render callback
+    /// registered it. None leaves the content unchanged.
+    fn image_lightbox(
         &mut self,
         _block: &Block,
         _content: &[u8],
@@ -399,6 +412,25 @@ fn render_inner<C: RenderContext>(
     if attr(&value, &["metadata", "bindings"]).is_some_and(|v| !empty(Some(v))) {
         return unsupported("block bindings");
     }
+    let root = interactive && !ctx.render_state().interactive_root;
+    if root {
+        ctx.render_state().interactive_root = true;
+    }
+    let result = render_rest(ctx, block, value, dynamic, block_type, root);
+    if root {
+        ctx.render_state().interactive_root = false;
+    }
+    result
+}
+
+fn render_rest<C: RenderContext>(
+    ctx: &mut C,
+    block: &Block,
+    value: Value,
+    dynamic: bool,
+    block_type: Option<&'static registry::BlockType>,
+    interactive: bool,
+) -> Result<Vec<u8>, RenderError> {
     // WP_Block::__construct: children see the available context plus the
     // attributes (with block.json defaults) this block type provides.
     let saved_context = match block_type {
@@ -496,6 +528,11 @@ fn render_inner<C: RenderContext>(
         Value::Null | Value::Bool(false) => Vec::new(),
         _ => return unsupported("non-string render_block result"),
     };
+    if block.name.as_deref() == Some(b"core/image")
+        && let Some(lightbox) = ctx.image_lightbox(block, &content)?
+    {
+        content = lightbox;
+    }
     if interactive {
         let mut tags = TagProcessor::new(content.as_slice());
         let mut directives = false;
@@ -777,11 +814,9 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         2,
         |ctx, a| {
             let block = block_of(a);
-            if !empty(attr(block, &["fitText"])) {
-                return unsupported("fit-text typography support");
-            }
-            if attr(block, &["style", "typography", "fontSize"])
-                .is_some_and(|v| !matches!(v, Value::Null))
+            if !empty(attr(block, &["fitText"]))
+                || attr(block, &["style", "typography", "fontSize"])
+                    .is_some_and(|v| !matches!(v, Value::Null))
             {
                 let block = block.clone();
                 if let Some(content) = ctx.render_typography_support(&block, &content_of(a))? {
