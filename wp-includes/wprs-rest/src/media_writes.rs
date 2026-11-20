@@ -1340,7 +1340,9 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
             }
         }
         let mut meta = PhpArray::new();
-        for (name, value) in wprs_media::id3::read_audio_metadata(&data)? {
+        let values = wprs_media::id3::read_audio_metadata(&data)?;
+        let invalid = values.is_empty();
+        for (name, value) in values {
             let value = match value {
                 wprs_media::id3::AudioValue::Int(n) => Value::Int(n),
                 wprs_media::id3::AudioValue::Float(f) => Value::Float(f),
@@ -1348,6 +1350,24 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
                 wprs_media::id3::AudioValue::Text(t) => Value::String(t.into_bytes()),
             };
             meta.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        }
+        if let Some(cover) = wprs_media::id3::audio_cover(&data)? {
+            if invalid {
+                return unsupported("embedded pictures of files whose metadata cannot be saved");
+            }
+            attach_cover(ctx, id, file, &cover, basedir, generate_sub_sizes)?;
+            // The blob of binary data is removed from the array.
+            let mut image = PhpArray::new();
+            image.insert(
+                Key::from_bytes(b"mime".to_vec()),
+                Value::String(cover.mime.as_bytes().to_vec()),
+            );
+            image.insert(Key::from_bytes(b"width".to_vec()), Value::Int(cover.width));
+            image.insert(
+                Key::from_bytes(b"height".to_vec()),
+                Value::Int(cover.height),
+            );
+            meta.insert(Key::from_bytes(b"image".to_vec()), Value::Array(image));
         }
         return Ok(meta);
     }
@@ -1387,6 +1407,114 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
         Value::Int(data.len() as i64),
     );
     Ok(meta)
+}
+
+/// wp_generate_attachment_metadata()'s cover for audio with an embedded
+/// picture: the attachment already made for the same picture (`_cover_hash`),
+/// or a new image attachment `<file>-image.<ext>` next to the uploads of
+/// today, with its own metadata, as the audio's `_thumbnail_id`.
+fn attach_cover<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    file: &Path,
+    cover: &wprs_media::id3::Cover,
+    basedir: &Path,
+    generate_sub_sizes: bool,
+) -> Result<(), RestError> {
+    for hook in ["attachment_thumbnail_args", "wp_unique_filename"] {
+        require_unhooked(ctx, hook)?;
+    }
+    for hook in UPLOAD_HOOKS {
+        require_unhooked(ctx, hook)?;
+    }
+    let hash = wprs_php::functions::md5_hex(&cover.data);
+    let prefix = ctx.table_prefix();
+    // get_posts( fields ids, attachments with the cover's mime type and hash ).
+    let existing = ctx.query_column(&format!(
+        "SELECT p.ID FROM {prefix}posts p INNER JOIN {prefix}postmeta m ON p.ID = m.post_id \
+         WHERE p.post_type = 'attachment' AND p.post_mime_type = '{}' AND p.post_status = 'inherit' \
+         AND m.meta_key = '_cover_hash' AND m.meta_value = '{hash}' \
+         GROUP BY p.ID ORDER BY p.post_date DESC LIMIT 1",
+        cover.mime
+    ))?;
+    if let Some(existing) = existing.first() {
+        let existing = String::from_utf8_lossy(existing)
+            .parse::<i64>()
+            .unwrap_or(0);
+        return update_meta(ctx, id, "_thumbnail_id", &Value::Int(existing));
+    }
+    let ext = match cover.mime {
+        "image/gif" => ".gif",
+        "image/png" => ".png",
+        _ => ".jpg",
+    };
+    let base = file
+        .file_name()
+        .map(|n| n.to_string_lossy().replace('.', "-"))
+        .unwrap_or_default();
+    let name = format!("{base}-image{ext}");
+    // wp_upload_bits( $basename, '', $data ) for the current time.
+    let dir = upload_dir(ctx, None)?;
+    std::fs::create_dir_all(&dir.path)
+        .map_err(|e| RestError::Unsupported(format!("upload directory creation failed: {e}")))?;
+    let unfiltered = crate::can(ctx, b"unfiltered_html", &[])?;
+    let allowed = wprs_media::mime::allowed_mime_types(unfiltered);
+    let (filename, _) = wprs_media::filename::unique_filename_numbered(
+        &dir.path,
+        name.as_bytes(),
+        &dir.basedir,
+        &allowed,
+        &crate::post_writes::site_locale(ctx)?,
+    )?;
+    let filename_text = String::from_utf8(filename.clone())
+        .map_err(|_| RestError::Unsupported("non-UTF-8 upload file names".into()))?;
+    let new_file = PathBuf::from(format!("{}/{filename_text}", dir.path.display()));
+    std::fs::write(&new_file, &cover.data)
+        .map_err(|e| RestError::Unsupported(format!("upload move failed: {e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&dir.path)
+            .map(|m| m.permissions().mode())
+            .unwrap_or(0o755)
+            & 0o666;
+        let _ = std::fs::set_permissions(&new_file, std::fs::Permissions::from_mode(mode));
+    }
+    let sub_id = insert_attachment_post(
+        ctx,
+        &AttachmentFields::default(),
+        cover.mime,
+        b"",
+        &new_file,
+        &dir.basedir,
+    )?;
+    // wp_insert_post: an empty guid becomes the permalink.
+    let Some(row) = wprs_feeds::permalinks::post_row(ctx, sub_id)? else {
+        return unsupported("cover attachments that vanish after insert");
+    };
+    let guid = wprs_feeds::permalinks::get_permalink(ctx, &row)?;
+    ctx.update_rows(
+        "posts",
+        &[("guid", Field::Text(guid))],
+        &[("ID", Field::Int(sub_id))],
+    )
+    .map_err(model_error)?;
+    update_meta(
+        ctx,
+        sub_id,
+        "_cover_hash",
+        &Value::String(hash.into_bytes()),
+    )?;
+    let attach_data = generate_attachment_metadata_with(
+        ctx,
+        sub_id,
+        &new_file,
+        cover.mime,
+        basedir,
+        generate_sub_sizes,
+    )?;
+    update_attachment_metadata(ctx, sub_id, attach_data)?;
+    update_meta(ctx, id, "_thumbnail_id", &Value::Int(sub_id))
 }
 
 /// wp_update_attachment_metadata.

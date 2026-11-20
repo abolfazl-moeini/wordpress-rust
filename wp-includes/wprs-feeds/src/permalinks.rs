@@ -92,7 +92,7 @@ fn home<C: FeedContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, FeedError> 
     home_url(ctx, path, Value::Null)
 }
 
-fn post_row<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, FeedError> {
+pub fn post_row<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, FeedError> {
     let p = prefix(ctx);
     Ok(q(ctx, &format!("SELECT * FROM {p}posts WHERE ID = {id}"))?
         .into_iter()

@@ -309,8 +309,86 @@ fn registration_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
 pub type Tags = Vec<(&'static str, String)>;
 
 fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
+    id3v2_with_cover(data).map(|(offset, comments, _)| (offset, comments))
+}
+
+/// The first attached picture of an ID3v2 tag (`$info['id3v2']['APIC']`,
+/// reset()) with a displayable GIF, JPEG or PNG: wp_read_audio_metadata()'s
+/// `$metadata['image']`.
+pub struct Cover {
+    pub mime: &'static str,
+    pub width: i64,
+    pub height: i64,
+    pub data: Vec<u8>,
+}
+
+/// getID3's APIC frame (ID3v2.3/2.4): `Ok(None)` for a frame with no picture
+/// data, which sets no image. Pictures the port cannot describe like getID3
+/// (no description terminator, no data, an unknown image type) refuse.
+fn apic_frame(version: u8, frame: &[u8]) -> Result<Option<Cover>, MediaError> {
+    let Some(&encoding) = frame.first() else {
+        return unsupported("empty ID3v2 APIC frames");
+    };
+    if (version == 3 && encoding > 1) || encoding > 3 {
+        return unsupported("ID3v2 APIC frames with invalid text encodings");
+    }
+    let terminator: &[u8] = if matches!(encoding, 1 | 2) {
+        b"\0\0"
+    } else {
+        b"\0"
+    };
+    let find = |from: usize, needle: &[u8]| {
+        frame
+            .get(from..)
+            .and_then(|rest| rest.windows(needle.len()).position(|w| w == needle))
+            .map(|p| p + from)
+    };
+    let Some(mime_end) = find(1, b"\0") else {
+        return unsupported("ID3v2 APIC frames without a MIME type terminator");
+    };
+    // The picture type byte, then the description.
+    let offset = mime_end + 2;
+    if offset >= frame.len() {
+        return unsupported("ID3v2 APIC frames without picture data");
+    }
+    let Some(mut end) = find(offset, terminator) else {
+        return unsupported("ID3v2 APIC frames without a description terminator");
+    };
+    if frame.get(end + terminator.len()) == Some(&0) {
+        // strpos() fooled by the second byte of a Unicode character.
+        end += 1;
+    }
+    let picture = frame.get(end + terminator.len()..).unwrap_or_default();
+    if picture.is_empty() {
+        return Ok(None);
+    }
+    let Some(size) = crate::image::getimagesize(picture)? else {
+        return unsupported("ID3v2 APIC pictures that are not GIF, JPEG or PNG");
+    };
+    if !(1..=3).contains(&size.image_type) || size.width == 0 || size.height == 0 {
+        return unsupported("ID3v2 APIC pictures that are not GIF, JPEG or PNG");
+    }
+    Ok(Some(Cover {
+        mime: size.mime,
+        width: size.width,
+        height: size.height,
+        data: picture.to_vec(),
+    }))
+}
+
+/// The embedded picture wp_read_audio_metadata() attaches as the cover of an
+/// MP3 (the same files read_audio_metadata() accepts). Files under 170 bytes
+/// keep only their size, so they have none.
+pub fn audio_cover(data: &[u8]) -> Result<Option<Cover>, MediaError> {
+    if data.len() < 170 {
+        return Ok(None);
+    }
+    Ok(id3v2_with_cover(data)?.2)
+}
+
+fn id3v2_with_cover(data: &[u8]) -> Result<(usize, Tags, Option<Cover>), MediaError> {
     if !data.starts_with(b"ID3") {
-        return Ok((0, Vec::new()));
+        return Ok((0, Vec::new(), None));
     }
     let header = data.get(..10).unwrap_or_default();
     if header.len() < 10 || !matches!(header[3], 3 | 4) || header[4] != 0 || header[5] != 0 {
@@ -329,6 +407,8 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
     let mut comments: Tags = Vec::new();
     let mut total = None;
     let mut genres: Vec<String> = Vec::new();
+    let mut cover = None;
+    let mut first_picture = true;
     let mut at = 0;
     while at + 10 <= body.len() {
         let id = &body[at..at + 4];
@@ -363,6 +443,17 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
                     return unsupported("ID3v2 comments with markup");
                 }
                 comments.push(("comment", text));
+            }
+            at += 10 + length;
+            continue;
+        }
+        if id == b"APIC" {
+            // Only the first picture counts; the others are parsed (and refuse
+            // when malformed) but never read.
+            let picture = apic_frame(version, frame)?;
+            if first_picture {
+                first_picture = false;
+                cover = picture;
             }
             at += 10 + length;
             continue;
@@ -563,7 +654,7 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
             comments.push(("year", year));
         }
     }
-    Ok((10 + size, comments))
+    Ok((10 + size, comments, cover))
 }
 
 /// getid3_id3v1::ArrayOfGenres( true ): the ID3v1 genres with SCMPX's
@@ -2677,6 +2768,43 @@ mod tests {
             n as u8 & 0x7f,
         ];
         [b"ID3".as_slice(), &[version, 0, 0], &size, &body].concat()
+    }
+
+    #[test]
+    fn apic_frames_set_the_cover() {
+        let png = [
+            0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0,
+            0, 0, 5, 0, 0, 0, 3, 8, 2, 0, 0, 0,
+        ];
+        let frame = |mime: &[u8], desc: &[u8], enc: u8, picture: &[u8]| {
+            let term: &[u8] = if enc == 1 { b"\0\0" } else { b"\0" };
+            let mut body = vec![enc];
+            body.extend_from_slice(mime);
+            body.extend_from_slice(&[0, 3]);
+            body.extend_from_slice(desc);
+            body.extend_from_slice(term);
+            body.extend_from_slice(picture);
+            body
+        };
+        let cover = apic_frame(3, &frame(b"image/png", b"Front", 0, &png))
+            .unwrap()
+            .unwrap();
+        assert_eq!((cover.mime, cover.width, cover.height), ("image/png", 5, 3));
+        assert_eq!(cover.data, png);
+        // Empty picture data sets no image; other bytes are not a picture.
+        assert!(
+            apic_frame(3, &frame(b"image/png", b"", 0, b""))
+                .unwrap()
+                .is_none()
+        );
+        assert!(apic_frame(3, &frame(b"image/png", b"", 0, b"not an image")).is_err());
+        assert!(apic_frame(3, &frame(b"image/png", b"", 3, &png)).is_err());
+        assert!(
+            apic_frame(4, &frame(b"image/png", b"", 3, &png))
+                .unwrap()
+                .is_some()
+        );
+        assert!(apic_frame(3, b"\0image/png").is_err());
     }
 
     #[test]

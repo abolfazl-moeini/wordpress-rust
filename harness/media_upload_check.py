@@ -181,6 +181,15 @@ def lyrics3_tag(version=2, fields=((b'ETT', b'Hello'), (b'EAR', b'Me'))):
     return body + b'%06d' % len(body) + b'LYRICS200'
 
 
+def apic_frame(picture, mime=b'image/png', kind=3, description=b'', encoding=0):
+    """An APIC frame body: encoding, MIME type, picture type, description, data."""
+    term = b'\x00\x00' if encoding in (1, 2) else b'\x00'
+    return bytes([encoding]) + mime + b'\x00' + bytes([kind]) + description + term + picture
+
+
+GIF_1X1 = base64.b64decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7')
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -1317,6 +1326,34 @@ def programs(data):
                                                          + mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00'] * 10)
                                                          + lyrics3_tag(2), 'audio/mpeg'),
                                             ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        # Embedded pictures (APIC): the first one becomes the cover, an image
+        # attachment named after the audio file and the audio's featured image;
+        # the same picture later reuses that attachment (_cover_hash).
+        ('async-mp3-id3v2-apic-png', [async_upload(data, 'cover.mp3', id3v2_raw_tag([
+                                          ('TIT2', b'\x00With cover'),
+                                          ('APIC', apic_frame(png, b'image/png', 3, b'Front'))])
+                                          + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                      ajax(data, GRID)]),
+        ('raw-mp3-id3v24-apic-jpeg', [raw('cover24.mp3', id3v2_raw_tag([
+                                          ('TIT2', b'\x03Wide cover'),
+                                          ('APIC', apic_frame(medium, b'image/jpeg', 3, 'Zo\u00eb'.encode(), 3))],
+                                          version=4) + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                      get('/wp/v2/media/{last}&context=edit'),
+                                      get('/wp/v2/media?per_page=10&orderby=id&order=desc&context=edit')]),
+        ('raw-mp3-apic-same-cover-twice', [raw('one.mp3', id3v2_raw_tag([
+                                               ('APIC', apic_frame(png, b'image/png', 3))])
+                                               + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                           raw('two.mp3', id3v2_raw_tag([
+                                               ('TIT2', b'\x00Second'),
+                                               ('APIC', apic_frame(png, b'image/png', 4, b'Back'))])
+                                               + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                           get('/wp/v2/media?per_page=10&orderby=id&order=desc&context=edit')]),
+        ('async-mp3-apic-gif-utf16-two-pictures', [async_upload(data, 'gif.cover.mp3', id3v2_raw_tag([
+                                                       ('TIT2', b'\x00Gif cover'),
+                                                       ('APIC', apic_frame(GIF_1X1, b'image/gif', 3, 'Cover'.encode('utf-16'), 1)),
+                                                       ('APIC', apic_frame(png, b'image/png', 4, b'Back'))])
+                                                       + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                                   ajax(data, GRID)]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
