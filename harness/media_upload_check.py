@@ -1226,6 +1226,22 @@ def programs(data):
                                               + mp3_frames(b'\x90\x00', 38)
                                               + id3v1_tag(b'Caf\xe9', b'', b'', b'', b'', 0), 'audio/mpeg'),
                                           get('/wp/v2/media/{last}&context=edit')]),
+        # ID3v1 tags after Xing/Info streams (with and without a byte count
+        # or a LAME tag): the tag ends the audio data, so the header's byte
+        # count still matches.
+        ('raw-mp3-xing-vbr-id3v1', [raw('vbrv1.mp3', mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00', b'\x50\x00', b'\xa0\x00'] * 10)
+                                        + id3v1_tag(b'Title', b'Artist', b'', b'2001', b'Hi', 17), 'audio/mpeg'),
+                                    get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-xing-bare-id3v1', [raw('barev1.mp3', mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00'] * 10, flags=1)
+                                         + id3v1_tag(b'No byte count', genre=13, track=3), 'audio/mpeg'),
+                                     get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-lame-id3v1', [async_upload(data, 'lamev1.mp3', mp3_lame([b'\x90\x00'] * 38, tag=b'Info', srcfreq=2)
+                                               + id3v1_tag(b'Lame', b'Encoder', b'CBR', b'2010', b'', 0), 'audio/mpeg'),
+                                 ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v2-lame-id3v1', [raw('lamev2v1.mp3', id3v2_tag([('TIT2', 'From v2', 0)])
+                                          + mp3_lame([b'\x90\x00', b'\xb0\x00'] * 19, method=3)
+                                          + id3v1_tag(b'From v1'), 'audio/mpeg'),
+                                      get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

@@ -4,8 +4,8 @@
 //! padding or CRC, and tile the rest of the file, after an optional ID3v2
 //! tag of common text frames (id3v2()), or one led by a Xing/Info header
 //! (with or without a LAME tag, lame_tag()) whose frames may differ in
-//! bitrate. A trailing plain-ASCII ID3v1 tag is read after CBR streams
-//! (id3v1()). Anything else (other ID3v2 frames, APE/Lyrics tags, VBRI
+//! bitrate. A trailing plain-ASCII ID3v1 tag is read after CBR and Xing/Info
+//! streams (id3v1()). Anything else (other ID3v2 frames, APE/Lyrics tags, VBRI
 //! headers, LAME tags older than 3.90, free format, other layers or versions,
 //! variable frames) refuses; so does the minimal MP4 shape
 //! read_video_metadata() reads.
@@ -1380,14 +1380,10 @@ fn intval(part: &[u8]) -> i64 {
 }
 
 /// The LAME tag at the Xing id offset `xo` of the first frame, if the
-/// header carries one. `full` is the whole file (the encoder string is
-/// searched for in its last frame).
-fn lame_tag(
-    data: &[u8],
-    full: &[u8],
-    xo: usize,
-    first: &Frame,
-) -> Result<Option<Lame>, MediaError> {
+/// header carries one. `data` is the audio data (ending before an ID3v1
+/// tag, getID3's avdataend); the encoder string is searched for in its last
+/// frame.
+fn lame_tag(data: &[u8], xo: usize, first: &Frame) -> Result<Option<Lame>, MediaError> {
     if data.get(xo + 120..xo + 124) != Some(b"LAME") {
         return Ok(None);
     }
@@ -1440,14 +1436,14 @@ fn lame_tag(
     // A version that does not end in a digit or parenthesis may continue in
     // the last frame's padding: look for a longer string there.
     if encoder.starts_with(b"LAME3.") {
-        if full.len() < 1441 {
+        if data.len() < 1441 {
             return unsupported("LAME tags in streams shorter than one frame of padding");
         }
         let mut search = encoder.clone();
         if matches!(search.last(), Some(b'a' | b'b')) {
             search.pop();
         }
-        let tail = &full[full.len() - 1441..];
+        let tail = &data[data.len() - 1441..];
         if let Some(found) = tail.windows(search.len()).position(|w| w == search) {
             let rest = &tail[found..];
             let span = rest
@@ -1802,11 +1798,8 @@ fn read_audio_metadata_inner(
     if at != data.len() {
         return unsupported("streams whose frames do not tile the file");
     }
-    if xing && data.len() != full.len() - offset {
-        return unsupported("Xing headers with an ID3v1 tag");
-    }
     let lame = if xing {
-        lame_tag(data, full, 4 + side_info, &first)?
+        lame_tag(data, 4 + side_info, &first)?
     } else {
         None
     };
@@ -2294,6 +2287,46 @@ mod tests {
         assert_eq!(meta[3], ("bitrate", AudioValue::Float(158185.41666666666)));
         assert!(read_audio_metadata(&xing_stream(b"Xing", &[0x90, 0xb0], 3, Some(5))).is_err());
         assert!(read_audio_metadata(&xing_stream(b"Xing", &[0x90, 0xb0], 0, None)).is_err());
+    }
+
+    #[test]
+    fn xing_streams_with_id3v1() {
+        // The ID3v1 tag ends the audio data: the stream's own byte count
+        // still matches, and the metadata is the untagged stream's plus the
+        // tag's comments.
+        let tag = v1_tag([b"Title", b"Artist", b"", b"2001", b"Hi"], 17, None);
+        for (stream, flags) in [
+            (
+                xing_stream(b"Xing", &[0x90, 0xb0, 0x50, 0xa0].repeat(10), 3, None),
+                3,
+            ),
+            (xing_stream(b"Info", &[0x90; 38], 3, None), 3),
+            (xing_stream(b"Xing", &[0x90, 0xb0].repeat(10), 1, None), 1),
+        ] {
+            let plain = read_audio_metadata(&stream).unwrap();
+            let tagged = read_audio_metadata(&[stream.clone(), tag.clone()].concat()).unwrap();
+            let n = plain.len();
+            let mut expected: Vec<_> = plain.clone();
+            for (name, value) in [
+                ("title", "Title"),
+                ("artist", "Artist"),
+                ("album", ""),
+                ("year", "2001"),
+                ("comment", "Hi"),
+                ("genre", "Rock"),
+            ] {
+                expected.push((name, AudioValue::Text(value.into())));
+            }
+            // filesize grows by the tag; bitrate and length are unchanged
+            // when the header names its byte count (flags & 2).
+            let size = expected.iter().position(|(n, _)| *n == "filesize").unwrap();
+            expected[size].1 = AudioValue::Int(stream.len() as i64 + 128);
+            assert_eq!(tagged[..n].len(), n, "flags {flags}");
+            assert_eq!(tagged, expected, "flags {flags}");
+        }
+        // A byte count that includes the tag no longer matches the audio data.
+        let stream = xing_stream(b"Xing", &[0x90, 0xb0], 3, Some(0));
+        assert!(read_audio_metadata(&[stream, tag].concat()).is_err());
     }
 
     fn tag(version: u8, frames: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
