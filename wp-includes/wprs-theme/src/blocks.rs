@@ -330,13 +330,44 @@ pub fn render<C: ThemeContext>(
         Some(b"core/navigation-overlay-close") => crate::overlay_close::close(ctx, block)?,
         Some(b"core/icon") => crate::overlay_close::icon(ctx, block)?,
         Some(b"core/term-template") => crate::term_template::render(ctx, block)?,
-        // render_block_core_file: the saved markup unless the PDF preview
-        // needs the file view script module and its directives.
         Some(b"core/file") => {
-            if attribute(block, &["displayPreview"]).is_some_and(Value::to_bool) {
-                return unsupported("file block PDF preview interactivity");
+            use wprs_html::tag_processor::{Attribute, AttributeValue, Query, TagProcessor};
+
+            if !attribute(block, &["displayPreview"]).is_some_and(Value::to_bool) {
+                return Ok(Some(inner.to_vec()));
             }
-            inner.to_vec()
+            crate::script_modules::enqueue(ctx, "@wordpress/block-library/file/view");
+            let mut processor = TagProcessor::new(inner);
+            if processor.next_tag(None) {
+                processor.set_attribute(
+                    b"data-wp-interactive",
+                    AttributeValue::Text(b"core/file".to_vec()),
+                );
+            }
+            let object = Query {
+                tag_name: Some(b"OBJECT".to_vec()),
+                class_name: None,
+                match_offset: 1,
+                visit_closers: false,
+            };
+            if !processor.next_tag(Some(&object)) {
+                return Ok(Some(inner.to_vec()));
+            }
+            processor.set_attribute(
+                b"data-wp-bind--hidden",
+                AttributeValue::Text(b"!state.hasPdfPreview".to_vec()),
+            );
+            processor.set_attribute(b"hidden", AttributeValue::Bool(true));
+            let label = match processor.get_attribute(b"aria-label") {
+                Some(Attribute::Value(filename))
+                    if !filename.is_empty() && filename != b"0" && filename != b"PDF embed" =>
+                {
+                    [b"Embed of ", filename.as_slice(), b"."].concat()
+                }
+                _ => b"PDF embed".to_vec(),
+            };
+            processor.set_attribute(b"aria-label", AttributeValue::Text(label));
+            processor.get_updated_html()
         }
         // render_block_core_shortcode: wpautop( $content ); shortcodes run
         // later in the_content.
