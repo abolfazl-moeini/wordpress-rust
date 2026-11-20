@@ -138,7 +138,7 @@ fn load_post<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeE
 }
 
 /// post.php::is_post_publicly_viewable given get_post_status( $post ).
-fn publicly_viewable<C: FeedContext>(
+pub(crate) fn publicly_viewable<C: FeedContext>(
     ctx: &mut C,
     post: &Row,
     status: &[u8],
@@ -565,7 +565,7 @@ fn canonical_url<C: ThemeContext>(
     };
     let get = match wprs_php::functions::parse_str(get_query) {
         Some(g) => g,
-        None => return unsupported("array canonical query arguments"),
+        None => wprs_php::functions::parse_str_arrays(get_query),
     };
     let mut cache: Option<Queried> = None;
     let mut redirect = original.clone();
