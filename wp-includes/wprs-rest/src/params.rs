@@ -133,6 +133,11 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         // url: required, wp_http_validate_url, sanitize_url (in the handler).
         return Some(vec![("url", Arg::Str)]);
     }
+    if route == crate::menu_items::COLLECTION {
+        // Only POST is ported (GET fails in its permission check); the
+        // create_item handler validates its schema arguments itself.
+        return Some(Vec::new());
+    }
     if route == "/wp/v2/view-config" {
         // The context argument is not registered.
         return Some(vec![("kind", Arg::Str), ("name", Arg::Str)]);
@@ -482,7 +487,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         | r"/wp/v2/categories/(?P<id>[\d]+)"
         | r"/wp/v2/tags/(?P<id>[\d]+)"
         | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
-        | r"/wp/v2/menus/(?P<id>[\d]+)" => {
+        | r"/wp/v2/menus/(?P<id>[\d]+)"
+        | crate::menu_items::ITEM => {
             args.insert(0, ("id", Unported));
         }
         "/wp/v2/search" => {

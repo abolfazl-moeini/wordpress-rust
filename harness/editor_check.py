@@ -537,6 +537,29 @@ def requests(data):
                     None, None, [['eval', menu], ['eval', other]]))
     out.append(('administrator:menu-update-missing', 'administrator', 'POST', menus + '999999',
                 {'name': 'Nope'}))
+    # createClassicMenu batches custom links: WP_REST_Menu_Items_Controller
+    # create_item (wp_update_nav_menu_item, wp_setup_nav_menu_item).
+    items = '/?rest_route=/wp/v2/menu-items&menus=990301'
+    link = {'title': 'Custom link', 'url': 'http://localhost:8889/', 'type': 'custom', 'menu_order': 1}
+    for role in ['administrator', 'editor']:
+        out.append((f'{role}:menu-item-create', role, 'POST', items, link, None, None, [['eval', menu]]))
+    for name, body in [('draft', {**link, 'status': 'pending', 'menu_order': 3}),
+                       ('fields', {'title': {'raw': 'Fish & "chips"'}, 'url': ' https://example.org/a b ',
+                                   'target': '_blank', 'classes': 'one two!', 'xfn': ['me', 'friend x'],
+                                   'parent': 5, 'object': 'Page', 'object_id': 7}),
+                       ('defaults', {'title': 'Plain', 'url': 'https://example.org/plain'}),
+                       ('no-title', {'url': 'https://example.org/'}),
+                       ('no-url', {'title': 'No url'}),
+                       ('exists', {**link, 'id': 990301})]:
+        out.append((f'administrator:menu-item-create-{name}', 'administrator', 'POST', items, body,
+                    None, None, [['eval', menu]]))
+    out.append(('administrator:menu-item-create-bad-menu', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items&menus=999999', link))
+    out.append(('administrator:batch-create-menu-items', 'administrator', 'POST', batch,
+                {'requests': [{'method': 'POST', 'path': '/wp/v2/menu-items?menus=990301', 'body': link},
+                              {'method': 'POST', 'path': '/wp/v2/menu-items?menus=990301',
+                               'body': {**link, 'title': 'Second', 'menu_order': 2}}],
+                 'validation': 'require-all-validate'}, None, None, [['eval', menu]]))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs

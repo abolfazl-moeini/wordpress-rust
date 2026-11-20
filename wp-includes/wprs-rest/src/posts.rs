@@ -151,6 +151,14 @@ pub(crate) const WP_TEMPLATE_PART: PostType = site_type(
 );
 /// register_post_type( 'wp_navigation' ): title, editor and revisions.
 pub(crate) const WP_NAVIGATION: PostType = site_type("wp_navigation", "navigation", &[], false);
+/// register_post_type( 'nav_menu_item' ): title and editor, the nav_menu
+/// taxonomy.
+pub(crate) const NAV_MENU_ITEM: PostType = site_type(
+    "nav_menu_item",
+    "menu-items",
+    &[("nav_menu", "/wp/v2/menus")],
+    false,
+);
 /// register_post_type( 'wp_font_family' ): title only (no revisions).
 pub(crate) const WP_FONT_FAMILY: PostType =
     site_type("wp_font_family", "font-families", &[], false);
@@ -327,7 +335,7 @@ fn create_cap(ty: &PostType) -> &'static [u8] {
         "attachment" => b"upload_files",
         // register_post_type( 'wp_block' ): create_posts => publish_posts.
         "wp_block" => b"publish_posts",
-        "wp_navigation" => b"edit_theme_options",
+        "wp_navigation" | "nav_menu_item" => b"edit_theme_options",
         _ => b"edit_posts",
     }
 }
@@ -528,7 +536,7 @@ fn post_format(data: &PostData) -> Option<Vec<u8>> {
 }
 
 /// formatting.php::sanitize_html_class.
-fn sanitize_html_class<C: RestContext>(
+pub(crate) fn sanitize_html_class<C: RestContext>(
     ctx: &mut C,
     class: &[u8],
     fallback: &[u8],

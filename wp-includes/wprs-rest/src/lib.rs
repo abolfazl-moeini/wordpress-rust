@@ -33,6 +33,7 @@ mod media;
 mod media_edit;
 mod media_sideload;
 pub mod media_writes;
+mod menu_items;
 pub mod navigation_fallback;
 mod oembed;
 mod options;
@@ -433,6 +434,8 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
                 | "/batch/v1"
                 | "/wp/v2/menus"
+                | menu_items::COLLECTION
+                | menu_items::ITEM
                 | font_families::FAMILIES
                 | font_families::FAMILY
                 | font_families::FACES
@@ -731,6 +734,12 @@ fn permission<C: RestContext>(
             }
         }
         ("/wp/v2/menus", "POST") => term_writes::create_permission(ctx, &terms::NAV_MENU),
+        (menu_items::COLLECTION, "GET") => menu_items::get_items_permission(ctx, q),
+        (menu_items::ITEM, "GET") => menu_items::get_item_permission(ctx, matched, q),
+        (menu_items::ITEM, "POST" | "PUT" | "PATCH" | "DELETE") => {
+            posts::write_permission(ctx, &posts::NAV_MENU_ITEM, matched, method == "DELETE")
+        }
+        (menu_items::COLLECTION, "POST") => menu_items::create_permission(ctx, args),
         (r"/wp/v2/menus/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             term_writes::write_permission(ctx, &terms::NAV_MENU, matched, method == "DELETE")
         }
@@ -1673,6 +1682,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
                         term_writes::delete_menu(ctx, &matched, get)
                     }
                     ("/wp/v2/menus", "POST") => term_writes::create_menu(ctx, get),
+                    (menu_items::COLLECTION, "POST") => menu_items::create_item(ctx, get),
                     (r"/wp/v2/menus/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         term_writes::update_menu(ctx, &matched, get)
                     }
