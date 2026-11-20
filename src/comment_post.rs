@@ -1333,7 +1333,9 @@ pub(crate) fn update_rest_comment(
     // array_merge( wp_slash( $comment ), wp_slash( $prepared_args ) ).
     let slashed = |v: Vec<u8>| addslashes(&v);
     let data = CommentData {
-        post_id: int(&field(&old, "comment_post_ID")),
+        post_id: update
+            .post_id
+            .unwrap_or_else(|| int(&field(&old, "comment_post_ID"))),
         author: slashed(
             update
                 .author

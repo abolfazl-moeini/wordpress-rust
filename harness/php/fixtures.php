@@ -1219,5 +1219,16 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+// REST comment updates that move a comment onto another post.
+foreach ([
+    'rest-comment-update-move-page' => ['/wp/v2/comments/' . $fixture_comments[3], 'POST', ['post' => $ids['page']], $logged_in_cookie, 1],
+    'rest-comment-update-move-same' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['post' => (string)$ids['published'], 'content' => 'Same post'], $logged_in_cookie, 1],
+    'rest-comment-update-move-missing' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['post' => 999999], $logged_in_cookie, 1],
+    'rest-comment-update-move-zero' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['post' => 0], $logged_in_cookie, 1],
+    'rest-comment-update-move-author' => ['/wp/v2/comments/' . $fixture_comments[1], 'POST', ['post' => $ids['page']], $author_cookie, $author_id],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

@@ -469,7 +469,7 @@ pub(crate) fn update<C: RestContext>(
     matched: &crate::Matched,
     args: &PhpArray,
 ) -> Outcome {
-    for name in ["meta", "post", "password", "type"] {
+    for name in ["meta", "password", "type"] {
         if arg(args, name).is_some() {
             return unsupported(format!("REST comment updates with `{name}`"));
         }
@@ -512,6 +512,19 @@ pub(crate) fn update<C: RestContext>(
     }
     if arg(args, "parent").is_some() {
         update.parent = Some(int_arg(args, "parent")?);
+    }
+    if arg(args, "post").is_some() {
+        // The permission check found the post when it differs; the same
+        // post exists already. empty( comment_post_ID ) skips the check.
+        let post = int_arg(args, "post")?;
+        if post != 0 && crate::posts::get_post(ctx, post)?.is_none() {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_comment_invalid_post_id",
+                message: "Invalid post ID.",
+                status: 403,
+            }));
+        }
+        update.post_id = Some(post);
     }
     match author_arg(ctx, args)? {
         Err(error) => return Ok(Err(error)),

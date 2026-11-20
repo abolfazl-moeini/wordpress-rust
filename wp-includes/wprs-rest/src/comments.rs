@@ -659,7 +659,7 @@ pub(crate) fn get_item<C: RestContext>(
 pub(crate) fn write_permission<C: RestContext>(
     ctx: &mut C,
     matched: &Matched,
-    q: &crate::params::Query,
+    args: &wprs_php::PhpArray,
     delete: bool,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let comment = match controller_comment(ctx, matched)? {
@@ -691,12 +691,87 @@ pub(crate) fn write_permission<C: RestContext>(
             status: crate::auth_required_code(ctx),
         }));
     }
-    if !delete
-        && q.raw
-            .get(&wprs_php::Key::from_bytes(b"post".to_vec()))
-            .is_some()
-    {
-        return unsupported("comment update permissions with a target post");
+    if !delete && let Some(target) = args.get(&wprs_php::Key::from_bytes(b"post".to_vec())) {
+        let target = match target {
+            Value::Int(n) => *n,
+            Value::String(s)
+                if !s.is_empty()
+                    && s.iter().enumerate().all(|(i, c)| {
+                        c.is_ascii_digit() || (i == 0 && *c == b'-' && s.len() > 1)
+                    }) =>
+            {
+                Value::String(s.clone()).to_int()
+            }
+            _ => return unsupported("comment update permissions with a non-integer target post"),
+        };
+        if target != int(&field(&comment, "comment_post_ID")) {
+            let note = field(&comment, "comment_type") == b"note";
+            return check_target_post_permission(ctx, target, note);
+        }
+    }
+    Ok(Ok(()))
+}
+
+/// WP_REST_Comments_Controller::check_target_post_permission (7.1.1): the
+/// post a comment or note is moved onto must be editable by the user (or,
+/// for comments, the user must moderate), and a note's post must support
+/// notes, not be trashed and be readable.
+fn check_target_post_permission<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    note: bool,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let invalid_post = RestErrorResponse {
+        code: "rest_comment_invalid_post_id",
+        message: "Sorry, you are not allowed to create this comment without a post.",
+        status: 403,
+    };
+    if post_id == 0 {
+        return Ok(Err(invalid_post));
+    }
+    let can_target = if note {
+        crate::can(ctx, b"edit_post", &[Value::Int(post_id)])?
+    } else {
+        crate::can(ctx, b"moderate_comments", &[])?
+            || crate::can(ctx, b"edit_post", &[Value::Int(post_id)])?
+    };
+    if !can_target {
+        return Ok(Err(if note {
+            RestErrorResponse {
+                code: "rest_cannot_create_note",
+                message: "Sorry, you are not allowed to create notes for this post.",
+                status: crate::auth_required_code(ctx),
+            }
+        } else {
+            RestErrorResponse {
+                code: "rest_cannot_edit",
+                message: "Sorry, you are not allowed to edit this comment.",
+                status: crate::auth_required_code(ctx),
+            }
+        }));
+    }
+    let Some(post) = get_post(ctx, post_id)? else {
+        return Ok(Err(invalid_post));
+    };
+    if !note {
+        return Ok(Ok(()));
+    }
+    if !matches!(field(&post, "post_type").as_slice(), b"post" | b"page") {
+        return unsupported("note permissions for other post types");
+    }
+    if field(&post, "post_status") == b"trash" {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_trash_post",
+            message: "Sorry, you are not allowed to create a comment on this post.",
+            status: 403,
+        }));
+    }
+    if !check_read_post_permission_for(ctx, &post, false)? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_read_post",
+            message: "Sorry, you are not allowed to read the post for this comment.",
+            status: crate::auth_required_code(ctx),
+        }));
     }
     Ok(Ok(()))
 }

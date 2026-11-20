@@ -221,6 +221,8 @@ pub struct RestCommentUpdate {
     pub url: Option<Vec<u8>>,
     pub user_id: Option<i64>,
     pub parent: Option<i64>,
+    /// comment_post_ID (only the new post's comment count is updated).
+    pub post_id: Option<i64>,
     /// comment_date (wp_update_comment recomputes the GMT date from it).
     pub date: Option<Vec<u8>>,
     /// A moderator's `author_ip` (else REMOTE_ADDR or 127.0.0.1).
@@ -843,7 +845,7 @@ fn permission<C: RestContext>(
             comments::create_permission_for_get(ctx, q)
         }
         (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            comments::write_permission(ctx, matched, q, method == "DELETE")
+            comments::write_permission(ctx, matched, args, method == "DELETE")
         }
         ("/wp/v2/comments", "POST") => comment_writes::anonymous_create_permission(ctx),
         // WP_REST_Server's batch route registers no permission_callback.
