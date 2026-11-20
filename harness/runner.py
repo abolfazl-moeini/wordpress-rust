@@ -1132,13 +1132,18 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
                 'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
                 'admin_core_check']
 # A complete quick gate runs them on helper instances of this checkout (their
-# own databases, reference server and ports, named <instance>s1..s3) while
+# own databases, reference server and ports, named <instance>s1..s4) while
 # this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
-SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check', 'admin_settings_check', 'confirm_action_check'],
-              ['admin_screens_check', 'cron_check', 'site_editor_check', 'login_post_check', 'admin_users_check',
-               'login_mail_check', 'privacy_requests_check'],
-              ['comment_post_check', 'admin_terms_check', 'admin_comment_check', 'login_reset_check', 'register_check',
-               'admin_core_check']]
+# Balanced by measured seconds on an idle machine (gate of 2026-11-20): the
+# gate takes as long as its slowest instance, and each list sums to about
+# 850-890 s. Re-balance when a suite grows; `./harness/run quick` prints the
+# per-suite stage timings.
+SHARD_PLAN = [['site_editor_check', 'login_post_check', 'register_check', 'login_mail_check',
+               'confirm_action_check'],
+              ['media_upload_check', 'cron_check', 'admin_settings_check', 'login_reset_check', 'preview_check'],
+              ['admin_core_check', 'admin_screens_check', 'comment_post_check'],
+              ['admin_terms_check', 'editor_check', 'admin_users_check', 'privacy_requests_check',
+               'admin_comment_check']]
 
 
 def state_suite(module, selected):
@@ -1225,6 +1230,142 @@ def run_shard(modules):
     return 0
 
 
+def http_run(cases):
+    """Run HTTP corpus cases against a fresh Rust server; results in input order."""
+    # The process exists only for this run; never reuse another listener.
+    native.available(instance.ports()[1])
+    with (LOCAL / 'wprs.log').open('w') as log:
+        server = subprocess.Popen([str(BINARY), 'serve', '--config', str(target_config()), '--listen', instance.wprs_listen()], cwd=ROOT, stdout=log, stderr=log)
+        try:
+            for _ in range(100):
+                if server.poll() is not None:
+                    raise RuntimeError(f'Rust server exited; inspect {LOCAL / "wprs.log"}')
+                try:
+                    health = fetch(instance.wprs_base(), '/__wprs/health')
+                    if server.poll() is None and health['status'] == 200:
+                        break
+                except OSError:
+                    pass
+                time.sleep(.05)
+            else:
+                raise RuntimeError('Rust server did not become ready')
+            # Plain GETs leave no state behind, so they run in parallel
+            # first. Writes and option overrides change the databases,
+            # and wp-login.php responses carry time()-based cookie
+            # expiries that must land in the same second on both
+            # servers, so those run one at a time afterwards. Report
+            # order is kept.
+            from concurrent.futures import ThreadPoolExecutor
+            workers = max(1, int(os.environ.get('WPRS_HTTP_WORKERS', '8')))
+            parallel = [i for i, c in enumerate(cases)
+                        if c.get('method', 'GET') == 'GET' and not c.get('option_overrides')
+                        and not c['path'].startswith('/wp-login.php')]
+            results = [None] * len(cases)
+            with ThreadPoolExecutor(workers) as pool:
+                for i, result in zip(parallel, pool.map(lambda i: http_case(cases[i]), parallel)):
+                    results[i] = result
+            for i, c in enumerate(cases):
+                if results[i] is None:
+                    results[i] = http_case(c)
+            return results
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+
+
+# `./harness/run suite <name>[,<name>...]`: the fast development check. It
+# builds, resets this instance's fixtures and target, runs only the named
+# groups and compares their failures with the baseline (a baseline case that
+# was not run is not reported). It never writes report.json or gate.json, so
+# it cannot stand in for the gate. Names: a state suite module
+# (site_editor_check), an in-process group (see SUITE_GROUPS), or
+# http:<prefix> for HTTP corpus cases whose ID starts with that prefix.
+def suite_groups():
+    from schema_check import cases as schema
+    from install_check import cases as install
+    import theme_check
+    from comment_check import cases as comment_block
+    from media_check import cases as media
+    from assets_check import cases as assets
+    from admin_check import cases as admin
+    config = target_config()
+    return {
+        'auth': lambda: auth_cases(None), 'capability': lambda: capability_cases(None),
+        'config': lambda: config_cases(None), 'database': lambda: database_cases(None),
+        'schema': lambda: schema(native, ROOT, LOCAL, BINARY, config, None),
+        'install': lambda: install(native, ROOT, LOCAL, BINARY, config, None),
+        'option_live': lambda: option_live_cases(None), 'transient_live': lambda: transient_live_cases(None),
+        'registry': lambda: registry_cases(None), 'block_registry': lambda: block_registry_cases(None),
+        'query': lambda: query_cases(None), 'query_args': lambda: query_args_cases(None),
+        'theme': lambda: (theme_check.cases(native, ROOT, LOCAL, BINARY, config, None)
+                          + theme_check.block_cases(native, ROOT, LOCAL, BINARY, config, None)
+                          + theme_check.pattern_cases(native, ROOT, LOCAL, BINARY, None)
+                          + theme_check.json_cases(native, ROOT, LOCAL, BINARY, None)
+                          + theme_check.canvas_cases(native, ROOT, LOCAL, BINARY, config, None)),
+        'comment_block': lambda: comment_block(native, ROOT, LOCAL, BINARY, config, None),
+        'media': lambda: media(native, ROOT, LOCAL, BINARY, config, None),
+        'assets': lambda: assets(config, None),
+        'admin': lambda: admin(native, ROOT, LOCAL, BINARY, config, None, fetch),
+        'golden': lambda: golden_cases(None), 'hook': lambda: hook_cases(None), 'cache': lambda: cache_cases(None),
+        'option': lambda: option_cases(None), 'transient': lambda: transient_cases(None),
+    }
+
+
+SUITE_GROUPS = ['auth', 'capability', 'config', 'database', 'schema', 'install', 'option_live', 'transient_live',
+                'registry', 'block_registry', 'query', 'query_args', 'theme', 'comment_block', 'media', 'assets',
+                'admin', 'golden', 'hook', 'cache', 'option', 'transient']
+
+
+def run_suite(spec):
+    names = [name.strip() for name in (spec or '').split(',') if name.strip()]
+    unknown = [n for n in names if n not in STATE_SUITES and n not in SUITE_GROUPS and not n.startswith('http:')]
+    if not names or unknown:
+        raise RuntimeError('suite needs names from: ' + ', '.join(STATE_SUITES + SUITE_GROUPS)
+                           + ', http:<prefix>' + (f' (unknown: {", ".join(unknown)})' if unknown else ''))
+    with stage('build: cargo build'):
+        execute(['cargo', 'build'])
+    with stage('prepare_instance (reference start + fixtures)'):
+        prepare_instance()
+    with stage('transfer (target DB reset)'):
+        transfer()
+    if not (LOCAL / 'inventory.json').exists():
+        prepare_inventory()
+    groups = suite_groups()
+    corpus = json.loads((LOCAL / 'corpus.json').read_text())
+    cases = []
+    for name in names:
+        with stage(f'cases: {name}'):
+            if name in STATE_SUITES:
+                cases.extend(state_suite(name, None))
+            elif name.startswith('http:'):
+                selected = [c for c in corpus['cases'] if c['id'].startswith(name)]
+                if not selected:
+                    raise RuntimeError(f'No HTTP corpus case ID starts with {name}')
+                cases.extend(http_run(selected))
+            else:
+                cases.extend(groups[name]())
+    verdict = gate.evaluate(cases, gate.load(instance.FAMILY), complete=False)
+    path = LOCAL / 'suite-report.json'
+    json_write(path, {'reference_version': PIN['version'], 'suites': names, 'cases': cases, 'verdict': verdict},
+                compact=True)
+    new = set(verdict['regressions'])
+    failures = sorted((c for c in cases if not c['passed']), key=lambda c: c['id'] not in new)
+    for failure in [f for f in failures if f['id'] in new][:10]:
+        if failure.get('differences'):
+            print('NEW', failure['id'], failure['differences'][0].get('diff', json.dumps(failure['differences'][0]))[:2000])
+        else:
+            print('NEW', failure['id'], 'expected:', failure.get('expected'), 'actual:', failure.get('actual'))
+    print(f'{len(cases)} case(s) run, {len(failures)} failing ({verdict["known_failures"]} in the baseline).')
+    print(gate.describe(verdict, instance.FAMILY).replace('Gate: ', 'Suite check: ', 1))
+    report_timings()
+    print('Full report:', path)
+    return int(not verdict['passed'])
+
+
 def run(command, selected=None):
     if command == 'baseline-propose':
         import families
@@ -1236,6 +1377,8 @@ def run(command, selected=None):
         return families.run(sys.modules[__name__], command, selected)
     if command == 'shard':
         return run_shard(selected.split(','))
+    if command == 'suite':
+        return run_suite(selected)
     if command in ('prepare', 'full'):
         with stage('prepare'):
             prepare()
@@ -1321,49 +1464,7 @@ def run(command, selected=None):
         cases = [c for c in corpus['cases'] if selected is None or c['id'] == selected]
         http_start = time.monotonic()
         if cases:
-            # The process exists only for this run; never reuse another listener.
-            native.available(instance.ports()[1])
-            with (LOCAL / 'wprs.log').open('w') as log:
-                server = subprocess.Popen([str(BINARY), 'serve', '--config', str(target_config()), '--listen', instance.wprs_listen()], cwd=ROOT, stdout=log, stderr=log)
-                try:
-                    for _ in range(100):
-                        if server.poll() is not None:
-                            raise RuntimeError(f'Rust server exited; inspect {LOCAL / "wprs.log"}')
-                        try:
-                            health = fetch(instance.wprs_base(), '/__wprs/health')
-                            if server.poll() is None and health['status'] == 200:
-                                break
-                        except OSError:
-                            pass
-                        time.sleep(.05)
-                    else:
-                        raise RuntimeError('Rust server did not become ready')
-                    # Plain GETs leave no state behind, so they run in parallel
-                    # first. Writes and option overrides change the databases,
-                    # and wp-login.php responses carry time()-based cookie
-                    # expiries that must land in the same second on both
-                    # servers, so those run one at a time afterwards. Report
-                    # order is kept.
-                    from concurrent.futures import ThreadPoolExecutor
-                    workers = max(1, int(os.environ.get('WPRS_HTTP_WORKERS', '8')))
-                    parallel = [i for i, c in enumerate(cases)
-                                if c.get('method', 'GET') == 'GET' and not c.get('option_overrides')
-                                and not c['path'].startswith('/wp-login.php')]
-                    results = [None] * len(cases)
-                    with ThreadPoolExecutor(workers) as pool:
-                        for i, result in zip(parallel, pool.map(lambda i: http_case(cases[i]), parallel)):
-                            results[i] = result
-                    for i, c in enumerate(cases):
-                        if results[i] is None:
-                            results[i] = http_case(c)
-                    report['cases'].extend(results)
-                finally:
-                    server.terminate()
-                    try:
-                        server.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        server.kill()
-                        server.wait()
+            report['cases'].extend(http_run(cases))
     if http_start is not None:
         STAGES.append((f'cases: HTTP corpus ({len(cases)})', time.monotonic() - http_start))
     with stage('cases: golden_cases'):
@@ -1442,7 +1543,7 @@ def finish(report, path, complete):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'golden', 'baseline-propose', 'shard'], nargs='?', default='quick')
+    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'suite', 'golden', 'baseline-propose', 'shard'], nargs='?', default='quick')
     parser.add_argument('case_id', nargs='?')
     args = parser.parse_args()
     if args.command == 'case' and not args.case_id:
