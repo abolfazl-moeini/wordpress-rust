@@ -1720,8 +1720,9 @@ fn featured_image_overlay_markup<C: ThemeContext>(
 /// fetch_feed( $url ) for an uncached feed on another host while
 /// WP_HTTP_BLOCK_EXTERNAL is set: WP_SimplePie_File gets
 /// WP_Http::block_request()'s error, SimplePie reports it, and
-/// render_block_core_rss prints it. Cached feeds (a feed_ or feed_mod_
-/// transient for md5( $url )) and anything else refuse.
+/// render_block_core_rss prints it. A cached feed (the feed_ site transient
+/// for md5( $url ), which PHP reads and expires) refuses; a feed_mod_ row
+/// alone is never read on this path.
 fn rss_blocked_fetch<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, ThemeError> {
     let Ok(text) = std::str::from_utf8(url) else {
         return unsupported("non-UTF-8 RSS feed URL");
@@ -1768,7 +1769,7 @@ fn rss_blocked_fetch<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>
     let hash = wprs_php::functions::md5_hex(url);
     let prefix = ctx.table_prefix();
     let cached = ctx.query_column(&format!(
-        "SELECT COUNT(*) FROM {prefix}options WHERE option_name IN ('_site_transient_feed_{hash}', '_site_transient_feed_mod_{hash}')"
+        "SELECT COUNT(*) FROM {prefix}options WHERE option_name = '_site_transient_feed_{hash}'"
     ))?;
     if cached
         .first()
