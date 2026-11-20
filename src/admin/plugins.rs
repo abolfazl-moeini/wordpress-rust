@@ -318,7 +318,7 @@ fn check_referer(
     if super::media_ajax::verify_nonce(ctx, &nonce, &lossy(action))? {
         return Ok(None);
     }
-    let referer = request.request("_wp_http_referer");
+    let referer = super::options::nonce_ays_referer(ctx, request);
     super::options::nonce_ays(ctx, admin, referer.as_deref()).map(Some)
 }
 

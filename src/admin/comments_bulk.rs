@@ -83,11 +83,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, query: &str) -> Result<Op
     // check_admin_referer( 'bulk-comments' ).
     require_unhooked(ctx, "check_admin_referer")?;
     if !verify_nonce(ctx, &request, "bulk-comments")? {
-        let referer = request
-            .request_slashed("_wp_http_referer")
-            .filter(|v| !v.is_empty())
-            .map(|v| unslash(&v))
-            .or_else(|| ctx.http_referer.clone());
+        let referer = super::options::nonce_ays_referer(ctx, &request);
         return nonce_ays(ctx, admin, referer.as_deref()).map(Some);
     }
     let pagegen = request

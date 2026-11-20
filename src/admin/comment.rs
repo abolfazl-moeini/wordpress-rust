@@ -154,11 +154,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Res
     // check_admin_referer( $nonce_action ).
     require_unhooked(ctx, "check_admin_referer")?;
     if !verify_nonce(ctx, request, &nonce_action)? {
-        let referer = request
-            .request_slashed("_wp_http_referer")
-            .filter(|v| !v.is_empty())
-            .map(|v| unslash(&v))
-            .or_else(|| ctx.http_referer.clone());
+        let referer = super::options::nonce_ays_referer(ctx, request);
         return nonce_ays(ctx, admin, referer.as_deref());
     }
     let noredir = request.request("noredir").is_some();

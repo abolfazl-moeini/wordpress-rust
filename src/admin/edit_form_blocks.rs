@@ -1012,9 +1012,14 @@ pub(crate) fn wp_get_referer(ctx: &mut Ctx) -> Result<Option<String>> {
         }
         Some(authority.split(':').next()?.to_ascii_lowercase())
     };
-    if referer.bytes().any(|b| b <= b' ' || b == b'\\') {
-        return unsupported("referers wp_sanitize_redirect would change");
+    // wp_validate_redirect(): wp_sanitize_redirect() first.
+    let Some(sanitized) = crate::login::validate_redirect_sanitized(referer.as_bytes()) else {
+        return unsupported("referers with multibyte characters");
+    };
+    if sanitized.is_empty() {
+        return Ok(None);
     }
+    let referer = lossy(&sanitized);
     match (host_of(&referer), host_of(&home)) {
         (Some(r), Some(h)) if r == h => Ok(Some(referer)),
         (Some(_), Some(_)) => Ok(None),

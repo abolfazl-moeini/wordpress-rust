@@ -651,6 +651,9 @@ PROGRAMS = [
      '/wp-admin/themes.php?action=delete&stylesheet=nothemehere&_wpnonce={nonce:deletemissing}', None),
     ('theme-delete-empty', 'administrator', 'GET',
      '/wp-admin/themes.php?action=delete&stylesheet=&_wpnonce={nonce:deleteempty}', None),
+    ('theme-activate-bad-nonce-referer-backslash', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=activate&stylesheet=twentytwentyfour&_wpnonce=0123456789'
+     '&_wp_http_referer=%2Fwp-admin%2Fthemes.php%3Fs%3Da%5Cb%5C%5Cc', None),
     ('theme-delete-bad-nonce', 'administrator', 'GET',
      '/wp-admin/themes.php?action=delete&stylesheet=twentytwentythree&_wpnonce=0123456789', None),
     ('theme-auto-update', 'administrator', 'GET',
@@ -670,6 +673,9 @@ PROGRAMS = [
      '/wp-admin/plugins.php?action=activate&plugin=index.php&_wpnonce={nonce:activateindex}', None),
     ('plugin-activate-bad-nonce', 'administrator', 'GET',
      '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789', None),
+    ('plugin-activate-bad-nonce-referer-backslash', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=%2Fwp-admin%2Fplugins.php%3Fs%3Da%5Cb%5C%5Cc', None),
     ('plugin-deactivate', 'administrator', 'GET',
      '/wp-admin/plugins.php?action=deactivate&plugin=nope.php&plugin_status=inactive&paged=2'
      '&_wpnonce={nonce:deactivatenope}', None),

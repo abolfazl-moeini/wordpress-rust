@@ -479,6 +479,16 @@ fn raw_referer(request: &Request) -> Result<Option<Vec<u8>>> {
     }
 }
 
+/// The referer wp_nonce_ays() hands to wp_get_referer(): `_wp_http_referer`
+/// unslashed once, else the HTTP Referer header.
+pub(crate) fn nonce_ays_referer(ctx: &Ctx, request: &Request) -> Option<Vec<u8>> {
+    request
+        .request_slashed("_wp_http_referer")
+        .filter(|v| !v.is_empty())
+        .map(|v| unslash(&v))
+        .or_else(|| ctx.http_referer.clone())
+}
+
 /// wp_get_referer() for an admin-relative referer.
 fn wp_get_referer(ctx: &Ctx, referer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>> {
     let Some(referer) = referer else {
