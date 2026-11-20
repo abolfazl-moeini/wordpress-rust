@@ -2,10 +2,12 @@
 //! (wp-includes/ID3) for the one shape this port reads: a constant-bitrate
 //! MPEG-1 Layer III stream whose frames all carry the same header, have no
 //! padding or CRC, and tile the rest of the file, after an optional ID3v2
-//! tag of common text frames (id3v2()). Anything else (other ID3v2 frames,
-//! ID3v1/APE/Lyrics tags, Xing/Info/VBRI/LAME headers, free format, other
-//! layers or versions, variable frames) refuses; so does the minimal MP4
-//! shape read_video_metadata() reads.
+//! tag of common text frames (id3v2()), or one led by a Xing/Info header
+//! (with or without a LAME tag, lame_tag()) whose frames may differ in
+//! bitrate. Anything else (other ID3v2 frames, ID3v1/APE/Lyrics tags, VBRI
+//! headers, LAME tags older than 3.90, free format, other layers or versions,
+//! variable frames) refuses; so does the minimal MP4 shape
+//! read_video_metadata() reads.
 use crate::MediaError;
 
 /// One value of the audio metadata array.
@@ -96,12 +98,62 @@ fn playtime_string(seconds: f64) -> String {
 /// The text frames this port reads from an ID3v2 tag, with getID3's
 /// comment names.
 const TEXT_FRAMES: &[(&[u8; 4], &str)] = &[
-    (b"TIT2", "title"),
-    (b"TPE1", "artist"),
     (b"TALB", "album"),
-    (b"TYER", "year"),
-    (b"TRCK", "track_number"),
+    (b"TBPM", "bpm"),
+    (b"TCMP", "part_of_a_compilation"),
+    (b"TCOM", "composer"),
     (b"TCON", "genre"),
+    (b"TCOP", "copyright_message"),
+    (b"TDAT", "date"),
+    (b"TDEN", "encoding_time"),
+    (b"TDLY", "playlist_delay"),
+    (b"TDOR", "original_release_time"),
+    (b"TDRC", "recording_time"),
+    (b"TDRL", "release_time"),
+    (b"TDTG", "tagging_time"),
+    (b"TENC", "encoded_by"),
+    (b"TEXT", "lyricist"),
+    (b"TFLT", "file_type"),
+    (b"TIME", "time"),
+    (b"TIPL", "involved_people_list"),
+    (b"TIT1", "content_group_description"),
+    (b"TIT2", "title"),
+    (b"TIT3", "subtitle"),
+    (b"TKEY", "initial_key"),
+    (b"TLAN", "language"),
+    (b"TLEN", "length"),
+    (b"TMCL", "musician_credits_list"),
+    (b"TMED", "media_type"),
+    (b"TMOO", "mood"),
+    (b"TOAL", "original_album"),
+    (b"TOFN", "original_filename"),
+    (b"TOLY", "original_lyricist"),
+    (b"TOPE", "original_artist"),
+    (b"TORY", "original_year"),
+    (b"TOWN", "file_owner"),
+    (b"TPE1", "artist"),
+    (b"TPE2", "band"),
+    (b"TPE3", "conductor"),
+    (b"TPE4", "remixer"),
+    (b"TPOS", "part_of_a_set"),
+    (b"TPRO", "produced_notice"),
+    (b"TPUB", "publisher"),
+    (b"TRCK", "track_number"),
+    (b"TRDA", "recording_dates"),
+    (b"TRSN", "internet_radio_station_name"),
+    (b"TRSO", "internet_radio_station_owner"),
+    (b"TSIZ", "size"),
+    (b"TSO2", "album_artist_sort_order"),
+    (b"TSOA", "album_sort_order"),
+    (b"TSOC", "composer_sort_order"),
+    (b"TSOP", "performer_sort_order"),
+    (b"TSOT", "title_sort_order"),
+    (b"TSRC", "isrc"),
+    (b"TSSE", "encoder_settings"),
+    (b"TSST", "set_subtitle"),
+    (b"TYER", "year"),
+    (b"TFEA", "featured_artist"),
+    (b"TSTU", "recording_studio"),
 ];
 
 /// getID3's module.tag.id3v2 for an ID3v2.3/2.4 tag without flags or an
@@ -160,16 +212,93 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
         let Some(frame) = body.get(at + 10..at + 10 + length) else {
             return unsupported("truncated ID3v2 frames");
         };
+        if id == b"COMM" {
+            if let Some(text) = comment_text(version, frame)?
+                && !comments.iter().any(|(n, _)| *n == "comment")
+            {
+                if text.contains(['<', '&', '>']) {
+                    return unsupported("ID3v2 comments with markup");
+                }
+                comments.push(("comment", text));
+            }
+            at += 10 + length;
+            continue;
+        }
+        if let Some((name, value)) = link_or_user_text(version, id, frame)? {
+            if value.contains(['<', '&', '>']) {
+                return unsupported("ID3v2 text with markup");
+            }
+            if !comments.iter().any(|(n, _)| *n == name) {
+                comments.push((name, value));
+            }
+            at += 10 + length;
+            continue;
+        }
+        if matches!(id, b"PRIV" | b"TXXX" | b"WXXX") || id[0] == b'W' {
+            // PRIV and unnamed URL frames add no comment; a TXXX/WXXX/URL
+            // frame with no value (link_or_user_text() None) adds none.
+            at += 10 + length;
+            continue;
+        }
+        if matches!(id, b"UFID" | b"PCNT" | b"POPM") {
+            // Unique file identifier, play counter and popularimeter keep
+            // their values in the frame array and add no comment. Empty
+            // frames and a POPM with no owner terminator and rating (which
+            // getID3 reads past the end of) refuse.
+            let well_formed = match id {
+                b"POPM" => frame
+                    .iter()
+                    .position(|b| *b == 0)
+                    .is_some_and(|nul| nul + 1 < frame.len()),
+                _ => !frame.is_empty(),
+            };
+            if !well_formed {
+                return unsupported("malformed ID3v2 UFID, PCNT or POPM frames");
+            }
+            at += 10 + length;
+            continue;
+        }
+        if matches!(id, b"RBUF" | b"POSS" | b"ENCR" | b"GRID") || (id == b"SEEK" && version == 4) {
+            // Recommended buffer size, position synchronisation, encryption
+            // and group registrations and the seek frame keep their values in
+            // the frame array and add no comment. Frames shorter than their
+            // fixed fields (or with no owner terminator and symbol byte) refuse.
+            let well_formed = match id {
+                b"RBUF" => frame.len() >= 8,
+                b"POSS" => frame.len() >= 2,
+                b"SEEK" => frame.len() >= 4,
+                _ => frame
+                    .iter()
+                    .position(|b| *b == 0)
+                    .is_some_and(|nul| nul + 1 < frame.len()),
+            };
+            if !well_formed {
+                return unsupported("malformed ID3v2 RBUF, POSS, ENCR, GRID or SEEK frames");
+            }
+            at += 10 + length;
+            continue;
+        }
         let Some((_, name)) = TEXT_FRAMES.iter().find(|(fid, _)| fid.as_slice() == id) else {
-            return unsupported("ID3v2 frames other than the common text frames");
+            if id[0] == b'T'
+                && id != b"TXXX"
+                && id[1..]
+                    .iter()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+            {
+                // A text frame without a FrameNameShortLookup() name adds
+                // no comment.
+                at += 10 + length;
+                continue;
+            }
+            return unsupported("ID3v2 frames other than text frames");
         };
         let Some((&encoding, text)) = frame.split_first() else {
             return unsupported("empty ID3v2 text frames");
         };
         for value in text_values(encoding, text)? {
             // wp_kses_post() leaves other text as it is.
-            if value.contains(['<', '&', '>']) || (*name == "genre" && value.contains('(')) {
-                return unsupported("ID3v2 text with genre references or markup");
+            if value.contains(['<', '&', '>']) {
+                return unsupported("ID3v2 text with markup");
             }
             if *name == "genre" {
                 genres.extend(parse_genre(version, &value)?);
@@ -203,13 +332,287 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
     if let Some(total) = total {
         comments.push(("totaltracks", total));
     }
+    // A missing year comes from the first four digits of recording_time.
+    if !comments.iter().any(|(n, _)| *n == "year")
+        && let Some((_, time)) = comments.iter().find(|(n, _)| *n == "recording_time")
+    {
+        let time = time.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']);
+        if time.len() >= 4 && time.as_bytes()[..4].iter().all(u8::is_ascii_digit) {
+            let year = time[..4].to_string();
+            comments.push(("year", year));
+        }
+    }
     Ok((10 + size, comments))
 }
 
-/// getid3_id3v2::ParseID3v2GenreString for one TCON value without
-/// parentheses: ID3v2.3's "/" and ";" separators (keeping the slashed
-/// genre names it lists), trimmed, falsy elements dropped. Numeric genre
-/// references refuse.
+/// getid3_id3v1::ArrayOfGenres( true ): the ID3v1 genres with SCMPX's
+/// extensions (240-254), by number.
+const GENRES: [Option<&str>; 256] = [
+    Some("Blues"),
+    Some("Classic Rock"),
+    Some("Country"),
+    Some("Dance"),
+    Some("Disco"),
+    Some("Funk"),
+    Some("Grunge"),
+    Some("Hip-Hop"),
+    Some("Jazz"),
+    Some("Metal"),
+    Some("New Age"),
+    Some("Oldies"),
+    Some("Other"),
+    Some("Pop"),
+    Some("R&B"),
+    Some("Rap"),
+    Some("Reggae"),
+    Some("Rock"),
+    Some("Techno"),
+    Some("Industrial"),
+    Some("Alternative"),
+    Some("Ska"),
+    Some("Death Metal"),
+    Some("Pranks"),
+    Some("Soundtrack"),
+    Some("Euro-Techno"),
+    Some("Ambient"),
+    Some("Trip-Hop"),
+    Some("Vocal"),
+    Some("Jazz+Funk"),
+    Some("Fusion"),
+    Some("Trance"),
+    Some("Classical"),
+    Some("Instrumental"),
+    Some("Acid"),
+    Some("House"),
+    Some("Game"),
+    Some("Sound Clip"),
+    Some("Gospel"),
+    Some("Noise"),
+    Some("Alt. Rock"),
+    Some("Bass"),
+    Some("Soul"),
+    Some("Punk"),
+    Some("Space"),
+    Some("Meditative"),
+    Some("Instrumental Pop"),
+    Some("Instrumental Rock"),
+    Some("Ethnic"),
+    Some("Gothic"),
+    Some("Darkwave"),
+    Some("Techno-Industrial"),
+    Some("Electronic"),
+    Some("Pop-Folk"),
+    Some("Eurodance"),
+    Some("Dream"),
+    Some("Southern Rock"),
+    Some("Comedy"),
+    Some("Cult"),
+    Some("Gangsta Rap"),
+    Some("Top 40"),
+    Some("Christian Rap"),
+    Some("Pop/Funk"),
+    Some("Jungle"),
+    Some("Native American"),
+    Some("Cabaret"),
+    Some("New Wave"),
+    Some("Psychedelic"),
+    Some("Rave"),
+    Some("Showtunes"),
+    Some("Trailer"),
+    Some("Lo-Fi"),
+    Some("Tribal"),
+    Some("Acid Punk"),
+    Some("Acid Jazz"),
+    Some("Polka"),
+    Some("Retro"),
+    Some("Musical"),
+    Some("Rock & Roll"),
+    Some("Hard Rock"),
+    Some("Folk"),
+    Some("Folk/Rock"),
+    Some("National Folk"),
+    Some("Swing"),
+    Some("Fast-Fusion"),
+    Some("Bebob"),
+    Some("Latin"),
+    Some("Revival"),
+    Some("Celtic"),
+    Some("Bluegrass"),
+    Some("Avantgarde"),
+    Some("Gothic Rock"),
+    Some("Progressive Rock"),
+    Some("Psychedelic Rock"),
+    Some("Symphonic Rock"),
+    Some("Slow Rock"),
+    Some("Big Band"),
+    Some("Chorus"),
+    Some("Easy Listening"),
+    Some("Acoustic"),
+    Some("Humour"),
+    Some("Speech"),
+    Some("Chanson"),
+    Some("Opera"),
+    Some("Chamber Music"),
+    Some("Sonata"),
+    Some("Symphony"),
+    Some("Booty Bass"),
+    Some("Primus"),
+    Some("Porn Groove"),
+    Some("Satire"),
+    Some("Slow Jam"),
+    Some("Club"),
+    Some("Tango"),
+    Some("Samba"),
+    Some("Folklore"),
+    Some("Ballad"),
+    Some("Power Ballad"),
+    Some("Rhythmic Soul"),
+    Some("Freestyle"),
+    Some("Duet"),
+    Some("Punk Rock"),
+    Some("Drum Solo"),
+    Some("A Cappella"),
+    Some("Euro-House"),
+    Some("Dance Hall"),
+    Some("Goa"),
+    Some("Drum & Bass"),
+    Some("Club-House"),
+    Some("Hardcore"),
+    Some("Terror"),
+    Some("Indie"),
+    Some("BritPop"),
+    Some("Negerpunk"),
+    Some("Polsk Punk"),
+    Some("Beat"),
+    Some("Christian Gangsta Rap"),
+    Some("Heavy Metal"),
+    Some("Black Metal"),
+    Some("Crossover"),
+    Some("Contemporary Christian"),
+    Some("Christian Rock"),
+    Some("Merengue"),
+    Some("Salsa"),
+    Some("Thrash Metal"),
+    Some("Anime"),
+    Some("JPop"),
+    Some("Synthpop"),
+    Some("Abstract"),
+    Some("Art Rock"),
+    Some("Baroque"),
+    Some("Bhangra"),
+    Some("Big Beat"),
+    Some("Breakbeat"),
+    Some("Chillout"),
+    Some("Downtempo"),
+    Some("Dub"),
+    Some("EBM"),
+    Some("Eclectic"),
+    Some("Electro"),
+    Some("Electroclash"),
+    Some("Emo"),
+    Some("Experimental"),
+    Some("Garage"),
+    Some("Global"),
+    Some("IDM"),
+    Some("Illbient"),
+    Some("Industro-Goth"),
+    Some("Jam Band"),
+    Some("Krautrock"),
+    Some("Leftfield"),
+    Some("Lounge"),
+    Some("Math Rock"),
+    Some("New Romantic"),
+    Some("Nu-Breakz"),
+    Some("Post-Punk"),
+    Some("Post-Rock"),
+    Some("Psytrance"),
+    Some("Shoegaze"),
+    Some("Space Rock"),
+    Some("Trop Rock"),
+    Some("World Music"),
+    Some("Neoclassical"),
+    Some("Audiobook"),
+    Some("Audio Theatre"),
+    Some("Neue Deutsche Welle"),
+    Some("Podcast"),
+    Some("Indie-Rock"),
+    Some("G-Funk"),
+    Some("Dubstep"),
+    Some("Garage Rock"),
+    Some("Psybient"),
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    Some("Sacred"),
+    Some("Northern Europe"),
+    Some("Irish & Scottish"),
+    Some("Scotland"),
+    Some("Ethnic Europe"),
+    Some("Enka"),
+    Some("Children's Song"),
+    Some("Japanese Sky"),
+    Some("Japanese Heavy Rock"),
+    Some("Japanese Doom Rock"),
+    Some("Japanese J-POP"),
+    Some("Japanese Seiyu"),
+    Some("Japanese Ambient Techno"),
+    Some("Japanese Moemoe"),
+    Some("Japanese Tokusatsu"),
+    Some("Unknown"),
+];
+
+/// getid3_id3v2::ParseID3v2GenreString for one TCON value: ID3v2.3's "/"
+/// and ";" separators (keeping the slashed genre names it lists), "(n)"
+/// references when no separator was found, trimmed, falsy elements
+/// dropped, one to three digits looked up with
+/// getid3_id3v1::LookupGenreName() and "((" unescaped. A number with no
+/// genre (LookupGenreName() false) refuses. The names are what
+/// wp_kses_post() makes of them ("R&amp;B").
 fn parse_genre(version: u8, value: &str) -> Result<Vec<String>, MediaError> {
     let mut genre = value.to_string();
     if version == 3 {
@@ -221,6 +624,9 @@ fn parse_genre(version: u8, value: &str) -> Result<Vec<String>, MediaError> {
         }
         genre = genre.replace(';', "\0");
     }
+    if !genre.contains('\0') {
+        genre = genre_references(&genre);
+    }
     let mut out = Vec::new();
     for element in genre.split('\0') {
         let element = element.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']);
@@ -228,11 +634,44 @@ fn parse_genre(version: u8, value: &str) -> Result<Vec<String>, MediaError> {
             continue;
         }
         if element.len() <= 3 && element.bytes().all(|b| b.is_ascii_digit()) {
-            return unsupported("numeric ID3v2 genre references");
+            let id: usize = element.parse().unwrap_or(usize::MAX);
+            match GENRES.get(id).copied().flatten() {
+                Some(name) => out.push(name.replace('&', "&amp;")),
+                None => return unsupported("ID3v2 genre numbers without a genre"),
+            }
+        } else {
+            out.push(element.replace("((", "("));
         }
-        out.push(element.to_string());
     }
     Ok(out)
+}
+
+/// preg_replace( '#\(([0-9]{1,3})\)#', '$1' . "\x00", $genre ).
+fn genre_references(genre: &str) -> String {
+    let bytes = genre.as_bytes();
+    let mut out = String::new();
+    let mut at = 0;
+    let mut copied = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'(' {
+            let digits = bytes[at + 1..]
+                .iter()
+                .take(3)
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            if digits > 0 && bytes.get(at + 1 + digits) == Some(&b')') {
+                out.push_str(&genre[copied..at]);
+                out.push_str(&genre[at + 1..at + 1 + digits]);
+                out.push('\0');
+                at += digits + 2;
+                copied = at;
+                continue;
+            }
+        }
+        at += 1;
+    }
+    out.push_str(&genre[copied..]);
+    out
 }
 
 /// str_ireplace( $search, $replace, $subject ) for an ASCII search string.
@@ -248,6 +687,146 @@ fn replace_ascii_ci(subject: &str, search: &str, replace: &str) -> String {
     }
     out.push_str(&subject[at..]);
     out
+}
+
+/// getID3's COMM branch: the text after the language and the
+/// terminated description (with its "strpos() fooled" step), the
+/// terminator removed and converted as a whole; None when getID3 adds no
+/// comment (a frame under 5 bytes, empty or "0" text). The description
+/// only keys the list, so the first comment is the first frame's text.
+fn comment_text(version: u8, frame: &[u8]) -> Result<Option<String>, MediaError> {
+    if frame.len() < 5 {
+        return Ok(None);
+    }
+    let encoding = frame[0];
+    if encoding > 3 || (version == 3 && encoding > 1) {
+        return unsupported("ID3v2 comments with invalid text encodings");
+    }
+    let terminator: &[u8] = if matches!(encoding, 1 | 2) {
+        &[0, 0]
+    } else {
+        &[0]
+    };
+    let Some(found) = frame[4..]
+        .windows(terminator.len())
+        .position(|w| w == terminator)
+    else {
+        return unsupported("ID3v2 comments without a description terminator");
+    };
+    let mut end = 4 + found;
+    if frame.get(end + terminator.len()) == Some(&0) {
+        end += 1;
+    }
+    let text = frame.get(end + terminator.len()..).unwrap_or_default();
+    let text = text.strip_suffix(terminator).unwrap_or(text);
+    if text.is_empty() || text == b"0" {
+        return Ok(None);
+    }
+    let value = match encoding {
+        0 => text.iter().map(|b| char::from(*b)).collect::<String>(),
+        3 => match std::str::from_utf8(text) {
+            Ok(t) => t.to_string(),
+            Err(_) => return unsupported("invalid UTF-8 ID3v2 comments"),
+        },
+        _ => utf16(encoding, text)?,
+    };
+    if value.contains('\0') {
+        return unsupported("ID3v2 comments with nulls");
+    }
+    Ok(Some(value))
+}
+
+/// URL frames with a FrameNameShortLookup() name, and the TXXX/WXXX frames.
+const URL_FRAMES: &[(&[u8; 4], &str)] = &[
+    (b"WCOM", "commercial_information"),
+    (b"WCOP", "copyright"),
+    (b"WOAF", "url_file"),
+    (b"WOAR", "url_artist"),
+    (b"WOAS", "url_source"),
+    (b"WORS", "url_station"),
+    (b"WPAY", "url_payment"),
+    (b"WPUB", "url_publisher"),
+];
+
+/// getID3's TXXX, WXXX and W??? branches: the comment a frame adds, as
+/// (name, value), None when it adds none or is another frame. TXXX keeps
+/// its trimmed text after the terminated description under "text"; WXXX
+/// keeps the ISO-8859-1 URL after its description under "url_user"; the
+/// other URL frames keep their trimmed ISO-8859-1 data. Empty and "0"
+/// values add nothing. Frames getID3 would warn about or mis-split refuse.
+fn link_or_user_text(
+    version: u8,
+    id: &[u8],
+    frame: &[u8],
+) -> Result<Option<(&'static str, String)>, MediaError> {
+    let latin1 = |bytes: &[u8]| bytes.iter().map(|b| char::from(*b)).collect::<String>();
+    let trim = |s: &str| {
+        s.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])
+            .to_string()
+    };
+    let name = if id == b"TXXX" {
+        "text"
+    } else if id == b"WXXX" {
+        "url_user"
+    } else if let Some((_, name)) = URL_FRAMES.iter().find(|(fid, _)| fid.as_slice() == id) {
+        name
+    } else {
+        return Ok(None);
+    };
+    let value = if name == "text" || name == "url_user" {
+        let Some(&encoding) = frame.first() else {
+            return unsupported("empty ID3v2 user frames");
+        };
+        if encoding > 3 || (version == 3 && encoding > 1) {
+            return unsupported("ID3v2 user frames with invalid text encodings");
+        }
+        let terminator: &[u8] = if matches!(encoding, 1 | 2) {
+            &[0, 0]
+        } else {
+            &[0]
+        };
+        let Some(found) = frame[1..]
+            .windows(terminator.len())
+            .position(|w| w == terminator)
+        else {
+            return unsupported("ID3v2 user frames without a description terminator");
+        };
+        let mut end = 1 + found;
+        if frame.get(end + terminator.len()) == Some(&0) {
+            end += 1;
+        }
+        let data = frame.get(end + terminator.len()..).unwrap_or_default();
+        if name == "text" {
+            let data = data.strip_suffix(terminator).unwrap_or(data);
+            if data.is_empty() || data == b"0" {
+                return Ok(None);
+            }
+            let text = match encoding {
+                0 => latin1(data),
+                3 => match std::str::from_utf8(data) {
+                    Ok(t) => t.to_string(),
+                    Err(_) => return unsupported("invalid UTF-8 ID3v2 user text"),
+                },
+                _ => utf16(encoding, data)?,
+            };
+            trim(&text)
+        } else {
+            if data.is_empty() || data == b"0" {
+                return Ok(None);
+            }
+            latin1(data)
+        }
+    } else {
+        let text = trim(&latin1(frame));
+        if text.is_empty() || text == "0" {
+            return Ok(None);
+        }
+        text
+    };
+    if value.contains('\0') {
+        return unsupported("ID3v2 user frames with nulls");
+    }
+    Ok(Some((name, value)))
 }
 
 /// getID3 module.tag.id3v2 for a T??? frame body after its encoding byte:
@@ -339,6 +918,438 @@ pub fn audio_tags(data: &[u8]) -> Result<Tags, MediaError> {
     Ok(id3v2(data)?.1)
 }
 
+/// The LAME tag after a Xing/Info header (getID3's `mpeg.audio.LAME`), with
+/// the fields that reach the audio metadata or GuessEncoderOptions().
+struct Lame {
+    /// `audio.encoder`, before the last-frame search for a longer string.
+    encoder: Vec<u8>,
+    raw_method: u8,
+    /// `substr(vbr_method, 0, 3)`: the bitrate mode the tag implies.
+    mode: &'static str,
+    quality: i64,
+    lowpass: i64,
+    abr: i64,
+    bitrate_min: i64,
+    nogap: bool,
+    source_freq: u8,
+    preset_id: i64,
+    preset: String,
+    noise_shaping: u8,
+    stereo_mode: u8,
+    ath_type: u8,
+    abrbitrate_minbitrate: u8,
+}
+
+/// LAMEvbrMethodLookup(): the method's name, or None for ids getID3 maps to "".
+fn lame_method(id: u8) -> Option<&'static str> {
+    Some(match id {
+        0x00 => "unknown",
+        0x01 => "cbr",
+        0x02 => "abr",
+        0x03 => "vbr-old / vbr-rh",
+        0x04 => "vbr-new / vbr-mtrh",
+        0x05 => "vbr-mt",
+        0x06 => "vbr (full vbr method 4)",
+        0x08 => "cbr (constant bitrate 2 pass)",
+        0x09 => "abr (2 pass)",
+        0x0f => "reserved",
+        _ => return None,
+    })
+}
+
+/// LAMEpresetUsedLookup().
+fn lame_preset(id: i64, method: &str, raw_method: u8) -> String {
+    if id == 0 {
+        return String::new();
+    }
+    let fast = if raw_method == 4 { "fast " } else { "" };
+    match id {
+        1000 => "--r3mix".into(),
+        1001 => "--alt-preset standard".into(),
+        1002 => "--alt-preset extreme".into(),
+        1003 => "--alt-preset insane".into(),
+        1004 => "--alt-preset fast standard".into(),
+        1005 => "--alt-preset fast extreme".into(),
+        1006 => "--alt-preset medium".into(),
+        1007 => "--alt-preset fast medium".into(),
+        1010 => "--preset portable".into(),
+        1015 => "--preset radio".into(),
+        320 => "--preset insane".into(),
+        410 => "-V9".into(),
+        420 => "-V8".into(),
+        440 => "-V6".into(),
+        430 => "--preset radio".into(),
+        450 => format!("--preset {fast}portable"),
+        460 => format!("--preset {fast}medium"),
+        470 => "--r3mix".into(),
+        480 => format!("--preset {fast}standard"),
+        490 => "-V1".into(),
+        500 => format!("--preset {fast}extreme"),
+        8..=319 if method == "cbr" => format!("--alt-preset {method} {id}"),
+        8..=319 => format!("--alt-preset {id}"),
+        _ => format!("new/unknown preset: {id} - report to info@getid3.org"),
+    }
+}
+
+/// intval() of one dotted version component.
+fn intval(part: &[u8]) -> i64 {
+    part.iter()
+        .take_while(|b| b.is_ascii_digit())
+        .fold(0, |n, b| n * 10 + i64::from(b - b'0'))
+}
+
+/// The LAME tag at the Xing id offset `xo` of the first frame, if the
+/// header carries one. `full` is the whole file (the encoder string is
+/// searched for in its last frame).
+fn lame_tag(
+    data: &[u8],
+    full: &[u8],
+    xo: usize,
+    first: &Frame,
+) -> Result<Option<Lame>, MediaError> {
+    if data.get(xo + 120..xo + 124) != Some(b"LAME") {
+        return Ok(None);
+    }
+    if xo + 156 > first.length || xo + 156 > data.len() {
+        return unsupported("truncated LAME tags");
+    }
+    // The regex ^LAME([0-9\.a-z]*) over the 20 bytes of long_version.
+    let long = &data[xo + 120..xo + 140];
+    let numeric: Vec<u8> = long[4..]
+        .iter()
+        .copied()
+        .take_while(|b| b.is_ascii_digit() || *b == b'.' || b.is_ascii_lowercase())
+        .collect();
+    if numeric.is_empty() {
+        return unsupported("LAME tags without a version");
+    }
+    let mut parts = numeric.split(|b| *b == b'.');
+    let major = parts.next().map_or(0, intval);
+    let minor = parts.next().map_or(0, intval);
+    if major * 1000 + minor < 3090 {
+        return unsupported("LAME tags older than 3.90");
+    }
+    let at = |x: usize| data[xo + x - 0x24];
+    let quality = i64::from(at(0x9b));
+    let mut short = data[xo + 120..xo + 129].to_vec();
+    let revision_method = at(0xa5);
+    let raw_method = revision_method & 0x0f;
+    let Some(method) = lame_method(raw_method) else {
+        return unsupported("LAME tags with an unknown VBR method");
+    };
+    let lowpass = i64::from(at(0xa6)) * 100;
+    let flags = at(0xaf);
+    let abrbitrate_minbitrate = at(0xb0);
+    let (abr, bitrate_min) = match raw_method {
+        2 => (i64::from(abrbitrate_minbitrate), 0),
+        1 => (0, 0),
+        _ => (0, i64::from(abrbitrate_minbitrate)),
+    };
+    let misc = at(0xb4);
+    let preset_bytes = u16::from_be_bytes([at(0xb6), at(0xb7)]);
+    let preset_id = i64::from(preset_bytes & 0x07ff);
+    let preset = lame_preset(preset_id, method, raw_method);
+    if short == b"LAME3.90." && preset_id != 0 {
+        short = b"LAME3.90.3".to_vec();
+    }
+    let mut encoder: Vec<u8> = short.clone();
+    while encoder.last() == Some(&0) {
+        encoder.pop();
+    }
+    // A version that does not end in a digit or parenthesis may continue in
+    // the last frame's padding: look for a longer string there.
+    if encoder.starts_with(b"LAME3.") {
+        if full.len() < 1441 {
+            return unsupported("LAME tags in streams shorter than one frame of padding");
+        }
+        let mut search = encoder.clone();
+        if matches!(search.last(), Some(b'a' | b'b')) {
+            search.pop();
+        }
+        let tail = &full[full.len() - 1441..];
+        if let Some(found) = tail.windows(search.len()).position(|w| w == search) {
+            let rest = &tail[found..];
+            let span = rest
+                .iter()
+                .take_while(|b| b"LAME0123456789., (abcdefghijklmnopqrstuvwxyzJFSOND)".contains(b))
+                .count();
+            if span > encoder.len() {
+                encoder = rest[..span].to_vec();
+            }
+        }
+        while matches!(encoder.last(), Some(0 | b' ')) {
+            encoder.pop();
+        }
+    }
+    if !encoder.iter().all(|b| (0x20..0x7f).contains(b)) {
+        return unsupported("LAME tags with a non-ASCII version");
+    }
+    Ok(Some(Lame {
+        encoder,
+        raw_method,
+        mode: &method[..3],
+        quality,
+        lowpass,
+        abr,
+        bitrate_min,
+        nogap: flags & 0xc0 != 0,
+        source_freq: (misc & 0xc0) >> 6,
+        preset_id,
+        preset,
+        noise_shaping: misc & 0x03,
+        stereo_mode: (misc & 0x1c) >> 2,
+        ath_type: flags & 0x0f,
+        abrbitrate_minbitrate,
+    }))
+}
+
+/// ClosestStandardMP3Bitrate() for the bitrates a frame header can carry.
+fn closest_standard_bitrate(bitrate: i64) -> i64 {
+    const STANDARD: [i64; 17] = [
+        320000, 256000, 224000, 192000, 160000, 128000, 112000, 96000, 80000, 64000, 56000, 48000,
+        40000, 32000, 24000, 16000, 8000,
+    ];
+    let rounded = (bitrate as f64 / 1000.0).round() as i64 * 1000;
+    let mut best = STANDARD[0];
+    for standard in STANDARD {
+        if rounded as f64 >= standard as f64 + (best - standard) as f64 / 2.0 {
+            break;
+        }
+        best = standard;
+    }
+    best
+}
+
+/// GuessEncoderOptions()'s KnownEncoderValues: (abrbitrate_minbitrate or
+/// None for '**', vbr_quality, vbr_method, noise_shaping, stereo_mode,
+/// ath_type, lowpass) to preset.
+type KnownEncoder = (Option<u8>, i64, u8, u8, u8, u8, i64, &'static str);
+const KNOWN_ENCODER_VALUES: &[KnownEncoder] = &[
+    (Some(0xff), 58, 1, 1, 3, 2, 20500, "--alt-preset insane"),
+    (Some(0xff), 58, 1, 1, 3, 2, 20600, "--alt-preset insane"),
+    (Some(0xff), 57, 1, 1, 3, 4, 20500, "--alt-preset insane"),
+    (None, 78, 3, 2, 3, 2, 19500, "--alt-preset extreme"),
+    (None, 78, 3, 2, 3, 2, 19600, "--alt-preset extreme"),
+    (None, 78, 3, 1, 3, 2, 19600, "--alt-preset extreme"),
+    (None, 78, 4, 2, 3, 2, 19500, "--alt-preset fast extreme"),
+    (None, 78, 4, 2, 3, 2, 19600, "--alt-preset fast extreme"),
+    (None, 78, 3, 2, 3, 4, 19000, "--alt-preset standard"),
+    (None, 78, 3, 1, 3, 4, 19000, "--alt-preset standard"),
+    (None, 78, 4, 2, 3, 4, 19000, "--alt-preset fast standard"),
+    (None, 78, 4, 1, 3, 4, 19000, "--alt-preset fast standard"),
+    (None, 88, 4, 1, 3, 3, 19500, "--r3mix"),
+    (None, 88, 4, 1, 3, 3, 19600, "--r3mix"),
+    (None, 67, 4, 1, 3, 4, 18000, "--r3mix"),
+    (None, 68, 3, 2, 3, 4, 18000, "--alt-preset medium"),
+    (None, 68, 4, 2, 3, 4, 18000, "--alt-preset fast medium"),
+    (Some(0xff), 99, 1, 1, 1, 2, 0, "--preset studio"),
+    (Some(0xff), 58, 2, 1, 3, 2, 20600, "--preset studio"),
+    (Some(0xff), 58, 2, 1, 3, 2, 20500, "--preset studio"),
+    (Some(0xff), 57, 2, 1, 3, 4, 20500, "--preset studio"),
+    (Some(0xc0), 88, 1, 1, 1, 2, 0, "--preset cd"),
+    (Some(0xc0), 58, 2, 2, 3, 2, 19600, "--preset cd"),
+    (Some(0xc0), 58, 2, 2, 3, 2, 19500, "--preset cd"),
+    (Some(0xc0), 57, 2, 1, 3, 4, 19500, "--preset cd"),
+    (Some(0xa0), 78, 1, 1, 3, 2, 18000, "--preset hifi"),
+    (Some(0xa0), 58, 2, 2, 3, 2, 18000, "--preset hifi"),
+    (Some(0xa0), 57, 2, 1, 3, 4, 18000, "--preset hifi"),
+    (Some(0x80), 67, 1, 1, 3, 2, 18000, "--preset tape"),
+    (Some(0x80), 67, 1, 1, 3, 2, 15000, "--preset radio"),
+    (Some(0x70), 67, 1, 1, 3, 2, 15000, "--preset fm"),
+    (Some(0x70), 58, 2, 2, 3, 2, 16000, "--preset tape/radio/fm"),
+    (Some(0x70), 57, 2, 1, 3, 4, 16000, "--preset tape/radio/fm"),
+    (Some(0x38), 58, 2, 2, 0, 2, 10000, "--preset voice"),
+    (Some(0x38), 57, 2, 1, 0, 4, 15000, "--preset voice"),
+    (Some(0x38), 57, 2, 1, 0, 4, 16000, "--preset voice"),
+    (Some(0x28), 65, 1, 1, 0, 2, 7500, "--preset mw-us"),
+    (Some(0x28), 65, 1, 1, 0, 2, 7600, "--preset mw-us"),
+    (Some(0x28), 58, 2, 2, 0, 2, 7000, "--preset mw-us"),
+    (Some(0x28), 57, 2, 1, 0, 4, 10500, "--preset mw-us"),
+    (Some(0x28), 57, 2, 1, 0, 4, 11200, "--preset mw-us"),
+    (Some(0x28), 57, 2, 1, 0, 4, 8800, "--preset mw-us"),
+    (
+        Some(0x18),
+        58,
+        2,
+        2,
+        0,
+        2,
+        4000,
+        "--preset phon+/lw/mw-eu/sw",
+    ),
+    (
+        Some(0x18),
+        58,
+        2,
+        2,
+        0,
+        2,
+        3900,
+        "--preset phon+/lw/mw-eu/sw",
+    ),
+    (
+        Some(0x18),
+        57,
+        2,
+        1,
+        0,
+        4,
+        5900,
+        "--preset phon+/lw/mw-eu/sw",
+    ),
+    (
+        Some(0x18),
+        57,
+        2,
+        1,
+        0,
+        4,
+        6200,
+        "--preset phon+/lw/mw-eu/sw",
+    ),
+    (
+        Some(0x18),
+        57,
+        2,
+        1,
+        0,
+        4,
+        3200,
+        "--preset phon+/lw/mw-eu/sw",
+    ),
+    (Some(0x10), 58, 2, 2, 0, 2, 3800, "--preset phone"),
+    (Some(0x10), 58, 2, 2, 0, 2, 3700, "--preset phone"),
+    (Some(0x10), 57, 2, 1, 0, 4, 5600, "--preset phone"),
+];
+
+/// PHP's round() to an integer (half away from zero).
+fn php_round(x: f64) -> i64 {
+    x.round() as i64
+}
+
+/// GuessEncoderOptions() for a stream with a LAME tag; `mode` and `bitrate`
+/// are the final `audio.bitrate_mode` and `audio.bitrate`.
+fn lame_encoder_options(l: &Lame, mode: &str, bitrate: f64, sample_rate: i64) -> String {
+    const NAMED_PRESET_BITRATES: [i64; 9] = [16, 24, 40, 56, 112, 128, 160, 192, 256];
+    let mut options = String::new();
+    if !l.preset.is_empty() && !NAMED_PRESET_BITRATES.contains(&l.preset_id) {
+        options = l.preset.clone();
+    } else if l.quality != 0 {
+        let known = |min: Option<u8>| {
+            KNOWN_ENCODER_VALUES.iter().find(|k| {
+                k.0 == min
+                    && k.1 == l.quality
+                    && k.2 == l.raw_method
+                    && k.3 == l.noise_shaping
+                    && k.4 == l.stereo_mode
+                    && k.5 == l.ath_type
+                    && k.6 == l.lowpass
+            })
+        };
+        if let Some(k) = known(Some(l.abrbitrate_minbitrate)).or_else(|| known(None)) {
+            options = k.7.to_string();
+        } else if mode == "vbr" {
+            let v = 10 - (l.quality as f64 / 10.0).ceil() as i64;
+            let q = 100 - l.quality - v * 10;
+            options = format!("-V{v} -q{q}");
+        } else if mode == "cbr" {
+            options = format!("CBR{}", (bitrate / 1000.0).ceil() as i64);
+        } else {
+            options = mode.to_uppercase();
+        }
+    } else if l.abr > 0 {
+        options = format!("ABR{}", l.abr);
+    } else if bitrate > 0.0 {
+        options = if mode == "cbr" {
+            format!("CBR{}", php_round(bitrate / 1000.0))
+        } else {
+            mode.to_uppercase()
+        };
+    }
+    if l.bitrate_min > 0 {
+        options.push_str(&format!(" -b{}", l.bitrate_min));
+    }
+    if l.nogap {
+        options.push_str(" --nogap");
+    }
+    if l.lowpass != 0 {
+        let mut parts: Vec<String> = options.splitn(4, ' ').map(String::from).collect();
+        if parts[0] == "--r3mix" {
+            parts.resize(2, String::new());
+            parts[1] = "r3mix".into();
+        }
+        if matches!(parts[0].as_str(), "--preset" | "--alt-preset" | "--r3mix") {
+            if parts.get(1).map(String::as_str) == Some("fast") {
+                let next = parts.get(2).cloned().unwrap_or_default();
+                parts[1] = format!("fast {next}");
+            }
+            let name = parts.get(1).map(String::as_str).unwrap_or_default();
+            let expected = match name {
+                "insane" => matches!(l.lowpass, 20500 | 20600),
+                "medium" | "fast medium" => l.lowpass == 18000,
+                "extreme" | "fast extreme" => matches!(l.lowpass, 19500 | 19600),
+                "standard" | "fast standard" => l.lowpass == 19000,
+                "r3mix" => matches!(l.lowpass, 19500 | 19600 | 18000),
+                _ => true,
+            };
+            let named = matches!(
+                name,
+                "portable"
+                    | "medium"
+                    | "standard"
+                    | "extreme"
+                    | "insane"
+                    | "fast portable"
+                    | "fast medium"
+                    | "fast standard"
+                    | "fast extreme"
+                    | "fast insane"
+                    | "r3mix"
+            );
+            if named
+                && !expected
+                && l.lowpass < 22050
+                && php_round(l.lowpass as f64 / 1000.0) < php_round(sample_rate as f64 / 2000.0)
+            {
+                options.push_str(&format!(" --lowpass {}", l.lowpass));
+            }
+        }
+    }
+    let resample = format!(" --resample {sample_rate}");
+    if (sample_rate == 44100 && l.source_freq != 1) || (sample_rate == 48000 && l.source_freq != 2)
+    {
+        options.push_str(&resample);
+    } else if sample_rate < 44100 && l.source_freq != 0 {
+        let parts: Vec<&str> = options.splitn(4, ' ').collect();
+        let add = match parts[0] {
+            "--preset" | "--alt-preset" => {
+                let name = parts.get(1).copied().unwrap_or_default();
+                match name {
+                    "fast" | "portable" | "medium" | "standard" | "extreme" | "insane" => true,
+                    _ => !matches!(
+                        (name, sample_rate),
+                        ("phon+/lw/mw-eu/sw", 16000)
+                            | ("mw-us", 24000 | 32000 | 16000)
+                            | ("phone", 16000 | 11025)
+                            | ("radio", 32000)
+                            | ("fm/radio", 32000)
+                            | ("fm", 32000)
+                            | ("voice", 32000)
+                    ),
+                }
+            }
+            _ => true,
+        };
+        if add {
+            options.push_str(&resample);
+        }
+    }
+    if options.is_empty() && bitrate > 0.0 && !mode.is_empty() {
+        options = mode.to_uppercase();
+    }
+    options
+}
+
 pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)>, MediaError> {
     let (offset, comments) = id3v2(data)?;
     let full = data;
@@ -354,45 +1365,148 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     }
     let header = data.get(..4).unwrap_or_default();
     let first = frame(header)?;
-    if first.length == 0 || !data.len().is_multiple_of(first.length) {
-        return unsupported("streams whose frames do not tile the file");
-    }
-    for chunk in data.chunks(first.length) {
-        if chunk[..4] != data[..4] {
-            return unsupported("streams with differing frame headers");
-        }
-    }
     // The Xing/Info or VBRI header follows the side information.
     let side_info = if first.channels == 1 { 17 } else { 32 };
-    for (offset, tags) in [(4 + side_info, ["Xing", "Info"]), (36, ["VBRI", "VBRI"])] {
-        let marker = data.get(offset..offset + 4).unwrap_or_default();
-        if tags.iter().any(|t| t.as_bytes() == marker) {
-            return unsupported("VBR headers");
-        }
+    let marker = data.get(4 + side_info..8 + side_info).unwrap_or_default();
+    let xing = marker == b"Xing" || marker == b"Info";
+    if data.get(36..40) == Some(b"VBRI") {
+        return unsupported("VBR headers");
     }
-    if data
-        .windows(4)
-        .any(|w| w == b"LAME" || w == b"TAG+" || w == b"APET")
-        || data.len() >= 128 && &data[data.len() - 128..data.len() - 125] == b"TAG"
+    // The frames' bitrates in stream order; without a Xing/Info header
+    // they must all match the first frame's header exactly.
+    let mut bitrates = Vec::new();
+    let mut at = 0;
+    while at < data.len() {
+        let head = data.get(at..at + 4).unwrap_or_default();
+        let this = frame(head)?;
+        let same = if xing {
+            // Only the bitrate and the mode extension may differ.
+            head[2] & 0x0f == header[2] & 0x0f && head[3] & !0x30 == header[3] & !0x30
+        } else {
+            head == header
+        };
+        if !same {
+            return unsupported("streams with differing frame headers");
+        }
+        at += this.length;
+        bitrates.push(this.bitrate);
+    }
+    if at != data.len() {
+        return unsupported("streams whose frames do not tile the file");
+    }
+    let lame = if xing {
+        lame_tag(data, full, 4 + side_info, &first)?
+    } else {
+        None
+    };
+    let lame_at = 4 + side_info + 120;
+    if data.windows(4).enumerate().any(|(i, w)| {
+        (w == b"LAME" && !(lame.is_some() && i == lame_at)) || w == b"TAG+" || w == b"APET"
+    }) || data.len() >= 128 && &data[data.len() - 128..data.len() - 125] == b"TAG"
     {
         return unsupported("tags and encoder headers");
     }
-    let bitrate = first.bitrate;
-    // ( avdataend - avdataoffset ) * 8 / bitrate.
-    let playtime = (data.len() as f64) * 8.0 / bitrate as f64;
-    let compression_ratio = bitrate as f64 / (first.channels * first.sample_rate * 16) as f64;
+    let compression = |bitrate: f64| bitrate / (first.channels * first.sample_rate * 16) as f64;
+    let (bitrate_mode, encoder_options, playtime, compression_ratio);
+    let mut bitrate_value = AudioValue::Int(first.bitrate);
+    if xing {
+        let at = 4 + side_info;
+        let flags = u32::from_be_bytes(data[at + 4..at + 8].try_into().unwrap());
+        let mut fields = at + 8;
+        let mut word = |present: bool| -> Result<Option<u32>, MediaError> {
+            if !present {
+                return Ok(None);
+            }
+            let bytes = data
+                .get(fields..fields + 4)
+                .filter(|_| fields + 4 <= first.length);
+            fields += 4;
+            match bytes {
+                Some(b) => Ok(Some(u32::from_be_bytes(b.try_into().unwrap()))),
+                None => unsupported("truncated Xing headers"),
+            }
+        };
+        let frames = word(flags & 1 != 0)?;
+        let bytes = word(flags & 2 != 0)?;
+        let frames = match frames {
+            Some(n) if n > 0 => f64::from(n),
+            _ => return unsupported("Xing headers without a frame count"),
+        };
+        if bytes.is_some_and(|n| n == 0 || n as usize != data.len()) {
+            return unsupported("Xing headers whose byte count differs from the stream");
+        }
+        // $used_filesize / VBR_frames, the MPEG audio portion being the whole
+        // stream after the ID3v2 tag.
+        let frame_length = (bytes.map_or(data.len(), |n| n as usize) as f64) / frames;
+        let channels = first.channels as f64;
+        let mut value = frame_length * first.sample_rate as f64 * (2.0 / channels) / 144.0;
+        // A LAME tag names the mode; a bare header is "vbr" until proven CBR.
+        let mut mode = lame.as_ref().map_or("vbr", |l| l.mode);
+        // "LAME CBR": the first frame's bitrate, snapped to a standard one.
+        let cbr_value = lame
+            .as_ref()
+            .filter(|l| l.raw_method == 1)
+            .map(|_| closest_standard_bitrate(first.bitrate));
+        if let (Some(n), true) = (bytes, matches!(mode, "vbr" | "abr")) {
+            // VBR_bitrate: ( bytes / frames * 8 ) * ( sample_rate / 1152 ).
+            let vbr = (f64::from(n) / frames) * 8.0 * (first.sample_rate as f64 / 1152.0);
+            if vbr > 0.0 {
+                value = vbr;
+            }
+            // RecursiveFrameScanning(): a "vbr" stream whose next 50 frames
+            // all have one bitrate within 1% of the header's is treated as CBR.
+            let mut seen: Vec<i64> = bitrates.iter().skip(1).take(50).copied().collect();
+            seen.sort_unstable();
+            seen.dedup();
+            if let [only] = seen[..] {
+                let deviation = (vbr - only as f64).abs() / only as f64;
+                if mode == "vbr" && vbr > 0.0 && deviation < 0.01 {
+                    mode = "cbr";
+                }
+            }
+        }
+        if let Some(standard) = cbr_value {
+            value = standard as f64;
+            bitrate_value = AudioValue::Int(standard);
+        } else {
+            bitrate_value = AudioValue::Float(value);
+        }
+        bitrate_mode = mode;
+        encoder_options = match &lame {
+            Some(l) => lame_encoder_options(l, mode, value, first.sample_rate),
+            None if mode == "cbr" => format!("CBR{}", (value / 1000.0).round() as i64),
+            None => "VBR".to_string(),
+        };
+        // The header frame is not part of the original encoding.
+        let audio = (data.len() as i64 - frame_length.floor() as i64) as f64;
+        playtime = audio * 8.0 / value;
+        compression_ratio = compression(value);
+    } else {
+        let bitrate = first.bitrate as f64;
+        bitrate_mode = "cbr";
+        encoder_options = format!("CBR{}", (bitrate / 1000.0).ceil() as i64);
+        // ( avdataend - avdataoffset ) * 8 / bitrate.
+        playtime = (data.len() as f64) * 8.0 / bitrate;
+        compression_ratio = compression(bitrate);
+    }
     let mut out = vec![
         ("dataformat", AudioValue::Text("mp3".into())),
         ("channels", AudioValue::Int(first.channels)),
         ("sample_rate", AudioValue::Int(first.sample_rate)),
-        ("bitrate", AudioValue::Int(bitrate)),
+        ("bitrate", bitrate_value),
         ("channelmode", AudioValue::Text(first.channelmode.into())),
-        ("bitrate_mode", AudioValue::Text("cbr".into())),
+        ("bitrate_mode", AudioValue::Text(bitrate_mode.into())),
+    ];
+    if let Some(l) = &lame {
+        out.push(("codec", AudioValue::Text("LAME".into())));
+        out.push((
+            "encoder",
+            AudioValue::Text(String::from_utf8_lossy(&l.encoder).into_owned()),
+        ));
+    }
+    out.extend([
         ("lossless", AudioValue::Bool(false)),
-        (
-            "encoder_options",
-            AudioValue::Text(format!("CBR{}", (bitrate as f64 / 1000.0).ceil() as i64)),
-        ),
+        ("encoder_options", AudioValue::Text(encoder_options)),
         ("compression_ratio", AudioValue::Float(compression_ratio)),
         ("fileformat", AudioValue::Text("mp3".into())),
         ("filesize", AudioValue::Int(full.len() as i64)),
@@ -402,11 +1516,17 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
             "length_formatted",
             AudioValue::Text(playtime_string(playtime)),
         ),
-    ];
+    ]);
     // wp_add_id3_tag_data(): the id3v2 comments (first value of each).
+    // Every list is non-empty; `length` is skipped and an existing key keeps
+    // its place.
     for (name, value) in comments {
-        if !value.is_empty() && value != "0" {
-            out.push((name, AudioValue::Text(value)));
+        if name == "length" {
+            continue;
+        }
+        match out.iter_mut().find(|(n, _)| *n == name) {
+            Some(slot) => slot.1 = AudioValue::Text(value),
+            None => out.push((name, AudioValue::Text(value))),
         }
     }
     Ok(out)
@@ -623,6 +1743,63 @@ mod tests {
         assert_eq!(short, vec![("filesize", AudioValue::Int(144))]);
     }
 
+    /// An MPEG-1 stereo stream led by a header frame carrying `tag`.
+    fn xing_stream(tag: &[u8; 4], rates: &[u8], flags: u32, bytes: Option<u32>) -> Vec<u8> {
+        let length = |b: u8| {
+            144 * [
+                0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+            ][usize::from(b)]
+                * 1000
+                / 44100
+        };
+        let mut first = vec![0xff, 0xfb, 0x90, 0x00];
+        first.extend([0; 32]);
+        first.extend(tag);
+        first.extend(flags.to_be_bytes());
+        let frames = rates.len() as u32 + 1;
+        let total = length(9) + rates.iter().map(|r| length(r >> 4)).sum::<usize>();
+        first.extend(frames.to_be_bytes());
+        first.extend(bytes.unwrap_or(total as u32).to_be_bytes());
+        first.resize(length(9), 0);
+        let mut data = first;
+        for r in rates {
+            let mut f = vec![0xff, 0xfb, *r, 0x00];
+            f.resize(length(r >> 4), 0);
+            data.extend(f);
+        }
+        data
+    }
+
+    #[test]
+    fn xing_streams() {
+        // Values from getID3 itself.
+        let vbr = xing_stream(b"Xing", &[0x90, 0xb0, 0x50, 0xa0].repeat(10), 3, None);
+        assert_eq!(vbr.len(), 18147);
+        let meta = read_audio_metadata(&vbr).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(135549.23780487807)));
+        assert_eq!(meta[5], ("bitrate_mode", AudioValue::Text("vbr".into())));
+        assert_eq!(meta[7], ("encoder_options", AudioValue::Text("VBR".into())));
+        assert_eq!(
+            meta[8],
+            ("compression_ratio", AudioValue::Float(0.09605246443089432))
+        );
+        assert_eq!(meta[12], ("length", AudioValue::Int(1)));
+        let cbr = xing_stream(b"Info", &[0x90; 38], 3, None);
+        let meta = read_audio_metadata(&cbr).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(127706.25)));
+        assert_eq!(meta[5], ("bitrate_mode", AudioValue::Text("cbr".into())));
+        assert_eq!(
+            meta[7],
+            ("encoder_options", AudioValue::Text("CBR128".into()))
+        );
+        // No byte count, and a count that differs from the stream.
+        let bare = xing_stream(b"Xing", &[0x90, 0xb0].repeat(10), 1, None);
+        let meta = read_audio_metadata(&bare).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(158185.41666666666)));
+        assert!(read_audio_metadata(&xing_stream(b"Xing", &[0x90, 0xb0], 3, Some(5))).is_err());
+        assert!(read_audio_metadata(&xing_stream(b"Xing", &[0x90, 0xb0], 0, None)).is_err());
+    }
+
     fn tag(version: u8, frames: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
         let mut body = Vec::new();
         for (id, data) in frames {
@@ -677,7 +1854,964 @@ mod tests {
             ["rock", "Pop/Funk"]
         );
         assert_eq!(parse_genre(4, "A/B").unwrap(), ["A/B"]);
-        assert!(parse_genre(3, "17").is_err());
+        assert_eq!(parse_genre(3, "17").unwrap(), ["Rock"]);
+        assert_eq!(
+            parse_genre(3, "(14)Eurodisco").unwrap(),
+            ["R&amp;B", "Eurodisco"]
+        );
+        assert_eq!(
+            parse_genre(4, "(51)(39)").unwrap(),
+            ["Techno-Industrial", "Noise"]
+        );
+        assert_eq!(
+            parse_genre(3, "(55)((I think...)").unwrap(),
+            ["Dream", "(I think...)"]
+        );
+        assert_eq!(parse_genre(3, "(17)/Pop").unwrap(), ["(17)", "Pop"]);
+        assert!(parse_genre(3, "200").is_err());
         assert!(audio_tags(&tag(3, &[(b"TIT2", vec![1, 0xff, 0xfe, 0x00, 0xd8])])).is_err());
+    }
+
+    #[test]
+    fn other_text_frames() {
+        let latin = |t: &str| [&[0u8][..], t.as_bytes()].concat();
+        let data = tag(
+            4,
+            &[
+                (b"TPE2", latin("Band")),
+                (b"TQQQ", latin("ignored")),
+                (b"TLEN", latin("1000")),
+                (b"TDRC", latin(" 2021-05-01")),
+            ],
+        );
+        assert_eq!(
+            audio_tags(&data).unwrap(),
+            vec![
+                ("band", "Band".to_string()),
+                ("length", "1000".to_string()),
+                ("recording_time", " 2021-05-01".to_string()),
+                ("year", "2021".to_string()),
+            ]
+        );
+        assert!(audio_tags(&tag(4, &[(b"TXXX", latin("x"))])).is_err());
+    }
+
+    #[test]
+    fn comment_frames() {
+        let comm = |enc: u8, rest: &[u8]| [&[enc][..], b"eng", rest].concat();
+        let utf16 = [
+            &[0xffu8, 0xfe, 0, 0][..],
+            &[0xff, 0xfe, b'H', 0, b'i', 0, 0, 0],
+        ]
+        .concat();
+        let data = tag(
+            3,
+            &[
+                (b"COMM", comm(0, b"desc\x000")),
+                (b"COMM", comm(1, &utf16)),
+                (b"COMM", comm(0, b"\x00later")),
+            ],
+        );
+        assert_eq!(
+            audio_tags(&data).unwrap(),
+            vec![("comment", "Hi".to_string())]
+        );
+        assert_eq!(comment_text(3, b"\x00en").unwrap(), None);
+    }
+
+    /// Each case was read back through getID3 (same frames, comments listed).
+    #[test]
+    fn user_text_and_url_frames() {
+        let t = |frames: &[(&[u8; 4], &[u8])]| {
+            let frames: Vec<(&[u8; 4], Vec<u8>)> =
+                frames.iter().map(|(i, d)| (*i, d.to_vec())).collect();
+            audio_tags(&tag(3, &frames)).unwrap()
+        };
+        let s = |name: &'static str, v: &str| (name, v.to_string());
+        assert_eq!(
+            t(&[(b"TIT2", b"\0T"), (b"TXXX", b"\0desc\0Hello World ")]),
+            vec![s("title", "T"), s("text", "Hello World")]
+        );
+        // The first TXXX with a non-empty value, whatever its description.
+        assert_eq!(
+            t(&[
+                (b"TXXX", b"\0a\x000"),
+                (b"TXXX", b"\0b\0Second"),
+                (b"TXXX", b"\0c\0Third")
+            ]),
+            vec![s("text", "Second")]
+        );
+        assert_eq!(t(&[(b"TXXX", b"\0\0value")]), vec![s("text", "value")]);
+        assert_eq!(t(&[(b"TXXX", b"\0k\0\0value")]), vec![s("text", "value")]);
+        assert_eq!(t(&[(b"TXXX", b"\0k\0\x000")]), vec![]);
+        assert_eq!(t(&[(b"TXXX", b"\0d\0caf\xe9")]), vec![s("text", "café")]);
+        let le = |s: &str| {
+            let mut v = vec![0xff, 0xfe];
+            v.extend(s.encode_utf16().flat_map(u16::to_le_bytes));
+            v
+        };
+        let wide = [&[1u8][..], &le("desc"), &[0, 0], &le("Café ✓"), &[0, 0]].concat();
+        assert_eq!(t(&[(b"TXXX", &wide)]), vec![s("text", "Café ✓")]);
+        // UTF-8 needs ID3v2.4.
+        let v4 = tag(4, &[(b"TXXX", "\x03desc\0Zoë ✓".as_bytes().to_vec())]);
+        assert_eq!(audio_tags(&v4).unwrap(), vec![s("text", "Zoë ✓")]);
+        assert_eq!(
+            t(&[(b"WXXX", b"\0link\0http://example.org/a?b=1")]),
+            vec![s("url_user", "http://example.org/a?b=1")]
+        );
+        assert_eq!(
+            t(&[(b"WXXX", b"\0link\0"), (b"WXXX", b"\0l2\0http://e.org/")]),
+            vec![s("url_user", "http://e.org/")]
+        );
+        assert_eq!(
+            t(&[
+                (b"WOAF", b"  http://example.org/file  \0"),
+                (b"WOAR", b"http://a"),
+                (b"WCOP", b"http://c"),
+                (b"WPUB", b"http://p"),
+                (b"WCOM", b"http://m"),
+                (b"WOAS", b"http://s"),
+                (b"WORS", b"http://r"),
+                (b"WPAY", b"http://y"),
+            ]),
+            vec![
+                s("url_file", "http://example.org/file"),
+                s("url_artist", "http://a"),
+                s("copyright", "http://c"),
+                s("url_publisher", "http://p"),
+                s("commercial_information", "http://m"),
+                s("url_source", "http://s"),
+                s("url_station", "http://r"),
+                s("url_payment", "http://y"),
+            ]
+        );
+        // PRIV and unnamed URL frames add nothing.
+        assert_eq!(
+            t(&[
+                (b"PRIV", b"owner\0\x01\x02"),
+                (b"PRIV", b"noterm"),
+                (b"WQQQ", b"http://x"),
+                (b"TIT2", b"\0P")
+            ]),
+            vec![s("title", "P")]
+        );
+        assert_eq!(
+            t(&[(b"TCOP", b"\0(c) me"), (b"WCOP", b"http://copyright")]),
+            vec![
+                s("copyright_message", "(c) me"),
+                s("copyright", "http://copyright")
+            ]
+        );
+        // UFID, PCNT and POPM add nothing; malformed ones refuse.
+        assert_eq!(
+            t(&[
+                (b"UFID", b"http://x\0\x01\x02"),
+                (b"PCNT", b"\0\0\0\x05"),
+                (b"POPM", b"a@b.c\0\xff\0\0\0\x09"),
+                (b"TIT2", b"\0U")
+            ]),
+            vec![s("title", "U")]
+        );
+        assert!(audio_tags(&tag(3, &[(b"POPM", b"noterm".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"POPM", b"x\0".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"PCNT", Vec::new())])).is_err());
+        // RBUF, POSS, ENCR, GRID and (2.4) SEEK add nothing; short ones refuse.
+        assert_eq!(
+            t(&[
+                (b"RBUF", b"\0\x10\0\x01\0\0\0\x09"),
+                (b"POSS", b"\x02\0\0\x01\0"),
+                (b"ENCR", b"own\0\x05xyz"),
+                (b"GRID", b"own\0\x80grp"),
+                (b"TIT2", b"\0U")
+            ]),
+            vec![s("title", "U")]
+        );
+        assert!(audio_tags(&tag(3, &[(b"RBUF", b"\0\x01".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"POSS", b"\x02".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"GRID", b"owner".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"ENCR", b"owner\0".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"SEEK", b"\0\0\0\x01".to_vec())])).is_err());
+        assert!(audio_tags(&tag(4, &[(b"SEEK", b"\0\0".to_vec())])).is_err());
+        assert!(audio_tags(&tag(4, &[(b"SEEK", b"\0\0\x10\0".to_vec())])).is_ok());
+        // Markup and a missing description terminator refuse.
+        assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0k\0a<b".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0nodesc".to_vec())])).is_err());
+    }
+
+    /// A stream led by a Xing/Info header frame with a LAME tag.
+    #[derive(Clone)]
+    struct Cfg {
+        rates: Vec<[u8; 2]>,
+        first: [u8; 2],
+        mono: bool,
+        tag: &'static [u8; 4],
+        version: &'static [u8],
+        rev: u8,
+        method: u8,
+        quality: u8,
+        lowpass: u8,
+        abrmin: u8,
+        flags: u8,
+        srcfreq: u8,
+        noise: u8,
+        stereo: u8,
+        ath: u8,
+        preset: u16,
+        audio_bytes: u32,
+        toc: bool,
+    }
+
+    impl Default for Cfg {
+        fn default() -> Cfg {
+            Cfg {
+                rates: rates_c(),
+                first: [0x90, 0x00],
+                mono: false,
+                tag: b"Xing",
+                version: b"LAME3.99r",
+                rev: 0,
+                method: 1,
+                quality: 0,
+                lowpass: 0,
+                abrmin: 0,
+                flags: 0,
+                srcfreq: 1,
+                noise: 1,
+                stereo: 3,
+                ath: 2,
+                preset: 0,
+                audio_bytes: 0,
+                toc: false,
+            }
+        }
+    }
+
+    fn rates_c() -> Vec<[u8; 2]> {
+        vec![[0x90, 0x00]; 38]
+    }
+    fn rates_v() -> Vec<[u8; 2]> {
+        [[0x90, 0x00], [0xb0, 0x00], [0x50, 0x00], [0xa0, 0x00]].repeat(10)
+    }
+    fn rates_c48() -> Vec<[u8; 2]> {
+        vec![[0x94, 0x00]; 38]
+    }
+    fn rates_c32() -> Vec<[u8; 2]> {
+        vec![[0x98, 0x00]; 38]
+    }
+    fn rates_m() -> Vec<[u8; 2]> {
+        [[0x54, 0xc0], [0x74, 0xc0], [0x34, 0xc0]].repeat(12)
+    }
+
+    fn lame_stream(c: &Cfg) -> Vec<u8> {
+        const BITRATES: [usize; 15] = [
+            0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+        ];
+        const RATES: [usize; 3] = [44100, 48000, 32000];
+        let length = |h: &[u8; 2]| {
+            144 * BITRATES[usize::from(h[0] >> 4)] * 1000 / RATES[usize::from((h[0] >> 2) & 3)]
+        };
+        let mut body = Vec::new();
+        for h in &c.rates {
+            body.extend([&[0xff, 0xfb][..], h, &vec![0; length(h) - 4]].concat());
+        }
+        let side = if c.mono { 17 } else { 32 };
+        let xo = 4 + side;
+        let mut head = [&[0xff, 0xfb][..], &c.first, &vec![0; side], c.tag].concat();
+        head.extend((3u32 | if c.toc { 4 } else { 0 }).to_be_bytes());
+        head.extend((c.rates.len() as u32 + 1).to_be_bytes());
+        head.extend(((length(&c.first) + body.len()) as u32).to_be_bytes());
+        if c.toc {
+            head.extend([0; 100]);
+        }
+        head.resize(xo + 119, 0);
+        // The LAME tag: quality byte, then 0x9C..0xBF.
+        head.push(c.quality);
+        let mut t = [0u8; 36];
+        t[..9].copy_from_slice(&[c.version, &[0; 9]].concat()[..9]);
+        t[9] = c.rev << 4 | c.method;
+        t[10] = c.lowpass;
+        t[19] = c.flags & 0xf0 | c.ath;
+        t[20] = c.abrmin;
+        t[24] = c.noise & 3 | (c.stereo & 7) << 2 | (c.srcfreq & 3) << 6;
+        t[26..28].copy_from_slice(&c.preset.to_be_bytes());
+        t[28..32].copy_from_slice(&c.audio_bytes.to_be_bytes());
+        head.extend(t);
+        head.resize(length(&c.first), 0);
+        [head, body].concat()
+    }
+
+    /// Expected audio metadata of each stream, from getID3 1.9 itself:
+    /// (bitrate, bitrate_mode, encoder, encoder_options, playtime_seconds).
+    #[test]
+    fn lame_tags() {
+        #[allow(clippy::type_complexity)]
+        let cases: Vec<(&str, Cfg, (AudioValue, &str, &str, &str, f64))> = {
+            use AudioValue::{Float, Int};
+            vec![
+                (
+                    "cbr",
+                    Cfg {
+                        rates: rates_c(),
+                        ..Cfg::default()
+                    },
+                    (Int(128000), "cbr", "LAME3.99r", "CBR128", 0.990375),
+                ),
+                (
+                    "cbr_q58_studio",
+                    Cfg {
+                        rates: rates_c(),
+                        method: 1,
+                        quality: 58,
+                        lowpass: 205,
+                        abrmin: 255,
+                        noise: 1,
+                        stereo: 3,
+                        ath: 2,
+                        ..Cfg::default()
+                    },
+                    (
+                        Int(128000),
+                        "cbr",
+                        "LAME3.99r",
+                        "--alt-preset insane",
+                        0.990375,
+                    ),
+                ),
+                (
+                    "extreme",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 3,
+                        quality: 78,
+                        lowpass: 195,
+                        noise: 2,
+                        stereo: 3,
+                        ath: 2,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "--alt-preset extreme",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "fast_standard",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 4,
+                        quality: 78,
+                        lowpass: 190,
+                        noise: 2,
+                        stereo: 3,
+                        ath: 4,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "--alt-preset fast standard",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "vbr_v8",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 4,
+                        quality: 20,
+                        lowpass: 170,
+                        noise: 1,
+                        stereo: 1,
+                        ath: 4,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "-V8 -q0",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "vbr_v8_cbrlike",
+                    Cfg {
+                        rates: rates_c(),
+                        method: 4,
+                        quality: 20,
+                        lowpass: 170,
+                        noise: 1,
+                        stereo: 1,
+                        ath: 4,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(127706.25),
+                        "cbr",
+                        "LAME3.99r",
+                        "CBR128",
+                        0.9926530612244898,
+                    ),
+                ),
+                (
+                    "abr192",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 2,
+                        abrmin: 192,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "abr",
+                        "LAME3.99r",
+                        "ABR192",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "abr_zero",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 2,
+                        abrmin: 0,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "abr",
+                        "LAME3.99r",
+                        "ABR",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "vbr_min32",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 3,
+                        abrmin: 32,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "VBR -b32",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "preset_standard_lowpass",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 3,
+                        lowpass: 160,
+                        preset: 1001,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "--alt-preset standard --lowpass 16000",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "preset_standard_lowpass_ok",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 3,
+                        lowpass: 190,
+                        preset: 1001,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "--alt-preset standard",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "preset_128_named",
+                    Cfg {
+                        rates: rates_c(),
+                        method: 1,
+                        preset: 128,
+                        ..Cfg::default()
+                    },
+                    (Int(128000), "cbr", "LAME3.99r", "CBR128", 0.990375),
+                ),
+                (
+                    "preset_fast_extreme",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 4,
+                        lowpass: 170,
+                        preset: 500,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "--preset fast extreme --lowpass 17000",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "preset_alt_192_abr",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 2,
+                        abrmin: 200,
+                        preset: 200,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "abr",
+                        "LAME3.99r",
+                        "--alt-preset 200",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "preset_cbr_300",
+                    Cfg {
+                        rates: rates_c(),
+                        method: 1,
+                        preset: 300,
+                        ..Cfg::default()
+                    },
+                    (
+                        Int(128000),
+                        "cbr",
+                        "LAME3.99r",
+                        "--alt-preset cbr 300",
+                        0.990375,
+                    ),
+                ),
+                (
+                    "preset_unknown",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 3,
+                        preset: 999,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "new/unknown preset: 999 - report to info@getid3.org",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "preset_r3mix",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 3,
+                        lowpass: 150,
+                        preset: 470,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "--r3mix --lowpass 15000",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "resample44",
+                    Cfg {
+                        rates: rates_c(),
+                        method: 1,
+                        srcfreq: 2,
+                        ..Cfg::default()
+                    },
+                    (
+                        Int(128000),
+                        "cbr",
+                        "LAME3.99r",
+                        "CBR128 --resample 44100",
+                        0.990375,
+                    ),
+                ),
+                (
+                    "nogap",
+                    Cfg {
+                        rates: rates_c(),
+                        method: 1,
+                        flags: 64,
+                        ..Cfg::default()
+                    },
+                    (Int(128000), "cbr", "LAME3.99r", "CBR128 --nogap", 0.990375),
+                ),
+                (
+                    "lame390",
+                    Cfg {
+                        rates: rates_v(),
+                        version: b"LAME3.90.",
+                        method: 3,
+                        preset: 1001,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.90.3",
+                        "--alt-preset standard",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "lame3100",
+                    Cfg {
+                        rates: rates_v(),
+                        version: b"LAME3.100",
+                        method: 4,
+                        quality: 20,
+                        noise: 1,
+                        stereo: 1,
+                        ath: 4,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.100",
+                        "-V8 -q0",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "mono_vbr",
+                    Cfg {
+                        rates: rates_m(),
+                        first: [0x54, 0xc0],
+                        mono: true,
+                        method: 4,
+                        quality: 30,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(69189.18918918919),
+                        "vbr",
+                        "LAME3.99r",
+                        "-V7 -q0 --resample 48000",
+                        0.8640656250000001,
+                    ),
+                ),
+                (
+                    "sr48",
+                    Cfg {
+                        rates: rates_c48(),
+                        first: [0x94, 0x00],
+                        method: 1,
+                        ..Cfg::default()
+                    },
+                    (
+                        Int(128000),
+                        "cbr",
+                        "LAME3.99r",
+                        "CBR128 --resample 48000",
+                        0.912,
+                    ),
+                ),
+                (
+                    "sr48_src1",
+                    Cfg {
+                        rates: rates_c48(),
+                        first: [0x94, 0x00],
+                        method: 1,
+                        srcfreq: 1,
+                        ..Cfg::default()
+                    },
+                    (
+                        Int(128000),
+                        "cbr",
+                        "LAME3.99r",
+                        "CBR128 --resample 48000",
+                        0.912,
+                    ),
+                ),
+                (
+                    "sr32_src2_preset",
+                    Cfg {
+                        rates: rates_c32(),
+                        first: [0x98, 0x00],
+                        method: 3,
+                        srcfreq: 2,
+                        preset: 1001,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(128000.0),
+                        "cbr",
+                        "LAME3.99r",
+                        "--alt-preset standard --resample 32000",
+                        1.368,
+                    ),
+                ),
+                (
+                    "sr32_src0",
+                    Cfg {
+                        rates: rates_c32(),
+                        first: [0x98, 0x00],
+                        method: 1,
+                        srcfreq: 0,
+                        ..Cfg::default()
+                    },
+                    (Int(128000), "cbr", "LAME3.99r", "CBR128", 1.368),
+                ),
+                (
+                    "sr32_mw_us",
+                    Cfg {
+                        rates: rates_c32(),
+                        first: [0x98, 0x00],
+                        method: 1,
+                        quality: 58,
+                        lowpass: 70,
+                        abrmin: 40,
+                        srcfreq: 1,
+                        noise: 2,
+                        stereo: 0,
+                        ath: 2,
+                        ..Cfg::default()
+                    },
+                    (
+                        Int(128000),
+                        "cbr",
+                        "LAME3.99r",
+                        "CBR128 --resample 32000",
+                        1.368,
+                    ),
+                ),
+                (
+                    "method8",
+                    Cfg {
+                        rates: rates_c(),
+                        method: 8,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(127706.25),
+                        "cbr",
+                        "LAME3.99r",
+                        "CBR128",
+                        0.9926530612244898,
+                    ),
+                ),
+                (
+                    "method9",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 9,
+                        abrmin: 128,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "abr",
+                        "LAME3.99r",
+                        "ABR -b128",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "method0",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 0,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "unk",
+                        "LAME3.99r",
+                        "UNK",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "method15",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 15,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "res",
+                        "LAME3.99r",
+                        "RES",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "method5",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 5,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "VBR",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "rev3_tail",
+                    Cfg {
+                        rates: [
+                            [0x50, 0x00],
+                            [0x50, 0x00],
+                            [0x50, 0x00],
+                            [0x50, 0x00],
+                            [0x50, 0x00],
+                            [0x50, 0x00],
+                        ]
+                        .to_vec(),
+                        first: [0x50, 0x00],
+                        rev: 3,
+                        method: 1,
+                        ..Cfg::default()
+                    },
+                    (Int(64000), "cbr", "LAME3.99r1", "CBR64", 0.156),
+                ),
+                (
+                    "abytes_mismatch",
+                    Cfg {
+                        rates: rates_c(),
+                        method: 1,
+                        audio_bytes: 1234,
+                        ..Cfg::default()
+                    },
+                    (Int(128000), "cbr", "LAME3.99r", "CBR128", 0.990375),
+                ),
+                (
+                    "info_vbr",
+                    Cfg {
+                        rates: rates_v(),
+                        tag: b"Info",
+                        method: 3,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "VBR",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "tocflag",
+                    Cfg {
+                        rates: rates_v(),
+                        method: 3,
+                        toc: true,
+                        ..Cfg::default()
+                    },
+                    (
+                        Float(135549.23780487807),
+                        "vbr",
+                        "LAME3.99r",
+                        "VBR",
+                        1.0449339464666672,
+                    ),
+                ),
+                (
+                    "ver_b",
+                    Cfg {
+                        rates: rates_c(),
+                        version: b"LAME3.94b",
+                        method: 1,
+                        ..Cfg::default()
+                    },
+                    (Int(128000), "cbr", "LAME3.94b", "CBR128", 0.990375),
+                ),
+                (
+                    "ver_a15",
+                    Cfg {
+                        rates: rates_c(),
+                        version: b"LAME3.94a",
+                        method: 1,
+                        ..Cfg::default()
+                    },
+                    (Int(128000), "cbr", "LAME3.94a", "CBR128", 0.990375),
+                ),
+            ]
+        };
+        for (name, cfg, (bitrate, mode, encoder, options, playtime)) in cases {
+            let meta =
+                read_audio_metadata(&lame_stream(&cfg)).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            let get = |key: &str| meta.iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone());
+            match (get("bitrate"), &bitrate) {
+                (Some(AudioValue::Float(a)), AudioValue::Float(b)) => {
+                    assert!((a - b).abs() < 1e-6, "{name}: bitrate {a} != {b}");
+                }
+                (got, _) => assert_eq!(got, Some(bitrate), "{name}: bitrate"),
+            }
+            assert_eq!(
+                get("bitrate_mode"),
+                Some(AudioValue::Text(mode.into())),
+                "{name}: mode"
+            );
+            assert_eq!(
+                get("codec"),
+                Some(AudioValue::Text("LAME".into())),
+                "{name}: codec"
+            );
+            assert_eq!(
+                get("encoder"),
+                Some(AudioValue::Text(encoder.into())),
+                "{name}: encoder"
+            );
+            assert_eq!(
+                get("encoder_options"),
+                Some(AudioValue::Text(options.into())),
+                "{name}: options"
+            );
+            assert_eq!(
+                get("length"),
+                Some(AudioValue::Int(playtime.round() as i64)),
+                "{name}: length"
+            );
+            assert_eq!(
+                get("length_formatted"),
+                Some(AudioValue::Text(playtime_string(playtime))),
+                "{name}: length_formatted"
+            );
+        }
+        // Unknown VBR methods and tags older than 3.90 refuse.
+        let refused = |c: Cfg| read_audio_metadata(&lame_stream(&c)).is_err();
+        assert!(refused(Cfg {
+            method: 7,
+            ..Cfg::default()
+        }));
+        assert!(refused(Cfg {
+            version: b"LAME3.89 ",
+            ..Cfg::default()
+        }));
+        // Another LAME string in the audio data refuses.
+        let mut data = lame_stream(&Cfg::default());
+        let end = data.len() - 100;
+        data[end..end + 4].copy_from_slice(b"LAME");
+        assert!(read_audio_metadata(&data).is_err());
     }
 }
