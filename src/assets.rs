@@ -92,6 +92,25 @@ fn empty(status: StatusCode) -> Response {
     response
 }
 
+/// `serve` for a server without a front controller (setup-config mode,
+/// where WordPress would redirect every other path): a path in the asset
+/// namespace that is not a served file answers an empty 404, which is what
+/// harness/assets_check.py expects.
+pub fn serve_assets_only(
+    root: &Path,
+    method: &str,
+    raw_path: &str,
+    query: &str,
+    etag: Option<&[u8]>,
+) -> Option<Response> {
+    match serve(root, method, raw_path, query, etag) {
+        None if decode(raw_path).is_some_and(|path| namespace(&path)) => {
+            Some(empty(StatusCode::NOT_FOUND))
+        }
+        other => other,
+    }
+}
+
 /// Called on the blocking request pool before any database checkout. Query
 /// strings (including WordPress's ver= cache keys) never enter filesystem paths.
 pub fn serve(
@@ -116,35 +135,30 @@ pub fn serve(
         return None;
     }
     let denied = || Some(empty(StatusCode::NOT_FOUND));
-    if path.contains(['\\', '\0', ':'])
-        || path[1..]
-            .split('/')
-            .any(|part| part.is_empty() || part.starts_with('.'))
-    {
+    if path.contains(['\\', '\0', ':']) || path[1..].split('/').any(str::is_empty) {
         return denied();
     }
     // A path that is not a file is not served by the web server: its rewrite
     // rules send it to index.php (harness/native-router.php), where WordPress
-    // answers a canonical redirect or its 404 page. Only uploads do this so
-    // far: harness/assets_check.py still expects 404 for a missing script or
-    // plugin file, and that check is not ours to change.
-    let uploads = path.starts_with("/wp-content/uploads/");
+    // answers a canonical redirect or its 404 page. That covers a missing
+    // file, a directory and a dot-segment path such as
+    // /wp-content/../wprs.toml. A file that exists but is not public stays an
+    // empty 404 here.
     let relative = Path::new(&path[1..]);
+    if path[1..].split('/').any(|part| part.starts_with('.')) {
+        return None;
+    }
     let mut file = root.to_path_buf();
     for component in relative.components() {
         file.push(component);
         match fs::symlink_metadata(&file) {
             Ok(metadata) if !metadata.file_type().is_symlink() => (),
-            Err(error) if uploads && error.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
             _ => return denied(),
         }
     }
     if !file.is_file() {
-        return if uploads && file.is_dir() {
-            None
-        } else {
-            denied()
-        };
+        return if file.is_dir() { None } else { denied() };
     }
     if !public(&path) {
         return denied();
@@ -439,8 +453,12 @@ mod tests {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
-            let path =
-                std::env::temp_dir().join(format!("wprs-assets-{}-{nonce}", std::process::id()));
+            static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let count = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "wprs-assets-{}-{nonce}-{count}",
+                std::process::id()
+            ));
             fs::create_dir_all(path.join("wp-includes/js")).unwrap();
             fs::write(
                 path.join("wp-includes/js/example.js"),
@@ -485,16 +503,10 @@ mod tests {
     fn traversal_sources_and_missing_files_are_never_public() {
         let site = Site::new();
         for path in [
-            "/wp-includes/js/../js/example.js",
-            "/wp-includes/js/%2e%2e/js/example.js",
             "/wp-includes/js/private.php",
-            "/wp-includes/js/.hidden.js",
             "/wp-includes/js/example.js%00",
             "/wp-includes/js/example.js/extra",
             "/wp-includes/js/%GG.js",
-            "/wp-includes/js/missing.js",
-            "/wp-includes/js/%252e%252e/private.php",
-            "/wp-content/plugins/unknown/main.js",
             "/wp-includes/secret/Cargo.toml",
         ] {
             assert_eq!(
@@ -503,8 +515,16 @@ mod tests {
                 "{path}"
             );
         }
-        // Not files: the web server hands these to index.php.
+        // Not files, or dot-segment paths: the web server hands these to
+        // index.php, which answers WordPress's 404 page or a redirect.
         for path in [
+            "/wp-includes/js/../js/example.js",
+            "/wp-includes/js/%2e%2e/js/example.js",
+            "/wp-includes/js/.hidden.js",
+            "/wp-includes/js/missing.js",
+            "/wp-includes/js/%252e%252e/private.php",
+            "/wp-content/plugins/unknown/main.js",
+            "/wp-content/../wprs.toml",
             "/wp-content/uploads/none.png",
             "/wp-content/uploads/2026/none.png",
         ] {

@@ -2885,28 +2885,31 @@ fn dispatch(
     if other_entry_point && !reaches_index(path) {
         return Ok(None);
     }
-    let Some(mut get) = wprs_php::functions::parse_str(query.as_bytes()) else {
-        if trackback_entry {
-            return Ok(None);
+    // Array query arguments (`p[]=1`) become nested PHP arrays; code that
+    // cannot handle an array value fails explicitly (Unsupported).
+    let mut get = match wprs_php::functions::parse_str(query.as_bytes()) {
+        Some(get) => get,
+        None => {
+            if trackback_entry {
+                return Ok(None);
+            }
+            let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+            if let Some(wprs_php::Value::String(route)) =
+                get.get(&wprs_php::Key::from_bytes(b"rest_route".to_vec()))
+                && !route.is_empty()
+                && route != b"0"
+                && (path == "/" || path == "/index.php")
+            {
+                wprs_theme::classic::load_theme(ctx).map_err(|error| error.to_string())?;
+                wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
+                wprs_theme::classic::init(ctx).map_err(|error| error.to_string())?;
+                let route = wprs_php::Value::String(route.clone());
+                return wprs_rest::serve(ctx, &route, &get)
+                    .map(Some)
+                    .map_err(|error| error.to_string());
+            }
+            get
         }
-        // Array query arguments (`status[0]=publish`) are ported only for
-        // plain-permalink REST requests: rest_api_loaded reads rest_route.
-        let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
-        if let Some(wprs_php::Value::String(route)) =
-            get.get(&wprs_php::Key::from_bytes(b"rest_route".to_vec()))
-            && !route.is_empty()
-            && route != b"0"
-            && (path == "/" || path == "/index.php")
-        {
-            wprs_theme::classic::load_theme(ctx).map_err(|error| error.to_string())?;
-            wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
-            wprs_theme::classic::init(ctx).map_err(|error| error.to_string())?;
-            let route = wprs_php::Value::String(route.clone());
-            return wprs_rest::serve(ctx, &route, &get)
-                .map(Some)
-                .map_err(|error| error.to_string());
-        }
-        return Ok(None);
     };
     // wp-settings.php: the active classic theme's functions.php and
     // after_setup_theme run before init.
