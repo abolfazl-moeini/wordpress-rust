@@ -786,6 +786,59 @@ def programs(data):
                                                'title': 'Gallery empty', 'status': 'publish',
                                                'content': '[gallery ids="999999"]\n\n[gallery ids="999998" orderby="rand"]'}),
                                            page('/?p={last}')]),
+        # [gallery] options: exclude, item/icon/caption tags (invalid ones
+        # fall back to dl/dt/dd), orderby/order handed to WP_Query (an unknown
+        # order is DESC), attached to the post after it is created (post id =
+        # the first upload id + 2).
+        ('front-gallery-shortcode-options', [
+            {**raw('alpha.png', image['png-800x600'], 'image/png')},
+            {**raw('bravo.png', png, 'image/png')},
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Gallery options', 'status': 'publish',
+                'content': f'[gallery exclude="{ids["next_upload"]}" itemtag="li" icontag="span" captiontag="p"]\n\n'
+                           '[gallery orderby="ID" order="desc" itemtag="script" icontag="b" captiontag="nope"]\n\n'
+                           '[gallery orderby="title" order="bogus" columns="2" link="file"]\n\n'
+                           '[gallery orderby="post_date" order="ASC" size="full" link="none"]\n\n'
+                           '[gallery orderby="post__in"]'}),
+            json_step('POST', f'/wp/v2/media/{ids["next_upload"]}', {'post': ids['next_upload'] + 2, 'caption': 'Alpha caption'}),
+            json_step('POST', f'/wp/v2/media/{ids["next_upload"] + 1}', {'post': ids['next_upload'] + 2, 'caption': 'Bravo "caption"'}),
+            page('/?p=' + str(ids['next_upload'] + 2))]),
+        ('front-gallery-shortcode-include-orders', [
+            {**raw('alpha.png', image['png-800x600'], 'image/png')},
+            {**raw('bravo.png', png, 'image/png')},
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Gallery include orders', 'status': 'publish',
+                'content': f'[gallery ids="{ids["next_upload"] + 1},{ids["next_upload"]}"]\n\n'
+                           f'[gallery ids="{ids["next_upload"] + 1},{ids["next_upload"]}" orderby="ID" order="DESC"]\n\n'
+                           f'[gallery include="{ids["next_upload"]},{ids["next_upload"] + 1}" orderby="title" order="ASC" itemtag="div"]\n\n'
+                           f'[gallery ids="{ids["next_upload"]},{ids["next_upload"] + 1}" orderby="menu_order" order="x"]'}),
+            page('/?p=' + str(ids['next_upload'] + 2))]),
+        # The site-logo block: the site_logo option as the custom logo, the
+        # width attribute resizing the image (srcset follows), isLink false
+        # removing the anchor, and _blank adding target and aria-label.
+        ('front-site-logo-block', [
+            {**raw('logo.png', image['png-800x600'], 'image/png')},
+            json_step('POST', '/wp/v2/settings', {'site_logo': ids['next_upload']}),
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Site logo block', 'status': 'publish',
+                'content': '<!-- wp:site-logo /-->\n\n'
+                           '<!-- wp:site-logo {"width":100} /-->\n\n'
+                           '<!-- wp:site-logo {"isLink":false} /-->\n\n'
+                           '<!-- wp:site-logo {"width":333.5,"isLink":true,"linkTarget":"_blank","align":"wide"} /-->\n\n'
+                           '<!-- wp:site-logo {"width":0,"isLink":false,"className":"x"} /-->'}),
+            page('/?p=' + str(ids['next_upload'] + 1))]),
+        # A logo with alt text (kept instead of the site title), and the
+        # same post once the option is cleared (no logo: empty output).
+        ('front-site-logo-alt', [
+            {**raw('logo.png', image['png-800x600'], 'image/png')},
+            json_step('POST', f'/wp/v2/media/{ids["next_upload"]}', {'alt_text': 'Harbour "logo"'}),
+            json_step('POST', '/wp/v2/settings', {'site_logo': ids['next_upload']}),
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Site logo alt', 'status': 'publish',
+                'content': '<!-- wp:site-logo {"width":40} /-->\n\nafter'}),
+            page('/?p=' + str(ids['next_upload'] + 1)),
+            json_step('POST', '/wp/v2/settings', {'site_logo': 999999}),
+            page('/?p=' + str(ids['next_upload'] + 1))]),
         # GET /wp/v2/media collection filters: media_type, mime_type and the
         # search that also matches file names (parent=0 leaves out att-self,
         # whose parent cycle is a PHP fatal error).

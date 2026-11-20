@@ -19,6 +19,72 @@ pub(crate) fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<String,
         _ => String::new(),
     })
 }
+/// wp_admin_bar_site_menu()'s site icon branch: the `<img>` prepended to the
+/// title and the `has-site-icon` class, when has_site_icon() holds.
+fn site_icon_title<C: ThemeContext>(
+    ctx: &mut C,
+    title: &str,
+) -> Result<(String, &'static str), ThemeError> {
+    // has_site_icon() is filterable; its callbacks are not ported.
+    if ctx.hooks().has("has_site_icon", None, None).to_bool() {
+        return unsupported("has_site_icon callbacks");
+    }
+    // (bool) get_site_icon_url( 512 ).
+    if crate::page::site_icon_url(ctx, 512)?.is_empty() {
+        return Ok((title.to_string(), ""));
+    }
+    let url = crate::page::site_icon_url(ctx, 32)?;
+    let url2x = crate::page::site_icon_url(ctx, 64)?;
+    let src = content::esc_url(ctx, &url)?;
+    let srcset = if !url2x.is_empty() && url != url2x {
+        format!(
+            " srcset=\"{} 2x\"",
+            String::from_utf8_lossy(&content::esc_url(ctx, &url2x)?)
+        )
+    } else {
+        String::new()
+    };
+    Ok((
+        format!(
+            "<img class=\"site-icon\" src=\"{}\"{srcset} alt=\"\" width=\"20\" height=\"20\" />{title}",
+            String::from_utf8_lossy(&src)
+        ),
+        "has-site-icon",
+    ))
+}
+/// wp_admin_bar_site_menu(): get_bloginfo( 'name' ) (home URL without the
+/// scheme and `www.` when empty), then wp_html_excerpt( $blogname, 40, '&hellip;' ).
+fn site_title<C: ThemeContext>(ctx: &mut C) -> Result<String, ThemeError> {
+    let mut name = option(ctx, "blogname")?;
+    if name.is_empty() || name == "0" {
+        let home = String::from_utf8_lossy(&content::home_url(ctx, b"")?).into_owned();
+        let rest = home
+            .strip_prefix("https://")
+            .or_else(|| home.strip_prefix("http://"))
+            .unwrap_or(&home);
+        name = rest.strip_prefix("www.").unwrap_or(rest).to_string();
+    }
+    let text =
+        wprs_formatting::text::strip_all_tags::<String>(&Value::String(name.into_bytes()), true)
+            .map_err(|e| ThemeError::Unsupported(format!("toolbar site title: {e:?}")))?;
+    let text = String::from_utf8_lossy(&text).into_owned();
+    let mut excerpt: String = text.chars().take(40).collect();
+    // preg_replace( '/&[^;\s]{0,6}$/', '', $excerpt ): leftmost match wins.
+    let cut = excerpt.match_indices('&').map(|(at, _)| at).find(|at| {
+        let tail = &excerpt[at + 1..];
+        tail.chars().count() <= 6 && !tail.contains([';', ' ', '\t', '\n', '\r', '\x0b', '\x0c'])
+    });
+    if let Some(at) = cut {
+        excerpt.truncate(at);
+    }
+    if excerpt != text {
+        excerpt = format!(
+            "{}&hellip;",
+            excerpt.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])
+        );
+    }
+    Ok(excerpt)
+}
 fn attr<C: ThemeContext>(ctx: &mut C, s: &str) -> Result<String, ThemeError> {
     Ok(String::from_utf8_lossy(&content::esc_attr(ctx, s.as_bytes())?).into_owned())
 }
@@ -120,7 +186,8 @@ impl Item {
 }
 fn group<C: ThemeContext>(ctx: &mut C, g: &Group, label: &str) -> Result<String, ThemeError> {
     let mut out = "<ul role='menu'".to_owned();
-    if !label.is_empty() {
+    // empty( $node->meta['menu_title'] ): "0" counts as empty.
+    if !label.is_empty() && label != "0" {
         out.push_str(&format!(" aria-label='{}'", attr(ctx, label)?));
     }
     out.push_str(&format!(
@@ -176,6 +243,83 @@ fn item<C: ThemeContext>(ctx: &mut C, i: &Item) -> Result<String, ThemeError> {
     }
     out.push_str("</li>");
     Ok(out)
+}
+
+/// A stored update transient's properties: the object, or the `__php_class`
+/// array form a stored object decodes to.
+fn transient_properties(value: &Value) -> Option<wprs_php::PhpArray> {
+    use wprs_php::Key;
+    match value {
+        Value::Object { properties, .. } => Some(properties.clone()),
+        Value::Array(a) => match (
+            a.get(&Key::from_bytes(b"__php_class".to_vec())),
+            a.get(&Key::from_bytes(b"__php_properties".to_vec())),
+        ) {
+            (Some(Value::String(_)), Some(Value::Array(p))) if a.iter().count() == 2 => {
+                Some(p.clone())
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// wp_get_update_data()['counts']['total'] on the front end, where
+/// get_core_updates() does not exist: plugin and theme updates from the
+/// stored transients (wprs never contacts wordpress.org).
+fn front_update_total<C: ThemeContext>(ctx: &mut C) -> Result<i64, ThemeError> {
+    use wprs_php::Key;
+    if ctx.hooks().has("wp_get_update_data", None, None).to_bool() {
+        return unsupported("wp_get_update_data callbacks");
+    }
+    let plugins = ctx.theme_can("update_plugins", &[])?;
+    let themes = ctx.theme_can("update_themes", &[])?;
+    let core = ctx.theme_can("update_core", &[])?;
+    let mut total = 0;
+    for (name, allowed) in [("update_plugins", plugins), ("update_themes", themes)] {
+        if !allowed {
+            continue;
+        }
+        let stored = wprs_options::site_transients::get(ctx, name)?;
+        if let Some(properties) = transient_properties(&stored) {
+            match properties.get(&Key::from_bytes(b"response".to_vec())) {
+                Some(Value::Array(a)) => total += a.iter().count() as i64,
+                None | Some(Value::Null) | Some(Value::Bool(false)) => {}
+                Some(_) => return unsupported("non-array update responses"),
+            }
+        }
+    }
+    if core || plugins || themes {
+        // wp_get_translation_updates() reads all three transients.
+        for name in ["update_core", "update_plugins", "update_themes"] {
+            let stored = wprs_options::site_transients::get(ctx, name)?;
+            if let Some(properties) = transient_properties(&stored)
+                && let Some(Value::Array(t)) =
+                    properties.get(&Key::from_bytes(b"translations".to_vec()))
+                && !t.is_empty()
+            {
+                return unsupported("stored translation updates");
+            }
+        }
+    }
+    Ok(total)
+}
+
+/// wp_admin_bar_updates_menu(): the node for `total` available updates.
+fn updates_item(admin: &str, total: i64) -> Item {
+    let shown = crate::comments::number_format_i18n(total);
+    let text = if total == 1 {
+        format!("{shown} update available")
+    } else {
+        format!("{shown} updates available")
+    };
+    Item::new(
+        "updates",
+        &format!(
+            "<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label\" aria-hidden=\"true\">{shown}</span><span class=\"screen-reader-text updates-available-text\">{text}</span>"
+        ),
+        &format!("{admin}update-core.php"),
+    )
 }
 
 fn wp_logo(admin: &str) -> Item {
@@ -242,10 +386,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
 
     let mut top = Vec::new();
     top.push(wp_logo(&admin));
-    let blog = option(ctx, "blogname")?;
-    if blog.chars().count() > 40 || blog.is_empty() {
-        return unsupported("toolbar site title excerpt/fallback");
-    }
+    let blog = site_title(ctx)?;
     let mut site_items = vec![Item::new("dashboard", "Dashboard", &admin)];
     if ctx.theme_can("activate_plugins", &[])? {
         site_items.push(Item::new(
@@ -287,15 +428,22 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             appearance.push(background);
         }
         if current_theme_supports(ctx, "custom-header", &[])? {
-            return unsupported("the toolbar's custom header link");
+            let mut header = Item::new(
+                "header",
+                "Header",
+                &format!("{admin}themes.php?page=custom-header"),
+            );
+            header.class = "hide-if-customize".into();
+            appearance.push(header);
         }
     }
-    top.push(
-        Item::new("site-name", &blog, &admin)
-            .label(&blog)
-            .group("site-name-default", "ab-submenu", site_items)
-            .group("appearance", "ab-submenu", appearance),
-    );
+    let (site_title_html, site_class) = site_icon_title(ctx, &blog)?;
+    let mut site_node = Item::new("site-name", &site_title_html, &admin)
+        .label(&blog)
+        .group("site-name-default", "ab-submenu", site_items)
+        .group("appearance", "ab-submenu", appearance);
+    site_node.class = site_class.into();
+    top.push(site_node);
     if !classic && ctx.theme_can("edit_theme_options", &[])? {
         let template = ctx.theme_state().template_id.clone();
         top.push(Item::new(
@@ -339,6 +487,10 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         customize_support = wprs_scripts::wp_get_inline_script_tag(ctx, &script, Vec::new())
             .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
     }
+    let updates = front_update_total(ctx)?;
+    if updates != 0 {
+        top.push(updates_item(&admin, updates));
+    }
     if ctx.theme_can("edit_posts", &[])? {
         let p = ctx.table_prefix();
         let count = ctx
@@ -347,7 +499,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             ))?
             .first()
             .map_or(0, |s| Value::String(s.clone()).to_int());
-        top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{count}</span><span class=\"screen-reader-text comments-in-moderation-text\">{count} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
+        let shown = crate::comments::number_format_i18n(count);
+        top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{shown}</span><span class=\"screen-reader-text comments-in-moderation-text\">{shown} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
     }
     let mut new_items = Vec::new();
     for (cap, id, title, path) in [
@@ -435,9 +588,18 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     search.tabindex = Some(-1);
     let mobile = ctx.theme_state().mobile;
     let mobile = apply_filters(ctx, "wp_is_mobile", Value::Bool(mobile), &[]).to_bool();
+    // WP_Admin_Bar::_render(): themes that never ran wp_body_open get a skip link.
+    // Block templates always run wp_body_open (template-canvas.php) without counting it here.
+    let skip = if crate::classic::loaded(ctx).is_some()
+        && ctx.hooks().did_action("wp_body_open") == 0
+    {
+        "<a class=\"screen-reader-shortcut\" href=\"#wp-toolbar\" tabindex=\"1\">Skip to toolbar</a>"
+    } else {
+        ""
+    };
     let mut out = String::from_utf8_lossy(&customize_support).into_owned();
     out.push_str(&format!(
-        "<div id=\"wpadminbar\" class=\"nojq nojs{}\"><div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">",
+        "<div id=\"wpadminbar\" class=\"nojq nojs{}\">{skip}<div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">",
         if mobile { " mobile" } else { "" }
     ));
     out.push_str(&group(
@@ -534,9 +696,6 @@ pub fn render_admin<C: ThemeContext>(
             return unsupported(&format!("{hook} callbacks"));
         }
     }
-    if toolbar.update_count != 0 {
-        return unsupported("the toolbar updates node");
-    }
     let site = option(ctx, "siteurl")?;
     let admin = format!("{site}/wp-admin/");
     let u = user(ctx)?;
@@ -569,19 +728,21 @@ pub fn render_admin<C: ThemeContext>(
         "#",
     ));
     top.push(wp_logo(&admin));
-    let blog = option(ctx, "blogname")?;
-    if blog.chars().count() > 40 || blog.is_empty() {
-        return unsupported("toolbar site title excerpt/fallback");
-    }
-    if !matches!(option(ctx, "site_icon")?.as_str(), "" | "0") {
-        return unsupported("toolbar site icons");
-    }
+    let blog = site_title(ctx)?;
+    let (site_title_html, site_class) = site_icon_title(ctx, &blog)?;
     let home = String::from_utf8_lossy(&content::home_url(ctx, b"/")?).into_owned();
-    top.push(Item::new("site-name", &blog, &home).label(&blog).group(
-        "site-name-default",
-        "ab-submenu",
-        vec![Item::new("view-site", "Visit Site", &home)],
-    ));
+    let mut site_node = Item::new("site-name", &site_title_html, &home)
+        .label(&blog)
+        .group(
+            "site-name-default",
+            "ab-submenu",
+            vec![Item::new("view-site", "Visit Site", &home)],
+        );
+    site_node.class = site_class.into();
+    top.push(site_node);
+    if toolbar.update_count != 0 {
+        top.push(updates_item(&admin, toolbar.update_count));
+    }
     if toolbar.command_palette {
         let label = if ctx.theme_state().apple_os {
             "\u{2318}K"
@@ -609,10 +770,8 @@ pub fn render_admin<C: ThemeContext>(
             ))?
             .first()
             .map_or(0, |s| Value::String(s.clone()).to_int());
-        if count >= 1000 {
-            return unsupported("thousands separators in toolbar comment counts");
-        }
-        top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{count}</span><span class=\"screen-reader-text comments-in-moderation-text\">{count} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
+        let shown = crate::comments::number_format_i18n(count);
+        top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{shown}</span><span class=\"screen-reader-text comments-in-moderation-text\">{shown} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
     }
     let mut new_items = Vec::new();
     for (cap, id, title, path) in [
