@@ -1378,6 +1378,11 @@ def programs(data):
                                             page('/?attachment_id={last}'),
                                             page('/?attachment_id=' + str(ids['next_upload'] + 1)),
                                             get('/wp/v2/media/' + str(ids['next_upload'] + 1) + '?context=edit')]),
+        ('admin-mp3-apic-list-table', [raw('list-cover.mp3', id3v2_raw_tag([
+                                           ('TIT2', b'\x00List cover'),
+                                           ('APIC', apic_frame(png, b'image/png', 3))])
+                                           + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                       admin_page(data, '/wp-admin/upload.php?mode=list')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
