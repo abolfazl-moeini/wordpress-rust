@@ -116,6 +116,22 @@ BLOCKS = {
         '<!-- wp:group {"style":{"@mobile":{"layout":[]},"@tablet":{"layout":{"contentSize":"10px"}}},"layout":{"inherit":true}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
         '<!-- wp:columns {"style":{"@mobile":{"layout":{"orientation":"vertical"}}}} --><div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column"><p>a</p></div><!-- /wp:column --></div><!-- /wp:columns -->',
     ],
+    # Viewport (@mobile/@tablet) child layouts and grid child layouts (wp_get_child_layout_style_rules).
+    'layout-child': [
+        '<!-- wp:group {"layout":{"type":"flex"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"layout":{"selfStretch":"fixed","flexSize":"200px"},"@mobile":{"layout":{"selfStretch":"fill"}}}} --><p>a</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"layout":{"type":"flex"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"layout":{"selfStretch":"fixedNoShrink","flexSize":"10rem"},"@mobile":{"layout":{"selfStretch":"fit"}},"@tablet":{"layout":{"selfStretch":"fixed","flexSize":"5rem"}}}} --><p>a</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"layout":{"type":"flex"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"@mobile":{"layout":{"selfStretch":"fixedNoShrink","flexSize":"50%"}}}} --><p>a</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"layout":{"type":"flex"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"layout":{"selfStretch":"fill"},"@tablet":{"layout":{"flexSize":"3px"}}}} --><p>a</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"layout":{"type":"grid","columnCount":3}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"layout":{"columnSpan":2,"rowSpan":2}}} --><p>a</p><!-- /wp:paragraph --><!-- wp:paragraph {"style":{"layout":{"columnStart":2,"rowStart":1}}} --><p>b</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"layout":{"type":"grid","minimumColumnWidth":"10rem"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"layout":{"columnSpan":"3"}}} --><p>a</p><!-- /wp:paragraph --><!-- wp:paragraph {"style":{"layout":{"columnStart":2,"columnSpan":2}}} --><p>b</p><!-- /wp:paragraph --><!-- wp:paragraph {"style":{"layout":{"columnStart":3}}} --><p>c</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"layout":{"type":"grid","minimumColumnWidth":"150px","columnCount":4}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"layout":{"columnSpan":1,"rowSpan":3}}} --><p>a</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"layout":{"type":"grid"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"layout":{"columnSpan":2},"@mobile":{"layout":{"columnSpan":1,"rowStart":2}},"@tablet":{"layout":{"columnStart":null}}}} --><p>a</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"layout":{"type":"grid","minimumColumnWidth":"12.5vw"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"layout":{"columnStart":"2","columnSpan":"2"}}} --><p>a</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"layout":{"type":"grid","minimumColumnWidth":"abc"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"layout":{"columnSpan":4}}} --><p>a</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"layout":{"selfStretch":"fill"},"@mobile":{"layout":{"selfStretch":"fit","contentSize":"300px"}}},"layout":{"type":"constrained"}} --><div class="wp-block-group"><p>a</p></div><!-- /wp:group -->',
+        '<!-- wp:paragraph {"style":{"@mobile":{"layout":{"columnSpan":2}},"@tablet":{"layout":{"rowSpan":"2","columnStart":1}}}} --><p>a</p><!-- /wp:paragraph -->',
+        '<!-- wp:paragraph {"style":{"layout":{"type":"flex"},"@mobile":{"layout":[]}}} --><p>a</p><!-- /wp:paragraph -->',
+    ],
     'video': [
         '<!-- wp:video {"id":%s} --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"%s></video></figure><!-- /wp:video -->' % (id, extra)
         for id, extra in [('90101', ''), ('90101', ' style="max-width:100%"'), ('"90101"', ''), ('90102', ''), ('90103', ''),
@@ -156,6 +172,7 @@ PATHS = {
     'media-text': ['/', '/?p=1', '/?p=999'],
     'gallery': ['/', '/?p=1'],
     'layout-viewport': ['/'],
+    'layout-child': ['/'],
     'video': ['/'],
     'image': ['/'],
     'navigation-overlay-close': ['/'],

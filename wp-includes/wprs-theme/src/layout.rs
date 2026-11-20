@@ -329,80 +329,85 @@ pub fn render<C: ThemeContext>(
     }
     for breakpoint in ["@mobile", "@tablet"] {
         let style = attr(&block, &["style", breakpoint])?;
-        // Viewport child layouts (wp_get_child_layout_style_rules with
-        // viewport overrides) are not ported yet.
-        let layout = &style["layout"];
-        if !(layout.is_null()
-            || layout.as_array().is_some_and(Vec::is_empty)
-            || layout.as_object().is_some_and(|layout| {
-                !layout
-                    .keys()
-                    .any(|key| CHILD_LAYOUT_KEYS.contains(&key.as_str()))
-            }))
-            || !(style["spacing"].is_null()
-                || style["spacing"].is_object()
-                || style["spacing"].as_array().is_some_and(Vec::is_empty))
+        if !(style["spacing"].is_null()
+            || style["spacing"].is_object()
+            || style["spacing"].as_array().is_some_and(Vec::is_empty))
         {
             return Ok(None);
         }
     }
-    // Child layout: the block's own flex/grid child sizing.
+    // Child layout: the block's own flex/grid child sizing, with the
+    // viewport (`@mobile`/`@tablet`) child layout overrides.
     let mut outer: Vec<String> = Vec::new();
     let child = attr(&block, &["style", "layout"])?;
-    if !is_empty(Some(&child)) {
-        let Some(child) = child.as_object() else {
-            return Ok(None);
+    let mut viewport_children = Vec::new();
+    for (breakpoint, media_query) in VIEWPORT_MEDIA_QUERIES {
+        let viewport = child_values(&attr(&block, &["style", breakpoint, "layout"])?);
+        if !viewport.is_empty() {
+            viewport_children.push((breakpoint, media_query, viewport));
+        }
+    }
+    if !is_empty(Some(&child)) || !viewport_children.is_empty() {
+        let base = child_values(&child);
+        let parent = match value {
+            Value::Array(fields) => fields
+                .get(&Key::String(b"parentLayout".to_vec()))
+                .map_or(Ok(Json::Null), json)?,
+            _ => Json::Null,
         };
-        // wp_get_layout_child_values keeps the layout's own key order.
-        let base: Map<String, Json> = child
+        let parent = match parent {
+            Json::Null => Map::new(),
+            Json::Array(values) if values.is_empty() => Map::new(),
+            Json::Object(values) => values,
+            _ => return Ok(None),
+        };
+        // wp_unique_id_from_values() over the child layout, the parent's
+        // grid sizing and each viewport's child layout.
+        let as_php = |values: &Map<String, Json>| {
+            if values.is_empty() {
+                Json::Array(Vec::new())
+            } else {
+                Json::Object(values.clone())
+            }
+        };
+        let parent_sizing: Map<String, Json> = parent
             .iter()
-            .filter(|(key, _)| {
-                matches!(
-                    key.as_str(),
-                    "selfStretch"
-                        | "flexSize"
-                        | "columnStart"
-                        | "columnSpan"
-                        | "rowStart"
-                        | "rowSpan"
-                )
-            })
+            .filter(|(key, _)| matches!(key.as_str(), "minimumColumnWidth" | "columnCount"))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
-        if ["columnStart", "columnSpan", "rowStart", "rowSpan"]
-            .iter()
-            .any(|key| !is_empty(base.get(*key)))
-        {
+        let mut input = Map::new();
+        input.insert("layout".into(), as_php(&base));
+        input.insert("parentLayout".into(), as_php(&parent_sizing));
+        for (breakpoint, _, viewport) in &viewport_children {
+            input.insert((*breakpoint).into(), Json::Object(viewport.clone()));
+        }
+        let input = serde_json::to_string(&Json::Object(input))
+            .expect("layout JSON")
+            .replace('/', "\\/");
+        if !input.is_ascii() {
             return Ok(None);
         }
-        // wp_get_child_layout_style_rules without viewport overrides.
-        let stretch = base.get("selfStretch").and_then(Json::as_str);
-        let flex_size = base.get("flexSize").filter(|value| !value.is_null());
-        let mut declarations: Vec<(String, String)> = Vec::new();
-        if let (Some("fixed" | "fixedNoShrink"), Some(size)) = (stretch, flex_size) {
-            declarations.push(("flex-basis".into(), php_string(size)?));
-            if stretch == Some("fixedNoShrink") {
-                declarations.push(("flex-shrink".into(), "0".into()));
+        let hash = format!("{:x}", Md5::digest(input.as_bytes()));
+        let class = format!("wp-container-content-{}", &hash[..8]);
+        let mut rules = child_layout_rules(&base, &parent, None)?;
+        for (_, media_query, viewport) in &viewport_children {
+            for (_, declarations) in child_layout_rules(&base, &parent, Some(viewport))? {
+                rules.push(((*media_query).to_string(), declarations));
             }
-            declarations.push(("box-sizing".into(), "border-box".into()));
-        } else if stretch == Some("fill") {
-            declarations.push(("flex-grow".into(), "1".into()));
         }
-        if !declarations.is_empty() {
-            let input = serde_json::json!({"layout": base, "parentLayout": []});
-            let input = serde_json::to_string(&input)
-                .expect("layout JSON")
-                .replace('/', "\\/");
-            if !input.is_ascii() {
-                return Ok(None);
+        if !rules.is_empty() {
+            for (group, declarations) in rules {
+                let declarations: Vec<crate::style_engine::Declaration> = declarations
+                    .into_iter()
+                    .map(|(property, value)| (property.into_bytes(), value.into_bytes()))
+                    .collect();
+                crate::style_engine::store_grouped_rule(
+                    ctx,
+                    &format!(".{class}"),
+                    &group,
+                    &declarations,
+                )?;
             }
-            let hash = format!("{:x}", Md5::digest(input.as_bytes()));
-            let class = format!("wp-container-content-{}", &hash[..8]);
-            let declarations: Vec<crate::style_engine::Declaration> = declarations
-                .into_iter()
-                .map(|(property, value)| (property.into_bytes(), value.into_bytes()))
-                .collect();
-            crate::style_engine::store_rule(ctx, &format!(".{class}"), &declarations)?;
             outer.push(class);
         }
     }
@@ -623,6 +628,206 @@ pub fn render<C: ThemeContext>(
         tags.add_class(class.as_bytes());
     }
     Ok(Some(tags.get_updated_html()))
+}
+
+/// layout.php::wp_get_layout_child_values, in the layout's own key order.
+fn child_values(layout: &Json) -> Map<String, Json> {
+    layout.as_object().map_or_else(Map::new, |layout| {
+        layout
+            .iter()
+            .filter(|(key, _)| CHILD_LAYOUT_KEYS.contains(&key.as_str()))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect()
+    })
+}
+/// An insertion-ordered PHP associative array of CSS declarations: a
+/// repeated key keeps its first position.
+fn set_declaration(declarations: &mut Vec<(String, String)>, property: &str, value: String) {
+    if let Some((_, previous)) = declarations
+        .iter_mut()
+        .find(|(existing, _)| existing == property)
+    {
+        *previous = value;
+    } else {
+        declarations.push((property.into(), value));
+    }
+}
+
+/// PHP floatval() of a layout value (ints and leading-numeric strings).
+fn php_floatval(value: Option<&Json>) -> Result<f64, ThemeError> {
+    let text = match value {
+        None | Some(Json::Null) | Some(Json::Bool(false)) => return Ok(0.0),
+        Some(Json::Bool(true)) => return Ok(1.0),
+        Some(Json::Number(number)) if number.is_i64() || number.is_u64() => {
+            return Ok(number.as_f64().unwrap_or_default());
+        }
+        Some(Json::String(text)) => text,
+        _ => {
+            return Err(ThemeError::Unsupported(
+                "non-scalar grid child layout value".into(),
+            ));
+        }
+    };
+    let text = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+    let bytes = text.as_bytes();
+    let mut end = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let (mut digit, mut point) = (false, false);
+    while end < bytes.len() {
+        match bytes[end] {
+            b'0'..=b'9' => digit = true,
+            b'.' if !point => point = true,
+            _ => break,
+        }
+        end += 1;
+    }
+    if !digit {
+        return Ok(0.0);
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        return Err(ThemeError::Unsupported(
+            "exponent in grid child layout value".into(),
+        ));
+    }
+    Ok(text[..end].parse().unwrap_or_default())
+}
+
+/// `$value > 1` for a grid span.
+fn greater_than_one(value: &Json) -> Result<bool, ThemeError> {
+    match value {
+        Json::Number(number) if number.is_i64() || number.is_u64() => {
+            Ok(number.as_f64().unwrap_or_default() > 1.0)
+        }
+        Json::String(text) if text.trim().parse::<f64>().is_ok() && !text.contains(['e', 'E']) => {
+            Ok(text.trim().parse::<f64>().unwrap_or_default() > 1.0)
+        }
+        _ => Err(ThemeError::Unsupported(
+            "non-numeric grid column span comparison".into(),
+        )),
+    }
+}
+
+/// A rules group and its declarations, as wp_get_child_layout_style_rules
+/// returns them for one selector.
+type ChildRules = Vec<(String, Vec<(String, String)>)>;
+
+/// layout.php::wp_get_child_layout_style_rules. `overrides` is the
+/// viewport child layout (`$viewport_overrides`), `None` for the base rules.
+fn child_layout_rules(
+    base: &Map<String, Json>,
+    parent: &Map<String, Json>,
+    overrides: Option<&Map<String, Json>>,
+) -> Result<ChildRules, ThemeError> {
+    let mut layout = base.clone();
+    if let Some(overrides) = overrides {
+        for (key, value) in overrides {
+            layout.insert(key.clone(), value.clone());
+        }
+    }
+    let has = |key: &str| overrides.is_none_or(|overrides| overrides.contains_key(key));
+    let mut declarations: Vec<(String, String)> = Vec::new();
+    let stretch = layout.get("selfStretch").and_then(Json::as_str);
+    let base_stretch = base.get("selfStretch").and_then(Json::as_str);
+    let sized = |value: Option<&str>| matches!(value, Some("fixed" | "fixedNoShrink"));
+    if has("selfStretch") || has("flexSize") {
+        if overrides.is_some()
+            && matches!(stretch, Some("fit" | "fill"))
+            && sized(base_stretch)
+            && base.get("flexSize").is_some_and(|value| !value.is_null())
+        {
+            set_declaration(&mut declarations, "flex-basis", "unset".into());
+            if base_stretch == Some("fixedNoShrink") {
+                set_declaration(&mut declarations, "flex-shrink", "unset".into());
+            }
+        }
+        let flex_size = layout.get("flexSize").filter(|value| !value.is_null());
+        if let (true, Some(size)) = (sized(stretch), flex_size) {
+            set_declaration(&mut declarations, "flex-basis", php_string(size)?);
+            if stretch == Some("fixedNoShrink") {
+                set_declaration(&mut declarations, "flex-shrink", "0".into());
+            } else if overrides.is_some() && base_stretch == Some("fixedNoShrink") {
+                set_declaration(&mut declarations, "flex-shrink", "unset".into());
+            }
+            set_declaration(&mut declarations, "box-sizing", "border-box".into());
+        } else if stretch == Some("fill") {
+            set_declaration(&mut declarations, "flex-grow", "1".into());
+        }
+    }
+    for (property, start_key, span_key) in [
+        ("grid-column", "columnStart", "columnSpan"),
+        ("grid-row", "rowStart", "rowSpan"),
+    ] {
+        if !(has(start_key) || has(span_key)) {
+            continue;
+        }
+        let start = layout.get(start_key);
+        let span = layout.get(span_key);
+        let value = match (!is_empty(start), !is_empty(span)) {
+            (true, true) => Some(format!(
+                "{} / span {}",
+                php_string(start.expect("start"))?,
+                php_string(span.expect("span"))?
+            )),
+            (true, false) => Some(php_string(start.expect("start"))?),
+            (false, true) => Some(format!("span {}", php_string(span.expect("span"))?)),
+            (false, false) => None,
+        };
+        if let Some(value) = value {
+            set_declaration(&mut declarations, property, value);
+        }
+    }
+    let mut rules = Vec::new();
+    if !declarations.is_empty() {
+        rules.push((String::new(), declarations));
+    }
+    let column_start = layout.get("columnStart");
+    let column_span = layout.get("columnSpan");
+    let minimum = parent.get("minimumColumnWidth");
+    if overrides.is_none()
+        && (!is_empty(column_span) || !is_empty(column_start))
+        && (!is_empty(minimum) || is_empty(parent.get("columnCount")))
+    {
+        let span_number = php_floatval(column_span)?;
+        let start_number = php_floatval(column_start)?;
+        let width = if is_empty(minimum) {
+            "12rem".to_string()
+        } else {
+            php_string(minimum.expect("minimum"))?
+        };
+        let mut value = php_floatval(Some(&Json::String(width.clone())))?;
+        let delimiter = wprs_php::storage::php_float_string(value);
+        let parts: Vec<&str> = width.split(delimiter.as_str()).collect();
+        let break_at = if span_number != 0.0 && start_number != 0.0 {
+            start_number + span_number - 1.0
+        } else if span_number != 0.0 {
+            span_number
+        } else {
+            start_number
+        };
+        let unit = if parts.len() <= 1 {
+            value = 12.0;
+            "rem"
+        } else if matches!(parts[1], "px" | "rem" | "em") {
+            parts[1]
+        } else {
+            "rem"
+        };
+        let gap = if unit == "px" { 24.0 } else { 1.5 };
+        let query = break_at * value + (break_at - 1.0) * gap;
+        let minimum_query = value * 2.0 + gap - 1.0;
+        let query = wprs_php::storage::php_float_string(query.max(minimum_query));
+        let grid_column = match column_span {
+            Some(span) if !is_empty(Some(span)) && greater_than_one(span)? => "1/-1",
+            _ => "auto",
+        };
+        rules.push((
+            format!("@container (max-width: {query}{unit} )"),
+            vec![
+                ("grid-column".into(), grid_column.into()),
+                ("grid-row".into(), "auto".into()),
+            ],
+        ));
+    }
+    Ok(rules)
 }
 
 /// PHP string conversion of a scalar layout property.
