@@ -872,18 +872,20 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('eval-file', snapshot_php, mode, str(state_file))
         return json.loads(state_file.read_text())
 
-    def then_transfer(script, *args, compare=False):
+    def then_transfer(script, *args, compare=False, transfer=True):
         # One WP-CLI process for the state comparison (when asked), a script
         # and the fixture transfer after it (harness/php/chain.php): WordPress
         # boots less per write case. The comparison is written to `compared`,
-        # the transfer to `state_file`.
-        steps = [[script, *args], [snapshot_php, 'transfer', state_file]]
+        # the transfer to `state_file`. Without the transfer it returns None.
+        steps = [[script, *args]]
+        if transfer:
+            steps.append([snapshot_php, 'transfer', state_file])
         if compare:
             compared.unlink(missing_ok=True)
             steps.insert(0, [snapshot_php, 'compare', compared])
         native.wp('eval-file', str(root / 'harness/php/chain.php'),
                   *(json.dumps([str(part) for part in step]) for step in steps))
-        return json.loads(state_file.read_text())
+        return json.loads(state_file.read_text()) if transfer else None
 
     for stale in (pristine, prepared, setup_state, payload, admin_payload):
         stale.unlink(missing_ok=True)
@@ -924,12 +926,17 @@ def cases(native, root, local, binary, config, selected, fetch):
                 raise RuntimeError('Site editor target did not become ready')
             origins = {'reference': instance.reference_base(), 'wprs': base}
             reference_fonts_dir = None
-            for name, role, method, path, body, state in requests(data):
+            # A selection ending in `*` runs every case with that prefix.
+            chosen = [request for request in requests(data)
+                      if selected in (None, PREFIX, PREFIX + request[0]) or (
+                          selected.endswith('*') and (PREFIX + request[0]).startswith(selected[:-1]))]
+            for index, (name, role, method, path, body, state) in enumerate(chosen):
                 case_id = PREFIX + name
-                # A selection ending in `*` runs every case with that prefix.
-                if selected not in (None, PREFIX, case_id) and not (
-                        selected.endswith('*') and case_id.startswith(selected[:-1])):
-                    continue
+                # When the next case sets a state, its state script runs on
+                # the restored reference and transfers both databases, so this
+                # case's restore skips its own transfer (and its check: the
+                # next transfer's check covers the restored state).
+                next_state = index + 1 < len(chosen) and bool(chosen[index + 1][5])
                 user = data['users'][role]
                 # Reads without a state compare responses only; screens,
                 # writes and states also compare the database state.
@@ -1027,7 +1034,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 found = [dict(d, step=f'{step_method} {step_path}') for d in found]
                             diffs += found
                         align_edit_locks(native)
-                        restored = then_transfer(checkpoint_php, 'restore', prepared, compare=True)
+                        restored = then_transfer(checkpoint_php, 'restore', prepared, compare=True,
+                                                 transfer=not next_state) or {'passed': True}
                         after = json.loads(compared.read_text())
                         if not after['passed']:
                             diffs.append({'field': 'database-state', 'differences': after['differences']})
