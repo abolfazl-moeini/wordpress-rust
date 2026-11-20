@@ -145,6 +145,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         || route == "/wp/v2/block-patterns/categories"
         || route == "/wp/v2/block-patterns/patterns"
         || route.starts_with("/wp-site-health/v1/tests/")
+        || route == "/wp-site-health/v1/directory-sizes"
     {
         // The settings GET endpoint registers no arguments (not even context).
         return Some(Vec::new());
@@ -916,6 +917,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | "/wp/v2/users"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                                 | r"/wp/v2/tags/(?P<id>[\d]+)"
+                                | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
                                 | "/wp/v2/types"
                                 | r"/wp/v2/types/(?P<type>[\w-]+)"
                                 | "/wp/v2/taxonomies"

@@ -740,7 +740,10 @@ fn definition_by_bytes(group: &str, key: &[u8]) -> Option<&'static Definition> {
 }
 
 /// formatting.php::sanitize_key.
-fn sanitize_key<C: ThemeContext>(ctx: &mut C, key: &[u8]) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn sanitize_key<C: ThemeContext>(
+    ctx: &mut C,
+    key: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
     let sanitized: Vec<u8> = key
         .to_ascii_lowercase()
         .into_iter()

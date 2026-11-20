@@ -70,7 +70,7 @@ Most common first. "wprs-only" excludes tests that also fail on PHP.
 | 5 | 26 | core/page-list rendering (title post KSES) through the block renderer. | Block rendering |
 | 6 | 20 | core/accordion-item's render callback (Interactivity API derived state). | Block rendering / Interactivity |
 | 7 | 20 | core/navigation submenu entity visibility. | Block rendering |
-| 8 | 18 | Block bindings in the site editor (`site-editor.php`). | Site Editor: reported |
+| 8 | 18 | Block bindings in the site editor (`site-editor.php`). | Site Editor: null-valued bindings and pattern-overrides values (paragraph, heading, list item, button) render; other source values still refuse |
 | 9 | 18 (16) | `admin-ajax.php?action=wp-compression-test` attributed by the first report; it only logs a console error (see the second run). | — |
 | 10 | 17 (15) | `/wp-block-editor/v1/url-details` (link previews). | Block editor REST |
 | 11 | 11 | oEmbed auto-embeds in rendered content. | Embeds |
@@ -132,9 +132,30 @@ and are on main with differential cases:
   the editor after a theme switch; stored editor preferences printed into
   admin screens; deleting published posts (`a1f4617`).
 
+### Fixed after the second run
+
+On main with differential cases (editor, http and theme suites):
+
+- Navigation submenu visibility modes, excerpt wrapper blocks,
+  `OPTIONS /batch/v1`, deleting site-setting pages and sticky posts,
+  `timezone_string` updates (`e8b4183`, `641df73`).
+- `/wp-block-editor/v1/url-details` on the blocked path: validation,
+  permissions and the `no_response` answer WP_Http gives when outbound HTTP
+  is blocked (wprs has no HTTP client; a request that would leave the
+  process still answers 501).
+- Revision collections with `page`/`per_page`; autosaves carrying the
+  revisioned `footnotes` meta.
+- The Interactivity API's server-side directive processing (root block
+  only, as WP_Block::render does), with core/accordion, fit text and the
+  image lightbox on top of it, and block-theme script module output (import
+  map, head and footer modules, preload priority, module data).
+
 ### Next
 
 In order: theme registries for the other bundled themes (Site Editor
-owners); navigation submenu visibility; REST comment creation; excerpt
-wrapper rendering; the Interactivity API (accordion, fit-text, lightbox);
-`OPTIONS /batch/v1`; an outbound HTTP client for url-details and oEmbed.
+owners); REST comment creation (reported); a third run to re-rank what is
+left; options-permalink.php (web-server detection and `.htaccess` writes);
+an outbound HTTP client for url-details and oEmbed. Since run 2 (current
+binary, single specs): quote 18/18, links 25/27; inserting-blocks 2/18 is
+blocked by logged-in `/batch/v1` (deleteAll* request utils), the next
+editor slice.

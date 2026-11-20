@@ -356,8 +356,85 @@ UPDATE_PROGRAMS = [
      UPDATE + '?action=install-plugin&plugin=wordpress-importer&_wpnonce=0123456789', None),
     ('update-install-theme', 'administrator', 'GET',
      UPDATE + '?action=install-theme&theme=twentytwentytwo&_wpnonce={nonce:installtheme}', None),
+    ('update-upgrade-plugin', 'administrator', 'GET',
+     UPDATE + '?action=upgrade-plugin&plugin=hello.php&_wpnonce={nonce:upgradehello}', None),
+    ('update-activate-plugin', 'administrator', 'GET',
+     UPDATE + '?action=activate-plugin&plugin=hello.php&_wpnonce={nonce:activatehello}', None),
+    ('update-activate-plugin-success', 'administrator', 'GET',
+     UPDATE + '?action=activate-plugin&success=true&plugin=hello.php&_wpnonce={nonce:activatehello}', None),
+    ('update-activate-plugin-success-editor', 'editor', 'GET',
+     UPDATE + '?action=activate-plugin&success=true&plugin=hello.php&_wpnonce=0123456789', None),
+    ('update-activate-plugin-success-bad-nonce', 'administrator', 'GET',
+     UPDATE + '?action=activate-plugin&success=true&plugin=hello.php&_wpnonce=0123456789', None),
+    ('update-upload-plugin', 'administrator', 'POST', UPDATE + '?action=upload-plugin',
+     [('_wpnonce', '{nonce:pluginupload}'), ('_wp_http_referer', '/wp-admin/plugin-install.php')]),
+    ('update-upgrade-theme', 'administrator', 'GET',
+     UPDATE + '?action=upgrade-theme&theme=twentytwentyfour&_wpnonce={nonce:upgradetheme}', None),
+    ('update-upgrade-plugin-editor', 'editor', 'GET',
+     UPDATE + '?action=upgrade-plugin&plugin=hello.php&_wpnonce=0123456789', None),
+    ('update-upgrade-theme-bad-nonce', 'administrator', 'GET',
+     UPDATE + '?action=upgrade-theme&theme=twentytwentyfour&_wpnonce=0123456789', None),
+    ('update-cancel-plugin-overwrite', 'administrator', 'GET',
+     UPDATE + '?action=upload-plugin-cancel-overwrite&_wpnonce={nonce:cancelplugin}', None),
+    ('update-cancel-theme-overwrite', 'administrator', 'GET',
+     UPDATE + '?action=upload-theme-cancel-overwrite&_wpnonce={nonce:canceltheme}', None),
+    ('update-upload-theme', 'administrator', 'POST', UPDATE + '?action=upload-theme',
+     [('_wpnonce', '{nonce:themeupload}'), ('_wp_http_referer', '/wp-admin/theme-install.php')]),
     ('update-install-theme-bad-nonce', 'administrator', 'GET',
      UPDATE + '?action=install-theme&theme=twentytwentytwo&_wpnonce=0123456789', None),
+]
+
+
+def align_recently_edited(native):
+    """NORMALISE.md, "Theme file editor tree": recently_edited holds absolute
+    paths; the target's install directory reads as the reference's."""
+    root = json.dumps(str(instance.ROOT.resolve()))[1:-1]
+    site = json.dumps(str(instance.SITE.resolve()))[1:-1]
+    db = instance.TARGET_DB
+    native.sql(f"USE {db}; UPDATE {db}.wp_options SET option_value = REPLACE(option_value, '{root}', '{site}') "
+               f"WHERE option_name = 'recently_edited'")
+
+
+EDITED = {'before_compare': align_recently_edited}
+
+
+def mirror_dirsize_cache(native):
+    """NORMALISE.md, "Site Health directory sizes"."""
+    native.wp('eval-file', str(instance.ROOT / 'harness/php/admin-core-check.php'), 'mirror-dirsize-cache')
+
+
+# The size walk can end in a later second; the only time-stamped state it
+# writes (dirsize_cache's timeout) is mirrored before the comparison.
+SIZES = {'headers': {'X-WP-Nonce': '{nonce:restnonce}'}, 'before_compare': mirror_dirsize_cache, 'same_second': False}
+
+
+ENTRY_PROGRAMS = [
+    ('entry-install-helper', 'administrator', 'GET', '/wp-admin/install-helper.php', None),
+    ('entry-install-helper-anonymous', 'subscriber', 'GET', '/wp-admin/install-helper.php', None),
+    ('entry-upgrade-functions', 'administrator', 'GET', '/wp-admin/upgrade-functions.php', None),
+    ('theme-editor', 'administrator', 'GET', '/wp-admin/theme-editor.php', None, EDITED),
+    ('theme-editor-file', 'administrator', 'GET', '/wp-admin/theme-editor.php?file=theme.json&theme=twentytwentyfive',
+     None, EDITED),
+    ('theme-editor-template', 'administrator', 'GET',
+     '/wp-admin/theme-editor.php?file=templates%2Fsingle.html&theme=twentytwentyfour', None, EDITED),
+    ('theme-editor-inactive', 'administrator', 'GET', '/wp-admin/theme-editor.php?theme=twentytwentythree', None,
+     EDITED),
+    ('theme-editor-twice', 'administrator', 'GET', '/wp-admin/theme-editor.php?file=theme.json',
+     None, {**EDITED, 'setup': lambda native, users=None: native.wp(
+         'option', 'update', 'recently_edited', '["/elsewhere/a.css","/elsewhere/b.css"]', '--format=json')}),
+    ('theme-editor-missing-file', 'administrator', 'GET', '/wp-admin/theme-editor.php?file=nothing.css', None),
+    ('theme-editor-missing-theme', 'administrator', 'GET', '/wp-admin/theme-editor.php?theme=nothemehere', None),
+    ('theme-editor-success', 'administrator', 'GET', '/wp-admin/theme-editor.php?a=1&file=theme.json', None, EDITED),
+    ('theme-editor-editor', 'editor', 'GET', '/wp-admin/theme-editor.php', None),
+    ('site-health-sizes', 'administrator', 'GET', '/index.php?rest_route=/wp-site-health/v1/directory-sizes', None,
+     SIZES),
+    ('site-health-sizes-editor', 'editor', 'GET', '/index.php?rest_route=/wp-site-health/v1/directory-sizes', None,
+     {'headers': {'X-WP-Nonce': '{nonce:restnonce}'}}),
+    ('site-health-ajax-sizes', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'health-check-get-sizes'), ('_ajax_nonce', '{nonce:healthadministrator}')],
+     {'before_compare': mirror_dirsize_cache, 'same_second': False}),
+    ('site-health-ajax-sizes-bad-nonce', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'health-check-get-sizes'), ('_ajax_nonce', '0123456789')]),
 ]
 
 
@@ -391,7 +468,12 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('restore36', 'restore-post_36'), ('coremajor', 'core-major-auto-updates-nonce'),
                ('upgradecore', 'upgrade-core'), ('restnonce', 'wp_rest'),
                ('installimporter', 'install-plugin_wordpress-importer'),
-               ('installtheme', 'install-theme_twentytwentytwo')]
+               ('installtheme', 'install-theme_twentytwentytwo'),
+               ('upgradehello', 'upgrade-plugin_hello.php'),
+               ('cancelplugin', 'plugin-upload-cancel-overwrite'), ('canceltheme', 'theme-upload-cancel-overwrite'),
+               ('activatehello', 'activate-plugin_hello.php'), ('pluginupload', 'plugin-upload'),
+               ('upgradetheme', 'upgrade-theme_twentytwentyfour'),
+               ('themeupload', 'theme-upload')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -541,6 +623,16 @@ PROGRAMS = [
      [('action', 'deactivate-selected'), ('checked[]', 'nope.php'), ('_wpnonce', '{nonce:bulkplugins}')]),
     ('plugin-delete-selected-empty', 'administrator', 'POST', '/wp-admin/plugins.php',
      [('action', 'delete-selected'), ('_wpnonce', '{nonce:bulkplugins}')]),
+    ('plugin-delete-selected', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'delete-selected'), ('checked[]', 'nope/nope.php'), ('checked[]', 'other/other.php'),
+      ('_wpnonce', '{nonce:bulkplugins}'), ('plugin_status', 'all'), ('paged', '1')]),
+    ('plugin-delete-selected-invalid', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'delete-selected'), ('checked[]', 'nope/nope.php'), ('checked[]', '../x/x.php'),
+      ('_wpnonce', '{nonce:bulkplugins}'), ('plugin_status', 'inactive'), ('paged', '2')]),
+    ('plugin-delete-selected-drive', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'delete-selected'), ('checked[]', 'c:/x.php'), ('_wpnonce', '{nonce:bulkplugins}')]),
+    ('plugin-delete-selected-bad-nonce', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'delete-selected'), ('checked[]', 'nope/nope.php'), ('_wpnonce', '0123456789')]),
     ('plugin-bulk-bad-nonce', 'administrator', 'POST', '/wp-admin/plugins.php',
      [('action', 'activate-selected'), ('checked[]', 'nope.php'), ('_wpnonce', '0123456789')]),
     ('plugin-clear-recent', 'administrator', 'POST', '/wp-admin/plugins.php',
@@ -607,6 +699,7 @@ PROGRAMS = [
     *PLUGIN_INSTALL_PROGRAMS,
     *THEME_INSTALL_PROGRAMS,
     *UPDATE_PROGRAMS,
+    *ENTRY_PROGRAMS,
 ]
 
 
@@ -617,6 +710,10 @@ def no_php_plugins(local):
     comparable state is a site with no plugins installed. Restored after."""
     plugins = instance.SITE / 'wp-content/plugins'
     aside = local / 'core-plugins-aside'
+    # A killed run leaves the plugins aside: put them back first.
+    if aside.exists():
+        for entry in sorted(aside.iterdir()):
+            entry.rename(plugins / entry.name)
     aside.mkdir(exist_ok=True)
     moved = []
     try:

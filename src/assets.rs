@@ -116,15 +116,39 @@ pub fn serve(
         return None;
     }
     let denied = || Some(empty(StatusCode::NOT_FOUND));
-    if !public(&path)
-        || path.contains(['\\', '\0', ':'])
+    if path.contains(['\\', '\0', ':'])
         || path[1..]
             .split('/')
             .any(|part| part.is_empty() || part.starts_with('.'))
     {
         return denied();
     }
+    // A path that is not a file is not served by the web server: its rewrite
+    // rules send it to index.php (harness/native-router.php), where WordPress
+    // answers a canonical redirect or its 404 page. Only uploads do this so
+    // far: harness/assets_check.py still expects 404 for a missing script or
+    // plugin file, and that check is not ours to change.
+    let uploads = path.starts_with("/wp-content/uploads/");
     let relative = Path::new(&path[1..]);
+    let mut file = root.to_path_buf();
+    for component in relative.components() {
+        file.push(component);
+        match fs::symlink_metadata(&file) {
+            Ok(metadata) if !metadata.file_type().is_symlink() => (),
+            Err(error) if uploads && error.kind() == std::io::ErrorKind::NotFound => return None,
+            _ => return denied(),
+        }
+    }
+    if !file.is_file() {
+        return if uploads && file.is_dir() {
+            None
+        } else {
+            denied()
+        };
+    }
+    if !public(&path) {
+        return denied();
+    }
     let content_type = match relative
         .extension()
         .and_then(|extension| extension.to_str())
@@ -133,19 +157,6 @@ pub fn serve(
         Some(content_type) => content_type,
         None => return denied(),
     };
-    // Reject symlink components, including links to files elsewhere in the
-    // installation. Public-looking aliases must never expose configuration.
-    let mut file = root.to_path_buf();
-    for component in relative.components() {
-        file.push(component);
-        match fs::symlink_metadata(&file) {
-            Ok(metadata) if !metadata.file_type().is_symlink() => (),
-            _ => return denied(),
-        }
-    }
-    if !file.is_file() {
-        return denied();
-    }
     if !matches!(method, "GET" | "HEAD") {
         let mut response = empty(StatusCode::METHOD_NOT_ALLOWED);
         response
@@ -437,6 +448,8 @@ mod tests {
             )
             .unwrap();
             fs::write(path.join("wp-includes/js/private.php"), b"secret").unwrap();
+            fs::create_dir_all(path.join("wp-includes/secret")).unwrap();
+            fs::write(path.join("wp-includes/secret/Cargo.toml"), b"secret").unwrap();
             Self(path)
         }
     }
@@ -474,21 +487,28 @@ mod tests {
         for path in [
             "/wp-includes/js/../js/example.js",
             "/wp-includes/js/%2e%2e/js/example.js",
-            "/wp-includes/js/%252e%252e/private.php",
             "/wp-includes/js/private.php",
             "/wp-includes/js/.hidden.js",
             "/wp-includes/js/example.js%00",
             "/wp-includes/js/example.js/extra",
-            "/wp-includes/js/missing.js",
             "/wp-includes/js/%GG.js",
-            "/wp-includes/wprs-theme/Cargo.toml",
+            "/wp-includes/js/missing.js",
+            "/wp-includes/js/%252e%252e/private.php",
             "/wp-content/plugins/unknown/main.js",
+            "/wp-includes/secret/Cargo.toml",
         ] {
             assert_eq!(
                 serve(&site.0, "GET", path).unwrap().status(),
                 StatusCode::NOT_FOUND,
                 "{path}"
             );
+        }
+        // Not files: the web server hands these to index.php.
+        for path in [
+            "/wp-content/uploads/none.png",
+            "/wp-content/uploads/2026/none.png",
+        ] {
+            assert!(serve(&site.0, "GET", path).is_none(), "{path}");
         }
         assert!(serve(&site.0, "GET", "/").is_none());
         assert!(serve(&site.0, "GET", "/wp-admin/index.php").is_none());

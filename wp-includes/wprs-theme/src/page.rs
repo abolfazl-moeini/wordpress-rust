@@ -180,6 +180,23 @@ pub fn feed_document_title<C: ThemeContext>(
     result
 }
 
+/// wp_get_shortlink( 0, 'query' ) for the queried post: home_url( '/' ) for
+/// the static front page, else `?p=ID` for public post types.
+fn shortlink<C: ThemeContext>(ctx: &mut C, post: &wprs_query::Row) -> Result<Vec<u8>, ThemeError> {
+    let id = post_id(post);
+    let post_type = content::field(post, "post_type");
+    if post_type == b"page"
+        && option(ctx, "show_on_front")? == b"page"
+        && Value::String(option(ctx, "page_on_front")?).to_int() == id
+    {
+        return home(ctx, "/");
+    }
+    if !wprs_model::registry::post_type(&post_type).is_some_and(|t| t.public) {
+        return unsupported("shortlinks of non-public post types");
+    }
+    home(ctx, &format!("?p={id}"))
+}
+
 /// get_taxonomy( $taxonomy )->labels->singular_name for public taxonomies.
 pub(crate) fn taxonomy_singular_name(taxonomy: &[u8]) -> Result<&'static [u8], ThemeError> {
     match taxonomy {
@@ -538,146 +555,46 @@ pub(crate) fn feed_links_extra<C: ThemeContext>(
     Ok(out)
 }
 
-/// The core script modules rendered blocks enqueue, as
-/// wp_default_script_modules() registers them from the shipped asset data
-/// of WordPress 7.1.4: (id, file, version, fetchpriority, in_footer,
-/// client-navigation support). Each imports @wordpress/interactivity.
-const MODULES: [(&str, &str, &str, &str, bool, bool); 4] = [
-    (
-        "@wordpress/block-library/image/view",
-        "block-library/image/view.min.js",
-        "25f29e3c6cc00370914b",
-        "low",
-        true,
-        true,
-    ),
-    (
-        "@wordpress/block-library/navigation/view",
-        "block-library/navigation/view.min.js",
-        "1bf28ded04f9f188bdcb",
-        "low",
-        true,
-        true,
-    ),
-    (
-        "@wordpress/block-library/accordion/view",
-        "block-library/accordion/view.min.js",
-        "2bfb90e7aee6b5300a7c",
-        "low",
-        true,
-        true,
-    ),
-    (
-        "@wordpress/block-editor/utils/fit-text-frontend",
-        "block-editor/utils/fit-text-frontend.min.js",
-        "f465b12ad4eba72e96bb",
-        "auto",
-        false,
-        false,
-    ),
-];
-
-/// WP_Script_Modules::$priorities index.
-fn priority_index(priority: &str) -> usize {
-    match priority {
-        "low" => 0,
-        "auto" => 1,
-        _ => 2,
-    }
-}
-
-/// The script module output of a block theme: wp_head's import map, head
-/// modules and preloads; wp_footer's remaining modules and module data.
+/// The script modules the rendered blocks enqueued: the wp_head import map
+/// and preloads, and the wp_footer module tags and script module data.
 pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
-    let enqueued = ctx.theme_state().view_modules.clone();
-    if enqueued.is_empty() {
+    if ctx.theme_state().script_modules.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    for hook in [
-        "script_module_loader_src",
-        "script_module_data_@wordpress/interactivity",
-        "wp_script_attributes",
-        "wp_inline_script_attributes",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    let mut queue = Vec::new();
-    for id in enqueued {
-        let Some(module) = MODULES.iter().find(|m| m.0 == id) else {
-            return Err(ThemeError::Unsupported(format!("the {id} script module")));
-        };
-        require_unhooked(ctx, &format!("script_module_data_{id}"))?;
-        queue.push(*module);
-    }
-    let interactivity = site_url(
-        ctx,
-        "wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=6a43cba92ed701f32cd9",
-    )?;
-    let imports = serde_json::json!({"imports": {"@wordpress/interactivity": String::from_utf8_lossy(&interactivity)}});
-    let mut head = Vec::new();
-    head.extend(b"<script id=\"wp-importmap\" type=\"importmap\">\n");
-    head.extend(serde_json::to_string(&imports).unwrap().as_bytes());
-    head.extend(b"\n</script>\n");
-    // print_script_module: no queued module depends on another, so each
-    // prints its own fetchpriority (attributes in sorted order).
-    let tag = |ctx: &mut C, module: &(&str, &str, &str, &str, bool, bool)| {
-        let url = site_url(
-            ctx,
-            &format!(
-                "wp-includes/js/dist/script-modules/{}?ver={}",
-                module.1, module.2
-            ),
-        )?;
-        let src = esc_url(ctx, &url)?;
-        let mut out = b"<script ".to_vec();
-        if module.5 {
-            out.extend(b"data-wp-router-options=\"{&quot;loadOnClientNavigation&quot;:true}\" ");
+    let head = crate::script_modules::head(ctx)?;
+    let mut foot = crate::script_modules::footer(ctx)?;
+    // print_script_module_data: script_module_data_{$id} for every queued
+    // or imported module; only the interactivity data is ported.
+    let queue = ctx.theme_state().script_modules.clone();
+    let mut ids = queue.clone();
+    for id in crate::script_modules::import_ids(&queue) {
+        if !ids.contains(&id) {
+            ids.push(id);
         }
-        if module.3 != "auto" {
-            out.extend(format!("fetchpriority=\"{}\" ", module.3).as_bytes());
+    }
+    for id in &ids {
+        if id != "@wordpress/interactivity" {
+            require_unhooked(ctx, &format!("script_module_data_{id}"))?;
         }
-        out.extend(format!("id=\"{}-js-module\" src=\"", module.0).as_bytes());
-        out.extend(&src);
-        out.extend(b"\" type=\"module\"></script>\n");
-        Ok::<_, ThemeError>(out)
-    };
-    // print_head_enqueued_script_modules: modules not printed in the footer.
-    for module in queue.iter().filter(|m| !m.4) {
-        head.extend(tag(ctx, module)?);
     }
-    // print_script_module_preloads: @wordpress/interactivity (registered
-    // low) at the highest priority of its enqueued dependents.
-    let highest = queue.iter().map(|m| priority_index(m.3)).max().unwrap_or(0);
-    let preload = esc_url(ctx, &interactivity)?;
-    head.extend(b"<link rel=\"modulepreload\" href=\"");
-    head.extend(&preload);
-    head.extend(b"\" id=\"@wordpress/interactivity-js-modulepreload\"");
-    match highest {
-        0 => head.extend(b" fetchpriority=\"low\""),
-        1 => head.extend(b" data-wp-fetchpriority=\"low\""),
-        _ => head.extend(b" fetchpriority=\"high\" data-wp-fetchpriority=\"low\""),
+    if ids.iter().any(|id| id == "@wordpress/interactivity") {
+        require_unhooked(ctx, "script_module_data_@wordpress/interactivity")?;
+        if let Some(data) = crate::interactivity::script_module_data(ctx)
+            && data.as_object().is_some_and(|d| !d.is_empty())
+        {
+            let charset = option(ctx, "blog_charset")?;
+            if !matches!(charset.to_ascii_lowercase().as_slice(), b"utf-8" | b"utf8") {
+                return unsupported("script module data for non-UTF-8 charsets");
+            }
+            let json = serde_json::to_string(&data)
+                .unwrap()
+                .replace('<', "\\u003C")
+                .replace('>', "\\u003E");
+            foot.extend(b"<script id=\"wp-script-module-data-@wordpress/interactivity\" type=\"application/json\">\n");
+            foot.extend(json.as_bytes());
+            foot.extend(b"\n</script>\n");
+        }
     }
-    head.extend(b">\n");
-    let mut foot = Vec::new();
-    for module in queue.iter().filter(|m| m.4) {
-        foot.extend(tag(ctx, module)?);
-    }
-    // print_script_module_data: the filtered data, when not empty.
-    if let Some(data) = crate::interactivity::script_module_data(ctx)
-        && data.as_object().is_some_and(|d| !d.is_empty())
-    {
-        // JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE |
-        // JSON_UNESCAPED_LINE_TERMINATORS (a UTF-8 blog charset).
-        let json = serde_json::to_string(&data)
-            .unwrap()
-            .replace('<', "\\u003C")
-            .replace('>', "\\u003E");
-        foot.extend(b"<script id=\"wp-script-module-data-@wordpress/interactivity\" type=\"application/json\">\n");
-        foot.extend(json.as_bytes());
-        foot.extend(b"\n</script>\n");
-    }
-    // block_core_image_print_lightbox_overlay, added to wp_footer while
-    // rendering (after the script module hooks at the same priority).
     if ctx.theme_state().lightbox_overlay {
         foot.extend(crate::lightbox::overlay(ctx)?);
     }
@@ -1455,7 +1372,14 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         // wp_enqueue_block_style(): the render_block_{$block} filter
         // enqueues the theme stylesheet after the block's own handle.
         for (block, sheet) in theme.block_stylesheets {
-            if handle.strip_prefix("wp-block-") == block.strip_prefix("core/") {
+            // Only a rendered block runs the callback; other code (the comment
+            // form, password forms) may enqueue the block's handle alone.
+            let rendered = ctx
+                .render_state()
+                .rendered_blocks
+                .iter()
+                .any(|name| name == block);
+            if rendered && handle.strip_prefix("wp-block-") == block.strip_prefix("core/") {
                 let theme_uri = crate::patterns::template_directory_uri(ctx)?;
                 styles.register(Style {
                     handle: sheet.handle.into(),
@@ -1597,7 +1521,9 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         styles.register(global);
         styles.enqueue("global-styles");
     }
+    // WP_Duotone::output_block_styles (priority 9), then
     // wp_enqueue_stored_styles.
+    crate::duotone::output_block_styles(ctx)?;
     let supports = ctx.theme_state().layout_styles.css();
     if !supports.is_empty() {
         let mut style = Styles::inline_only("core-block-supports");
@@ -1672,6 +1598,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     }
     // wp_footer priority 10, registered before the script-module hooks.
     foot.extend(speculation_rules(ctx)?);
+    foot.extend(crate::duotone::output_footer_assets(ctx)?);
     foot.extend(module_foot);
     foot.extend(crate::admin_bar::scripts(ctx)?);
     foot.extend(crate::comments::footer_scripts(ctx)?);
@@ -1864,8 +1791,7 @@ pub(crate) fn canonical_and_shortlink<C: ThemeContext>(
                 .concat(),
             );
         }
-        let id = post_id(post);
-        let shortlink = home(ctx, &format!("?p={id}"))?;
+        let shortlink = shortlink(ctx, post)?;
         let shortlink = esc_url(ctx, &shortlink)?;
         head.extend(
             [
@@ -1909,7 +1835,7 @@ pub fn link_headers<C: ThemeContext>(
     if main.flags.is_singular
         && let Some(QueriedObject::Post(post)) = &queried
     {
-        let shortlink = home(ctx, &format!("?p={}", post_id(post)))?;
+        let shortlink = shortlink(ctx, post)?;
         headers.push((
             "Link".to_string(),
             format!("<{}>; rel=shortlink", String::from_utf8_lossy(&shortlink)),
