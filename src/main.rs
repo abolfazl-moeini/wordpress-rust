@@ -1782,6 +1782,7 @@ fn query_check(
                 get: &get,
                 post: &post,
                 path: path.split_once('?').map_or(path, |(p, _)| p),
+                script: "index.php",
             },
         )?;
         wp.query_posts(ctx, &mut main)?;
@@ -2782,6 +2783,11 @@ fn dispatch(
             get: &get,
             post: &post,
             path,
+            script: if trackback_entry {
+                "wp-trackback.php"
+            } else {
+                "index.php"
+            },
         },
     )
     .map_err(|e| e.to_string())?;
