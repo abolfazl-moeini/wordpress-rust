@@ -1,7 +1,7 @@
 //! WP_REST_Users_Controller::update_item_permissions_check and update_item
 //! for `/wp/v2/users/<id>`, with the password and email change notices of
-//! wp_update_user(). Meta writes and a password change of the signed-in user
-//! (which re-issues the auth cookies) stay unsupported.
+//! wp_update_user(), including the auth-cookie refresh after a password change of
+//! the signed-in user. Deleting preferences stays unsupported.
 use crate::users_create::{error_response, format_error, role_values};
 use crate::{
     Matched, Outcome, RestContext, RestError, RestErrorResponse, require_unhooked, text,
@@ -176,9 +176,6 @@ pub(crate) fn update_for<C: RestContext>(ctx: &mut C, id: i64, args: &PhpArray) 
         Some(_) => return unsupported("non-string REST user password"),
     };
     let current = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
-    if password.is_some() && current == id {
-        return unsupported("REST password change of the signed-in user (auth cookies)");
-    }
     let email_changed = field("email").is_some_and(|new_email| new_email != email.as_slice());
     let notices = prepare_notices(
         ctx,
@@ -246,7 +243,16 @@ pub(crate) fn update_for<C: RestContext>(ctx: &mut C, id: i64, args: &PhpArray) 
         .into_iter()
         .next()
         .ok_or(RestError::Database)?;
-    Ok(Ok(crate::users::prepare_item_edit(ctx, &user)?))
+    let mut response = crate::users::prepare_item_edit(ctx, &user)?;
+    // wp_update_user(): a changed password of the signed-in user re-issues
+    // their auth cookies.
+    if password.is_some() && current == id {
+        let cookies = crate::auth_cookies::refresh(ctx, id as u64)?;
+        if !cookies.is_empty() {
+            response.header("Set-Cookie", cookies.join("\n"), true);
+        }
+    }
+    Ok(Ok(response))
 }
 
 /// What the notices of wp_update_user() need, read before the update.

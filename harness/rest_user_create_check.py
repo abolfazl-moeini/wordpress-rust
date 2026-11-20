@@ -41,9 +41,11 @@ UPDATES = {
     'update-me-email': ({'email': 'rest_admin_new@example.test'}, ['administrator']),
     'update-me-slug': ({'slug': 'rest-admin-renamed'}, ['administrator']),
     'update-me-roles': ({'roles': ['administrator']}, ['administrator']),
+    # Changing your own password re-issues the auth cookies (wp_update_user).
+    'update-me-password': ({'password': "Me-only 'password' 2027!"}, ['administrator']),
 }
 # Notices wp_update_user() sends for each update (password, email).
-UPDATE_MAIL = {'update-me-email': 1, 'update-email': 1, 'update-password': 1, 'update-credentials': 2}
+UPDATE_MAIL = {'update-me-email': 1, 'update-me-password': 1, 'update-email': 1, 'update-password': 1, 'update-credentials': 2}
 # DELETE /wp/v2/users/<editor> or /users/me: ((target, query), status). reassign=0
 # gives the content to author 0 (absint(0) is not null); the error cases change nothing.
 DELETES = {
@@ -170,11 +172,41 @@ def cases(native, root, local, binary, config, selected, fetch):
     return results
 
 
+def mask_hmac(value):
+    """A non-clearing wordpress_* Set-Cookie with the HMAC of its payload masked."""
+    pair, separator, attrs = value.partition(';')
+    name, _, payload = pair.partition('=')
+    if name.startswith('wordpress_') and payload != '%20':
+        payload = payload.rsplit('%7C', 1)[0] + '%7C{hmac}'
+    return name + '=' + payload + separator + attrs
+
+
+def cookie_replay(fetch, reference, target, headers, cookies):
+    """Each side must accept its own new logged-in cookie and refuse the old one."""
+    errors = []
+    statuses = {}
+    for side, base in (('reference', reference), ('wprs', target)):
+        fresh = [pair.split(';', 1)[0] for pair in cookies[side]
+                 if pair.startswith('wordpress_logged_in_') and not pair.startswith(pair.split('=', 1)[0] + '=%20')]
+        if len(fresh) < 1:
+            errors.append({'field': 'new-cookie', 'side': side, 'cookies': cookies[side]})
+            continue
+        statuses[side] = []
+        for cookie in (fresh[0], headers['Cookie']):
+            replay = fetch(base, '/?rest_route=/wp/v2/users/me', {**headers, 'Cookie': cookie}, 'GET')
+            statuses[side].append(replay['status'])
+    if statuses.get('reference') != statuses.get('wprs') or statuses.get('wprs', [0])[0] != 200:
+        errors.append({'field': 'cookie-replay', 'statuses': statuses})
+    return errors
+
+
 def update_case(native, fetch, wp_check, case, fields, roles, headers, reference, target, checkpoint, state, payload):
     """One update of the fixture editor on both servers, compared with a fresh read and the database."""
     listing = normalized(fetch(reference, '/?rest_route=/wp/v2/users&roles=editor&context=edit', headers))
     user_id = listing['body'][0]['id']
     login = listing['body'][0]['username']
+    if case.startswith('update-me'):
+        login = normalized(fetch(reference, '/?rest_route=/wp/v2/users/me&context=edit', headers))['body']['username']
     path = f'/?rest_route=/wp/v2/users/{"me" if case.startswith("update-me") else user_id}'
     body = json.dumps(fields).encode()
     wp_check('rest-write-state.php', 'save', checkpoint)
@@ -184,10 +216,21 @@ def update_case(native, fetch, wp_check, case, fields, roles, headers, reference
             time.sleep(1.05 - time.time() % 1)
             replies = [pool.submit(fetch, base, path, headers, 'PUT', body) for base in (reference, target)]
             expected, actual = [normalized(reply.result()) for reply in replies]
+        cookies = {'reference': list(expected['headers'].get('set-cookie', [])),
+                   'wprs': list(actual['headers'].get('set-cookie', []))}
+        if case == 'update-me-password':
+            # The signed cookie payloads hold an HMAC over the (randomly
+            # salted) password hash fragment, so they differ by design; the
+            # structure, names, paths and expirations stay exact and each
+            # side's new cookie is proven by replaying it below.
+            for response in (expected, actual):
+                response['headers']['set-cookie'] = [mask_hmac(value) for value in response['headers']['set-cookie']]
         errors = differences(expected, actual)
         for side, response in [('reference', expected), ('wprs', actual)]:
             if response['status'] != 200 or response['body'].get('roles') != roles:
                 errors.append({'field': 'update', 'side': side, 'status': response['status'], 'roles': response['body'].get('roles')})
+        if case == 'update-me-password':
+            errors += cookie_replay(fetch, reference, target, headers, cookies)
         if expected['status'] == actual['status'] == 200:
             read_ref, read_target = [normalized(fetch(base, path, headers, 'GET'))
                                      for base in (reference, target)]

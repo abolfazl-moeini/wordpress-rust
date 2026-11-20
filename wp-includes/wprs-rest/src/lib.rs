@@ -9,6 +9,7 @@
 //! ported and raise [`RestError::Unsupported`] before any output is produced.
 //! Routes that are registered by core but not ported also raise Unsupported,
 //! so an unported endpoint is never reported as `rest_no_route`.
+mod auth_cookies;
 mod batch;
 mod block_patterns;
 mod comment_deletes;
@@ -2361,7 +2362,13 @@ pub fn serve<C: RestContext + 'static>(
     require_unhooked(ctx, "rest_post_dispatch")?;
     send_allow_header(ctx, &route, &method, get, None, &mut result)?;
     for (name, value) in &result.headers {
-        send_header(&mut headers, name, value.clone());
+        if name == "Set-Cookie" {
+            // PHP's setcookie() queues one header per cookie: a handler joins
+            // them with newlines, which no header value can contain.
+            headers.extend(value.split('\n').map(|c| (name.clone(), c.to_string())));
+        } else {
+            send_header(&mut headers, name, value.clone());
+        }
     }
     let nocache = apply_filters(
         ctx,
