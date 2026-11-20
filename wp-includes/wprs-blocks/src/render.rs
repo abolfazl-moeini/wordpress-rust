@@ -1274,7 +1274,24 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 && !empty(attr(&block, &["categories"]))
                 && matches!(attr(&block, &["categories"]), Some(Value::String(_)))
             {
-                return unsupported("latest-posts category migration");
+                // array( array( 'id' => absint( $categories ) ) ).
+                let mut block = block;
+                if let Value::Array(fields) = &mut block
+                    && let Some(Value::Array(attrs)) = fields.get(&key("attrs")).cloned()
+                {
+                    let id = attrs
+                        .get(&key("categories"))
+                        .map_or(0, Value::to_int)
+                        .unsigned_abs() as i64;
+                    let mut item = PhpArray::new();
+                    item.insert(key("id"), Value::Int(id));
+                    let mut list = PhpArray::new();
+                    list.insert(Key::Int(0), Value::Array(item));
+                    let mut attrs = attrs;
+                    attrs.insert(key("categories"), Value::Array(list));
+                    fields.insert(key("attrs"), Value::Array(attrs));
+                }
+                return Ok(block);
             }
             Ok(block)
         },
