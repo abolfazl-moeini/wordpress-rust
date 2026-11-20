@@ -361,6 +361,13 @@ UPDATE_PROGRAMS = [
 ]
 
 
+ENTRY_PROGRAMS = [
+    ('entry-install-helper', 'administrator', 'GET', '/wp-admin/install-helper.php', None),
+    ('entry-install-helper-anonymous', 'subscriber', 'GET', '/wp-admin/install-helper.php', None),
+    ('entry-upgrade-functions', 'administrator', 'GET', '/wp-admin/upgrade-functions.php', None),
+]
+
+
 # An activation, then the next load's check_theme_switched() on both servers.
 SWITCH = {'after': [('administrator', '/wp-admin/themes.php?activated=true')],
           'before_compare': mirror_pattern_caches}
@@ -607,6 +614,7 @@ PROGRAMS = [
     *PLUGIN_INSTALL_PROGRAMS,
     *THEME_INSTALL_PROGRAMS,
     *UPDATE_PROGRAMS,
+    *ENTRY_PROGRAMS,
 ]
 
 

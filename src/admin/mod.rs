@@ -181,6 +181,31 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
             body: Vec::new(),
         }));
     }
+    // install-helper.php loads wp-load.php and only defines functions.
+    if path == "/wp-admin/install-helper.php" {
+        return Ok(Some(Response {
+            status: 200,
+            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
+            body: Vec::new(),
+        }));
+    }
+    // upgrade-functions.php calls _deprecated_file() before anything loads
+    // WordPress: PHP's fatal error, as the reference's PHP prints it.
+    if path == "/wp-admin/upgrade-functions.php" {
+        let root = crate::login::INSTALL_ROOT
+            .get()
+            .and_then(|r| r.to_str().map(str::to_string))
+            .ok_or("no install root")?;
+        let file = format!("{root}/wp-admin/upgrade-functions.php");
+        let body = format!(
+            "<br />\n<b>Fatal error</b>:  Uncaught Error: Call to undefined function _deprecated_file() in {file}:11\nStack trace:\n#0 {{main}}\n  thrown in <b>{file}</b> on line <b>11</b><br />\n"
+        );
+        return Ok(Some(Response {
+            status: 200,
+            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
+            body: body.into_bytes(),
+        }));
+    }
     // moderation.php loads wp-load.php only: no admin bootstrap.
     if path == "/wp-admin/moderation.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
         return misc::moderation(ctx).map(Some);
