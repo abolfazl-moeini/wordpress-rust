@@ -883,6 +883,16 @@ pub fn store_rule<C: ThemeContext>(
     selector: &str,
     declarations: &[Declaration],
 ) -> Result<(), ThemeError> {
+    store_grouped_rule(ctx, selector, "", declarations)
+}
+
+/// store_rule with a `rules_group` (a nested @rule such as a media query).
+pub fn store_grouped_rule<C: ThemeContext>(
+    ctx: &mut C,
+    selector: &str,
+    rules_group: &str,
+    declarations: &[Declaration],
+) -> Result<(), ThemeError> {
     let mut stored = Vec::new();
     for (property, value) in declarations {
         let filtered = filter_declaration(ctx, property, value)?;
@@ -899,9 +909,11 @@ pub fn store_rule<C: ThemeContext>(
         ));
     }
     if !stored.is_empty() {
-        ctx.theme_state()
-            .layout_styles
-            .add(selector.to_string(), stored);
+        ctx.theme_state().layout_styles.add_grouped(
+            selector.to_string(),
+            rules_group.to_string(),
+            stored,
+        );
     }
     Ok(())
 }

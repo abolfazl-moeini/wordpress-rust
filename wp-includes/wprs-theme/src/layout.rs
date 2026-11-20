@@ -6,43 +6,88 @@ use wprs_blocks::{Block, registry};
 use wprs_html::tag_processor::{Attribute, Query, TagProcessor};
 use wprs_php::{Key, Value};
 
+/// WP_Style_Engine_CSS_Rules_Store entries in insertion order: the store
+/// key (`"$rules_group $selector"` or the selector), the rules group, the
+/// selector and the declarations.
+/// WP_Theme_JSON::get_viewport_media_queries() for the default
+/// DEFAULT_VIEWPORT_BREAKPOINTS (mobile 480px, tablet 782px), which apply
+/// while `settings.viewport` is unset (custom viewports refuse).
+pub(crate) const VIEWPORT_MEDIA_QUERIES: [(&str, &str); 2] = [
+    ("@mobile", "@media (width <= 480px)"),
+    ("@tablet", "@media (480px < width <= 782px)"),
+];
+
 #[derive(Debug, Default)]
-pub struct StyleStore(Vec<(String, Vec<(String, String)>)>);
+pub struct StyleStore(Vec<StoredRule>);
+
+#[derive(Debug)]
+struct StoredRule {
+    key: String,
+    group: String,
+    selector: String,
+    declarations: Vec<(String, String)>,
+}
 
 impl StyleStore {
     pub(crate) fn add(&mut self, selector: String, declarations: Vec<(String, String)>) {
+        self.add_grouped(selector, String::new(), declarations);
+    }
+
+    /// add_rule( $selector, $rules_group )->add_declarations(): selector and
+    /// group are trimmed, and a grouped rule is keyed by both.
+    pub(crate) fn add_grouped(
+        &mut self,
+        selector: String,
+        group: String,
+        declarations: Vec<(String, String)>,
+    ) {
         if declarations.is_empty() {
             return;
         }
-        if let Some((_, previous)) = self
-            .0
-            .iter_mut()
-            .find(|(existing, _)| existing == &selector)
-        {
+        let selector = selector.trim().to_string();
+        let group = group.trim().to_string();
+        let key = if group.is_empty() {
+            selector.clone()
+        } else {
+            format!("{group} {selector}")
+        };
+        if let Some(rule) = self.0.iter_mut().find(|rule| rule.key == key) {
             for (property, value) in declarations {
-                if let Some((_, previous)) = previous
+                if let Some((_, previous)) = rule
+                    .declarations
                     .iter_mut()
                     .find(|(existing, _)| existing == &property)
                 {
                     *previous = value;
                 } else {
-                    previous.push((property, value));
+                    rule.declarations.push((property, value));
                 }
             }
         } else {
-            self.0.push((selector, declarations));
+            self.0.push(StoredRule {
+                key,
+                group,
+                selector,
+                declarations,
+            });
         }
     }
 
+    /// WP_Style_Engine_CSS_Rule::get_css without prettifying.
     pub fn css(&self) -> String {
         self.0
             .iter()
-            .map(|(selector, declarations)| {
-                let declarations: String = declarations
+            .map(|rule| {
+                let declarations: String = rule
+                    .declarations
                     .iter()
                     .map(|(property, value)| format!("{property}:{value};"))
                     .collect();
-                format!("{selector}{{{declarations}}}")
+                if rule.group.is_empty() {
+                    format!("{}{{{declarations}}}", rule.selector)
+                } else {
+                    format!("{}{{{}{{{declarations}}}}}", rule.group, rule.selector)
+                }
             })
             .collect()
     }
@@ -232,8 +277,24 @@ pub fn states<C: ThemeContext>(
     let block = wprs_blocks::render::block_from_value(value)
         .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
     let style = attr(&block, &["style"])?;
-    for breakpoint in ["@mobile", "@tablet"] {
-        if style.get(breakpoint).is_some_and(|value| !value.is_null()) {
+    for (breakpoint, _) in VIEWPORT_MEDIA_QUERIES {
+        // A viewport style of only spacing.blockGap compiles to no state
+        // declarations; wp_render_layout_support_flag() emits its gap.
+        let only_block_gap = |value: &Json| {
+            value.as_object().is_some_and(|viewport| {
+                viewport.iter().all(|(key, spacing)| {
+                    key == "spacing"
+                        && (spacing.as_array().is_some_and(Vec::is_empty)
+                            || spacing
+                                .as_object()
+                                .is_some_and(|spacing| spacing.keys().all(|key| key == "blockGap")))
+                })
+            })
+        };
+        if style
+            .get(breakpoint)
+            .is_some_and(|value| !value.is_null() && !only_block_gap(value))
+        {
             return Ok(None);
         }
     }
@@ -266,7 +327,11 @@ pub fn render<C: ThemeContext>(
     }
     for breakpoint in ["@mobile", "@tablet"] {
         let style = attr(&block, &["style", breakpoint])?;
-        if style.get("layout").is_some() || style["spacing"].get("blockGap").is_some() {
+        if style.get("layout").is_some()
+            || !(style["spacing"].is_null()
+                || style["spacing"].is_object()
+                || style["spacing"].as_array().is_some_and(Vec::is_empty))
+        {
             return Ok(None);
         }
     }
@@ -440,7 +505,30 @@ pub fn render<C: ThemeContext>(
             }
         }
     }
-    let input = serde_json::json!([used, has_gap, gap, skip_gap, fallback, spacing]);
+    let mut input = vec![
+        used.clone(),
+        Json::Bool(has_gap),
+        gap.clone(),
+        Json::Bool(skip_gap),
+        fallback.clone(),
+        spacing.clone(),
+    ];
+    // Viewport (`@mobile`/`@tablet`) blockGap values under the default
+    // breakpoints: isset( $viewport_style['spacing']['blockGap'] ).
+    let mut viewport_gaps = Vec::new();
+    for (breakpoint, media_query) in VIEWPORT_MEDIA_QUERIES {
+        let value = attr(&block, &["style", breakpoint, "spacing", "blockGap"])?;
+        if value.is_null() {
+            continue;
+        }
+        let value = sanitize_gap(value);
+        let mut entry = Map::new();
+        entry.insert("breakpoint".into(), Json::String(breakpoint.into()));
+        entry.insert("blockGap".into(), value.clone());
+        input.push(Json::Object(entry));
+        viewport_gaps.push((media_query, value));
+    }
+    let input = Json::Array(input);
     let input = serde_json::to_string(&input)
         .expect("layout JSON")
         .replace('/', "\\/");
@@ -546,31 +634,7 @@ pub fn render<C: ThemeContext>(
                 declarations.push(("flex-wrap".into(), "nowrap".into()));
             }
             if has_gap && !gap.is_null() && !skip_gap {
-                let combined = if gap.is_object() {
-                    ["top", "left"]
-                        .iter()
-                        .map(|side| {
-                            css_value(
-                                gap.get(side)
-                                    .filter(|value| !value.is_null())
-                                    .unwrap_or_else(|| {
-                                        fallback
-                                            .get(side)
-                                            .or_else(|| {
-                                                fallback
-                                                    .as_object()
-                                                    .and_then(|values| values.values().next())
-                                            })
-                                            .unwrap_or(&fallback)
-                                    }),
-                            )
-                        })
-                        .collect::<Result<Vec<_>, _>>()?
-                        .join(" ")
-                } else {
-                    css_value(&gap)?
-                };
-                declarations.push(("gap".into(), combined));
+                declarations.push(("gap".into(), flex_gap(&gap, &fallback)?));
             }
             let vertical = string(&used, "orientation", "horizontal") != "horizontal";
             if vertical {
@@ -618,7 +682,7 @@ pub fn render<C: ThemeContext>(
                     value.into(),
                 ));
             }
-            styles.add(selector, declarations);
+            styles.add(selector.clone(), declarations);
         }
         "grid" => grid_styles(
             &mut styles,
@@ -628,13 +692,52 @@ pub fn render<C: ThemeContext>(
             skip_gap,
             &gap,
             &fallback,
+            false,
         )?,
         _ => unreachable!(),
     }
+    // wp_get_layout_style with empty viewport_overrides and
+    // has_block_gap_override: only the gap rules, in the media query.
+    for (media_query, viewport_gap) in viewport_gaps {
+        let mut viewport = StyleStore::default();
+        match kind {
+            "default" | "constrained" => {
+                if has_gap && !skip_gap {
+                    add_gap(&mut viewport, &selector, &viewport_gap)?;
+                }
+            }
+            "flex" => {
+                if has_gap && !viewport_gap.is_null() && !skip_gap {
+                    viewport.add(
+                        selector.clone(),
+                        vec![("gap".into(), flex_gap(&viewport_gap, &fallback)?)],
+                    );
+                }
+            }
+            "grid" => grid_styles(
+                &mut viewport,
+                &selector,
+                &used,
+                has_gap,
+                skip_gap,
+                &viewport_gap,
+                &fallback,
+                true,
+            )?,
+            _ => unreachable!(),
+        }
+        for rule in viewport.0 {
+            styles.add_grouped(rule.selector, media_query.to_string(), rule.declarations);
+        }
+    }
     if !styles.0.is_empty() {
         classes.push(container);
-        for (selector, declarations) in styles.0 {
-            ctx.theme_state().layout_styles.add(selector, declarations);
+        for rule in styles.0 {
+            ctx.theme_state().layout_styles.add_grouped(
+                rule.selector,
+                rule.group,
+                rule.declarations,
+            );
         }
     }
     classes.push(format!(
@@ -687,6 +790,35 @@ fn is_empty(value: Option<&Json>) -> bool {
 
 /// The `grid` branch of layout.php::wp_get_layout_style without viewport
 /// overrides.
+/// The flex layout `gap` declaration: top and left of an object gap
+/// (falling back per side), or the single value.
+fn flex_gap(gap: &Json, fallback: &Json) -> Result<String, ThemeError> {
+    Ok(if gap.is_object() {
+        ["top", "left"]
+            .iter()
+            .map(|side| {
+                css_value(
+                    gap.get(side)
+                        .filter(|value| !value.is_null())
+                        .unwrap_or_else(|| {
+                            fallback
+                                .get(side)
+                                .or_else(|| {
+                                    fallback
+                                        .as_object()
+                                        .and_then(|values| values.values().next())
+                                })
+                                .unwrap_or(fallback)
+                        }),
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .join(" ")
+    } else {
+        css_value(gap)?
+    })
+}
+
 fn grid_styles(
     styles: &mut StyleStore,
     selector: &str,
@@ -695,6 +827,7 @@ fn grid_styles(
     skip_gap: bool,
     gap: &Json,
     fallback: &Json,
+    viewport: bool,
 ) -> Result<(), ThemeError> {
     let fallback_side = |side: &str| -> Json {
         match fallback {
@@ -761,12 +894,21 @@ fn grid_styles(
         };
         format!("repeat({placement}, minmax(min({minimum}, 100%), 1fr))")
     };
-    let mut declarations = vec![("grid-template-columns".to_string(), columns)];
-    if is_empty(column_count) || !is_empty(minimum) {
-        declarations.push(("container-type".into(), "inline-size".into()));
+    // A viewport gap override only re-emits columns that use the gap; the
+    // base layout already carries the container type, so it is not repeated.
+    if !viewport {
+        let mut declarations = vec![("grid-template-columns".to_string(), columns)];
+        if is_empty(column_count) || !is_empty(minimum) {
+            declarations.push(("container-type".into(), "inline-size".into()));
+        }
+        styles.add(selector.to_string(), declarations);
+    } else if !is_empty(column_count) && !is_empty(minimum) {
+        styles.add(
+            selector.to_string(),
+            vec![("grid-template-columns".to_string(), columns)],
+        );
     }
-    styles.add(selector.to_string(), declarations);
-    if !is_empty(column_count) && !is_empty(layout.get("rowCount")) {
+    if !viewport && !is_empty(column_count) && !is_empty(layout.get("rowCount")) {
         let rows = php_string(&layout["rowCount"])?;
         styles.add(
             selector.to_string(),

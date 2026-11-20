@@ -86,6 +86,16 @@ BLOCKS = {
         # shuffle() of identical images: the order cannot show, the markup does.
         gallery({'randomOrder': True}, IMAGE.format(id=12) + IMAGE.format(id=12)),
         gallery({'randomOrder': True}, IMAGE.format(id=13)),
+        # Viewport gaps under the default breakpoints (get_viewport_media_queries).
+        gallery({'style': {'@mobile': {'spacing': {'blockGap': '4px'}}}}),
+        gallery({'style': {'spacing': {'blockGap': '1rem'}, '@tablet': {'spacing': {'blockGap': {'left': 'var:preset|spacing|20'}}}, '@mobile': {'spacing': {'blockGap': '0'}}}}),
+        gallery({'style': {'@mobile': {'spacing': {'blockGap': None}}, '@tablet': {'spacing': {}}}}),
+        # The same viewport gaps on the layout support of other containers.
+        '<!-- wp:group {"style":{"@mobile":{"spacing":{"blockGap":"3px"}}}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"spacing":{"blockGap":"1em"},"@tablet":{"spacing":{"blockGap":"var:preset|spacing|40"}}},"layout":{"type":"constrained","contentSize":"600px"}} --><div class="wp-block-group"><p>a</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"spacing":{"blockGap":{"top":"1px","left":"2px"}}}},"layout":{"type":"flex","flexWrap":"nowrap"}} --><div class="wp-block-group"><p>a</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"spacing":{"blockGap":"0"}},"@tablet":{"spacing":{"blockGap":"calc(1px)"}}},"layout":{"type":"grid","columnCount":3,"minimumColumnWidth":"10rem"}} --><div class="wp-block-group"><p>a</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"spacing":{"blockGap":"5px"}}},"layout":{"type":"grid","columnCount":2}} --><div class="wp-block-group"><p>a</p></div><!-- /wp:group -->',
     ],
     'video': [
         '<!-- wp:video {"id":%s} --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"%s></video></figure><!-- /wp:video -->' % (id, extra)
