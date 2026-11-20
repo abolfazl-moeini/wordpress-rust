@@ -8,6 +8,7 @@
 use super::list_table::{self, Column, Sort};
 use super::options::{Request, unslash};
 use super::page::{self, Admin, esc_attr, esc_html, esc_url, lossy};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
@@ -873,6 +874,16 @@ fn gmt_timestamp(value: &[u8]) -> Result<i64> {
         .map(|d| d.and_utc().timestamp())
         .map_err(|_| "unparseable request date".to_string())
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen::get_post("export-personal-data.php", |ctx, _, query| {
+        serve(ctx, query, EXPORT)
+    }),
+    Screen::get_post("erase-personal-data.php", |ctx, _, query| {
+        serve(ctx, query, ERASE)
+    }),
+];
 
 /// export-personal-data.php / erase-personal-data.php.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str, k: Kind) -> Result<Response> {

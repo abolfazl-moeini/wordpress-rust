@@ -9,6 +9,7 @@ use super::options::Request;
 use super::page::{esc_attr, esc_html, esc_url, option_bytes};
 use super::permalink_template as template;
 use super::profile::nonce_field;
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
@@ -137,6 +138,12 @@ fn flush_rewrite_rules(ctx: &mut Ctx) -> Result<()> {
     wprs_options::update(ctx, "rewrite_rules", rules, &Value::Null).map_err(|e| e.to_string())?;
     Ok(())
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get_post(
+    "options-permalink.php",
+    |ctx, _, query| serve(ctx, query),
+)];
 
 /// options-permalink.php for GET and its form POST.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {

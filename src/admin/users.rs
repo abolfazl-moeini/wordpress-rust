@@ -5,6 +5,7 @@ use super::list_table::{self, Column, Sort, number};
 use super::options::{Request, unslash};
 use super::page::{self, Admin, esc_attr, esc_html, esc_url, lossy, option};
 use super::profile::nonce_field;
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
@@ -643,6 +644,11 @@ const KNOWN: &[&str] = &[
     "submit",
     "bulk_action",
 ];
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("users.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 /// users.php.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {

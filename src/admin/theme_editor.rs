@@ -8,6 +8,7 @@
 //! 501 (docs/DEVIATIONS.md).
 use super::options::Request;
 use super::page::{self, esc_attr, esc_html, esc_url, lossy, nonce};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use std::path::{Path, PathBuf};
@@ -131,6 +132,11 @@ fn tree(
     }
     Ok(out)
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("theme-editor.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;

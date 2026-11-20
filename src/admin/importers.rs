@@ -4,6 +4,7 @@
 //! shows it when that request fails.
 use super::options::Request;
 use super::page::{self, esc_attr, esc_html, esc_url, lossy, nonce};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -62,6 +63,10 @@ const POPULAR: [(&str, &str, &str, &str, &str); 7] = [
         "wordpress",
     ),
 ];
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] =
+    &[Screen::get("import.php", |ctx, _, query| serve(ctx, query))];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;

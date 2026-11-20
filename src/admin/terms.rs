@@ -5,6 +5,7 @@
 use super::options::{Request, unslash};
 use super::page::{self, Admin, esc_attr, esc_html, esc_url, lossy, nonce, option};
 use super::profile::nonce_field;
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
@@ -831,6 +832,12 @@ fn screen_options(table: &TermsTable) -> String {
         table.per_page
     )
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen::get_post("edit-tags.php", |ctx, _, query| serve(ctx, query)),
+    Screen::get("term.php", |ctx, _, query| term_screen(ctx, query)),
+];
 
 /// edit-tags.php: the list screen, with its redirects and die pages.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
