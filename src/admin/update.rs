@@ -203,8 +203,22 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
                     .get(&Key::from_bytes(name.as_bytes().to_vec()))
                     .is_some()
             };
-            if has("failure") || has("success") {
-                return unsupported("the plugin reactivation frame (iframe_header)");
+            if has("failure") {
+                // The frame includes the plugin file with display_errors on.
+                return unsupported("the plugin reactivation failure frame");
+            }
+            if has("success") {
+                admin.drop_admin_bar(ctx);
+                admin.enqueue_script("wp-a11y")?;
+                let mut body = page::iframe_header(ctx, &mut admin, "Plugin Reactivation")?;
+                body.extend_from_slice(b"<p>Plugin reactivated successfully.</p>");
+                body.extend(page::iframe_footer(ctx, &mut admin)?);
+                let headers = page::response_headers(ctx, &admin)?;
+                return Ok(Response {
+                    status: 200,
+                    headers,
+                    body,
+                });
             }
             // activate_plugin() of a plugin that is not installed fails
             // validate_plugin(); the success redirect follows either way.
