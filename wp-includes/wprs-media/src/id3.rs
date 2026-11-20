@@ -1930,10 +1930,10 @@ fn read_audio_metadata_inner(
                 let mut seen: Vec<i64> = bitrates.iter().skip(1).take(50).copied().collect();
                 seen.sort_unstable();
                 seen.dedup();
-                if let [only] = seen[..] {
-                    if (vbr - only as f64).abs() / (only as f64) < 0.01 {
-                        mode = "cbr";
-                    }
+                if let [only] = seen[..]
+                    && (vbr - only as f64).abs() / (only as f64) < 0.01
+                {
+                    mode = "cbr";
                 }
             }
         }
