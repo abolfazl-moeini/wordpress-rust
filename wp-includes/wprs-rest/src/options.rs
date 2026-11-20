@@ -28,6 +28,9 @@ const PORTED: &[&str] = &[
     crate::font_families::FAMILIES,
     crate::font_families::FAMILY,
     crate::font_families::FACES,
+    // The block editor's api-fetch batching asks for the batch route's
+    // maxItems with OPTIONS; it has no schema, only endpoint arguments.
+    "/batch/v1",
 ];
 
 fn schemas() -> &'static Vec<(String, serde_json::Value)> {

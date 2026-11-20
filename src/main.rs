@@ -16,6 +16,7 @@ mod html_vectors;
 mod install;
 mod login;
 mod login_post;
+mod opml;
 mod option_vectors;
 mod parity;
 mod render_vectors;
@@ -212,6 +213,10 @@ struct Ctx {
     /// A configured constant that changes REST post writes (trash, revisions)
     /// in ways not ported yet.
     unported_write_constant: Option<&'static str>,
+    /// DISABLE_WP_CRON is configured.
+    disable_wp_cron: bool,
+    /// The configured WordPress constants (`[wordpress]`).
+    wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
     /// WP_HTTP_BLOCK_EXTERNAL: outbound HTTP to other hosts fails as
     /// WP_Http::block_request() makes it (wprs has no HTTP client otherwise).
     block_external_http: bool,
@@ -385,6 +390,8 @@ struct Boot {
     secrets: Arc<wprs_auth::cookie::Secrets>,
     unported_login_constant: Option<&'static str>,
     unported_write_constant: Option<&'static str>,
+    disable_wp_cron: bool,
+    wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
     /// WP_HTTP_BLOCK_EXTERNAL: outbound HTTP to other hosts fails as
     /// WP_Http::block_request() makes it (wprs has no HTTP client otherwise).
     block_external_http: bool,
@@ -525,15 +532,16 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
-    let request_headers: Vec<(String, Vec<u8>)> = ["content-disposition", "content-md5"]
-        .iter()
-        .filter_map(|name| {
-            request
-                .headers()
-                .get(*name)
-                .map(|value| (name.to_string(), value.as_bytes().to_vec()))
-        })
-        .collect();
+    let request_headers: Vec<(String, Vec<u8>)> =
+        ["content-disposition", "content-md5", "authorization"]
+            .iter()
+            .filter_map(|name| {
+                request
+                    .headers()
+                    .get(*name)
+                    .map(|value| (name.to_string(), value.as_bytes().to_vec()))
+            })
+            .collect();
     let content_type = request
         .headers()
         .get("content-type")
@@ -612,6 +620,8 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             accept,
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
+            disable_wp_cron: state.disable_wp_cron,
+            wp_constants: Arc::clone(&state.wp_constants),
             block_external_http: state.block_external_http,
             show_post_preview: false,
             comment_status_notify: false,
@@ -750,6 +760,8 @@ fn start(
             .iter()
             .copied()
             .find(|name| config.constant(name).is_some()),
+        disable_wp_cron: disable_cron,
+        wp_constants: Arc::new(config.wordpress.clone()),
         block_external_http: config
             .constant("WP_HTTP_BLOCK_EXTERNAL")
             .is_some_and(config::Constant::to_bool),
@@ -998,9 +1010,21 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             let config = config::Config::read(&config)?;
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
-            let paths: Vec<String> = serde_json::from_str(&std::fs::read_to_string(paths)?)?;
+            let items: Vec<serde_json::Value> =
+                serde_json::from_str(&std::fs::read_to_string(paths)?)?;
             let mut out = Vec::new();
-            for path in paths {
+            for item in items {
+                // A {id, args} object is a WP_Query arguments case.
+                let (path, args) = match item {
+                    serde_json::Value::String(path) => (path, None),
+                    serde_json::Value::Object(mut case) => (
+                        case.remove("id")
+                            .and_then(|v| v.as_str().map(str::to_string))
+                            .unwrap_or_default(),
+                        Some(case.remove("args").unwrap_or(serde_json::Value::Null)),
+                    ),
+                    _ => continue,
+                };
                 let mut ctx = Ctx {
                     method: "GET".into(),
                     utf8_charset: None,
@@ -1036,6 +1060,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     accept: None,
                     unported_login_constant: None,
                     unported_write_constant: None,
+                    disable_wp_cron: false,
+                    wp_constants: Default::default(),
                     block_external_http: false,
                     show_post_preview: false,
                     comment_status_notify: false,
@@ -1048,6 +1074,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     wprs_blocks::render::register_defaults(&mut hooks);
                     wprs_feeds::content::register_defaults(&mut hooks);
                     ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
+                }
+                if let Some(args) = args {
+                    out.push(query_args_check(&mut ctx, &path, args));
+                    continue;
                 }
                 out.push(query_check(
                     &mut ctx,
@@ -1123,6 +1153,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 accept: None,
                 unported_login_constant: None,
                 unported_write_constant: None,
+                disable_wp_cron: false,
+                wp_constants: Default::default(),
                 block_external_http: false,
                 show_post_preview: false,
                 comment_status_notify: false,
@@ -1203,6 +1235,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 accept: None,
                 unported_login_constant: None,
                 unported_write_constant: None,
+                disable_wp_cron: false,
+                wp_constants: Default::default(),
                 block_external_http: false,
                 show_post_preview: false,
                 comment_status_notify: false,
@@ -1398,6 +1432,12 @@ impl wprs_formatting::OptionSanitizeContext for Ctx {
     ) -> Result<bool, wprs_formatting::SanitizeError<Self::Error>> {
         wprs_auth::roles::exists(self, role).map_err(wprs_formatting::SanitizeError::Context)
     }
+    fn setting_stored_value(
+        &mut self,
+        option: &str,
+    ) -> Result<wprs_php::Value, wprs_formatting::SanitizeError<Self::Error>> {
+        wprs_options::get(self, option, None).map_err(wprs_formatting::SanitizeError::Context)
+    }
 }
 
 impl wprs_model::RowContext for Ctx {
@@ -1546,6 +1586,8 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         accept: None,
         unported_login_constant: None,
         unported_write_constant: None,
+        disable_wp_cron: false,
+        wp_constants: Default::default(),
         block_external_http: false,
         show_post_preview: false,
         comment_status_notify: false,
@@ -1739,6 +1781,25 @@ fn date_query_check(
     Ok(serde_json::Value::Array(out))
 }
 
+/// `new WP_Query( $args )` for a JSON argument object: the request SQL, the
+/// post IDs and the counts.
+fn query_args_check(ctx: &mut Ctx, id: &str, args: serde_json::Value) -> serde_json::Value {
+    let wprs_php::Value::Array(vars) = wprs_php::Value::from_json(args) else {
+        return json!({"id": id, "error": "arguments are not an object"});
+    };
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    if let Err(error) = query.query(ctx, vars) {
+        return json!({"id": id, "error": error.to_string()});
+    }
+    json!({
+        "id": id,
+        "request": query.request,
+        "posts": query.posts.iter().map(wprs_query::wp_query::post_id).collect::<Vec<_>>(),
+        "found_posts": query.found_posts,
+        "max_num_pages": query.max_num_pages,
+    })
+}
+
 fn query_check(
     ctx: &mut Ctx,
     path: &str,
@@ -1929,6 +1990,19 @@ impl wprs_theme::ThemeContext for Ctx {
     }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
+    fn image_lightbox(
+        &mut self,
+        block: &wprs_blocks::Block,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        let context = wprs_blocks::render::RenderContext::render_state(self)
+            .context
+            .clone();
+        wprs_theme::lightbox::render(self, block, content, &context)
+            .map(Some)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn process_interactivity(
         &mut self,
         block: &wprs_blocks::Block,
@@ -2201,8 +2275,23 @@ impl wprs_rest::RestContext for Ctx {
     fn unported_write_constant(&self) -> Option<&'static str> {
         self.unported_write_constant
     }
+    fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
+        admin::site_health_test(self, check)
+    }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
+    }
+    fn insert_rest_comment(
+        &mut self,
+        comment: &wprs_rest::NewRestComment,
+    ) -> Result<wprs_rest::CommentInsert, String> {
+        comment_post::insert_rest_comment(self, comment)
+    }
+    fn update_rest_comment(
+        &mut self,
+        update: &wprs_rest::RestCommentUpdate,
+    ) -> Result<bool, String> {
+        comment_post::update_rest_comment(self, update)
     }
     fn comment_status_notify_check(
         &mut self,
@@ -2643,6 +2732,41 @@ fn wp_redirect_admin_locations(
     Ok(None)
 }
 
+/// The PHP files in the WordPress root directory.
+const ROOT_PHP_FILES: &[&str] = &[
+    "/index.php",
+    "/wp-activate.php",
+    "/wp-blog-header.php",
+    "/wp-comments-post.php",
+    "/wp-config-sample.php",
+    "/wp-config.php",
+    "/wp-cron.php",
+    "/wp-links-opml.php",
+    "/wp-load.php",
+    "/wp-login.php",
+    "/wp-mail.php",
+    "/wp-settings.php",
+    "/wp-signup.php",
+    "/wp-trackback.php",
+    "/xmlrpc.php",
+];
+
+/// A request the web server hands to index.php (WordPress's rewrite rules
+/// send what is not a file or directory there) although it looks like
+/// another entry point: a root-level `.php` name that is not a file, or a
+/// core directory without its trailing slash. Encoded and dot-segment
+/// paths stay refused.
+fn reaches_index(path: &str) -> bool {
+    if matches!(path, "/wp-admin" | "/wp-content" | "/wp-includes") {
+        return true;
+    }
+    path.ends_with(".php")
+        && path.len() > ".php".len() + 1
+        && path[1..].bytes().all(|c| c != b'/' && c != b'%')
+        && !path.starts_with("/.")
+        && !ROOT_PHP_FILES.contains(&path)
+}
+
 fn dispatch(
     ctx: &mut Ctx,
     path: &str,
@@ -2665,6 +2789,9 @@ fn dispatch(
     if path == "/wp-cron.php" {
         return cron::serve(ctx, query);
     }
+    if path == "/wp-links-opml.php" {
+        return opml::serve(ctx);
+    }
     if let Some(response) = admin::serve(ctx, path, query)? {
         return Ok(Some(response));
     }
@@ -2676,7 +2803,7 @@ fn dispatch(
         || path.starts_with("/wp-admin")
         || path.starts_with("/wp-content/")
         || path.starts_with("/wp-includes/");
-    if other_entry_point {
+    if other_entry_point && !reaches_index(path) {
         return Ok(None);
     }
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {

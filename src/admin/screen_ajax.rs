@@ -12,7 +12,10 @@ use wprs_feeds::Response;
 use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, PhpArray, Value};
 
-const ACTIONS: [&str; 7] = [
+const ACTIONS: [&str; 10] = [
+    "health-check-dotorg-communication",
+    "health-check-background-updates",
+    "health-check-loopback-requests",
     "get-revision-diffs",
     "health-check-site-status-result",
     "closed-postboxes",
@@ -66,6 +69,9 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "meta-box-order" => meta_box_order(ctx, &request)?,
         "get-community-events" => community_events(ctx, &request)?,
         "health-check-site-status-result" => site_status_result(ctx, &request)?,
+        "health-check-dotorg-communication"
+        | "health-check-background-updates"
+        | "health-check-loopback-requests" => health_check_test(ctx, &request, action)?,
         "get-revision-diffs" => {
             let reply = super::revision::ajax_diffs(ctx, &request)?;
             json(ctx, super::page::wp_json_encode(&reply).as_bytes())?
@@ -360,4 +366,24 @@ fn site_status_result(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     )
     .map_err(|e| e.to_string())?;
     json(ctx, b"{\"success\":true}")
+}
+
+/// The deprecated wp_ajax_health_check_{dotorg_communication,
+/// background_updates,loopback_requests}(): _doing_it_wrong(), then the
+/// test as wp_send_json_success().
+fn health_check_test(ctx: &mut Ctx, request: &Request, action: &str) -> Result<Response> {
+    require_unhooked(ctx, "doing_it_wrong_run")?;
+    require_unhooked(ctx, "doing_it_wrong_trigger_error")?;
+    if !ajax_nonce_ok(ctx, request, "health-check-site-status", "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !wprs_auth::capabilities::current_user_can(ctx, b"view_site_health_checks", &[])
+        .map_err(|e| e.to_string())?
+    {
+        return json(ctx, b"{\"success\":false}");
+    }
+    let check = action.trim_start_matches("health-check-").replace('-', "_");
+    let result = super::site_health::async_test(ctx, &check)?;
+    let reply = serde_json::json!({"success": true, "data": result});
+    json(ctx, super::page::wp_json_encode(&reply).as_bytes())
 }

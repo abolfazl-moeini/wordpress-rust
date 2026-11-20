@@ -193,6 +193,29 @@ def ensure_shared():
     return c
 
 
+def write_config(c):
+    """This instance's reference wp-config.php, rewritten only when it changed
+    (start runs it too, so an existing instance picks up a new define)."""
+    defines = {
+        'DB_NAME': instance.REFERENCE_DB, 'DB_USER': 'wprs_reference',
+        'DB_PASSWORD': c['reference_password'], 'DB_HOST': f'127.0.0.1:{instance.MYSQL_PORT}',
+        'DB_CHARSET': 'utf8mb4', 'DB_COLLATE': '', 'WP_HOME': URL, 'WP_SITEURL': URL,
+        'DISABLE_WP_CRON': True, 'AUTOMATIC_UPDATER_DISABLED': True,
+        'WP_AUTO_UPDATE_CORE': False,
+        # ADR 0015: wprs runs with WP_HTTP_BLOCK_EXTERNAL (harness/runner.py);
+        # the reference defines it too, so code that reads the constant (Site
+        # Health's HTTP requests test) sees the same configuration.
+        'WP_HTTP_BLOCK_EXTERNAL': True, **c['salts']
+    }
+    def literal(value):
+        return ('true' if value else 'false') if isinstance(value, bool) else "'" + value.replace("'", "\\'") + "'"
+    content = ('<?php\n' + '\n'.join(
+        f"define('{key}', {literal(value)});" for key, value in defines.items()) +
+        "\n$table_prefix = 'wp_';\nif (!defined('ABSPATH')) { define('ABSPATH', __DIR__ . '/'); }\nrequire_once ABSPATH . 'wp-settings.php';\n")
+    if not (SITE / 'wp-config.php').exists() or (SITE / 'wp-config.php').read_text() != content:
+        private_file(SITE / 'wp-config.php', content)
+
+
 def ensure_instance(c):
     """This instance's two databases and its own copy of the reference site."""
     LOCAL.mkdir(parents=True, exist_ok=True)
@@ -201,18 +224,7 @@ def ensure_instance(c):
             f"GRANT ALL ON `{database}`.* TO '{user}'@'127.0.0.1';")
     if not SITE.exists():
         shutil.copytree(ROOT / 'reference/wordpress', SITE)
-    defines = {
-        'DB_NAME': instance.REFERENCE_DB, 'DB_USER': 'wprs_reference',
-        'DB_PASSWORD': c['reference_password'], 'DB_HOST': f'127.0.0.1:{instance.MYSQL_PORT}',
-        'DB_CHARSET': 'utf8mb4', 'DB_COLLATE': '', 'WP_HOME': URL, 'WP_SITEURL': URL,
-        'DISABLE_WP_CRON': True, 'AUTOMATIC_UPDATER_DISABLED': True,
-        'WP_AUTO_UPDATE_CORE': False, **c['salts']
-    }
-    def literal(value):
-        return ('true' if value else 'false') if isinstance(value, bool) else "'" + value.replace("'", "\\'") + "'"
-    private_file(SITE / 'wp-config.php', '<?php\n' + '\n'.join(
-        f"define('{key}', {literal(value)});" for key, value in defines.items()) +
-        "\n$table_prefix = 'wp_';\nif (!defined('ABSPATH')) { define('ABSPATH', __DIR__ . '/'); }\nrequire_once ABSPATH . 'wp-settings.php';\n")
+    write_config(c)
     (SITE / 'wprs-native-health.txt').write_text(health_marker())
     installed = subprocess.run([PHP, WP, f'--path={SITE}', 'core', 'is-installed'],
                                capture_output=True).returncode == 0
@@ -314,6 +326,7 @@ def main():
         if (SITE / 'wp-config.php').exists() and (SHARED / 'credentials.json').exists():
             require_tools()
             start_mysql()
+            write_config(json.loads((SHARED / 'credentials.json').read_text()))
             install_reference_plugins()
             start_http()
             check()

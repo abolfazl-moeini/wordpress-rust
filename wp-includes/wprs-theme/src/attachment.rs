@@ -380,7 +380,7 @@ fn image_downsize<C: ThemeContext>(
 }
 
 /// wp_calculate_image_srcset for the unedited image metadata.
-fn calculate_srcset<C: ThemeContext>(
+pub(crate) fn calculate_srcset<C: ThemeContext>(
     ctx: &mut C,
     size: (i64, i64),
     src: &[u8],

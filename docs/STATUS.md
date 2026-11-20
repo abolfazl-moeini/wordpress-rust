@@ -30,13 +30,14 @@ capabilities) and M5 (REST reads).
 - Foundations: PHP value semantics, stored-value JSON codec, database
   session, hooks, object cache, options, transients, sanitizers, escaping,
   KSES, UTF-8, URL parsing, HTML decoder and tag processor, block parser.
-- Main queries include date archives, hierarchical page paths and author slugs.
+- Main queries: dates, page paths, authors, attachments, full tax and meta
+  queries, title/comment_count/password vars; WP_User_Query (REST users).
 - Auth: salts, password hashes, nonces, auth cookies, capabilities
   (`map_meta_cap`, `has_cap`, `user_can`).
 - REST: posts, pages, users, terms, comments, types, taxonomies and statuses
   reads; logged-in collections and `context=edit`; draft create/update with
-  revisions, trash and force-delete (writes verified with database-state
-  comparison).
+  revisions, trash and force-delete; comment create/update/trash/delete
+  (not notes); wp-links-opml.php (writes verified with database state).
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
   builders and canonical redirects (unit postname variant: 420 of 698 sampled
   HTTP cases pass); pretty comment links and speculative-loading scripts.
@@ -54,11 +55,12 @@ capabilities) and M5 (REST reads).
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
-- Media: REST/admin uploads (EXIF/IPTC, non-ASCII names, untagged CBR MP3 and
-  H.264 MP4), update, delete, post-process, sideload; upload.php; attachment
-  post.php incl. audio/video; media modal Ajax; [gallery]/[audio]/[video]/
-  [playlist] with mediaelement (`media:upload`, 194 programs). Refused: EXIF
-  rotation, image editing, tagged/VBR media, YouTube/Vimeo, upload errors.
+- Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
+  text tags in any encoding, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+  media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
+  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 230
+  programs). Refused: local-URL oEmbeds, cover art and other ID3 frames,
+  VBR media, YouTube/Vimeo.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
@@ -100,7 +102,7 @@ capabilities) and M5 (REST reads).
   child faces and files), font face uploads (woff/woff2/ttf/otf into
   uploads/fonts) and deletes, font collections (none registered: Google Fonts
   deviation). Classic menu to navigation conversion waits on nav menu items.
-- Core admin (`admin:core` 57 screens, `admin:core-writes` 95 programs):
+- Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
   after_switch_theme (deleting compiled-in themes refuses); plugins.php for a
@@ -108,8 +110,14 @@ capabilities) and M5 (REST reads).
   refuse); import.php; About pages; moderation.php, admin-post.php,
   press-this.php, link pages, upgrade.php; revision.php with the Text_Diff
   engine, restore and the get-revision-diffs Ajax (revisioned footnotes
-  refuse). admin_init update checks run offline. Next: update-core.php,
-  then Site Health (owner rules of 2026-11-19). link.php and logged-out
+  refuse); update-core.php offline (no offers, stored last-checked time,
+  offline re-check and update no-ops; update frames refuse). admin_init
+  update checks run offline; site-health.php Status tab (runtime tests
+  report wprs facts), its REST tests and Ajax, the Info tab. Next:
+  Site Health directory sizes. plugin-editor.php shows its no-plugins
+  notice; theme-editor.php refuses (compiled-in themes).
+  plugin-install.php, theme-install.php and update.php's installs are ported
+  offline; update.php upgrades and uploads refuse. link.php and logged-out
   admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).

@@ -394,7 +394,8 @@ pub(crate) fn nonce_field(ctx: &mut Ctx, action: &str, name: &str) -> Result<Str
     } else {
         uri
     };
-    let referer = esc_attr(ctx, &uri)?;
+    // wp_referer_field(): esc_url( $request_url ).
+    let referer = super::page::esc_url(ctx, &uri)?;
     let name = esc_attr(ctx, name.as_bytes())?;
     Ok(format!(
         "<input type=\"hidden\" id=\"{name}\" name=\"{name}\" value=\"{value}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />"

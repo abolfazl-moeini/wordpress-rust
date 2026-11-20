@@ -251,3 +251,43 @@ pub(crate) fn upgrade(ctx: &mut Ctx, query: &str) -> Result<Response> {
         body: body.into_bytes(),
     })
 }
+
+/// plugin-editor.php with no plugins installed (docs/DEVIATIONS.md, "No PHP
+/// plugins are installed"): the "no plugins" notice.
+pub(crate) fn plugin_editor(ctx: &mut Ctx) -> Result<Response> {
+    let mut admin = match super::screens::bootstrap(ctx, "plugin-editor.php", "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    if !admin.can(ctx, "edit_plugins")? {
+        return super::screens::die(
+            ctx,
+            &admin,
+            "Sorry, you are not allowed to edit plugins for this site.",
+            None,
+            500,
+        );
+    }
+    if super::page::option(ctx, "active_plugins")?.to_bool() {
+        return unsupported("active plugins");
+    }
+    for hook in [
+        "wp_admin_notice",
+        "wp_admin_notice_args",
+        "wp_admin_notice_markup",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    admin.title = "Edit Plugins".into();
+    admin.parent_file = "plugins.php".into();
+    let menu_html = super::menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    body.extend(b"\t<div class=\"wrap\">\n\t\t<h1>Edit Plugins</h1>\n\t\t<div id=\"message\" class=\"notice error\"><p>No plugins are currently available.</p></div>\t</div>\n\t");
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}

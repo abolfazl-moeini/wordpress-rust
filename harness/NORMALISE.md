@@ -90,7 +90,8 @@ Focused live-clock contracts:
   databases hold exactly one `_edit_lock` row for a post, for the same user,
   with times at most two seconds apart, the target row is set to the
   reference value before the comparison. Lock presence, the user and every
-  other row stay exact (owner-delegated 2026-11-20).
+  other row stay exact (owner-delegated 2026-11-20). The `site-editor:*` suite
+  applies the same rule to its post editor screens.
 
 - HTTP cases (`http:*`) request the two servers one after the other. A
   cookie-clearing Set-Cookie (Max-Age=0, Expires = `time() - YEAR_IN_SECONDS`,
@@ -153,6 +154,17 @@ Upload error notice ids (integrator decision 2026-11-20, owner delegated):
   on every request; the prefixes, the rest of the notice and the script must
   match exactly.
 
+Image lightbox ids (owner delegated 2026-11-20):
+
+- In `editor:*` flow steps whose body renders an image lightbox
+  (`wp-lightbox-container`), each 13-hex-digit id found after `data-wp-key="`
+  or in the `imageId` context is replaced, on both sides, by
+  `<uniqid-N>` numbered by first appearance, everywhere it occurs (the
+  context, the key and the `core/image` state metadata).
+  block_core_image_render_lightbox names images with PHP's uniqid(), a
+  microsecond wall-clock value; the number of ids, their order, the markup,
+  the state and the footer overlay must match exactly.
+
 Captured mail (owner-approved 2026-11-18):
 
 - Suites that trigger `wp_mail` compare every captured message: the reference
@@ -183,3 +195,35 @@ Personal data export archives (owner delegated to the integrator, approved
   each side's value is proven equal to its archive name, and the target's
   name is replaced by the reference's in its export email and in the Ajax
   response's `url`. Nothing else is normalised.
+- Site Health runtime tests (docs/DEVIATIONS.md, "Site Health reports wprs
+  runtime facts"): in a `var SiteHealth = {...};` script's
+  `site_status.direct` list and in a JSON response that is a single Site
+  Health test result (or `{"success":true,"data":<result>}`), the results
+  whose `test` is one of `php_version`,
+  `php_extensions`, `php_default_timezone`, `php_sessions`, `ssl_support`,
+  `file_uploads`, `opcode_cache`, `available_updates_disk_space`,
+  `update_temp_backup_writable`, `autoloaded_options`, `dotorg_communication`,
+  `background_updates` or `page_cache` keep their keys, key
+  order, `test`, `status` and `badge` exact; their `label`, `description` and
+  `actions` text is replaced by `{runtime}`. Scripts with no such result are
+  compared byte for byte as before. Every other test result is exact.
+- Site Health Info runtime fields (docs/DEVIATIONS.md, "Site Health reports
+  wprs runtime facts"): on a page with the Info tab's accordion and clipboard
+  button, the table bodies of the `wp-media` and `wp-server` sections and
+  those sections' bodies in the `data-clipboard-text` attribute are replaced
+  by `{runtime}`, as are the values of the rows "Communication with
+  WordPress.org" (wp-core: its text names the address DNS gave), "Database
+  Extension", "Client version", "Database username", "Database host",
+  "Database name" (wp-database) and "WP_HOME", "WP_SITEURL",
+  "WP_MEMORY_LIMIT", "WP_MAX_MEMORY_LIMIT" (wp-constants: the harness defines
+  the URL constants only in the reference's wp-config), and the clipboard
+  lines `extension`, `client_version`, `WP_HOME`, `WP_SITEURL`,
+  `WP_MEMORY_LIMIT` and `WP_MAX_MEMORY_LIMIT`. Section headings, row labels,
+  counts and every other value are exact.
+
+- `wp-links-opml.php` prints `gmdate( 'D, d M Y H:i:s' )` as its
+  `<dateCreated>`. When each canonical XML body carries exactly one, both parse
+  and they lie within five seconds, the wprs value is aligned to the reference
+  before comparison. Only that one element of that one entry point moves;
+  headers, the rest of the body and every other case stay exact
+  (owner-delegated 2026-11-19).
