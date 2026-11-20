@@ -126,6 +126,18 @@ def mp3_lame(headers, first=b'\x90\x00', mono=False, tag=b'Xing', version=b'LAME
     return stream[:at] + lame + stream[at + len(lame):]
 
 
+def id3v2_raw_tag(frames, version=3):
+    """An ID3v2.3/2.4 tag of frames given as (frame id, body bytes)."""
+    def size(n, synchsafe):
+        if synchsafe:
+            return bytes([(n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f])
+        return struct.pack('>I', n)
+    body = b''
+    for fid, data in frames:
+        body += fid.encode() + size(len(data), version == 4) + b'\x00\x00' + data
+    return b'ID3' + bytes([version, 0, 0]) + size(len(body), True) + body
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -1021,6 +1033,26 @@ def programs(data):
                                                              mono=True, method=4, quality=30, version=b'LAME3.100'),
                                      'audio/mpeg'),
                                  get('/wp/v2/media/{last}&context=edit')]),
+        # TXXX/WXXX/URL frames add comments (text, url_user, url_file, ...);
+        # PRIV and unnamed frames add none.
+        ('async-mp3-id3v2-user-frames', [async_upload(data, 'userframes.mp3', id3v2_raw_tag([
+                                              ('TIT2', b'\x00User frames'),
+                                              ('TXXX', b'\x00skip\x000'),
+                                              ('TXXX', b'\x00mood\x00Calm  '),
+                                              ('WXXX', b'\x00site\x00http://example.org/a?b=1'),
+                                              ('PRIV', b'owner\x00\x01\x02\x03'),
+                                              ('WOAF', b'  http://example.org/file  '),
+                                              ('WCOP', b'http://example.org/copy'),
+                                              ('WQQQ', b'http://example.org/unnamed')])
+                                              + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                         ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-user-frames', [raw('userframes24.mp3', id3v2_raw_tag([
+                                            ('TIT2', b'\x03Wide user frames'),
+                                            ('TXXX', b'\x03d\x00Zo\xc3\xab \xe2\x9c\x93'),
+                                            ('WXXX', b'\x03d\x00http://example.org/x'),
+                                            ('WPUB', b'http://example.org/pub')], version=4)
+                                            + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

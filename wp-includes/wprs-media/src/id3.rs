@@ -224,6 +224,22 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
             at += 10 + length;
             continue;
         }
+        if let Some((name, value)) = link_or_user_text(version, id, frame)? {
+            if value.contains(['<', '&', '>']) {
+                return unsupported("ID3v2 text with markup");
+            }
+            if !comments.iter().any(|(n, _)| *n == name) {
+                comments.push((name, value));
+            }
+            at += 10 + length;
+            continue;
+        }
+        if matches!(id, b"PRIV" | b"TXXX" | b"WXXX") || id[0] == b'W' {
+            // PRIV and unnamed URL frames add no comment; a TXXX/WXXX/URL
+            // frame with no value (link_or_user_text() None) adds none.
+            at += 10 + length;
+            continue;
+        }
         let Some((_, name)) = TEXT_FRAMES.iter().find(|(fid, _)| fid.as_slice() == id) else {
             if id[0] == b'T'
                 && id != b"TXXX"
@@ -680,6 +696,99 @@ fn comment_text(version: u8, frame: &[u8]) -> Result<Option<String>, MediaError>
         return unsupported("ID3v2 comments with nulls");
     }
     Ok(Some(value))
+}
+
+/// URL frames with a FrameNameShortLookup() name, and the TXXX/WXXX frames.
+const URL_FRAMES: &[(&[u8; 4], &str)] = &[
+    (b"WCOM", "commercial_information"),
+    (b"WCOP", "copyright"),
+    (b"WOAF", "url_file"),
+    (b"WOAR", "url_artist"),
+    (b"WOAS", "url_source"),
+    (b"WORS", "url_station"),
+    (b"WPAY", "url_payment"),
+    (b"WPUB", "url_publisher"),
+];
+
+/// getID3's TXXX, WXXX and W??? branches: the comment a frame adds, as
+/// (name, value), None when it adds none or is another frame. TXXX keeps
+/// its trimmed text after the terminated description under "text"; WXXX
+/// keeps the ISO-8859-1 URL after its description under "url_user"; the
+/// other URL frames keep their trimmed ISO-8859-1 data. Empty and "0"
+/// values add nothing. Frames getID3 would warn about or mis-split refuse.
+fn link_or_user_text(
+    version: u8,
+    id: &[u8],
+    frame: &[u8],
+) -> Result<Option<(&'static str, String)>, MediaError> {
+    let latin1 = |bytes: &[u8]| bytes.iter().map(|b| char::from(*b)).collect::<String>();
+    let trim = |s: &str| {
+        s.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])
+            .to_string()
+    };
+    let name = if id == b"TXXX" {
+        "text"
+    } else if id == b"WXXX" {
+        "url_user"
+    } else if let Some((_, name)) = URL_FRAMES.iter().find(|(fid, _)| fid.as_slice() == id) {
+        name
+    } else {
+        return Ok(None);
+    };
+    let value = if name == "text" || name == "url_user" {
+        let Some(&encoding) = frame.first() else {
+            return unsupported("empty ID3v2 user frames");
+        };
+        if encoding > 3 || (version == 3 && encoding > 1) {
+            return unsupported("ID3v2 user frames with invalid text encodings");
+        }
+        let terminator: &[u8] = if matches!(encoding, 1 | 2) {
+            &[0, 0]
+        } else {
+            &[0]
+        };
+        let Some(found) = frame[1..]
+            .windows(terminator.len())
+            .position(|w| w == terminator)
+        else {
+            return unsupported("ID3v2 user frames without a description terminator");
+        };
+        let mut end = 1 + found;
+        if frame.get(end + terminator.len()) == Some(&0) {
+            end += 1;
+        }
+        let data = frame.get(end + terminator.len()..).unwrap_or_default();
+        if name == "text" {
+            let data = data.strip_suffix(terminator).unwrap_or(data);
+            if data.is_empty() || data == b"0" {
+                return Ok(None);
+            }
+            let text = match encoding {
+                0 => latin1(data),
+                3 => match std::str::from_utf8(data) {
+                    Ok(t) => t.to_string(),
+                    Err(_) => return unsupported("invalid UTF-8 ID3v2 user text"),
+                },
+                _ => utf16(encoding, data)?,
+            };
+            trim(&text)
+        } else {
+            if data.is_empty() || data == b"0" {
+                return Ok(None);
+            }
+            latin1(data)
+        }
+    } else {
+        let text = trim(&latin1(frame));
+        if text.is_empty() || text == "0" {
+            return Ok(None);
+        }
+        text
+    };
+    if value.contains('\0') {
+        return unsupported("ID3v2 user frames with nulls");
+    }
+    Ok(Some((name, value)))
 }
 
 /// getID3 module.tag.id3v2 for a T??? frame body after its encoding byte:
@@ -1770,6 +1879,94 @@ mod tests {
             vec![("comment", "Hi".to_string())]
         );
         assert_eq!(comment_text(3, b"\x00en").unwrap(), None);
+    }
+
+    /// Each case was read back through getID3 (same frames, comments listed).
+    #[test]
+    fn user_text_and_url_frames() {
+        let t = |frames: &[(&[u8; 4], &[u8])]| {
+            let frames: Vec<(&[u8; 4], Vec<u8>)> =
+                frames.iter().map(|(i, d)| (*i, d.to_vec())).collect();
+            audio_tags(&tag(3, &frames)).unwrap()
+        };
+        let s = |name: &'static str, v: &str| (name, v.to_string());
+        assert_eq!(
+            t(&[(b"TIT2", b"\0T"), (b"TXXX", b"\0desc\0Hello World ")]),
+            vec![s("title", "T"), s("text", "Hello World")]
+        );
+        // The first TXXX with a non-empty value, whatever its description.
+        assert_eq!(
+            t(&[
+                (b"TXXX", b"\0a\x000"),
+                (b"TXXX", b"\0b\0Second"),
+                (b"TXXX", b"\0c\0Third")
+            ]),
+            vec![s("text", "Second")]
+        );
+        assert_eq!(t(&[(b"TXXX", b"\0\0value")]), vec![s("text", "value")]);
+        assert_eq!(t(&[(b"TXXX", b"\0k\0\0value")]), vec![s("text", "value")]);
+        assert_eq!(t(&[(b"TXXX", b"\0k\0\x000")]), vec![]);
+        assert_eq!(t(&[(b"TXXX", b"\0d\0caf\xe9")]), vec![s("text", "café")]);
+        let le = |s: &str| {
+            let mut v = vec![0xff, 0xfe];
+            v.extend(s.encode_utf16().flat_map(u16::to_le_bytes));
+            v
+        };
+        let wide = [&[1u8][..], &le("desc"), &[0, 0], &le("Café ✓"), &[0, 0]].concat();
+        assert_eq!(t(&[(b"TXXX", &wide)]), vec![s("text", "Café ✓")]);
+        // UTF-8 needs ID3v2.4.
+        let v4 = tag(4, &[(b"TXXX", "\x03desc\0Zoë ✓".as_bytes().to_vec())]);
+        assert_eq!(audio_tags(&v4).unwrap(), vec![s("text", "Zoë ✓")]);
+        assert_eq!(
+            t(&[(b"WXXX", b"\0link\0http://example.org/a?b=1")]),
+            vec![s("url_user", "http://example.org/a?b=1")]
+        );
+        assert_eq!(
+            t(&[(b"WXXX", b"\0link\0"), (b"WXXX", b"\0l2\0http://e.org/")]),
+            vec![s("url_user", "http://e.org/")]
+        );
+        assert_eq!(
+            t(&[
+                (b"WOAF", b"  http://example.org/file  \0"),
+                (b"WOAR", b"http://a"),
+                (b"WCOP", b"http://c"),
+                (b"WPUB", b"http://p"),
+                (b"WCOM", b"http://m"),
+                (b"WOAS", b"http://s"),
+                (b"WORS", b"http://r"),
+                (b"WPAY", b"http://y"),
+            ]),
+            vec![
+                s("url_file", "http://example.org/file"),
+                s("url_artist", "http://a"),
+                s("copyright", "http://c"),
+                s("url_publisher", "http://p"),
+                s("commercial_information", "http://m"),
+                s("url_source", "http://s"),
+                s("url_station", "http://r"),
+                s("url_payment", "http://y"),
+            ]
+        );
+        // PRIV and unnamed URL frames add nothing.
+        assert_eq!(
+            t(&[
+                (b"PRIV", b"owner\0\x01\x02"),
+                (b"PRIV", b"noterm"),
+                (b"WQQQ", b"http://x"),
+                (b"TIT2", b"\0P")
+            ]),
+            vec![s("title", "P")]
+        );
+        assert_eq!(
+            t(&[(b"TCOP", b"\0(c) me"), (b"WCOP", b"http://copyright")]),
+            vec![
+                s("copyright_message", "(c) me"),
+                s("copyright", "http://copyright")
+            ]
+        );
+        // Markup and a missing description terminator refuse.
+        assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0k\0a<b".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0nodesc".to_vec())])).is_err());
     }
 
     /// A stream led by a Xing/Info header frame with a LAME tag.
