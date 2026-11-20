@@ -1362,6 +1362,58 @@ fn strip_ape_tag<'a>(data: &'a [u8], full: &[u8], has_v1: bool) -> Result<&'a [u
     Ok(audio)
 }
 
+/// getid3_lyrics3::Analyze(): a Lyrics3 v1/v2 tag that ends the file (or sits
+/// just before the ID3v1 tag) ends the audio data; WordPress reads none of its
+/// fields (only id3v2 and id3v1 comments), so only the audio data's length
+/// changes. `data` is the audio after the ID3v2 and ID3v1 tags were dropped.
+/// Refused: a v2 size field that is not digits, a tag that does not start with
+/// "LYRICSBEGIN" at the computed offset or reaches into the ID3v2 tag, a probe
+/// that only hits because the ID3v1 tag is (not) there, and an APE tag before it.
+fn strip_lyrics3_tag<'a>(
+    data: &'a [u8],
+    full: &[u8],
+    has_v1: bool,
+) -> Result<&'a [u8], MediaError> {
+    let tail = &full[full.len() - 143..];
+    let probe = &tail[6..15];
+    let at_v1 = probe == b"LYRICSEND" || probe == b"LYRICS200";
+    let end = &full[full.len() - 9..];
+    let at_end = end == b"LYRICSEND" || end == b"LYRICS200";
+    if !at_v1 && !at_end {
+        return Ok(data);
+    }
+    if at_v1 != has_v1 || (at_end && has_v1) {
+        return unsupported("Lyrics3 tags next to bytes that are not an ID3v1 tag");
+    }
+    let (marker, size_field) = if at_v1 {
+        (probe, &tail[..6])
+    } else {
+        (end, &full[full.len() - 15..full.len() - 9])
+    };
+    let size = if marker == b"LYRICSEND" {
+        5100
+    } else {
+        if !size_field.iter().all(u8::is_ascii_digit) {
+            return unsupported("Lyrics3 tags with a size field that is not digits");
+        }
+        std::str::from_utf8(size_field)
+            .ok()
+            .and_then(|f| f.parse::<usize>().ok())
+            .map_or(usize::MAX, |n| n + 15)
+    };
+    let Some(start) = data.len().checked_sub(size) else {
+        return unsupported("Lyrics3 tags larger than the audio data");
+    };
+    if !data.ends_with(marker) || !data[start..].starts_with(b"LYRICSBEGIN") {
+        return unsupported("Lyrics3 tags without LYRICSBEGIN at the computed start");
+    }
+    let before = &data[..start];
+    if before.len() < 32 || &before[before.len() - 32..before.len() - 24] == b"APETAGEX" {
+        return unsupported("Lyrics3 tags before an APE tag");
+    }
+    Ok(before)
+}
+
 /// LAMEvbrMethodLookup(): the method's name, or None for ids getID3 maps to "".
 fn lame_method(id: u8) -> Option<&'static str> {
     Some(match id {
@@ -1829,7 +1881,12 @@ fn read_audio_metadata_inner(
     } else {
         data
     };
-    let data = strip_ape_tag(data, full, v1.is_some())?;
+    let ape = strip_ape_tag(data, full, v1.is_some())?;
+    let data = if ape.len() == data.len() {
+        strip_lyrics3_tag(data, full, v1.is_some())?
+    } else {
+        ape
+    };
     let comments = match v1 {
         Some(tags) if comments.is_empty() => tags,
         _ => comments,
@@ -2558,6 +2615,50 @@ mod tests {
         let n = big.len();
         big[n - 20..n - 16].copy_from_slice(&u32::MAX.to_le_bytes());
         assert!(read_audio_metadata(&[frames, big].concat()).is_err());
+    }
+
+    fn lyrics3(version: u8) -> Vec<u8> {
+        if version == 1 {
+            let mut v = b"LYRICSBEGIN".to_vec();
+            v.resize(5100 - 9, b' ');
+            v.extend_from_slice(b"LYRICSEND");
+            return v;
+        }
+        let mut body = b"LYRICSBEGINETT00005HelloEAR00002Me".to_vec();
+        let size = format!("{:06}", body.len());
+        body.extend_from_slice(size.as_bytes());
+        body.extend_from_slice(b"LYRICS200");
+        body
+    }
+
+    #[test]
+    fn lyrics3_tags_end_the_audio_data() {
+        let frames = [&[0xff, 0xfb, 0x90, 0x00][..], &[0; 413]]
+            .concat()
+            .repeat(38);
+        let plain = read_audio_metadata(&frames).unwrap();
+        let size = plain.iter().position(|(n, _)| *n == "filesize").unwrap();
+        let v1 = v1_tag([b"Title", b"", b"", b"", b""], 17, None);
+        for version in [1, 2] {
+            let ly = lyrics3(version);
+            let tagged = read_audio_metadata(&[frames.clone(), ly.clone()].concat()).unwrap();
+            let mut expected = plain.clone();
+            expected[size].1 = AudioValue::Int((frames.len() + ly.len()) as i64);
+            assert_eq!(tagged, expected, "version {version}");
+            let both =
+                read_audio_metadata(&[frames.clone(), ly.clone(), v1.clone()].concat()).unwrap();
+            assert_eq!(both.len(), expected.len() + 6, "version {version}");
+            assert_eq!(both[..size], expected[..size]);
+        }
+        // A size field that is not digits, or that points before the tag
+        // start, refuses.
+        let mut bad = lyrics3(2);
+        let n = bad.len();
+        bad[n - 15..n - 9].copy_from_slice(b"00ab12");
+        assert!(read_audio_metadata(&[frames.clone(), bad].concat()).is_err());
+        let mut bad = lyrics3(2);
+        bad[n - 15..n - 9].copy_from_slice(b"000010");
+        assert!(read_audio_metadata(&[frames, bad].concat()).is_err());
     }
 
     fn tag(version: u8, frames: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {

@@ -173,6 +173,14 @@ def ape_tag(items, header=True):
     return (edge(top | 0x20000000) if header else b'') + body + edge(top | 0x40000000)
 
 
+def lyrics3_tag(version=2, fields=((b'ETT', b'Hello'), (b'EAR', b'Me'))):
+    """A Lyrics3 v1 (fixed 5100 bytes) or v2 tag."""
+    if version == 1:
+        return (b'LYRICSBEGIN' + b'la la').ljust(5100 - 9, b' ') + b'LYRICSEND'
+    body = b'LYRICSBEGIN' + b''.join(k + b'%05d' % len(v) + v for k, v in fields)
+    return body + b'%06d' % len(body) + b'LYRICS200'
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -1296,6 +1304,19 @@ def programs(data):
                                                    + mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00'] * 10)
                                                    + ape_tag([(b'replaygain_track_gain', b'-6.50 dB')]), 'audio/mpeg'),
                                      ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        # Lyrics3 v1/v2 tags at the end of the file (alone, or before an ID3v1
+        # tag): WordPress reads none of their fields, but the tag ends the
+        # audio data.
+        ('raw-mp3-lyrics3-v2', [raw('ly2.mp3', mp3_frames(b'\x90\x00', 38) + lyrics3_tag(2), 'audio/mpeg'),
+                                get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-lyrics3-v1-id3v1', [raw('ly1.mp3', mp3_frames(b'\x90\x00', 38) + lyrics3_tag(1)
+                                          + id3v1_tag(b'From v1', b'Artist', b'', b'2001', b'Hi', 17, track=2),
+                                          'audio/mpeg'),
+                                      get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-lyrics3-v2-xing-id3v2', [async_upload(data, 'lyxing.mp3', id3v2_tag([('TIT2', 'Lyrics Xing', 0)])
+                                                         + mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00'] * 10)
+                                                         + lyrics3_tag(2), 'audio/mpeg'),
+                                            ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
