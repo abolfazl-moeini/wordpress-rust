@@ -494,6 +494,16 @@ def requests(data):
                 '/?rest_route=/wp/v2/menus/990301&force=true', None, None, None, [['eval', menu]]))
     out.append(('administrator:menu-delete-unforced', 'administrator', 'DELETE',
                 '/?rest_route=/wp/v2/menus/990301', None, None, None, [['eval', menu]]))
+    # deleteAllMenus and getNavigationMenus send GET with a JSON body:
+    # WP_REST_Request::get_parameter_order puts JSON before GET for any
+    # method with a JSON content type.
+    statuses = {'status': ['publish', 'pending', 'draft', 'auto-draft', 'future', 'private', 'inherit', 'trash']}
+    out.append(('administrator:navigation-get-json-body', 'administrator', 'GET', '/?rest_route=/wp/v2/navigation/',
+                statuses, None, None, batch_setup))
+    out.append(('administrator:menus-get-json-body', 'administrator', 'GET', '/?rest_route=/wp/v2/menus/',
+                statuses, None, None, [['eval', menu]]))
+    out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
     # the widget's update callback; otherwise the widget moves to
     # wp_inactive_widgets), alone and through a batch.

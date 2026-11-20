@@ -1166,17 +1166,18 @@ fn request_arguments<C: RestContext>(
         }
         return Ok((arguments, Some(parsed)));
     }
+    // WP_REST_Request::get_parameter_order puts the JSON body first for
+    // every method, GET included, whenever the content type is JSON (the
+    // e2e request utils send `GET /wp/v2/navigation` with a JSON body).
+    // A form-encoded GET body only fills the POST parameters, which GET
+    // never reads; it stays unsupported here.
     if !body.is_empty() {
-        if method == "GET"
-            || !content_type.is_some_and(|value| {
-                value
-                    .split(|byte| *byte == b';')
-                    .next()
-                    .is_some_and(|value| {
-                        value.trim_ascii().eq_ignore_ascii_case(b"application/json")
-                    })
-            })
-        {
+        if !content_type.is_some_and(|value| {
+            value
+                .split(|byte| *byte == b';')
+                .next()
+                .is_some_and(|value| value.trim_ascii().eq_ignore_ascii_case(b"application/json"))
+        }) {
             return unsupported("REST bodies outside JSON write requests");
         }
         let body: serde_json::Value = serde_json::from_slice(body)
@@ -1205,8 +1206,19 @@ fn dispatch<C: RestContext + 'static>(
     get: &PhpArray,
 ) -> Result<RestResponse, RestError> {
     let (arguments, multipart) = request_arguments(ctx, route, method, get)?;
-    dispatch_request(ctx, route, method, &arguments, multipart.as_ref(), false)?
-        .ok_or_else(|| RestError::Unsupported("REST dispatch without a response".into()))
+    // A GET with a JSON body: get_query_params() (pagination links) still
+    // holds the URL parameters alone.
+    let query_params = (method == "GET" && arguments != *get).then_some(get);
+    dispatch_with_query(
+        ctx,
+        route,
+        method,
+        &arguments,
+        query_params,
+        multipart.as_ref(),
+        false,
+    )?
+    .ok_or_else(|| RestError::Unsupported("REST dispatch without a response".into()))
 }
 
 /// WP_REST_Server::dispatch for a request whose parameters are already
@@ -1218,6 +1230,29 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
     route: &[u8],
     method: &str,
     arguments: &PhpArray,
+    multipart: Option<&media_writes::Multipart>,
+    validate_only: bool,
+) -> Result<Option<RestResponse>, RestError> {
+    dispatch_with_query(
+        ctx,
+        route,
+        method,
+        arguments,
+        None,
+        multipart,
+        validate_only,
+    )
+}
+
+/// dispatch_request where `query_params` (the URL parameters, when they
+/// differ from the merged `arguments`) feed the sanitized `$request`
+/// query parameters that collection links read.
+fn dispatch_with_query<C: RestContext + 'static>(
+    ctx: &mut C,
+    route: &[u8],
+    method: &str,
+    arguments: &PhpArray,
+    query_params: Option<&PhpArray>,
     multipart: Option<&media_writes::Multipart>,
     validate_only: bool,
 ) -> Result<Option<RestResponse>, RestError> {
@@ -1301,13 +1336,22 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
             }
         }
     }
-    let query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)? {
+    let mut query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)?
+    {
         Ok(query) => query,
         Err(mut response) => {
             response.matched_route = Some(matched.index);
             return Ok(Some(response));
         }
     };
+    // sanitize_params sanitizes each parameter type on its own; links read
+    // the GET type only.
+    if let Some(url) = query_params {
+        match params::validate(ctx, routes::ROUTES[matched.index].0, url)? {
+            Ok(url_query) => query.raw = url_query.raw,
+            Err(_) => return unsupported("invalid URL parameters under a GET JSON body"),
+        }
+    }
     let route_pattern = routes::ROUTES[matched.index].0;
     if method == "GET"
         && matches!(
