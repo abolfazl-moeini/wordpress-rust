@@ -81,6 +81,16 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Value>, RenderError> {
         unsupported("block bindings: core/post-data values")
     }
+    /// _block_bindings_post_meta_get_value after its key, post ID,
+    /// protected and registered-key checks: get_post_meta( $post_id, $key,
+    /// true ), or None when the post is not readable or password protected.
+    fn post_meta_value(
+        &mut self,
+        _post_id: &Value,
+        _meta_key: &[u8],
+    ) -> Result<Option<Value>, RenderError> {
+        unsupported("block bindings: core/post-meta values")
+    }
     /// wp_kses_post( $data ).
     fn kses_post(&mut self, _data: &[u8]) -> Result<Vec<u8>, RenderError> {
         unsupported("wp_kses_post")

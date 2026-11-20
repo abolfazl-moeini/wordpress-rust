@@ -43,11 +43,7 @@ pub fn post_data_value<C: ThemeContext>(
     post: &wprs_query::Row,
     field: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    let status = wprs_feeds::permalinks::get_post_status(ctx, post)?;
-    if (!crate::redirect::publicly_viewable(ctx, post, &status)?
-        && !ctx.theme_can("read_post", &[Value::Int(post_id(post))])?)
-        || content::post_password_required(ctx, post)
-    {
+    if !bindings_post_visible(ctx, post)? {
         return Ok(None);
     }
     for filter in [
@@ -85,6 +81,36 @@ pub fn post_data_value<C: ThemeContext>(
     }
 }
 
+/// The post check the core/post-data and core/post-meta sources share:
+/// `( ! is_post_publicly_viewable( $post ) && ! current_user_can(
+/// 'read_post', $post_id ) ) || post_password_required( $post )` negated.
+fn bindings_post_visible<C: ThemeContext>(
+    ctx: &mut C,
+    post: &wprs_query::Row,
+) -> Result<bool, ThemeError> {
+    let status = wprs_feeds::permalinks::get_post_status(ctx, post)?;
+    Ok((crate::redirect::publicly_viewable(ctx, post, &status)?
+        || ctx.theme_can("read_post", &[Value::Int(post_id(post))])?)
+        && !content::post_password_required(ctx, post))
+}
+
+/// get_post( $post_id ) for a post ID as the block's context or attributes
+/// hold it.
+fn bindings_post<C: ThemeContext>(
+    ctx: &mut C,
+    post_id: &Value,
+) -> Result<Option<(i64, wprs_query::Row)>, ThemeError> {
+    let id = match post_id {
+        Value::Int(id) => *id,
+        Value::String(s) if !s.is_empty() && s.iter().all(u8::is_ascii_digit) => {
+            Value::String(s.clone()).to_int()
+        }
+        _ => return unsupported("non-integer post IDs for block bindings"),
+    };
+    // get_post( $missing ) is null: neither viewable nor readable.
+    Ok(crate::comments::get_post(ctx, id)?.map(|post| (id, post)))
+}
+
 /// [`post_data_value`] for a post ID as the block's context or attributes
 /// hold it.
 pub fn post_data_value_of<C: ThemeContext>(
@@ -92,18 +118,42 @@ pub fn post_data_value_of<C: ThemeContext>(
     post_id: &Value,
     field: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    let id = match post_id {
-        Value::Int(id) => *id,
-        Value::String(s) if !s.is_empty() && s.iter().all(u8::is_ascii_digit) => {
-            Value::String(s.clone()).to_int()
-        }
-        _ => return unsupported("non-integer post IDs for post-data bindings"),
-    };
-    // get_post( $missing ) is null: neither viewable nor readable.
-    let Some(post) = crate::comments::get_post(ctx, id)? else {
+    let Some((_, post)) = bindings_post(ctx, post_id)? else {
         return Ok(None);
     };
     post_data_value(ctx, &post, field)
+}
+
+/// _block_bindings_post_meta_get_value from its get_post on, for a meta key
+/// the caller found registered and shown in REST:
+/// `get_post_meta( $post_id, $key, true )`, or None when the post is
+/// neither publicly viewable nor readable, or is password protected.
+pub fn post_meta_value_of<C: ThemeContext>(
+    ctx: &mut C,
+    post_id: &Value,
+    meta_key: &[u8],
+) -> Result<Option<Value>, ThemeError> {
+    let Some((id, post)) = bindings_post(ctx, post_id)? else {
+        return Ok(None);
+    };
+    if !bindings_post_visible(ctx, &post)? {
+        return Ok(None);
+    }
+    let meta_key = match meta_key {
+        b"footnotes" => "footnotes",
+        b"wp_pattern_sync_status" => "wp_pattern_sync_status",
+        _ => return unsupported("post meta bindings for unregistered keys"),
+    };
+    crate::widgets::require_unhooked(ctx, &["get_post_metadata", "default_post_metadata"])?;
+    // Neither key registers a default, so a missing row reads as ''.
+    let Some(meta) = crate::attachment::post_meta(ctx, id, meta_key)? else {
+        return Ok(Some(Value::String(Vec::new())));
+    };
+    // get_post_meta(): the stored value as PHP reads it (SPEC 5.3).
+    match wprs_php::storage::decode_stored(&meta) {
+        Value::String(text) => Ok(Some(Value::String(text))),
+        _ => unsupported("non-string post meta values for block bindings"),
+    }
 }
 
 pub(crate) fn escaped<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
