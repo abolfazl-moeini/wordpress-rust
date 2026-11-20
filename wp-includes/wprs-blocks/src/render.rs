@@ -88,6 +88,27 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Value>, RenderError> {
         unsupported("block bindings: core/post-data values")
     }
+    /// _block_bindings_post_meta_get_value after its key, post ID,
+    /// protected and registered-key checks: get_post_meta( $post_id, $key,
+    /// true ), or None when the post is not readable or password protected.
+    fn post_meta_value(
+        &mut self,
+        _post_id: &Value,
+        _meta_key: &[u8],
+    ) -> Result<Option<Value>, RenderError> {
+        unsupported("block bindings: core/post-meta values")
+    }
+    /// _block_bindings_term_data_get_value after its field and identifier
+    /// checks: the escaped field of get_term( $term_id, $taxonomy ), or None
+    /// when the term is missing or not readable.
+    fn term_data_value(
+        &mut self,
+        _term_id: &Value,
+        _taxonomy: &Value,
+        _field: &[u8],
+    ) -> Result<Option<Value>, RenderError> {
+        unsupported("block bindings: core/term-data values")
+    }
     /// wp_kses_post( $data ).
     fn kses_post(&mut self, _data: &[u8]) -> Result<Vec<u8>, RenderError> {
         unsupported("wp_kses_post")
@@ -175,18 +196,6 @@ pub trait RenderContext: HookContext {
     /// non-empty `style.elements`.
     fn elements_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
         unsupported("element styles")
-    }
-    /// A registered block bindings source's get_value_callback( $source_args,
-    /// $block_instance, $attribute_name ) for `block` (its attributes as
-    /// parsed). None is PHP null; the default keeps every source explicit.
-    fn block_binding_value(
-        &mut self,
-        _block: &Block,
-        source: &str,
-        _args: &Value,
-        _attribute: &str,
-    ) -> Result<Option<Value>, RenderError> {
-        unsupported(format!("the {source} block bindings source"))
     }
     /// A registered Rust dynamic callback. None means the callback is unported.
     fn render_dynamic_block(
@@ -528,9 +537,7 @@ fn render_inner<C: RenderContext>(
                 context.insert(key("postType"), Value::String(post_type));
             }
         }
-        computed = Some(crate::bindings::process(
-            ctx, block, block_type, attrs, &context,
-        )?);
+        computed = Some(crate::bindings::process(ctx, block_type, attrs, &context)?);
         let computed = computed.as_ref().expect("just set");
         // The expanded metadata only reaches $this->attributes, which a
         // static block's markup never reads, nor do the render callbacks of
