@@ -1457,7 +1457,10 @@ fn dispatch_with_query<C: RestContext + 'static>(
         }
     }
     if method == "POST"
-        && matches!(route_pattern, "/wp/v2/categories" | "/wp/v2/tags")
+        && matches!(
+            route_pattern,
+            "/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/menus"
+        )
         && get.get(&Key::from_bytes(b"name".to_vec())).is_none()
     {
         // WP_REST_Request::has_valid_params: required arguments come first.
@@ -1473,6 +1476,16 @@ fn dispatch_with_query<C: RestContext + 'static>(
             ),
         ]));
         response.status = 400;
+        response.matched_route = Some(matched.index);
+        return Ok(Some(response));
+    }
+    if matches!(method, "POST" | "PUT" | "PATCH")
+        && matches!(
+            route_pattern,
+            "/wp/v2/menus" | r"/wp/v2/menus/(?P<id>[\d]+)"
+        )
+        && let Some(mut response) = term_writes::validate_menu_params(ctx, get)?
+    {
         response.matched_route = Some(matched.index);
         return Ok(Some(response));
     }
@@ -1658,6 +1671,10 @@ fn dispatch_with_query<C: RestContext + 'static>(
                     }
                     (r"/wp/v2/menus/(?P<id>[\d]+)", "DELETE") => {
                         term_writes::delete_menu(ctx, &matched, get)
+                    }
+                    ("/wp/v2/menus", "POST") => term_writes::create_menu(ctx, get),
+                    (r"/wp/v2/menus/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        term_writes::update_menu(ctx, &matched, get)
                     }
                     (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "DELETE") => {
                         widgets::delete_item(ctx, &matched, get)

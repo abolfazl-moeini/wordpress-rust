@@ -506,6 +506,37 @@ def requests(data):
                 statuses, None, None, batch_setup))
     out.append(('administrator:menus-get-json-body', 'administrator', 'GET', '/?rest_route=/wp/v2/menus/',
                 statuses, None, None, [['eval', menu]]))
+    # createClassicMenu and the menus editor: WP_REST_Menus_Controller
+    # create_item / update_item (wp_update_nav_menu_object, locations,
+    # auto_add).
+    menus = '/?rest_route=/wp/v2/menus/'
+    other = ("global $wpdb; $wpdb->insert($wpdb->terms, ['term_id' => 990302, 'name' => 'Other menu', "
+             "'slug' => 'other-menu']); $wpdb->insert($wpdb->term_taxonomy, ['term_taxonomy_id' => 990302, "
+             "'term_id' => 990302, 'taxonomy' => 'nav_menu', 'description' => 'Kept', 'parent' => 0, 'count' => 0]); "
+             "update_option('nav_menu_options', ['auto_add' => [990302, 990301]]);")
+    for role in ['administrator', 'editor']:
+        out.append((f'{role}:menu-create', role, 'POST', menus, {'name': 'Test Classic 1'}))
+    for name, body in [('full', {'name': 'Fish & <b>Chips</b>', 'description': 'A <em>menu</em>',
+                                 'locations': [], 'auto_add': True}),
+                       ('exists', {'name': 'batch MENU'}),
+                       ('missing-name', {'description': 'x'}),
+                       ('empty-name', {'name': '  '}),
+                       ('slug-ignored', {'name': 'Slugged', 'slug': 'custom-slug'}),
+                       ('parent', {'name': 'Child', 'parent': 990301}),
+                       ('bad-location', {'name': 'Placed', 'locations': ['nowhere']})]:
+        out.append((f'administrator:menu-create-{name}', 'administrator', 'POST', menus, body,
+                    None, None, [['eval', menu]]))
+    for name, body in [('rename', {'name': 'Renamed menu', 'auto_add': True}),
+                       ('description', {'description': 'Only a description'}),
+                       ('locations', {'locations': [], 'auto_add': False}),
+                       ('auto-add-off', {'auto_add': False}),
+                       ('conflict', {'name': 'Other menu'}),
+                       ('same-name', {'name': 'Batch menu', 'description': 'New'}),
+                       ('nothing', {})]:
+        out.append((f'administrator:menu-update-{name}', 'administrator', 'POST', menus + '990301', body,
+                    None, None, [['eval', menu], ['eval', other]]))
+    out.append(('administrator:menu-update-missing', 'administrator', 'POST', menus + '999999',
+                {'name': 'Nope'}))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
