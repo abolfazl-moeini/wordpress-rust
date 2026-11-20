@@ -95,3 +95,42 @@ launchctl unload ~/Library/LaunchAgents/com.wprs.mergeq.plist   # stop the loop
 ```
 
 Gate logs for each batch are written to `~/developer/wprs-queue/batch-*.log`.
+
+## Changes made on 2026-11-20
+
+| Change | Effect |
+|---|---|
+| Agents test only what they touch (`./harness/run suite`, `case`) | Feedback in 1 to 8 minutes instead of about 40 |
+| Merge queue (`ready` + `mergeq`, launchd) lands batches | About 150 full gates a day become one per batch; agents never wait |
+| Gate: 1 slot, 4 balanced shard instances | The busiest instance holds about 870 s of suites instead of about 1,465 s; no load from parallel gates |
+| Isolated re-run of new failures (gate v3.2) | One-second flakes no longer reject work |
+| Crash recovery: shards and servers stopped on exit; REST write checkpoint, moved-aside plugins and OPcache recovered; queue retries on freshly built gate instances | A killed or crashed run no longer breaks the next one |
+| `docs/STATUS.md` merges with the union driver | The most common merge conflict is gone |
+| Models: Opus for hard areas, Sonnet for admin and media, Codex on the MacBook | Lower cost; the MacBook no longer stops at the Claude usage limit |
+| One slice per session, a handoff note, a 20-minute restarter, narrow reads | Small contexts instead of threads 4,000 items long |
+| Disk guard in the queue (keeps 30 GiB free); old worktrees, instances and branches removed (unfinished work kept as `archive/2026-11-20/*` tags) | Builds no longer risk running out of disk |
+
+## Next improvements, in order of value
+
+1. **Fixed clock** (Harness agent, in progress). Both servers read the same
+   "now", which removes timing flakes at the source.
+2. **Faster slow suites** (Harness agent, next). `site_editor_check` takes
+   about 750 s and `media_upload_check` about 680 s, and together they set the
+   gate's floor. Speeding them up or splitting them targets a gate of about
+   10 to 12 minutes.
+3. **Remove conflict hotspots.** Most rejections are conflicts in central
+   registration files: `src/main.rs`, `wp-includes/wprs-rest/src/lib.rs` and
+   `src/admin/mod.rs`. Moving route, screen and handler registration into
+   per-module tables, so that adding a route touches only that module's file,
+   makes parallel branches independent.
+4. **Work lists from failures.** Generate each area's next tasks from its
+   failing cases: the known-failure baseline, M6 e2e results and parity gaps,
+   ranked by how many cases each fix unblocks. Agents then start from a list
+   instead of spending tokens exploring.
+5. **Template databases for instances.** Clone a ready-made reference and
+   target database instead of reloading fixtures on every run. That saves
+   setup time on every suite run and every gate.
+6. **Add agents only when the queue keeps up.** Measure gate time,
+   branches landed per batch, failed batches and slices landed per agent per
+   day before adding more. If the Sonnet agents need many more attempts than
+   the Opus ones, move them back to Opus.
