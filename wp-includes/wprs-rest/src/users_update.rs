@@ -32,7 +32,15 @@ pub(crate) fn permission<C: RestContext>(
     matched: &Matched,
     args: &PhpArray,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
-    let id = user_id(matched);
+    permission_for(ctx, user_id(matched), args)
+}
+
+/// update_item_permissions_check for a user id (users/me passes the current user).
+pub(crate) fn permission_for<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    args: &PhpArray,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
     if !crate::users::user_exists(ctx, id)? {
         return Ok(Err(RestErrorResponse {
             code: "rest_user_invalid_id",
@@ -91,7 +99,11 @@ fn failure(status: u16, code: &str, message: &str) -> Outcome {
 }
 
 pub(crate) fn update<C: RestContext>(ctx: &mut C, matched: &Matched, args: &PhpArray) -> Outcome {
-    let id = user_id(matched);
+    update_for(ctx, user_id(matched), args)
+}
+
+/// update_item for a user id (users/me passes the current user).
+pub(crate) fn update_for<C: RestContext>(ctx: &mut C, id: i64, args: &PhpArray) -> Outcome {
     let field = |name: &str| match args.get(&key(name)) {
         Some(Value::String(value)) => Some(value.as_slice()),
         _ => None,

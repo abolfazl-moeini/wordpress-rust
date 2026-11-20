@@ -27,9 +27,18 @@ UPDATES = {
     'update-password': ({'password': 'New-only password 2027!'}, ['author', 'editor']),
     'update-credentials': ({'password': "It's a new one 2027!", 'email': 'Rest_Editor_Both@example.test',
                             'slug': 'rest-editor-both', 'name': 'Both Changed'}, ['author', 'editor']),
+    # PUT /wp/v2/users/me as the administrator.
+    'update-me-profile': ({
+        'name': 'Admin "Co" <b>Boss</b>', 'first_name': 'Ad & Co', 'last_name': "O'Min",
+        'nickname': '  <i>AD</i>  ', 'description': '<b>Bio</b><script>text</script>',
+        'url': 'https://example.test/?a=1&b=2',
+    }, ['administrator']),
+    'update-me-email': ({'email': 'rest_admin_new@example.test'}, ['administrator']),
+    'update-me-slug': ({'slug': 'rest-admin-renamed'}, ['administrator']),
+    'update-me-roles': ({'roles': ['administrator']}, ['administrator']),
 }
 # Notices wp_update_user() sends for each update (password, email).
-UPDATE_MAIL = {'update-email': 1, 'update-password': 1, 'update-credentials': 2}
+UPDATE_MAIL = {'update-me-email': 1, 'update-email': 1, 'update-password': 1, 'update-credentials': 2}
 # DELETE /wp/v2/users/<editor> or /users/me: ((target, query), status). reassign=0
 # gives the content to author 0 (absint(0) is not null); the error cases change nothing.
 DELETES = {
@@ -155,7 +164,7 @@ def update_case(native, fetch, wp_check, case, fields, roles, headers, reference
     listing = normalized(fetch(reference, '/?rest_route=/wp/v2/users&roles=editor&context=edit', headers))
     user_id = listing['body'][0]['id']
     login = listing['body'][0]['username']
-    path = f'/?rest_route=/wp/v2/users/{user_id}'
+    path = f'/?rest_route=/wp/v2/users/{"me" if case.startswith("update-me") else user_id}'
     body = json.dumps(fields).encode()
     wp_check('rest-write-state.php', 'save', checkpoint)
     mail_capture.reset()

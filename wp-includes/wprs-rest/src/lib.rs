@@ -781,9 +781,13 @@ fn permission<C: RestContext>(
         }
         (r"/wp/v2/users/(?P<id>[\d]+)", "GET") => users::get_item_permission(ctx, matched),
         ("/wp/v2/users/me", "GET") => Ok(Ok(())),
-        ("/wp/v2/users/me", "POST" | "PUT" | "PATCH" | "DELETE") => {
+        ("/wp/v2/users/me", "POST" | "PUT" | "PATCH") => {
             let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
-            users::write_permission(ctx, id, method == "DELETE")
+            users_update::permission_for(ctx, id, args)
+        }
+        ("/wp/v2/users/me", "DELETE") => {
+            let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+            users::write_permission(ctx, id, true)
         }
         (r"/wp/v2/users/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
             users_update::permission(ctx, matched, args)
@@ -1329,7 +1333,10 @@ fn dispatch<C: RestContext + 'static>(
     }
     let creating_user = method == "POST" && route_pattern == "/wp/v2/users";
     let updating_user = matches!(method, "POST" | "PUT" | "PATCH")
-        && route_pattern == r"/wp/v2/users/(?P<id>[\d]+)";
+        && matches!(
+            route_pattern,
+            r"/wp/v2/users/(?P<id>[\d]+)" | "/wp/v2/users/me"
+        );
     let validation_route = if creating_user || updating_user {
         validation_args.remove(&Key::from_bytes(b"context".to_vec()));
         "/wp/v2/users/me"
@@ -1653,7 +1660,17 @@ fn dispatch<C: RestContext + 'static>(
                         )
                     }
                     ("/wp/v2/users/me", "POST" | "PUT" | "PATCH") => {
-                        users::update_current_item(ctx, get)
+                        let args = user_create_args
+                            .as_ref()
+                            .expect("validated user update arguments");
+                        if users::preferences_only(args) {
+                            users::update_current_item(ctx, get)
+                        } else {
+                            let id =
+                                wprs_auth::capabilities::CapabilityContext::current_user_id(ctx)
+                                    as i64;
+                            users_update::update_for(ctx, id, args)
+                        }
                     }
                     (r"/wp/v2/users/(?P<id>[\d]+)", "DELETE") => {
                         let id = Value::String(matched.param("id").unwrap_or_default().to_vec())

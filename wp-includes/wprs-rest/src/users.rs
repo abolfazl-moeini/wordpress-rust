@@ -862,6 +862,30 @@ fn update_user_noop<C: RestContext>(ctx: &mut C, user: &Row) -> Result<(), RestE
     Ok(())
 }
 
+/// True when a users/me update carries none of the editable user fields,
+/// only (at most) `meta`: the persisted-preferences request of the editors.
+pub(crate) fn preferences_only(args: &PhpArray) -> bool {
+    ![
+        "username",
+        "name",
+        "first_name",
+        "last_name",
+        "email",
+        "url",
+        "description",
+        "locale",
+        "nickname",
+        "slug",
+        "roles",
+        "password",
+    ]
+    .iter()
+    .any(|name| {
+        args.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .is_some_and(|value| !matches!(value, Value::Null))
+    })
+}
+
 /// WP_REST_Users_Controller::update_current_item for the request the
 /// editors' preferences persistence sends: `meta.persisted_preferences`.
 pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
