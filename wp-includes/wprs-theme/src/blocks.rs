@@ -572,25 +572,35 @@ pub fn render<C: ThemeContext>(
             if !crate::navigation_items::should_render(ctx, block)? {
                 return Ok(Some(Vec::new()));
             }
-            if !block.inner_blocks.is_empty() {
-                return unsupported("navigation link submenu");
-            }
             let Some(label) =
                 string(block, "label").filter(|label| !label.is_empty() && label != b"0")
             else {
                 return Ok(Some(Vec::new()));
             };
+            // The callback renders its inner blocks first (inter-block text is
+            // dropped) to see whether any item will display.
+            let mut inner_html = Vec::new();
+            for child in &block.inner_blocks {
+                inner_html.extend(
+                    wprs_blocks::render::render(ctx, child)
+                        .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
+                );
+            }
+            let trimmed = wprs_php::functions::trim_default(&inner_html);
+            let has_submenu = !trimmed.is_empty() && trimmed != b"0";
             let plain_label = |value: &[u8]| !value.iter().any(|byte| b"<&\\\0".contains(byte));
             if !plain_label(&label) {
                 return unsupported("navigation label post KSES");
             }
             let is_active = crate::navigation_items::is_active(ctx, block)?;
-            let classes: &[u8] = if is_active {
-                b"wp-block-navigation-item current-menu-item"
-            } else {
-                b"wp-block-navigation-item"
-            };
-            let attrs = wrapper(ctx, block, classes)?;
+            let mut classes = b"wp-block-navigation-item".to_vec();
+            if has_submenu {
+                classes.extend(b" has-child");
+            }
+            if is_active {
+                classes.extend(b" current-menu-item");
+            }
+            let attrs = wrapper(ctx, block, &classes)?;
             let mut html = [
                 b"<li ".as_slice(),
                 &attrs,
@@ -644,7 +654,20 @@ pub fn render<C: ThemeContext>(
                     .concat(),
                 );
             }
-            html.extend(b"</a></li>");
+            html.extend(b"</a>");
+            if has_submenu {
+                if crate::navigation_items::context(ctx, "showSubmenuIcon")
+                    .is_some_and(|value| value.to_bool())
+                {
+                    html.extend(b"<span class=\"wp-block-navigation__submenu-icon\">");
+                    html.extend(crate::navigation::SUBMENU_ICON);
+                    html.extend(b"</span>");
+                }
+                html.extend(b"<ul class=\"wp-block-navigation__submenu-container\">");
+                html.extend(&inner_html);
+                html.extend(b"</ul>");
+            }
+            html.extend(b"</li>");
             html
         }
         Some(b"core/navigation") => {
