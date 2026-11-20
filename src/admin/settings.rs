@@ -62,7 +62,7 @@ pub(crate) fn settings_fields(ctx: &mut Ctx, group: &str) -> Result<String> {
 
 /// do_settings_fields()/do_settings_sections() with no registered sections
 /// or fields print nothing.
-fn require_no_settings_sections(ctx: &mut Ctx) -> Result<()> {
+pub(crate) fn require_no_settings_sections(ctx: &mut Ctx) -> Result<()> {
     // add_settings_section()/add_settings_field() are only reachable from
     // admin_init and screen hooks, which are refused while hooked. A classic
     // theme's admin_init callbacks are ported Rust, and none registers

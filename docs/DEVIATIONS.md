@@ -205,6 +205,14 @@ WP_Automatic_Updater::is_vcs_checkout(). wprs has no core updater (SPEC
 update-core.php shows what WordPress shows offline: no offers, the stored
 `last_checked` time, "Check again" as the offline no-op (the time is stamped,
 the request fails). Theme, plugin and translation update frames answer 501.
+update.php answers what WordPress answers with nothing to update: single
+upgrades report "at the latest version" (and schedule the temporary backup
+cleanup), activation of a plugin that is not installed redirects to its
+success frame, uploads without a file die with "Please select a file", and
+directory installs fail at the blocked plugins_api()/themes_api() call. The
+bulk update and reactivation frames (iframe_header() and the bulk upgrader
+skins) and installing an uploaded zip answer 501: wprs cannot run uploaded
+PHP plugins or load uploaded themes.
 
 is_vcs_checkout() looks for `.git`, `.svn`, `.hg` or `.bzr` directories in
 ABSPATH and every parent directory. wprs ships no core files that an updater
@@ -254,7 +262,11 @@ as runtime facts too. The suite creates wprs's empty `wp-content/uploads` and
 `wp-content/plugins` directories, which an install has and a source checkout
 lacks. The oracle mu-plugin drops the reference's must-use plugin section and
 directory row, which list the harness's own mu-plugins. The directory sizes
-(`/wp-site-health/v1/directory-sizes`) answer 501 for now.
+(`/wp-site-health/v1/directory-sizes` and the deprecated
+`health-check-get-sizes` Ajax action) walk wprs's own install, as
+get_sizes() and recurse_dirsize() walk ABSPATH, and store the same
+`dirsize_cache` transient; their byte counts are runtime facts
+(NORMALISE.md, "Site Health directory sizes").
 
 ## REST requests with an Authorization header and a cookie session
 
@@ -283,9 +295,13 @@ its own server.
 themes.php?action=delete reaches delete_theme() only after its nonce,
 capability and existence checks, which are ported. Themes are compiled into
 the binary (SPEC §7.4), so removing one is a rebuild without its crate; the
-delete itself answers 501. For the same reason theme-editor.php, which lists
-and rewrites a theme directory's PHP, CSS and template files, answers 501:
-a wprs theme's directory is a Rust crate, and editing it takes a rebuild.
+delete itself answers 501. theme-editor.php shows the files of the theme
+directory wprs serves from, which is the Rust-crate equivalent of the PHP
+theme (SPEC 8.1: no functions.php, patterns as HTML), so its file tree
+differs from the reference's by construction (NORMALISE.md, "Theme file
+editor tree"); the selected file and its content are exact. Saving a file
+answers 501: the theme is compiled in, so the edit would change nothing
+until a rebuild.
 
 ## No PHP plugins are installed
 

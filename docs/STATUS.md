@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (dashboard, themes, plugins, WXR export).
+Updated: 2026-11-20 (editors under every bundled block theme).
 
 ## Scope and priority
 
@@ -56,11 +56,12 @@ capabilities) and M5 (REST reads).
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
 - Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
-  text tags in any encoding, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+  text and COMM frames in any encoding, genre references, Xing/Info VBR headers
+  with or without a LAME tag (3.90+), TXXX/WXXX/URL/PRIV/UFID/PCNT/POPM/RBUF/POSS/ENCR/GRID/SEEK frames, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
   media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
-  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 230
-  programs). Refused: local-URL oEmbeds, cover art and other ID3 frames,
-  VBR media, YouTube/Vimeo.
+  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 244
+  programs). Refused: local-URL oEmbeds, cover art and other non-text ID3 frames (APIC, ...),
+  VBRI headers and LAME tags before 3.90, ID3v1/APE tags, YouTube/Vimeo.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
@@ -102,6 +103,14 @@ capabilities) and M5 (REST reads).
   child faces and files), font face uploads (woff/woff2/ttf/otf into
   uploads/fonts) and deletes, font collections (none registered: Google Fonts
   deviation). Classic menu to navigation conversion waits on nav menu items.
+- Block and site editors under all three bundled block themes (TT5, TT4,
+  TT3): per-theme block definitions, block styles, pattern categories and
+  post templates (`site-editor:administrator:theme-*`). Block bindings:
+  process_block_bindings, the null paths of the four core sources, and
+  pattern-overrides values spliced by replace_html into paragraph, heading,
+  list item and button (`site-editor:administrator:pattern-overrides`);
+  post-meta/post-data/term-data values and image overrides still refuse.
+  Next: re-measure M6 (docs/M6-E2E.md) with TT4 active.
 - Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
@@ -113,11 +122,13 @@ capabilities) and M5 (REST reads).
   refuse); update-core.php offline (no offers, stored last-checked time,
   offline re-check and update no-ops; update frames refuse). admin_init
   update checks run offline; site-health.php Status tab (runtime tests
-  report wprs facts), its REST tests and Ajax, the Info tab. Next:
-  Site Health directory sizes. plugin-editor.php shows its no-plugins
-  notice; theme-editor.php refuses (compiled-in themes).
-  plugin-install.php, theme-install.php and update.php's installs are ported
-  offline; update.php upgrades and uploads refuse. link.php and logged-out
+  report wprs facts), its REST tests and Ajax, the Info tab. Site Health is
+  complete (directory sizes included). plugin-editor.php shows its no-plugins
+  notice; theme-editor.php views wprs's theme files (saving refuses).
+  plugin-install.php, theme-install.php and update.php are ported offline
+  (the reactivation success frame is ported with iframe_header/footer; bulk
+  update frames, the failure frame and zip installs refuse). plugins.php
+  delete-selected shows its confirmation page (verify-delete refuses). link.php and logged-out
   admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
@@ -126,8 +137,10 @@ capabilities) and M5 (REST reads).
   sidebars/widgets/widget-types and menu-location REST; wp-admin under TT1
   (lists, media library, settings, dashboard, themes.php, block editor
   and block widgets editor with the core widgets' admin scripts; themes,
-  global-styles and pattern-category REST). nav-menus.php, customize.php,
-  the block-types and block-patterns REST routes refuse for classic themes.
+  global-styles and pattern-category REST), nav-menus.php's Edit Menus view
+  and Manage Locations tab with its save. Done; leftovers: nav-menus.php's
+  other write actions (add/update/delete menu, menu items), customize.php,
+  and the block-types and block-patterns REST routes refuse for classic themes.
 
 ## Gate (smoke family)
 

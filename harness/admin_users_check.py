@@ -512,7 +512,8 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                         problems = []
                         requester = validated_fetch(fetch, problems) if case in FORM_PROGRAMS else fetch
                         errors, stable = send(requester, base, resolve(path, nonces), headers, method, body,
-                                              dump=local / f'{prefix}-write-{case}' if os.environ.get('WPRS_DUMP') else None)
+                                              dump=local / f'{prefix}-write-{case}' if os.environ.get('WPRS_DUMP') else None,
+                                              same_second=options.get('same_second', True))
                         for index, (next_role, next_path) in enumerate(options.get('after', [])):
                             if not stable:
                                 break

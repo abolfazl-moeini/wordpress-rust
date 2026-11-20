@@ -16,7 +16,7 @@ use wprs_feeds::Response;
 use wprs_php::{Key, PhpArray, Value};
 
 /// The arguments plugins.php and its list table read.
-const KNOWN: [&str; 22] = [
+const KNOWN: [&str; 23] = [
     "action",
     "plugin",
     "s",
@@ -25,6 +25,7 @@ const KNOWN: [&str; 22] = [
     "_wpnonce",
     "_wp_http_referer",
     "checked",
+    "verify-delete",
     "clear-recent-list",
     "bulk_action",
     "error",
@@ -89,6 +90,119 @@ fn invalid_plugin(plugin: &[u8]) -> Result<&'static str> {
     } else {
         "Plugin file does not exist."
     })
+}
+
+/// validate_file( $file ) without an allowed-file list: 0 when valid.
+fn validate_file(file: &[u8]) -> i32 {
+    if file.is_empty() {
+        return 0;
+    }
+    // wp_normalize_path().
+    let file: Vec<u8> = file
+        .iter()
+        .map(|&b| if b == b'\\' { b'/' } else { b })
+        .collect();
+    let dots = file.windows(3).filter(|w| *w == b"../").count();
+    if file == b"../" || dots > 1 {
+        return 1;
+    }
+    if dots == 1 && !file.ends_with(b"../") {
+        return 1;
+    }
+    if file.get(1) == Some(&b':') {
+        return 2;
+    }
+    0
+}
+
+/// plugins.php `delete-selected` before `verify-delete`: update.php is
+/// required (wp-a11y), then the confirmation page. None of the plugins is
+/// installed, so the list of plugins to remove is empty (get_plugins() of a
+/// missing folder; get_plugin_data() of a missing file lists nothing).
+fn delete_confirmation(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    request: &Request,
+    plugins: &[Vec<u8>],
+) -> Result<Response> {
+    for hook in [
+        "update-custom_delete-selected",
+        "admin_xml_ns",
+        "extra_plugin_headers",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    for plugin in plugins {
+        // dirname() of a name in the plugin folder is '.', where
+        // get_plugin_data() reads the file itself: only the stock index.php
+        // exists, and a missing file warns.
+        if !plugin.contains(&b'/') {
+            return unsupported("deleting plugins named by a bare file name");
+        }
+    }
+    if ctx.http_referer.is_some() || request.request("_wp_http_referer").is_some() {
+        return unsupported("the plugin delete confirmation with a referer");
+    }
+    admin.enqueue_script("wp-a11y")?;
+    admin.enqueue_script("jquery")?;
+    admin.parent_file = "plugins.php".into();
+    admin.title = "Installed Plugins".into();
+    super::themes::update_settings(ctx, admin)?;
+    screen_options(ctx, admin, false)?;
+    let menu_html = super::menu::output(ctx, admin)?;
+    let mut body = page::header(ctx, admin, &menu_html)?;
+    let uri = esc_url(ctx, &ctx.request_uri.clone())?;
+    let mut out = String::from(
+        "\t\t\t\t<div class=\"wrap\">\n\t\t\t\t\t\t\t\t\t<h1>Delete Plugins</h1>\n\t\t\t\t\t\t\t\t\t<p>You are about to remove the following plugins:</p>\n\t\t\t\t\t\t\t\t<ul class=\"ul-disc\">\n\t\t\t\t\t\t\t\t\t</ul>\n\t\t\t\t<p>\n\t\t\t\tAre you sure you want to delete these files?\t\t\t\t</p>\n",
+    );
+    out.push_str(&format!(
+        "\t\t\t\t<form method=\"post\" action=\"{uri}\" style=\"display:inline;\">\n\t\t\t\t\t<input type=\"hidden\" name=\"verify-delete\" value=\"1\" />\n\t\t\t\t\t<input type=\"hidden\" name=\"action\" value=\"delete-selected\" />\n\t\t\t\t\t"
+    ));
+    for plugin in plugins {
+        let value = esc_attr(ctx, plugin)?;
+        out.push_str(&format!(
+            "<input type=\"hidden\" name=\"checked[]\" value=\"{value}\" />"
+        ));
+    }
+    out.push_str("\t\t\t\t\t");
+    out.push_str(&super::profile::nonce_field(
+        ctx,
+        "bulk-plugins",
+        "_wpnonce",
+    )?);
+    out.push_str("\t\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button\" value=\"Yes, delete these files\"  />\t\t\t\t</form>\n");
+    out.push_str("\t\t\t\t<form method=\"post\" action=\"\" style=\"display:inline;\">\n\t\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button\" value=\"No, return me to the plugin list\"  />\t\t\t\t</form>\n\t\t\t\t</div>\n\t\t\t\t");
+    body.extend(out.into_bytes());
+    body.extend(page::footer(ctx, admin)?);
+    let headers = page::response_headers(ctx, admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
+
+/// The Screen Options tab of the plugins list table.
+fn screen_options(ctx: &mut Ctx, admin: &mut Admin, per_page_option: bool) -> Result<()> {
+    let per_page = {
+        let stored = page::user_option(ctx, admin.user_id, "plugins_per_page")?;
+        require_unhooked(ctx, "plugins_per_page")?;
+        match stored {
+            Value::Bool(false) | Value::Null => 999,
+            Value::String(s) if s.is_empty() => 999,
+            other => {
+                let n = other.to_int();
+                if n < 1 { 999 } else { n }
+            }
+        }
+    };
+    let hidden = list_table::hidden_columns(ctx, "plugins", "name")?;
+    admin.screen.options = Some(if per_page_option {
+        list_table::screen_options(&COLUMNS, &hidden, "name", "plugins_per_page", per_page)
+    } else {
+        list_table::screen_options_columns(&COLUMNS, &hidden, "name")
+    });
+    Ok(())
 }
 
 struct State {
@@ -304,10 +418,19 @@ fn action_request(
             if let Some(ays) = check_referer(ctx, admin, request, b"bulk-plugins")? {
                 return Ok(Some(ays));
             }
-            if checked(request, true)?.is_empty() {
+            let plugins = checked(request, true)?;
+            if plugins.is_empty() {
                 return redirect(ctx, admin, &back).map(Some);
             }
-            unsupported("deleting plugins (the confirmation and filesystem steps)")
+            // is_plugin_inactive(): nothing is active (checked in serve()).
+            // validate_file(): bail on all if any path is invalid.
+            if plugins.iter().any(|p| validate_file(p) != 0) {
+                return redirect(ctx, admin, &back).map(Some);
+            }
+            if request.request_value("verify-delete").is_some() {
+                return unsupported("deleting plugins (the filesystem step)");
+            }
+            delete_confirmation(ctx, admin, request, &plugins).map(Some)
         }
         b"clear-recent-list" => {
             save_recently_activated(ctx, PhpArray::new())?;
@@ -500,29 +623,11 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             "{\"all\":[],\"search\":[],\"active\":[],\"inactive\":[],\"recently_activated\":[],\"upgrade\":[],\"mustuse\":[],\"dropins\":[],\"paused\":[]}",
         ),
     )?;
-    let per_page = {
-        let stored = page::user_option(ctx, admin.user_id, "plugins_per_page")?;
-        require_unhooked(ctx, "plugins_per_page")?;
-        match stored {
-            Value::Bool(false) | Value::Null => 999,
-            Value::String(s) if s.is_empty() => 999,
-            other => {
-                let n = other.to_int();
-                if n < 1 { 999 } else { n }
-            }
-        }
-    };
     admin.enqueue_script("plugin-install")?;
     admin.enqueue_script("thickbox")?;
     admin.enqueue_style("thickbox")?;
+    screen_options(ctx, &mut admin, true)?;
     let hidden = list_table::hidden_columns(ctx, "plugins", "name")?;
-    admin.screen.options = Some(list_table::screen_options(
-        &COLUMNS,
-        &hidden,
-        "name",
-        "plugins_per_page",
-        per_page,
-    ));
     let plugin_dir = crate::login::INSTALL_ROOT
         .get()
         .ok_or("no install root")?
