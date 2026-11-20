@@ -246,6 +246,29 @@ pub fn render<C: ThemeContext>(
         Some(b"core/query-total") => crate::query_loop::query_total(ctx, block)?,
         Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
         Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
+        // render_block_core_rss for an empty feed URL (fetch_feed('') has no
+        // items) and for this site's own URL; fetching other feeds is not
+        // ported (outbound HTTP and the SimplePie cache).
+        Some(b"core/rss") => {
+            let url = match attribute(block, &["feedURL"]) {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::String(s)) => s.clone(),
+                Some(_) => return unsupported("non-string RSS feed URL"),
+            };
+            let url = wprs_feeds::permalinks::untrailingslashit(url);
+            let site = crate::page::site_url(ctx, "")?;
+            let home = content::home_url(ctx, b"")?;
+            if url == site || url == home {
+                "<div class=\"components-placeholder\"><div class=\"notice notice-error\">Adding an RSS feed to this site\u{2019}s homepage is not supported, as it could lead to a loop that slows down your site. Try using another block, like the <strong>Latest Posts</strong> block, to list posts from the site.</div></div>".as_bytes().to_vec()
+            } else if url.is_empty() {
+                if ctx.hooks().has("wp_feed_options", None, None).to_bool() {
+                    return unsupported("wp_feed_options callbacks");
+                }
+                b"<div class=\"components-placeholder\"><div class=\"notice notice-error\">An error has occurred, which probably means the feed is down. Try again later.</div></div>".to_vec()
+            } else {
+                return unsupported("RSS block feeds (fetch_feed)");
+            }
+        }
         Some(b"core/tabs") => crate::tabs::tabs(ctx, block, inner)?,
         Some(b"core/tab-list") => crate::tabs::tab_list(ctx, block, inner)?,
         Some(b"core/tab-panel") => crate::tabs::tab_panel(ctx, inner)?,
