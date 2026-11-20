@@ -828,7 +828,7 @@ fn check_referer(
 }
 
 /// The theme a plain slug names, or None for one that does not exist.
-fn named_theme(ctx: &mut Ctx, stylesheet: &[u8]) -> Result<Option<Installed>> {
+pub(crate) fn named_theme(ctx: &mut Ctx, stylesheet: &[u8]) -> Result<Option<Installed>> {
     if stylesheet.is_empty()
         || !stylesheet
             .iter()
