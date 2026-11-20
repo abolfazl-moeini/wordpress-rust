@@ -246,10 +246,12 @@ pub fn get_feed_build_date<C: FeedContext>(
 
 /// WP::send_headers' Last-Modified for a feed request: the latest post
 /// (and, for comment-bearing requests, comment) modification.
-fn feed_last_modified<C: FeedContext>(ctx: &mut C, wp: &Wp) -> Result<String, FeedError> {
+fn feed_last_modified<C: FeedContext>(
+    ctx: &mut C,
+    vars: &wprs_php::PhpArray,
+) -> Result<String, FeedError> {
     let qv = |name: &str| {
-        wp.query_vars
-            .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+        vars.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
             .cloned()
     };
     let empty = |v: Option<Value>| v.is_none_or(|v| !v.to_bool() || v == text(b"0"));
@@ -283,6 +285,46 @@ fn feed_last_modified<C: FeedContext>(ctx: &mut C, wp: &Wp) -> Result<String, Fe
     }
 }
 
+/// WP::send_headers' feed branch for the posts feed types: Content-Type,
+/// Last-Modified and ETag, which stay on a response template_redirect ends
+/// with a redirect. None when the request is not a feed request.
+pub fn send_headers_feed<C: FeedContext>(
+    ctx: &mut C,
+    vars: &wprs_php::PhpArray,
+) -> Result<Option<Vec<(String, String)>>, FeedError> {
+    let feed = vars
+        .get(&wprs_php::Key::from_bytes(b"feed".to_vec()))
+        .map(bytes)
+        .unwrap_or_default();
+    if feed.is_empty() || feed == b"0" {
+        return Ok(None);
+    }
+    let kind = match feed.as_slice() {
+        b"rss2" => FeedKind::Rss2,
+        b"atom" => FeedKind::Atom,
+        b"rdf" => FeedKind::Rdf,
+        b"rss" => FeedKind::Rss,
+        b"feed" if !ctx.hooks().has("default_feed", None, None).to_bool() => FeedKind::Rss2,
+        _ => return unsupported("send_headers for other feed types"),
+    };
+    let content_type = feed_content_type(ctx, kind);
+    let charset = option(ctx, "blog_charset")?;
+    let last_modified = feed_last_modified(ctx, vars)?;
+    let etag = format!("\"{}\"", md5_hex(last_modified.as_bytes()));
+    Ok(Some(vec![
+        (
+            "Content-Type".into(),
+            format!(
+                "{}; charset={}",
+                String::from_utf8_lossy(&content_type),
+                String::from_utf8_lossy(&charset)
+            ),
+        ),
+        ("Last-Modified".into(), last_modified),
+        ("ETag".into(), etag),
+    ]))
+}
+
 /// do_feed() for a feed type without a template: wp_die() through
 /// _xml_wp_die_handler with a 404 status.
 fn invalid_feed<C: FeedContext>(ctx: &mut C, wp: &Wp) -> Result<Response, FeedError> {
@@ -292,7 +334,7 @@ fn invalid_feed<C: FeedContext>(ctx: &mut C, wp: &Wp) -> Result<Response, FeedEr
     {
         return unsupported("wp_die handler callbacks");
     }
-    let last_modified = feed_last_modified(ctx, wp)?;
+    let last_modified = feed_last_modified(ctx, &wp.query_vars)?;
     let etag = format!("\"{}\"", md5_hex(last_modified.as_bytes()));
     let mut headers: Vec<(String, String)> = vec![("ETag".into(), etag)];
     let filtered = apply_filters(
