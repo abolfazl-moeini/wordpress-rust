@@ -196,6 +196,23 @@ def requests(data):
                   '--post_title=Fish &amp; <em>chips</em> <script>x</script> & more'],
                  ['post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Page list host',
                   '--post_name=page-list-host', '--post_content=<!-- wp:page-list /-->']]))
+    # Force-deleting a page reparents its child pages and attachments to its
+    # parent; a child of another type keeps the deleted parent (wp_delete_post).
+    out.append(('administrator:force-delete-page-children', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/pages/990001&force=true', None, None, None,
+                [['post', 'create', '--import_id=990001', '--post_type=page', '--post_status=publish',
+                  '--post_title=Delete parent', '--post_parent=12'],
+                 ['post', 'create', '--import_id=990002', '--post_type=page', '--post_status=draft',
+                  '--post_title=Delete child', '--post_parent=990001'],
+                 ['post', 'create', '--import_id=990003', '--post_type=attachment', '--post_status=inherit',
+                  '--post_title=Delete attachment', '--post_parent=990001', '--post_mime_type=image/png'],
+                 ['post', 'create', '--import_id=990004', '--post_status=draft',
+                  '--post_title=Post under a page', '--post_parent=990001']]))
+    out.append(('administrator:force-delete-post-attachment', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/posts/990011&force=true', None, None, None,
+                [['post', 'create', '--import_id=990011', '--post_status=publish', '--post_title=Delete with media'],
+                 ['post', 'create', '--import_id=990012', '--post_type=attachment', '--post_status=inherit',
+                  '--post_title=Attached media', '--post_parent=990011', '--post_mime_type=image/png']]))
     # Excerpts render the allowed blocks inside wrapper blocks (group,
     # columns, column), recursively (_excerpt_render_inner_blocks).
     out.append(('administrator:excerpt-wrapper-blocks', 'administrator', 'GET',
