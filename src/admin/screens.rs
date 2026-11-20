@@ -135,6 +135,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "options-privacy.php" {
         return privacy_screen(ctx, query);
     }
+    if pagenow == "options-permalink.php" {
+        return super::permalink::serve(ctx, query);
+    }
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {
