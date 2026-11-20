@@ -953,11 +953,38 @@ fn delete_tax_menu_items<C: RestContext>(
     tax: &Taxonomy,
     id: i64,
 ) -> Result<(), RestError> {
+    for item in associated_nav_menu_items(ctx, id, Some(tax.name))? {
+        delete_menu_item_post(ctx, item)?;
+    }
+    Ok(())
+}
+
+/// _wp_delete_post_menu_item (delete_post): wp_delete_post( $id, true ) for
+/// each post_type menu item wp_get_associated_nav_menu_items() finds for
+/// the post (a custom link's own _menu_item_object_id does not count).
+pub(crate) fn delete_post_menu_items<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<(), RestError> {
+    for item in associated_nav_menu_items(ctx, id, None)? {
+        delete_menu_item_post(ctx, item)?;
+    }
+    Ok(())
+}
+
+/// wp_get_associated_nav_menu_items( $id, 'post_type' ) with `None`, or
+/// ( $id, 'taxonomy', $taxonomy ) with the taxonomy.
+fn associated_nav_menu_items<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    taxonomy: Option<&str>,
+) -> Result<Vec<i64>, RestError> {
     let prefix = ctx.table_prefix();
     // WP_Query post_status 'any' leaves out trash and auto-draft.
     let items = ctx.query_column(&format!(
         "SELECT DISTINCT p.ID FROM {prefix}posts AS p INNER JOIN {prefix}postmeta AS m ON m.post_id = p.ID WHERE p.post_type = 'nav_menu_item' AND p.post_status NOT IN ('trash', 'auto-draft') AND m.meta_key = '_menu_item_object_id' AND m.meta_value = '{id}' ORDER BY p.ID"
     ))?;
+    let mut found = Vec::new();
     for item in items {
         let item = int(&item);
         let meta = |key: &str| {
@@ -966,20 +993,46 @@ fn delete_tax_menu_items<C: RestContext>(
             )
         };
         let item_type = ctx.query_column(&meta("_menu_item_type"))?;
-        let object = ctx.query_column(&meta("_menu_item_object"))?;
-        if item_type.first().map(Vec::as_slice) != Some(b"taxonomy")
-            || object.first().map(Vec::as_slice) != Some(tax.name.as_bytes())
-        {
-            continue;
+        let item_type = item_type.first().map(Vec::as_slice);
+        let matches = match taxonomy {
+            None => item_type == Some(b"post_type"),
+            Some(taxonomy) => {
+                let object = ctx.query_column(&meta("_menu_item_object"))?;
+                item_type == Some(b"taxonomy")
+                    && object.first().map(Vec::as_slice) == Some(taxonomy.as_bytes())
+            }
+        };
+        if matches {
+            found.push(item);
         }
-        delete_menu_item_post(ctx, item)?;
     }
-    Ok(())
+    Ok(found)
 }
 
 /// wp_delete_post( $item, true ) for a nav_menu_item: the hooks and
 /// branches (children, comments, menu items pointing at it) are refused.
 fn delete_menu_item_post<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
+    menu_item_delete_check(ctx, item)?;
+    // wp_delete_object_term_relationships(): the menu's count drops.
+    crate::post_save::set_object_terms(ctx, item, &[], "nav_menu")?;
+    crate::post_deletes::delete_rows(ctx, item)?;
+    Ok(())
+}
+
+/// The refusals of [`delete_post_menu_items`] for post `id`, without any
+/// write, so the post's deletion refuses before its first write.
+pub(crate) fn delete_post_menu_items_check<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<(), RestError> {
+    for item in associated_nav_menu_items(ctx, id, None)? {
+        menu_item_delete_check(ctx, item)?;
+    }
+    Ok(())
+}
+
+/// The refusals of [`delete_menu_item_post`].
+fn menu_item_delete_check<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
     for hook in [
         "pre_delete_post",
@@ -1017,9 +1070,6 @@ fn delete_menu_item_post<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), R
     {
         return unsupported("deleting menu items with children, comments or menu items");
     }
-    // wp_delete_object_term_relationships(): the menu's count drops.
-    crate::post_save::set_object_terms(ctx, item, &[], "nav_menu")?;
-    crate::post_deletes::delete_rows(ctx, item)?;
     Ok(())
 }
 

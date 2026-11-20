@@ -657,6 +657,19 @@ def requests(data):
                 None, None, delete_setup))
     out.append(('administrator:menu-item-delete-page-link', 'administrator', 'DELETE',
                 items + '990315&force=true', None, None, None, delete_setup))
+    # Deleting a linked page: _wp_delete_post_menu_item (delete_post) deletes
+    # its post_type items (drafts too); trashing leaves them.
+    linked_draft = ("wp_insert_post(['import_id' => 990316, 'post_type' => 'nav_menu_item', 'post_status' => 'draft', "
+                    "'post_title' => 'Later', 'menu_order' => 5]); foreach (['_menu_item_type' => 'post_type', "
+                    "'_menu_item_object' => 'page', '_menu_item_object_id' => 990321, "
+                    "'_menu_item_menu_item_parent' => 0, '_menu_item_target' => '', '_menu_item_xfn' => '', "
+                    "'_menu_item_url' => ''] as $k => $v) update_post_meta(990316, $k, $v); "
+                    "wp_set_object_terms(990316, [990301], 'nav_menu');")
+    pages_route = '/?rest_route=/wp/v2/pages/'
+    for name, path in [('', '990321?force=true'), ('-trash', '990321')]:
+        out.append((f'administrator:page-delete-menu-linked{name}', 'administrator', 'DELETE',
+                    pages_route + path.replace('?', '&'), None, None, None,
+                    delete_setup + [['eval', linked_draft]]))
     out.append(('administrator:batch-delete-menu-items', 'administrator', 'POST', batch,
                 {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/menu-items/{n}?force=true'}
                               for n in (990311, 990312, 990313)],
