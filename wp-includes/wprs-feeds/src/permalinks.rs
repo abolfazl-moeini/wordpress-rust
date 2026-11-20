@@ -743,9 +743,12 @@ pub fn get_search_feed_link<C: FeedContext>(
     let rw = rewrite(ctx)?;
     let link = get_search_link(ctx, search)?;
     let link = if rw.search_permastruct().is_none() {
-        let mut l = link;
-        l.extend_from_slice(format!("&feed={DEFAULT_FEED}").as_bytes());
-        l
+        wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"feed".to_vec(), text(DEFAULT_FEED.as_bytes()))],
+            &link,
+        )
+        .map_err(|error| FeedError::Unsupported(error.to_string()))?
     } else {
         let mut l = trailingslashit(link);
         l.extend_from_slice(format!("feed/{DEFAULT_FEED}/").as_bytes());

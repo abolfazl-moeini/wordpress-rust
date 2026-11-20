@@ -168,6 +168,13 @@ pub trait RestContext:
     fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
         Err(format!("the Site Health {check} test"))
     }
+    /// WP_Debug_Data::get_sizes() shaped as the directory-sizes route returns
+    /// it; Err(sizes) when the total is not available.
+    fn site_health_sizes(
+        &mut self,
+    ) -> Result<Result<serde_json::Value, serde_json::Value>, String> {
+        Err("Site Health directory sizes".into())
+    }
     /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         Err("get_available_languages".into())
@@ -401,6 +408,7 @@ fn logged_in_ported(route: &str) -> bool {
                 | "/wp-site-health/v1/tests/dotorg-communication"
                 | "/wp-site-health/v1/tests/authorization-header"
                 | "/wp-site-health/v1/tests/page-cache"
+                | "/wp-site-health/v1/directory-sizes"
                 | "/wp/v2/settings"
                 | "/wp/v2/menu-locations"
                 | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
@@ -599,6 +607,7 @@ fn permission<C: RestContext>(
         ("/wp/v2/view-config", "GET") => view_config::permission(ctx, q),
         // WP_oEmbed_Controller: permission_callback __return_true.
         (oembed::EMBED, "GET") => Ok(Ok(())),
+        (site_health::SIZES, "GET") => site_health::permission(ctx, "directory_sizes"),
         (url_details::ROUTE, "GET") => url_details::permission(ctx),
         (route, "GET") if site_health::test_name(route).is_some() => {
             site_health::permission(ctx, site_health::test_name(route).unwrap_or_default())
@@ -1685,6 +1694,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
                     oembed::EMBED => oembed::get_item(ctx, get),
+                    site_health::SIZES => site_health::sizes(ctx),
                     url_details::ROUTE => url_details::parse_url_details(ctx, get),
                     route if site_health::test_name(route).is_some() => {
                         site_health::test(ctx, site_health::test_name(route).unwrap_or_default())

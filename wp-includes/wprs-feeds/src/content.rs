@@ -992,10 +992,15 @@ pub fn apply_block_hooks_from_post<C: FeedContext>(
     let wrapped =
         wprs_blocks::serialize::comment_delimited(Some(wrapper), &PhpArray::new(), &inner)
             .map_err(|e| FeedError::Unsupported(e.to_string()))?;
-    let blocks: Vec<Block> =
+    let mut blocks: Vec<Block> =
         wprs_blocks::parse_blocks(ctx, &wrapped).map_err(|e| FeedError::Unsupported(e.into()))?;
     if blocks_contain(&blocks, b"core/template-part") {
-        return unsupported("template-part theme attribute injection");
+        // _inject_theme_attribute_in_template_part_block as the
+        // traverse_and_serialize_blocks() before-visitor: get_stylesheet().
+        let stylesheet = option_bytes(ctx, "stylesheet")?;
+        let stylesheet = bytes(&apply_filters(ctx, "stylesheet", text(&stylesheet), &[]));
+        take_error(ctx)?;
+        inject_template_part_theme(&mut blocks, &stylesheet)?;
     }
     let serialized = wprs_blocks::serialize::blocks(&blocks)
         .map_err(|e| FeedError::Unsupported(e.to_string()))?;
@@ -1018,6 +1023,26 @@ fn blocks_contain(blocks: &[Block], name: &[u8]) -> bool {
     blocks
         .iter()
         .any(|b| b.name.as_deref() == Some(name) || blocks_contain(&b.inner_blocks, name))
+}
+
+/// _inject_theme_attribute_in_template_part_block over every block.
+fn inject_template_part_theme(blocks: &mut [Block], stylesheet: &[u8]) -> Result<(), FeedError> {
+    for block in blocks {
+        if block.name.as_deref() == Some(b"core/template-part") {
+            match &mut block.attrs {
+                Value::Array(attrs) => {
+                    let key = wprs_php::Key::from_bytes(b"theme".to_vec());
+                    // isset(): a null theme counts as unset.
+                    if attrs.get(&key).is_none_or(|v| matches!(v, Value::Null)) {
+                        attrs.insert(key, text(stylesheet));
+                    }
+                }
+                _ => return unsupported("template-part blocks without an attrs array"),
+            }
+        }
+        inject_template_part_theme(&mut block.inner_blocks, stylesheet)?;
+    }
+    Ok(())
 }
 
 fn run_shortcode_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
@@ -1459,7 +1484,29 @@ fn trim_excerpt_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result
         .iter()
         .all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b))
     {
-        let Some(post) = current_post(ctx) else {
+        // get_post( $post ): the WP_Post passed to get_the_excerpt, else
+        // the global post.
+        let passed = match a.get(1) {
+            Some(Value::Object { class, properties }) if class == "WP_Post" => {
+                let mut row: Row = Vec::new();
+                for (k, v) in properties.iter() {
+                    let name = match k {
+                        Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    let value = match v {
+                        Value::Null => None,
+                        Value::String(s) => Some(s.clone()),
+                        _ => return unsupported("WP_Post objects with non-string fields"),
+                    };
+                    row.push((name, value));
+                }
+                Some(row)
+            }
+            None | Some(Value::Null) => None,
+            Some(_) => return unsupported("excerpts of posts passed by ID"),
+        };
+        let Some(post) = passed.or_else(|| current_post(ctx)) else {
             return unsupported("excerpts outside the loop");
         };
         let mut content = get_the_content_with(ctx, Some(b""), false, &post, true)?;
@@ -1508,7 +1555,7 @@ fn trim_excerpt_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result
     ))
 }
 
-/// blocks.php::excerpt_remove_blocks without wrapper inner-block rendering.
+/// blocks.php::excerpt_remove_blocks.
 fn excerpt_remove_blocks<C: FeedContext>(
     ctx: &mut C,
     content: &[u8],

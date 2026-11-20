@@ -20,6 +20,9 @@
 //                           password-protected (its title shows no prefix)
 //   state other-theme-template ... and a home template customised from
 //                           Twenty Twenty-Four's file (origin theme)
+//   state theme-twentytwentyfour, theme-twentytwentythree
+//                           switch_theme() to that bundled theme; the next
+//                           admin load runs check_theme_switched()
 //   nonces                  prints {role: {current, previous}} heartbeat
 //                           nonces for the admin-screens sessions
 global $wpdb;
@@ -135,6 +138,11 @@ switch ($state) {
             if (false === $updated) { throw new RuntimeException('Private global styles state failed'); }
             clean_post_cache($id);
         }
+        break;
+    case 'theme-twentytwentyfour':
+    case 'theme-twentytwentythree':
+        switch_theme(substr($state, strlen('theme-')));
+        if (get_stylesheet() !== substr($state, strlen('theme-'))) { throw new RuntimeException('Theme switch state failed'); }
         break;
     default:
         throw new RuntimeException('Unknown site editor state');

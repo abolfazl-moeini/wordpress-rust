@@ -1062,7 +1062,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     unported_write_constant: None,
                     disable_wp_cron: false,
                     wp_constants: Default::default(),
-                    block_external_http: false,
+                    block_external_http: config
+                        .constant("WP_HTTP_BLOCK_EXTERNAL")
+                        .is_some_and(config::Constant::to_bool),
                     show_post_preview: false,
                     comment_status_notify: false,
                     mail: Default::default(),
@@ -1824,6 +1826,7 @@ fn query_check(
                 get: &get,
                 post: &post,
                 path: path.split_once('?').map_or(path, |(p, _)| p),
+                script: "index.php",
             },
         )?;
         wp.query_posts(ctx, &mut main)?;
@@ -1990,6 +1993,9 @@ impl wprs_theme::ThemeContext for Ctx {
     }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
+    fn wp_unique_id(&mut self, prefix: &[u8]) -> Result<Vec<u8>, wprs_blocks::render::RenderError> {
+        Ok(wprs_theme::wp_unique_id(self, prefix))
+    }
     fn image_lightbox(
         &mut self,
         block: &wprs_blocks::Block,
@@ -2022,6 +2028,15 @@ impl wprs_blocks::render::RenderContext for Ctx {
     fn global_duotone_enabled(&mut self) -> Result<Option<bool>, wprs_blocks::render::RenderError> {
         wprs_theme::global_styles::duotone_enabled(self)
             .map(Some)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
+    fn render_duotone_support(
+        &mut self,
+        block: &wprs_php::Value,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        wprs_theme::duotone::render(self, block, content)
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
@@ -2103,6 +2118,29 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
+    fn theme_block_bindings_source(
+        &mut self,
+        name: &[u8],
+    ) -> Result<bool, wprs_blocks::render::RenderError> {
+        // Of the bundled themes, only Twenty Twenty-Five's functions.php
+        // registers a source (twentytwentyfive_register_block_bindings).
+        let (stylesheet, _) = wprs_theme::bundled::current(self)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))?;
+        Ok(stylesheet == "twentytwentyfive" && name == b"twentytwentyfive/format")
+    }
+    fn kses_post(&mut self, data: &[u8]) -> Result<Vec<u8>, wprs_blocks::render::RenderError> {
+        wprs_theme::classic::general::wp_kses_post(self, data)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+    fn set_html_attribute(
+        &mut self,
+        processor: &mut wprs_html::tag_processor::TagProcessor,
+        name: &[u8],
+        value: wprs_html::tag_processor::AttributeValue,
+    ) -> Result<bool, wprs_blocks::render::RenderError> {
+        wprs_formatting::html_api::set_attribute(self, processor, name, value)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(format!("{error:?}")))
+    }
     fn render_state(&mut self) -> &mut wprs_blocks::render::RenderState {
         &mut self.render
     }
@@ -2288,6 +2326,11 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
         admin::site_health_test(self, check)
+    }
+    fn site_health_sizes(
+        &mut self,
+    ) -> Result<Result<serde_json::Value, serde_json::Value>, String> {
+        admin::site_health_sizes(self)
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
@@ -2771,6 +2814,20 @@ fn reaches_index(path: &str) -> bool {
     if matches!(path, "/wp-admin" | "/wp-content" | "/wp-includes") {
         return true;
     }
+    // assets::serve answers what exists under the asset directories; a
+    // request that gets this far there is not a file.
+    if [
+        "/wp-content/",
+        "/wp-includes/",
+        "/wp-admin/js/",
+        "/wp-admin/css/",
+        "/wp-admin/images/",
+    ]
+    .iter()
+    .any(|prefix| path.starts_with(prefix))
+    {
+        return true;
+    }
     path.ends_with(".php")
         && path.len() > ".php".len() + 1
         && path[1..].bytes().all(|c| c != b'/' && c != b'%')
@@ -2800,6 +2857,16 @@ fn dispatch(
     if path == "/wp-cron.php" {
         return cron::serve(ctx, query);
     }
+    // wp-config.php and wp-load.php only bootstrap WordPress (wp-settings.php,
+    // init) and print nothing; PHP's default_mimetype and default_charset
+    // give the only header.
+    if matches!(path, "/wp-config.php" | "/wp-load.php") && ctx.method == "GET" {
+        return Ok(Some(wprs_feeds::Response {
+            status: 200,
+            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
+            body: Vec::new(),
+        }));
+    }
     if path == "/wp-links-opml.php" {
         return opml::serve(ctx);
     }
@@ -2810,14 +2877,20 @@ fn dispatch(
     // rules; other PHP entry points (wp-login.php, xmlrpc.php, wp-admin/*)
     // are not served by this front controller. Public assets were handled
     // before database checkout.
-    let other_entry_point = (path.ends_with(".php") && path != "/index.php")
+    // wp-trackback.php runs wp( array( 'tb' => '1' ) ) itself, without the
+    // template loader.
+    let trackback_entry = path == "/wp-trackback.php" && ctx.method == "GET";
+    let other_entry_point = (path.ends_with(".php") && path != "/index.php" && !trackback_entry)
         || path.starts_with("/wp-admin")
         || path.starts_with("/wp-content/")
         || path.starts_with("/wp-includes/");
     if other_entry_point && !reaches_index(path) {
         return Ok(None);
     }
-    let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
+    let Some(mut get) = wprs_php::functions::parse_str(query.as_bytes()) else {
+        if trackback_entry {
+            return Ok(None);
+        }
         // Array query arguments (`status[0]=publish`) are ported only for
         // plain-permalink REST requests: rest_api_loaded reads rest_route.
         let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
@@ -2848,12 +2921,25 @@ fn dispatch(
         .is_some_and(|v| !matches!(v, wprs_php::Value::String(s) if s.is_empty() || s == b"0"));
     let mut wp = wprs_query::wp::Wp::default();
     let mut main = wprs_query::wp_query::WpQuery::new_main(s_nonempty);
+    if trackback_entry {
+        // $extra_query_vars take precedence over $_GET; with no $_POST the
+        // GET value is used the same way.
+        get.insert(
+            wprs_php::Key::from_bytes(b"tb".to_vec()),
+            wprs_php::Value::String(b"1".to_vec()),
+        );
+    }
     wp.parse_request(
         ctx,
         &wprs_query::wp::Request {
             get: &get,
             post: &post,
             path,
+            script: if trackback_entry {
+                "wp-trackback.php"
+            } else {
+                "index.php"
+            },
         },
     )
     .map_err(|e| e.to_string())?;
@@ -2921,6 +3007,11 @@ fn dispatch(
         }
         let state = wprs_theme::ThemeContext::theme_state(ctx);
         state.sent_404 = wp.status == 404 || error == 404;
+    }
+    if trackback_entry {
+        return wprs_theme::trackback_entry(ctx, &main)
+            .map(Some)
+            .map_err(|error| error.to_string());
     }
     if main.flags.is_home
         && query.is_empty()

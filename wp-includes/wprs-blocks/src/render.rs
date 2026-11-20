@@ -1,8 +1,8 @@
 //! blocks.php::render_block/do_blocks and class-wp-block.php::WP_Block::render
 //! for static blocks, with the core default render-hook callbacks.
 //!
-//! Dynamic render callbacks, block bindings, the Interactivity API directive
-//! processor, and block-support branches that generate styles (layout,
+//! Dynamic render callbacks, block bindings values (see `bindings`), the
+//! Interactivity API directive processor, and block-support branches that generate styles (layout,
 //! typography, position, dimensions, duotone, background, states, presets,
 //! viewport visibility, style variations) are not ported. Reaching one is an
 //! explicit [`RenderError::Unsupported`], never silently skipped output.
@@ -42,6 +42,9 @@ pub struct RenderState {
     /// Style handles removed from a block type's style_handles during the
     /// request (render_block_core_query), as (block name, handle).
     pub removed_styles: Vec<(&'static str, String)>,
+    /// Names of the blocks that reached the render_block filters, in first
+    /// render order (wp_enqueue_block_style() callbacks key on them).
+    pub rendered_blocks: Vec<String>,
     /// WP_Block::render's static $root_interactive_block is set: only the
     /// outermost interactive block processes directives.
     pub interactive_root: bool,
@@ -49,6 +52,10 @@ pub struct RenderState {
 
 pub trait RenderContext: HookContext {
     fn render_state(&mut self) -> &mut RenderState;
+    /// functions.php::wp_unique_id( $prefix ) with the request's counter.
+    fn wp_unique_id(&mut self, _prefix: &[u8]) -> Result<Vec<u8>, RenderError> {
+        unsupported("wp_unique_id without a request counter")
+    }
     fn process_interactivity(
         &mut self,
         _block: &Block,
@@ -66,6 +73,24 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
+    /// Whether the active theme's functions.php registers this block
+    /// bindings source (core's four are registered by core).
+    fn theme_block_bindings_source(&mut self, _name: &[u8]) -> Result<bool, RenderError> {
+        unsupported("block bindings sources of the active theme")
+    }
+    /// wp_kses_post( $data ).
+    fn kses_post(&mut self, _data: &[u8]) -> Result<Vec<u8>, RenderError> {
+        unsupported("wp_kses_post")
+    }
+    /// WP_HTML_Tag_Processor::set_attribute, with esc_url for URI attributes.
+    fn set_html_attribute(
+        &mut self,
+        _processor: &mut wprs_html::tag_processor::TagProcessor,
+        _name: &[u8],
+        _value: wprs_html::tag_processor::AttributeValue,
+    ) -> Result<bool, RenderError> {
+        unsupported("WP_HTML_Tag_Processor::set_attribute with esc_url")
+    }
     /// `global $post` (ID, post_type) for the top-level block context.
     fn current_post(&self) -> Option<(i64, Vec<u8>)> {
         None
@@ -73,6 +98,15 @@ pub trait RenderContext: HookContext {
     /// Whether the active theme/user global styles define duotone filters.
     /// None means the theme integration has not ported this query.
     fn global_duotone_enabled(&mut self) -> Result<Option<bool>, RenderError> {
+        Ok(None)
+    }
+    /// WP_Duotone::render_duotone_support for a block with a duotone
+    /// attribute. None keeps the branch explicit.
+    fn render_duotone_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
     /// Theme-aware layout support. None keeps unported branches explicit.
@@ -303,11 +337,50 @@ pub fn render_block<C: RenderContext>(ctx: &mut C, parsed: &Block) -> Result<Vec
         &[block_value(&parsed), Value::Null],
     );
     take_error(ctx)?;
-    if !matches!(&context, Value::Array(c) if c.iter().all(|(k, _)| matches!(k, Key::String(n) if n == b"postId" || n == b"postType")))
-    {
+    let Value::Array(context) = context else {
         return unsupported("block context providers");
+    };
+    let provided = provided_context(&context, &[b"postId", b"postType"])?;
+    with_provided_context(ctx, provided, |ctx| {
+        render_with_value(ctx, &parsed, filtered)
+    })
+}
+
+/// Context keys a render_block_context callback added beyond `ignored`. Only
+/// block_core_tabs_provide_context's keys are ported.
+fn provided_context(
+    context: &PhpArray,
+    ignored: &[&[u8]],
+) -> Result<Vec<(Key, Value)>, RenderError> {
+    let mut provided = Vec::new();
+    for (name, value) in context.iter() {
+        match name {
+            Key::String(n) if ignored.contains(&n.as_slice()) => {}
+            Key::String(n) if n == b"core/tabs-list" || n == b"core/tabs-id" => {
+                provided.push((name.clone(), value.clone()));
+            }
+            _ => return unsupported("block context providers"),
+        }
     }
-    render_with_value(ctx, &parsed, filtered)
+    Ok(provided)
+}
+
+/// Renders with the filtered context visible to the block itself.
+fn with_provided_context<C: RenderContext>(
+    ctx: &mut C,
+    provided: Vec<(Key, Value)>,
+    render: impl FnOnce(&mut C) -> Result<Vec<u8>, RenderError>,
+) -> Result<Vec<u8>, RenderError> {
+    if provided.is_empty() {
+        return render(ctx);
+    }
+    let saved = ctx.render_state().context.clone();
+    for (name, value) in provided {
+        ctx.render_state().context.insert(name, value);
+    }
+    let result = render(ctx);
+    ctx.render_state().context = saved;
+    result
 }
 
 fn take_error<C: RenderContext>(ctx: &mut C) -> Result<(), RenderError> {
@@ -343,10 +416,13 @@ fn render_with_value<C: RenderContext>(
 }
 
 /// The inner-block loop of WP_Block::render.
+/// Renders the inner content; `offsets` receives the byte offset in it at
+/// which each inner block's output begins ($inner_block_offsets).
 fn render_children<C: RenderContext>(
     ctx: &mut C,
     block: &Block,
     value: &Value,
+    offsets: &mut Vec<usize>,
 ) -> Result<Vec<u8>, RenderError> {
     let mut content = Vec::new();
     let mut index = 0;
@@ -354,6 +430,7 @@ fn render_children<C: RenderContext>(
         match chunk {
             Some(text) => content.extend_from_slice(text),
             None => {
+                offsets.push(content.len());
                 let Some(inner) = block.inner_blocks.get(index) else {
                     return unsupported("innerContent without a matching inner block");
                 };
@@ -395,10 +472,13 @@ fn render_children<C: RenderContext>(
                         &[block_value(&inner), parent],
                     );
                     take_error(ctx)?;
-                    if !matches!(&context, Value::Array(c) if c.is_empty()) {
+                    let Value::Array(context) = context else {
                         return unsupported("block context providers");
-                    }
-                    content.extend(render_with_value(ctx, &inner, filtered)?);
+                    };
+                    let provided = provided_context(&context, &[])?;
+                    content.extend(with_provided_context(ctx, provided, |ctx| {
+                        render_with_value(ctx, &inner, filtered)
+                    })?);
                 }
                 index += 1;
             }
@@ -421,135 +501,60 @@ fn render_inner<C: RenderContext>(
             || registry::array_get(&t.supports, &["interactivity", "interactive"])
                 .is_some_and(|v| !empty(Some(v)));
     }
-    // WP_Block::render merges the bound values into $this->attributes, which
-    // only the render callback reads; children were given their context in
-    // the constructor, before the bindings were processed.
-    let bound = process_block_bindings(ctx, block)?;
+    let mut computed = None;
+    if let Some(Value::Array(attrs)) = match &value {
+        Value::Array(fields) => fields.get(&key("attrs")),
+        _ => None,
+    } && attr(&value, &["metadata", "bindings"]).is_some()
+    {
+        // WP_Block::$available_context: ancestors' provided context over
+        // the global post's postId/postType.
+        let mut context = ctx.render_state().context.clone();
+        if let Some((id, post_type)) = ctx.current_post() {
+            if context.get(&key("postId")).is_none() {
+                context.insert(key("postId"), Value::Int(id));
+            }
+            if context.get(&key("postType")).is_none() {
+                context.insert(key("postType"), Value::String(post_type));
+            }
+        }
+        computed = Some(crate::bindings::process(
+            ctx, block, block_type, attrs, &context,
+        )?);
+        let computed = computed.as_ref().expect("just set");
+        // The expanded metadata only reaches $this->attributes, which a
+        // static block's markup never reads, nor do the render callbacks of
+        // core/paragraph, core/heading and core/button.
+        if computed.metadata.is_some()
+            && dynamic
+            && block_type.is_some_and(|t| {
+                t.dynamic && !matches!(t.name, "core/paragraph" | "core/heading" | "core/button")
+            })
+        {
+            return unsupported(
+                "block bindings: expanded pattern overrides metadata for dynamic blocks",
+            );
+        }
+    }
     let root = interactive && !ctx.render_state().interactive_root;
     if root {
         ctx.render_state().interactive_root = true;
     }
-    let callback_block = bound.as_ref().unwrap_or(block);
-    let result = render_rest(ctx, block, callback_block, value, dynamic, block_type, root);
+    let result = render_rest(ctx, block, value, dynamic, block_type, root, computed);
     if root {
         ctx.render_state().interactive_root = false;
     }
     result
 }
 
-/// block-bindings.php::get_block_bindings_supported_attributes() without the
-/// two `block_bindings_supported_attributes` filters (checked by the caller).
-fn bindings_supported_attributes(name: &[u8]) -> &'static [&'static str] {
-    match name {
-        b"core/paragraph" | b"core/heading" | b"core/list-item" => &["content"],
-        b"core/image" => &["id", "url", "title", "alt", "caption"],
-        b"core/button" => &["url", "text", "linkTarget", "rel"],
-        b"core/post-date" => &["datetime"],
-        b"core/navigation-link" | b"core/navigation-submenu" => &["url"],
-        _ => &[],
-    }
-}
-
-/// WP_Block::process_block_bindings(): the block with its computed attributes
-/// merged in, or None when no binding produced a value.
-fn process_block_bindings<C: RenderContext>(
-    ctx: &mut C,
-    block: &Block,
-) -> Result<Option<Block>, RenderError> {
-    let Value::Array(attrs) = &block.attrs else {
-        return Ok(None);
-    };
-    let bindings = registry::array_get(attrs, &["metadata", "bindings"]);
-    if empty(bindings) {
-        return Ok(None);
-    }
-    let name = block.name.clone().unwrap_or_default();
-    for filter in [
-        "block_bindings_supported_attributes".to_string(),
-        format!(
-            "block_bindings_supported_attributes_{}",
-            String::from_utf8_lossy(&name)
-        ),
-    ] {
-        if ctx.hooks().has(&filter, None, None).to_bool() {
-            return unsupported("block_bindings_supported_attributes filters");
-        }
-    }
-    let supported = bindings_supported_attributes(&name);
-    let Some(Value::Array(bindings)) = bindings else {
-        return Ok(None);
-    };
-    if supported.is_empty() {
-        return Ok(None);
-    }
-    if let Some(Value::Array(default)) = bindings.get(&key("__default"))
-        && matches!(default.get(&key("source")), Some(Value::String(s)) if s == b"core/pattern-overrides")
-    {
-        return unsupported("pattern overrides block bindings");
-    }
-    let mut computed = PhpArray::new();
-    for (attribute, binding) in bindings.iter() {
-        let attribute = match attribute {
-            Key::String(s) => String::from_utf8_lossy(s).into_owned(),
-            Key::Int(_) => continue,
-        };
-        if !supported.contains(&attribute.as_str()) {
-            continue;
-        }
-        let Value::Array(binding) = binding else {
-            continue;
-        };
-        let source = match binding.get(&key("source")) {
-            Some(Value::String(s)) => String::from_utf8_lossy(s).into_owned(),
-            _ => continue,
-        };
-        // get_block_bindings_source(): the sources core registers on init.
-        if !matches!(
-            source.as_str(),
-            "core/pattern-overrides" | "core/post-data" | "core/post-meta" | "core/term-data"
-        ) {
-            continue;
-        }
-        if !matches!(
-            name.as_slice(),
-            b"core/navigation-link" | b"core/navigation-submenu"
-        ) {
-            // The source's uses_context and replace_html() are not ported.
-            return unsupported(format!(
-                "block bindings on {}",
-                String::from_utf8_lossy(&name)
-            ));
-        }
-        let args = match binding.get(&key("args")) {
-            Some(args @ Value::Array(list)) if !list.is_empty() => args.clone(),
-            _ => Value::Array(PhpArray::new()),
-        };
-        if let Some(value) = ctx.block_binding_value(block, &source, &args, &attribute)? {
-            computed.insert(key(&attribute), value);
-        }
-    }
-    if computed.is_empty() {
-        return Ok(None);
-    }
-    // navigation-link and navigation-submenu `url` has no `source`, so
-    // replace_html() leaves the rendered content as it is.
-    let mut merged = attrs.clone();
-    for (k, v) in computed.iter() {
-        merged.insert(k.clone(), v.clone());
-    }
-    let mut bound = block.clone();
-    bound.attrs = Value::Array(merged);
-    Ok(Some(bound))
-}
-
 fn render_rest<C: RenderContext>(
     ctx: &mut C,
     block: &Block,
-    callback_block: &Block,
     value: Value,
     dynamic: bool,
     block_type: Option<&'static registry::BlockType>,
     interactive: bool,
+    computed: Option<crate::bindings::Computed>,
 ) -> Result<Vec<u8>, RenderError> {
     // WP_Block::__construct: children see the available context plus the
     // attributes (with block.json defaults) this block type provides.
@@ -586,19 +591,50 @@ fn render_rest<C: RenderContext>(
                         | "core/post-comments"
                 )
         });
+    let mut offsets = Vec::new();
     let children = if skip_inner {
         Ok(Vec::new())
     } else {
-        render_children(ctx, block, &value)
+        render_children(ctx, block, &value, &mut offsets)
     };
     if let Some(saved) = saved_context {
         ctx.render_state().context = saved;
     }
     let mut content = children?;
+    // WP_Block::render: $this->attributes = array_merge( $this->attributes,
+    // $computed_attributes ), which only the render callback reads.
+    let mut callback_block = None;
+    if let Some(computed) = computed.as_ref().filter(|c| !c.values.is_empty())
+        && let Value::Array(attrs) = &block.attrs
+    {
+        let mut merged = attrs.clone();
+        for (attribute, value) in &computed.values {
+            merged.insert(key(attribute), value.clone());
+        }
+        let mut bound = block.clone();
+        bound.attrs = Value::Array(merged);
+        callback_block = Some(bound);
+    }
+    if let Some(t) = block_type
+        && let Some(computed) = computed.filter(|c| !c.is_empty())
+        && !content.is_empty()
+    {
+        // The computed `metadata` attribute has no HTML source, so it leaves
+        // the content (and the offsets) as they are.
+        for (attribute, source_value) in &computed.values {
+            let updated =
+                crate::bindings::replace_html(ctx, t, &content, attribute, source_value, &offsets)?;
+            if updated != content {
+                offsets.clear();
+            }
+            content = updated;
+        }
+    }
     if dynamic
         && let Some(t) = block_type
         && t.dynamic
     {
+        let callback_block = callback_block.as_ref().unwrap_or(block);
         content = ctx
             .render_dynamic_block(callback_block, &content)?
             .ok_or_else(|| {
@@ -628,6 +664,12 @@ fn render_rest<C: RenderContext>(
             p
         },
     };
+    if let Some(name) = block.name.as_deref() {
+        let name = String::from_utf8_lossy(name).into_owned();
+        if !ctx.render_state().rendered_blocks.contains(&name) {
+            ctx.render_state().rendered_blocks.push(name);
+        }
+    }
     let content = apply_filters(
         ctx,
         "render_block",
@@ -655,6 +697,21 @@ fn render_rest<C: RenderContext>(
     {
         content = lightbox;
     }
+    // Assets enqueued for blocks that rendered nothing are dequeued again.
+    let state = ctx.render_state();
+    if state.enqueued_styles.len() > before && content.iter().all(|c| b" \t\n\r\0\x0b".contains(c))
+    {
+        let dequeue = !apply_filters(
+            ctx,
+            "enqueue_empty_block_content_assets",
+            Value::Bool(false),
+            &[],
+        )
+        .to_bool();
+        if dequeue {
+            ctx.render_state().enqueued_styles.truncate(before);
+        }
+    }
     if interactive {
         let mut tags = TagProcessor::new(content.as_slice());
         let mut directives = false;
@@ -674,21 +731,6 @@ fn render_rest<C: RenderContext>(
                     String::from_utf8_lossy(block.name.as_deref().unwrap_or_default())
                 ))
             })?;
-        }
-    }
-    // Assets enqueued for blocks that rendered nothing are dequeued again.
-    let state = ctx.render_state();
-    if state.enqueued_styles.len() > before && content.iter().all(|c| b" \t\n\r\0\x0b".contains(c))
-    {
-        let dequeue = !apply_filters(
-            ctx,
-            "enqueue_empty_block_content_assets",
-            Value::Bool(false),
-            &[],
-        )
-        .to_bool();
-        if dequeue {
-            ctx.render_state().enqueued_styles.truncate(before);
         }
     }
     Ok(content)
@@ -1084,11 +1126,15 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             {
                 return Ok(Value::String(content_of(a)));
             }
-            if !attr(block, &["style", "color", "duotone"])
-                .is_some_and(|v| !matches!(v, Value::Null))
-                && ctx.global_duotone_enabled()? == Some(false)
-            {
+            let has_attribute = attr(block, &["style", "color", "duotone"])
+                .is_some_and(|v| !matches!(v, Value::Null));
+            if !has_attribute && ctx.global_duotone_enabled()? == Some(false) {
                 return Ok(Value::String(content_of(a)));
+            }
+            if has_attribute
+                && let Some(output) = ctx.render_duotone_support(block, &content_of(a))?
+            {
+                return Ok(Value::String(output));
             }
             unsupported("duotone block support")
         },
@@ -1328,7 +1374,24 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 && !empty(attr(&block, &["categories"]))
                 && matches!(attr(&block, &["categories"]), Some(Value::String(_)))
             {
-                return unsupported("latest-posts category migration");
+                // array( array( 'id' => absint( $categories ) ) ).
+                let mut block = block;
+                if let Value::Array(fields) = &mut block
+                    && let Some(Value::Array(attrs)) = fields.get(&key("attrs")).cloned()
+                {
+                    let id = attrs
+                        .get(&key("categories"))
+                        .map_or(0, Value::to_int)
+                        .unsigned_abs() as i64;
+                    let mut item = PhpArray::new();
+                    item.insert(key("id"), Value::Int(id));
+                    let mut list = PhpArray::new();
+                    list.insert(Key::Int(0), Value::Array(item));
+                    let mut attrs = attrs;
+                    attrs.insert(key("categories"), Value::Array(list));
+                    fields.insert(key("attrs"), Value::Array(attrs));
+                }
+                return Ok(block);
             }
             Ok(block)
         },
@@ -1511,11 +1574,68 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "block_core_tabs_provide_context",
         10,
         2,
-        |_, a| {
-            if block_name(block_of(a)).as_deref() == Some(b"core/tabs") {
-                return unsupported("tabs render context");
+        |ctx, a| {
+            let block = block_of(a);
+            if block_name(block).as_deref() != Some(b"core/tabs") {
+                return Ok(a.first().cloned().unwrap_or(Value::Null));
             }
-            Ok(a.first().cloned().unwrap_or(Value::Null))
+            let tabs_id = match attr(block, &["anchor"]) {
+                None | Some(Value::Null) => ctx.wp_unique_id(b"tabs_")?,
+                Some(Value::String(anchor)) => anchor.clone(),
+                Some(_) => return unsupported("non-string tabs anchor"),
+            };
+            // block_core_tabs_generate_tabs_list(): the first tab-panels
+            // block's tab-panel children, by anchor or position.
+            let mut list = PhpArray::new();
+            let inner = match block {
+                Value::Array(fields) => match fields.get(&key("innerBlocks")) {
+                    Some(Value::Array(inner)) => inner.clone(),
+                    _ => PhpArray::new(),
+                },
+                _ => PhpArray::new(),
+            };
+            for (_, panels) in inner.iter() {
+                if block_name(panels).as_deref() != Some(b"core/tab-panels") {
+                    continue;
+                }
+                let tabs = match panels {
+                    Value::Array(fields) => match fields.get(&key("innerBlocks")) {
+                        Some(Value::Array(tabs)) => tabs.clone(),
+                        _ => PhpArray::new(),
+                    },
+                    _ => PhpArray::new(),
+                };
+                let mut index = 0;
+                for (_, tab) in tabs.iter() {
+                    if block_name(tab).as_deref() != Some(b"core/tab-panel") {
+                        continue;
+                    }
+                    let anchor = attr(tab, &["anchor"]).filter(|v| v.to_bool());
+                    let id = match anchor {
+                        Some(Value::String(a)) => a.clone(),
+                        Some(_) => return unsupported("non-string tab panel anchor"),
+                        None if !tabs_id.is_empty() && tabs_id != b"0" => {
+                            [tabs_id.as_slice(), format!("-tab-{index}").as_bytes()].concat()
+                        }
+                        None => format!("tab-{index}").into_bytes(),
+                    };
+                    // esc_attr( $tab_id ).
+                    if id.iter().any(|c| b"&<>\"'".contains(c)) {
+                        return unsupported("tab ids changed by esc_attr");
+                    }
+                    list.insert(Key::Int(index), Value::String(id));
+                    index += 1;
+                }
+                break;
+            }
+            let tabs_id = Value::String(tabs_id);
+            let mut context = match a.first() {
+                Some(Value::Array(c)) => c.clone(),
+                _ => PhpArray::new(),
+            };
+            context.insert(key("core/tabs-list"), Value::Array(list));
+            context.insert(key("core/tabs-id"), tabs_id);
+            Ok(Value::Array(context))
         },
     );
 }

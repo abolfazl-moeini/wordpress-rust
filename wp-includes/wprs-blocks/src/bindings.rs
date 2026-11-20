@@ -1,0 +1,760 @@
+//! class-wp-block.php::WP_Block::process_block_bindings and the core block
+//! bindings sources (wp-includes/block-bindings/*.php).
+//!
+//! Every path on which a source returns null is ported: the block then
+//! renders as if it had no binding, as WP_Block::render does when the
+//! computed attributes are empty. core/pattern-overrides values are spliced
+//! into the markup by [`replace_html`] for the blocks whose render callbacks
+//! never read the bound attribute (paragraph, heading, list item, button).
+//! Other values stay an explicit [`RenderError::Unsupported`].
+use crate::registry::{self, BlockType};
+use crate::render::{RenderContext, RenderError};
+use wprs_hooks::apply_filters;
+use wprs_php::{Key, PhpArray, Value};
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+fn unsupported<T>(part: impl Into<String>) -> Result<T, RenderError> {
+    Err(RenderError::Unsupported(part.into()))
+}
+/// PHP empty().
+fn empty(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => true,
+        Some(Value::String(s)) => s.is_empty() || s == b"0",
+        Some(v) => !v.to_bool(),
+    }
+}
+fn require_unhooked<C: RenderContext>(ctx: &mut C, hook: &str) -> Result<(), RenderError> {
+    if ctx.hooks().has(hook, None, None).to_bool() {
+        return unsupported(format!("block bindings with a {hook} callback"));
+    }
+    Ok(())
+}
+
+/// block-bindings.php::get_block_bindings_supported_attributes.
+fn supported_attributes<C: RenderContext>(
+    ctx: &mut C,
+    block_name: &[u8],
+) -> Result<&'static [&'static str], RenderError> {
+    require_unhooked(ctx, "block_bindings_supported_attributes")?;
+    let name = String::from_utf8_lossy(block_name);
+    require_unhooked(ctx, &format!("block_bindings_supported_attributes_{name}"))?;
+    Ok(match block_name {
+        b"core/paragraph" | b"core/heading" | b"core/list-item" => &["content"],
+        b"core/image" => &["id", "url", "title", "alt", "caption"],
+        b"core/button" => &["url", "text", "linkTarget", "rel"],
+        b"core/post-date" => &["datetime"],
+        b"core/navigation-link" | b"core/navigation-submenu" => &["url"],
+        _ => &[],
+    })
+}
+
+/// The registered sources: core's four (registered on init) plus those of
+/// the active theme's functions.php.
+enum Source {
+    PatternOverrides,
+    PostMeta,
+    PostData,
+    TermData,
+    Theme,
+}
+
+/// What WP_Block::process_block_bindings computed.
+pub(crate) struct Computed {
+    /// The `metadata` attribute with a pattern overrides `__default` binding
+    /// expanded to every supported attribute.
+    pub metadata: Option<Value>,
+    /// The non-null source values, in binding order.
+    pub values: Vec<(&'static str, Value)>,
+}
+
+impl Computed {
+    /// PHP `! empty( $computed_attributes )`.
+    pub fn is_empty(&self) -> bool {
+        self.metadata.is_none() && self.values.is_empty()
+    }
+}
+
+/// WP_Block::process_block_bindings. `attrs` are the parsed block's
+/// attributes; `context` is the block's available context.
+pub(crate) fn process<C: RenderContext>(
+    ctx: &mut C,
+    block: &crate::Block,
+    block_type: Option<&'static BlockType>,
+    attrs: &PhpArray,
+    context: &PhpArray,
+) -> Result<Computed, RenderError> {
+    let mut computed = Computed {
+        metadata: None,
+        values: Vec::new(),
+    };
+    let Some(Value::Array(bindings)) = registry::array_get(attrs, &["metadata", "bindings"]) else {
+        return Ok(computed);
+    };
+    if bindings.is_empty() {
+        return Ok(computed);
+    }
+    let Some(block_type) = block_type else {
+        // get_block_bindings_supported_attributes( null ) is empty.
+        return Ok(computed);
+    };
+    let supported = supported_attributes(ctx, block_type.name.as_bytes())?;
+    if supported.is_empty() {
+        return Ok(computed);
+    }
+    let mut bindings = bindings.clone();
+    if matches!(
+        registry::array_get(&bindings, &["__default", "source"]),
+        Some(Value::String(s)) if s == b"core/pattern-overrides"
+    ) {
+        let mut updated = PhpArray::new();
+        for attribute in supported {
+            let binding = bindings.get(&key(attribute)).cloned().unwrap_or_else(|| {
+                let mut binding = PhpArray::new();
+                binding.insert(
+                    key("source"),
+                    Value::String(b"core/pattern-overrides".to_vec()),
+                );
+                Value::Array(binding)
+            });
+            updated.insert(key(attribute), binding);
+        }
+        bindings = updated;
+        let mut metadata = match registry::array_get(attrs, &["metadata"]) {
+            Some(Value::Array(metadata)) => metadata.clone(),
+            _ => PhpArray::new(),
+        };
+        metadata.insert(key("bindings"), Value::Array(bindings.clone()));
+        computed.metadata = Some(Value::Array(metadata));
+    }
+    for (attribute, binding) in bindings.iter() {
+        let Key::String(attribute) = attribute else {
+            continue;
+        };
+        let Some(attribute) = supported
+            .iter()
+            .find(|name| name.as_bytes() == attribute.as_slice())
+        else {
+            continue;
+        };
+        let Value::Array(binding) = binding else {
+            continue;
+        };
+        let Some(Value::String(name)) = binding.get(&key("source")) else {
+            continue;
+        };
+        let source = match name.as_slice() {
+            b"core/pattern-overrides" => Source::PatternOverrides,
+            b"core/post-meta" => Source::PostMeta,
+            b"core/post-data" => Source::PostData,
+            b"core/term-data" => Source::TermData,
+            other => {
+                if !ctx.theme_block_bindings_source(other)? {
+                    continue;
+                }
+                Source::Theme
+            }
+        };
+        let args = match binding.get(&key("args")) {
+            Some(Value::Array(args)) if !args.is_empty() => args.clone(),
+            _ => PhpArray::new(),
+        };
+        let value = match source {
+            Source::PatternOverrides => {
+                pattern_overrides(attrs, computed.metadata.as_ref(), context, attribute)
+            }
+            Source::PostMeta => post_meta(ctx, &args, context)?.then_some(Value::Null),
+            // A navigation item reads its own `id` and `type` attributes, so
+            // its post-data and term-data values are ported.
+            Source::PostData | Source::TermData if is_navigation(block_type) => {
+                let reads = match source {
+                    Source::PostData => post_data(block_type, &args, attrs, context),
+                    _ => term_data(block_type, &args, attrs, context),
+                };
+                if reads {
+                    let source = String::from_utf8_lossy(name).into_owned();
+                    ctx.block_binding_value(block, &source, &Value::Array(args.clone()), attribute)?
+                } else {
+                    None
+                }
+            }
+            Source::PostData => post_data(block_type, &args, attrs, context).then_some(Value::Null),
+            Source::TermData => term_data(block_type, &args, attrs, context).then_some(Value::Null),
+            Source::Theme => Some(Value::Null),
+        };
+        // WP_Block_Bindings_Source::get_value filters every value.
+        require_unhooked(ctx, "block_bindings_source_value")?;
+        let Some(value) = value else {
+            continue;
+        };
+        if matches!(source, Source::PostData | Source::TermData) && is_navigation(block_type) {
+            // navigation-link and navigation-submenu `url` has no HTML
+            // source: only the render callback reads the value.
+            if let Some(slot) = computed.values.iter_mut().find(|(a, _)| a == attribute) {
+                slot.1 = value;
+            } else {
+                computed.values.push((attribute, value));
+            }
+            continue;
+        }
+        if !matches!(source, Source::PatternOverrides) {
+            return unsupported(format!(
+                "block bindings: {} values for {}",
+                String::from_utf8_lossy(name),
+                block_type.name
+            ));
+        }
+        // The render callbacks of these blocks read no bound attribute, so
+        // the value only reaches the markup through replace_html.
+        if !matches!(
+            (block_type.name, *attribute),
+            (
+                "core/paragraph" | "core/heading" | "core/list-item",
+                "content"
+            ) | ("core/button", "text" | "url" | "linkTarget" | "rel")
+        ) {
+            return unsupported(format!(
+                "block bindings: pattern overrides {attribute} values for {}",
+                block_type.name
+            ));
+        }
+        // array_merge with string keys: a later binding of the same
+        // attribute replaces the earlier value in place.
+        if let Some(slot) = computed.values.iter_mut().find(|(a, _)| a == attribute) {
+            slot.1 = value;
+        } else {
+            computed.values.push((attribute, value));
+        }
+    }
+    Ok(computed)
+}
+
+fn context_value<'a>(context: &'a PhpArray, name: &str) -> Option<&'a Value> {
+    context.get(&key(name))
+}
+
+/// _block_bindings_pattern_overrides_get_value.
+fn pattern_overrides(
+    attrs: &PhpArray,
+    metadata: Option<&Value>,
+    context: &PhpArray,
+    attribute: &str,
+) -> Option<Value> {
+    // $block_instance->attributes already holds the computed metadata.
+    let name = match metadata {
+        Some(Value::Array(metadata)) => metadata.get(&key("name")),
+        _ => registry::array_get(attrs, &["metadata", "name"]),
+    };
+    if empty(name) {
+        return None;
+    }
+    let Some(Value::Array(overrides)) = context_value(context, "pattern/overrides") else {
+        return None;
+    };
+    let Some(Value::Array(block)) = name.and_then(php_key).and_then(|k| overrides.get(&k)) else {
+        return None;
+    };
+    block
+        .get(&key(attribute))
+        .filter(|v| !matches!(v, Value::Null))
+        .cloned()
+}
+
+/// The array key PHP makes of a metadata name (a string or an integer in
+/// practice; other scalars count as no override).
+fn php_key(value: &Value) -> Option<Key> {
+    match value {
+        Value::Int(i) => Some(Key::Int(*i)),
+        Value::String(s) => Some(Key::from_bytes(s.clone())),
+        _ => None,
+    }
+}
+
+/// _block_bindings_post_meta_get_value up to its first database read.
+/// True when it would read the post.
+fn post_meta<C: RenderContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    context: &PhpArray,
+) -> Result<bool, RenderError> {
+    let meta_key = match args.get(&key("key")) {
+        v if empty(v) => return Ok(false),
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Int(i)) => i.to_string().into_bytes(),
+        _ => return unsupported("block bindings: non-string post meta keys"),
+    };
+    if empty(context_value(context, "postId")) {
+        return Ok(false);
+    }
+    // The post visibility check only ever returns null, so it can follow
+    // the checks that need no database.
+    if is_protected_meta(ctx, &meta_key)? {
+        return Ok(false);
+    }
+    // get_registered_meta_keys(): core registers `footnotes` (post types
+    // with editor, custom-fields and revisions support) and
+    // `wp_pattern_sync_status` (wp_block), both shown in REST. wprs runs no
+    // plugins, so no other post meta is registered.
+    Ok(matches!(
+        meta_key.as_slice(),
+        b"footnotes" | b"wp_pattern_sync_status"
+    ))
+}
+
+/// meta.php::is_protected_meta( $key, 'post' ).
+fn is_protected_meta<C: RenderContext>(ctx: &mut C, meta_key: &[u8]) -> Result<bool, RenderError> {
+    let (sanitized, _) = wprs_php::pcre::preg_replace(b"/[^\x20-\x7E\\p{L}]/", b"", meta_key, None)
+        .map_err(|_| RenderError::Unsupported("is_protected_meta PCRE failure".into()))?;
+    let protected = sanitized.first() == Some(&b'_');
+    Ok(apply_filters(
+        ctx,
+        "is_protected_meta",
+        Value::Bool(protected),
+        &[
+            Value::String(meta_key.to_vec()),
+            Value::String(b"post".to_vec()),
+        ],
+    )
+    .to_bool())
+}
+
+fn is_navigation(block_type: &BlockType) -> bool {
+    matches!(
+        block_type.name,
+        "core/navigation-link" | "core/navigation-submenu"
+    )
+}
+
+/// _block_bindings_post_data_get_value: whether it would read a post.
+fn post_data(
+    block_type: &BlockType,
+    args: &PhpArray,
+    attrs: &PhpArray,
+    context: &PhpArray,
+) -> bool {
+    let field = if empty(args.get(&key("field"))) {
+        match args.get(&key("key")) {
+            v if empty(v) => return false,
+            v => v,
+        }
+    } else {
+        args.get(&key("field"))
+    };
+    let post_id = if is_navigation(block_type) {
+        attrs.get(&key("id"))
+    } else {
+        context_value(context, "postId")
+    };
+    if empty(post_id) {
+        return false;
+    }
+    // Other fields fall through to an implicit null.
+    matches!(field, Some(Value::String(f)) if matches!(f.as_slice(), b"date" | b"modified" | b"link"))
+}
+
+/// _block_bindings_term_data_get_value: whether it would read a term.
+fn term_data(
+    block_type: &BlockType,
+    args: &PhpArray,
+    attrs: &PhpArray,
+    context: &PhpArray,
+) -> bool {
+    let Some(field) = args.get(&key("field")).filter(|v| !empty(Some(v))) else {
+        return false;
+    };
+    let (term_id, taxonomy) = if is_navigation(block_type) {
+        let taxonomy = match attrs.get(&key("type")) {
+            Some(Value::String(t)) if t == b"tag" => Some(Value::String(b"post_tag".to_vec())),
+            other => other.cloned(),
+        };
+        (attrs.get(&key("id")), taxonomy)
+    } else {
+        (
+            context_value(context, "termId"),
+            context_value(context, "taxonomy").cloned(),
+        )
+    };
+    if empty(term_id) || empty(taxonomy.as_ref()) {
+        return false;
+    }
+    matches!(field, Value::String(f) if matches!(
+        f.as_slice(),
+        b"id" | b"name" | b"link" | b"slug" | b"description" | b"parent" | b"count"
+    ))
+}
+
+/// `$block_type->attributes[ $name ]` source and selector (pinned block.json)
+/// for the attributes whose values [`process`] lets through.
+enum HtmlSource {
+    RichText(&'static str),
+    Attribute(&'static str, &'static str),
+}
+
+fn html_source(block_name: &str, attribute: &str) -> Option<HtmlSource> {
+    Some(match (block_name, attribute) {
+        ("core/paragraph", "content") => HtmlSource::RichText("p"),
+        ("core/heading", "content") => HtmlSource::RichText("h1,h2,h3,h4,h5,h6"),
+        ("core/list-item", "content") => HtmlSource::RichText("li"),
+        ("core/button", "text") => HtmlSource::RichText("a,button"),
+        ("core/button", "url") => HtmlSource::Attribute("a", "href"),
+        ("core/button", "linkTarget") => HtmlSource::Attribute("a", "target"),
+        ("core/button", "rel") => HtmlSource::Attribute("a", "rel"),
+        _ => return None,
+    })
+}
+
+/// WP_Block::replace_html.
+pub(crate) fn replace_html<C: RenderContext>(
+    ctx: &mut C,
+    block_type: &BlockType,
+    content: &[u8],
+    attribute: &str,
+    value: &Value,
+    inner_block_offsets: &[usize],
+) -> Result<Vec<u8>, RenderError> {
+    let Some(source) = html_source(block_type.name, attribute) else {
+        return Ok(content.to_vec());
+    };
+    match source {
+        HtmlSource::RichText(selectors) => {
+            let Value::String(text) = value else {
+                return unsupported("block bindings: non-string rich text values");
+            };
+            let tokens = fragment_tokens(content)?;
+            // $block_reader->next_tag(): the first tag opener.
+            let Some(first) = tokens.iter().position(|t| t.opener) else {
+                return Ok(content.to_vec());
+            };
+            for selector in selectors.split(',') {
+                let selector = selector.as_bytes();
+                let found = if tokens[first].name.eq_ignore_ascii_case(selector) {
+                    Some(first)
+                } else {
+                    tokens[first + 1..]
+                        .iter()
+                        .position(|t| t.opener && t.name.eq_ignore_ascii_case(selector))
+                        .map(|at| first + 1 + at)
+                };
+                if let Some(at) = found {
+                    let replacement = ctx.kses_post(text)?;
+                    return Ok(replace_rich_text(
+                        content,
+                        &tokens,
+                        at,
+                        &replacement,
+                        inner_block_offsets,
+                    ));
+                }
+            }
+            Ok(content.to_vec())
+        }
+        HtmlSource::Attribute(selector, name) => {
+            let value = match value {
+                Value::String(s) => wprs_html::tag_processor::AttributeValue::Text(s.clone()),
+                Value::Bool(b) => wprs_html::tag_processor::AttributeValue::Bool(*b),
+                _ => return unsupported("block bindings: non-string attribute values"),
+            };
+            let mut processor = wprs_html::tag_processor::TagProcessor::new(content.to_vec());
+            let query = wprs_html::tag_processor::Query {
+                tag_name: Some(selector.as_bytes().to_vec()),
+                ..Default::default()
+            };
+            if !processor.next_tag(Some(&query)) {
+                return Ok(content.to_vec());
+            }
+            ctx.set_html_attribute(&mut processor, name.as_bytes(), value)?;
+            Ok(processor.get_updated_html())
+        }
+    }
+}
+
+/// get_block_bindings_processor()->replace_rich_text( $rich_text, $offsets )
+/// on the opener at `at`, then get_updated_html().
+fn replace_rich_text(
+    content: &[u8],
+    tokens: &[Token],
+    at: usize,
+    rich_text: &[u8],
+    inner_block_offsets: &[usize],
+) -> Vec<u8> {
+    let opener = &tokens[at];
+    if !opener.expects_closer {
+        return content.to_vec();
+    }
+    let start = opener.end;
+    // The matching closer: the first later token below the opener's depth.
+    let Some(closer) = tokens[at + 1..].iter().find(|t| t.depth < opener.depth) else {
+        return content.to_vec();
+    };
+    if !closer.closer || !closer.name.eq_ignore_ascii_case(&opener.name) {
+        return content.to_vec();
+    }
+    let mut end = closer.start;
+    if let Some(offset) = inner_block_offsets
+        .iter()
+        .find(|o| **o >= start && **o < end)
+    {
+        end = *offset;
+    }
+    let mut html = content[..start].to_vec();
+    html.extend_from_slice(rich_text);
+    html.extend_from_slice(&content[end..]);
+    html
+}
+
+/// A token of WP_HTML_Processor::create_fragment( $html ) (body context).
+struct Token {
+    name: Vec<u8>,
+    opener: bool,
+    closer: bool,
+    expects_closer: bool,
+    start: usize,
+    end: usize,
+    /// get_current_depth() at this token: after a closer pops its element.
+    depth: usize,
+}
+
+const VOID: &[&str] = &[
+    "AREA", "BASE", "BR", "COL", "EMBED", "HR", "IMG", "INPUT", "LINK", "META", "SOURCE", "TRACK",
+    "WBR",
+];
+/// Elements whose tree construction in the "in body" insertion mode is a
+/// plain push and pop, apart from the implied closers checked below.
+const ORDINARY: &[&str] = &[
+    "A",
+    "ABBR",
+    "ADDRESS",
+    "ARTICLE",
+    "ASIDE",
+    "B",
+    "BDI",
+    "BDO",
+    "BLOCKQUOTE",
+    "BR",
+    "BUTTON",
+    "CITE",
+    "CODE",
+    "DATA",
+    "DEL",
+    "DFN",
+    "DIV",
+    "EM",
+    "FIGCAPTION",
+    "FIGURE",
+    "FOOTER",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "HEADER",
+    "I",
+    "IMG",
+    "INS",
+    "KBD",
+    "LI",
+    "MAIN",
+    "MARK",
+    "NAV",
+    "OL",
+    "P",
+    "Q",
+    "S",
+    "SAMP",
+    "SECTION",
+    "SMALL",
+    "SPAN",
+    "STRONG",
+    "SUB",
+    "SUP",
+    "TIME",
+    "U",
+    "UL",
+    "VAR",
+    "WBR",
+];
+/// Start tags that close an open P element.
+const CLOSES_P: &[&str] = &[
+    "ADDRESS",
+    "ARTICLE",
+    "ASIDE",
+    "BLOCKQUOTE",
+    "DIV",
+    "FIGCAPTION",
+    "FIGURE",
+    "FOOTER",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "HEADER",
+    "LI",
+    "MAIN",
+    "NAV",
+    "OL",
+    "P",
+    "SECTION",
+    "UL",
+];
+const HEADINGS: &[&str] = &["H1", "H2", "H3", "H4", "H5", "H6"];
+/// The HTML "special" category, restricted to [`ORDINARY`].
+const SPECIAL: &[&str] = &[
+    "ADDRESS",
+    "ARTICLE",
+    "ASIDE",
+    "BLOCKQUOTE",
+    "BR",
+    "BUTTON",
+    "DIV",
+    "FIGCAPTION",
+    "FIGURE",
+    "FOOTER",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "HEADER",
+    "IMG",
+    "LI",
+    "MAIN",
+    "NAV",
+    "OL",
+    "P",
+    "SECTION",
+    "UL",
+    "WBR",
+];
+const FORMATTING: &[&str] = &["A", "B", "CODE", "EM", "I", "S", "SMALL", "STRONG", "U"];
+
+fn is(list: &[&str], name: &[u8]) -> bool {
+    list.iter().any(|n| n.as_bytes() == name)
+}
+
+/// Tokenizes a block's markup as WP_HTML_Processor would build its tree.
+/// Markup outside the plain subset (implied closers, misnested or unclosed
+/// elements, the adoption agency, special insertion modes, foreign content)
+/// refuses rather than guess the tree.
+fn fragment_tokens(html: &[u8]) -> Result<Vec<Token>, RenderError> {
+    let refuse = |what: &str| unsupported(format!("block bindings: {what} in bound block markup"));
+    let mut processor = wprs_html::tag_processor::TagProcessor::new(html.to_vec());
+    let mut stack: Vec<Vec<u8>> = Vec::new();
+    let mut tokens = Vec::new();
+    while processor.next_token() {
+        let Some((start, length)) = processor.current_token_span() else {
+            continue;
+        };
+        let Some(name) = processor.get_tag() else {
+            // Text, comments and other non-element tokens.
+            continue;
+        };
+        if processor.get_token_type().as_deref() != Some(b"#tag") {
+            continue;
+        }
+        if !is(ORDINARY, &name) {
+            return refuse(&format!("<{}>", String::from_utf8_lossy(&name)));
+        }
+        let is_closer = processor.is_tag_closer();
+        if is_closer {
+            if is(VOID, &name) || stack.last() != Some(&name) {
+                return refuse("a misnested closer");
+            }
+            stack.pop();
+            tokens.push(Token {
+                name,
+                opener: false,
+                closer: true,
+                expects_closer: false,
+                start,
+                end: start + length,
+                depth: stack.len(),
+            });
+            continue;
+        }
+        if is(CLOSES_P, &name) && stack.iter().any(|n| n == b"P") {
+            return refuse("an implied </p>");
+        }
+        if is(HEADINGS, &name) && stack.last().is_some_and(|n| is(HEADINGS, n)) {
+            return refuse("a nested heading");
+        }
+        if name == b"LI" {
+            for open in stack.iter().rev() {
+                if open == b"LI" {
+                    return refuse("an implied </li>");
+                }
+                if is(SPECIAL, open) && !matches!(open.as_slice(), b"ADDRESS" | b"DIV" | b"P") {
+                    break;
+                }
+            }
+        }
+        if (name == b"BUTTON" || is(FORMATTING, &name)) && stack.contains(&name) {
+            return refuse("a reopened element");
+        }
+        let void = is(VOID, &name);
+        tokens.push(Token {
+            name: name.clone(),
+            opener: true,
+            closer: false,
+            expects_closer: !void,
+            start,
+            end: start + length,
+            depth: stack.len() + 1,
+        });
+        if !void {
+            stack.push(name);
+        }
+    }
+    if processor.paused_at_incomplete_token() || !stack.is_empty() {
+        return refuse("an unclosed element");
+    }
+    Ok(tokens)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn replace(html: &str, offsets: &[usize]) -> String {
+        let tokens = fragment_tokens(html.as_bytes()).expect("plain markup");
+        let at = tokens.iter().position(|t| t.opener).unwrap();
+        String::from_utf8(replace_rich_text(
+            html.as_bytes(),
+            &tokens,
+            at,
+            b"X",
+            offsets,
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn rich_text_replaces_to_the_matching_closer() {
+        assert_eq!(replace("\n<p>a <b>b</b></p>\n", &[]), "\n<p>X</p>\n");
+        assert_eq!(replace("<li>a<ul><li>b</li></ul></li>", &[]), "<li>X</li>");
+        // The first inner block offset inside the element ends the rich text.
+        assert_eq!(
+            replace("<li>a<ul><li>b</li></ul></li>", &[5]),
+            "<li>X<ul><li>b</li></ul></li>"
+        );
+        assert_eq!(replace("<p>a<br>b</p>", &[]), "<p>X</p>");
+    }
+
+    #[test]
+    fn markup_outside_the_plain_subset_refuses() {
+        for html in [
+            "<p>a<div>b</div></p>",
+            "<p>a",
+            "<b><i>x</b></i>",
+            "<table></table>",
+            "<li>a<li>b",
+        ] {
+            assert!(fragment_tokens(html.as_bytes()).is_err(), "{html}");
+        }
+    }
+}

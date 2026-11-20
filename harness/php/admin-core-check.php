@@ -125,6 +125,39 @@ if ($mode === 'update-core') {
     echo "update-core\n";
     return;
 }
+// mirror-dirsize-cache: NORMALISE.md, "Site Health directory sizes": the
+// target must have written its own dirsize_cache rows; they take the
+// reference's values (stored-values form). Only the named target database
+// is changed.
+if ($mode === 'mirror-dirsize-cache') {
+    $target_db = getenv('WPRS_TARGET_DB') ?: '';
+    if (!preg_match('/^wprs_test(_[a-z0-9_]+)?$/D', $target_db)) {
+        throw new RuntimeException('Unexpected target database name');
+    }
+    $shared = getenv('WPRS_HARNESS_SHARED') ?: dirname(__DIR__) . '/.local';
+    $c = json_decode(file_get_contents($shared . '/credentials.json'), true, 512, JSON_THROW_ON_ERROR);
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    $target = new mysqli('127.0.0.1', 'wprs_test', $c['wprs_password'], $target_db, 3307);
+    $target->set_charset('utf8mb4');
+    require_once __DIR__ . '/stored-values.php';
+    global $wpdb;
+    foreach (['_transient_dirsize_cache', '_transient_timeout_dirsize_cache'] as $name) {
+        $row = $wpdb->get_row($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name), ARRAY_A);
+        $exists = $target->prepare('SELECT COUNT(*) FROM wp_options WHERE option_name = ?');
+        $exists->bind_param('s', $name);
+        $exists->execute();
+        $count = $exists->get_result()->fetch_row()[0];
+        if (!$row || !$count) {
+            throw new RuntimeException("Both servers must have written $name");
+        }
+        $value = wprs_encode_stored(maybe_unserialize($row['option_value']));
+        $update = $target->prepare('UPDATE wp_options SET option_value = ? WHERE option_name = ?');
+        $update->bind_param('ss', $value, $name);
+        $update->execute();
+    }
+    echo "mirrored dirsize_cache\n";
+    return;
+}
 if ($mode !== 'seed-updates') {
     throw new RuntimeException('Unknown mode ' . $mode);
 }

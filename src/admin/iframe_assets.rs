@@ -19,7 +19,29 @@ pub(crate) fn theme_asset_action(
     styles: &mut wprs_scripts::Dependencies,
 ) -> Result<()> {
     if wprs_theme::classic::loaded(ctx).is_none() {
-        return require_unhooked(ctx, hook);
+        require_unhooked(ctx, hook)?;
+        // wp_enqueue_block_style() also hooks its callback to
+        // enqueue_block_assets: the theme's block stylesheets are
+        // registered and enqueued in the editor whatever blocks it holds.
+        if hook == "enqueue_block_assets"
+            && let (_, Some(theme)) =
+                wprs_theme::bundled::current(ctx).map_err(|e| e.to_string())?
+        {
+            for (_, sheet) in theme.block_stylesheets {
+                let uri =
+                    wprs_theme::patterns::template_directory_uri(ctx).map_err(|e| e.to_string())?;
+                let src = format!("{uri}/{}", sheet.path);
+                styles.add(wprs_scripts::Dependency::new(
+                    sheet.handle,
+                    Some(&src),
+                    &[],
+                    wprs_scripts::Ver::Text(sheet.ver.into()),
+                    false,
+                ));
+                styles.enqueue(sheet.handle).map_err(|e| e.to_string())?;
+            }
+        }
+        return Ok(());
     }
     wprs_hooks::do_action(ctx, hook, &[]);
     wprs_theme::classic::take_hook_error(ctx).map_err(|e| e.to_string())?;
