@@ -1552,7 +1552,7 @@ pub(crate) fn quick_draft_save(
         body: body.into_bytes(),
     };
     let nonce = request
-        .request("_wpnonce")
+        .request_slashed("_wpnonce")
         .map(|n| unslash(&n))
         .unwrap_or_default();
     let valid = super::media_ajax::verify_nonce(ctx, &nonce, "add-post")?;

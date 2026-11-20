@@ -26,6 +26,7 @@ from urllib.parse import urlencode
 from pathlib import Path
 
 import instance
+import fixed_clock
 import mail_capture
 from compare import differences, normalized
 
@@ -152,33 +153,62 @@ def cases(native, root, local, binary, config, selected, fetch):
     native.available(port)
     pristine = local / 'privacy-fixture-checkpoint.json'
     program_checkpoint = local / 'privacy-program-checkpoint.json'
+    setup_state = local / 'privacy-setup-checkpoint.json'
     payload = local / 'privacy-contract-private.json'
     admin_payload = local / 'privacy-admin-private.json'
     state = local / 'privacy-state-check.json'
     php = str(root / 'harness/php/confirm-action-check.php')
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
+    snapshot_php = str(root / 'harness/php/snapshot.php')
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+    def chain(*steps):
+        """Run several harness scripts in one WP-CLI process (chain.php)."""
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+
+    def checked(mode):
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError('Privacy request fixture transfer differs (' + current[0] + ')')
         return result
 
-    def oracle(mode, data):
-        payload.unlink(missing_ok=True)
-        fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, 'w') as output:
-            json.dump(data, output)
+    def snapshot(mode):
+        native.wp('eval-file', snapshot_php, mode, str(state))
+        return checked(mode)
+
+    def private_write(path, write):
+        path.unlink(missing_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output:
+            write(output)
+
+    def oracle(mode, data, *then):
+        """Run one contract mode; `then` steps run after it in the same
+        WP-CLI process."""
+        private_write(payload, lambda output: output.write(json.dumps(data).encode()))
         try:
-            native.wp('eval-file', php, mode, str(payload))
+            if then:
+                chain([php, mode, payload], *then)
+            else:
+                native.wp('eval-file', php, mode, str(payload))
             return json.loads(payload.read_text())
         finally:
             payload.unlink(missing_ok=True)
 
-    for stale in (payload, admin_payload, program_checkpoint):
+    def prepare_program_checkpoint():
+        # Every program starts from the same state (each restores it), so
+        # its checkpoint is a private copy of the one saved once:
+        # rest-write-state.php deletes the checkpoint it restores.
+        with setup_state.open('rb') as source:
+            private_write(program_checkpoint, lambda output: shutil.copyfileobj(source, output))
+
+    def compare_and_restore():
+        chain([snapshot_php, 'compare', state], [checkpoint_php, 'restore', program_checkpoint])
+        return checked('compare')
+
+    for stale in (payload, admin_payload, program_checkpoint, setup_state):
         stale.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     results = []
@@ -196,7 +226,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                        'wprs': target_root / 'wp-content' / 'uploads' / 'wp-personal-data-exports'}
         with (local / 'privacy-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(target_root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Privacy request target exited; inspect privacy-server.log')
@@ -219,15 +250,25 @@ def cases(native, root, local, binary, config, selected, fetch):
             programs += [(p, ERASE_SCREEN, ERASE) for p in ERASE_PROGRAMS]
             programs += [(p, ERASE_SCREEN, 'export_personal_data') for p in ERASE_EXPORT_PROGRAMS]
             programs += [(p, SCREEN, 'export_personal_data') for p in EXPORT_PROGRAMS]
+            native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
             for (name, role, existing, form, mails), screen, kind in programs:
                 current[0] = name
                 errors, stable = [], False
                 for _attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    prepare_program_checkpoint()
                     try:
                         comments = COMMENTS.get(name, [])
+                        # The nonce fetches below read the reference between
+                        # its setup and the transfer (the screen can write:
+                        # the expired-request cleanup), so only programs
+                        # without them run setup and transfer in one chain.
+                        fetches = isinstance(form, tuple) and form[0] in ('STEPS', 'AJAX') and bool(existing)
+                        transferred = bool(existing) and not fetches
+                        then = [[snapshot_php, 'transfer', state]] if transferred else []
                         ids = oracle('setup-requests', {'requests': existing, 'type': kind,
-                                                        'comments': comments})['ids'] if existing else []
+                                                        'comments': comments}, *then)['ids'] if existing else []
+                        if transferred:
+                            checked('transfer')
 
                         erase_nonce = '0123456789'
                         export_nonce = '0123456789'
@@ -251,7 +292,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                             for i, request_id in enumerate(ids):
                                 value = value.replace('{id%d}' % i, str(request_id))
                             return value
-                        snapshot('transfer')
+                        if not transferred:
+                            snapshot('transfer')
                         headers = {'Cookie': users[role]['cookie']}
                         body = None
                         method = 'GET'
@@ -278,7 +320,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                                     step_errors += differences(normalized(responses['reference']), normalized(responses['wprs']))
                                 errors += [{'step': index, **e} for e in step_errors]
                             if stable:
-                                after = snapshot('compare')
+                                after = compare_and_restore()
                                 if not after['passed']:
                                     errors.append({'field': 'database-state', 'differences': after['differences']})
                             for directory in export_dirs.values():
@@ -298,11 +340,14 @@ def cases(native, root, local, binary, config, selected, fetch):
                             errors, stable, responses = send(fetch, base, path, headers, method, body)
                             if stable:
                                 errors += request_mail(oracle, mails, responses)
-                                after = snapshot('compare')
+                                after = compare_and_restore()
                                 if not after['passed']:
                                     errors.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        # The restore deletes the checkpoint it applied; a
+                        # chain that stopped before it leaves it in place.
+                        if program_checkpoint.exists():
+                            native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     if stable:
                         break
                 else:
@@ -321,7 +366,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             current[0] = 'restore'
             snapshot('transfer')
         finally:
-            for path in (payload, admin_payload, program_checkpoint):
+            for path in (payload, admin_payload, program_checkpoint, setup_state):
                 path.unlink(missing_ok=True)
             mail_capture.reset()
     return [{'id': SUITE, 'kind': 'admin', 'passed': all(row['passed'] for row in results),
@@ -409,7 +454,7 @@ def send(fetch, base, path, headers, method, body):
     (errors, stable, responses)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     responses = {}
-    time.sleep(1.1 - time.time() % 1)
+    fixed_clock.step()
     started = int(time.time())
 
     def run(side):
@@ -419,7 +464,7 @@ def send(fetch, base, path, headers, method, body):
         thread.start()
     for thread in threads:
         thread.join()
-    if int(time.time()) != started:
+    if not fixed_clock.active() and int(time.time()) != started:
         return [], False, responses
     for side in origins:
         if side not in responses:

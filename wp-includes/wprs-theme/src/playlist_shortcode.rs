@@ -13,6 +13,19 @@ use wprs_query::Row;
 /// wp_underscore_playlist_templates() output.
 pub const TEMPLATES: &str = include_str!("playlist_templates.html");
 
+/// wp_playlist_shortcode's static $is_loaded: wp_playlist_scripts ran.
+#[derive(Debug, Default)]
+struct ScriptsLoaded(bool);
+
+/// The first playlist ran wp_playlist_scripts, so wp_footer prints
+/// wp_underscore_playlist_templates.
+pub(crate) fn templates_loaded<C: ThemeContext>(ctx: &mut C) -> bool {
+    ctx.theme_state()
+        .features
+        .get::<ScriptsLoaded>()
+        .is_some_and(|loaded| loaded.0)
+}
+
 fn key(name: &str) -> Key {
     Key::from_bytes(name.as_bytes().to_vec())
 }
@@ -280,13 +293,29 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
             let thumb = ctx.query_column(&format!(
                 "SELECT meta_value FROM {p}postmeta WHERE post_id = {att_id} AND meta_key = '_thumbnail_id' ORDER BY meta_id LIMIT 1"
             ))?;
-            if thumb.first().is_some_and(|v| !empty(v)) {
-                return unsupported("playlist tracks with a featured image");
+            if let Some(thumb_id) = thumb.first().filter(|v| !empty(v)) {
+                // list( $src, $width, $height ) = wp_get_attachment_image_src(
+                // $thumb_id, 'full' ) and then 'thumbnail'.
+                let thumb_id = Value::String(thumb_id.clone()).to_int();
+                let mut sized = Vec::new();
+                for size in [b"full".as_slice(), b"thumbnail"] {
+                    let Some((src, width, height)) =
+                        crate::attachment::wp_get_attachment_image_src(ctx, thumb_id, size)?
+                    else {
+                        return unsupported("playlist tracks whose featured image is missing");
+                    };
+                    sized.push(format!(
+                        "{{\"src\":{},\"width\":{width},\"height\":{height}}}",
+                        json(&src)?
+                    ));
+                }
+                data.push_str(&format!(",\"image\":{},\"thumb\":{}", sized[0], sized[1]));
+            } else {
+                let file = crate::attachment::attached_file(ctx, att_id)?.unwrap_or_default();
+                let icon = mime_type_icon(ctx, &file, &field(attachment, "post_mime_type"))?;
+                let icon = format!("{{\"src\":{},\"width\":48,\"height\":64}}", json(&icon)?);
+                data.push_str(&format!(",\"image\":{icon},\"thumb\":{icon}"));
             }
-            let file = crate::attachment::attached_file(ctx, att_id)?.unwrap_or_default();
-            let icon = mime_type_icon(ctx, &file, &field(attachment, "post_mime_type"))?;
-            let icon = format!("{{\"src\":{},\"width\":48,\"height\":64}}", json(&icon)?);
-            data.push_str(&format!(",\"image\":{icon},\"thumb\":{icon}"));
         }
         data.push('}');
         // wp_get_attachment_link( $att_id ) for the noscript list.
@@ -296,8 +325,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
     }
     data.push_str("]}");
     // The first playlist runs do_action( 'wp_playlist_scripts' ).
-    if !ctx.theme_state().playlist_templates {
-        ctx.theme_state().playlist_templates = true;
+    if !templates_loaded(ctx) {
+        ctx.theme_state().features.get_mut::<ScriptsLoaded>().0 = true;
         let styles = &mut ctx.render_state().enqueued_styles;
         if !styles.iter().any(|h| h == "wp-mediaelement") {
             styles.push("wp-mediaelement".into());

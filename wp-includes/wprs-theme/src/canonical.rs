@@ -69,7 +69,8 @@ pub fn redirect_response<C: crate::ThemeContext>(
             }
         };
     // WP::send_headers ran before template_redirect: nocache for the 404s
-    // WP::handle_404 sent, for logged-in viewers and for protected singulars.
+    // WP::handle_404 sent, for logged-in viewers and for a singular post that
+    // has a password.
     let protected_singular = main.flags.is_singular
         && !main.flags.is_404
         && main

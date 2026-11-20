@@ -117,3 +117,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     let attributes = wrapper(ctx, block, classes)?;
     Ok([b"<ul ".as_slice(), &attributes, b">", &content, b"</ul>"].concat())
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![Renderer::new(b"core/term-template", |ctx, block, _| {
+        render(ctx, block)
+    })]
+}

@@ -8,6 +8,7 @@
 //! 501 (docs/DEVIATIONS.md).
 use super::options::Request;
 use super::page::{self, esc_attr, esc_html, esc_url, lossy, nonce};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use std::path::{Path, PathBuf};
@@ -86,7 +87,7 @@ fn allowed_files(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
 
 /// sanitize_text_field() for the plain values this screen takes.
 fn field(request: &Request, name: &str) -> Result<String> {
-    match request.request_value(name) {
+    match request.request_value_slashed(name) {
         None => Ok(String::new()),
         Some(Value::String(s)) => {
             let s = super::options::unslash(&s);
@@ -131,6 +132,11 @@ fn tree(
     }
     Ok(out)
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("theme-editor.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;
@@ -406,11 +412,28 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         _ => String::new(),
     };
     if !dismissed.split(',').any(|p| p == "theme_editor_notice") {
-        if ctx.http_referer.is_some() {
-            return unsupported("the theme editor warning with a referer");
+        // "Go back" returns to the referer, unless that is the editor or the
+        // login screen: parse_url( $referer, PHP_URL_PATH ) then basename().
+        let mut return_url = lossy(&crate::login::admin_url(ctx, "/", "admin")?);
+        if let Some(referer) = super::terms::wp_get_referer(ctx, &request)? {
+            let path = referer
+                .iter()
+                .position(|b| *b == b'?' || *b == b'#')
+                .map_or(&referer[..], |end| &referer[..end]);
+            let path = match path.windows(3).position(|w| w == b"://") {
+                Some(at) => path[at + 3..]
+                    .iter()
+                    .position(|b| *b == b'/')
+                    .map_or(&b""[..], |slash| &path[at + 3 + slash..]),
+                None => path,
+            };
+            let basename = path.rsplit(|b| *b == b'/').next().unwrap_or(b"");
+            if basename != b"theme-editor.php" && basename != b"wp-login.php" {
+                return_url = lossy(&referer);
+            }
         }
-        let admin_url = lossy(&crate::login::admin_url(ctx, "", "admin")?);
-        out.push_str(&WARNING.replace("{{admin}}", &admin_url));
+        let return_url = esc_url(ctx, return_url.as_bytes())?;
+        out.push_str(&WARNING.replace("{{admin}}", &return_url));
     }
     body.extend(out.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);

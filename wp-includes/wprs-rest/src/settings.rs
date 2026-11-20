@@ -265,3 +265,23 @@ pub(crate) fn update_item<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outco
     }
     get_item(ctx)
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{EDITABLE, Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/settings", READABLE, |ctx, _| get_item(ctx)),
+        Handler::new("/wp/v2/settings", EDITABLE, |ctx, c| {
+            update_item(ctx, c.args)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/settings", READABLE, |ctx, _| permission(ctx)),
+        Permission::new("/wp/v2/settings", EDITABLE, |ctx, _| permission(ctx)),
+    ]
+}

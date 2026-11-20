@@ -897,3 +897,64 @@ pub(crate) fn meta_value<C: RestContext>(
         .next()
         .unwrap_or_default())
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, Handler};
+    use crate::media_writes::RawUpload;
+    vec![
+        Handler::new(SIDELOAD_ROUTE, CREATABLE, |ctx, c| {
+            let (body, content_type) = ctx.request_body();
+            let body = if c.multipart.is_some() {
+                Vec::new()
+            } else {
+                body.to_vec()
+            };
+            let content_type = content_type.map(<[u8]>::to_vec);
+            let raw = RawUpload {
+                body: &body,
+                content_type: content_type.as_deref(),
+                disposition: ctx.request_header("content-disposition"),
+                md5: ctx.request_header("content-md5"),
+            };
+            let file = c.multipart.and_then(|m| m.file.as_ref());
+            sideload(ctx, c.matched, c.args, raw, file)
+        }),
+        Handler::new(FINALIZE_ROUTE, CREATABLE, |ctx, c| {
+            finalize(ctx, c.matched, c.args)
+        }),
+        Handler::new(POST_PROCESS_ROUTE, CREATABLE, |ctx, c| {
+            post_process(ctx, c.matched)
+        }),
+    ]
+}
+
+/// The argument check of each endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, Validator};
+    [SIDELOAD_ROUTE, FINALIZE_ROUTE, POST_PROCESS_ROUTE]
+        .into_iter()
+        .map(|route| {
+            Validator::new(route, CREATABLE, |ctx, v| {
+                validate_params(ctx, v.route, v.args)
+            })
+        })
+        .collect()
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, Permission};
+    vec![
+        Permission::new(SIDELOAD_ROUTE, CREATABLE, |ctx, c| {
+            permission(ctx, c.matched)
+        }),
+        Permission::new(FINALIZE_ROUTE, CREATABLE, |ctx, c| {
+            permission(ctx, c.matched)
+        }),
+        // post_process_item_permissions_check(): update_item_permissions_check().
+        Permission::new(POST_PROCESS_ROUTE, CREATABLE, |ctx, c| {
+            crate::posts::write_permission(ctx, &crate::posts::ATTACHMENT, c.matched, false)
+        }),
+    ]
+}

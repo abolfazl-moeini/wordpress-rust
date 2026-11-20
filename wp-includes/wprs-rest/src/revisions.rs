@@ -871,3 +871,191 @@ fn attach_revisioned_meta<C: RestContext>(
     }
     Ok(())
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, Handler, READABLE};
+    use crate::posts;
+    vec![
+        Handler::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| get_items(ctx, &posts::POST, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_item(ctx, &posts::POST, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/posts/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| get_autosaves(ctx, &posts::POST, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/posts/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| create_autosave(ctx, &posts::POST, c.matched, c.args, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_autosave(ctx, &posts::POST, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| get_items(ctx, &posts::PAGE, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_item(ctx, &posts::PAGE, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| get_autosaves(ctx, &posts::PAGE, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| create_autosave(ctx, &posts::PAGE, c.matched, c.args, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_autosave(ctx, &posts::PAGE, c.matched, c.query),
+        ),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, Permission, READABLE};
+    use crate::posts;
+    vec![
+        Permission::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::POST, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::POST, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete_permission(ctx, &posts::POST, c.matched),
+        ),
+        Permission::new(
+            r"/wp/v2/posts/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::POST, c.matched, true),
+        ),
+        Permission::new(
+            r"/wp/v2/posts/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| crate::post_save::update_permission(ctx, &posts::POST, c.matched, c.args),
+        ),
+        Permission::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::POST, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::PAGE, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::PAGE, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete_permission(ctx, &posts::PAGE, c.matched),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::PAGE, c.matched, true),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| crate::post_save::update_permission(ctx, &posts::PAGE, c.matched, c.args),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::PAGE, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::WP_BLOCK, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::WP_BLOCK, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete_permission(ctx, &posts::WP_BLOCK, c.matched),
+        ),
+        Permission::new(
+            r"/wp/v2/blocks/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::WP_BLOCK, c.matched, true),
+        ),
+        Permission::new(
+            r"/wp/v2/blocks/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| crate::post_save::update_permission(ctx, &posts::WP_BLOCK, c.matched, c.args),
+        ),
+        Permission::new(
+            r"/wp/v2/blocks/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::WP_BLOCK, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::WP_NAVIGATION, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::WP_NAVIGATION, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete_permission(ctx, &posts::WP_NAVIGATION, c.matched),
+        ),
+        Permission::new(
+            r"/wp/v2/navigation/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::WP_NAVIGATION, c.matched, true),
+        ),
+        Permission::new(
+            r"/wp/v2/navigation/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| {
+                crate::post_save::update_permission(ctx, &posts::WP_NAVIGATION, c.matched, c.args)
+            },
+        ),
+        Permission::new(
+            r"/wp/v2/navigation/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::WP_NAVIGATION, c.matched, false),
+        ),
+    ]
+}

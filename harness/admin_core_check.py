@@ -38,9 +38,17 @@ SCREENS = [
     ('plugins-editor', 'editor', '/wp-admin/plugins.php'),
     ('plugins-active', 'administrator', '/wp-admin/plugins.php?plugin_status=active'),
     ('plugins-search', 'administrator', '/wp-admin/plugins.php?s=hello'),
+    ('plugins-search-backslash', 'administrator', '/wp-admin/plugins.php?s=a%5Cb%5C%5Cc'),
+    ('plugins-search-quotes', 'administrator', '/wp-admin/plugins.php?s=it%27s%20%22q%22%5C%27'),
     ('plugins-activated', 'administrator', '/wp-admin/plugins.php?activate=true'),
     ('plugins-deactivated-multi', 'administrator', '/wp-admin/plugins.php?deactivate-multi=true'),
     ('plugins-error', 'administrator', '/wp-admin/plugins.php?error=true&charsout=0&plugin=hello.php'),
+    ('plugins-error-charsout-one', 'administrator', '/wp-admin/plugins.php?error=true&charsout=1&plugin=hello.php'),
+    ('plugins-error-charsout-text', 'administrator', '/wp-admin/plugins.php?error=true&charsout=abc&plugin=hello.php'),
+    ('plugins-error-charsout-prefix', 'administrator', '/wp-admin/plugins.php?error=true&charsout=1abc&plugin=hello.php'),
+    ('plugins-error-charsout-float', 'administrator', '/wp-admin/plugins.php?error=true&charsout=1.0&plugin=hello.php'),
+    ('plugins-error-charsout-empty', 'administrator', '/wp-admin/plugins.php?error=true&charsout=&plugin=hello.php'),
+    ('plugins-error-charsout-prefix12', 'administrator', '/wp-admin/plugins.php?error=true&charsout=12abc&plugin=hello.php'),
     ('plugins-deleted', 'administrator', '/wp-admin/plugins.php?deleted=1'),
     ('export', 'administrator', '/wp-admin/export.php'),
     ('export-editor', 'editor', '/wp-admin/export.php'),
@@ -55,6 +63,7 @@ SCREENS = [
     ('import', 'administrator', '/wp-admin/import.php'),
     ('import-editor', 'editor', '/wp-admin/import.php'),
     ('import-invalid', 'administrator', '/wp-admin/import.php?invalid=%3Cb%3Efoo%3C%2Fb%3E'),
+    ('import-invalid-backslash', 'administrator', '/wp-admin/import.php?invalid=a%5Cb%5C%5Cc'),
     ('import-invalid-redirect', 'administrator', '/wp-admin/import.php?invalid=movabletype'),
     ('import-invalid-same', 'administrator', '/wp-admin/import.php?invalid=rss'),
     ('about', 'administrator', '/wp-admin/about.php'),
@@ -91,6 +100,12 @@ SCREENS = [
 ]
 
 # Compared after option_setup stored each user's dashboard layout.
+# The dashboards render Quick Draft, which saves a dated auto-draft: each keeps
+# a second of its own on the fixed clock. Every other screen is a GET that
+# writes nothing ordered by date, so it may share the previous step's second
+# (harness/NORMALISE.md, "Fixed clock").
+DATED_SCREENS = frozenset({'dashboard', 'dashboard-author', 'dashboard-sorted', 'dashboard-closed-hidden',
+                           'dashboard-author-sorted'})
 OPTION_SCREENS = [
     ('dashboard-sorted', 'administrator', '/wp-admin/'),
     ('dashboard-closed-hidden', 'editor', '/wp-admin/'),
@@ -248,6 +263,8 @@ UPDATE_CORE_PROGRAMS = [
      checked_core),
     ('update-core-custom-action', 'administrator', 'GET', UPDATE_CORE + '?action=nothing-here', None,
      checked_core),
+    ('update-core-custom-action-backslash', 'administrator', 'GET', UPDATE_CORE + '?action=a%5Cb%5C%5Cc', None,
+     checked_core),
     ('update-core-major-enable', 'administrator', 'GET', MAJOR + '&value=enable&_wpnonce={nonce:coremajor}', None),
     ('update-core-major-disable', 'administrator', 'GET', MAJOR + '&value=disable&_wpnonce={nonce:coremajor}',
      None),
@@ -337,6 +354,8 @@ PLUGIN_INSTALL_PROGRAMS = [
     ('plugin-install', 'administrator', 'GET', PLUGIN_INSTALL, None),
     ('plugin-install-upload', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=upload', None),
     ('plugin-install-search', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=search&type=term&s=forms', None),
+    ('plugin-install-search-backslash', 'administrator', 'GET',
+     PLUGIN_INSTALL + '?tab=search&type=term&s=a%5Cb%5C%5Cc', None),
     ('plugin-install-popular', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=popular', None),
     ('plugin-install-recommended', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=recommended', None),
     ('plugin-install-favorites', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=favorites', None),
@@ -360,6 +379,7 @@ UPDATE = '/wp-admin/update.php'
 UPDATE_PROGRAMS = [
     ('update-no-action', 'administrator', 'GET', UPDATE, None),
     ('update-custom-action', 'administrator', 'GET', UPDATE + '?action=nothing-here', None),
+    ('update-custom-action-backslash', 'administrator', 'GET', UPDATE + '?action=a%5Cb%5C%5Cc', None),
     ('update-install-plugin', 'administrator', 'GET',
      UPDATE + '?action=install-plugin&plugin=wordpress-importer&_wpnonce={nonce:installimporter}', None),
     ('update-install-plugin-bad-nonce', 'administrator', 'GET',
@@ -402,6 +422,10 @@ UPDATE_PROGRAMS = [
     ('update-selected-themes-named', 'administrator', 'GET',
      UPDATE + '?action=update-selected-themes&themes=twentytwentyfour%2Ctwentytwentythree&_wpnonce={nonce:bulkupdatethemes}',
      None, {'before_compare': mirror_pattern_caches}),
+    ('update-selected-named-missing', 'administrator', 'GET',
+     UPDATE + '?action=update-selected&plugins=nope%2Fnope.php&_wpnonce={nonce:bulkupdateplugins}', None),
+    ('update-selected-named-missing-two', 'administrator', 'GET',
+     UPDATE + '?action=update-selected&plugins=nope%2Fnope.php%2Cgone.php&_wpnonce={nonce:bulkupdateplugins}', None),
     ('update-selected-editor', 'editor', 'GET',
      UPDATE + '?action=update-selected&_wpnonce=0123456789', None),
     ('update-selected-bad-nonce', 'administrator', 'GET',
@@ -460,6 +484,10 @@ ENTRY_PROGRAMS = [
     ('theme-editor-missing-theme', 'administrator', 'GET', '/wp-admin/theme-editor.php?theme=nothemehere', None),
     ('theme-editor-success', 'administrator', 'GET', '/wp-admin/theme-editor.php?a=1&file=theme.json', None, EDITED),
     ('theme-editor-editor', 'editor', 'GET', '/wp-admin/theme-editor.php', None),
+    ('theme-editor-referer', 'administrator', 'GET',
+     '/wp-admin/theme-editor.php?_wp_http_referer=%2Fwp-admin%2Fthemes.php%3Fpage%3D2', None, EDITED),
+    ('theme-editor-referer-self', 'administrator', 'GET',
+     '/wp-admin/theme-editor.php?_wp_http_referer=%2Fwp-admin%2Ftheme-editor.php%3Ffile%3Dtheme.json', None, EDITED),
     ('site-health-sizes', 'administrator', 'GET', '/index.php?rest_route=/wp-site-health/v1/directory-sizes', None,
      SIZES),
     ('site-health-sizes-editor', 'editor', 'GET', '/index.php?rest_route=/wp-site-health/v1/directory-sizes', None,
@@ -497,7 +525,12 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('deleteempty', 'delete-theme_'), ('switchempty', 'switch-theme_'),
                ('switchtwentytwentyfive', 'switch-theme_twentytwentyfive'),
                ('activatenope', 'activate-plugin_nope.php'), ('activateindex', 'activate-plugin_index.php'),
+               ('activatesub', 'activate-plugin_dir/file.php'), ('activatedots', 'activate-plugin_../nope.php'),
+               ('activateback', 'activate-plugin_dir\\file.php'), ('activateabs', 'activate-plugin_/nope.php'),
+               ('activatedir', 'activate-plugin_wp-content'), ('activatedrive', 'activate-plugin_c:/nope.php'),
                ('deactivatenope', 'deactivate-plugin_nope.php'), ('bulkplugins', 'bulk-plugins'),
+               ('deactivateempty', 'deactivate-plugin_'), ('deactivateslash', 'deactivate-plugin_dir\\file.php'),
+               ('deactivatespace', 'deactivate-plugin_ nope.php '),
                ('restore9003', 'restore-post_9003'), ('restore9004', 'restore-post_9004'),
                ('restore36', 'restore-post_36'), ('coremajor', 'core-major-auto-updates-nonce'),
                ('upgradecore', 'upgrade-core'), ('restnonce', 'wp_rest'),
@@ -627,6 +660,9 @@ PROGRAMS = [
      '/wp-admin/themes.php?action=delete&stylesheet=nothemehere&_wpnonce={nonce:deletemissing}', None),
     ('theme-delete-empty', 'administrator', 'GET',
      '/wp-admin/themes.php?action=delete&stylesheet=&_wpnonce={nonce:deleteempty}', None),
+    ('theme-activate-bad-nonce-referer-backslash', 'administrator', 'GET',
+     '/wp-admin/themes.php?action=activate&stylesheet=twentytwentyfour&_wpnonce=0123456789'
+     '&_wp_http_referer=%2Fwp-admin%2Fthemes.php%3Fs%3Da%5Cb%5C%5Cc', None),
     ('theme-delete-bad-nonce', 'administrator', 'GET',
      '/wp-admin/themes.php?action=delete&stylesheet=twentytwentythree&_wpnonce=0123456789', None),
     ('theme-auto-update', 'administrator', 'GET',
@@ -644,11 +680,49 @@ PROGRAMS = [
      '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce={nonce:activatenope}', None),
     ('plugin-activate-no-header', 'administrator', 'GET',
      '/wp-admin/plugins.php?action=activate&plugin=index.php&_wpnonce={nonce:activateindex}', None),
+    ('plugin-activate-subdir', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=dir%2Ffile.php&_wpnonce={nonce:activatesub}', None),
+    ('plugin-activate-dotdot', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=..%2Fnope.php&_wpnonce={nonce:activatedots}', None),
+    ('plugin-activate-backslash-path', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=dir%5Cfile.php&_wpnonce={nonce:activateback}', None),
+    ('plugin-activate-absolute', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=%2Fnope.php&_wpnonce={nonce:activateabs}', None),
+    ('plugin-activate-drive', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=c%3A%2Fnope.php&_wpnonce={nonce:activatedrive}', None),
     ('plugin-activate-bad-nonce', 'administrator', 'GET',
      '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789', None),
+    ('plugin-activate-bad-nonce-referer-backslash', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=%2Fwp-admin%2Fplugins.php%3Fs%3Da%5Cb%5C%5Cc', None),
+    ('plugin-activate-bad-nonce-referer-other-host', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=http%3A%2F%2Fexample.org%2Fwp-admin%2Fplugins.php', None),
+    ('plugin-activate-bad-nonce-referer-protocol-relative', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=%2F%2Fexample.org%2Fplugins.php', None),
+    ('plugin-activate-bad-nonce-referer-relative', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=plugins.php%3Fs%3Dabc', None),
+    ('plugin-activate-bad-nonce-referer-scheme', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=javascript%3Aalert(1)', None),
+    ('plugin-activate-bad-nonce-referer-updated', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=%2Fwp-admin%2Fplugins.php%3Fupdated%3D1%26s%3Dx', None),
+    ('plugin-activate-bad-nonce-referer-chars', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=%2Fwp-admin%2Fplugins.php%3Fs%3Da%20b%7Bc%7D%23frag', None),
     ('plugin-deactivate', 'administrator', 'GET',
      '/wp-admin/plugins.php?action=deactivate&plugin=nope.php&plugin_status=inactive&paged=2'
      '&_wpnonce={nonce:deactivatenope}', None),
+    ('plugin-deactivate-empty', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=deactivate&plugin=&_wpnonce={nonce:deactivateempty}', None),
+    ('plugin-deactivate-backslash', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=deactivate&plugin=dir%5Cfile.php&plugin_status=active'
+     '&_wpnonce={nonce:deactivateslash}', None),
+    ('plugin-deactivate-spaces', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=deactivate&plugin=%20nope.php%20&_wpnonce={nonce:deactivatespace}', None),
     ('plugin-activate-selected', 'administrator', 'POST', '/wp-admin/plugins.php',
      [('action', 'activate-selected'), ('checked[]', 'nope.php'), ('checked[]', 'other.php'),
       ('_wpnonce', '{nonce:bulkplugins}'), ('plugin_status', 'all'), ('paged', '1')], recently),
@@ -661,6 +735,12 @@ PROGRAMS = [
     ('plugin-delete-selected', 'administrator', 'POST', '/wp-admin/plugins.php',
      [('action', 'delete-selected'), ('checked[]', 'nope/nope.php'), ('checked[]', 'other/other.php'),
       ('_wpnonce', '{nonce:bulkplugins}'), ('plugin_status', 'all'), ('paged', '1')]),
+    ('plugin-delete-selected-referer', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'delete-selected'), ('checked[]', 'nope/nope.php'), ('_wpnonce', '{nonce:bulkplugins}'),
+      ('_wp_http_referer', '/wp-admin/plugins.php?plugin_status=all&paged=2')]),
+    ('plugin-delete-selected-referer-self', 'administrator', 'POST', '/wp-admin/plugins.php',
+     [('action', 'delete-selected'), ('checked[]', 'nope/nope.php'), ('_wpnonce', '{nonce:bulkplugins}'),
+      ('_wp_http_referer', '/wp-admin/plugins.php')]),
     ('plugin-delete-verified', 'administrator', 'POST', '/wp-admin/plugins.php',
      [('action', 'delete-selected'), ('verify-delete', '1'), ('checked[]', 'nope/nope.php'),
       ('checked[]', 'other/dir/other.php'), ('_wpnonce', '{nonce:bulkplugins}'),
@@ -796,7 +876,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         return admin_users_check.run(
         native, root, local, binary, config, selected, fetch, name='core', screen_suite=SCREEN_SUITE,
         write_suite=WRITE_SUITE, screen_list=SCREENS, option_screens=OPTION_SCREENS, option_setup=option_layouts,
-        programs=programs, nonce_setup=nonce_setup)
+        programs=programs, nonce_setup=nonce_setup, read_only_screens=True,
+        dated_screens=DATED_SCREENS)
 
 
 if __name__ == '__main__':

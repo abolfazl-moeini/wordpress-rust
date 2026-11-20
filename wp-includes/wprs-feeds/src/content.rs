@@ -1851,7 +1851,8 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         convert_chars_cb::<C>,
     );
     add(registry, "the_title", "trim", 10, 1, trim_cb::<C>);
-    // default-filters.php: single titles are texturized, then tag-stripped.
+    // default-filters.php: single titles and menu item attr_title and
+    // description are texturized, then tag-stripped.
     for hook in [
         "single_post_title",
         "single_cat_title",

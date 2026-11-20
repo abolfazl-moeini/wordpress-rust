@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import time
 
+import fixed_clock
 import instance
 from compare import differences, normalized
 from editor_check import align_edit_locks, align_post_lock, fetch_as
@@ -188,6 +189,162 @@ FOOTNOTE_CONTENT = ('<!-- wp:paragraph -->\n<p>Footnoted text<sup data-fn="f1a2b
                     '<!-- /wp:paragraph -->\n\n<!-- wp:footnotes /-->')
 FOOTNOTES = '[{"content":"A note","id":"f1a2b3c4-0000-4000-8000-000000000001"}]'
 # Saves, each with the reads that show their effect (`steps`).
+VIEWPORT_CONTENT = (
+    '<!-- wp:group {"style":{"@mobile":{"layout":{"type":"flex","orientation":"vertical"},"spacing":{"blockGap":"3px"}},'
+    '"@tablet":{"color":{"background":"#00ff00"}}},"layout":{"type":"flex"}} --><div class="wp-block-group">'
+    '<!-- wp:paragraph {"style":{"@mobile":{"color":{"text":"#ff0000"}},"@tablet":{"layout":{"selfStretch":"fixed","flexSize":"10px"}}}} -->'
+    '<p>Responsive</p><!-- /wp:paragraph --></div><!-- /wp:group -->'
+    '<!-- wp:navigation {"style":{"@mobile":{"layout":{"orientation":"vertical"}},"@tablet":{"layout":{"justifyContent":"right"}}}} -->'
+    '<!-- wp:navigation-link {"label":"A","url":"#a"} /--><!-- /wp:navigation -->'
+    '<!-- wp:gallery {"linkTo":"none","style":{"@mobile":{"spacing":{"blockGap":"2px"}},"@tablet":{"spacing":{"blockGap":"5px"}}}} -->'
+    '<figure class="wp-block-gallery has-nested-images columns-default is-cropped"><!-- wp:image {"linkDestination":"none"} -->'
+    '<figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.png" alt=""/></figure><!-- /wp:image --></figure><!-- /wp:gallery -->'
+)
+
+RESPONSIVE_CONTENT = (
+    '<!-- wp:paragraph --><p>Text <a href="#a">link</a></p><!-- /wp:paragraph -->'
+    '<!-- wp:heading --><h2 class="wp-block-heading">Head <a href="#h">link</a></h2><!-- /wp:heading -->'
+    '<!-- wp:group {"layout":{"type":"flex"}} --><div class="wp-block-group">'
+    '<!-- wp:paragraph --><p>Inner</p><!-- /wp:paragraph --></div><!-- /wp:group -->'
+)
+RESPONSIVE_STYLES = {
+    'elements': {'link': {'color': {'text': '#111111'}, '@mobile': {'color': {'text': '#222222'}}}},
+    'blocks': {
+        'core/paragraph': {
+            'color': {'text': '#333333'},
+            '@mobile': {'color': {'text': '#ff0000'}, 'typography': {'fontSize': '12px'}, 'css': 'opacity:.9',
+                        'elements': {'link': {'color': {'text': '#0000ff'}, ':hover': {'color': {'text': '#00ff00'}}}}},
+            '@tablet': {'spacing': {'padding': {'top': '4px'}}, 'bogus': 1},
+            '@desktop': {'color': {'text': '#000000'}},
+        },
+        'core/group': {'@mobile': {'spacing': {'blockGap': '3px'}, 'color': {'background': '#eeeeee'}}},
+        'core/heading': {
+            'elements': {'link': {'color': {'text': '#123456'}}},
+            '@tablet': {'elements': {'link': {'color': {'text': '#654321'}}}},
+        },
+    },
+}
+
+PSEUDO_CONTENT = (
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button -->'
+    '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Go</a></div>'
+    '<!-- /wp:button --></div><!-- /wp:buttons -->'
+    '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-link {"label":"Home","url":"/"} /-->'
+    '<!-- /wp:navigation -->'
+)
+PSEUDO_STYLES = {
+    'blocks': {
+        'core/button': {
+            'color': {'background': '#111111'},
+            ':hover': {'color': {'background': '#222222', 'text': '#ffffff'},
+                       'typography': {'writingMode': 'vertical-rl'}, 'css': 'outline:1px solid red'},
+            ':focus-visible': {'border': {'color': '#333333', 'width': '2px', 'style': 'solid'}},
+            ':visited': {'color': {'text': '#444444'}},
+            '@mobile': {'color': {'background': '#555555'}, ':active': {'color': {'background': '#666666'}}},
+            '@tablet': {':hover': {'typography': {'fontSize': '20px'}}},
+        },
+        'core/navigation-link': {
+            ':focus': {'color': {'text': '#777777'}},
+            '-current': {'color': {'text': '#888888'}, ':hover': {'color': {'text': '#999999'}}},
+        },
+    },
+}
+
+VARIATION_STATE_CONTENT = (
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"className":"is-style-outline"} -->'
+    '<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button">Go</a></div>'
+    '<!-- /wp:button --></div><!-- /wp:buttons -->'
+    '<!-- wp:quote {"className":"is-style-plain"} --><blockquote class="wp-block-quote is-style-plain">'
+    '<!-- wp:paragraph --><p>Said <a href="/">here</a></p><!-- /wp:paragraph --></blockquote><!-- /wp:quote -->'
+)
+VARIATION_STATE_STYLES = {
+    'blocks': {
+        'core/button': {
+            'variations': {
+                'outline': {
+                    'color': {'text': '#101010'},
+                    ':hover': {'color': {'background': '#202020', 'text': '#fefefe'},
+                               'border': {'color': '#212121', 'width': '1px', 'style': 'solid'}},
+                    ':focus': {'color': {'text': '#303030'}},
+                    '@mobile': {'color': {'background': '#404040'}, 'css': 'outline:2px dashed blue',
+                                ':hover': {'color': {'text': '#505050'}}},
+                    '@tablet': {'border': {'radius': '9px'}, ':active': {'color': {'background': '#606060'}}},
+                },
+            },
+        },
+        'core/quote': {
+            'variations': {
+                'plain': {
+                    'color': {'background': '#707070'},
+                    '@tablet': {'typography': {'fontSize': '13px'},
+                                'elements': {'link': {'color': {'text': '#808080'},
+                                                      ':hover': {'color': {'text': '#909090'}}}}},
+                },
+            },
+        },
+    },
+}
+
+BUTTON_WIDTH_SETTINGS = {
+    'typography': {'textIndent': 'all'},
+    'dimensions': {'dimensionSizes': [{'slug': 'half', 'name': 'Half', 'size': '50%'},
+                                      {'slug': 'wide', 'name': 'Wide', 'size': '20rem'}]},
+}
+BUTTON_WIDTH_STYLES = {
+    'blocks': {
+        'core/button': {
+            'dimensions': {'width': '25%'},
+            ':hover': {'dimensions': {'width': '33.5%'}},
+            '@mobile': {'dimensions': {'width': 'var:preset|dimension|half'}},
+            'variations': {
+                'outline': {
+                    'dimensions': {'width': 'var:preset|dimension|half'},
+                    ':hover': {'dimensions': {'width': 'var:preset|dimension|wide'}},
+                    '@tablet': {'dimensions': {'width': '12.5%'}},
+                },
+            },
+        },
+        'core/paragraph': {'typography': {'textIndent': '2em', 'fontSize': '15px'}},
+    },
+}
+# Styles > block duotone filters that are not presets: 'unset' renders no
+# rule, other values go to the block's duotone selector (not the general
+# selector), and blocks outside the preset map render untouched.
+DUOTONE_STYLES = {
+    'blocks': {
+        'core/image': {'filter': {'duotone': 'unset'}, 'color': {'background': '#eeeeee'}},
+        'core/cover': {'filter': {'duotone': 'grayscale(1)'}},
+        'core/post-featured-image': {'filter': {'duotone': 'url(#wp-duotone-custom)'}, 'border': {'radius': '4px'}},
+    },
+}
+DUOTONE_CONTENT = (
+    '<!-- wp:image --><figure class="wp-block-image"><img src="https://example.com/a.jpg" alt=""/></figure>'
+    '<!-- /wp:image -->'
+)
+
+BUTTON_WIDTH_CONTENT = (
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button -->'
+    '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button">One</a></div><!-- /wp:button -->'
+    '<!-- wp:button {"className":"is-style-outline"} -->'
+    '<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button">Two</a></div>'
+    '<!-- /wp:button --></div><!-- /wp:buttons -->'
+    '<!-- wp:paragraph --><p>First</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Second</p><!-- /wp:paragraph -->'
+)
+
+VISIBILITY_CONTENT = (
+    '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"tablet":false,"mobile":false,"desktop":true}}}} -->'
+    '<p class="lead">Hidden on small screens</p><!-- /wp:paragraph -->'
+    '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"desktop":false,"wide":false}}}} -->'
+    '<p>Hidden on desktop</p><!-- /wp:paragraph -->'
+    '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"mobile":true,"tablet":0}}}} -->'
+    '<p>Visible everywhere</p><!-- /wp:paragraph -->'
+    '<!-- wp:image {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}} -->'
+    '<figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.png" alt=""/></figure><!-- /wp:image -->'
+    '<!-- wp:group {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}},"layout":{"type":"constrained"}} -->'
+    '<div class="wp-block-group"><!-- wp:image --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/b.png" alt=""/></figure>'
+    '<!-- /wp:image --></div><!-- /wp:group -->'
+)
+
 SAVES = [
     ('save-header', [
         ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header', {'id': 'twentytwentyfive//header', 'content': HEADER}),
@@ -304,6 +461,88 @@ SAVES = [
         }),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
         ('GET', '/', None),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > custom settings.viewport breakpoints (sanitized: trimmed,
+    # px/em/rem only, tablet dropped unless wider than mobile) and the
+    # responsive layout, state, navigation and gallery styles they scope.
+    ('save-viewport', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': ' 37.5em ', 'tablet': '1024px', 'desktop': '2000px'}}}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VIEWPORT_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '900px', 'tablet': '50rem'}}}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': 'calc(10px)', 'tablet': '.5em'}}}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '40%', 'tablet': 700}}}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Viewport block visibility (block-supports/block-visibility.php):
+    # wp-block-hidden-<viewport> classes, their `display:none !important`
+    # rules in each breakpoint's media query (desktop included) and
+    # fetchpriority=auto on the hidden block's images.
+    ('save-viewport-visibility', [
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VISIBILITY_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '500px', 'tablet': '900px'}}}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '600px', 'tablet': '10px'}}}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > per-breakpoint block styles: theme.json sanitize keeps the
+    # @mobile/@tablet states of blocks and elements (not @desktop), and the
+    # responsive block and block element nodes render in media queries.
+    ('save-responsive-styles', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': RESPONSIVE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': RESPONSIVE_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '500px'}}, 'styles': RESPONSIVE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > block states: core/button and core/navigation-link pseudo
+    # selector nodes (with pseudo-scoped feature selectors), their
+    # responsive @media nodes, and the navigation-link -current custom state.
+    ('save-pseudo-styles', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': PSEUDO_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': PSEUDO_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > block style variation states: :hover/:focus pseudo states and
+    # @mobile/@tablet breakpoints inside a variation (base, feature, pseudo,
+    # custom CSS and nested element rules in media queries).
+    ('save-variation-states', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': VARIATION_STATE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VARIATION_STATE_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > button width: percentage widths (direct and dimension
+    # presets) become the block-gap calc() in block, pseudo, responsive and
+    # variation rules; paragraph textIndent "all" retargets its selector.
+    ('save-button-width', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': BUTTON_WIDTH_SETTINGS, 'styles': BUTTON_WIDTH_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': BUTTON_WIDTH_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > block duotone filters with non-preset values: the stylesheet
+    # moves them to each block's duotone selector and drops 'unset'.
+    ('save-duotone-filters', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': DUOTONE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
     ('save-site-identity', [
@@ -632,6 +871,46 @@ TERM_BINDINGS = [
     ('GET', '/?page_id={termbound}', None),
 ]
 
+# Navigation link and submenu `url` bindings: the post-data and term-data
+# sources read the entity from the block's own `id`/`type` attributes (`tag`
+# maps to post_tag), and the computed `url` reaches the render callback's
+# href through esc_url. Sample Page (2) and Uncategorized (1) exist on every
+# instance; the bogus field and the missing id leave the saved url.
+NAV_BOUND_CONTENT = (
+    '<!-- wp:navigation {"overlayMenu":"never"} -->\n'
+    '<!-- wp:navigation-link {"label":"Bound page","type":"page","id":2,"url":"https://example.com/stale","kind":"post-type","metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"link"}}}}} /-->\n'
+    '<!-- wp:navigation-link {"label":"Bound category","type":"category","id":1,"url":"https://example.com/old-cat","kind":"taxonomy","metadata":{"bindings":{"url":{"source":"core/term-data","args":{"field":"link"}}}}} /-->\n'
+    '<!-- wp:navigation-link {"label":"Bogus field","type":"page","id":2,"url":"https://example.com/kept","kind":"post-type","metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"title"}}}}} /-->\n'
+    '<!-- wp:navigation-link {"label":"No id","url":"https://example.com/no-id","kind":"custom","metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"link"}}}}} /-->\n'
+    '<!-- wp:navigation-submenu {"label":"Bound submenu","type":"category","id":1,"url":"https://example.com/sub","kind":"taxonomy","metadata":{"bindings":{"url":{"source":"core/term-data","args":{"field":"link"}}}}} -->'
+    '<!-- wp:navigation-link {"label":"Child","url":"https://example.org/","kind":"custom"} /-->'
+    '<!-- /wp:navigation-submenu -->\n'
+    '<!-- /wp:navigation -->'
+)
+
+NAV_BINDINGS = [
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Nav bound page', 'slug': 'wprs-nav-bound-page', 'status': 'publish',
+      'content': NAV_BOUND_CONTENT}),
+    ('GET', '/?page_id={navbound}', None),
+]
+
+# A source the active theme registers: Twenty Twenty-Five's
+# twentytwentyfive/format (twentytwentyfive_format_binding) prints the
+# global post's format name, and nothing for a standard post. (No wprs
+# write path sets a post format yet: REST `format` refuses.)
+FORMAT_BOUND_CONTENT = (
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"twentytwentyfive/format"}}},"fontSize":"small"} -->\n'
+    '<p class="has-small-font-size">Stale</p>\n<!-- /wp:paragraph -->'
+)
+
+FORMAT_BINDINGS = [
+    ('POST', '/?rest_route=/wp/v2/posts&_locale=user',
+     {'title': 'Format bound standard', 'slug': 'wprs-format-bound-standard', 'status': 'publish',
+      'content': FORMAT_BOUND_CONTENT}),
+    ('GET', '/?p={formatstandard}', None),
+]
+
 # Pattern overrides: a synced pattern whose named blocks bind every
 # supported attribute (`__default`), placed on a page by a core/block whose
 # `content` overrides some of them. WP_Block::replace_html splices the values
@@ -679,6 +958,57 @@ PATTERN_OVERRIDES = [
       'content': '<!-- wp:block {"ref":{synced},"content":' + serialized_attributes(OVERRIDES) + '} /-->'}),
     ('GET', '/?rest_route=/wp/v2/pages/{card}&context=edit', None),
     ('GET', '/?page_id={card}', None),
+]
+
+# Image pattern overrides: core/image binds id, url, title, alt and caption.
+# url/title/alt reach the img through the tag processor (src with esc_url),
+# caption through replace_rich_text into the figcaption, and a bound id makes
+# render_block_core_image rewrite the mismatched wp-image-N class. The second
+# image has no override, so it keeps its markup.
+IMAGE_SYNCED_CONTENT = (
+    '<!-- wp:image {"id":5,"sizeSlug":"large","metadata":{"name":"Photo","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<figure class="wp-block-image size-large"><img src="https://example.com/old.jpg" alt="Old alt" class="wp-image-5 extra wp-image-7"/>'
+    '<figcaption class="wp-element-caption">Old caption</figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image {"id":9,"metadata":{"name":"Plain","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<figure class="wp-block-image"><img src="https://example.com/plain.jpg" alt="" class="wp-image-9"/>'
+    '<figcaption class="wp-element-caption">Plain caption</figcaption></figure>\n<!-- /wp:image -->'
+)
+IMAGE_OVERRIDES = {
+    'Photo': {'id': 42, 'url': 'https://example.org/new.jpg?a=1&b=<2>', 'alt': 'New "alt" & more',
+              'title': 'A title', 'caption': 'New <em>caption</em><script>x()</script>'},
+}
+IMAGE_PATTERN_OVERRIDES = [
+    ('POST', '/?rest_route=/wp/v2/blocks&_locale=user',
+     {'title': 'Overridable image', 'content': IMAGE_SYNCED_CONTENT, 'status': 'publish'}),
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Image page', 'slug': 'wprs-image-card-page', 'status': 'publish',
+      'content': '<!-- wp:block {"ref":{syncedimage},"content":' + serialized_attributes(IMAGE_OVERRIDES) + '} /-->'}),
+    ('GET', '/?page_id={imagecard}', None),
+]
+
+# block_core_image_extract_empty_figcaption_element: an empty <figcaption>
+# (comments allowed) is cut when the caption attribute is empty. The span is
+# measured before the <img> updates apply, so a bound id that rewrites the
+# wp-image-N class shifts the cut.
+IMAGE_EMPTY_CAPTION_CONTENT = (
+    '<!-- wp:image {"id":3} -->\n<figure class="wp-block-image"><img src="https://example.com/a.jpg" alt="" class="wp-image-3"/>'
+    '<figcaption class="wp-element-caption"></figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image -->\n<figure class="wp-block-image"><img src="https://example.com/b.jpg" alt=""/>'
+    '<figcaption class="wp-element-caption"><!-- note --><!----></figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image -->\n<figure class="wp-block-image"><img src="https://example.com/c.jpg" alt=""/>'
+    '<figcaption class="wp-element-caption"> </figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image {"caption":"Kept"} -->\n<figure class="wp-block-image"><img src="https://example.com/d.jpg" alt=""/>'
+    '<figcaption class="wp-element-caption"></figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:block {"ref":{syncedimage},"content":' + serialized_attributes(
+        {'Photo': {'id': 42, 'caption': ''}, 'Plain': {'caption': ''}}) + '} /-->'
+)
+IMAGE_EMPTY_CAPTION = [
+    ('POST', '/?rest_route=/wp/v2/blocks&_locale=user',
+     {'title': 'Overridable image', 'content': IMAGE_SYNCED_CONTENT, 'status': 'publish'}),
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Empty captions', 'slug': 'wprs-image-caption-page', 'status': 'publish',
+      'content': IMAGE_EMPTY_CAPTION_CONTENT}),
+    ('GET', '/?page_id={imagecaption}', None),
 ]
 
 # The editors after a preferences save: the screens inline the stored
@@ -760,6 +1090,10 @@ PLACEHOLDERS = {
     '{databound}': 'echo (int) ( get_page_by_path( "wprs-data-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{metabound}': 'echo (int) ( get_page_by_path( "wprs-meta-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{termbound}': 'echo (int) ( get_page_by_path( "wprs-term-bound-page", OBJECT, "page" )->ID ?? 0 );',
+    '{navbound}': 'echo (int) ( get_page_by_path( "wprs-nav-bound-page", OBJECT, "page" )->ID ?? 0 );',
+    '{imagecard}': 'echo (int) ( get_page_by_path( "wprs-image-card-page", OBJECT, "page" )->ID ?? 0 );',
+    '{imagecaption}': 'echo (int) ( get_page_by_path( "wprs-image-caption-page", OBJECT, "page" )->ID ?? 0 );',
+    '{formatstandard}': 'echo (int) ( get_page_by_path( "wprs-format-bound-standard", OBJECT, "post" )->ID ?? 0 );',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
 
@@ -767,7 +1101,24 @@ PLACEHOLDERS = {
 # inside post content), resolved on the reference like PLACEHOLDERS.
 INLINE_PLACEHOLDERS = {
     '{synced}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Overridable card", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{syncedimage}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Overridable image", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
 }
+
+
+def resolve_placeholders(native, step_path, step_body):
+    """Resolve every placeholder a step uses on the reference in one WP-CLI
+    eval. Steps run in order and may create what a later step names, so the
+    lookup happens per step, just before it is sent."""
+    text_body = json.dumps(step_body) if step_body is not None and not isinstance(step_body, Form) else ''
+    wanted = [name for name in PLACEHOLDERS if name in step_path or f'"{name}"' in text_body]
+    wanted += [name for name in INLINE_PLACEHOLDERS if name in text_body]
+    if not wanted:
+        return {}
+    php = '$wprs_values = array();'
+    for name in wanted:
+        code = PLACEHOLDERS.get(name) or INLINE_PLACEHOLDERS[name]
+        php += f' ob_start(); {code} $wprs_values[{json.dumps(name)}] = ob_get_clean();'
+    return json.loads(native.wp('eval', php + ' echo json_encode( $wprs_values );'))
 
 
 def ajax_fetch(fetch, base, path, user, body):
@@ -868,6 +1219,10 @@ def site_editor_requests():
     out.append(('administrator:post-data-bindings', 'administrator', 'STEPS', '', DATA_BINDINGS, 'site-editor'))
     out.append(('administrator:post-meta-bindings', 'administrator', 'STEPS', '', META_BINDINGS, 'site-editor'))
     out.append(('administrator:term-data-bindings', 'administrator', 'STEPS', '', TERM_BINDINGS, 'site-editor'))
+    out.append(('administrator:navigation-bindings', 'administrator', 'STEPS', '', NAV_BINDINGS, 'site-editor'))
+    out.append(('administrator:format-bindings', 'administrator', 'STEPS', '', FORMAT_BINDINGS, 'site-editor'))
+    out.append(('administrator:image-pattern-overrides', 'administrator', 'STEPS', '', IMAGE_PATTERN_OVERRIDES, 'site-editor'))
+    out.append(('administrator:image-empty-caption', 'administrator', 'STEPS', '', IMAGE_EMPTY_CAPTION, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),
@@ -904,18 +1259,40 @@ def cases(native, root, local, binary, config, selected, fetch):
     native.available(port)
     pristine = local / 'site-editor-fixture-checkpoint.json'
     prepared = local / 'site-editor-prepared-checkpoint.json'
+    # Every write case starts from the same post-setup state (each restores
+    # it), so it is saved once; each case restores a private copy because
+    # rest-write-state.php deletes the checkpoint it restores.
+    setup_state = local / 'site-editor-setup-checkpoint.json'
     payload = local / 'site-editor-contract-private.json'
     admin_payload = local / 'site-editor-admin-private.json'
     state_file = local / 'site-editor-state-check.json'
+    compared = local / 'site-editor-compare-check.json'
+    styles_id = local / 'site-editor-styles-id.txt'
     base = f'http://127.0.0.1:{port}'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     state_php = str(root / 'harness/php/site-editor-check.php')
+    snapshot_php = str(root / 'harness/php/snapshot.php')
 
     def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state_file))
+        native.wp('eval-file', snapshot_php, mode, str(state_file))
         return json.loads(state_file.read_text())
 
-    for stale in (pristine, prepared, payload, admin_payload):
+    def then_transfer(script, *args, compare=False, transfer=True):
+        # One WP-CLI process for the state comparison (when asked), a script
+        # and the fixture transfer after it (harness/php/chain.php): WordPress
+        # boots less per write case. The comparison is written to `compared`,
+        # the transfer to `state_file`. Without the transfer it returns None.
+        steps = [[script, *args]]
+        if transfer:
+            steps.append([snapshot_php, 'transfer', state_file])
+        if compare:
+            compared.unlink(missing_ok=True)
+            steps.insert(0, [snapshot_php, 'compare', compared])
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+        return json.loads(state_file.read_text()) if transfer else None
+
+    for stale in (pristine, prepared, setup_state, payload, admin_payload):
         stale.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     results = []
@@ -936,9 +1313,11 @@ def cases(native, root, local, binary, config, selected, fetch):
             user['heartbeat'] = nonces.get(role, {'current': '', 'previous': ''})
         if not snapshot('transfer')['passed']:
             raise RuntimeError('Site editor fixture transfer differs')
+        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
         with (local / 'site-editor-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                       env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Site editor target exited; inspect site-editor-server.log')
@@ -951,12 +1330,18 @@ def cases(native, root, local, binary, config, selected, fetch):
             else:
                 raise RuntimeError('Site editor target did not become ready')
             origins = {'reference': instance.reference_base(), 'wprs': base}
-            for name, role, method, path, body, state in requests(data):
+            reference_fonts_dir = None
+            # A selection ending in `*` runs every case with that prefix.
+            chosen = [request for request in requests(data)
+                      if selected in (None, PREFIX, PREFIX + request[0]) or (
+                          selected.endswith('*') and (PREFIX + request[0]).startswith(selected[:-1]))]
+            for index, (name, role, method, path, body, state) in enumerate(chosen):
                 case_id = PREFIX + name
-                # A selection ending in `*` runs every case with that prefix.
-                if selected not in (None, PREFIX, case_id) and not (
-                        selected.endswith('*') and case_id.startswith(selected[:-1])):
-                    continue
+                # When the next case sets a state, its state script runs on
+                # the restored reference and transfers both databases, so this
+                # case's restore skips its own transfer (and its check: the
+                # next transfer's check covers the restored state).
+                next_state = index + 1 < len(chosen) and bool(chosen[index + 1][5])
                 user = data['users'][role]
                 # Reads without a state compare responses only; screens,
                 # writes and states also compare the database state.
@@ -967,46 +1352,65 @@ def cases(native, root, local, binary, config, selected, fetch):
                     responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
                     diffs = differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))
                 else:
-                    native.wp('eval-file', checkpoint_php, 'save', str(prepared))
+                    fd = os.open(prepared, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+                        shutil.copyfileobj(source, output)
+                    restored = None
                     try:
                         if state == 'fonts':
                             # Uploaded font files: both sides start without any.
-                            fonts_dirs = {'reference': Path(native.wp('eval', 'echo wp_get_font_dir()["basedir"];')),
+                            # The reference's font directory follows its
+                            # upload settings, which no case changes: read it
+                            # once per suite.
+                            if reference_fonts_dir is None:
+                                reference_fonts_dir = Path(native.wp('eval', 'echo wp_get_font_dir()["basedir"];'))
+                            fonts_dirs = {'reference': reference_fonts_dir,
                                           'wprs': root / 'wp-content/uploads/fonts'}
                             for fonts_dir in fonts_dirs.values():
                                 shutil.rmtree(fonts_dir, ignore_errors=True)
-                        if state:
+                        if state and state.startswith('theme-'):
+                            # switch_theme() leaves theme_switched set; a
+                            # separate boot's init (check_theme_switched)
+                            # settles it before the transfer, so this state
+                            # is not chained.
                             native.wp('eval-file', state_php, 'state', state)
                             if not snapshot('transfer')['passed']:
                                 raise RuntimeError('Site editor state transfer differs')
-                        styles = native.wp('eval', 'echo (int) WP_Theme_JSON_Resolver::get_user_global_styles_post_id();') \
-                            if state == 'site-editor' else ''
-                        if state == 'private-styles':
-                            # The resolver looks up published posts only (and
-                            # would create one): read the private post's ID.
-                            styles = native.wp('eval', 'echo (int) ( get_posts( array( "post_type" => "wp_global_styles", '
-                                               '"post_status" => "private", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );')
+                        elif state in ('site-editor', 'private-styles'):
+                            # The state script writes the user global styles
+                            # post's ID (`{gs}`; private in private-styles)
+                            # in the same WP-CLI process.
+                            styles_id.unlink(missing_ok=True)
+                            if not then_transfer(state_php, 'state', state, styles_id)['passed']:
+                                raise RuntimeError('Site editor state transfer differs')
+                        elif state:
+                            if not then_transfer(state_php, 'state', state)['passed']:
+                                raise RuntimeError('Site editor state transfer differs')
+                        styles = styles_id.read_text() if state in ('site-editor', 'private-styles') else ''
                         steps = body if method == 'STEPS' else [(method, path, body)]
                         for step_method, step_path, step_body in steps:
                             step_path = step_path.replace('{gs}', styles)
-                            for placeholder, php in PLACEHOLDERS.items():
+                            values = resolve_placeholders(native, step_path, step_body)
+                            for placeholder in PLACEHOLDERS:
                                 if placeholder in step_path:
-                                    step_path = step_path.replace(placeholder, native.wp('eval', php))
+                                    step_path = step_path.replace(placeholder, values[placeholder])
                             if step_body is not None and not isinstance(step_body, Form):
                                 text_body = json.dumps(step_body).replace('"{gs}"', styles or '0')
-                                for placeholder, php in PLACEHOLDERS.items():
+                                for placeholder in PLACEHOLDERS:
                                     if f'"{placeholder}"' in text_body:
-                                        text_body = text_body.replace(f'"{placeholder}"', str(int(native.wp('eval', php))))
-                                for placeholder, php in INLINE_PLACEHOLDERS.items():
+                                        text_body = text_body.replace(f'"{placeholder}"', str(int(values[placeholder])))
+                                for placeholder in INLINE_PLACEHOLDERS:
                                     if placeholder in text_body:
-                                        text_body = text_body.replace(placeholder, str(int(native.wp('eval', php))))
+                                        text_body = text_body.replace(placeholder, str(int(values[placeholder])))
                                 step_body = json.loads(text_body)
                             # The front end is read logged out.
                             actor = user if step_path.startswith(('/?rest_route=', '/wp-admin/')) \
                                 else data['users']['anonymous']
-                            # Screens and writes stamp the current time: start both
-                            # sides together after a second boundary.
-                            time.sleep(1.05 - time.time() % 1)
+                            # Screens and writes stamp the current time: both
+                            # sides read the same second (harness/fixed_clock.py).
+                            # A front-end or REST GET writes nothing dated and
+                            # may share the previous step's second.
+                            fixed_clock.step(distinct=step_method != 'GET' or step_path.startswith('/wp-admin/'))
                             with ThreadPoolExecutor(2) as pool:
                                 if isinstance(step_body, Form):
                                     futures = {side: pool.submit(form_fetch, fetch, origins[side], step_path,
@@ -1035,16 +1439,19 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 found = [dict(d, step=f'{step_method} {step_path}') for d in found]
                             diffs += found
                         align_edit_locks(native)
-                        after = snapshot('compare')
+                        restored = then_transfer(checkpoint_php, 'restore', prepared, compare=True,
+                                                 transfer=not next_state) or {'passed': True}
+                        after = json.loads(compared.read_text())
                         if not after['passed']:
                             diffs.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
                         if state == 'fonts':
                             for fonts_dir in fonts_dirs.values():
                                 shutil.rmtree(fonts_dir, ignore_errors=True)
-                        native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
+                        if restored is None:
+                            restored = then_transfer(checkpoint_php, 'restore', prepared)
                         prepared.unlink(missing_ok=True)
-                        if not snapshot('transfer')['passed']:
+                        if not restored['passed']:
                             raise RuntimeError('Site editor state restore differs')
                 results.append({'id': case_id, 'kind': 'site-editor', 'path': path, 'passed': not diffs,
                                 'differences': diffs, 'reference_status': responses['reference']['status'],
@@ -1066,6 +1473,9 @@ def cases(native, root, local, binary, config, selected, fetch):
             payload.unlink(missing_ok=True)
             admin_payload.unlink(missing_ok=True)
             prepared.unlink(missing_ok=True)
+            compared.unlink(missing_ok=True)
+            styles_id.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
     return results
 
 

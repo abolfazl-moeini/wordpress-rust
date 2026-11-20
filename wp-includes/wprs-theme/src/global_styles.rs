@@ -44,23 +44,52 @@ pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     Ok(data)
 }
 
-fn has_duotone(value: &Value) -> bool {
-    match value {
-        Value::Object(map) => map
-            .iter()
-            .any(|(key, value)| (key == "duotone" && !value.is_null()) || has_duotone(value)),
-        Value::Array(values) => values.iter().any(has_duotone),
-        _ => false,
+/// WP_Duotone::get_all_global_style_block_names: block name => duotone
+/// preset slug for every styles block node whose filter.duotone is a preset
+/// reference ('var:preset|duotone|x' or 'var(--wp--preset--duotone--x)').
+pub fn duotone_block_names<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Arc<Vec<(String, String)>>, ThemeError> {
+    if let Some(names) = &ctx.theme_state().duotone_block_names {
+        return Ok(names.clone());
     }
+    let data = data(ctx)?;
+    let mut names: Vec<(String, String)> = Vec::new();
+    for (name, path) in crate::stylesheet::duotone_block_nodes(&data)? {
+        let mut value = &*data;
+        for key in path.iter().map(String::as_str).chain(["filter", "duotone"]) {
+            value = &value[key];
+        }
+        // Only a string (preset reference) counts, not custom colors.
+        let Some(attr) = value.as_str().filter(|v| !v.is_empty() && *v != "0") else {
+            continue;
+        };
+        let slug = wprs_php::pcre::preg_match(
+            br"/(?|var:preset\|duotone\|(\S+)|var\(--wp--preset--duotone--(\S+)\))/",
+            attr.as_bytes(),
+        )
+        .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?
+        .and_then(|groups| groups.get(1).copied().flatten())
+        .map(|(start, end)| attr[start..end].to_owned())
+        .unwrap_or_default();
+        if !slug.is_empty() && slug != "0" && slug != attr {
+            match names.iter_mut().find(|(n, _)| *n == name) {
+                Some(entry) => entry.1 = slug,
+                None => names.push((name, slug)),
+            }
+        }
+    }
+    let names = Arc::new(names);
+    ctx.theme_state().duotone_block_names = Some(names.clone());
+    Ok(names)
 }
 
-pub fn duotone_enabled<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
-    if let Some(enabled) = ctx.theme_state().duotone_enabled {
-        return Ok(enabled);
-    }
-    let enabled = has_duotone(&data(ctx)?["styles"]);
-    ctx.theme_state().duotone_enabled = Some(enabled);
-    Ok(enabled)
+/// Whether render_duotone_support's $has_global_styles_duotone holds for
+/// the block.
+pub fn has_global_duotone<C: ThemeContext>(ctx: &mut C, block: &str) -> Result<bool, ThemeError> {
+    Ok(duotone_block_names(ctx)?
+        .iter()
+        .any(|(name, _)| name == block))
 }
 
 pub fn root_padding_aware<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {

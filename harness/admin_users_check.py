@@ -12,10 +12,12 @@ disposable fixture databases.
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 from urllib.parse import urlencode
 
+import fixed_clock
 import instance
 import mail_capture
 from admin_terms_check import send
@@ -30,6 +32,10 @@ SCREENS = [
     ('role-author', 'administrator', '/wp-admin/users.php?role=author'),
     ('role-subscriber', 'administrator', '/wp-admin/users.php?role=subscriber'),
     ('role-none', 'administrator', '/wp-admin/users.php?role=none'),
+    ('role-several', 'administrator', '/wp-admin/users.php?role=editor,author'),
+    ('role-several-dup', 'administrator', '/wp-admin/users.php?role=editor,editor'),
+    ('role-several-admin-editor', 'administrator', '/wp-admin/users.php?role=administrator,editor'),
+    ('role-trailing-comma', 'administrator', '/wp-admin/users.php?role=editor,'),
     ('role-unused', 'administrator', '/wp-admin/users.php?role=contributorx'),
     ('search-login', 'administrator', '/wp-admin/users.php?s=wprs_cap'),
     ('search-email', 'administrator', '/wp-admin/users.php?s=%40example.test'),
@@ -41,6 +47,8 @@ SCREENS = [
     ('orderby-email-desc', 'administrator', '/wp-admin/users.php?orderby=email&order=desc'),
     ('orderby-login-asc', 'administrator', '/wp-admin/users.php?orderby=login&order=asc'),
     ('orderby-name', 'administrator', '/wp-admin/users.php?orderby=name'),
+    ('orderby-post-count', 'administrator', '/wp-admin/users.php?orderby=post_count&order=desc'),
+    ('orderby-post-count-asc', 'administrator', '/wp-admin/users.php?orderby=post_count&order=asc'),
     ('orderby-unknown', 'administrator', '/wp-admin/users.php?orderby=frob&order=asc'),
     ('order-only', 'administrator', '/wp-admin/users.php?order=desc'),
     ('paged-past-end', 'administrator', '/wp-admin/users.php?paged=9'),
@@ -60,6 +68,8 @@ SCREENS = [
     ('subscriber', 'subscriber', '/wp-admin/users.php'),
     ('search-redirect', 'administrator',
      '/wp-admin/users.php?s=wprs&_wpnonce={nonce:bulk}&_wp_http_referer=%2Fwp-admin%2Fusers.php&action=-1&new_role=&action2=-1&new_role2='),
+    ('search-redirect-array', 'administrator',
+     '/wp-admin/users.php?s=wprs&_wpnonce={nonce:bulk}&_wp_http_referer%5B%5D=%2Fwp-admin%2Fusers.php&action=-1&new_role=&action2=-1&new_role2='),
     ('delete-screen-one', 'administrator', '/wp-admin/users.php?action=delete&user=9&_wpnonce={nonce:bulk}'),
     ('delete-screen-content', 'administrator', '/wp-admin/users.php?action=delete&user=4&_wpnonce={nonce:bulk}'),
     ('delete-screen-many', 'administrator',
@@ -415,13 +425,19 @@ def screen_options(native):
 def cases(native, root, local, binary, config, selected, fetch):
     return run(native, root, local, binary, config, selected, fetch, name='users', screen_suite=SCREEN_SUITE,
                write_suite=WRITE_SUITE, screen_list=SCREENS, option_screens=OPTION_SCREENS,
-               option_setup=screen_options, programs=PROGRAMS, nonce_setup=user_nonces)
+               option_setup=screen_options, programs=PROGRAMS, nonce_setup=user_nonces, read_only_screens=True)
 
 
 def run(native, root, local, binary, config, selected, fetch, *, name, screen_suite, write_suite, screen_list,
-        option_screens, option_setup, programs, nonce_setup):
+        option_screens, option_setup, programs, nonce_setup, read_only_screens=False, dated_screens=()):
     """Screens, then screens after `option_setup`, then write programs with
-    database-state comparison; each against a fresh fixture transfer."""
+    database-state comparison; each against a fresh fixture transfer.
+    `read_only_screens`: the screens are GETs that write nothing ordered by
+    date (at most a settings-cookie time both servers stamp alike), so each
+    may share the previous step's second (harness/NORMALISE.md, "Fixed
+    clock") instead of waiting for a new one. `dated_screens` names the
+    screens that may still write a dated row (a dashboard's Quick Draft
+    auto-draft): they keep a second of their own."""
     prefix = name
     SCREEN_SUITE, WRITE_SUITE, SCREENS, OPTION_SCREENS, PROGRAMS = (
         screen_suite, write_suite, screen_list, option_screens, programs)
@@ -432,20 +448,44 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
     native.available(port)
     pristine = local / f'{name}-fixture-checkpoint.json'
     program_checkpoint = local / f'{name}-program-checkpoint.json'
+    # Every write program starts from the state the program loop starts in
+    # (each restores it), so it is saved once; each program restores a private
+    # copy because rest-write-state.php deletes the checkpoint it restores.
+    setup_state = local / f'{name}-setup-checkpoint.json'
     admin_payload = local / f'{name}-admin-private.json'
     state = local / f'{name}-state-check.json'
+    # The next program's fixture transfer, run in the previous program's
+    # compare+restore chain when the next program has no setup step.
+    ready = local / f'{name}-ready-check.json'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
+    snapshot_php = str(root / 'harness/php/snapshot.php')
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
-        result = json.loads(state.read_text())
+    def chain(*steps):
+        # One WP-CLI process for several harness scripts (harness/php/chain.php):
+        # a WordPress boot less per step.
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+
+    def checked(mode, path=state):
+        result = json.loads(path.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError(f'{name} screen fixture transfer differs (' + current[0] + ')')
         return result
 
+    def snapshot(mode):
+        native.wp('eval-file', snapshot_php, mode, str(state))
+        return checked(mode)
+
+    def prepare_program_checkpoint():
+        program_checkpoint.unlink(missing_ok=True)
+        fd = os.open(program_checkpoint, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+            shutil.copyfileobj(source, output)
+
     admin_payload.unlink(missing_ok=True)
+    setup_state.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     screen_rows, rows = [], []
     server = None
@@ -459,7 +499,8 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
         snapshot('transfer')
         with (local / f'{name}-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError(f'{name} screen target exited; inspect {name}-server.log')
@@ -485,7 +526,8 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                     errors, stable = [], False
                     for _attempt in range(3):
                         errors, stable = send(fetch, base, resolve(path, nonces), {'Cookie': cookie},
-                                              dump=local / f'{prefix}-{case}' if os.environ.get('WPRS_DUMP') else None)
+                                              dump=local / f'{prefix}-{case}' if os.environ.get('WPRS_DUMP') else None,
+                                              distinct=not read_only_screens or case in dated_screens)
                         if stable:
                             break
                     screen_rows.append({'id': case, 'passed': stable and not errors, 'errors': errors})
@@ -504,25 +546,45 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                     snapshot('transfer')
                     screens(OPTION_SCREENS)
                 finally:
-                    native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
-                    snapshot('transfer')
+                    chain([checkpoint_php, 'restore', program_checkpoint], [snapshot_php, 'transfer', state])
+                    checked('transfer')
+            if WRITE_SUITE in suites:
+                native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
             # A program may carry a sixth element: a setup step run on the
             # reference (with the users payload) before the fixture transfer,
             # or a dict of options: 'setup' (that step), 'after' (follow-up
             # (role, path) GETs sent to both servers once the program's own
             # request is answered; their differences are reported too) and
             # 'before_compare' (a step run before the state comparison).
-            for case, role, method, path, form, *extra in (PROGRAMS if WRITE_SUITE in suites else []):
+            def program_options(program):
+                extra = program[5:]
+                return extra[0] if extra and isinstance(extra[0], dict) else {'setup': extra[0] if extra else None}
+
+            def needs_setup(program):
+                return program[0] in SETUP or bool(program_options(program).get('setup'))
+
+            write_programs = PROGRAMS if WRITE_SUITE in suites else []
+            # True once the previous program's chain has restored the setup
+            # state and transferred it: the transfer this program would run
+            # first, with nothing in between (it has no setup step).
+            transferred = False
+            for index, (case, role, method, path, form, *extra) in enumerate(write_programs):
                 current[0] = case
-                options = extra[0] if extra and isinstance(extra[0], dict) else {'setup': extra[0] if extra else None}
+                options = program_options(write_programs[index])
+                following = index + 1 < len(write_programs) and not needs_setup(write_programs[index + 1])
                 for _attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    prepare_program_checkpoint()
+                    restored = False
                     try:
                         if case in SETUP:
                             native.wp('eval', SETUP[case])
                         if options.get('setup'):
                             options['setup'](native, users)
-                        snapshot('transfer')
+                        if transferred:
+                            transferred = False
+                            checked('transfer', ready)
+                        else:
+                            snapshot('transfer')
                         headers = {'Cookie': users[role]['cookie']}
                         for name, value in options.get('headers', {}).items():
                             headers[name] = resolve(value, nonces)
@@ -551,11 +613,18 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                         if stable:
                             errors += problems
                             errors += program_mail(native, root, local, case)
-                            after = snapshot('compare')
+                            steps = [[snapshot_php, 'compare', state], [checkpoint_php, 'restore', program_checkpoint]]
+                            if following:
+                                steps.append([snapshot_php, 'transfer', ready])
+                            chain(*steps)
+                            restored = True
+                            transferred = following
+                            after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        if not restored:
+                            native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     if stable:
                         break
                 else:
@@ -576,6 +645,8 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
         finally:
             admin_payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
+            ready.unlink(missing_ok=True)
             pristine.unlink(missing_ok=True)
     out = []
     if WRITE_SUITE in suites:

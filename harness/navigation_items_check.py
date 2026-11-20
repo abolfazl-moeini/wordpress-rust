@@ -29,6 +29,16 @@ BLOCKS = [
     '<!-- wp:social-link {"service":"unknown","url":"#fragment","label":" Custom & label "} /-->',
     '<!-- wp:social-links {"openInNewTab":true,"showLabels":true} --><ul class="wp-block-social-links"><!-- wp:social-link {"service":"feed","url":"example.test/feed","rel":"me"} /--></ul><!-- /wp:social-links -->',
 ]
+# core/navigation-link with inner blocks: has-child, submenu icon from context, container.
+PARENT_LINK = '<!-- wp:navigation-link {"label":"Parent link","url":"#top"} -->' + LINK + '<!-- /wp:navigation-link -->'
+BLOCKS += [
+    PARENT_LINK,
+    '<!-- wp:navigation {"overlayMenu":"never"} -->' + PARENT_LINK + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","showSubmenuIcon":false} -->' + PARENT_LINK + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation-link {"label":"Empty child","url":"#top"} --><!-- wp:paragraph -->0<!-- /wp:paragraph --><!-- /wp:navigation-link -->',
+    '<!-- wp:navigation-link {"url":"#top"} -->' + LINK + '<!-- /wp:navigation-link -->',
+    '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-link {"label":"Outer","url":"#o"} -->' + PARENT_LINK + HOME + '<!-- /wp:navigation-link --><!-- /wp:navigation -->',
+]
 # PHP trim's default mask differs from ASCII whitespace trimming.
 for label in ['\x00Trimmed\x00', '\fPreserved\f']:
     BLOCKS.append('<!-- wp:social-link ' + json.dumps({'service': 'feed', 'url': '#feed', 'label': label}) + ' /-->')

@@ -1172,7 +1172,17 @@ def state_suite(module, selected):
         prepare_instance()
         transfer()
     cases = importlib.import_module(module).cases
-    return cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch)
+    # A shard runs several suites in this one process, and a suite that steps
+    # the fixed clock leaves it slowed until release(). Release it around each
+    # suite, so a suite that does not step it (login_post_check compares
+    # cookie expirations with this process's time.time()) reads the real
+    # clock, and one killed mid-step cannot freeze the next.
+    import fixed_clock
+    fixed_clock.release()
+    try:
+        return cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch)
+    finally:
+        fixed_clock.release()
 
 
 def shard_dir(name):

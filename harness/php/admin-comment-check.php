@@ -77,6 +77,7 @@ switch ($program) {
     case 'trash-approved': case 'delete-approved': case 'unapprove-approved': case 'approve-already':
     case 'spam-approved': case 'bad-nonce': case 'referer-param': case 'referer-header': case 'referer-comment-php':
     case 'noredir-original': case 'editor-trash': case 'unknown-action':
+    case 'referer-param-backslash': case 'bad-nonce-referer-backslash':
         $target = $add($post, 'An approved comment to moderate');
         break;
     case 'approve-pending': case 'spam-pending':

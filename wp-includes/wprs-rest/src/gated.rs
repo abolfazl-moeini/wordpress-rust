@@ -33,119 +33,77 @@ fn edit_posts<C: RestContext>(ctx: &mut C, code: &'static str, message: &'static
     require(ctx, &[b"edit_posts"], code, message)
 }
 
-/// WP_REST_Menu_Items_Controller::check_has_read_only_access.
-pub(crate) fn menu_read_access<C: RestContext>(ctx: &mut C) -> Check {
-    crate::require_unhooked(ctx, "rest_menu_read_access")?;
-    for cap in [&b"edit_theme_options"[..], b"edit_posts"] {
-        if can(ctx, cap, &[])? {
-            return Ok(Ok(()));
-        }
-    }
-    for ty in crate::users::REST_POST_TYPES {
-        if let Some(cap) = wprs_auth::capabilities::post_type(ty.as_bytes())
-            .and_then(|caps| caps.get("edit_posts"))
-            && can(ctx, cap.as_bytes(), &[])?
-        {
-            return Ok(Ok(()));
-        }
-    }
-    Ok(Err(RestErrorResponse {
-        code: "rest_cannot_view",
-        message: "Sorry, you are not allowed to view menu items.",
-        status: auth_required_code(ctx),
-    }))
-}
-
 fn is_icons(route: &str) -> bool {
     route.starts_with("/wp/v2/icons/")
 }
 
-/// The permission_callback of a route, or None when the route is not in this module.
-pub(crate) fn permission<C: RestContext>(
-    ctx: &mut C,
-    route: &str,
-    method: &str,
-) -> Result<Option<Result<(), RestErrorResponse>>, RestError> {
-    let check = match (route, method) {
-        ("/wp/v2/block-types", "GET") => edit_posts(
-            ctx,
+/// The permission_callback of a gated route, or None when the route is not in this module.
+fn rule(route: &str, method: &str) -> Option<Rule> {
+    Some(match (route, method) {
+        ("/wp/v2/block-types", "GET") => Rule::EditPosts(
             "rest_block_type_cannot_view",
             "Sorry, you are not allowed to manage block types.",
         ),
-        (r, "GET") if r.starts_with("/wp/v2/block-types/") => edit_posts(
-            ctx,
+        (r, "GET") if r.starts_with("/wp/v2/block-types/") => Rule::EditPosts(
             "rest_block_type_cannot_view",
             "Sorry, you are not allowed to manage block types.",
         ),
-        ("/wp/v2/pattern-directory/patterns", "GET") => edit_posts(
-            ctx,
+        ("/wp/v2/pattern-directory/patterns", "GET") => Rule::EditPosts(
             "rest_pattern_directory_cannot_view",
             "Sorry, you are not allowed to browse the local block pattern directory.",
         ),
-        ("/wp/v2/icons", "GET") => edit_posts(
-            ctx,
+        ("/wp/v2/icons", "GET") => Rule::EditPosts(
             "rest_cannot_view",
             "Sorry, you are not allowed to view the registered icons.",
         ),
-        (r, "GET") if is_icons(r) => edit_posts(
-            ctx,
+        (r, "GET") if is_icons(r) => Rule::EditPosts(
             "rest_cannot_view",
             "Sorry, you are not allowed to view the registered icons.",
         ),
-        ("/wp/v2/icon-collections", "GET") => edit_posts(
-            ctx,
+        ("/wp/v2/icon-collections", "GET") => Rule::EditPosts(
             "rest_cannot_view",
             "Sorry, you are not allowed to view the registered icon collections.",
         ),
-        (r, "GET") if r.starts_with("/wp/v2/icon-collections/") => edit_posts(
-            ctx,
+        (r, "GET") if r.starts_with("/wp/v2/icon-collections/") => Rule::EditPosts(
             "rest_cannot_view",
             "Sorry, you are not allowed to view the registered icon collections.",
         ),
-        ("/wp/v2/plugins", "GET") => require(
-            ctx,
+        ("/wp/v2/plugins", "GET") => Rule::Require(
             &[b"activate_plugins"],
             "rest_cannot_view_plugins",
             "Sorry, you are not allowed to manage plugins for this site.",
         ),
-        ("/wp/v2/plugins", "POST") => require(
-            ctx,
+        ("/wp/v2/plugins", "POST") => Rule::Require(
             &[b"install_plugins"],
             "rest_cannot_install_plugin",
             "Sorry, you are not allowed to install plugins on this site.",
         ),
-        (r, "GET") if r.starts_with("/wp/v2/plugins/") => require(
-            ctx,
+        (r, "GET") if r.starts_with("/wp/v2/plugins/") => Rule::Require(
             &[b"activate_plugins"],
             "rest_cannot_view_plugin",
             "Sorry, you are not allowed to manage plugins for this site.",
         ),
-        (r, "POST" | "PUT" | "PATCH") if r.starts_with("/wp/v2/plugins/") => require(
-            ctx,
+        (r, "POST" | "PUT" | "PATCH") if r.starts_with("/wp/v2/plugins/") => Rule::Require(
             &[b"activate_plugins"],
             "rest_cannot_manage_plugins",
             "Sorry, you are not allowed to manage plugins for this site.",
         ),
-        (r, "DELETE") if r.starts_with("/wp/v2/plugins/") => require(
-            ctx,
+        (r, "DELETE") if r.starts_with("/wp/v2/plugins/") => Rule::Require(
             &[b"activate_plugins", b"delete_plugins"],
             "rest_cannot_manage_plugins",
             "Sorry, you are not allowed to manage plugins for this site.",
         ),
-        ("/wp/v2/block-directory/search", "GET") => require(
-            ctx,
+        ("/wp/v2/block-directory/search", "GET") => Rule::Require(
             &[b"install_plugins", b"activate_plugins"],
             "rest_block_directory_cannot_view",
             "Sorry, you are not allowed to browse the block directory.",
         ),
-        ("/oembed/1.0/proxy", "GET") => require(
-            ctx,
+        ("/oembed/1.0/proxy", "GET") => Rule::Require(
             &[b"edit_posts"],
             "rest_forbidden",
             "Sorry, you are not allowed to make proxied oEmbed requests.",
         ),
-        ("/wp-block-editor/v1/export", "GET") => require(
-            ctx,
+        ("/wp-block-editor/v1/export", "GET") => Rule::Require(
             &[b"export"],
             "rest_cannot_export_templates",
             "Sorry, you are not allowed to export templates and template parts.",
@@ -154,15 +112,42 @@ pub(crate) fn permission<C: RestContext>(
             r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/encode"#
             | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"#,
             "POST",
-        ) => crate::widgets::manage_permission(ctx),
+        ) => Rule::ManageWidgets,
         (
             "/wp-abilities/v1/categories"
             | "/wp-abilities/v1/abilities"
             | r#"/wp-abilities/v1/categories/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)"#
             | r#"/wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+)"#,
             "GET",
-        ) => {
-            // A bool false from the callback becomes rest_forbidden.
+        ) => Rule::Read,
+        (r#"/wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run"#, _) => Rule::AbilityRun,
+        _ => return None,
+    })
+}
+
+/// What a gated route's permission_callback checks.
+enum Rule {
+    /// [`edit_posts`] with the controller's error.
+    EditPosts(&'static str, &'static str),
+    /// Every capability, else the controller's error.
+    Require(&'static [&'static [u8]], &'static str, &'static str),
+    /// WP_REST_Widgets_Controller::permissions_check.
+    ManageWidgets,
+    /// The abilities read check (`read`; a bool false becomes rest_forbidden).
+    Read,
+    /// WP_REST_Abilities_V1_Run_Controller::check_ability_permissions.
+    AbilityRun,
+}
+
+fn check<C: RestContext>(ctx: &mut C, c: &crate::handlers::Check<'_>, method: &str) -> Check {
+    let Some(rule) = rule(c.route, method) else {
+        return crate::unsupported(format!("REST route {method} {}", c.route));
+    };
+    match rule {
+        Rule::EditPosts(code, message) => edit_posts(ctx, code, message),
+        Rule::Require(caps, code, message) => require(ctx, caps, code, message),
+        Rule::ManageWidgets => crate::widgets::manage_permission(ctx),
+        Rule::Read => {
             if can(ctx, b"read", &[])? {
                 Ok(Ok(()))
             } else {
@@ -171,9 +156,36 @@ pub(crate) fn permission<C: RestContext>(
                 Ok(Err(error))
             }
         }
-        _ => return Ok(None),
-    };
-    Ok(Some(check?))
+        Rule::AbilityRun => run_permission(c.matched.param("name").unwrap_or_default()),
+    }
+}
+
+/// The permission_callback of every gated route and method (see
+/// `crate::handlers`): the routes of the reference's route table that
+/// [`rule`] covers.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, PermissionCallback};
+    fn callback<C: RestContext>(method: &str) -> Option<PermissionCallback<C>> {
+        Some(match method {
+            "GET" => |ctx, c| check(ctx, c, "GET"),
+            "POST" => |ctx, c| check(ctx, c, "POST"),
+            "PUT" => |ctx, c| check(ctx, c, "PUT"),
+            "PATCH" => |ctx, c| check(ctx, c, "PATCH"),
+            "DELETE" => |ctx, c| check(ctx, c, "DELETE"),
+            _ => return None,
+        })
+    }
+    let mut out = Vec::new();
+    for (route, methods) in crate::routes::ROUTES {
+        for (i, method) in methods.iter().enumerate() {
+            if rule(route, method).is_some()
+                && let Some(callback) = callback::<C>(method)
+            {
+                out.push(Permission::new(route, &methods[i..=i], callback));
+            }
+        }
+    }
+    out
 }
 
 /// The abilities core registers on wp_abilities_api_init (wp_register_core_abilities).

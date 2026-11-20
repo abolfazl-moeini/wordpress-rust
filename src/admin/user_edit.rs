@@ -9,6 +9,7 @@
 //! changes still refuse.
 use super::options::{Request, unslash};
 use super::page::{self, Admin, lossy};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
@@ -966,6 +967,12 @@ fn str_replace(text: &[u8], needle: &[u8], with: &[u8]) -> Vec<u8> {
     }
     out
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen::get_post("user-edit.php", serve),
+    Screen::get_post("user-new.php", |ctx, _, query| user_new(ctx, query)),
+];
 
 /// user-edit.php (and profile.php through it): the update action, and the
 /// die pages a GET reaches before the form.

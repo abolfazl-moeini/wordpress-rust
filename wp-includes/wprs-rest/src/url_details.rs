@@ -291,3 +291,25 @@ pub(crate) fn parse_url_details<C: RestContext>(ctx: &mut C, get: &PhpArray) -> 
         404,
     )
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![Handler::new(ROUTE, READABLE, |ctx, c| {
+        parse_url_details(ctx, c.args)
+    })]
+}
+
+/// The argument check of each endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{READABLE, Validator};
+    vec![Validator::new(ROUTE, READABLE, |ctx, v| {
+        validate_params(ctx, v.args)
+    })]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![Permission::new(ROUTE, READABLE, |ctx, _| permission(ctx))]
+}

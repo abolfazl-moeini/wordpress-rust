@@ -147,3 +147,35 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
     };
     Ok(Ok(RestResponse::new(response)))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![Handler::new("/wp/v2/view-config", READABLE, |ctx, c| {
+        get_items(ctx, c.query)
+    })]
+}
+
+/// The argument check of each endpoint: `kind` and `name` are required.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{READABLE, Validator, missing_params_response};
+    vec![Validator::new("/wp/v2/view-config", READABLE, |_, v| {
+        let missing: Vec<&str> = ["kind", "name"]
+            .into_iter()
+            .filter(|name| {
+                v.args
+                    .get(&Key::from_bytes(name.as_bytes().to_vec()))
+                    .is_none()
+            })
+            .collect();
+        Ok((!missing.is_empty()).then(|| missing_params_response(&missing)))
+    })]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![Permission::new("/wp/v2/view-config", READABLE, |ctx, c| {
+        permission(ctx, c.query)
+    })]
+}

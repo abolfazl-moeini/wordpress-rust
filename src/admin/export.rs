@@ -5,6 +5,7 @@
 //! order MySQL gives WordPress.
 use super::options::Request;
 use super::page::{self, Admin, esc_attr, esc_html, lossy, option_bytes};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -140,9 +141,9 @@ struct Args {
 
 fn args(request: &Request) -> Result<Args> {
     let get = |name: &str| -> Result<Option<Vec<u8>>> {
-        match request.get.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+        match request.get_value_slashed(name) {
             None => Ok(None),
-            Some(Value::String(s)) => Ok(Some(super::options::unslash(s))),
+            Some(Value::String(s)) => Ok(Some(super::options::unslash(&s))),
             Some(_) => unsupported(&format!("array {name} export arguments")),
         }
     };
@@ -1027,6 +1028,10 @@ fn form(ctx: &mut Ctx) -> Result<String> {
     out.push_str("</ul>\n\n</fieldset>\n\n<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"Download Export File\"  /></p></form>\n</div>\n\n");
     Ok(out)
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] =
+    &[Screen::get("export.php", |ctx, _, query| serve(ctx, query))];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;

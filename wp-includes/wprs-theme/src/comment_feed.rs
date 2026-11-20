@@ -272,10 +272,9 @@ pub fn serve<C: ThemeContext>(
     {
         headers.push(header);
     }
+    // is_singular: nocache headers for a post that has a password;
+    // wp_get_nocache_headers() carries an empty Last-Modified, which removes it.
     if post.is_some_and(|post| !content::field(post, "post_password").is_empty()) {
-        // The is_singular block of WP::send_headers runs after the feed block:
-        // wp_get_nocache_headers() sets 'Last-Modified' => false, which
-        // removes the header the feed block set (the ETag stays).
         headers.retain(|(name, _)| name != "Last-Modified");
         headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
         headers.push((

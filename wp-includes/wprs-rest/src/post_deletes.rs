@@ -243,7 +243,7 @@ pub fn wp_delete_post_unforced<C: RestContext>(ctx: &mut C, id: i64) -> Result<(
 
 /// The cases wp_trash_post/wp_delete_post leave to code that is not ported
 /// (front-page and privacy settings, sticky posts, comments, children,
-/// attachments, menu items, scheduled publishing) and the hooks they fire.
+/// attachments, scheduled publishing) and the hooks they fire.
 pub(crate) fn delete_checks<C: RestContext>(
     ctx: &mut C,
     ty: &posts::PostType,
@@ -289,15 +289,9 @@ fn delete_checks_with<C: RestContext>(
     ))? {
         crate::comment_deletes::delete_checks(ctx, &comment)?;
     }
-    // _wp_delete_post_menu_item (delete_post) removes menu items for the post.
-    if !ctx
-        .query_column(&format!(
-            "SELECT meta_id FROM {prefix}postmeta WHERE meta_key = '_menu_item_object_id' AND meta_value = '{id}' LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("deleting posts with navigation menu items");
-    }
+    // _wp_delete_post_menu_item (delete_post) deletes the post_type menu
+    // items for the post when it is deleted (delete_rows).
+    crate::term_writes::delete_post_menu_items_check(ctx, id)?;
     // A scheduled publish_future_post event would be cleared from cron.
     if let Value::Array(cron) = wprs_options::get(ctx, "cron", None)?
         && cron.iter().any(|(_, hooks)| {
@@ -509,7 +503,16 @@ pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), Re
         .map(|value| Value::String(value).to_int())
         .collect();
     ids.push(id);
+    let post = id;
     for id in ids {
+        if id == post {
+            // do_action( 'delete_post' ) after the meta goes:
+            // _wp_delete_post_menu_item().
+            ctx.query_column(&format!(
+                "DELETE FROM {prefix}postmeta WHERE post_id = {id}"
+            ))?;
+            crate::term_writes::delete_post_menu_items(ctx, id)?;
+        }
         ctx.query_column(&format!(
             "DELETE FROM {prefix}postmeta WHERE post_id = {id}"
         ))?;
@@ -519,4 +522,44 @@ pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), Re
         ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {id}"))?;
     }
     Ok(())
+}
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{DELETABLE, Handler};
+    use crate::posts;
+    vec![
+        Handler::new(r"/wp/v2/posts/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &posts::POST, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/pages/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &posts::PAGE, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/blocks/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &posts::WP_BLOCK, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/navigation/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &posts::WP_NAVIGATION, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{DELETABLE, Permission};
+    use crate::posts;
+    vec![
+        Permission::new(r"/wp/v2/posts/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::POST, c.matched, true)
+        }),
+        Permission::new(r"/wp/v2/pages/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::PAGE, c.matched, true)
+        }),
+        Permission::new(r"/wp/v2/blocks/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::WP_BLOCK, c.matched, true)
+        }),
+        Permission::new(r"/wp/v2/navigation/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::WP_NAVIGATION, c.matched, true)
+        }),
+    ]
 }

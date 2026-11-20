@@ -10,6 +10,7 @@
 use super::list_table::{self, Column};
 use super::options::{Request, unslash};
 use super::page::{self, Admin, esc_attr, esc_html, esc_url, lossy, nonce};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -72,24 +73,71 @@ fn text(value: Option<Value>, name: &str) -> Result<Option<Vec<u8>>> {
     }
 }
 
-/// validate_plugin() for a site without plugins: the message of its
-/// WP_Error. Only plain file names are ported.
-fn invalid_plugin(plugin: &[u8]) -> Result<&'static str> {
-    // plugin_basename( trim( $plugin ) ) is the name itself for these.
-    if !plugin
+/// trim() with PHP's default character list.
+fn php_trim(value: &[u8]) -> &[u8] {
+    let is_ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = value.iter().position(|b| !is_ws(b)).unwrap_or(value.len());
+    let end = value
         .iter()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-        || plugin.starts_with(b".")
-    {
-        return unsupported("plugin paths outside plain file names");
+        .rposition(|b| !is_ws(b))
+        .map_or(start, |i| i + 1);
+    &value[start..end]
+}
+
+/// plugin_basename( trim( $plugin ) ): normalise, drop a leading plugins or
+/// mu-plugins directory, trim slashes.
+fn plugin_basename(plugin: &[u8], root: &std::path::Path) -> Vec<u8> {
+    let file = wprs_theme::classic::hierarchy::normalize_path(php_trim(plugin));
+    let mut file = file.as_slice();
+    for dir in ["wp-content/plugins", "wp-content/mu-plugins"] {
+        let dir = root.join(dir);
+        let dir = wprs_theme::classic::hierarchy::normalize_path(dir.to_string_lossy().as_bytes());
+        if let Some(rest) = file
+            .strip_prefix(dir.as_slice())
+            .and_then(|rest| rest.strip_prefix(b"/"))
+        {
+            file = rest;
+            break;
+        }
     }
-    // file_exists( WP_PLUGIN_DIR . '/' . $plugin ): the directory itself and
-    // its index.php exist, but get_plugins() lists neither.
-    Ok(if plugin.is_empty() || plugin == b"index.php" {
-        "The plugin does not have a valid header."
+    let start = file.iter().position(|&b| b != b'/').unwrap_or(file.len());
+    let end = file
+        .iter()
+        .rposition(|&b| b != b'/')
+        .map_or(start, |i| i + 1);
+    file[start..end].to_vec()
+}
+
+/// validate_plugin() for a site without plugins: the message of its
+/// WP_Error. `plugin` is the request value (trimmed here, as PHP does).
+fn invalid_plugin(plugin: &[u8]) -> Result<&'static str> {
+    use std::os::unix::ffi::OsStrExt;
+    let root = crate::login::INSTALL_ROOT
+        .get()
+        .cloned()
+        .unwrap_or_default();
+    let plugin = plugin_basename(plugin, &root);
+    if validate_file(&plugin) != 0 {
+        return Ok("Invalid plugin path.");
+    }
+    // file_exists( WP_PLUGIN_DIR . '/' . $plugin ).
+    let dir = root.join("wp-content/plugins");
+    let path = if plugin.is_empty() {
+        dir
     } else {
-        "Plugin file does not exist."
-    })
+        dir.join(std::ffi::OsStr::from_bytes(&plugin))
+    };
+    // An install's plugins folder holds index.php; the checkout has none.
+    let virtual_entry = plugin.is_empty() || plugin == b"index.php";
+    if !virtual_entry && (plugin.contains(&0) || !path.exists()) {
+        return Ok("Plugin file does not exist.");
+    }
+    // get_plugins() lists only plugin files with a header; an existing
+    // directory or index.php is never one. Any other file could be.
+    if virtual_entry || path.is_dir() {
+        return Ok("The plugin does not have a valid header.");
+    }
+    unsupported("activating existing plugin files")
 }
 
 /// validate_file( $file ) without an allowed-file list: 0 when valid.
@@ -220,9 +268,6 @@ fn delete_confirmation(
             return unsupported("deleting plugins named by a bare file name");
         }
     }
-    if ctx.http_referer.is_some() || request.request("_wp_http_referer").is_some() {
-        return unsupported("the plugin delete confirmation with a referer");
-    }
     admin.enqueue_script("wp-a11y")?;
     admin.enqueue_script("jquery")?;
     admin.parent_file = "plugins.php".into();
@@ -251,7 +296,12 @@ fn delete_confirmation(
         "_wpnonce",
     )?);
     out.push_str("\t\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button\" value=\"Yes, delete these files\"  />\t\t\t\t</form>\n");
-    out.push_str("\t\t\t\t<form method=\"post\" action=\"\" style=\"display:inline;\">\n\t\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button\" value=\"No, return me to the plugin list\"  />\t\t\t\t</form>\n\t\t\t\t</div>\n\t\t\t\t");
+    // $referer = wp_get_referer(); action="<?php echo $referer ? esc_url( $referer ) : ''; ?>".
+    let return_to = match super::terms::wp_get_referer(ctx, request)? {
+        Some(referer) => esc_url(ctx, &referer)?,
+        None => String::new(),
+    };
+    out.push_str(&format!("\t\t\t\t<form method=\"post\" action=\"{return_to}\" style=\"display:inline;\">\n\t\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button\" value=\"No, return me to the plugin list\"  />\t\t\t\t</form>\n\t\t\t\t</div>\n\t\t\t\t"));
     body.extend(out.into_bytes());
     body.extend(page::footer(ctx, admin)?);
     let headers = page::response_headers(ctx, admin)?;
@@ -310,13 +360,13 @@ fn check_referer(
 ) -> Result<Option<Response>> {
     require_unhooked(ctx, "check_admin_referer")?;
     let nonce = request
-        .request("_wpnonce")
+        .request_slashed("_wpnonce")
         .map(|n| unslash(&n))
         .unwrap_or_default();
     if super::media_ajax::verify_nonce(ctx, &nonce, &lossy(action))? {
         return Ok(None);
     }
-    let referer = request.request("_wp_http_referer");
+    let referer = super::options::nonce_ays_referer(ctx, request);
     super::options::nonce_ays(ctx, admin, referer.as_deref()).map(Some)
 }
 
@@ -404,7 +454,7 @@ fn action_request(
                 return Ok(Some(ays));
             }
             // activate_plugin(): validate_plugin() fails before any load.
-            let message = invalid_plugin(plugin.trim_ascii())?;
+            let message = invalid_plugin(plugin)?;
             die(ctx, admin, message)
         }
         b"activate-selected" => {
@@ -426,7 +476,7 @@ fn action_request(
             // activate_plugins(): each fails validate_plugin(); the errors
             // are not shown.
             for plugin in &plugins {
-                invalid_plugin(plugin.trim_ascii())?;
+                invalid_plugin(plugin)?;
             }
             let mut recent = recently_activated(ctx)?;
             for plugin in &plugins {
@@ -452,10 +502,9 @@ fn action_request(
             if let Some(ays) = check_referer(ctx, admin, request, &nonce_action)? {
                 return Ok(Some(ays));
             }
-            // deactivate_plugins(): nothing is active.
-            if plugin.is_empty() || plugin.contains(&b'\\') {
-                return unsupported("deactivating empty or escaped plugin names");
-            }
+            // deactivate_plugins(): nothing is active, so plugin_basename()
+            // of the name changes nothing; recently_activated keeps the name
+            // as it came in (unslashed, not trimmed).
             let now = wprs_auth::cookie::AuthContext::now(ctx);
             let mut recent = PhpArray::new();
             recent.insert(Key::from_bytes(plugin.to_vec()), Value::Int(now));
@@ -567,6 +616,11 @@ const COLUMNS: [Column; 3] = [
     },
 ];
 
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("plugins.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
+
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse_with_lists(ctx, query, &["checked"])?;
     for (key, _) in request.get.iter().chain(request.post.iter()) {
@@ -627,7 +681,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             .collect(),
         None => "all".to_string(),
     };
-    let s_raw = text(request.request_value("s"), "s")?;
+    let s_raw = text(request.request_value_slashed("s"), "s")?;
     if let Some(s) = &s_raw {
         // $_SERVER['REQUEST_URI'] = add_query_arg( 's', wp_unslash( $s ) ).
         let uri = ctx.request_uri.clone();
@@ -655,9 +709,24 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Some(Value::String(_)) | None => None,
         Some(_) => return unsupported("array plugin actions"),
     };
-    let plugin = text(request.request_value("plugin"), "plugin")?
-        .map(|p| unslash(&p))
-        .unwrap_or_default();
+    // wp_unslash( $_REQUEST['plugin'] ): only the POST half of the request is
+    // held slashed; the GET half is already the value wp_unslash() returns.
+    let plugin = match (
+        request
+            .post
+            .get(&Key::from_bytes(b"plugin".to_vec()))
+            .cloned(),
+        request
+            .get
+            .get(&Key::from_bytes(b"plugin".to_vec()))
+            .cloned(),
+    ) {
+        (Some(Value::String(p)), _) => unslash(&p),
+        (Some(_), _) => return unsupported("array plugin arguments"),
+        (None, Some(Value::String(p))) => p,
+        (None, Some(_)) => return unsupported("array plugin arguments"),
+        (None, None) => Vec::new(),
+    };
     let s = s_raw
         .as_ref()
         .map(|s| lossy(&wprs_formatting::query_arg::urlencode(&unslash(s))))
@@ -787,8 +856,11 @@ fn notices(
         let message = if isset("main") {
             "You cannot delete a plugin while it is active on the main site.".to_string()
         } else if let Some(chars) = get(request, "charsout") {
+            // _n() casts the number with (int) before choosing the form, and
+            // sprintf's %d reads the numeric prefix.
             let n = chars.to_int();
-            let noun = if n == 1 { "character" } else { "characters" };
+            let singular = n == 1;
+            let noun = if singular { "character" } else { "characters" };
             format!(
                 "The plugin generated {n} {noun} of <strong>unexpected output</strong> during activation. If you notice &#8220;headers already sent&#8221; messages, problems with syndication feeds or other issues, try deactivating or removing this plugin."
             )
@@ -810,9 +882,8 @@ fn notices(
         {
             return unsupported("the plugin activation error frame");
         }
-        if matches!(get(request, "charsout"), Some(Value::String(c)) if !c.iter().all(u8::is_ascii_digit) || c.is_empty())
-        {
-            return unsupported("non-numeric charsout arguments");
+        if matches!(get(request, "charsout"), Some(v) if !matches!(v, Value::String(_))) {
+            return unsupported("non-string charsout arguments");
         }
         return Ok(format!(
             "<div id=\"message\" class=\"notice error\"><p>{message}</p></div>"
@@ -897,7 +968,7 @@ fn display(
     let head = list_table::column_headers(ctx, &COLUMNS, hidden, "name", &sort, 1)?;
     let foot = list_table::column_headers(ctx, &COLUMNS, hidden, "name", &sort, 2)?;
     let colspan = list_table::column_count(&COLUMNS, hidden);
-    let s = request.request_value("s");
+    let s = request.request_value_slashed("s");
     let no_items = match s {
         Some(Value::String(s)) if !s.is_empty() && s != b"0" => {
             let shown = esc_html(ctx, &wprs_php::functions::urldecode(&unslash(&s)))?;

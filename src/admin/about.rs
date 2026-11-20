@@ -3,6 +3,7 @@
 //! fixed text for WordPress 7.1.4; credits.php shows what WordPress shows
 //! when wp_credits() cannot reach api.wordpress.org (SPEC §6.21).
 use super::page;
+use super::routes::Screen;
 use super::{Result, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -12,6 +13,15 @@ const CREDITS: &str = include_str!("templates/credits.html");
 const FREEDOMS: &str = include_str!("templates/freedoms.html");
 const PRIVACY: &str = include_str!("templates/privacy_about.html");
 const CONTRIBUTE: &str = include_str!("templates/contribute.html");
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen::get("about.php", serve),
+    Screen::get("credits.php", serve),
+    Screen::get("freedoms.php", serve),
+    Screen::get("privacy.php", serve),
+    Screen::get("contribute.php", serve),
+];
 
 pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
     let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;

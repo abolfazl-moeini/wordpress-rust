@@ -2,8 +2,8 @@
 //! image blocks: the unique gallery class and the
 //! `--wp--style--unstable-gallery-gap` block-supports rule.
 //!
-//! Dynamic galleries (`dynamicContent`),
-//! viewport (`@mobile`/`@tablet`) gaps and lightbox state refuse.
+//! Viewport (`@mobile`/`@tablet`) gaps follow `settings.viewport`; dynamic
+//! galleries (`dynamicContent`) and lightbox state refuse.
 use crate::blocks::attribute;
 use crate::widgets::unsupported;
 use crate::{ThemeContext, ThemeError};
@@ -124,22 +124,36 @@ pub fn render<C: ThemeContext>(
         global_gap
     };
     let gap = column_gap(&gap)?;
-    if !data["settings"]["viewport"].is_null() {
-        return unsupported("gallery viewport settings");
-    }
-    for breakpoint in ["@mobile", "@tablet"] {
-        let viewport = style.get(&Key::from_bytes(breakpoint.as_bytes().to_vec()));
+    // WP_Theme_JSON::get_viewport_media_queries( $global_settings['viewport'] ).
+    let queries = crate::theme_json::viewport_media_queries(&data["settings"]["viewport"], false);
+    let mut rules = vec![(String::new(), gap)];
+    for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
+        let viewport_style = style.get(&Key::from_bytes(breakpoint.as_bytes().to_vec()));
         let global_viewport = global[breakpoint]["spacing"].is_object()
             && global[breakpoint]["spacing"].get("blockGap").is_some();
-        if has_block_gap(viewport) || (!block_has_gap && global_viewport) {
-            return unsupported("gallery viewport gaps");
+        let viewport_gap = if has_block_gap(viewport_style) {
+            match viewport_style {
+                Some(Value::Array(viewport)) => registry_get(viewport, &["spacing", "blockGap"]),
+                _ => Value::Null,
+            }
+        } else if !block_has_gap && global_viewport {
+            php(&global[breakpoint]["spacing"]["blockGap"])
+        } else {
+            continue;
+        };
+        if matches!(viewport_gap, Value::Null) {
+            continue;
         }
+        rules.push((media_query.to_string(), column_gap(&viewport_gap)?));
     }
-    crate::style_engine::store_rule(
-        ctx,
-        &format!(".wp-block-gallery.{class}"),
-        &[(b"--wp--style--unstable-gallery-gap".to_vec(), gap)],
-    )?;
+    for (rules_group, gap) in rules {
+        crate::style_engine::store_grouped_rule(
+            ctx,
+            &format!(".wp-block-gallery.{class}"),
+            &rules_group,
+            &[(b"--wp--style--unstable-gallery-gap".to_vec(), gap)],
+        )?;
+    }
     let mut updated = tags.get_updated_html();
     if attribute(block, &["randomOrder"]).is_some_and(|v| !matches!(v, Value::Null) && v.to_bool())
     {
@@ -185,4 +199,10 @@ fn registry_get(array: &PhpArray, path: &[&str]) -> Value {
     wprs_blocks::registry::array_get(array, path)
         .cloned()
         .unwrap_or(Value::Null)
+}
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![Renderer::new(b"core/gallery", render)]
 }

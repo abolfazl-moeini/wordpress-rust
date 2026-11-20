@@ -4,6 +4,7 @@
 //! shows it when that request fails.
 use super::options::Request;
 use super::page::{self, esc_attr, esc_html, esc_url, lossy, nonce};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -63,6 +64,10 @@ const POPULAR: [(&str, &str, &str, &str, &str); 7] = [
     ),
 ];
 
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] =
+    &[Screen::get("import.php", |ctx, _, query| serve(ctx, query))];
+
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;
     for (key, _) in request.get.iter() {
@@ -108,8 +113,10 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             return unsupported("a cached wordpress.org importer list");
         }
     }
-    let invalid = match request.get.get(&Key::from_bytes(b"invalid".to_vec())) {
-        Some(Value::String(s)) if !s.is_empty() && s != b"0" => Some(super::options::unslash(s)),
+    // import.php reads $_GET['invalid'] without wp_unslash(): the slashed
+    // value is compared and printed.
+    let invalid = match request.get_value_slashed("invalid") {
+        Some(Value::String(s)) if !s.is_empty() && s != b"0" => Some(s),
         Some(Value::String(_)) | None => None,
         Some(_) => return unsupported("array invalid arguments"),
     };

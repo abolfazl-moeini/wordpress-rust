@@ -1,146 +1,95 @@
 //! admin.php's authenticated bootstrap and the ported screens.
 use super::page::{self, Admin, lossy, option, option_bytes};
+use super::routes::Screen;
 use super::{Result, cron, menu, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
 use wprs_php::Value;
 use wprs_query::QueryContext as _;
 
-pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
-    if pagenow == "options.php" {
-        let mut request = super::options::Request::parse(ctx, query)?;
-        let mut admin = match bootstrap(ctx, pagenow, "")? {
-            Ok(admin) => admin,
-            Err(denied) => return Ok(denied),
-        };
-        return super::options::handle(ctx, &mut admin, &mut request);
-    }
-    if pagenow == "comment.php" {
-        let request = super::options::Request::parse(ctx, query)?;
-        let mut admin = match bootstrap(ctx, pagenow, "")? {
-            Ok(admin) => admin,
-            Err(denied) => return Ok(denied),
-        };
-        return super::comment::handle(ctx, &mut admin, &request);
-    }
-    if pagenow == "post.php" && ctx.method == "POST" {
-        return post_php_post(ctx, query);
-    }
-    if matches!(pagenow, "post-new.php" | "post.php") {
-        return editor_screen(ctx, pagenow, query);
-    }
-    if pagenow == "upload.php" {
-        return upload_screen(ctx, query);
-    }
-    if pagenow == "media.php" {
-        return media_php(ctx, query);
-    }
-    if pagenow == "site-editor.php" {
-        return super::site_editor::serve(ctx, query);
-    }
-    if pagenow == "async-upload.php" {
-        if ctx.method != "POST" {
-            return unsupported("async-upload.php without a POST upload");
+/// The screens admin.php's bootstrap serves from this module.
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen::get_post("options.php", options_php),
+    Screen::get("comment.php", comment_php),
+    Screen::get_post("post.php", |ctx, pagenow, query| {
+        if ctx.method == "POST" {
+            post_php_post(ctx, query)
+        } else {
+            editor_screen(ctx, pagenow, query)
         }
-        let mut admin = match bootstrap(ctx, pagenow, "")? {
-            Ok(admin) => admin,
-            Err(denied) => return Ok(denied),
-        };
-        return super::media::async_upload(ctx, &mut admin, query);
+    }),
+    Screen::get("post-new.php", editor_screen),
+    Screen::get("upload.php", |ctx, _, query| upload_screen(ctx, query)),
+    Screen::get("media.php", |ctx, _, query| media_php(ctx, query)),
+    Screen::get_post("async-upload.php", async_upload),
+    Screen::get("edit-comments.php", |ctx, _, query| {
+        edit_comments(ctx, query)
+    }),
+    Screen::get_post("nav-menus.php", theme_feature_screen),
+    Screen::get("widgets.php", theme_feature_screen),
+    Screen::get_post("options-privacy.php", |ctx, _, query| {
+        privacy_screen(ctx, query)
+    }),
+    Screen::get_post("profile.php", profile),
+    Screen::get("index.php", serve),
+    Screen::get("tools.php", serve),
+    Screen::get("media-new.php", serve),
+    Screen::get("edit.php", serve),
+    Screen::get("options-general.php", serve),
+    Screen::get("options-reading.php", serve),
+    Screen::get("options-discussion.php", serve),
+    Screen::get("options-media.php", serve),
+    Screen::get("options-writing.php", serve),
+];
+
+fn options_php(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
+    let mut request = super::options::Request::parse(ctx, query)?;
+    let mut admin = match bootstrap(ctx, pagenow, "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    super::options::handle(ctx, &mut admin, &mut request)
+}
+
+fn comment_php(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
+    let request = super::options::Request::parse(ctx, query)?;
+    let mut admin = match bootstrap(ctx, pagenow, "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    super::comment::handle(ctx, &mut admin, &request)
+}
+
+fn async_upload(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
+    if ctx.method != "POST" {
+        return unsupported("async-upload.php without a POST upload");
     }
-    let mut settings_updated = false;
-    if pagenow == "edit-comments.php" {
-        return edit_comments(ctx, query);
-    }
-    if pagenow == "edit-tags.php" {
-        return super::terms::serve(ctx, query);
-    }
-    if pagenow == "term.php" {
-        return super::terms::term_screen(ctx, query);
-    }
-    if matches!(pagenow, "nav-menus.php" | "widgets.php") {
-        return theme_feature_screen(ctx, pagenow, query);
-    }
-    if matches!(
-        pagenow,
-        "about.php" | "credits.php" | "freedoms.php" | "privacy.php" | "contribute.php"
-    ) {
-        return super::about::serve(ctx, pagenow, query);
-    }
-    if pagenow == "press-this.php" {
-        return super::misc::press_this(ctx, query);
-    }
-    if matches!(pagenow, "link-manager.php" | "link-add.php" | "link.php") {
-        return super::misc::link_screen(ctx, pagenow);
-    }
-    if pagenow == "plugin-editor.php" {
-        return super::misc::plugin_editor(ctx);
-    }
-    if pagenow == "theme-editor.php" {
-        return super::theme_editor::serve(ctx, query);
-    }
-    if pagenow == "theme-install.php" {
-        return super::theme_install::serve(ctx, query);
-    }
-    if pagenow == "plugin-install.php" {
-        return super::plugin_install::serve(ctx, query);
-    }
-    if pagenow == "site-health.php" {
-        return super::site_health::serve(ctx, query);
-    }
-    if pagenow == "update.php" {
-        return super::update::serve(ctx, query);
-    }
-    if pagenow == "update-core.php" {
-        return super::update_core::serve(ctx, query);
-    }
-    if pagenow == "revision.php" {
-        return super::revision::serve(ctx, query);
-    }
-    if pagenow == "import.php" {
-        return super::importers::serve(ctx, query);
-    }
-    if pagenow == "export.php" {
-        return super::export::serve(ctx, query);
-    }
-    if pagenow == "plugins.php" {
-        return super::plugins::serve(ctx, query);
-    }
-    if pagenow == "themes.php" {
-        return super::themes::serve(ctx, query);
-    }
-    if pagenow == "users.php" {
-        return super::users::serve(ctx, query);
-    }
-    // user-edit.php's newuseremail/dismiss branches run before the form.
-    let email_change_link = pagenow == "profile.php"
-        && wprs_php::functions::parse_str(query.as_bytes()).is_some_and(|get| {
-            get.get(&wprs_php::Key::from_bytes(b"newuseremail".to_vec()))
+    let mut admin = match bootstrap(ctx, pagenow, "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    super::media::async_upload(ctx, &mut admin, query)
+}
+
+/// profile.php: user-edit.php's update and newuseremail/dismiss branches run
+/// before the form; the plain form is the generic screen.
+fn profile(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
+    let email_change_link = wprs_php::functions::parse_str(query.as_bytes()).is_some_and(|get| {
+        get.get(&wprs_php::Key::from_bytes(b"newuseremail".to_vec()))
+            .is_some()
+            || get
+                .get(&wprs_php::Key::from_bytes(b"dismiss".to_vec()))
                 .is_some()
-                || get
-                    .get(&wprs_php::Key::from_bytes(b"dismiss".to_vec()))
-                    .is_some()
-        });
-    if pagenow == "user-edit.php"
-        || (pagenow == "profile.php" && (ctx.method == "POST" || email_change_link))
-    {
+    });
+    if ctx.method == "POST" || email_change_link {
         return super::user_edit::serve(ctx, pagenow, query);
     }
-    if pagenow == "user-new.php" {
-        return super::user_edit::user_new(ctx, query);
-    }
-    if pagenow == "export-personal-data.php" {
-        return super::privacy_requests::serve(ctx, query, super::privacy_requests::EXPORT);
-    }
-    if pagenow == "erase-personal-data.php" {
-        return super::privacy_requests::serve(ctx, query, super::privacy_requests::ERASE);
-    }
-    if pagenow == "options-privacy.php" {
-        return privacy_screen(ctx, query);
-    }
-    if pagenow == "options-permalink.php" {
-        return super::permalink::serve(ctx, query);
-    }
+    serve(ctx, pagenow, query)
+}
+
+/// The screens rendered here from a prepare step and a content step.
+fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
+    let mut settings_updated = false;
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {
@@ -170,21 +119,6 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     } else {
         super::edit::Args::default()
     };
-    if !matches!(
-        pagenow,
-        "tools.php"
-            | "media-new.php"
-            | "index.php"
-            | "profile.php"
-            | "edit.php"
-            | "options-general.php"
-            | "options-reading.php"
-            | "options-discussion.php"
-            | "options-media.php"
-            | "options-writing.php"
-    ) {
-        return unsupported(&format!("the {pagenow} screen"));
-    }
     let typenow = if pagenow == "edit.php" {
         super::edit::typenow(&args)?
     } else {
@@ -590,7 +524,13 @@ fn privacy_text_change_check(ctx: &mut Ctx) -> Result<()> {
     let text = wprs_admin::upgrade::privacy_policy_text(&home);
     // $new: core's section (added at priority 1), then the theme's.
     let mut new: Vec<(Vec<u8>, Vec<u8>)> = vec![(b"WordPress".to_vec(), text)];
-    new.extend(ctx.theme.privacy_policy_content.clone());
+    if let Some(added) = ctx
+        .theme
+        .features
+        .get::<wprs_theme::classic::PrivacyPolicyContent>()
+    {
+        new.extend(added.0.clone());
+    }
     // $old without removed entries, reduced to plugin_name and policy_text.
     let key = |k: &str| wprs_php::Key::from_bytes(k.as_bytes().to_vec());
     let mut current = Vec::new();
@@ -806,7 +746,7 @@ fn post_php_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
             die(ctx, &admin, &message, None, status)
         }
         super::edit_form_attachment::Saved::Ays => {
-            let referer = request.request("_wp_http_referer");
+            let referer = super::options::nonce_ays_referer(ctx, &request);
             super::options::nonce_ays(ctx, &admin, referer.as_deref())
         }
     }

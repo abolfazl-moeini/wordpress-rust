@@ -7,6 +7,10 @@ use wprs_hooks::apply_filters;
 use wprs_php::Value;
 use wprs_query::wp_query::post_id;
 
+mod renderers;
+pub(crate) use renderers::Renderer;
+pub use renderers::names as renderer_names;
+
 fn unsupported<T>(part: impl Into<String>) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
 }
@@ -394,23 +398,13 @@ pub fn render<C: ThemeContext>(
     block: &Block,
     inner: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
+    // Blocks whose module registers its render callback (see renderers.rs).
+    if let Some(name) = block.name.as_deref()
+        && let Some(callback) = renderers::find::<C>(name)
+    {
+        return callback(ctx, block, inner).map(Some);
+    }
     let result = match block.name.as_deref() {
-        Some(b"core/post-terms") => crate::terms::render(ctx, block)?,
-        Some(b"core/button") => crate::button::render(block, inner)?,
-        Some(b"core/cover") => crate::button::cover(block, inner)?,
-        Some(b"core/list") => crate::button::list(inner),
-        Some(b"core/post-excerpt") => crate::excerpt::render(ctx, block)?,
-        Some(b"core/latest-posts") => crate::latest_posts::render(ctx, block)?,
-        Some(b"core/archives") => crate::archives::render(ctx, block)?,
-        Some(b"core/calendar") => crate::calendar::render(ctx, block)?,
-        Some(b"core/categories") => crate::categories::render(ctx, block)?,
-        Some(b"core/tag-cloud") => crate::tag_cloud::render(ctx, block)?,
-        Some(b"core/latest-comments") => crate::latest_comments::render(ctx, block)?,
-        Some(b"core/term-name") => crate::term_blocks::name(ctx, block)?,
-        Some(b"core/term-count") => crate::term_blocks::count(ctx, block)?,
-        Some(b"core/query-total") => crate::query_loop::query_total(ctx, block)?,
-        Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
-        Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
         // render_block_core_rss for an empty feed URL (fetch_feed('') has no
         // items), this site's own URL, and uncached feeds of other hosts while
         // WP_HTTP_BLOCK_EXTERNAL blocks the fetch.
@@ -435,9 +429,6 @@ pub fn render<C: ThemeContext>(
                 rss_blocked_fetch(ctx, &raw)?
             }
         }
-        Some(b"core/tabs") => crate::tabs::tabs(ctx, block, inner)?,
-        Some(b"core/tab-list") => crate::tabs::tab_list(ctx, block, inner)?,
-        Some(b"core/tab-panel") => crate::tabs::tab_panel(ctx, inner)?,
         // render_block_core_legacy_widget without an id or idBase.
         Some(b"core/legacy-widget") => {
             if attribute(block, &["id"]).is_some_and(|v| !matches!(v, Value::Null))
@@ -485,16 +476,6 @@ pub fn render<C: ThemeContext>(
             }
             Vec::new()
         }
-        Some(b"core/breadcrumbs") => crate::breadcrumbs::render(ctx, block)?,
-        Some(b"core/block") => crate::reusable_block::render(ctx, block)?,
-        Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
-        Some(b"core/gallery") => crate::gallery::render(ctx, block, inner)?,
-        Some(b"core/accordion") => crate::accordion::render(ctx, block, inner)?,
-        Some(b"core/accordion-item") => crate::accordion::item(ctx, block, inner)?,
-        Some(b"core/video") => crate::video::render(ctx, block, inner)?,
-        Some(b"core/navigation-overlay-close") => crate::overlay_close::close(ctx, block)?,
-        Some(b"core/icon") => crate::overlay_close::icon(ctx, block)?,
-        Some(b"core/term-template") => crate::term_template::render(ctx, block)?,
         Some(b"core/file") => {
             use wprs_html::tag_processor::{Attribute, AttributeValue, Query, TagProcessor};
 
@@ -538,89 +519,39 @@ pub fn render<C: ThemeContext>(
         // later in the_content.
         Some(b"core/shortcode") => wprs_formatting::autop::wpautop(inner, true)
             .map_err(|e| ThemeError::Unsupported(format!("wpautop: {e:?}")))?,
-        Some(b"core/query") => crate::query_loop::query(ctx, block, inner)?,
-        Some(b"core/query-title") => crate::query_loop::query_title(ctx, block)?,
-        Some(b"core/term-description") => crate::query_loop::term_description(ctx, block)?,
-        Some(b"core/post-template") => crate::query_loop::post_template(ctx, block)?,
-        Some(b"core/query-no-results") => crate::query_loop::no_results(ctx, block, inner)?,
-        Some(b"core/query-pagination") => crate::query_loop::pagination(ctx, block, inner)?,
-        Some(
-            b"core/query-pagination-previous"
-            | b"core/query-pagination-next"
-            | b"core/query-pagination-numbers",
-        ) => crate::query_loop::pagination_link(ctx, block)?,
-        Some(b"core/page-list") => crate::navigation::page_list(ctx, block)?,
-        Some(b"core/comments" | b"core/post-comments") => crate::comments::comments(ctx, block)?,
-        Some(b"core/comments-title") => crate::comments::title(ctx, block)?,
-        Some(b"core/comment-template") => crate::comments::template(ctx, block)?,
-        Some(b"core/avatar") => crate::comments::avatar(ctx, block)?,
-        Some(b"core/comment-date") => crate::comments::date(ctx, block)?,
-        Some(b"core/comment-author-name") => crate::comments::author_name(ctx, block)?,
-        Some(b"core/comment-content") => crate::comments::comment_content(ctx, block)?,
-        Some(b"core/comment-edit-link") => crate::comments::edit_link(ctx, block)?,
-        Some(b"core/comment-reply-link") => crate::comments::reply(ctx, block)?,
-        Some(b"core/comments-pagination") => crate::comments::pagination(ctx, block, inner)?,
-        Some(b"core/comments-pagination-previous") => crate::comments::previous(ctx, block)?,
-        Some(b"core/comments-pagination-next") => crate::comments::next(ctx, block)?,
-        Some(b"core/comments-pagination-numbers") => crate::comments::numbers(ctx, block)?,
-        Some(b"core/post-comments-form") => crate::comments::form(ctx, block)?,
-        Some(b"core/site-logo") => {
-            // get_theme_mod() reads the mods of get_stylesheet(), bundled
-            // or classic.
-            let stylesheet = match wprs_options::get(ctx, "stylesheet", None)? {
-                Value::String(stylesheet) => stylesheet,
-                _ => return unsupported("non-string stylesheet option"),
-            };
-            let stylesheet = String::from_utf8_lossy(&stylesheet).into_owned();
-            let mods = wprs_options::get(ctx, &format!("theme_mods_{stylesheet}"), None)?;
-            let logo = if let Value::Array(mods) = mods {
-                registry::array_get(&mods, &["custom_logo"])
-                    .cloned()
-                    .unwrap_or(Value::Bool(false))
-            } else {
-                Value::Bool(false)
-            };
-            let logo = apply_filters(ctx, "theme_mod_custom_logo", logo, &[]);
-            if logo.to_bool() {
-                return unsupported("custom logo image rendering");
-            }
-            let html = apply_filters(
-                ctx,
-                "get_custom_logo",
-                Value::String(Vec::new()),
-                &[Value::Int(0)],
-            );
-            if html.to_bool() {
-                return unsupported("filtered custom logo rendering");
-            }
-            return Ok(Some(Vec::new()));
-        }
-        Some(b"core/home-link") => crate::navigation_items::home(ctx, block)?,
-        Some(b"core/navigation-submenu") => crate::navigation_items::submenu(ctx, block, inner)?,
-        Some(b"core/social-link") => crate::navigation_items::social(ctx, block)?,
         Some(b"core/navigation-link") => {
             if !crate::navigation_items::should_render(ctx, block)? {
                 return Ok(Some(Vec::new()));
-            }
-            if !block.inner_blocks.is_empty() {
-                return unsupported("navigation link submenu");
             }
             let Some(label) =
                 string(block, "label").filter(|label| !label.is_empty() && label != b"0")
             else {
                 return Ok(Some(Vec::new()));
             };
+            // The callback renders its inner blocks first (inter-block text is
+            // dropped) to see whether any item will display.
+            let mut inner_html = Vec::new();
+            for child in &block.inner_blocks {
+                inner_html.extend(
+                    wprs_blocks::render::render(ctx, child)
+                        .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
+                );
+            }
+            let trimmed = wprs_php::functions::trim_default(&inner_html);
+            let has_submenu = !trimmed.is_empty() && trimmed != b"0";
             let plain_label = |value: &[u8]| !value.iter().any(|byte| b"<&\\\0".contains(byte));
             if !plain_label(&label) {
                 return unsupported("navigation label post KSES");
             }
             let is_active = crate::navigation_items::is_active(ctx, block)?;
-            let classes: &[u8] = if is_active {
-                b"wp-block-navigation-item current-menu-item"
-            } else {
-                b"wp-block-navigation-item"
-            };
-            let attrs = wrapper(ctx, block, classes)?;
+            let mut classes = b"wp-block-navigation-item".to_vec();
+            if has_submenu {
+                classes.extend(b" has-child");
+            }
+            if is_active {
+                classes.extend(b" current-menu-item");
+            }
+            let attrs = wrapper(ctx, block, &classes)?;
             let mut html = [
                 b"<li ".as_slice(),
                 &attrs,
@@ -674,7 +605,20 @@ pub fn render<C: ThemeContext>(
                     .concat(),
                 );
             }
-            html.extend(b"</a></li>");
+            html.extend(b"</a>");
+            if has_submenu {
+                if crate::navigation_items::context(ctx, "showSubmenuIcon")
+                    .is_some_and(|value| value.to_bool())
+                {
+                    html.extend(b"<span class=\"wp-block-navigation__submenu-icon\">");
+                    html.extend(crate::navigation::SUBMENU_ICON);
+                    html.extend(b"</span>");
+                }
+                html.extend(b"<ul class=\"wp-block-navigation__submenu-container\">");
+                html.extend(&inner_html);
+                html.extend(b"</ul>");
+            }
+            html.extend(b"</li>");
             html
         }
         Some(b"core/navigation") => {
@@ -908,8 +852,6 @@ pub fn render<C: ThemeContext>(
                 &content::replace(&result?, b"]]>", b"]]&gt;"),
             )
         }
-        Some(b"core/search") => crate::search::render(ctx, block)?,
-        Some(b"core/post-navigation-link") => crate::post_navigation::render(ctx, block)?,
         Some(b"core/image") => {
             // render_block_core_image.
             if !inner.windows(4).any(|w| w.eq_ignore_ascii_case(b"<img")) {
@@ -932,8 +874,34 @@ pub fn render<C: ThemeContext>(
                 Some(wprs_html::tag_processor::Attribute::True) => {}
                 _ => return Ok(Some(Vec::new())),
             }
-            if attribute(block, &["metadata", "bindings", "id"]).is_some() {
-                return unsupported("image id bindings");
+            // $has_id_binding: a bound id replaces a mismatched wp-image-N
+            // class (preg_replace( '/wp-image-(\d+)/', "wp-image-$id" )).
+            let id_binding = attribute(block, &["metadata", "bindings", "id"])
+                .is_some_and(|v| !matches!(v, Value::Null));
+            match attribute(block, &["id"]) {
+                Some(id) if id_binding && !matches!(id, Value::Null) => {
+                    let id = match id {
+                        Value::Int(id) => id.to_string().into_bytes(),
+                        Value::String(id) if !id.contains(&b'$') && !id.contains(&b'\\') => {
+                            id.clone()
+                        }
+                        _ => return unsupported("non-integer bound image ids"),
+                    };
+                    let mut class = b"wp-image-".to_vec();
+                    class.extend_from_slice(&id);
+                    if let Some(wprs_html::tag_processor::Attribute::Value(classes)) =
+                        processor.get_attribute(b"class")
+                        && !classes.windows(class.len()).any(|w| w == class.as_slice())
+                    {
+                        processor.set_attribute(
+                            b"class",
+                            wprs_html::tag_processor::AttributeValue::Text(replace_wp_image_ids(
+                                &classes, &class,
+                            )),
+                        );
+                    }
+                }
+                _ => {}
             }
             // The gallery's render_block_data hook adds `data-id` to its images.
             match attribute(block, &["data-id"]) {
@@ -958,18 +926,25 @@ pub fn render<C: ThemeContext>(
                 match_offset: 1,
                 visit_closers: false,
             };
+            let mut figcaption_span: Option<(usize, usize)> = None;
             if processor.next_tag(Some(&figcaption))
                 && attribute(block, &["caption"]).is_none_or(|c| !c.to_bool())
             {
                 // block_core_image_extract_empty_figcaption_element: skip
-                // comments; only a directly following closer is empty.
+                // comments; only a directly following closer is empty. The
+                // span is taken from the bookmarks before the queued <img>
+                // updates are applied, and is cut from the updated output as
+                // image.php does.
+                let opener = processor.current_token_span();
                 while processor.next_token()
                     && processor.get_token_name().as_deref() == Some(b"#comment")
                 {}
                 if processor.get_tag().as_deref() == Some(b"FIGCAPTION")
                     && processor.is_tag_closer()
+                    && let (Some((start, _)), Some((closer_start, closer_length))) =
+                        (opener, processor.current_token_span())
                 {
-                    return unsupported("empty image figcaption removal");
+                    figcaption_span = Some((start, closer_start + closer_length - start));
                 }
             }
             // block_core_image_get_lightbox_settings: the block's `lightbox`
@@ -992,18 +967,50 @@ pub fn render<C: ThemeContext>(
                     ctx.theme_state().lightbox_filter = lightbox;
                 }
                 Some(Value::Null) | None => {
-                    let data = crate::global_styles::data(ctx)?;
-                    if !data["settings"]["lightbox"].is_null()
-                        || !data["settings"]["blocks"]["core/image"]["lightbox"]["enabled"]
-                            .is_null()
-                    {
-                        return unsupported("theme image lightbox settings");
+                    // wp_get_global_settings( array( 'lightbox' ), array(
+                    // 'block_name' => 'core/image' ) ): the block-level value,
+                    // else the whole settings tree, whose top-level
+                    // `lightbox` is then read. A classic theme reads the
+                    // 'theme' origin (core and theme supports, no user
+                    // styles), where neither key carries `enabled`.
+                    let enabled = if crate::classic::loaded(ctx).is_some() {
+                        false
+                    } else {
+                        let data = crate::global_styles::data(ctx)?;
+                        let settings = &data["settings"];
+                        let block_level = &settings["blocks"]["core/image"]["lightbox"];
+                        let lightbox = if !block_level.is_null() {
+                            block_level
+                        } else if !settings["lightbox"].is_null() {
+                            &settings["lightbox"]
+                        } else {
+                            // The whole settings tree: `enabled` is a
+                            // top-level setting key only in a theme that
+                            // defines one.
+                            settings
+                        };
+                        lightbox["enabled"] == serde_json::Value::Bool(true)
+                    };
+                    let lightbox = enabled && !linked;
+                    if lightbox {
+                        crate::script_modules::enqueue(ctx, "@wordpress/block-library/image/view");
                     }
-                    ctx.theme_state().lightbox_filter = false;
+                    ctx.theme_state().lightbox_filter = lightbox;
                 }
                 Some(_) => return unsupported("non-array image lightbox attributes"),
             }
-            processor.get_updated_html()
+            let output = processor.get_updated_html();
+            match figcaption_span {
+                // substr( $output, 0, $start ) . substr( $output, $start + $length ).
+                Some((start, length)) if length > 0 => {
+                    let head = start.min(output.len());
+                    let tail = (start + length).min(output.len());
+                    let mut cut = output[..head].to_vec();
+                    cut.extend_from_slice(&output[tail..]);
+                    cut
+                }
+                _ => output,
+            }
         }
         Some(b"core/heading") => {
             let mut processor = wprs_html::tag_processor::TagProcessor::new(inner);
@@ -1698,7 +1705,14 @@ pub fn render<C: ThemeContext>(
                 Value::String(s) => s,
                 _ => return unsupported("non-string bloginfo name"),
             };
-            if title.iter().all(|b| b" \t\n\r\0\x0b".contains(b)) {
+            // ! trim( $site_title ): "0" is falsy too.
+            let blank = |b: &u8| b" \t\n\r\0\x0b".contains(b);
+            let from = title.iter().position(|b| !blank(b)).unwrap_or(title.len());
+            let to = title
+                .iter()
+                .rposition(|b| !blank(b))
+                .map_or(from, |at| at + 1);
+            if from == to || &title[from..to] == b"0" {
                 return Ok(Some(Vec::new()));
             }
             title = escape_html(ctx, &title)?;
@@ -1987,4 +2001,28 @@ fn rss_blocked_fetch<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>
         b"</div></div>",
     ]
     .concat())
+}
+
+/// preg_replace( '/wp-image-(\d+)/', $replacement, $subject ): every
+/// `wp-image-` followed by ASCII digits, left to right.
+fn replace_wp_image_ids(subject: &[u8], replacement: &[u8]) -> Vec<u8> {
+    const PREFIX: &[u8] = b"wp-image-";
+    let mut out = Vec::with_capacity(subject.len());
+    let mut at = 0;
+    while at < subject.len() {
+        if subject[at..].starts_with(PREFIX) {
+            let digits = subject[at + PREFIX.len()..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            if digits > 0 {
+                out.extend_from_slice(replacement);
+                at += PREFIX.len() + digits;
+                continue;
+            }
+        }
+        out.push(subject[at]);
+        at += 1;
+    }
+    out
 }

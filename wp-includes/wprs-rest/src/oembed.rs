@@ -258,3 +258,31 @@ pub(crate) fn create_xml<C: RestContext>(ctx: &mut C, data: &Value) -> Result<Ve
     out.extend(b"</oembed>\n");
     Ok(out)
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![Handler::new(EMBED, READABLE, |ctx, c| {
+        get_item(ctx, c.args)
+    })]
+}
+
+/// The argument check of each endpoint: `url` is required.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{READABLE, Validator, missing_params_response};
+    vec![Validator::new(EMBED, READABLE, |_, v| {
+        Ok(v.args
+            .get(&Key::from_bytes(b"url".to_vec()))
+            .is_none()
+            .then(|| missing_params_response(&["url"])))
+    })]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![
+        // WP_oEmbed_Controller: permission_callback __return_true.
+        Permission::new(EMBED, READABLE, |_, _| Ok(Ok(()))),
+    ]
+}

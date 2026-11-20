@@ -76,6 +76,11 @@ impl Request {
                 }
                 continue;
             }
+            // ! empty( $_GET['_wp_http_referer'] ) accepts an array; the bulk
+            // branch (which reads it as a string) refuses it below.
+            if name == b"_wp_http_referer" && matches!(value, Value::Array(_)) {
+                continue;
+            }
             let Value::String(value) = value else {
                 return unsupported("upload.php array query arguments");
             };
@@ -324,12 +329,22 @@ pub(crate) fn prepare(
             arg_bytes(&request.get, "action").filter(|a| a != b"-1")
         };
         if let Some(action) = action {
+            if matches!(
+                request
+                    .get
+                    .get(&Key::from_bytes(b"_wp_http_referer".to_vec())),
+                Some(Value::Array(_))
+            ) {
+                return unsupported("upload.php bulk actions with an array _wp_http_referer");
+            }
             return bulk(ctx, request, &action).map(Ok);
         }
-        if let Some(referer) =
-            arg_bytes(&request.get, "_wp_http_referer").filter(|r| !r.is_empty() && r != b"0")
+        // ! empty( $_GET['_wp_http_referer'] ): a non-empty array counts too.
+        if request
+            .get
+            .get(&Key::from_bytes(b"_wp_http_referer".to_vec()))
+            .is_some_and(Value::to_bool)
         {
-            let _ = referer;
             // wp_redirect( remove_query_arg( array( '_wp_http_referer',
             // '_wpnonce' ), REQUEST_URI ) ).
             remove_from_request_uri(ctx, &["_wp_http_referer", "_wpnonce"])?;

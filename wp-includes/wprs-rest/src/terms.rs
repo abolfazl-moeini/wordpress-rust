@@ -89,6 +89,19 @@ fn int(bytes: &[u8]) -> i64 {
     Value::String(bytes.to_vec()).to_int()
 }
 
+/// The registrations above by taxonomy name.
+pub(crate) fn by_name(name: &[u8]) -> Option<&'static Taxonomy> {
+    [
+        &CATEGORY,
+        &POST_TAG,
+        &LINK_CATEGORY,
+        &WP_PATTERN_CATEGORY,
+        &NAV_MENU,
+    ]
+    .into_iter()
+    .find(|tax| tax.name.as_bytes() == name)
+}
+
 pub(crate) fn invalid() -> RestErrorResponse {
     RestErrorResponse {
         code: "rest_term_invalid",
@@ -174,7 +187,7 @@ fn shared_term<C: RestContext>(ctx: &mut C, term: &Row) -> Result<bool, RestErro
 }
 
 /// taxonomy.php::get_term_link on plain permalinks.
-fn term_link<C: RestContext>(
+pub(crate) fn term_link<C: RestContext>(
     ctx: &mut C,
     tax: &Taxonomy,
     term: &Row,
@@ -903,4 +916,81 @@ pub(crate) fn get_items<C: RestContext>(
     let route = format!("/wp/v2/{}", tax.rest_base);
     crate::pagination_links(ctx, &mut response, q, route.as_bytes(), page, max_pages)?;
     Ok(Ok(response))
+}
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/categories", READABLE, |ctx, c| {
+            get_items(ctx, &CATEGORY, c.query)
+        }),
+        Handler::new(r"/wp/v2/categories/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &CATEGORY, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/tags", READABLE, |ctx, c| {
+            get_items(ctx, &POST_TAG, c.query)
+        }),
+        Handler::new(r"/wp/v2/tags/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &POST_TAG, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/menus", READABLE, |ctx, c| {
+            get_items(ctx, &NAV_MENU, c.query)
+        }),
+        Handler::new(r"/wp/v2/menus/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &NAV_MENU, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/wp_pattern_category", READABLE, |ctx, c| {
+            get_items(ctx, &WP_PATTERN_CATEGORY, c.query)
+        }),
+        Handler::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_item(ctx, &WP_PATTERN_CATEGORY, c.matched, c.query),
+        ),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/categories", READABLE, |ctx, c| {
+            get_items_permission(ctx, &CATEGORY, c.query)
+        }),
+        Permission::new(r"/wp/v2/categories/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &CATEGORY, c.matched, c.query)
+        }),
+        Permission::new("/wp/v2/tags", READABLE, |ctx, c| {
+            get_items_permission(ctx, &POST_TAG, c.query)
+        }),
+        Permission::new(r"/wp/v2/tags/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &POST_TAG, c.matched, c.query)
+        }),
+        // WP_REST_Menus_Controller: the terms checks, then read-only access.
+        Permission::new(
+            "/wp/v2/menus",
+            READABLE,
+            |ctx, c| match get_items_permission(ctx, &NAV_MENU, c.query)? {
+                Ok(()) => check_menu_read_access(ctx),
+                denied => Ok(denied),
+            },
+        ),
+        Permission::new(
+            r"/wp/v2/menus/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| match get_item_permission(ctx, &NAV_MENU, c.matched, c.query)? {
+                Ok(()) => check_menu_read_access(ctx),
+                denied => Ok(denied),
+            },
+        ),
+        Permission::new("/wp/v2/wp_pattern_category", READABLE, |ctx, c| {
+            get_items_permission(ctx, &WP_PATTERN_CATEGORY, c.query)
+        }),
+        Permission::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_item_permission(ctx, &WP_PATTERN_CATEGORY, c.matched, c.query),
+        ),
+    ]
 }

@@ -254,17 +254,23 @@ pub fn init<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
     if loaded(ctx).is_none() {
         return Ok(());
     }
-    // check_theme_switched() runs after_switch_theme once after a switch.
-    if !option(ctx, "theme_switched")?.is_empty() {
-        return unsupported("the first request after a theme switch");
-    }
     widgets::wp_widgets_init(ctx)?;
     do_action(ctx, "init", &[]);
     take_hook_error(ctx)?;
+    // check_theme_switched() on init at priority 99, after the theme's own
+    // init callbacks (none of the compiled themes' run later).
+    if !option(ctx, "theme_switched")?.is_empty() {
+        ctx.check_theme_switched()?;
+    }
     // wp-settings.php: wp_loaded once WordPress, the theme and init ran.
     do_action(ctx, "wp_loaded", &[]);
     take_hook_error(ctx)
 }
+
+/// WP_Privacy_Policy_Content::$policy_content beyond core's own section:
+/// (plugin_name, policy_text) added by wp_add_privacy_policy_content().
+#[derive(Debug, Default)]
+pub struct PrivacyPolicyContent(pub Vec<(Vec<u8>, Vec<u8>)>);
 
 /// wp_add_privacy_policy_content( $plugin_name, $policy_text ) during
 /// admin_init: WP_Privacy_Policy_Content::add().
@@ -284,7 +290,11 @@ pub fn wp_add_privacy_policy_content<C: ThemeContext>(
         return Ok(());
     }
     let entry = (plugin_name.to_vec(), policy_text.to_vec());
-    let content = &mut ctx.theme_state().privacy_policy_content;
+    let content = &mut ctx
+        .theme_state()
+        .features
+        .get_mut::<PrivacyPolicyContent>()
+        .0;
     if !content.contains(&entry) {
         content.push(entry);
     }

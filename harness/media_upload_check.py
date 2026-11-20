@@ -32,6 +32,7 @@ import threading
 import time
 from pathlib import Path
 
+import fixed_clock
 import instance
 from compare import differences, normalized
 
@@ -114,6 +115,22 @@ def mp3_xing(tag, headers, flags=3, first=b'\x90\x00', mono=False):
     return head + bytes(length(first) - len(head)) + body
 
 
+def mp3_vbri(headers, quality=75, first=b'\x90\x00', nbytes=None, nframes=None):
+    """An MPEG-1 Layer III stream led by a Fraunhofer VBRI header frame
+    (hardcoded at offset 36, an empty seek table) over the given frames."""
+    bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+
+    def length(h):
+        return 144 * bitrates[h[0] >> 4] * 1000 // 44100
+    body = b''.join(b'\xff\xfb' + h + bytes(length(h) - 4) for h in headers)
+    total = length(first) + len(body)
+    head = (b'\xff\xfb' + first + bytes(32) + b'VBRI' + (1).to_bytes(2, 'big') + bytes(2)
+            + quality.to_bytes(2, 'big') + (total if nbytes is None else nbytes).to_bytes(4, 'big')
+            + (len(headers) + 1 if nframes is None else nframes).to_bytes(4, 'big')
+            + bytes(2) + (1).to_bytes(2, 'big') + (1).to_bytes(2, 'big') + (1).to_bytes(2, 'big'))
+    return head + bytes(length(first) - len(head)) + body
+
+
 def mp3_lame(headers, first=b'\x90\x00', mono=False, tag=b'Xing', version=b'LAME3.99r', method=1, quality=0,
              lowpass=0, abrmin=0, flags=0, srcfreq=1, noise=1, stereo=3, ath=2, preset=0):
     """An MPEG-1 Layer III stream led by a Xing/Info header frame that carries
@@ -136,6 +153,42 @@ def id3v2_raw_tag(frames, version=3):
     for fid, data in frames:
         body += fid.encode() + size(len(data), version == 4) + b'\x00\x00' + data
     return b'ID3' + bytes([version, 0, 0]) + size(len(body), True) + body
+
+
+def id3v1_tag(title=b'', artist=b'', album=b'', year=b'', comment=b'', genre=0, track=None):
+    """A 128-byte ID3v1 (or, with a track, ID3v1.1) tag."""
+    comment = comment.ljust(28, b'\0') + bytes([0, track]) if track is not None else comment.ljust(30, b'\0')
+    return (b'TAG' + title.ljust(30, b'\0') + artist.ljust(30, b'\0') + album.ljust(30, b'\0')
+            + year.ljust(4, b'\0') + comment + bytes([genre]))
+
+
+def ape_tag(items, header=True):
+    """An APEv2 tag: optional header, items (key, value) and footer."""
+    body = b''.join(len(v).to_bytes(4, 'little') + bytes(4) + k + b'\0' + v for k, v in items)
+    size = (len(body) + 32).to_bytes(4, 'little')
+    count = len(items).to_bytes(4, 'little')
+
+    def edge(flags):
+        return b'APETAGEX' + (2000).to_bytes(4, 'little') + size + count + flags.to_bytes(4, 'little') + bytes(8)
+    top = 0x80000000 if header else 0
+    return (edge(top | 0x20000000) if header else b'') + body + edge(top | 0x40000000)
+
+
+def lyrics3_tag(version=2, fields=((b'ETT', b'Hello'), (b'EAR', b'Me'))):
+    """A Lyrics3 v1 (fixed 5100 bytes) or v2 tag."""
+    if version == 1:
+        return (b'LYRICSBEGIN' + b'la la').ljust(5100 - 9, b' ') + b'LYRICSEND'
+    body = b'LYRICSBEGIN' + b''.join(k + b'%05d' % len(v) + v for k, v in fields)
+    return body + b'%06d' % len(body) + b'LYRICS200'
+
+
+def apic_frame(picture, mime=b'image/png', kind=3, description=b'', encoding=0):
+    """An APIC frame body: encoding, MIME type, picture type, description, data."""
+    term = b'\x00\x00' if encoding in (1, 2) else b'\x00'
+    return bytes([encoding]) + mime + b'\x00' + bytes([kind]) + description + term + picture
+
+
+GIF_1X1 = base64.b64decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7')
 
 
 def page(path, user=None):
@@ -307,7 +360,7 @@ def with_iptc(jpeg, records):
 def programs(data):
     ids = data['ids']
     image = {key: base64.b64decode(value) for key, value in data['images'].items()}
-    video = {name: (Path(__file__).resolve().parent / 'media' / f'{name}.mp4').read_bytes() for name in ('64x48', '320x240', '160x90', '48x64')}
+    video = {name: (Path(__file__).resolve().parent / 'media' / f'{name}.mp4').read_bytes() for name in ('64x48', '320x240', '160x90', '48x64', '64x48-aac-mono', '320x240-aac-stereo', '64x48-tail', '96x64-tail', '64x48-rot90', '64x48-rot180', '64x48-portrait', '64x48-lavf', '64x48-tags', '96x64-tail-tags', '64x48-aac-tags')}
     prose = b'Hello from the media harness.\nSecond line of plain prose.\n'
     png = image['png-64x48']
     thumb, medium = image['jpeg-150x150'], image['jpeg-300x225']
@@ -662,6 +715,9 @@ def programs(data):
         ('upload-filter-redirect', [admin_page(data, '/wp-admin/upload.php?mode=list&m=0&filter_action=Filter'
                                                '&_wp_http_referer=%2Fwp-admin%2Fupload.php%3Fmode%3Dlist&_wpnonce='
                                                + data['users']['administrator']['bulk_media_nonce'])]),
+        ('upload-filter-redirect-array', [admin_page(data, '/wp-admin/upload.php?mode=list&m=0&filter_action=Filter'
+                                                    '&_wp_http_referer%5B%5D=%2Fwp-admin%2Fupload.php&_wpnonce='
+                                                    + data['users']['administrator']['bulk_media_nonce'])]),
         ('upload-list-deleted-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&deleted=2')]),
         ('upload-list-detach-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&detach=1&paged=1')]),
         ('upload-list-message-notice', [admin_page(data, '/wp-admin/upload.php?mode=list&message=1')]),
@@ -730,6 +786,59 @@ def programs(data):
                                                'title': 'Gallery empty', 'status': 'publish',
                                                'content': '[gallery ids="999999"]\n\n[gallery ids="999998" orderby="rand"]'}),
                                            page('/?p={last}')]),
+        # [gallery] options: exclude, item/icon/caption tags (invalid ones
+        # fall back to dl/dt/dd), orderby/order handed to WP_Query (an unknown
+        # order is DESC), attached to the post after it is created (post id =
+        # the first upload id + 2).
+        ('front-gallery-shortcode-options', [
+            {**raw('alpha.png', image['png-800x600'], 'image/png')},
+            {**raw('bravo.png', png, 'image/png')},
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Gallery options', 'status': 'publish',
+                'content': f'[gallery exclude="{ids["next_upload"]}" itemtag="li" icontag="span" captiontag="p"]\n\n'
+                           '[gallery orderby="ID" order="desc" itemtag="script" icontag="b" captiontag="nope"]\n\n'
+                           '[gallery orderby="title" order="bogus" columns="2" link="file"]\n\n'
+                           '[gallery orderby="post_date" order="ASC" size="full" link="none"]\n\n'
+                           '[gallery orderby="post__in"]'}),
+            json_step('POST', f'/wp/v2/media/{ids["next_upload"]}', {'post': ids['next_upload'] + 2, 'caption': 'Alpha caption'}),
+            json_step('POST', f'/wp/v2/media/{ids["next_upload"] + 1}', {'post': ids['next_upload'] + 2, 'caption': 'Bravo "caption"'}),
+            page('/?p=' + str(ids['next_upload'] + 2))]),
+        ('front-gallery-shortcode-include-orders', [
+            {**raw('alpha.png', image['png-800x600'], 'image/png')},
+            {**raw('bravo.png', png, 'image/png')},
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Gallery include orders', 'status': 'publish',
+                'content': f'[gallery ids="{ids["next_upload"] + 1},{ids["next_upload"]}"]\n\n'
+                           f'[gallery ids="{ids["next_upload"] + 1},{ids["next_upload"]}" orderby="ID" order="DESC"]\n\n'
+                           f'[gallery include="{ids["next_upload"]},{ids["next_upload"] + 1}" orderby="title" order="ASC" itemtag="div"]\n\n'
+                           f'[gallery ids="{ids["next_upload"]},{ids["next_upload"] + 1}" orderby="menu_order" order="x"]'}),
+            page('/?p=' + str(ids['next_upload'] + 2))]),
+        # The site-logo block: the site_logo option as the custom logo, the
+        # width attribute resizing the image (srcset follows), isLink false
+        # removing the anchor, and _blank adding target and aria-label.
+        ('front-site-logo-block', [
+            {**raw('logo.png', image['png-800x600'], 'image/png')},
+            json_step('POST', '/wp/v2/settings', {'site_logo': ids['next_upload']}),
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Site logo block', 'status': 'publish',
+                'content': '<!-- wp:site-logo /-->\n\n'
+                           '<!-- wp:site-logo {"width":100} /-->\n\n'
+                           '<!-- wp:site-logo {"isLink":false} /-->\n\n'
+                           '<!-- wp:site-logo {"width":333.5,"isLink":true,"linkTarget":"_blank","align":"wide"} /-->\n\n'
+                           '<!-- wp:site-logo {"width":0,"isLink":false,"className":"x"} /-->'}),
+            page('/?p=' + str(ids['next_upload'] + 1))]),
+        # A logo with alt text (kept instead of the site title), and the
+        # same post once the option is cleared (no logo: empty output).
+        ('front-site-logo-alt', [
+            {**raw('logo.png', image['png-800x600'], 'image/png')},
+            json_step('POST', f'/wp/v2/media/{ids["next_upload"]}', {'alt_text': 'Harbour "logo"'}),
+            json_step('POST', '/wp/v2/settings', {'site_logo': ids['next_upload']}),
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Site logo alt', 'status': 'publish',
+                'content': '<!-- wp:site-logo {"width":40} /-->\n\nafter'}),
+            page('/?p=' + str(ids['next_upload'] + 1)),
+            json_step('POST', '/wp/v2/settings', {'site_logo': 999999}),
+            page('/?p=' + str(ids['next_upload'] + 1))]),
         # GET /wp/v2/media collection filters: media_type, mime_type and the
         # search that also matches file names (parent=0 leaves out att-self,
         # whose parent cycle is a PHP fatal error).
@@ -816,6 +925,29 @@ def programs(data):
         ('raw-mp4-h264', [raw('clip.mp4', video['64x48'], 'video/mp4'), get('/wp/v2/media/{last}')]),
         ('raw-mp4-sizes', [raw('wide.mp4', video['320x240'], 'video/mp4'), raw('short.mp4', video['160x90'], 'video/mp4'),
                            raw('tall.mp4', video['48x64'], 'video/mp4')]),
+        # Movie atom after the media data (ffmpeg without faststart): the
+        # bitrate counts the movie atom as part of the data.
+        ('raw-mp4-moov-last', [raw('clip.mp4', video['64x48-tail'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                               raw('live.mp4', video['96x64-tail'], 'video/mp4'), get('/wp/v2/media/{last}')]),
+        # Rotated tracks: getID3 reports the sample entry's size whatever the
+        # tkhd matrix and display size say.
+        ('raw-mp4-rotated', [raw('r90.mp4', video['64x48-rot90'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                             raw('r180.mp4', video['64x48-rot180'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                             raw('phone.mp4', video['64x48-portrait'], 'video/mp4'), get('/wp/v2/media/{last}')]),
+        # MP4 with an AAC audio track: the nested `audio` array and the
+        # video bitrate left after the audio's.
+        ('raw-mp4-aac-mono', [raw('clip.mp4', video['64x48-aac-mono'], 'video/mp4'), get('/wp/v2/media/{last}')]),
+        ('raw-mp4-aac-stereo', [raw('talk.mp4', video['320x240-aac-stereo'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                                admin_page(data, '/wp-admin/post.php?post={last}&action=edit')]),
+        ('ajax-query-attachments-video-aac', [raw('clip.mp4', video['64x48-aac-mono'], 'video/mp4'),
+                                              raw('talk.mp4', video['320x240-aac-stereo'], 'video/mp4'),
+                                              ajax(data, {**GRID, 'query[post_mime_type]': 'video'})]),
+        # Tagged MP4s (ffmpeg's default encoder tag, iTunes-style items): the
+        # ilst items never reach wp_read_video_metadata()'s result.
+        ('raw-mp4-tagged', [raw('lavf.mp4', video['64x48-lavf'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                            raw('tags.mp4', video['64x48-tags'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                            raw('tail.mp4', video['96x64-tail-tags'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                            raw('talk.mp4', video['64x48-aac-tags'], 'video/mp4'), get('/wp/v2/media/{last}')]),
         # [video] without a source on a post with attached video.
         ('front-media-video-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached video', 'slug': 'attached-video-shortcode', 'status': 'publish',
@@ -1166,6 +1298,171 @@ def programs(data):
                                              version=4)
                                               + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                           get('/wp/v2/media/{last}&context=edit')]),
+        # USER, USLT, MCDI and LINK add comments (terms_of_use, unsynchronised_lyric,
+        # music_cd_identifier, linked_information); WordPress mends "yright notice.".
+        ('async-mp3-id3v23-terms-lyrics-frames', [async_upload(data, 'terms.mp3', id3v2_raw_tag([
+                                                     ('TIT2', b'\x00Terms'),
+                                                     ('USER', b'\x00engyright notice. All rights reserved'),
+                                                     ('USLT', b'\x00engverse\x00la la la\nsecond line'),
+                                                     ('MCDI', b'CDTOC-123'),
+                                                     ('LINK', b'TALBhttp://example.com/album\x00extra'),
+                                                     ('TALB', b'\x00Album')])
+                                                     + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                                 ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-terms-lyrics-frames', [raw('terms24.mp3', id3v2_raw_tag([
+                                                   ('TIT2', b'\x03Terms 2.4'),
+                                                   ('USER', b'\x01eng\xff\xfeT\x00e\x00r\x00m\x00s\x00\x00\x00'),
+                                                   ('USER', b'\x03engsecond'),
+                                                   ('USLT', b'\x03eng\x00caf\xc3\xa9 lyrics\x00'),
+                                                   ('MCDI', b'0'),
+                                                   ('LINK', b'TIT2\x00none'),
+                                                   ('LINK', b'TPE1http://example.com/artist')],
+                                                  version=4)
+                                                   + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                               get('/wp/v2/media/{last}&context=edit')]),
+        # ID3v1 tags after a constant-bitrate stream: ID3v1.0 and 1.1 fields,
+        # the ID3v2 comments taking precedence, an empty tag, and the
+        # "Unknown" genre.
+        ('raw-mp3-id3v1', [raw('v1.mp3', mp3_frames(b'\x90\x00', 38)
+                               + id3v1_tag(b'Old Title ', b'The Artist', b'The Album', b'2020', b'A comment', 17),
+                               'audio/mpeg'),
+                           get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-id3v11', [async_upload(data, 'v11.mp3', mp3_frames(b'\x90\x00', 38)
+                                           + id3v1_tag(b'Track', b'', b'', b'1999', b'cm', 14, track=7),
+                                           'audio/mpeg'),
+                              ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v1-empty', [raw('v1empty.mp3', mp3_frames(b'\x90\x00', 38) + id3v1_tag(genre=255), 'audio/mpeg'),
+                                 get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-id3v2-over-id3v1', [raw('both.mp3', id3v2_tag([('TIT2', 'From v2', 0)]) + mp3_frames(b'\x90\x00', 38)
+                                          + id3v1_tag(b'From v1', b'Artist', genre=0), 'audio/mpeg'),
+                                      get('/wp/v2/media/{last}&context=edit')]),
+        # ID3v1 text is ISO-8859-1 bytes; the comments keep them unconverted.
+        ('raw-mp3-id3v1-latin1', [raw('latin1.mp3', mp3_frames(b'\x90\x00', 38)
+                                      + id3v1_tag(b'Caf\xe9 Title', b'Ren\xe9e', b'', b'2020', b'', 17),
+                                      'audio/mpeg'),
+                                  get('/wp/v2/media/{last}&context=edit')]),
+        # Bytes that happen to be valid UTF-8 are kept as they are; ID3v2
+        # comments hide an ID3v1 tag's Latin-1 bytes.
+        ('raw-mp3-id3v1-utf8-bytes', [raw('utf8v1.mp3', mp3_frames(b'\x90\x00', 38)
+                                          + id3v1_tag(b'Caf\xc3\xa9', b'Ren\xc3\xa9e', b'', b'2020', b'', 17),
+                                          'audio/mpeg'),
+                                      get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-id3v2-over-latin1-v1', [raw('v2latin1.mp3', id3v2_tag([('TIT2', 'From v2', 0)])
+                                              + mp3_frames(b'\x90\x00', 38)
+                                              + id3v1_tag(b'Caf\xe9', b'', b'', b'', b'', 0), 'audio/mpeg'),
+                                          get('/wp/v2/media/{last}&context=edit')]),
+        # ID3v1 tags after Xing/Info streams (with and without a byte count
+        # or a LAME tag): the tag ends the audio data, so the header's byte
+        # count still matches.
+        ('raw-mp3-xing-vbr-id3v1', [raw('vbrv1.mp3', mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00', b'\x50\x00', b'\xa0\x00'] * 10)
+                                        + id3v1_tag(b'Title', b'Artist', b'', b'2001', b'Hi', 17), 'audio/mpeg'),
+                                    get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-xing-bare-id3v1', [raw('barev1.mp3', mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00'] * 10, flags=1)
+                                         + id3v1_tag(b'No byte count', genre=13, track=3), 'audio/mpeg'),
+                                     get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-lame-id3v1', [async_upload(data, 'lamev1.mp3', mp3_lame([b'\x90\x00'] * 38, tag=b'Info', srcfreq=2)
+                                               + id3v1_tag(b'Lame', b'Encoder', b'CBR', b'2010', b'', 0), 'audio/mpeg'),
+                                 ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v2-lame-id3v1', [raw('lamev2v1.mp3', id3v2_tag([('TIT2', 'From v2', 0)])
+                                          + mp3_lame([b'\x90\x00', b'\xb0\x00'] * 19, method=3)
+                                          + id3v1_tag(b'From v1'), 'audio/mpeg'),
+                                      get('/wp/v2/media/{last}&context=edit')]),
+        # Fraunhofer VBRI header frames: the codec, "VBR q<quality>" options
+        # and a bitrate from the header's counts; constant frames read as CBR.
+        ('raw-mp3-vbri-vbr', [raw('vbri.mp3', mp3_vbri([b'\x90\x00', b'\xb0\x00', b'\x50\x00', b'\xa0\x00'] * 10),
+                                  'audio/mpeg'),
+                              get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-vbri-cbr-id3', [async_upload(data, 'vbricbr.mp3', id3v2_tag([('TIT2', 'VBRI CBR', 0)])
+                                                 + mp3_vbri([b'\x90\x00'] * 38, quality=80), 'audio/mpeg'),
+                                    ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-vbri-no-bytes', [raw('vbrinobytes.mp3', mp3_vbri([b'\x90\x00', b'\xb0\x00'] * 10, quality=0, nbytes=0),
+                                       'audio/mpeg'),
+                                   get('/wp/v2/media/{last}&context=edit')]),
+        # APEv2 tags at the end of the file (with and without a header, with
+        # an ID3v1 tag behind): WordPress reads none of their items, but the
+        # tag ends the audio data.
+        ('raw-mp3-ape-header', [raw('apehdr.mp3', mp3_frames(b'\x90\x00', 38)
+                                    + ape_tag([(b'Title', b'Hello'), (b'Artist', b'Me')]), 'audio/mpeg'),
+                                get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-ape-footer-only-id3v1', [raw('apev1.mp3', mp3_frames(b'\x90\x00', 38)
+                                               + ape_tag([(b'Title', b'Hello')], header=False)
+                                               + id3v1_tag(b'From v1', b'Artist', b'', b'2001', b'Hi', 17, track=2),
+                                               'audio/mpeg'),
+                                           get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-ape-xing-id3v2', [async_upload(data, 'apexing.mp3', id3v2_tag([('TIT2', 'APE Xing', 0)])
+                                                   + mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00'] * 10)
+                                                   + ape_tag([(b'replaygain_track_gain', b'-6.50 dB')]), 'audio/mpeg'),
+                                     ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        # Lyrics3 v1/v2 tags at the end of the file (alone, or before an ID3v1
+        # tag): WordPress reads none of their fields, but the tag ends the
+        # audio data.
+        ('raw-mp3-lyrics3-v2', [raw('ly2.mp3', mp3_frames(b'\x90\x00', 38) + lyrics3_tag(2), 'audio/mpeg'),
+                                get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-lyrics3-v1-id3v1', [raw('ly1.mp3', mp3_frames(b'\x90\x00', 38) + lyrics3_tag(1)
+                                          + id3v1_tag(b'From v1', b'Artist', b'', b'2001', b'Hi', 17, track=2),
+                                          'audio/mpeg'),
+                                      get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-lyrics3-v2-xing-id3v2', [async_upload(data, 'lyxing.mp3', id3v2_tag([('TIT2', 'Lyrics Xing', 0)])
+                                                         + mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00'] * 10)
+                                                         + lyrics3_tag(2), 'audio/mpeg'),
+                                            ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        # Embedded pictures (APIC): the first one becomes the cover, an image
+        # attachment named after the audio file and the audio's featured image;
+        # the same picture later reuses that attachment (_cover_hash).
+        ('async-mp3-id3v2-apic-png', [async_upload(data, 'cover.mp3', id3v2_raw_tag([
+                                          ('TIT2', b'\x00With cover'),
+                                          ('APIC', apic_frame(png, b'image/png', 3, b'Front'))])
+                                          + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                      ajax(data, GRID)]),
+        ('raw-mp3-id3v24-apic-jpeg', [raw('cover24.mp3', id3v2_raw_tag([
+                                          ('TIT2', b'\x03Wide cover'),
+                                          ('APIC', apic_frame(medium, b'image/jpeg', 3, 'Zo\u00eb'.encode(), 3))],
+                                          version=4) + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                      get('/wp/v2/media/{last}&context=edit'),
+                                      get('/wp/v2/media?per_page=10&orderby=id&order=desc&context=edit')]),
+        ('raw-mp3-apic-same-cover-twice', [raw('one.mp3', id3v2_raw_tag([
+                                               ('APIC', apic_frame(png, b'image/png', 3))])
+                                               + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                           raw('two.mp3', id3v2_raw_tag([
+                                               ('TIT2', b'\x00Second'),
+                                               ('APIC', apic_frame(png, b'image/png', 4, b'Back'))])
+                                               + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                           get('/wp/v2/media?per_page=10&orderby=id&order=desc&context=edit')]),
+        ('async-mp3-apic-gif-utf16-two-pictures', [async_upload(data, 'gif.cover.mp3', id3v2_raw_tag([
+                                                       ('TIT2', b'\x00Gif cover'),
+                                                       ('APIC', apic_frame(GIF_1X1, b'image/gif', 3, 'Cover'.encode('utf-16'), 1)),
+                                                       ('APIC', apic_frame(png, b'image/png', 4, b'Back'))])
+                                                       + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                                   ajax(data, GRID)]),
+        # Readers of the cover: the playlist's track image and thumbnail, the
+        # attachment page of the audio, and its admin edit screen.
+        ('front-media-playlist-apic-cover', [raw('playlist-cover.mp3', id3v2_raw_tag([
+                                                 ('TIT2', b'\x00Covered track'),
+                                                 ('TPE1', b'\x00Covered artist'),
+                                                 ('APIC', apic_frame(png, b'image/png', 3))])
+                                                 + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                             json_step('POST', '/wp/v2/posts', {
+                                                 'title': 'Cover playlist', 'status': 'publish',
+                                                 'content': f'[playlist ids="{ids["next_upload"]}"]'}),
+                                             page('/?p={last}')]),
+        ('admin-mp3-apic-edit-screen', [raw('edit-cover.mp3', id3v2_raw_tag([
+                                            ('TIT2', b'\x00Edit cover'),
+                                            ('APIC', apic_frame(png, b'image/png', 3))])
+                                            + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        admin_page(data, '/wp-admin/post.php?post={last}&action=edit'),
+                                        get('/wp/v2/media/{last}?context=edit')]),
+        ('front-mp3-apic-attachment-page', [raw('page-cover.mp3', id3v2_raw_tag([
+                                                ('TIT2', b'\x00Page cover'),
+                                                ('APIC', apic_frame(png, b'image/png', 3))])
+                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                            page('/?attachment_id={last}'),
+                                            page('/?attachment_id=' + str(ids['next_upload'] + 1)),
+                                            get('/wp/v2/media/' + str(ids['next_upload'] + 1) + '?context=edit')]),
+        ('admin-mp3-apic-list-table', [raw('list-cover.mp3', id3v2_raw_tag([
+                                           ('TIT2', b'\x00List cover'),
+                                           ('APIC', apic_frame(png, b'image/png', 3))])
+                                           + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                       admin_page(data, '/wp-admin/upload.php?mode=list')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
@@ -1203,21 +1500,44 @@ def cases(native, root, local, binary, config, selected, fetch):
     native.available(port)
     pristine = local / 'media-fixture-checkpoint.json'
     program_checkpoint = local / 'media-program-checkpoint.json'
+    # Every program starts from the same post-setup state (each restores it),
+    # so it is saved once; each program restores a private copy because
+    # rest-write-state.php deletes the checkpoint it restores.
+    setup_state = local / 'media-setup-checkpoint.json'
     payload = local / 'media-contract-private.json'
     state = local / 'media-state-check.json'
+    compared = local / 'media-compare-check.json'
     php = root / 'harness/php/media-upload-check.php'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     target_root = local / 'media-root'
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
+    snapshot_php = str(root / 'harness/php/snapshot.php')
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+    def checked(mode):
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError('Media fixture transfer differs (' + current[0] + ')')
         return result
 
+    def snapshot(mode):
+        native.wp('eval-file', snapshot_php, mode, str(state))
+        return checked(mode)
+
+    def restore_and_transfer(checkpoint, compare=False):
+        # One WP-CLI process for the state comparison (when asked), the
+        # restore and the fixture transfer after it (harness/php/chain.php):
+        # WordPress boots less per program. The comparison is written to
+        # `compared`, the transfer to `state`.
+        steps = [[checkpoint_php, 'restore', checkpoint], [snapshot_php, 'transfer', state]]
+        if compare:
+            compared.unlink(missing_ok=True)
+            steps.insert(0, [snapshot_php, 'compare', compared])
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+        return json.loads(state.read_text())
+
+    setup_state.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     rows = []
     server = None
@@ -1236,6 +1556,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             admin_payload.unlink(missing_ok=True)
         native.wp('eval-file', str(php), 'setup', str(payload))
         data = json.loads(payload.read_text())
+        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
         uploads = {'reference': Path(data['uploads']), 'wprs': target_root / 'wp-content' / 'uploads'}
         shutil.rmtree(target_root, ignore_errors=True)
         uploads['wprs'].mkdir(parents=True)
@@ -1246,7 +1567,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             shutil.copy2(path, target)
         with (local / 'media-upload-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(target_root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                       env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Media target exited; inspect media-upload-server.log')
@@ -1258,22 +1580,39 @@ def cases(native, root, local, binary, config, selected, fetch):
                 time.sleep(.05)
             else:
                 raise RuntimeError('Media target did not become ready')
+            # True while the target already holds the transferred setup state
+            # (the previous program's restore transferred it).
+            synced = False
             for name, steps in programs(data):
                 current[0] = name
                 for _attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    program_checkpoint.unlink(missing_ok=True)
+                    fd = os.open(program_checkpoint, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+                        shutil.copyfileobj(source, output)
                     before = {side: set(snapshot_files(path)) for side, path in uploads.items()}
+                    restored = False
                     try:
-                        snapshot('transfer')
+                        if not synced:
+                            snapshot('transfer')
+                        synced = False
                         errors, stable = run_program(steps, data, fetch, base, native)
                         if stable:
                             errors.extend(compare_files(uploads, before))
-                            after = snapshot('compare')
+                            # Read before the chained restore rewrites the
+                            # options; reported only when the states differ.
+                            options = option_rows(native)
+                            # A failed transfer here is raised by the next
+                            # program's own transfer, under that program's name.
+                            synced = restore_and_transfer(program_checkpoint, compare=True)['passed']
+                            restored = True
+                            after = json.loads(compared.read_text())
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences'],
-                                               'options': option_differences(native)})
+                                               'options': option_differences(options)})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        if not restored:
+                            synced = restore_and_transfer(program_checkpoint)['passed']
                         for side, path in uploads.items():
                             for rel, file in snapshot_files(path).items():
                                 if rel not in before[side]:
@@ -1293,30 +1632,45 @@ def cases(native, root, local, binary, config, selected, fetch):
                 server.kill()
                 server.wait()
         try:
-            native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
             current[0] = 'restore'
-            snapshot('transfer')
+            if not restore_and_transfer(pristine)['passed']:
+                raise RuntimeError('Media fixture transfer differs (restore)')
         finally:
             payload.unlink(missing_ok=True)
+            compared.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
     return [{'id': SUITE, 'kind': 'media', 'passed': all(row['passed'] for row in rows),
              'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}]
 
 
-def option_differences(native):
-    """Diagnostic only: the wp_options rows that differ between the two
-    databases by name and autoload, and each table's next ID; values are
-    stored differently (JSON vs serialize) and are not compared here."""
-    rows = {}
-    for side, database in (('reference', instance.REFERENCE_DB), ('wprs', instance.TARGET_DB)):
-        output = native.sql(f'SELECT option_name, autoload FROM {database}.wp_options')
-        rows[side] = set(output.splitlines())
-    names = lambda side: sorted({row.split('\t')[0] for row in rows[side] - rows['wprs' if side == 'reference' else 'reference']})
-    result = {'reference_only': names('reference'), 'wprs_only': names('wprs')}
-    for side, database in (('reference', instance.REFERENCE_DB), ('wprs', instance.TARGET_DB)):
-        result[side + '_next_id'] = native.sql(
-            f"SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA='{database}' AND TABLE_NAME='wp_options'").strip()
+def option_rows(native):
+    """Each database's wp_options names and autoload values, and the table's
+    next ID, in one MySQL client call: {side: (set of rows, next ID)}."""
+    sides = (('reference', instance.REFERENCE_DB), ('wprs', instance.TARGET_DB))
+    output = native.sql(''.join(
+        f"SELECT '{side}', 'row', option_name, autoload FROM {database}.wp_options;"
+        f"SELECT '{side}', 'next', AUTO_INCREMENT FROM information_schema.TABLES "
+        f"WHERE TABLE_SCHEMA='{database}' AND TABLE_NAME='wp_options';" for side, database in sides))
+    result = {side: (set(), '') for side, _ in sides}
+    for line in output.splitlines():
+        side, kind, value = line.split('\t', 2)
+        if kind == 'row':
+            result[side][0].add(value)
+        else:
+            result[side] = (result[side][0], value.strip())
     return result
+
+
+def option_differences(rows):
+    """Diagnostic only (from option_rows): the wp_options rows that differ
+    between the two databases by name and autoload, and each table's next ID;
+    values are stored differently (JSON vs serialize) and are not compared
+    here."""
+    names = lambda side: sorted({row.split('\t')[0] for row in
+                                 rows[side][0] - rows['wprs' if side == 'reference' else 'reference'][0]})
+    return {'reference_only': names('reference'), 'wprs_only': names('wprs'),
+            'reference_next_id': rows['reference'][1], 'wprs_next_id': rows['wprs'][1]}
 
 
 # Generated image files: `name-300x225.jpg`, `name-scaled.jpg`,
@@ -1537,8 +1891,10 @@ def run_program(steps, data, fetch, base, native=None):
             headers['Cookie'] = data['users'][user]['cookie']
             if 'path' not in step:
                 headers['X-WP-Nonce'] = data['users'][user]['nonce']
-        # Start both requests on the same second boundary (as editor_check).
-        time.sleep(1.05 - time.time() % 1)
+        # Both requests read the same second (harness/fixed_clock.py). A
+        # REST or front-end GET writes nothing dated, so it may share the
+        # previous step's second; wp-admin screens may write and keep their own.
+        fixed_clock.step(distinct=step['method'] != 'GET' or step.get('path', '').startswith('/wp-admin/'))
         started = time.time()
         responses = {}
 
@@ -1558,7 +1914,7 @@ def run_program(steps, data, fetch, base, native=None):
             thread.join()
         # Writes and REST responses depend on time(); a front-end page
         # read (`path` steps) does not and may take longer than a second.
-        straddled = int(time.time()) != int(started)
+        straddled = not fixed_clock.active() and int(time.time()) != int(started)
         upload = is_upload(step) and native is not None
         if ('path' not in step or step.get('timed')) and straddled and not upload:
             errors.append({'step': index, 'field': 'elapsed', 'seconds': elapsed})

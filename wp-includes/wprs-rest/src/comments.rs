@@ -1225,3 +1225,38 @@ fn cannot_delete() -> RestErrorResponse {
         status: 500,
     }
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{DELETABLE, Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/comments", READABLE, |ctx, c| {
+            crate::comments::get_items(ctx, c.query)
+        }),
+        Handler::new(r"/wp/v2/comments/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            crate::comments::get_item(ctx, c.matched, c.query)
+        }),
+        Handler::new(r"/wp/v2/comments/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            crate::comments::delete_item(ctx, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{DELETABLE, EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/comments", READABLE, |ctx, c| {
+            get_items_permission(ctx, c.query)
+        }),
+        Permission::new(r"/wp/v2/comments/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched, c.query)
+        }),
+        Permission::new(r"/wp/v2/comments/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, c.matched, c.args, false)
+        }),
+        Permission::new(r"/wp/v2/comments/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, c.matched, c.args, true)
+        }),
+    ]
+}

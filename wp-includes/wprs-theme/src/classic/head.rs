@@ -144,13 +144,6 @@ pub fn register_defaults<C: ThemeContext + 'static>(ctx: &mut C) {
     register_default_styles(ctx);
     add(
         ctx,
-        "after_setup_theme",
-        "WP_Script_Modules::add_hooks",
-        10,
-        script_modules_add_hooks,
-    );
-    add(
-        ctx,
         "wp_loaded",
         "_custom_header_background_just_in_time",
         10,
@@ -204,13 +197,6 @@ pub fn register_defaults<C: ThemeContext + 'static>(ctx: &mut C) {
         "wp_print_speculation_rules",
         10,
         speculation_rules,
-    );
-    add(
-        ctx,
-        "wp_footer",
-        "WP_Duotone::output_footer_assets",
-        10,
-        duotone_footer_assets,
     );
     add(
         ctx,
@@ -409,6 +395,67 @@ pub fn register_defaults<C: ThemeContext + 'static>(ctx: &mut C) {
         10,
         hoist_late_printed_styles,
     );
+    // block-supports/duotone.php: add_action( 'wp_footer', [ 'WP_Duotone',
+    // 'output_footer_assets' ], 10 ), registered ahead of the theme's hooks.
+    add(
+        ctx,
+        "wp_footer",
+        "WP_Duotone::output_footer_assets",
+        10,
+        duotone_footer_assets,
+    );
+    // wp-settings.php: add_action( 'after_setup_theme', [ wp_script_modules(),
+    // 'add_hooks' ] ), ahead of the theme's own after_setup_theme callbacks.
+    add(
+        ctx,
+        "after_setup_theme",
+        "WP_Script_Modules::add_hooks",
+        10,
+        add_script_module_hooks,
+    );
+}
+
+/// WP_Script_Modules::add_hooks() for a classic theme: the import map,
+/// enqueued modules, preloads and module data, all at wp_footer priority 10
+/// and registered after the theme's functions.php hooks (one callback here;
+/// the a11y callback is refused by the printing code when it would print).
+fn add_script_module_hooks<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
+    add(
+        ctx,
+        "wp_footer",
+        "wprs_script_modules_footer",
+        10,
+        script_modules_footer,
+    );
+    Ok(())
+}
+
+/// WP_Duotone::output_footer_assets() for a classic theme: the SVG filter
+/// definitions, then the block filter CSS as the core-block-supports-duotone
+/// style, which prints with the late styles.
+fn duotone_footer_assets<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let css = crate::duotone::block_stylesheet(ctx);
+    let svg = crate::duotone::output_footer_assets(ctx)?;
+    echo(ctx, svg);
+    if css.is_empty() {
+        return Ok(());
+    }
+    let handle = "core-block-supports-duotone";
+    wp_register_style(ctx, handle, None, &[], None, "all");
+    wp_add_inline_style(ctx, handle, &css);
+    enqueue_style(ctx, handle)
+}
+
+/// print_import_map, print_enqueued_script_modules,
+/// print_script_module_preloads and print_script_module_data.
+fn script_modules_footer<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if ctx.theme_state().script_modules.is_empty() {
+        return Ok(());
+    }
+    let mut out = crate::script_modules::classic_footer(ctx)?;
+    out.extend(page::script_module_data(ctx)?);
+    echo(ctx, out);
+    Ok(())
 }
 
 fn main_query<C: ThemeContext>(ctx: &mut C) -> Result<WpQuery, ThemeError> {
@@ -959,8 +1006,23 @@ fn custom_css_cb<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
         post = crate::comments::get_post(ctx, post_id.to_int())?;
     }
     if post.is_none() && post_id != Value::Int(-1) {
-        // The WP_Query lookup is followed by set_theme_mod(), a write.
-        return unsupported("custom CSS post lookups that update the custom_css_post_id theme mod");
+        // The WP_Query (any registered status, name = sanitize_title(),
+        // newest first), cached in the custom_css_post_id theme mod.
+        if !stylesheet
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+        {
+            return unsupported("custom CSS lookups for stylesheets sanitize_title() changes");
+        }
+        let p = ctx.table_prefix();
+        let rows = ctx.query_rows(&format!(
+            "SELECT ID FROM {p}posts WHERE post_type = 'custom_css' AND post_name = '{stylesheet}' ORDER BY post_date DESC LIMIT 1"
+        ))?;
+        let found = rows.first().map(wprs_query::wp_query::post_id);
+        super::mods::set_theme_mod(ctx, "custom_css_post_id", Value::Int(found.unwrap_or(-1)))?;
+        if let Some(id) = found {
+            post = crate::comments::get_post(ctx, id)?;
+        }
     }
     let css = post
         .map(|post| wprs_feeds::content::field(&post, "post_content"))
@@ -1003,8 +1065,11 @@ fn site_icon<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 
 fn post_preview_js<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     let main = main_query(ctx)?;
-    if main.flags.is_preview {
-        return unsupported("post previews in classic themes");
+    if main.flags.is_preview
+        && let Some(post) = ctx.feed_state().post.clone()
+    {
+        let tag = crate::page::post_preview_js_tag(ctx, &post)?;
+        echo(ctx, tag);
     }
     Ok(())
 }
@@ -1015,7 +1080,21 @@ fn custom_header_background_just_in_time<C: ThemeContext + 'static>(
     ctx: &mut C,
 ) -> Result<(), ThemeError> {
     if super::supports::current_theme_supports(ctx, "custom-header", &[])? {
-        return unsupported("custom headers");
+        let mut jit = wprs_php::PhpArray::new();
+        jit.insert(
+            wprs_php::Key::from_bytes(b"__jit".to_vec()),
+            Value::Bool(true),
+        );
+        super::supports::add_theme_support(ctx, "custom-header", vec![Value::Array(jit)])?;
+        let callback = super::supports::get_theme_support(
+            ctx,
+            "custom-header",
+            &[Value::String(b"wp-head-callback".to_vec())],
+        );
+        // add_action( 'wp_head', $args[0]['wp-head-callback'] ) for a theme's own callback.
+        if callback.to_bool() {
+            return unsupported("custom-header wp-head-callback");
+        }
     }
     if super::supports::current_theme_supports(ctx, "custom-background", &[])? {
         let mut jit = wprs_php::PhpArray::new();
@@ -1202,9 +1281,6 @@ fn admin_bar_render<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
         return Ok(());
     }
     // WP_Admin_Bar::_render() adds a skip link when wp_body_open did not run.
-    if ctx.hooks().did_action("wp_body_open") == 0 {
-        return unsupported("the toolbar skip link for themes without wp_body_open");
-    }
     assets(ctx).admin_bar_rendered = true;
     let main = main_query(ctx)?;
     let html = crate::admin_bar::render(ctx, &main)?;
@@ -1339,9 +1415,38 @@ fn enqueue_stored_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError>
     Ok(())
 }
 
+/// wp_render_block_style_variation_support_styles() registers the
+/// block-style-variation-styles handle while blocks render, after
+/// wp_enqueue_block_style_variation_styles() (wp_enqueue_scripts, priority 1)
+/// queued it: WP_Styles keeps the queued handle and prints it with the late
+/// styles once registered. It sits first in the queue, ahead of every handle
+/// enqueued at a later priority.
+fn enqueue_block_style_variation_styles<C: ThemeContext>(ctx: &mut C) {
+    let variations = ctx.theme_state().variation_styles.clone();
+    const HANDLE: &str = "block-style-variation-styles";
+    if variations.is_empty()
+        || assets(ctx)
+            .styles
+            .registered
+            .iter()
+            .any(|s| s.handle == HANDLE)
+    {
+        return;
+    }
+    let mut style = Styles::inline_only(HANDLE);
+    style.deps = vec!["wp-block-library".into(), "global-styles".into()];
+    style.after = variations;
+    let styles = &mut assets(ctx).styles;
+    styles.register(style);
+    if !styles.queue.iter().any(|h| h == HANDLE) {
+        styles.queue.insert(0, HANDLE.into());
+    }
+}
+
 /// The block style handles block rendering enqueued (WP_Block::render's
 /// wp_enqueue_style() calls), added to the classic queue.
 fn sync_block_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    enqueue_block_style_variation_styles(ctx);
     let site = page::site_url(ctx, "")?;
     for handle in ctx.render_state().enqueued_styles.clone() {
         if assets(ctx).styles.queue.contains(&handle) {
@@ -1360,72 +1465,6 @@ fn sync_block_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 // ---------------------------------------------------------------------------
 // wp_footer.
 
-/// WP_Script_Modules::add_hooks() for a classic theme: modules are enqueued
-/// while the template renders, so the import map, the modules and their
-/// preloads print at wp_footer (priority 10), followed by the module data.
-fn script_modules_add_hooks<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
-    add(
-        ctx,
-        "wp_footer",
-        "WP_Script_Modules::print_enqueued_script_modules",
-        10,
-        script_modules_footer,
-    );
-    Ok(())
-}
-
-fn script_modules_footer<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    let modules = crate::script_modules::classic_footer(ctx)?;
-    echo(ctx, modules);
-    let data = page::script_module_data(ctx)?;
-    echo(ctx, data);
-    Ok(())
-}
-
-/// WP_Duotone::output_footer_assets() for a classic theme: the SVG filter
-/// definitions, and the block CSS as the `core-block-supports-duotone`
-/// style (a block theme adds that CSS in the head instead).
-fn duotone_footer_assets<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    let css = crate::duotone::block_css_stylesheet(ctx)?;
-    let svg = crate::duotone::output_footer_assets(ctx)?;
-    echo(ctx, svg);
-    if !css.is_empty() {
-        let handle = "core-block-supports-duotone";
-        wp_register_style(ctx, handle, None, &[], None, "all");
-        wp_add_inline_style(ctx, handle, &css);
-        enqueue_style(ctx, handle)?;
-    }
-    Ok(())
-}
-
-/// wp_enqueue_block_style_variation_styles() (wp_enqueue_scripts, first
-/// callback) enqueues a handle that block rendering registers later, so the queue
-/// holds it ahead of everything enqueued since. The footer prints it once
-/// registered, unless a dependency is missing (WP_Dependencies skips it).
-fn enqueue_variation_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    let handle = "block-style-variation-styles";
-    let css = ctx.theme_state().variation_styles.clone();
-    if css.is_empty() || assets(ctx).styles.get(handle).is_some() {
-        return Ok(());
-    }
-    let deps = ["wp-block-library", "global-styles"];
-    if deps.iter().any(|d| assets(ctx).styles.get(d).is_none()) {
-        return Ok(());
-    }
-    wp_register_style(ctx, handle, None, &deps, None, "all");
-    for data in &css {
-        wp_add_inline_style(ctx, handle, data);
-    }
-    let styles = &mut assets(ctx).styles;
-    let first_late = styles
-        .queue
-        .iter()
-        .position(|h| !styles.done.contains(h))
-        .unwrap_or(styles.queue.len());
-    styles.queue.insert(first_late, handle.to_owned());
-    Ok(())
-}
-
 fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     let rules = page::speculation_rules(ctx)?;
     echo(ctx, rules);
@@ -1433,7 +1472,7 @@ fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 }
 
 fn wp_print_footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    if ctx.theme_state().playlist_templates {
+    if crate::playlist_shortcode::templates_loaded(ctx) {
         return unsupported("playlist templates in classic themes");
     }
     do_action(ctx, "wp_print_footer_scripts", &[]);
@@ -1460,11 +1499,17 @@ fn print_footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> 
     let toolbar = crate::admin_bar::scripts(ctx)?;
     echo(ctx, toolbar);
     print_scripts(ctx, true)?;
-    // WP_Scripts prints a handle once: drop what the theme's queue printed.
-    let done = assets(ctx).scripts_done.clone();
-    ctx.theme_state()
-        .enqueued_scripts
-        .retain(|handle| !done.contains(handle));
+    // A script the theme enqueued is already printed above; the comment form
+    // block's own enqueue of it is then a no-op (WP_Dependencies::enqueue).
+    if assets(ctx)
+        .scripts_done
+        .iter()
+        .any(|h| h == "comment-reply")
+    {
+        ctx.theme_state()
+            .enqueued_scripts
+            .retain(|h| h != "comment-reply");
+    }
     let core = crate::comments::footer_scripts(ctx)?;
     echo(ctx, core);
     Ok(())
@@ -1529,17 +1574,23 @@ fn print_into<C: ThemeContext>(ctx: &mut C, handles: &[String]) -> Result<Vec<u8
 
 /// The capture closure of wp_hoist_late_printed_styles().
 fn capture_late_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    enqueue_variation_styles(ctx)?;
     sync_block_styles(ctx)?;
     let queue = assets(ctx).styles.queue.clone();
-    // Core block style handles in block registration order.
+    // array_intersect( every core block type's style_handles, queue ): block
+    // registration order, each block's own handles in their declared order
+    // (core/post-comments-form lists wp-block-buttons before wp-block-button),
+    // duplicates kept. Handles dropped from a block type at run time (the
+    // non-interactive core/query) are absent.
+    let removed = ctx.render_state().removed_styles.clone();
     let mut core_handles = Vec::new();
     for block in wprs_blocks::registry::registration_order() {
-        if block.name.starts_with("core/") {
-            for handle in &block.style_handles {
-                if queue.contains(handle) {
-                    core_handles.push(handle.clone());
-                }
+        if !block.name.starts_with("core/") {
+            continue;
+        }
+        for handle in &block.style_handles {
+            let dropped = removed.iter().any(|(n, h)| *n == block.name && h == handle);
+            if !dropped && queue.contains(handle) {
+                core_handles.push(handle.clone());
             }
         }
     }

@@ -20,6 +20,35 @@ use wprs_query::Row;
 
 const ZERO_DATE: &[u8] = b"0000-00-00 00:00:00";
 
+/// The post write arguments validated by their handlers, not as the
+/// collection's GET filters of the same names. Dispatch leaves them out of
+/// the generic parameter validation of every write, whatever its route.
+pub(crate) const HANDLER_VALIDATED_ARGS: [&str; 23] = [
+    "id",
+    "title",
+    "content",
+    "excerpt",
+    "status",
+    "slug",
+    "date",
+    "date_gmt",
+    "password",
+    "author",
+    "sticky",
+    "categories",
+    "tags",
+    "wp_pattern_category",
+    "meta",
+    "featured_media",
+    "format",
+    "template",
+    "parent",
+    "menu_order",
+    "comment_status",
+    "ping_status",
+    "force",
+];
+
 /// `$post_type->cap->{$name}_posts`.
 fn cap(ty: &posts::PostType, name: &str) -> Vec<u8> {
     match wprs_auth::capabilities::post_type(ty.name.as_bytes())
@@ -413,7 +442,11 @@ pub(crate) fn unique_post_slug<C: RestContext>(
                 ty.name
             )
         };
-        Ok(!ctx.query_column(&sql)?.is_empty())
+        // $wpdb->get_var: a found '' or '0' slug is falsy.
+        Ok(ctx
+            .query_column(&sql)?
+            .first()
+            .is_some_and(|found| !found.is_empty() && found != b"0"))
     };
     let taken = check(ctx, &slug)?;
     let bad = if ty.hierarchical {
@@ -1222,10 +1255,12 @@ pub(crate) fn after_insert_revision<C: RestContext>(ctx: &mut C, id: i64) -> Res
     let post_type = ctx.query_column(&format!(
         "SELECT post_type FROM {prefix}posts WHERE ID = {id}"
     ))?;
-    if post_type
-        .first()
-        .is_some_and(|t| matches!(t.as_slice(), b"wp_font_family" | b"wp_font_face"))
-    {
+    if post_type.first().is_some_and(|t| {
+        matches!(
+            t.as_slice(),
+            b"wp_font_family" | b"wp_font_face" | b"nav_menu_item"
+        )
+    }) {
         return Ok(());
     }
     if !ctx
@@ -1747,4 +1782,68 @@ pub fn wp_update_post_fields<C: RestContext>(
             Err(error) => Err(error.code),
         },
     )
+}
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, EDITABLE, Handler};
+    use crate::posts;
+    vec![
+        Handler::new("/wp/v2/posts", CREATABLE, |ctx, c| {
+            create(ctx, &posts::POST, c.args)
+        }),
+        Handler::new(r"/wp/v2/posts/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, &posts::POST, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/pages", CREATABLE, |ctx, c| {
+            create(ctx, &posts::PAGE, c.args)
+        }),
+        Handler::new(r"/wp/v2/pages/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, &posts::PAGE, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/blocks", CREATABLE, |ctx, c| {
+            create(ctx, &posts::WP_BLOCK, c.args)
+        }),
+        Handler::new(r"/wp/v2/blocks/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, &posts::WP_BLOCK, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/navigation", CREATABLE, |ctx, c| {
+            create(ctx, &posts::WP_NAVIGATION, c.args)
+        }),
+        Handler::new(r"/wp/v2/navigation/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, &posts::WP_NAVIGATION, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, EDITABLE, Permission};
+    use crate::posts;
+    vec![
+        Permission::new("/wp/v2/posts", CREATABLE, |ctx, c| {
+            create_permission(ctx, &posts::POST, c.args)
+        }),
+        Permission::new(r"/wp/v2/posts/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update_permission(ctx, &posts::POST, c.matched, c.args)
+        }),
+        Permission::new("/wp/v2/pages", CREATABLE, |ctx, c| {
+            create_permission(ctx, &posts::PAGE, c.args)
+        }),
+        Permission::new(r"/wp/v2/pages/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update_permission(ctx, &posts::PAGE, c.matched, c.args)
+        }),
+        Permission::new("/wp/v2/blocks", CREATABLE, |ctx, c| {
+            create_permission(ctx, &posts::WP_BLOCK, c.args)
+        }),
+        Permission::new(r"/wp/v2/blocks/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update_permission(ctx, &posts::WP_BLOCK, c.matched, c.args)
+        }),
+        Permission::new("/wp/v2/navigation", CREATABLE, |ctx, c| {
+            create_permission(ctx, &posts::WP_NAVIGATION, c.args)
+        }),
+        Permission::new(r"/wp/v2/navigation/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update_permission(ctx, &posts::WP_NAVIGATION, c.matched, c.args)
+        }),
+    ]
 }

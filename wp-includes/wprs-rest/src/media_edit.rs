@@ -479,3 +479,19 @@ pub(crate) fn edit<C: RestContext + 'static>(
 fn is_empty_array(value: &Value) -> bool {
     matches!(value, Value::Array(a) if a.is_empty())
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, Handler};
+    vec![Handler::new(EDIT_ROUTE, CREATABLE, |ctx, c| {
+        edit(ctx, c.matched, c.args)
+    })]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, Permission};
+    vec![Permission::new(EDIT_ROUTE, CREATABLE, |ctx, c| {
+        crate::media_sideload::permission(ctx, c.matched)
+    })]
+}

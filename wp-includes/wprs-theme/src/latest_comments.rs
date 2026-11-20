@@ -255,3 +255,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     }
     Ok(crate::blocks::wrap("ol", &wrapper_attributes, &items))
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![Renderer::new(b"core/latest-comments", |ctx, block, _| {
+        render(ctx, block)
+    })]
+}

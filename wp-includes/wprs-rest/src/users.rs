@@ -1085,3 +1085,133 @@ fn delete_persisted_preferences<C: RestContext>(
     }
     Ok(None)
 }
+
+/// The current user's ID, for the users/me routes.
+fn current_id<C: RestContext>(ctx: &C) -> i64 {
+    wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64
+}
+
+/// The arguments of a user create or update: users_create::validate, which
+/// the validators() pass already ran on the same request.
+fn user_args<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    creating: bool,
+) -> Result<Result<PhpArray, RestResponse>, RestError> {
+    crate::users_create::validate(ctx, args, creating)
+}
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/users", READABLE, |ctx, c| get_items(ctx, c.query)),
+        Handler::new("/wp/v2/users", CREATABLE, |ctx, c| {
+            match user_args(ctx, c.args, true)? {
+                Ok(args) => crate::users_create::create(ctx, &args),
+                Err(response) => Ok(Ok(response)),
+            }
+        }),
+        Handler::new(r"/wp/v2/users/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, c.matched, c.query)
+        }),
+        Handler::new(
+            r"/wp/v2/users/(?P<id>[\d]+)",
+            EDITABLE,
+            |ctx, c| match user_args(ctx, c.args, false)? {
+                Ok(args) => crate::users_update::update(ctx, c.matched, &args),
+                Err(response) => Ok(Ok(response)),
+            },
+        ),
+        Handler::new(r"/wp/v2/users/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            crate::users_delete::delete(ctx, matched_id(c.matched), c.args)
+        }),
+        Handler::new("/wp/v2/users/me", READABLE, |ctx, c| {
+            get_current_item(ctx, c.query)
+        }),
+        Handler::new("/wp/v2/users/me", EDITABLE, |ctx, c| {
+            match user_args(ctx, c.args, false)? {
+                Ok(args) if preferences_only(&args) => update_current_item(ctx, c.args),
+                Ok(args) => crate::users_update::update_for(ctx, current_id(ctx), &args),
+                Err(response) => Ok(Ok(response)),
+            }
+        }),
+        Handler::new("/wp/v2/users/me", DELETABLE, |ctx, c| {
+            crate::users_delete::delete(ctx, current_id(ctx), c.args)
+        }),
+    ]
+}
+
+/// has_valid_params for the user writes: users_create::validate for create
+/// and update, and the required `reassign` of both DELETE routes.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Validator, missing_params_response};
+    fn reassign<C: RestContext>(
+        _: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        Ok(crate::users_delete::missing_reassign(v.args)
+            .then(|| missing_params_response(&["reassign"])))
+    }
+    fn write<C: RestContext>(
+        ctx: &mut C,
+        v: &crate::handlers::Validate<'_>,
+        creating: bool,
+    ) -> Result<Option<RestResponse>, RestError> {
+        Ok(user_args(ctx, v.args, creating)?.err())
+    }
+    vec![
+        Validator::new("/wp/v2/users", CREATABLE, |ctx, v| write(ctx, v, true)),
+        Validator::new(r"/wp/v2/users/(?P<id>[\d]+)", EDITABLE, |ctx, v| {
+            write(ctx, v, false)
+        }),
+        Validator::new("/wp/v2/users/me", EDITABLE, |ctx, v| write(ctx, v, false)),
+        Validator::new(r"/wp/v2/users/(?P<id>[\d]+)", DELETABLE, reassign),
+        Validator::new("/wp/v2/users/me", DELETABLE, reassign),
+    ]
+}
+
+/// create_item_permissions_check().
+fn create_permission<C: RestContext>(ctx: &mut C) -> crate::handlers::Verdict {
+    if crate::can(ctx, b"create_users", &[])? {
+        Ok(Ok(()))
+    } else {
+        Ok(Err(RestErrorResponse {
+            code: "rest_cannot_create_user",
+            message: "Sorry, you are not allowed to create new users.",
+            status: crate::auth_required_code(ctx),
+        }))
+    }
+}
+
+/// The route's `id` parameter as (int) $request['id'].
+fn matched_id(matched: &Matched) -> i64 {
+    Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int()
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/users", READABLE, |ctx, c| {
+            get_items_permission(ctx, c.query)
+        }),
+        Permission::new("/wp/v2/users", CREATABLE, |ctx, _| create_permission(ctx)),
+        Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched)
+        }),
+        Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            crate::users_update::permission(ctx, c.matched, c.args)
+        }),
+        Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, matched_id(c.matched), true)
+        }),
+        Permission::new("/wp/v2/users/me", READABLE, |_, _| Ok(Ok(()))),
+        Permission::new("/wp/v2/users/me", EDITABLE, |ctx, c| {
+            crate::users_update::permission_for(ctx, current_id(ctx), c.args)
+        }),
+        Permission::new("/wp/v2/users/me", DELETABLE, |ctx, _| {
+            write_permission(ctx, current_id(ctx), true)
+        }),
+    ]
+}

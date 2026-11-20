@@ -59,9 +59,39 @@ pub fn get_theme_mod<C: ThemeContext>(
             default
         }
     };
+    // site-logo.php's _override_custom_logo_theme_mod, the first
+    // theme_mod_custom_logo callback at priority 10.
+    let value = if name == "custom_logo" {
+        match wprs_options::get(ctx, "site_logo", None)? {
+            Value::Bool(false) => value,
+            site_logo => site_logo,
+        }
+    } else {
+        value
+    };
     let filtered = apply_filters(ctx, &format!("theme_mod_{name}"), value, &[]);
     super::take_hook_error(ctx)?;
     Ok(filtered)
+}
+
+/// set_theme_mod( $name, $value ).
+pub fn set_theme_mod<C: ThemeContext>(
+    ctx: &mut C,
+    name: &str,
+    value: Value,
+) -> Result<(), ThemeError> {
+    let mut mods = get_theme_mods(ctx)?;
+    let old = mods.get(&key(name)).cloned().unwrap_or(Value::Bool(false));
+    let value = apply_filters(ctx, &format!("pre_set_theme_mod_{name}"), value, &[old]);
+    super::take_hook_error(ctx)?;
+    mods.insert(key(name), value);
+    let slug = match wprs_options::get(ctx, "stylesheet", None)? {
+        Value::String(s) => s,
+        _ => return unsupported("non-string stylesheet option"),
+    };
+    let option = format!("theme_mods_{}", String::from_utf8_lossy(&slug));
+    wprs_options::update(ctx, &option, Value::Array(mods), &Value::Null)?;
+    Ok(())
 }
 
 /// has_custom_logo(): the custom_logo theme mod names an image attachment.
@@ -75,6 +105,15 @@ pub fn has_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError>
 
 /// get_custom_logo() for the current site.
 pub fn get_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    get_custom_logo_with_width(ctx, None)
+}
+
+/// get_custom_logo() while the site-logo block's `wp_get_attachment_image_src`
+/// width filter is added (see attachment::wp_get_attachment_image_resized).
+pub fn get_custom_logo_with_width<C: ThemeContext>(
+    ctx: &mut C,
+    logo_width: Option<f64>,
+) -> Result<Vec<u8>, ThemeError> {
     let mut html = Vec::new();
     if has_custom_logo(ctx)? {
         let id = get_theme_mod(ctx, "custom_logo", Value::Bool(false))?.to_int();
@@ -87,8 +126,11 @@ pub fn get_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeErr
             &[Value::String(b"unlink-homepage-logo".to_vec())],
         )
         .to_bool();
-        let front = super::conditional::is_front_page(ctx)?;
-        let paged = super::conditional::is_paged(ctx)?;
+        // Outside a front-end request (REST rendering) the main WP_Query is
+        // never parsed: every conditional tag is false.
+        let no_main = ctx.theme_state().main.is_none();
+        let front = !no_main && super::conditional::is_front_page(ctx)?;
+        let paged = !no_main && super::conditional::is_paged(ctx)?;
         if unlink && front && !paged {
             attrs.insert(key("alt"), Value::String(Vec::new()));
         } else {
@@ -119,8 +161,9 @@ pub fn get_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeErr
                 (name, v.clone())
             })
             .collect();
-        let image =
-            crate::attachment::wp_get_attachment_image_with(ctx, id, b"full", &attrs, false)?;
+        let image = crate::attachment::wp_get_attachment_image_resized(
+            ctx, id, b"full", &attrs, false, logo_width,
+        )?;
         if !image.is_empty() {
             if unlink && front && !paged {
                 html = [
@@ -130,7 +173,7 @@ pub fn get_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeErr
                 ]
                 .concat();
             } else {
-                let home = super::conditional::is_home(ctx)?;
+                let home = !no_main && super::conditional::is_home(ctx)?;
                 let aria_current = if !paged
                     && (front
                         || home && {
