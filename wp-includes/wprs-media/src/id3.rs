@@ -173,7 +173,7 @@ fn volume_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
                 return false;
             };
             let rest = &frame[nul + 1..];
-            rest.len() % 5 == 0 && rest.chunks(5).all(|c| (1..=4).contains(&c[3]))
+            rest.len().is_multiple_of(5) && rest.chunks(5).all(|c| (1..=4).contains(&c[3]))
         }
         b"EQU2" => {
             // Interpolation method, identification text, NUL and no points.
@@ -192,7 +192,7 @@ fn volume_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
             let Some(bytes) = frame.first().copied().and_then(width) else {
                 return false;
             };
-            (frame.len() - 1) % (2 + bytes) == 0
+            (frame.len() - 1).is_multiple_of(2 + bytes)
         }
         // RVRB.
         _ => frame.len() >= 12,
