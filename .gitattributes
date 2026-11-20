@@ -10,3 +10,5 @@ wp-includes/blocks/** -text -whitespace
 wp-content/themes/twentytwentyfive/assets/** -text -whitespace
 wp-content/themes/twentytwentyfive/style.css -text -whitespace
 wp-content/themes/twentytwentyfive/screenshot.png -text -whitespace
+# Every agent updates its own section; keep both sides' lines on merge.
+docs/STATUS.md merge=union
