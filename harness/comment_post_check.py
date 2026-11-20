@@ -3,9 +3,11 @@ database state after each program of real POSTs.
 
 Each program starts from the same transferred snapshot and is restored
 afterwards, so duplicate and flood checks see only the program's own writes.
-Both sides receive each request in the same wall-clock second (comment dates,
-moderation hashes and cookie expiry derive from time()); a program whose
-requests straddle a second boundary is rerun from its restored state.
+Both sides receive each request on the same fixed second (harness/fixed_clock.py;
+comment dates, moderation hashes and cookie expiry derive from time()). POSTs
+each get a later second; GETs may share the previous one. Without the shim, a
+program whose requests straddle a second boundary is rerun from its restored
+state.
 All mutation is restricted to the named disposable fixture databases.
 """
 import json
@@ -16,6 +18,7 @@ import threading
 import time
 from urllib.parse import urlencode, urlsplit
 
+import fixed_clock
 import instance
 import mail_capture
 from compare import differences, normalized
@@ -182,7 +185,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         data = json.loads(payload.read_text())
         with (local / 'comment-post-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Comment target exited; inspect comment-post-server.log')
@@ -278,7 +282,7 @@ def run_program(steps, data, fetch, base):
                 if step.get('mangle'):
                     paths[side] = paths[side].replace('moderation-hash=', 'moderation-hash=0')
         mail_capture.reset()
-        time.sleep(1.1 - time.time() % 1)
+        fixed_clock.step(distinct=step['method'] != 'GET')
         started = time.time()
         responses = {}
 
@@ -289,7 +293,7 @@ def run_program(steps, data, fetch, base):
             thread.start()
         for thread in threads:
             thread.join()
-        if int(time.time()) != int(started):
+        if not fixed_clock.active() and int(time.time()) != int(started):
             return errors, False
         for side in origins:
             if side not in responses:

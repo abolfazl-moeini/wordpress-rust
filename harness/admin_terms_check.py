@@ -4,9 +4,10 @@ action link.
 
 Setup creates the role sessions (admin-screens-check.php) and the terms the
 screens list (admin-terms-check.php), transfers the snapshot and sends the
-same request to both servers in the same second. Each program restores its
-own checkpoint. All mutation is restricted to the named disposable fixture
-databases.
+same request to both servers on one fixed second (harness/fixed_clock.py):
+screen reads may share a second, each write gets a later one. Each program
+restores its own checkpoint. All mutation is restricted to the named
+disposable fixture databases.
 """
 import json
 import os
@@ -16,6 +17,7 @@ import re
 import time
 from urllib.parse import urlencode
 
+import fixed_clock
 import instance
 from compare import differences, normalized
 
@@ -366,7 +368,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         oracle('setup')
         with (local / 'terms-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Term screen target exited; inspect terms-server.log')
@@ -392,7 +395,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         cookie = re.sub(r'(wp-settings-\d+=)[^;]*', lambda m: m.group(1) + settings[0], cookie)
                     errors, stable = [], False
                     for _attempt in range(3):
-                        errors, stable = send(fetch, base, path, {'Cookie': cookie},
+                        errors, stable = send(fetch, base, path, {'Cookie': cookie}, distinct=False,
                                               dump=local / f'edit-tags-{name}' if os.environ.get('WPRS_DUMP') else None)
                         if stable:
                             break
@@ -455,11 +458,11 @@ def cases(native, root, local, binary, config, selected, fetch):
     return out
 
 
-def send(fetch, base, path, headers, method='GET', body=None, dump=None):
+def send(fetch, base, path, headers, method='GET', body=None, dump=None, distinct=True):
     """Send the same request to both servers at once; returns (errors, stable)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     responses = {}
-    time.sleep(1.1 - time.time() % 1)
+    fixed_clock.step(distinct)
     started = int(time.time())
 
     def run(side):
@@ -469,7 +472,7 @@ def send(fetch, base, path, headers, method='GET', body=None, dump=None):
         thread.start()
     for thread in threads:
         thread.join()
-    if int(time.time()) != started:
+    if not fixed_clock.active() and int(time.time()) != started:
         return [], False
     for side in origins:
         if side not in responses:

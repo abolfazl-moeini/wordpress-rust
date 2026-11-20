@@ -50,13 +50,15 @@ startup probes modify only the target, restoring the original fields afterward.
 Focused live-clock contracts:
 
 - Fixed clock (`harness/fixed_clock.py`, `harness/clock/fixed_clock.c`). The
-  reference PHP server and the wprs servers that `site-editor:*` and
-  `media:upload` start are preloaded with a shim that reads their wall clock
+  reference PHP server and the wprs servers that `site-editor:*`,
+  `media:upload`, the admin screen and term suites and `comment:*` start are
+  preloaded with a shim that reads their wall clock
   (time, gettimeofday, clock_gettime REALTIME) from one record in the instance
   directory. Each comparison step sets it to the current whole second, slowed
   a thousandfold, so both servers stamp the same second however long the step
   takes; a step waits for a real second boundary only when the previous step
-  began in the same second, so each step keeps its own second as before. The
+  began in the same second, so each step keeps its own second as before. A
+  read-only step (a screen GET) may instead share the previous step's second. The
   clock never runs ahead of real time, monotonic clocks are untouched, and
   WP-CLI setup reads the real clock. Nothing is aligned or masked: this only
   replaces the per-step sleep to a second boundary, and every existing
