@@ -637,6 +637,30 @@ def requests(data):
                        ('archive-bad-type', {'type': 'post_type_archive', 'object': 'nosuch'})]:
         out.append((f'administrator:menu-item-create-{name}', 'administrator', 'POST', items, body,
                     None, None, [['eval', menu], ['eval', terms]]))
+    # Removing items in the menus editor and the Navigation block's classic
+    # menu conversion: WP_REST_Menu_Items_Controller::delete_item (force only,
+    # wp_delete_post, the nav_menu count).
+    page_item = ("wp_insert_post(['import_id' => 990315, 'post_type' => 'nav_menu_item', 'post_status' => 'publish', "
+                 "'post_title' => '', 'menu_order' => 4]); foreach (['_menu_item_type' => 'post_type', "
+                 "'_menu_item_object' => 'page', '_menu_item_object_id' => 990321, '_menu_item_menu_item_parent' => 0, "
+                 "'_menu_item_target' => '', '_menu_item_xfn' => '', '_menu_item_url' => ''] as $k => $v) "
+                 "update_post_meta(990315, $k, $v); wp_set_object_terms(990315, [990301], 'nav_menu');")
+    delete_setup = [['eval', menu], ['eval', other], ['eval', menu_items], ['eval', pages], ['eval', page_item]]
+    items = '/?rest_route=/wp/v2/menu-items/'
+    for name, path in [('', '990312&force=true'), ('-edit', '990312&force=true&context=edit'),
+                       ('-draft', '990314&force=true'), ('-unforced', '990311'),
+                       ('-force-false', '990311&force=false'), ('-missing', '999999&force=true'),
+                       ('-not-menu-item', '1&force=true')]:
+        out.append((f'administrator:menu-item-delete{name}', 'administrator', 'DELETE', items + path, None,
+                    None, None, delete_setup))
+    out.append(('editor:menu-item-delete', 'editor', 'DELETE', items + '990312&force=true', None,
+                None, None, delete_setup))
+    out.append(('administrator:menu-item-delete-page-link', 'administrator', 'DELETE',
+                items + '990315&force=true', None, None, None, delete_setup))
+    out.append(('administrator:batch-delete-menu-items', 'administrator', 'POST', batch,
+                {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/menu-items/{n}?force=true'}
+                              for n in (990311, 990312, 990313)],
+                 'validation': 'require-all-validate'}, None, None, delete_setup))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs

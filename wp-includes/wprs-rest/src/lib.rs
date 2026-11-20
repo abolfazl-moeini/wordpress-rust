@@ -1693,6 +1693,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
                     }
                     ("/wp/v2/menus", "POST") => term_writes::create_menu(ctx, get),
                     (menu_items::COLLECTION, "POST") => menu_items::create_item(ctx, get),
+                    (menu_items::ITEM, "DELETE") => menu_items::delete_item(ctx, &matched, get),
                     (r"/wp/v2/menus/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         term_writes::update_menu(ctx, &matched, get)
                     }

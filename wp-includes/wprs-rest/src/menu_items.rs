@@ -989,3 +989,39 @@ fn available_actions<C: RestContext>(ctx: &mut C) -> Result<Vec<&'static str>, R
     }
     Ok(rels)
 }
+
+/// WP_REST_Menu_Items_Controller::delete_item: menu items are never
+/// trashed, and wp_delete_post( $id, true ) removes them.
+pub(crate) fn delete_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &crate::Matched,
+    args: &PhpArray,
+) -> Outcome {
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    // The permission check already refused a missing or foreign post.
+    let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    if !crate::post_deletes::force(args)? {
+        return Ok(Err(error(
+            "rest_trash_not_supported",
+            "Menu items do not support trashing. Set 'force=true' to delete.",
+            501,
+        )));
+    }
+    let status = crate::post_writes::field(&post, "post_status");
+    if !matches!(
+        status.as_slice(),
+        b"draft" | b"pending" | b"trash" | b"publish" | b"private"
+    ) {
+        return unsupported("menu item deletion outside draft/pending/private/publish/trash");
+    }
+    // $request['context'] is whatever the request sent ('view' when empty).
+    let edit = matches!(param(args, "context"), Some(Value::String(context)) if context == b"edit");
+    require_unhooked(ctx, "rest_delete_nav_menu_item")?;
+    crate::post_deletes::delete_checks(ctx, &posts::NAV_MENU_ITEM, id, &status)?;
+    let previous = item_response(ctx, id, edit)?.data;
+    crate::post_deletes::delete_rows(ctx, id)?;
+    Ok(Ok(RestResponse::new(crate::assoc(vec![
+        ("deleted", Value::Bool(true)),
+        ("previous", previous),
+    ]))))
+}

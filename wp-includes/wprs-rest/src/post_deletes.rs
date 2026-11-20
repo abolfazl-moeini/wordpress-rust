@@ -289,10 +289,12 @@ fn delete_checks_with<C: RestContext>(
     ))? {
         crate::comment_deletes::delete_checks(ctx, &comment)?;
     }
-    // _wp_delete_post_menu_item (delete_post) removes menu items for the post.
+    // _wp_delete_post_menu_item (delete_post) removes the post_type menu
+    // items for the post (wp_get_associated_nav_menu_items); a custom item's
+    // object ID is its own and does not count.
     if !ctx
         .query_column(&format!(
-            "SELECT meta_id FROM {prefix}postmeta WHERE meta_key = '_menu_item_object_id' AND meta_value = '{id}' LIMIT 1"
+            "SELECT pm.meta_id FROM {prefix}postmeta AS pm INNER JOIN {prefix}postmeta AS ty ON ty.post_id = pm.post_id AND ty.meta_key = '_menu_item_type' AND ty.meta_value = 'post_type' INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id AND p.post_type = 'nav_menu_item' WHERE pm.meta_key = '_menu_item_object_id' AND pm.meta_value = '{id}' LIMIT 1"
         ))?
         .is_empty()
     {
