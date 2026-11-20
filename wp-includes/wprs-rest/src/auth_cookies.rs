@@ -31,7 +31,7 @@ fn s(text: &[u8]) -> Value {
 
 /// The `Set-Cookie` headers of wp_update_user()'s cookie refresh for
 /// `user_id`, who must be the current user.
-pub(crate) fn refresh<C: RestContext>(ctx: &mut C, user_id: u64) -> Result<Vec<String>, RestError> {
+pub fn refresh<C: RestContext>(ctx: &mut C, user_id: u64) -> Result<Vec<String>, RestError> {
     let site = string_of(wprs_options::get(ctx, "siteurl", None)?, "siteurl")?;
     let home = string_of(wprs_options::get(ctx, "home", None)?, "home")?;
     if !site.starts_with(b"http://") || !home.starts_with(b"http://") {
