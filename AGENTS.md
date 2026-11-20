@@ -4,18 +4,33 @@ Read this file first in every session, then `docs/STATUS.md`, then `SPEC.md`
 sections 0 to 2 and the section for the subsystem in hand. `SPEC.md` is the
 contract; this file is the short list of rules that past failures produced.
 
-## The gate
+## Testing and landing (merge queue, from 2026-11-20)
 
-- `./harness/run quick` must exit 0 before you commit a slice. It exits 0 only
-  when the set of failing cases equals `harness/known-failures/smoke.json`.
+Full gates run only in the merge queue. See `docs/WORKFLOW.md`.
+
+- While you work, test only what you touched:
+  `./harness/run suite <names>` (state suites such as `site_editor_check`,
+  groups such as `theme` or `admin`, or `http:<prefix>` for HTTP corpus cases)
+  and `./harness/run case <id>` for one case. Pick every suite that covers code
+  you changed. `cargo test -p <crate>` for unit tests.
+- Do not run `./harness/run quick` or `~/developer/bin/gate quick`; the gate
+  script refuses it. The queue runs the full gate for everyone at once.
+- When a slice is done: commit, `git merge origin/main`, run `cargo fmt --all`,
+  `cargo clippy --workspace --all-targets -- -D warnings` and your suites again,
+  then `~/developer/bin/ready` (or, without the script:
+  `git push origin HEAD:refs/heads/ready/<your-branch> -f`). Then start the next
+  slice at once. Do not wait for the queue, and do not poll it in a loop.
+- Before you queue again, and at the start of each session, run
+  `~/developer/bin/ready status`. A rejection is an annotated tag
+  `queue/rejected/<branch>/...` whose message holds the failing cases: fix
+  those first, then queue again.
 - A new failure is a regression: fix it. Do not add it to the baseline.
 - When your slice makes a baseline case pass, remove that case from the
   baseline in the same commit. The baseline only shrinks.
 - Unfinished behaviour still fails explicitly (HTTP 501, `Unsupported`). The
   baseline records it; it does not hide it.
-- Before closing work on front-end, query, rewrite, feed or REST read paths,
-  also run `WPRS_FAMILY=unit ./harness/run quick`. Its corpus is generated
-  from the fixture, not chosen by what already works.
+- Before queueing work on front-end, query, rewrite, feed or REST read paths,
+  also run `WPRS_FAMILY=unit ./harness/run quick` (its own small instance).
 
 ## The oracle is not yours to change
 
@@ -63,19 +78,18 @@ proves otherwise. Do not adjust an oracle script so that the two agree.
   pushing, check `git show --stat` for every commit you push: it must not
   delete or revert files you did not create. (a2b5185 once reverted the
   whole harness isolation this way.)
-- Wait for harness runs in the foreground; do not end a turn just to wait.
+- Wait for your own suite runs in the foreground; do not end a turn just to wait.
 - Do not wait for other agents' harness runs before starting yours: every
   instance is isolated. `pgrep -f "harness/runner.py"` in a wait loop matches
   the loop's own shell and never ends; if you must wait, match
   `'[h]arness/runner.py'`.
 - A complete `./harness/run quick` runs the state suites on helper instances
-  `<instance>s1..s3` in parallel (`WPRS_SHARDS=0` keeps them on one instance).
+  `<instance>s1..s4` in parallel (`WPRS_SHARDS=0` keeps them on one instance).
   A new suite that sets up and restores its own state goes in `STATE_SUITES`
-  and `SHARD_PLAN` in `harness/runner.py`.
-- `main` is the integration branch. After a passing gate, merge `origin/main`.
-  If the merge is conflict-free and `cargo build` and `cargo test` pass, push
-  `HEAD:main` as a fast-forward. Re-gate only after hand-resolved conflicts.
-  Deleting other people's branches or instances, or changing shared services,
+  and in the `SHARD_PLAN` list with the smallest total (timings are in the
+  comment above it).
+- `main` is the integration branch. Only the merge queue pushes to it; never
+  push `main` yourself. Deleting other people's branches or instances, or changing shared services,
   is still for the integrator.
 - Decision points: decide yourself and keep going. Choose the option most
   faithful to the pinned PHP, never contact wordpress.org, and pick what is
