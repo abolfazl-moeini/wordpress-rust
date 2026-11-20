@@ -203,15 +203,55 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
                     .get(&Key::from_bytes(name.as_bytes().to_vec()))
                     .is_some()
             };
-            if has("failure") {
-                // The frame includes the plugin file with display_errors on.
-                return unsupported("the plugin reactivation failure frame");
-            }
-            if has("success") {
+            if has("failure") || has("success") {
+                // The failure frame includes the plugin file with display_errors
+                // on. A file that is not there prints the two include()
+                // warnings (update.php line 101); an installed plugin would run
+                // its code, which wprs cannot do.
+                let mut warnings = String::new();
+                if has("failure") {
+                    let root = crate::login::INSTALL_ROOT
+                        .get()
+                        .cloned()
+                        .unwrap_or_default();
+                    let safe = !slug.is_empty()
+                        && !slug.starts_with('/')
+                        && !slug.split('/').any(|part| part == ".." || part == ".")
+                        && slug
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b));
+                    if !safe {
+                        return unsupported(
+                            "the plugin reactivation failure frame for odd plugin names",
+                        );
+                    }
+                    let file = root.join("wp-content/plugins").join(&slug);
+                    if std::fs::symlink_metadata(&file).is_ok() {
+                        return unsupported(
+                            "the plugin reactivation failure frame of installed plugins",
+                        );
+                    }
+                    let file = file.to_string_lossy().into_owned();
+                    let script = root
+                        .join("wp-admin/update.php")
+                        .to_string_lossy()
+                        .into_owned();
+                    warnings = format!(
+                        "<br />\n<b>Warning</b>:  include({file}): Failed to open stream: No such file or directory in <b>{script}</b> on line <b>101</b><br />\n<br />\n<b>Warning</b>:  include(): Failed opening '{file}' for inclusion (include_path='.:') in <b>{script}</b> on line <b>101</b><br />\n"
+                    );
+                }
                 admin.drop_admin_bar(ctx);
                 admin.enqueue_script("wp-a11y")?;
                 let mut body = page::iframe_header(ctx, &mut admin, "Plugin Reactivation")?;
-                body.extend_from_slice(b"<p>Plugin reactivated successfully.</p>");
+                if has("success") {
+                    body.extend_from_slice(b"<p>Plugin reactivated successfully.</p>");
+                }
+                if has("failure") {
+                    body.extend_from_slice(
+                        b"<p>Plugin failed to reactivate due to a fatal error.</p>",
+                    );
+                    body.extend_from_slice(warnings.as_bytes());
+                }
                 body.extend(page::iframe_footer(ctx, &mut admin)?);
                 let headers = page::response_headers(ctx, &admin)?;
                 return Ok(Response {

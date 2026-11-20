@@ -117,8 +117,8 @@ capabilities) and M5 (REST reads).
   complete (directory sizes included). plugin-editor.php shows its no-plugins
   notice; theme-editor.php views wprs's theme files (saving refuses).
   plugin-install.php, theme-install.php and update.php are ported offline
-  (the reactivation success frame is ported with iframe_header/footer; bulk
-  update frames, the failure frame and zip installs refuse). plugins.php
+  (the reactivation success and failure frames are ported with iframe_header/footer; the
+  failure frame of installed plugins, bulk update frames and zip installs refuse). plugins.php
   delete-selected shows its confirmation page; verify-delete works for plugins in missing
   folders (installed plugins and delete errors refuse). link.php and logged-out
   admin-post.php refuse.
