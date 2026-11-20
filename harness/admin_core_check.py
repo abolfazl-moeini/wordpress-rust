@@ -617,6 +617,10 @@ def no_php_plugins(local):
     comparable state is a site with no plugins installed. Restored after."""
     plugins = instance.SITE / 'wp-content/plugins'
     aside = local / 'core-plugins-aside'
+    # A killed run leaves the plugins aside: put them back first.
+    if aside.exists():
+        for entry in sorted(aside.iterdir()):
+            entry.rename(plugins / entry.name)
     aside.mkdir(exist_ok=True)
     moved = []
     try:
