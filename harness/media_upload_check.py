@@ -1557,8 +1557,10 @@ def run_program(steps, data, fetch, base, native=None):
             headers['Cookie'] = data['users'][user]['cookie']
             if 'path' not in step:
                 headers['X-WP-Nonce'] = data['users'][user]['nonce']
-        # Both requests read the same second (harness/fixed_clock.py).
-        fixed_clock.step()
+        # Both requests read the same second (harness/fixed_clock.py). A
+        # REST or front-end GET writes nothing dated, so it may share the
+        # previous step's second; wp-admin screens may write and keep their own.
+        fixed_clock.step(distinct=step['method'] != 'GET' or step.get('path', '').startswith('/wp-admin/'))
         started = time.time()
         responses = {}
 
