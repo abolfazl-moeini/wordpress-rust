@@ -126,6 +126,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         || route == "/wp/v2/block-patterns/categories"
         || route == "/wp/v2/block-patterns/patterns"
         || route.starts_with("/wp-site-health/v1/tests/")
+        || route == "/wp-site-health/v1/directory-sizes"
     {
         // The settings GET endpoint registers no arguments (not even context).
         return Some(Vec::new());

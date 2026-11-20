@@ -374,6 +374,16 @@ def align_recently_edited(native):
 EDITED = {'before_compare': align_recently_edited}
 
 
+def mirror_dirsize_cache(native):
+    """NORMALISE.md, "Site Health directory sizes"."""
+    native.wp('eval-file', str(instance.ROOT / 'harness/php/admin-core-check.php'), 'mirror-dirsize-cache')
+
+
+# The size walk can end in a later second; the only time-stamped state it
+# writes (dirsize_cache's timeout) is mirrored before the comparison.
+SIZES = {'headers': {'X-WP-Nonce': '{nonce:restnonce}'}, 'before_compare': mirror_dirsize_cache, 'same_second': False}
+
+
 ENTRY_PROGRAMS = [
     ('entry-install-helper', 'administrator', 'GET', '/wp-admin/install-helper.php', None),
     ('entry-install-helper-anonymous', 'subscriber', 'GET', '/wp-admin/install-helper.php', None),
@@ -392,6 +402,15 @@ ENTRY_PROGRAMS = [
     ('theme-editor-missing-theme', 'administrator', 'GET', '/wp-admin/theme-editor.php?theme=nothemehere', None),
     ('theme-editor-success', 'administrator', 'GET', '/wp-admin/theme-editor.php?a=1&file=theme.json', None, EDITED),
     ('theme-editor-editor', 'editor', 'GET', '/wp-admin/theme-editor.php', None),
+    ('site-health-sizes', 'administrator', 'GET', '/index.php?rest_route=/wp-site-health/v1/directory-sizes', None,
+     SIZES),
+    ('site-health-sizes-editor', 'editor', 'GET', '/index.php?rest_route=/wp-site-health/v1/directory-sizes', None,
+     {'headers': {'X-WP-Nonce': '{nonce:restnonce}'}}),
+    ('site-health-ajax-sizes', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'health-check-get-sizes'), ('_ajax_nonce', '{nonce:healthadministrator}')],
+     {'before_compare': mirror_dirsize_cache, 'same_second': False}),
+    ('site-health-ajax-sizes-bad-nonce', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'health-check-get-sizes'), ('_ajax_nonce', '0123456789')]),
 ]
 
 

@@ -2223,6 +2223,11 @@ impl wprs_rest::RestContext for Ctx {
     fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
         admin::site_health_test(self, check)
     }
+    fn site_health_sizes(
+        &mut self,
+    ) -> Result<Result<serde_json::Value, serde_json::Value>, String> {
+        admin::site_health_sizes(self)
+    }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
     }

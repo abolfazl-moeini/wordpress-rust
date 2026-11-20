@@ -254,7 +254,11 @@ as runtime facts too. The suite creates wprs's empty `wp-content/uploads` and
 `wp-content/plugins` directories, which an install has and a source checkout
 lacks. The oracle mu-plugin drops the reference's must-use plugin section and
 directory row, which list the harness's own mu-plugins. The directory sizes
-(`/wp-site-health/v1/directory-sizes`) answer 501 for now.
+(`/wp-site-health/v1/directory-sizes` and the deprecated
+`health-check-get-sizes` Ajax action) walk wprs's own install, as
+get_sizes() and recurse_dirsize() walk ABSPATH, and store the same
+`dirsize_cache` transient; their byte counts are runtime facts
+(NORMALISE.md, "Site Health directory sizes").
 
 ## REST requests with an Authorization header and a cookie session
 

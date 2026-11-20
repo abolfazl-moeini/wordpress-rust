@@ -73,11 +73,30 @@ SITE_HEALTH_RUNTIME_TESTS = {
 SITE_HEALTH_TEXT = ('label', 'description', 'actions')
 
 
+SITE_HEALTH_SIZE_STATES = ('directory not found', 'not accessible', 'timeout while calculating size',
+                           'not available')
+
+
+def site_health_sizes(value):
+    """NORMALISE.md, "Site Health directory sizes": byte counts of each
+    server's own install are runtime facts; the entries and their states stay."""
+    out = {}
+    for key, entry in value.items():
+        if isinstance(entry, dict):
+            state = entry.get('debug') in SITE_HEALTH_SIZE_STATES
+            out[key] = {k: (v if state else '{runtime}') for k, v in entry.items() if k != 'raw'}
+        else:
+            out[key] = entry
+    return out
+
+
 def site_health_result(value):
     """A Site Health test result (or wp_send_json_success() of one) with its
     runtime text set aside."""
-    if isinstance(value, dict) and value.keys() == {'success', 'data'} and value['success'] is True:
-        return {'success': True, 'data': site_health_result(value['data'])}
+    if isinstance(value, dict) and value.keys() == {'success', 'data'} and isinstance(value['success'], bool):
+        return {'success': value['success'], 'data': site_health_result(value['data'])}
+    if isinstance(value, dict) and {'raw', 'wordpress_size', 'database_size'} <= value.keys():
+        return site_health_sizes(value)
     if (isinstance(value, dict) and value.get('test') in SITE_HEALTH_RUNTIME_TESTS
             and {'label', 'status', 'badge', 'description'} <= value.keys()):
         return {k: ('{runtime}' if k in SITE_HEALTH_TEXT else v) for k, v in value.items()}
