@@ -245,6 +245,83 @@ fn item<C: ThemeContext>(ctx: &mut C, i: &Item) -> Result<String, ThemeError> {
     Ok(out)
 }
 
+/// A stored update transient's properties: the object, or the `__php_class`
+/// array form a stored object decodes to.
+fn transient_properties(value: &Value) -> Option<wprs_php::PhpArray> {
+    use wprs_php::Key;
+    match value {
+        Value::Object { properties, .. } => Some(properties.clone()),
+        Value::Array(a) => match (
+            a.get(&Key::from_bytes(b"__php_class".to_vec())),
+            a.get(&Key::from_bytes(b"__php_properties".to_vec())),
+        ) {
+            (Some(Value::String(_)), Some(Value::Array(p))) if a.iter().count() == 2 => {
+                Some(p.clone())
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// wp_get_update_data()['counts']['total'] on the front end, where
+/// get_core_updates() does not exist: plugin and theme updates from the
+/// stored transients (wprs never contacts wordpress.org).
+fn front_update_total<C: ThemeContext>(ctx: &mut C) -> Result<i64, ThemeError> {
+    use wprs_php::Key;
+    if ctx.hooks().has("wp_get_update_data", None, None).to_bool() {
+        return unsupported("wp_get_update_data callbacks");
+    }
+    let plugins = ctx.theme_can("update_plugins", &[])?;
+    let themes = ctx.theme_can("update_themes", &[])?;
+    let core = ctx.theme_can("update_core", &[])?;
+    let mut total = 0;
+    for (name, allowed) in [("update_plugins", plugins), ("update_themes", themes)] {
+        if !allowed {
+            continue;
+        }
+        let stored = wprs_options::site_transients::get(ctx, name)?;
+        if let Some(properties) = transient_properties(&stored) {
+            match properties.get(&Key::from_bytes(b"response".to_vec())) {
+                Some(Value::Array(a)) => total += a.iter().count() as i64,
+                None | Some(Value::Null) | Some(Value::Bool(false)) => {}
+                Some(_) => return unsupported("non-array update responses"),
+            }
+        }
+    }
+    if core || plugins || themes {
+        // wp_get_translation_updates() reads all three transients.
+        for name in ["update_core", "update_plugins", "update_themes"] {
+            let stored = wprs_options::site_transients::get(ctx, name)?;
+            if let Some(properties) = transient_properties(&stored)
+                && let Some(Value::Array(t)) =
+                    properties.get(&Key::from_bytes(b"translations".to_vec()))
+                && !t.is_empty()
+            {
+                return unsupported("stored translation updates");
+            }
+        }
+    }
+    Ok(total)
+}
+
+/// wp_admin_bar_updates_menu(): the node for `total` available updates.
+fn updates_item(admin: &str, total: i64) -> Item {
+    let shown = crate::comments::number_format_i18n(total);
+    let text = if total == 1 {
+        format!("{shown} update available")
+    } else {
+        format!("{shown} updates available")
+    };
+    Item::new(
+        "updates",
+        &format!(
+            "<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label\" aria-hidden=\"true\">{shown}</span><span class=\"screen-reader-text updates-available-text\">{text}</span>"
+        ),
+        &format!("{admin}update-core.php"),
+    )
+}
+
 fn wp_logo(admin: &str) -> Item {
     Item::new("wp-logo", "<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"screen-reader-text\">About WordPress</span>", &format!("{admin}about.php"))
         .label("About WordPress").group("wp-logo-default", "ab-submenu", vec![Item::new("about", "About WordPress", &format!("{admin}about.php")), Item::new("contribute", "Get Involved", &format!("{admin}contribute.php"))])
@@ -403,6 +480,10 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         );
         customize_support = wprs_scripts::wp_get_inline_script_tag(ctx, &script, Vec::new())
             .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    }
+    let updates = front_update_total(ctx)?;
+    if updates != 0 {
+        top.push(updates_item(&admin, updates));
     }
     if ctx.theme_can("edit_posts", &[])? {
         let p = ctx.table_prefix();
@@ -609,9 +690,6 @@ pub fn render_admin<C: ThemeContext>(
             return unsupported(&format!("{hook} callbacks"));
         }
     }
-    if toolbar.update_count != 0 {
-        return unsupported("the toolbar updates node");
-    }
     let site = option(ctx, "siteurl")?;
     let admin = format!("{site}/wp-admin/");
     let u = user(ctx)?;
@@ -656,6 +734,9 @@ pub fn render_admin<C: ThemeContext>(
         );
     site_node.class = site_class.into();
     top.push(site_node);
+    if toolbar.update_count != 0 {
+        top.push(updates_item(&admin, toolbar.update_count));
+    }
     if toolbar.command_palette {
         let label = if ctx.theme_state().apple_os {
             "\u{2318}K"
