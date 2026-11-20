@@ -82,7 +82,8 @@ const TEMPLATES: &str = include_str!("templates/themes.html");
 pub(crate) const UPDATE_NOTICES: &str = include_str!("templates/update_notices.html");
 
 /// The query arguments themes.php reads.
-const KNOWN: [&str; 14] = [
+const KNOWN: [&str; 15] = [
+    "_wp_http_referer",
     "action",
     "stylesheet",
     "_wpnonce",
