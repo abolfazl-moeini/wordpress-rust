@@ -1089,6 +1089,7 @@ struct StyleNode {
 }
 
 /// A get_block_nodes `variations` entry.
+#[derive(Clone)]
 struct VariationNode {
     name: String,
     path: Vec<String>,
@@ -1109,6 +1110,7 @@ fn style_nodes_with(
     let mut nodes = Vec::new();
     let styles = &data["styles"];
     let element_pseudo = &c["VALID_ELEMENT_PSEUDO_SELECTORS"];
+    let queries = theme_json::viewport_media_queries(&data["settings"]["viewport"], false);
     let node = |path: Vec<&str>, selector: String| StyleNode {
         path: path.into_iter().map(str::to_owned).collect(),
         css: selector.clone(),
@@ -1148,11 +1150,6 @@ fn style_nodes_with(
     };
     for (name, block) in blocks {
         for key in block.as_object().into_iter().flatten().map(|(k, _)| k) {
-            if key.starts_with('@') {
-                return Err(ThemeError::Unsupported(
-                    "responsive block style nodes".into(),
-                ));
-            }
             if key.starts_with(':') || key.starts_with('-') {
                 return Err(ThemeError::Unsupported(
                     "block pseudo-selector and state style nodes".into(),
@@ -1191,29 +1188,94 @@ fn style_nodes_with(
             name: Some(name.clone()),
             selectors: meta.selectors.clone(),
             media_query: None,
-            variations,
+            variations: variations.clone(),
             css: meta.selector.clone(),
         });
-        if let Some(elements) = block["elements"].as_object() {
+        // Responsive block nodes: one per breakpoint that has styles, right
+        // after the base node (.block{} then @media{.block{}}).
+        for (breakpoint, query) in &queries {
+            let Some(state) = block.get(*breakpoint) else {
+                continue;
+            };
+            if state
+                .as_object()
+                .is_some_and(|m| m.keys().any(|k| k.starts_with(':')))
+            {
+                return Err(ThemeError::Unsupported(
+                    "responsive block pseudo-selector style nodes".into(),
+                ));
+            }
+            nodes.push(StyleNode {
+                path: vec![
+                    "styles".into(),
+                    "blocks".into(),
+                    name.clone(),
+                    (*breakpoint).into(),
+                ],
+                selector: meta.selector.clone(),
+                name: Some(name.clone()),
+                selectors: meta.selectors.clone(),
+                media_query: Some(query.clone()),
+                variations: variations.clone(),
+                css: meta.selector.clone(),
+            });
+        }
+        // Elements styled outside any breakpoint, inside one, or both.
+        let mut element_names: Vec<&String> = Vec::new();
+        for elements in std::iter::once(&block["elements"])
+            .chain(queries.iter().map(|(b, _)| &block[*b]["elements"]))
+            .filter_map(Value::as_object)
+        {
             for element in elements.keys() {
-                let Some(element_selector) = meta.elements.get(element).and_then(Value::as_str)
-                else {
-                    continue;
-                };
+                if !element_names.contains(&element) {
+                    element_names.push(element);
+                }
+            }
+        }
+        for element in element_names {
+            let Some(element_selector) = meta.elements.get(element).and_then(Value::as_str) else {
+                continue;
+            };
+            let responsive = |path: Vec<&str>, selector: String, query: &str| StyleNode {
+                media_query: Some(query.to_owned()),
+                ..node(path, selector)
+            };
+            if block["elements"].get(element).is_some() {
                 nodes.push(node(
                     vec!["styles", "blocks", name, "elements", element],
                     element_selector.to_owned(),
                 ));
-                for pseudo in element_pseudo[element.as_str()]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                {
-                    let pseudo = pseudo.as_str().unwrap();
-                    if block["elements"][element.as_str()].get(pseudo).is_some() {
-                        nodes.push(node(
-                            vec!["styles", "blocks", name, "elements", element],
+            }
+            for (breakpoint, query) in &queries {
+                if block[*breakpoint]["elements"].get(element).is_some() {
+                    nodes.push(responsive(
+                        vec!["styles", "blocks", name, breakpoint, "elements", element],
+                        element_selector.to_owned(),
+                        query,
+                    ));
+                }
+            }
+            for pseudo in element_pseudo[element.as_str()]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                let pseudo = pseudo.as_str().unwrap();
+                if block["elements"][element.as_str()].get(pseudo).is_some() {
+                    nodes.push(node(
+                        vec!["styles", "blocks", name, "elements", element],
+                        append_to_selector(element_selector, pseudo),
+                    ));
+                }
+                for (breakpoint, query) in &queries {
+                    if block[*breakpoint]["elements"][element.as_str()]
+                        .get(pseudo)
+                        .is_some()
+                    {
+                        nodes.push(responsive(
+                            vec!["styles", "blocks", name, breakpoint, "elements", element],
                             append_to_selector(element_selector, pseudo),
+                            query,
                         ));
                     }
                 }
@@ -1686,23 +1748,44 @@ pub fn block_style_cache_entries(
                 } else {
                     Value::Object(meta.elements.clone())
                 };
-                if node.media_query.is_some() || !node.variations.is_empty() {
+                if !node.variations.is_empty() {
                     return Err(ThemeError::Unsupported(
-                        "styles cache keys of responsive or variation block nodes".into(),
+                        "styles cache keys of variation block nodes".into(),
                     ));
                 }
-                serde_json::json!({
-                    "name": name,
+                if let Some(query) = &node.media_query {
+                    // Responsive nodes carry no duotone entry.
+                    serde_json::json!({
+                        "name": name,
+                        "path": path,
+                        "media_query": query,
+                        "selector": node.selector,
+                        "selectors": node.selectors,
+                        "elements": elements,
+                        "variations": [],
+                        "css": node.css,
+                    })
+                } else {
+                    serde_json::json!({
+                        "name": name,
+                        "path": path,
+                        "selector": node.selector,
+                        "selectors": node.selectors,
+                        "elements": elements,
+                        "duotone": duotone_selector(name, &meta.selector),
+                        "variations": [],
+                        "css": node.css,
+                    })
+                }
+            }
+            None => match &node.media_query {
+                Some(query) => serde_json::json!({
                     "path": path,
                     "selector": node.selector,
-                    "selectors": node.selectors,
-                    "elements": elements,
-                    "duotone": duotone_selector(name, &meta.selector),
-                    "variations": [],
-                    "css": node.css,
-                })
-            }
-            None => serde_json::json!({"path": path, "selector": node.selector}),
+                    "media_query": query,
+                }),
+                None => serde_json::json!({"path": path, "selector": node.selector}),
+            },
         };
         let Some(encoded) = wprs_php::functions::json_encode_decoded(&metadata) else {
             return Ok(None);

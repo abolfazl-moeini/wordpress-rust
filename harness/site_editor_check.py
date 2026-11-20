@@ -200,6 +200,30 @@ VIEWPORT_CONTENT = (
     '<figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.png" alt=""/></figure><!-- /wp:image --></figure><!-- /wp:gallery -->'
 )
 
+RESPONSIVE_CONTENT = (
+    '<!-- wp:paragraph --><p>Text <a href="#a">link</a></p><!-- /wp:paragraph -->'
+    '<!-- wp:heading --><h2 class="wp-block-heading">Head <a href="#h">link</a></h2><!-- /wp:heading -->'
+    '<!-- wp:group {"layout":{"type":"flex"}} --><div class="wp-block-group">'
+    '<!-- wp:paragraph --><p>Inner</p><!-- /wp:paragraph --></div><!-- /wp:group -->'
+)
+RESPONSIVE_STYLES = {
+    'elements': {'link': {'color': {'text': '#111111'}, '@mobile': {'color': {'text': '#222222'}}}},
+    'blocks': {
+        'core/paragraph': {
+            'color': {'text': '#333333'},
+            '@mobile': {'color': {'text': '#ff0000'}, 'typography': {'fontSize': '12px'}, 'css': 'opacity:.9',
+                        'elements': {'link': {'color': {'text': '#0000ff'}, ':hover': {'color': {'text': '#00ff00'}}}}},
+            '@tablet': {'spacing': {'padding': {'top': '4px'}}, 'bogus': 1},
+            '@desktop': {'color': {'text': '#000000'}},
+        },
+        'core/group': {'@mobile': {'spacing': {'blockGap': '3px'}, 'color': {'background': '#eeeeee'}}},
+        'core/heading': {
+            'elements': {'link': {'color': {'text': '#123456'}}},
+            '@tablet': {'elements': {'link': {'color': {'text': '#654321'}}}},
+        },
+    },
+}
+
 VISIBILITY_CONTENT = (
     '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"tablet":false,"mobile":false,"desktop":true}}}} -->'
     '<p class="lead">Hidden on small screens</p><!-- /wp:paragraph -->'
@@ -363,6 +387,19 @@ SAVES = [
         ('GET', '/?p=1', None),
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
          {'id': '{gs}', 'settings': {'viewport': {'mobile': '600px', 'tablet': '10px'}}}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > per-breakpoint block styles: theme.json sanitize keeps the
+    # @mobile/@tablet states of blocks and elements (not @desktop), and the
+    # responsive block and block element nodes render in media queries.
+    ('save-responsive-styles', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': RESPONSIVE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': RESPONSIVE_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '500px'}}, 'styles': RESPONSIVE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
         ('GET', '/?p=1', None),
     ]),
     ('save-site-identity', [

@@ -84,45 +84,90 @@ fn variation_names(block: &str, partials: &[Value]) -> Vec<String> {
     names
 }
 
+/// The element part of the WP_Theme_JSON::sanitize schema for the elements
+/// present in `input`: each element's styles, its pseudo selectors and its
+/// responsive breakpoint states.
+fn element_schemas(c: &Value, input: &Value, states: &[&str]) -> Option<Value> {
+    let base = &c["VALID_STYLES"];
+    let elements = input["elements"].as_object()?;
+    let mut schemas = serde_json::Map::new();
+    for element in elements
+        .keys()
+        .filter(|name| c["ELEMENTS"].get(*name).is_some())
+    {
+        let mut element_schema = base.clone();
+        if let Some(pseudos) = c["VALID_ELEMENT_PSEUDO_SELECTORS"][element].as_array() {
+            for pseudo in pseudos {
+                element_schema[pseudo.as_str().unwrap()] = base.clone();
+            }
+        }
+        for state in states {
+            element_schema[*state] = base.clone();
+        }
+        schemas.insert(element.clone(), element_schema);
+    }
+    Some(Value::Object(schemas))
+}
+
+/// The style part of the WP_Theme_JSON::sanitize schema, built for the keys
+/// present in `input`. `states` are the responsive breakpoint states
+/// (get_viewport_media_queries keys) for the input's viewport settings.
 fn style_schema(
     c: &Value,
     input: &Value,
     block: Option<&str>,
     nested: bool,
     partials: &[Value],
+    states: &[&str],
 ) -> Value {
     let base = &c["VALID_STYLES"];
     let mut schema = base.clone();
-    if let Some(elements) = input["elements"].as_object() {
-        for element in elements
-            .keys()
-            .filter(|name| c["ELEMENTS"].get(*name).is_some())
-        {
-            let mut element_schema = base.clone();
-            if let Some(pseudos) = c["VALID_ELEMENT_PSEUDO_SELECTORS"][element].as_array() {
-                for pseudo in pseudos {
-                    element_schema[pseudo.as_str().unwrap()] = base.clone();
-                }
-            }
-            set(&mut schema, &["elements", element], element_schema);
-        }
+    if let Some(elements) = element_schemas(c, input, states) {
+        schema["elements"] = elements;
     }
     if let Some(block) = block {
-        if let Some(pseudos) = c["VALID_BLOCK_PSEUDO_SELECTORS"][block].as_array() {
-            for pseudo in pseudos {
-                schema[pseudo.as_str().unwrap()] = base.clone();
+        let pseudos: Vec<&str> = c["VALID_BLOCK_PSEUDO_SELECTORS"][block]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| p.as_str().unwrap())
+            .collect();
+        // Responsive breakpoint states hold styles, elements and the
+        // block's pseudo selectors.
+        for state in states {
+            let mut state_schema = base.clone();
+            if let Some(elements) = element_schemas(c, &input[*state], states) {
+                state_schema["elements"] = elements;
             }
+            for pseudo in &pseudos {
+                state_schema[*pseudo] = base.clone();
+            }
+            schema[*state] = state_schema;
         }
-        if let Some(states) = c["VALID_BLOCK_CUSTOM_STATES"][block].as_array() {
-            let state_schema = schema.clone();
-            for state in states {
+        for pseudo in &pseudos {
+            schema[*pseudo] = base.clone();
+        }
+        // Custom states hold styles and the block's pseudo selectors.
+        if let Some(custom) = c["VALID_BLOCK_CUSTOM_STATES"][block].as_array() {
+            let mut state_schema = base.clone();
+            for pseudo in &pseudos {
+                state_schema[*pseudo] = base.clone();
+            }
+            for state in custom {
                 schema[state.as_str().unwrap()] = state_schema.clone();
             }
         }
         if !nested && let Some(variations) = input["variations"].as_object() {
             let valid = variation_names(block, partials);
             for (name, styles) in variations.iter().filter(|(name, _)| valid.contains(name)) {
-                let variation = style_schema(c, styles, Some(block), true, partials);
+                let mut variation = style_schema(c, styles, Some(block), true, partials, states);
+                // A variation's breakpoint states also hold inner block styles.
+                for state in states {
+                    if let Some(blocks) = inner_block_schemas(c, &styles[*state], partials, states)
+                    {
+                        variation[*state]["blocks"] = blocks;
+                    }
+                }
                 set(&mut schema, &["variations", name], variation);
             }
         }
@@ -132,11 +177,33 @@ fn style_schema(
             .iter()
             .filter(|(name, _)| registry::get_registered(name.as_bytes()).is_some())
         {
-            let child = style_schema(c, styles, Some(name), nested, partials);
+            let child = style_schema(c, styles, Some(name), nested, partials, states);
             set(&mut schema, &["blocks", name], child);
         }
     }
     schema
+}
+
+/// Schemas for the registered blocks in `input["blocks"]`, as nested inside
+/// a block style variation (no variations of their own).
+fn inner_block_schemas(
+    c: &Value,
+    input: &Value,
+    partials: &[Value],
+    states: &[&str],
+) -> Option<Value> {
+    let blocks = input["blocks"].as_object()?;
+    let mut out = serde_json::Map::new();
+    for (name, styles) in blocks
+        .iter()
+        .filter(|(name, _)| registry::get_registered(name.as_bytes()).is_some())
+    {
+        out.insert(
+            name.clone(),
+            style_schema(c, styles, Some(name), true, partials, states),
+        );
+    }
+    Some(Value::Object(out))
 }
 
 fn prune(tree: &mut Value, schema: &Value) {
@@ -278,6 +345,8 @@ fn normalize(
             .iter()
             .any(|v| v == key)
     });
+    let queries = viewport_media_queries(&tree["settings"]["viewport"], false);
+    let states: Vec<&str> = queries.iter().map(|(state, _)| *state).collect();
     let mut settings = c["VALID_SETTINGS"].clone();
     for block in registry::all() {
         let mut block_settings = c["VALID_SETTINGS"].clone();
@@ -296,7 +365,7 @@ fn normalize(
     for (key, schema) in [
         (
             "styles",
-            style_schema(c, &tree["styles"], None, false, partials),
+            style_schema(c, &tree["styles"], None, false, partials, &states),
         ),
         ("settings", settings),
     ] {
