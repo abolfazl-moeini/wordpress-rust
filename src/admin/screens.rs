@@ -76,6 +76,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "plugin-editor.php" {
         return super::misc::plugin_editor(ctx);
     }
+    if pagenow == "theme-editor.php" {
+        return super::theme_editor::serve(ctx, query);
+    }
     if pagenow == "theme-install.php" {
         return super::theme_install::serve(ctx, query);
     }

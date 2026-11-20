@@ -314,6 +314,14 @@ impl Admin {
         Ok(can)
     }
 
+    /// An IFRAME_REQUEST never shows the admin bar: _wp_admin_bar_init()
+    /// (admin_init) queues nothing and the toolbar is not rendered.
+    pub fn drop_admin_bar(&mut self, ctx: &mut Ctx) {
+        self.scripts.queue.retain(|h| h != "admin-bar");
+        self.styles.queue.retain(|h| h != "admin-bar");
+        ctx.theme.admin_bar = false;
+    }
+
     pub fn enqueue_script(&mut self, handle: &str) -> Result<()> {
         self.scripts.enqueue(handle).map_err(|e| e.to_string())
     }
@@ -1028,16 +1036,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     admin.enqueue_style("colors")?;
     admin.enqueue_script("utils")?;
     admin.enqueue_script("svg-painter")?;
-    // preg_replace( '/[^a-z0-9_-]+/i', '-', $hook_suffix ).
-    let mut body_hook = String::new();
-    for b in admin.hook_suffix.bytes() {
-        if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' {
-            body_hook.push(b as char);
-        } else if !body_hook.ends_with('\u{0}') {
-            body_hook.push('\u{0}');
-        }
-    }
-    let body_hook = body_hook.replace('\u{0}', "-");
+    let body_hook = body_hook_class(&admin.hook_suffix);
     let ajaxurl = lossy(&login::admin_url(ctx, "admin-ajax.php", "relative")?);
     let ajaxurl = esc_js(ctx, &ajaxurl)?;
     let screen_id = esc_js(ctx, &admin.screen.id.clone())?;
@@ -1045,60 +1044,8 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     let adminpage = esc_js(ctx, &body_hook)?;
     out.push_str(&format!("<script>\naddLoadEvent = function(func){{if(typeof jQuery!=='undefined')jQuery(function(){{func();}});else if(typeof wpOnload!=='function'){{wpOnload=func;}}else{{var oldonload=wpOnload;wpOnload=function(){{oldonload();func();}}}}}};\nvar ajaxurl = '{ajaxurl}',\n\tpagenow = '{screen_id}',\n\ttypenow = '{typenow}',\n\tadminpage = '{adminpage}',\n\tthousandsSeparator = ',',\n\tdecimalPoint = '.',\n\tisRtl = 0;\n</script>\n"));
     admin_enqueue_scripts(ctx, admin)?;
-    let settings = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
-    // admin_print_styles: print_admin_styles (20), then the font faces (50).
-    let mut buffer = Vec::new();
-    wprs_scripts::print_admin_styles(ctx, &mut admin.styles, &settings, &mut buffer)
-        .map_err(|e| e.to_string())?;
-    buffer.extend(wprs_theme::page::admin_font_faces(ctx).map_err(|e| e.to_string())?);
-    // admin_print_scripts-post.php / -post-new.php: wp_page_reload_on_back_button_js.
-    if matches!(admin.hook_suffix.as_str(), "post.php" | "post-new.php") {
-        buffer.extend_from_slice(b"\t<script>\n\t\tif ( typeof performance !== 'undefined' && performance.navigation && performance.navigation.type === 2 ) {\n\t\t\tdocument.location.reload( true );\n\t\t}\n\t</script>\n\t");
-    }
-    // admin_print_scripts-widgets.php: the core widgets' callbacks.
-    if admin.widgets_screen {
-        super::widgets_screen::admin_print_scripts(ctx, admin)?;
-    }
-    // admin_print_scripts: print_head_scripts (20). The emoji detection
-    // script moves to admin_print_footer_scripts.
-    wprs_scripts::wp_print_head_scripts(ctx, &mut admin.scripts, &settings, &mut buffer)
-        .map_err(|e| e.to_string())?;
-    out.push_str(&lossy(&buffer));
-    // admin_head: wp_color_scheme_settings, wp_admin_canonical_url,
-    // wp_site_icon, wp_admin_viewport_meta.
-    let scheme = color_scheme(ctx, admin.user_id)?;
-    out.push_str(&format!(
-        "<script>var _wpColorScheme = {{\"icons\":{{\"base\":\"{}\",\"focus\":\"{}\",\"current\":\"{}\"}}}};</script>\n",
-        scheme.icons[0], scheme.icons[1], scheme.icons[2]
-    ));
-    let host = lossy(&ctx.request_host.clone());
-    let uri = lossy(&ctx.request_uri.clone());
-    // remove_query_arg( wp_removable_query_args(), $current_url ).
-    let removable: Vec<(Vec<u8>, Value)> = admin
-        .removable_query_args
-        .unwrap_or(&REMOVABLE_QUERY_ARGS)
-        .iter()
-        .map(|k| (k.as_bytes().to_vec(), Value::Bool(false)))
-        .collect();
-    let current = format!("http://{host}{uri}");
-    let filtered = if uri.contains('?') {
-        wprs_formatting::query_arg::add_query_arg(ctx, &removable, current.as_bytes())
-            .map_err(|e| e.to_string())?
-    } else {
-        current.into_bytes()
-    };
-    let canonical = esc_url(ctx, &filtered)?;
-    out.push_str(&format!("\t<link id=\"wp-admin-canonical\" rel=\"canonical\" href=\"{canonical}\" />\n\t<script>\n\t\tif ( window.history.replaceState ) {{\n\t\t\twindow.history.replaceState( null, null, document.getElementById( 'wp-admin-canonical' ).href + window.location.hash );\n\t\t}}\n\t</script>\n"));
-    if !matches!(
-        option(ctx, "site_icon")?,
-        Value::Int(0) | Value::Bool(false)
-    ) && option_bytes(ctx, "site_icon")? != b"0"
-        && !option_bytes(ctx, "site_icon")?.is_empty()
-    {
-        return unsupported("admin site icons");
-    }
-    out.push_str("\t<meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">");
-    out.push_str(&admin.admin_head);
+    print_head(ctx, admin, &mut out)?;
+    let scheme = admin_head_actions(ctx, admin, &mut out)?;
     // Body classes.
     let mut class = body_hook.clone();
     let settings_map = parse_user_settings(&admin.user_settings);
@@ -1141,21 +1088,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     if template != stylesheet {
         return unsupported("child theme body classes");
     }
-    // apply_filters( 'admin_body_class', '' ): a classic theme's callbacks
-    // (registered before the screen's own, which admin_body_class holds).
-    let mut theme_classes = String::new();
-    if ctx.hooks().has("admin_body_class", None, None).to_bool() {
-        if wprs_theme::classic::loaded(ctx).is_none() {
-            return unsupported("admin_body_class callbacks");
-        }
-        let filtered =
-            wprs_hooks::apply_filters(ctx, "admin_body_class", Value::String(Vec::new()), &[]);
-        wprs_theme::classic::take_hook_error(ctx).map_err(|e| e.to_string())?;
-        let Value::String(filtered) = filtered else {
-            return unsupported("non-string admin_body_class results");
-        };
-        theme_classes = lossy(&filtered);
-    }
+    let theme_classes = theme_body_classes(ctx)?;
     let body_classes = format!("{theme_classes}{} {class}", admin.admin_body_class);
     let body_classes = body_classes.trim_start();
     out.push_str(&format!(
@@ -1183,6 +1116,181 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
         out.push_str(&options_head(ctx, admin)?);
     }
     Ok(out.into_bytes())
+}
+
+/// admin_print_styles and admin_print_scripts: the head's stylesheet and
+/// script queues.
+fn print_head(ctx: &mut Ctx, admin: &mut Admin, out: &mut String) -> Result<()> {
+    let settings = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
+    // admin_print_styles: print_admin_styles (20), then the font faces (50).
+    let mut buffer = Vec::new();
+    wprs_scripts::print_admin_styles(ctx, &mut admin.styles, &settings, &mut buffer)
+        .map_err(|e| e.to_string())?;
+    buffer.extend(wprs_theme::page::admin_font_faces(ctx).map_err(|e| e.to_string())?);
+    // admin_print_scripts-post.php / -post-new.php: wp_page_reload_on_back_button_js.
+    if matches!(admin.hook_suffix.as_str(), "post.php" | "post-new.php") {
+        buffer.extend_from_slice(b"\t<script>\n\t\tif ( typeof performance !== 'undefined' && performance.navigation && performance.navigation.type === 2 ) {\n\t\t\tdocument.location.reload( true );\n\t\t}\n\t</script>\n\t");
+    }
+    // admin_print_scripts-widgets.php: the core widgets' callbacks.
+    if admin.widgets_screen {
+        super::widgets_screen::admin_print_scripts(ctx, admin)?;
+    }
+    // admin_print_scripts: print_head_scripts (20). The emoji detection
+    // script moves to admin_print_footer_scripts.
+    wprs_scripts::wp_print_head_scripts(ctx, &mut admin.scripts, &settings, &mut buffer)
+        .map_err(|e| e.to_string())?;
+    out.push_str(&lossy(&buffer));
+    Ok(())
+}
+
+/// The core admin_head callbacks: wp_color_scheme_settings,
+/// wp_admin_canonical_url, wp_site_icon, wp_admin_viewport_meta, then the
+/// screen's own.
+fn admin_head_actions(ctx: &mut Ctx, admin: &mut Admin, out: &mut String) -> Result<ColorScheme> {
+    // admin_head: wp_color_scheme_settings, wp_admin_canonical_url,
+    // wp_site_icon, wp_admin_viewport_meta.
+    let scheme = color_scheme(ctx, admin.user_id)?;
+    out.push_str(&format!(
+        "<script>var _wpColorScheme = {{\"icons\":{{\"base\":\"{}\",\"focus\":\"{}\",\"current\":\"{}\"}}}};</script>\n",
+        scheme.icons[0], scheme.icons[1], scheme.icons[2]
+    ));
+    let host = lossy(&ctx.request_host.clone());
+    let uri = lossy(&ctx.request_uri.clone());
+    // remove_query_arg( wp_removable_query_args(), $current_url ).
+    let removable: Vec<(Vec<u8>, Value)> = admin
+        .removable_query_args
+        .unwrap_or(&REMOVABLE_QUERY_ARGS)
+        .iter()
+        .map(|k| (k.as_bytes().to_vec(), Value::Bool(false)))
+        .collect();
+    let current = format!("http://{host}{uri}");
+    let filtered = if uri.contains('?') {
+        wprs_formatting::query_arg::add_query_arg(ctx, &removable, current.as_bytes())
+            .map_err(|e| e.to_string())?
+    } else {
+        current.into_bytes()
+    };
+    let canonical = esc_url(ctx, &filtered)?;
+    out.push_str(&format!("\t<link id=\"wp-admin-canonical\" rel=\"canonical\" href=\"{canonical}\" />\n\t<script>\n\t\tif ( window.history.replaceState ) {{\n\t\t\twindow.history.replaceState( null, null, document.getElementById( 'wp-admin-canonical' ).href + window.location.hash );\n\t\t}}\n\t</script>\n"));
+    if !matches!(
+        option(ctx, "site_icon")?,
+        Value::Int(0) | Value::Bool(false)
+    ) && option_bytes(ctx, "site_icon")? != b"0"
+        && !option_bytes(ctx, "site_icon")?.is_empty()
+    {
+        return unsupported("admin site icons");
+    }
+    out.push_str("\t<meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\">");
+    out.push_str(&admin.admin_head);
+    Ok(scheme)
+}
+
+/// apply_filters( 'admin_body_class', '' ).
+fn theme_body_classes(ctx: &mut Ctx) -> Result<String> {
+    // apply_filters( 'admin_body_class', '' ): a classic theme's callbacks
+    // (registered before the screen's own, which admin_body_class holds).
+    let mut theme_classes = String::new();
+    if ctx.hooks().has("admin_body_class", None, None).to_bool() {
+        if wprs_theme::classic::loaded(ctx).is_none() {
+            return unsupported("admin_body_class callbacks");
+        }
+        let filtered =
+            wprs_hooks::apply_filters(ctx, "admin_body_class", Value::String(Vec::new()), &[]);
+        wprs_theme::classic::take_hook_error(ctx).map_err(|e| e.to_string())?;
+        let Value::String(filtered) = filtered else {
+            return unsupported("non-string admin_body_class results");
+        };
+        theme_classes = lossy(&filtered);
+    }
+    Ok(theme_classes)
+}
+
+/// iframe_header() (wp-admin/includes/template.php) for an IFRAME_REQUEST:
+/// no admin bar, menu or notices, and `iframe` on the body.
+pub(crate) fn iframe_header(ctx: &mut Ctx, admin: &mut Admin, title: &str) -> Result<Vec<u8>> {
+    for hook in [
+        "admin_xml_ns",
+        "language_attributes",
+        "admin_enqueue_scripts",
+        "admin_print_styles",
+        "admin_print_scripts",
+        "admin_head",
+        "admin_body_class",
+        "wp_admin_canonical_url",
+        "removable_query_args",
+        "admin_viewport_meta",
+        "print_admin_styles",
+        "print_head_scripts",
+        "show_admin_bar",
+        "wp_auth_check_load",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    for prefix in ["admin_print_styles", "admin_print_scripts", "admin_head"] {
+        if ctx
+            .hooks()
+            .has(&format!("{prefix}-{}", admin.hook_suffix), None, None)
+            .to_bool()
+        {
+            return unsupported("screen-specific admin head callbacks");
+        }
+    }
+    wp_user_settings(ctx, admin)?;
+    let charset = lossy(&option_bytes(ctx, "blog_charset")?);
+    let blogname = lossy(&option_bytes(ctx, "blogname")?);
+    let mut out = String::new();
+    out.push_str("<!DOCTYPE html>\n<html class=\"\"\n\tlang=\"en-US\">\n<head>\n");
+    out.push_str(&format!(
+        "<meta http-equiv=\"Content-Type\" content=\"text/html; charset={charset}\" />\n"
+    ));
+    out.push_str(&format!(
+        "\t<title>{blogname} &rsaquo; {title} &#8212; WordPress</title>\n\t"
+    ));
+    admin.enqueue_style("colors")?;
+    let body_hook = body_hook_class(&admin.hook_suffix);
+    let ajaxurl = lossy(&login::admin_url(ctx, "admin-ajax.php", "relative")?);
+    let ajaxurl = esc_js(ctx, &ajaxurl)?;
+    let screen_id = esc_js(ctx, &admin.screen.id.clone())?;
+    let typenow = esc_js(ctx, &admin.screen.post_type.clone())?;
+    let adminpage = esc_js(ctx, &body_hook)?;
+    out.push_str(&format!("<script>\naddLoadEvent = function(func){{if(typeof jQuery!=='undefined')jQuery(function(){{func();}});else if(typeof wpOnload!=='function'){{wpOnload=func;}}else{{var oldonload=wpOnload;wpOnload=function(){{oldonload();func();}}}}}};\nfunction tb_close(){{var win=window.dialogArguments||opener||parent||top;win.tb_remove();}}\nvar ajaxurl = '{ajaxurl}',\n\tpagenow = '{screen_id}',\n\ttypenow = '{typenow}',\n\tadminpage = '{adminpage}',\n\tthousandsSeparator = ',',\n\tdecimalPoint = '.',\n\tisRtl = 0;\n</script>\n\t"));
+    admin_enqueue_scripts(ctx, admin)?;
+    print_head(ctx, admin, &mut out)?;
+    let scheme = admin_head_actions(ctx, admin, &mut out)?;
+    let theme_classes = theme_body_classes(ctx)?;
+    let color = sanitize_html_class(ctx, scheme.name.as_bytes(), "modern")?;
+    let classes = format!(
+        "{theme_classes}{} {body_hook} locale-en-us admin-color-{color}",
+        admin.admin_body_class
+    );
+    out.push_str(&format!(
+        "</head>\n\t<body class=\"wp-admin wp-core-ui no-js iframe {}\">\n<script>\n(function(){{\nvar c = document.body.className;\nc = c.replace(/no-js/, 'js');\ndocument.body.className = c;\n}})();\n</script>\n\t",
+        esc_attr(ctx, classes.trim_start().as_bytes())?
+    ));
+    Ok(out.into_bytes())
+}
+
+/// iframe_footer(): the footer hooks run inside a hidden div.
+pub(crate) fn iframe_footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
+    footer_hook_guards(ctx, admin)?;
+    let mut out = String::from("\t<div class=\"hidden\">\n\t");
+    out.push_str(&footer_hooks(ctx, admin)?);
+    out.push_str("\t</div>\n<script>if(typeof wpOnload==='function')wpOnload();</script>\n</body>\n</html>\n\t");
+    do_action(ctx, "shutdown", &[]);
+    Ok(out.into_bytes())
+}
+
+/// preg_replace( '/[^a-z0-9_-]+/i', '-', $hook_suffix ).
+fn body_hook_class(hook_suffix: &str) -> String {
+    let mut body_hook = String::new();
+    for b in hook_suffix.bytes() {
+        if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' {
+            body_hook.push(b as char);
+        } else if !body_hook.ends_with('\u{0}') {
+            body_hook.push('\u{0}');
+        }
+    }
+    body_hook.replace('\u{0}', "-")
 }
 
 /// The admin color schemes register_admin_color_schemes() defines, with
@@ -1562,6 +1670,23 @@ fn admin_notices(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
 
 /// admin-footer.php from the footer text to the closing body.
 pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
+    footer_hook_guards(ctx, admin)?;
+    let mut out = String::new();
+    out.push_str("\n<div class=\"clear\"></div></div><!-- wpbody-content -->\n<div class=\"clear\"></div></div><!-- wpbody -->\n<div class=\"clear\"></div></div><!-- wpcontent -->\n\n<div id=\"wpfooter\" role=\"contentinfo\">\n\t\t<p id=\"footer-left\" class=\"alignleft\">\n\t\t<span id=\"footer-thankyou\">Thank you for creating with <a href=\"https://wordpress.org/\">WordPress</a>.</span>\t</p>\n\t<p id=\"footer-upgrade\" class=\"alignright\">\n\t\tVersion 7.1.4\t</p>\n\t<div class=\"clear\"></div>\n</div>\n");
+    out.push_str(&footer_hooks(ctx, admin)?);
+    // compression_test() while can_compress_scripts is unset.
+    let can_compress = wprs_options::site::get(ctx, "can_compress_scripts", Value::Bool(false))
+        .map_err(|e| e.to_string())?;
+    if can_compress == Value::Bool(false) {
+        let nonce = nonce(ctx, "update_can_compress_scripts")?;
+        out.push_str(&COMPRESSION_TEST.replace("{nonce}", &nonce));
+    }
+    out.push_str("\n<div class=\"clear\"></div></div><!-- wpwrap -->\n<script>if(typeof wpOnload==='function')wpOnload();</script>\n</body>\n</html>\n");
+    do_action(ctx, "shutdown", &[]);
+    Ok(out.into_bytes())
+}
+
+fn footer_hook_guards(ctx: &mut Ctx, admin: &Admin) -> Result<()> {
     for hook in [
         "in_admin_footer",
         "admin_footer_text",
@@ -1588,8 +1713,13 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     {
         return unsupported("screen-specific admin footer callbacks");
     }
+    Ok(())
+}
+
+/// The admin_footer and admin_print_footer_scripts output shared by
+/// admin-footer.php and iframe_footer().
+fn footer_hooks(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let mut out = String::new();
-    out.push_str("\n<div class=\"clear\"></div></div><!-- wpbody-content -->\n<div class=\"clear\"></div></div><!-- wpbody -->\n<div class=\"clear\"></div></div><!-- wpcontent -->\n\n<div id=\"wpfooter\" role=\"contentinfo\">\n\t\t<p id=\"footer-left\" class=\"alignleft\">\n\t\t<span id=\"footer-thankyou\">Thank you for creating with <a href=\"https://wordpress.org/\">WordPress</a>.</span>\t</p>\n\t<p id=\"footer-upgrade\" class=\"alignright\">\n\t\tVersion 7.1.4\t</p>\n\t<div class=\"clear\"></div>\n</div>\n");
     out.push_str(&admin.admin_footer);
     // admin_footer: WP_List_Table::_js_vars for each Ajax list table.
     for _ in 0..admin.list_tables {
@@ -1757,16 +1887,7 @@ pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     }
     // admin_footer-{$hook_suffix}.
     out.push_str(&std::mem::take(&mut admin.screen_footer));
-    // compression_test() while can_compress_scripts is unset.
-    let can_compress = wprs_options::site::get(ctx, "can_compress_scripts", Value::Bool(false))
-        .map_err(|e| e.to_string())?;
-    if can_compress == Value::Bool(false) {
-        let nonce = nonce(ctx, "update_can_compress_scripts")?;
-        out.push_str(&COMPRESSION_TEST.replace("{nonce}", &nonce));
-    }
-    out.push_str("\n<div class=\"clear\"></div></div><!-- wpwrap -->\n<script>if(typeof wpOnload==='function')wpOnload();</script>\n</body>\n</html>\n");
-    do_action(ctx, "shutdown", &[]);
-    Ok(out.into_bytes())
+    Ok(out)
 }
 
 /// print_default_editor_scripts() for a rich-editing browser (en_US).

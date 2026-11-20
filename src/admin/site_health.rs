@@ -11,7 +11,7 @@ use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use serde_json::{Map, Value as Json};
 use wprs_feeds::Response;
-use wprs_php::{Key, Value};
+use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext as _;
 
 const HEADER: &str = include_str!("templates/site_health_header.html");
@@ -1789,4 +1789,227 @@ fn info_tab(ctx: &mut Ctx, admin: &Admin) -> Result<String> {
     }
     out.push_str("\t</div>\n</div>\n\n");
     Ok(out)
+}
+
+/// size_format( $bytes, 2 ).
+fn size_format_2(bytes: i64) -> String {
+    for (unit, mag) in [
+        ("TB", 1i64 << 40),
+        ("GB", 1 << 30),
+        ("MB", 1 << 20),
+        ("KB", 1 << 10),
+        ("B", 1),
+    ] {
+        if bytes >= mag {
+            let value = bytes as f64 / mag as f64;
+            let fixed = format!("{value:.2}");
+            let (int, frac) = fixed.split_once('.').unwrap_or((&fixed, "00"));
+            let mut grouped = String::new();
+            for (i, c) in int.chars().enumerate() {
+                if i > 0 && (int.len() - i).is_multiple_of(3) {
+                    grouped.push(',');
+                }
+                grouped.push(c);
+            }
+            return format!("{grouped}.{frac} {unit}");
+        }
+    }
+    // size_format( 0, 2 ): number_format_i18n( 0, 2 ) . ' B'.
+    "0.00 B".into()
+}
+
+/// recurse_dirsize(): Some(Some(size)), Some(None) on timeout, None when the
+/// directory cannot be read (or is excluded).
+fn recurse_dirsize(
+    directory: &str,
+    exclude: &[String],
+    started: std::time::Instant,
+    budget: f64,
+    cache: &mut PhpArray,
+) -> Option<Option<i64>> {
+    let directory = directory.trim_end_matches('/');
+    if let Some(Value::Int(n)) = cache
+        .get(&Key::from_bytes(directory.as_bytes().to_vec()))
+        .cloned()
+    {
+        return Some(Some(n));
+    }
+    let path = std::path::Path::new(directory);
+    if !path.is_dir() {
+        return None;
+    }
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return None;
+    };
+    if exclude.iter().any(|e| e == directory) {
+        return None;
+    }
+    let mut size: Option<i64> = Some(0);
+    for entry in entries.flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        // is_file() / is_dir() follow symbolic links, as PHP's do.
+        let Ok(mut kind) = entry.file_type() else {
+            continue;
+        };
+        let mut len = None;
+        if kind.is_symlink() {
+            match std::fs::metadata(entry.path()) {
+                Ok(meta) => {
+                    kind = meta.file_type();
+                    len = Some(meta.len());
+                }
+                Err(_) => continue,
+            }
+        }
+        if kind.is_file() {
+            let len = match len {
+                Some(len) => len,
+                None => entry.metadata().map(|m| m.len()).unwrap_or(0),
+            };
+            if let Some(s) = size.as_mut() {
+                *s += len as i64;
+            }
+        } else if kind.is_dir() {
+            let child = format!("{directory}/{name}");
+            if let Some(Some(inner)) = recurse_dirsize(&child, exclude, started, budget, cache)
+                && inner > 0
+                && let Some(s) = size.as_mut()
+            {
+                *s += inner;
+            }
+        }
+        if started.elapsed().as_secs_f64() > budget {
+            size = None;
+            break;
+        }
+    }
+    cache.insert(
+        Key::from_bytes(directory.as_bytes().to_vec()),
+        size.map_or(Value::Null, Value::Int),
+    );
+    Some(size)
+}
+
+/// WP_Debug_Data::get_sizes() over wprs's install, then
+/// WP_REST_Site_Health_Controller::get_directory_sizes()'s shaping. Err(sizes)
+/// when the total is not available.
+pub fn directory_sizes(
+    ctx: &mut Ctx,
+) -> std::result::Result<std::result::Result<Json, Json>, String> {
+    for hook in [
+        "pre_recurse_dirsize",
+        "doing_it_wrong_run",
+        "deprecated_function_run",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let started = std::time::Instant::now();
+    // max_execution_time 30 (the default), less two seconds.
+    let budget = 28.0;
+    let root = path_text(&root()?)?;
+    let content = format!("{root}/wp-content");
+    let paths = [
+        ("wordpress_size", root.clone()),
+        ("themes_size", format!("{content}/themes")),
+        ("plugins_size", format!("{content}/plugins")),
+        ("uploads_size", format!("{content}/uploads")),
+        ("fonts_size", format!("{content}/uploads/fonts")),
+    ];
+    let exclude: Vec<String> = paths.iter().skip(1).map(|(_, p)| p.clone()).collect();
+    let mut total: Option<i64> = Some(0);
+    let mut out = Map::new();
+    out.insert("raw".into(), Json::from(0));
+    for (name, path) in &paths {
+        if !std::path::Path::new(path).is_dir() {
+            out.insert((*name).into(), serde_json::json!({"size": "The directory does not exist.", "debug": "directory not found"}));
+            continue;
+        }
+        // Each top-level call reads and saves the dirsize_cache transient.
+        let mut cache =
+            match wprs_options::transients::get(ctx, "dirsize_cache").map_err(|e| e.to_string())? {
+                Value::Array(a) => a,
+                _ => PhpArray::new(),
+            };
+        let excluded: &[String] = if *name == "wordpress_size" {
+            &exclude
+        } else {
+            &[]
+        };
+        let size = if started.elapsed().as_secs_f64() < budget {
+            recurse_dirsize(path, excluded, started, budget, &mut cache)
+        } else {
+            Some(None)
+        };
+        wprs_options::transients::set(
+            ctx,
+            "dirsize_cache",
+            Value::Array(cache),
+            &Value::Int(10 * 365 * 86_400),
+        )
+        .map_err(|e| e.to_string())?;
+        let entry = match size {
+            None => {
+                total = None;
+                serde_json::json!({"size": "The size cannot be calculated. The directory is not accessible. Usually caused by invalid permissions.", "debug": "not accessible"})
+            }
+            Some(None) => {
+                total = None;
+                serde_json::json!({"size": "The directory size calculation has timed out. Usually caused by a very large number of sub-directories and files.", "debug": "timeout while calculating size"})
+            }
+            Some(Some(bytes)) => {
+                if let Some(t) = total.as_mut() {
+                    *t += bytes;
+                }
+                let size = size_format_2(bytes);
+                let mut m = Map::new();
+                m.insert("size".into(), Json::String(size.clone()));
+                m.insert(
+                    "debug".into(),
+                    Json::String(format!("{size} ({bytes} bytes)")),
+                );
+                if bytes != 0 {
+                    m.insert("raw".into(), Json::from(bytes));
+                }
+                Json::Object(m)
+            }
+        };
+        out.insert((*name).into(), entry);
+    }
+    // get_database_size(): SHOW TABLE STATUS data and index lengths.
+    let rows = ctx
+        .query_rows("SHOW TABLE STATUS")
+        .map_err(|e| e.to_string())?;
+    let db: i64 = rows
+        .iter()
+        .map(|r| {
+            super::text(&wprs_feeds::content::field(r, "Data_length")).to_int()
+                + super::text(&wprs_feeds::content::field(r, "Index_length")).to_int()
+        })
+        .sum();
+    if db > 0 {
+        let size = size_format_2(db);
+        out.insert(
+            "database_size".into(),
+            serde_json::json!({"size": size, "debug": format!("{size} ({db} bytes)"), "raw": db}),
+        );
+    } else {
+        out.insert(
+            "database_size".into(),
+            serde_json::json!({"size": "Not available", "debug": "not available"}),
+        );
+    }
+    match total {
+        Some(t) if db > 0 => {
+            let all = t + db;
+            let size = size_format_2(all);
+            out.insert("total_size".into(), serde_json::json!({"size": size, "debug": format!("{size} ({all} bytes)"), "raw": all}));
+            Ok(Ok(Json::Object(out)))
+        }
+        _ => {
+            out.insert("total_size".into(), serde_json::json!({"size": "Total size is not available. Some errors were encountered when determining the size of your installation.", "debug": "not available"}));
+            Ok(Err(Json::Object(out)))
+        }
+    }
 }
