@@ -35,6 +35,77 @@ fn tag(block: &Block, default: i64) -> String {
     };
     if n == 0 { "p".into() } else { format!("h{n}") }
 }
+/// _block_bindings_post_data_get_value from its get_post on: the `date`,
+/// `modified` or `link` field of `post`, or None when the post is neither
+/// publicly viewable nor readable, or is password protected.
+pub fn post_data_value<C: ThemeContext>(
+    ctx: &mut C,
+    post: &wprs_query::Row,
+    field: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let status = wprs_feeds::permalinks::get_post_status(ctx, post)?;
+    if (!crate::redirect::publicly_viewable(ctx, post, &status)?
+        && !ctx.theme_can("read_post", &[Value::Int(post_id(post))])?)
+        || content::post_password_required(ctx, post)
+    {
+        return Ok(None);
+    }
+    for filter in [
+        "get_the_date",
+        "get_the_modified_date",
+        "get_post_time",
+        "get_post_modified_time",
+    ] {
+        if ctx.hooks().has(filter, None, None).to_bool() {
+            return unsupported(format!("{filter} callbacks for post-data bindings"));
+        }
+    }
+    match field {
+        b"date" | b"modified" => {
+            // get_the_modified_date( 'U' ) > get_the_date( 'U' ).
+            if field == b"modified"
+                && content::field(post, "post_modified") <= content::field(post, "post_date")
+            {
+                return Ok(Some(Vec::new()));
+            }
+            let column = if field == b"modified" {
+                "post_modified"
+            } else {
+                "post_date"
+            };
+            let date = crate::date::post_datetime(ctx, &content::field(post, column))?;
+            let iso = crate::date::format(ctx, &date, "c")?;
+            Ok(Some(escaped(ctx, iso.as_bytes())?))
+        }
+        b"link" => {
+            let link = content::get_permalink(ctx, post)?;
+            Ok(Some(content::esc_url(ctx, &link)?))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// [`post_data_value`] for a post ID as the block's context or attributes
+/// hold it.
+pub fn post_data_value_of<C: ThemeContext>(
+    ctx: &mut C,
+    post_id: &Value,
+    field: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let id = match post_id {
+        Value::Int(id) => *id,
+        Value::String(s) if !s.is_empty() && s.iter().all(u8::is_ascii_digit) => {
+            Value::String(s.clone()).to_int()
+        }
+        _ => return unsupported("non-integer post IDs for post-data bindings"),
+    };
+    // get_post( $missing ) is null: neither viewable nor readable.
+    let Some(post) = crate::comments::get_post(ctx, id)? else {
+        return Ok(None);
+    };
+    post_data_value(ctx, &post, field)
+}
+
 pub(crate) fn escaped<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
     Ok(content::esc_attr(ctx, input)?)
 }
@@ -819,32 +890,23 @@ pub fn render<C: ThemeContext>(
         Some(b"core/post-date") => {
             let post = ctx.feed_state().post.clone();
             let modified = string(block, "displayType").as_deref() == Some(b"modified");
-            let datetime = match string(block, "datetime") {
-                Some(value) => value,
-                None => {
-                    let Some(post) = &post else {
-                        return Ok(Some(Vec::new()));
-                    };
-                    if content::post_password_required(ctx, post)
-                        || (content::field(post, "post_status") != b"publish"
-                            && !ctx.theme_can(
-                                "read_post",
-                                &[Value::Int(wprs_query::wp_query::post_id(post))],
-                            )?)
-                    {
-                        return Ok(Some(Vec::new()));
-                    }
-                    let field = if modified {
-                        "post_modified"
-                    } else {
-                        "post_date"
-                    };
-                    let local = content::field(post, field);
-                    if modified && local <= content::field(post, "post_date") {
-                        return Ok(Some(Vec::new()));
-                    }
-                    let date = crate::date::post_datetime(ctx, &local)?;
-                    crate::date::format(ctx, &date, "c")?.into_bytes()
+            let set = |path: &[&str]| !matches!(attribute(block, path), None | Some(Value::Null));
+            let bound = set(&["metadata", "bindings", "datetime", "source"])
+                && set(&["metadata", "bindings", "datetime", "args"]);
+            // The legacy block (no `datetime` attribute and no binding)
+            // reads core/post-data itself.
+            let legacy = !set(&["datetime"]) && !bound;
+            let datetime = if legacy {
+                let Some(post) = &post else {
+                    return Ok(Some(Vec::new()));
+                };
+                let field: &[u8] = if modified { b"modified" } else { b"date" };
+                post_data_value(ctx, post, field)?.unwrap_or_default()
+            } else {
+                match attribute(block, &["datetime"]) {
+                    None | Some(Value::Null) => Vec::new(),
+                    Some(Value::String(s)) => s.clone(),
+                    Some(_) => return unsupported("non-string post-date datetime"),
                 }
             };
             if datetime.is_empty() || datetime == b"0" {
@@ -881,7 +943,7 @@ pub fn render<C: ThemeContext>(
                 .concat();
             }
             let mut classes = Vec::new();
-            if modified && string(block, "datetime").is_none() {
+            if modified && legacy {
                 classes.extend_from_slice(b"wp-block-post-date__modified-date");
             }
             let align = align_link_class(block);

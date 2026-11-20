@@ -138,7 +138,7 @@ fn load_post<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeE
 }
 
 /// post.php::is_post_publicly_viewable given get_post_status( $post ).
-fn publicly_viewable<C: FeedContext>(
+pub(crate) fn publicly_viewable<C: FeedContext>(
     ctx: &mut C,
     post: &Row,
     status: &[u8],
