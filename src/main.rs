@@ -1990,16 +1990,6 @@ impl wprs_theme::ThemeContext for Ctx {
     }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
-    fn theme_block_bindings_source(
-        &mut self,
-        name: &[u8],
-    ) -> Result<bool, wprs_blocks::render::RenderError> {
-        // Of the bundled themes, only Twenty Twenty-Five's functions.php
-        // registers a source (twentytwentyfive_register_block_bindings).
-        let (stylesheet, _) = wprs_theme::bundled::current(self)
-            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))?;
-        Ok(stylesheet == "twentytwentyfive" && name == b"twentytwentyfive/format")
-    }
     fn image_lightbox(
         &mut self,
         block: &wprs_blocks::Block,
@@ -2102,6 +2092,16 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
+    fn theme_block_bindings_source(
+        &mut self,
+        name: &[u8],
+    ) -> Result<bool, wprs_blocks::render::RenderError> {
+        // Of the bundled themes, only Twenty Twenty-Five's functions.php
+        // registers a source (twentytwentyfive_register_block_bindings).
+        let (stylesheet, _) = wprs_theme::bundled::current(self)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))?;
+        Ok(stylesheet == "twentytwentyfive" && name == b"twentytwentyfive/format")
+    }
     fn render_state(&mut self) -> &mut wprs_blocks::render::RenderState {
         &mut self.render
     }
