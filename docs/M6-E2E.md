@@ -132,9 +132,27 @@ and are on main with differential cases:
   the editor after a theme switch; stored editor preferences printed into
   admin screens; deleting published posts (`a1f4617`).
 
+### Fixed after the second run
+
+On main with differential cases (editor, http and theme suites):
+
+- Navigation submenu visibility modes, excerpt wrapper blocks,
+  `OPTIONS /batch/v1`, deleting site-setting pages and sticky posts,
+  `timezone_string` updates (`e8b4183`, `641df73`).
+- `/wp-block-editor/v1/url-details` on the blocked path: validation,
+  permissions and the `no_response` answer WP_Http gives when outbound HTTP
+  is blocked (wprs has no HTTP client; a request that would leave the
+  process still answers 501).
+- Revision collections with `page`/`per_page`; autosaves carrying the
+  revisioned `footnotes` meta.
+- The Interactivity API's server-side directive processing (root block
+  only, as WP_Block::render does), with core/accordion, fit text and the
+  image lightbox on top of it, and block-theme script module output (import
+  map, head and footer modules, preload priority, module data).
+
 ### Next
 
 In order: theme registries for the other bundled themes (Site Editor
-owners); navigation submenu visibility; REST comment creation; excerpt
-wrapper rendering; the Interactivity API (accordion, fit-text, lightbox);
-`OPTIONS /batch/v1`; an outbound HTTP client for url-details and oEmbed.
+owners); REST comment creation (reported); a third run to re-rank what is
+left; options-permalink.php (web-server detection and `.htaccess` writes);
+an outbound HTTP client for url-details and oEmbed.
