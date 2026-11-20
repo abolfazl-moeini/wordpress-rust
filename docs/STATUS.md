@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-20 (dashboard, themes, plugins, WXR export; front-end blocks, trackback/OPML).
+Updated: 2026-11-20 (front-end merge, script modules, interactivity and feeds).
 
 ## Scope and priority
 
@@ -16,12 +16,6 @@ Updated: 2026-11-20 (dashboard, themes, plugins, WXR export; front-end blocks, t
   user-visible behaviour it unlocks.
 - Owner requirement: launch is Rust-only, so wp-admin must reach parity too.
 - Standing instruction: continue across sessions; commit verified slices.
-
-## Milestones
-
-None of M0 to M12 is complete. Work so far spans M0 (harness), M1
-(foundations), M2 (main query), M3 (blocks, block-theme rendering), M4 (auth,
-capabilities) and M5 (REST reads).
 
 ## What works
 
@@ -37,93 +31,59 @@ capabilities) and M5 (REST reads).
 - REST: posts, pages, users, terms, comments, types, taxonomies and statuses
   reads; logged-in collections and `context=edit`; draft create/update with
   revisions, trash and force-delete; comment create/update/trash/delete
-  (not notes); wp-links-opml.php (writes verified with database state).
+  (excluding notes). Writes verified with database state.
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
   builders and canonical redirects (unit postname variant: 420 of 698 sampled
   HTTP cases pass); pretty comment links and speculative-loading scripts.
-- Front end (Twenty Twenty-Five, plain permalinks): complete block-theme
-  documents through template-canvas.php (wp_head styles queue, global styles,
-  block supports, scripts, fonts, footer): home, paged, single posts and
-  pages, password posts, category/tag/author/date archives, search, 404.
-  Query loops, comments family, search/image/navigation and 46 TT5 patterns.
-  Hover submenus, home/social links: 108 exact PHP block probes pass.
-  Latest-posts (excerpts, author, dates, category/author filters, legacy and
-  grid layouts, legacy string categories): 132 probes. Featured-image
-  border/shadow/overlay, duotone, accordion and tabs with directives,
-  interactivity state and view modules (root-only directive pass over the
-  accordion/navigation/tabs stores; the default script-module registry),
-  empty playlist/widget blocks, core/rss offline; wp-trackback.php,
-  wp-links-opml.php. Other interactive stores (image lightbox, playlist) refuse.
-- Logged-in TT5 pages: persisted cookie sessions, role/capability-visible private
-  posts, toolbar nodes/assets/bump styles, body classes, comment edit links,
-  logged-in comment form and session-bound logout/unfiltered-HTML nonces.
-  All 31 role/route, session, toolbar preference and mobile-hint cases pass.
-  Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
+- Front end (Twenty Twenty-Five): template canvas, global styles, block
+  supports, fonts and scripts on home, paged, single, password, archives,
+  search and 404. Query loops, comments, 46 TT5 patterns, duotone, featured
+  image borders/shadow/overlay, static-front shortlinks and template-part
+  theme injection. Navigation click/hover/always modes, latest-posts
+  layouts and string categories, accordion, tabs and image lightbox.
+  Interactive roots use one directive pass and the pinned script-module
+  registry. Empty playlist/widget blocks and uncached offline core/rss render.
+- Logged-in TT5: cookie sessions, private posts, toolbar, body classes,
+  comment form and edit links, session-bound nonces (31 cases). Draft/future
+  previews, custom toolbar hooks and commenter cookies refuse.
 - Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
   text tags in any encoding, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
   media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
   oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 230
   programs). Refused: local-URL oEmbeds, cover art and other ID3 frames,
   VBR media, YouTube/Vimeo.
-- Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
-  and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
-  feeds, enclosures, emoji staticizing; XML sitemaps and XSL; robots.txt;
-  canonical redirects. Cached core/rss feeds refuse (SimplePie cache).
+- Feeds: RSS2, Atom, RDF and RSS 0.92 posts; RSS2 and Atom comments;
+  archive/search titles, 404 feeds, enclosures, galleries and emoji.
+  XML sitemaps and XSL, robots.txt, canonical redirects, GET trackbacks
+  and OPML without link outlines. Cached core/rss feeds refuse.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
   comment, auto-draft and recovery-key cleanup; update-check events run with
   no callbacks (SPEC 6.21). `cron:wp-cron`, 29 state programs. Site Health
   and export-file cleanup refuse before writing.
-- Comment moderation: wp-admin/comment.php action links (trash, untrash, spam,
-  unspam, approve, unapprove, delete) with wp_set_comment_status and the
-  trash/spam meta, and edit-comments.php bulk actions, Undo links and Empty
-  Spam/Trash (`admin:comment-moderation`, 36 state programs). Edit form,
-  confirmation screens and approval notification mail: not yet. edit-comments.php:
-  every status view, user_id and p (one post) filters, IP links, spam/trash rows,
-  moderation result and error notices, and every role's row rules
-  (`admin:edit-comments`, 29 screens); search, type filter, sorting, paging
-  and the `same` notice refuse.
-- Term screens (category, post_tag, link_category, wp_pattern_category): list,
-  form/Ajax actions, term.php (`admin:edit-tags` 66 + 15 unit screens,
-  `admin:term-writes` 80); edit.php nested category filters, post formats,
-  the Patterns list (wp_block, taxonomy/term filter); nav-menus.php and
-  widgets.php die pages. Shared term IDs refuse.
-- Users: users.php list (role views, search, sorting, paging, messages,
-  hidden columns, per-page), bulk role change and the delete confirmation
-  and dodelete flows with reassignment; user-edit.php and profile.php
-  updates through edit_user()/wp_update_user() with wp_http_referer (`admin:users` 54 screens,
-  `admin:user-writes` 43 programs). Deleting a user with draft, pending,
-  auto-draft or trashed posts and pages is ported; other owned content,
-  mail (reset, new user, password/email change) and the user-new.php and
-  user-edit.php forms (random `data-pw`, owner rule pending) refuse.
-- Settings: options-discussion.php (with the forced-default avatar picker),
-  options-media.php, options-privacy.php (set-privacy-page, missing/trashed
-  page errors, create-privacy-page, the policy guide with its suggested
-  text cache and text_change_check) and the discussion/media/writing
-  options.php saves (`admin:settings` 15 screens, `admin:settings-writes`
-  14 programs). The writing form (random strings), permalinks
-  (got_url_rewrite, owner decision pending) and plugin policy texts refuse.
-- Site editor font library: font family create/update/force-delete (with
-  child faces and files), font face uploads (woff/woff2/ttf/otf into
-  uploads/fonts) and deletes, font collections (none registered: Google Fonts
-  deviation). Classic menu to navigation conversion waits on nav menu items.
-- Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
-  Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
-  Health, remind-later); themes.php with activation and the next load's
-  after_switch_theme (deleting compiled-in themes refuses); plugins.php for a
-  plugin-less site; WXR export (all permalink kinds; shared term IDs
-  refuse); import.php; About pages; moderation.php, admin-post.php,
-  press-this.php, link pages, upgrade.php; revision.php with the Text_Diff
-  engine, restore and the get-revision-diffs Ajax (revisioned footnotes
-  refuse); update-core.php offline (no offers, stored last-checked time,
-  offline re-check and update no-ops; update frames refuse). admin_init
-  update checks run offline; site-health.php Status tab (runtime tests
-  report wprs facts), its REST tests and Ajax, the Info tab. Next:
-  Site Health directory sizes. plugin-editor.php shows its no-plugins
-  notice; theme-editor.php refuses (compiled-in themes).
-  plugin-install.php, theme-install.php and update.php's installs are ported
-  offline; update.php upgrades and uploads refuse. link.php and logged-out
-  admin-post.php refuse.
+- Comment moderation: action links, edit-comments.php bulk actions, Undo,
+  Empty Spam/Trash, views, user/post filters and role-specific rows (36
+  programs, 29 screens). Edit, confirmations, approval mail, search, type
+  filters, sorting, paging and the `same` notice refuse.
+- Term screens: categories, tags, link categories and pattern categories
+  (66 + 15 unit screens, 80 write programs). Nested category filters,
+  post formats, Patterns list, nav-menus.php and widgets.php die pages.
+  Shared IDs refuse.
+- Users: list filters, sorting, paging, preferences, bulk roles, profile
+  edits and delete/reassign (54 screens, 43 programs). Other owned content,
+  mail and random-password user forms refuse.
+- Settings: discussion/media/privacy screens and discussion/media/writing
+  writes (15 screens, 14 programs), privacy policy page and guide.
+  Writing/permalink forms and plugin policy texts refuse.
+- Site editor font library: font families and uploaded faces, updates,
+  deletion and empty collections (Google Fonts deviation). Classic menu
+  conversion waits on nav menu items.
+- Core admin (57 screens, 142 write programs): dashboard, theme activation,
+  plugin-less screens, WXR export, revisions/restore, offline updates,
+  Site Health Status/Info and server tests, About/import/moderation,
+  editor notices and offline install screens. Compiled-in theme editing
+  and deletion, shared WXR terms, revisioned footnotes, Site Health
+  directory sizes, updates/uploads, link.php and logged-out admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 - Classic themes (ADR 0014): Twenty Twenty-One as a compiled crate (theme-2021
@@ -134,24 +94,12 @@ capabilities) and M5 (REST reads).
   global-styles and pattern-category REST). nav-menus.php, customize.php,
   the block-types and block-patterns REST routes refuse for classic themes.
 
-## Gate (smoke family)
+## Verification
 
-`./harness/run quick` exits 0 when the failing set equals
-`harness/known-failures/smoke.json`.
-
-- Latest smoke run (2026-11-19): 108,486 cases, three known failures; the only
-  new one is the owner-accepted machine-only `media:upload` raw-jpeg timing.
-  Oracle guard passes; fmt, Clippy, tests and build pass. No baseline additions.
-- HTTP: 495 of 495 pass, including the four-role front-end matrix. The baseline
-  lists only two native-storage option cases and their suite (SPEC §5.3).
-- Tied-timestamp ordering: owner-approved target-side `ANALYZE TABLE` after
-  each fixture table load.
-- Native PHP-storage options: 990 of 992. Two cases and their suite differ by
-  design (SPEC §5.3; `docs/DEVIATIONS.md`).
-- Everything else passes: 63,851 golden vectors in 52 suites, 2,048 storage,
-  1,072 database, 212 hook, 256 cache, 992 option, 192 autoload, 2,976
-  sanitizer and 303 transient programs; 37,585 capability and 151 auth
-  vectors; 87 query cases; schema, installer, block registry, theme checks.
+- Smoke gate runs on the merge queue (see `docs/WORKFLOW.md`). Last recorded
+  run (2026-11-19): 108,486 cases, 495/495 HTTP, two native-storage option
+  differences and their suite (SPEC §5.3), and a machine-only raw JPEG
+  timing failure. Fixture transfer uses the approved target-side `ANALYZE TABLE`.
 - Ledger (`docs/PARITY.md`): 394 of 4,383 functions, 217 of 7,528 methods,
   18 of 257 REST routes verified.
 

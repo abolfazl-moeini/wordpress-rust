@@ -660,7 +660,9 @@ fn replace_recursive(
         match (base.get_mut(&key), value) {
             (Some(J::Object(existing)), J::Object(new)) => replace_recursive(existing, new)?,
             (Some(J::Array(a)), J::Array(b))
-                if a.is_empty() || b.is_empty() || b.iter().all(|v| !v.is_array() && !v.is_object()) =>
+                if a.is_empty()
+                    || b.is_empty()
+                    || b.iter().all(|v| !v.is_array() && !v.is_object()) =>
             {
                 a.splice(..a.len().min(b.len()), b);
             }

@@ -110,7 +110,10 @@ fn highest(ids: &[String]) -> &'static str {
 }
 
 fn src<C: ThemeContext>(ctx: &mut C, module: &Module) -> Result<Vec<u8>, ThemeError> {
-    let path = module.src.strip_prefix("{{site_url}}/").expect("pinned module URL");
+    let path = module
+        .src
+        .strip_prefix("{{site_url}}/")
+        .expect("pinned module URL");
     let path = match &module.version {
         Some(version) => format!("{path}?ver={version}"),
         None => path.into(),
