@@ -118,7 +118,8 @@ capabilities) and M5 (REST reads).
   sidebars/widgets/widget-types and menu-location REST; wp-admin under TT1
   (lists, media library, settings, dashboard, themes.php, block editor
   and block widgets editor with the core widgets' admin scripts; themes,
-  global-styles and pattern-category REST). nav-menus.php, customize.php,
+  global-styles and pattern-category REST), nav-menus.php's Edit Menus view.
+  Its write actions and Manage Locations tab, customize.php,
   the block-types and block-patterns REST routes refuse for classic themes.
 
 ## Gate (smoke family)

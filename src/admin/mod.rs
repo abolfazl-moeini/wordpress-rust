@@ -25,6 +25,7 @@ mod media_enqueue;
 mod media_list;
 mod menu;
 mod misc;
+mod nav_menus;
 mod options;
 mod page;
 mod plugins;
