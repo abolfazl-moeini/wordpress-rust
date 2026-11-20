@@ -165,6 +165,12 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:file {"displayPreview":true} --><div class="wp-block-file"><a href="report.pdf">Report</a></div><!-- /wp:file -->',
         '<!-- wp:file {"displayPreview":false} --><div class="wp-block-file"><object data="report.pdf" type="application/pdf" aria-label="report.pdf"></object></div><!-- /wp:file -->',
     ])
+    full_latest_posts = '<!-- wp:latest-posts {"displayPostContent":true,"displayPostContentRadio":"full_post","postsToShow":-1} /-->'
+    blocks.extend([
+        full_latest_posts,
+        full_latest_posts * 2,
+        '<!-- wp:latest-posts {"displayPostContent":true,"displayPostContentRadio":"full_post","categories":[{"id":999}]} /-->',
+    ])
     # Every reference call is an independent read-only WP-CLI process, so they
     # run in parallel. Each call gets its own input file (per process and per
     # call: concurrent harness runs share harness/.local). Results keep order.
