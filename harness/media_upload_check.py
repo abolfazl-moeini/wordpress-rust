@@ -72,14 +72,14 @@ def local(step):
 
 
 def id3v2_tag(frames, version=3):
-    """An ID3v2.3/2.4 tag of text frames: (frame id, text, encoding 0 or 3)."""
+    """An ID3v2.3/2.4 tag of text frames: (frame id, text, encoding 0 to 3)."""
     def size(n, synchsafe):
         if synchsafe:
             return bytes([(n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f])
         return struct.pack('>I', n)
     body = b''
     for fid, text, enc in frames:
-        data = bytes([enc]) + text.encode('latin-1' if enc == 0 else 'utf-8')
+        data = bytes([enc]) + text.encode(['latin-1', 'utf-16', 'utf-16-be', 'utf-8'][enc])
         body += fid.encode() + size(len(data), version == 4) + b'\x00\x00' + data
     return b'ID3' + bytes([version, 0, 0]) + size(len(body), True) + body
 
@@ -925,6 +925,18 @@ def programs(data):
         ('async-mp3-id3v24', [async_upload(data, 'café.mp3', id3v2_tag([('TIT2', 'Café Song', 3), ('TPE1', 'Zoë', 3),
                                                                          ('TRCK', '7', 3)], version=4)
                                            + mp3_frames(b'\x90\x00', 38), 'audio/mpeg')]),
+        # ID3v2.3 text in UTF-16 with and without a byte order mark, values
+        # separated by nulls (the first non-empty one is used), genres split
+        # at "/" and ";", and titles with parentheses.
+        ('raw-mp3-id3v2-utf16', [raw('utf16.mp3', id3v2_tag([('TIT2', 'Song (Remix) — Über', 1), ('TPE1', 'Café', 2),
+                                                             ('TALB', '\x00First\x00Second', 1), ('TCON', 'Rock/pop/funk; Jazz', 0),
+                                                             ('TRCK', '0\x003/12', 0)])
+                                             + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                 get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-id3v2-utf16', [async_upload(data, 'utf16.mp3', id3v2_tag([('TIT2', 'Song (Remix) — Über', 1),
+                                                                               ('TPE1', 'Café', 2), ('TCON', ' Jazz ', 1)])
+                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                   ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

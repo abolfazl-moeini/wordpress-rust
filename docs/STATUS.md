@@ -54,11 +54,12 @@ capabilities) and M5 (REST reads).
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
-- Media: uploads (EXIF/IPTC and rotation, non-ASCII names, untagged CBR MP3 and
-  H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+- Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
+  text tags in any encoding, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
   media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
-  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 225
-  programs). Refused: local-URL oEmbeds, tagged/VBR media, YouTube/Vimeo.
+  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 230
+  programs). Refused: local-URL oEmbeds, cover art and other ID3 frames,
+  VBR media, YouTube/Vimeo.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
