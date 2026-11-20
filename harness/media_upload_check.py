@@ -1086,6 +1086,48 @@ def programs(data):
                                                 ('GRID', b'o\x00\x01')], version=4)
                                                 + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                             get('/wp/v2/media/{last}&context=edit')]),
+        # AENC, OWNE and COMR keep their values in the frame array: no comment.
+        ('async-mp3-id3v2-commerce-frames', [async_upload(data, 'commerce.mp3', id3v2_raw_tag([
+                                                  ('TIT2', b'\x00Commerce'),
+                                                  ('AENC', b'owner\x00\x00\x01\x00\x02key'),
+                                                  ('OWNE', b'\x00USD1.00\x0020201231Seller'),
+                                                  ('COMR', b'\x00USD1.00/EUR0.90\x0020201231http://x.test\x00\x01'
+                                                           b'Seller\x00\x00image/png\x00\x89PNG'),
+                                                  ('TALB', b'\x00Album')])
+                                                  + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                              ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-signature-frames', [raw('signature24.mp3', id3v2_raw_tag([
+                                                 ('TIT2', b'\x03Signed'),
+                                                 ('SIGN', b'\x05sigdata'),
+                                                 ('ASPI', b'\x00\x00\x00\x10\x00\x00\x01\x00\x00\x03\x08\x01\x02\x03'),
+                                                 ('OWNE', b'\x02USD1.00\x0020201231\xff\xfeS\x00')], version=4)
+                                                 + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                             get('/wp/v2/media/{last}&context=edit')]),
+        # ETCO, SYTC, MLLT and RGAD keep their values in the frame array: no comment.
+        ('async-mp3-id3v2-timing-frames', [async_upload(data, 'timing.mp3', id3v2_raw_tag([
+                                                ('TIT2', b'\x00Timed'),
+                                                ('ETCO', b'\x02\x01\x00\x00\x03\xe8\x02\x00\x00\x07\xd0'),
+                                                ('SYTC', b'\x02\x78\x00\x00\x00\x00\xff\x10\x00\x00\x03\xe8'),
+                                                ('MLLT', b'\x00\x10\x00\x04\x00\x00\x00\x03\xe8\x08\x08\x01\x02\x03\x04'),
+                                                ('RGAD', b'\x3f\x80\x00\x00\x20\x32\x40\x1e'),
+                                                ('TALB', b'\x00Album')])
+                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                            ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-timing-frames', [raw('timing24.mp3', id3v2_raw_tag([
+                                              ('TIT2', b'\x03Timed 2.4'),
+                                              ('RGAD', b'\x3f\x80\x00\x00\x20\x32\x40\x1e'),
+                                              ('ETCO', b'\x01\x01\x00\x00\x00\x00'),
+                                              ('MLLT', b'\x00\x10\x00\x04\x00\x00\x00\x03\xe8\x00\x00')], version=4)
+                                              + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                          get('/wp/v2/media/{last}&context=edit')]),
+        # getID3 only parses SEEK, SIGN and ASPI in ID3v2.4: in 2.3 they are ignored.
+        ('raw-mp3-id3v23-ignored-frames', [raw('ignored23.mp3', id3v2_raw_tag([
+                                               ('TIT2', b'\x00Ignored'),
+                                               ('SEEK', b'\x00\x00\x10\x00'),
+                                               ('SIGN', b'\x05sigdata'),
+                                               ('ASPI', b'\x00\x00\x00\x10\x00\x00\x01\x00\xff\xff\xff\x00')])
+                                               + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                           get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
