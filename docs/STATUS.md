@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-20 (authenticated REST comment and note collections).
+Updated: 2026-11-20 (REST note resolution and reopen writes).
 
 ## Scope and priority
 
@@ -40,7 +40,8 @@ capabilities) and M5 (REST reads).
   author filters and threaded editor notes. Moderation counts exclude notes.
   Post writes cover drafts, revisions, trash and force-delete. Comment writes
   cover create, update, trash and force-delete. When no mail is due, notes
-  can be created too. wp-links-opml.php supports sites without links.
+  can be created too, including empty resolution and reopen replies with
+  `_wp_note_status` metadata. wp-links-opml.php supports sites without links.
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
   builders and canonical redirects (unit postname variant: 420 of 698 sampled
   HTTP cases pass); pretty comment links and speculative-loading scripts.

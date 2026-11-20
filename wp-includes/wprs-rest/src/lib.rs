@@ -15,6 +15,7 @@ pub use comment_deletes::{
     delete_or_trash_comment, set_comment_status, spam_comment, trash_comment, unspam_comment,
     untrash_comment,
 };
+mod comment_note_meta;
 mod comment_writes;
 mod comments;
 mod cron;
@@ -1430,6 +1431,16 @@ fn dispatch<C: RestContext + 'static>(
     let files: &[(Vec<u8>, media_writes::UploadedFile)] =
         multipart.as_ref().map_or(&[], |m| m.files.as_slice());
     if let Some(mut response) = templates::validate_params(route_pattern, method, get)? {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
+    if matches!(method, "POST" | "PUT" | "PATCH")
+        && matches!(
+            route_pattern,
+            "/wp/v2/comments" | r"/wp/v2/comments/(?P<id>[\d]+)"
+        )
+        && let Some(mut response) = comment_note_meta::validate_params(get)
+    {
         response.matched_route = Some(matched.index);
         return Ok(response);
     }

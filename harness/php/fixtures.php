@@ -1288,5 +1288,25 @@ foreach ([
     $add($case, $base . '/?rest_route=/wp/v2/comments' . $query);
     $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+foreach ([
+    'rest-comment-note-resolve-parent' => [$private_note, ['status' => 'approved']],
+    'rest-comment-note-reopen-parent' => [$private_note, ['status' => 'hold']],
+    'rest-comment-note-resolved-reply' => [0, ['status' => 'approved', 'content' => ' ', 'meta' => ['_wp_note_status' => 'resolved']]],
+    'rest-comment-note-reopen-reply' => [0, ['status' => 'hold', 'content' => 'Reopening this thread.', 'meta' => ['_wp_note_status' => 'reopen']]],
+    'rest-comment-note-reopen-empty' => [0, ['meta' => ['_wp_note_status' => 'reopen']]],
+    'rest-comment-note-update-meta' => [$private_note, ['meta' => ['_wp_note_status' => 'resolved']]],
+    'rest-comment-note-update-empty-content' => [$private_note, ['content' => '', 'meta' => ['_wp_note_status' => 'resolved']]],
+    'rest-comment-note-clear-unset-meta' => [$private_note, ['meta' => ['_wp_note_status' => null]]],
+    'rest-comment-note-invalid-empty-reply' => [0, ['content' => '', 'meta' => ['_wp_note_status' => 'invalid']]],
+    'rest-comment-note-invalid-meta' => [0, ['content' => 'Valid note content.', 'meta' => ['_wp_note_status' => 'invalid']]],
+    'rest-comment-note-invalid-meta-type' => [$private_note, ['meta' => ['_wp_note_status' => 1]]],
+    'rest-comment-note-invalid-meta-container' => [$private_note, ['meta' => 'resolved']],
+] as $case => [$note_id, $body]) {
+    if (!$note_id) {
+        $body += ['post' => $ids['private'], 'parent' => $private_note, 'type' => 'note'];
+    }
+    $add($case, $base . '/?rest_route=/wp/v2/comments' . ($note_id ? '/' . $note_id : ''));
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $logged_in_cookie], 'wp_nonce_user' => 1, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

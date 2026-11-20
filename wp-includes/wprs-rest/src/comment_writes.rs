@@ -1,12 +1,11 @@
 //! WP_REST_Comments_Controller::create_item_permissions_check, create_item
 //! and update_item for ordinary comments: `post`, `parent`, `content`,
 //! `author`, `author_name`, `author_email`, `author_url`, `author_ip`,
-//! `author_user_agent`, `date`, `date_gmt` and `status`. Notes and `meta`
-//! refuse, as do
-//! password-protected posts and arguments that would fail validation.
+//! `author_user_agent`, `date`, `date_gmt` and `status`, and note resolution
+//! metadata. Password-protected posts still refuse.
 use crate::{
     CommentInsert, NewRestComment, Outcome, RestContext, RestError, RestErrorResponse,
-    RestResponse, require_unhooked, unsupported,
+    RestResponse, comment_note_meta, require_unhooked, unsupported,
 };
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
@@ -24,7 +23,7 @@ fn arg<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
 
 /// The ported arguments; anything else this controller reads refuses.
 fn check_args(args: &PhpArray) -> Result<(), RestError> {
-    for name in ["id", "meta", "password"] {
+    for name in ["id", "password"] {
         if arg(args, name).is_some() {
             return unsupported(format!("REST comment creation with `{name}`"));
         }
@@ -337,6 +336,8 @@ fn trim(bytes: &[u8]) -> Vec<u8> {
 /// create_item (permission already checked).
 pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     check_args(args)?;
+    let note_status = comment_note_meta::value(args);
+    comment_note_meta::check_hooks(ctx, note_status)?;
     for hook in [
         "rest_preprocess_comment",
         "allow_empty_comment",
@@ -392,7 +393,9 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
         && empty(&comment.email)
         && empty(&comment.url);
     // check_is_comment_content_allowed (allow_empty_comment is unhooked).
-    if comment.content.is_empty() {
+    if comment.content.is_empty()
+        && !(comment.note && note_status.is_some_and(comment_note_meta::is_resolution))
+    {
         return bad_request("rest_comment_content_invalid", "Invalid comment content.");
     }
     match dates {
@@ -468,6 +471,9 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     if let Some(Value::String(status)) = arg(args, "status") {
         handle_status_param(ctx, &sanitize_key(status), id)?;
     }
+    if let Some(error) = comment_note_meta::update(ctx, id, note_status)? {
+        return Ok(Ok(error));
+    }
     let Some(row) = crate::comments::get_comment(ctx, id)? else {
         return Ok(Err(RestErrorResponse {
             code: "rest_comment_failed_create",
@@ -494,11 +500,13 @@ pub(crate) fn update<C: RestContext>(
     matched: &crate::Matched,
     args: &PhpArray,
 ) -> Outcome {
-    for name in ["meta", "password", "type"] {
+    for name in ["password", "type"] {
         if arg(args, name).is_some() {
             return unsupported(format!("REST comment updates with `{name}`"));
         }
     }
+    let note_status = comment_note_meta::value(args);
+    comment_note_meta::check_hooks(ctx, note_status)?;
     int_arg(args, "author")?;
     for name in [
         "content",
@@ -602,6 +610,9 @@ pub(crate) fn update<C: RestContext>(
     }
     if let Some(Value::String(status)) = arg(args, "status") {
         handle_status_param(ctx, &sanitize_key(status), id)?;
+    }
+    if let Some(error) = comment_note_meta::update(ctx, id, note_status)? {
+        return Ok(Ok(error));
     }
     let Some(row) = crate::comments::get_comment(ctx, id)? else {
         return unsupported("an updated comment that disappeared");

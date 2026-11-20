@@ -391,17 +391,7 @@ pub(crate) fn prepare_item_in<C: RestContext>(
             Value::Array(urls)
         }
     };
-    let note_status = {
-        let prefix = ctx.table_prefix();
-        let rows = ctx.query_column(&format!(
-            "SELECT meta_value FROM {prefix}commentmeta WHERE comment_id = {id} AND meta_key = '_wp_note_status' ORDER BY meta_id ASC LIMIT 1"
-        ))?;
-        match rows.into_iter().next() {
-            None => Value::Null,
-            Some(v) if v == b"resolved" || v == b"reopen" => Value::String(v),
-            Some(_) => return unsupported("invalid _wp_note_status values"),
-        }
-    };
+    let meta = crate::comment_note_meta::response(ctx, id)?;
     let mut fields = vec![
         ("id", Value::Int(id)),
         ("post", Value::Int(int(&field(comment, "comment_post_ID")))),
@@ -442,7 +432,7 @@ pub(crate) fn prepare_item_in<C: RestContext>(
         ("status", text(&status(&field(comment, "comment_approved")))),
         ("type", text(&kind)),
         ("author_avatar_urls", avatars),
-        ("meta", assoc(vec![("_wp_note_status", note_status)])),
+        ("meta", meta),
     ]);
     let data = assoc(fields);
     let mut response = RestResponse::new(data);
