@@ -189,6 +189,14 @@ impl Request {
     pub(crate) fn request(&self, name: &str) -> Option<Vec<u8>> {
         bytes(&self.post, name).or_else(|| bytes(&self.get, name))
     }
+    /// $_REQUEST[ $name ] as bytes, slashed as wp_magic_quotes() leaves it, for
+    /// callers that wp_unslash() it exactly once.
+    pub(crate) fn request_slashed(&self, name: &str) -> Option<Vec<u8>> {
+        match self.request_value_slashed(name) {
+            Some(Value::String(s)) => Some(s),
+            _ => None,
+        }
+    }
     /// $_REQUEST[ $name ] with any value type.
     pub(crate) fn request_value(&self, name: &str) -> Option<Value> {
         get(&self.post, name).or_else(|| get(&self.get, name))
@@ -465,7 +473,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
 
 /// wp_get_raw_referer() from the form field.
 fn raw_referer(request: &Request) -> Result<Option<Vec<u8>>> {
-    match request.request("_wp_http_referer") {
+    match request.request_slashed("_wp_http_referer") {
         Some(r) if !r.is_empty() => Ok(Some(unslash(&r))),
         _ => unsupported("options.php without _wp_http_referer (the HTTP Referer header)"),
     }
@@ -477,6 +485,12 @@ fn wp_get_referer(ctx: &Ctx, referer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>
         return Ok(None);
     };
     if referer == ctx.request_uri {
+        return Ok(None);
+    }
+    let Some(referer) = crate::login::validate_redirect_sanitized(&referer) else {
+        return unsupported("referers with multibyte characters");
+    };
+    if referer.is_empty() {
         return Ok(None);
     }
     // wp_validate_redirect() keeps a root-relative path as it is.

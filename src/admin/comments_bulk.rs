@@ -84,18 +84,22 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, query: &str) -> Result<Op
     require_unhooked(ctx, "check_admin_referer")?;
     if !verify_nonce(ctx, &request, "bulk-comments")? {
         let referer = request
-            .request("_wp_http_referer")
+            .request_slashed("_wp_http_referer")
             .filter(|v| !v.is_empty())
             .map(|v| unslash(&v))
             .or_else(|| ctx.http_referer.clone());
         return nonce_ays(ctx, admin, referer.as_deref()).map(Some);
     }
     let pagegen = request
-        .request("pagegen_timestamp")
+        .request_slashed("pagegen_timestamp")
         .filter(|v| !v.is_empty());
     // $comment_ids, as (the value implode() prints, the ID).
     let comment_ids: Vec<(Vec<u8>, i64)> = if doaction == b"delete_all" && pagegen.is_some() {
-        let status = unslash(&request.request("comment_status").unwrap_or_default());
+        let status = unslash(
+            &request
+                .request_slashed("comment_status")
+                .unwrap_or_default(),
+        );
         let time = unslash(&pagegen.unwrap_or_default());
         let plain = |v: &[u8]| {
             v.iter()

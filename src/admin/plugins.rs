@@ -312,7 +312,7 @@ fn check_referer(
 ) -> Result<Option<Response>> {
     require_unhooked(ctx, "check_admin_referer")?;
     let nonce = request
-        .request("_wpnonce")
+        .request_slashed("_wpnonce")
         .map(|n| unslash(&n))
         .unwrap_or_default();
     if super::media_ajax::verify_nonce(ctx, &nonce, &lossy(action))? {

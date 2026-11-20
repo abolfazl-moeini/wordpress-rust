@@ -52,6 +52,13 @@ pub(crate) fn validated(ctx: &mut Ctx, referer: Vec<u8>) -> Result<Option<Vec<u8
     if referer.is_empty() {
         return Ok(None);
     }
+    // wp_sanitize_redirect( trim( $location ) ).
+    let Some(referer) = crate::login::validate_redirect_sanitized(&referer) else {
+        return unsupported("comment.php referers with multibyte characters");
+    };
+    if referer.is_empty() {
+        return Ok(None);
+    }
     let home = super::page::option_bytes(ctx, "home")?;
     let origin_end = home
         .iter()
@@ -80,7 +87,7 @@ pub(crate) fn validated(ctx: &mut Ctx, referer: Vec<u8>) -> Result<Option<Vec<u8
 /// is the current request.
 pub(crate) fn wp_get_referer(ctx: &mut Ctx, request: &Request) -> Result<Option<Vec<u8>>> {
     let raw = match request
-        .request("_wp_http_referer")
+        .request_slashed("_wp_http_referer")
         .filter(|v| !v.is_empty())
     {
         Some(value) => unslash(&value),
@@ -148,7 +155,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Res
     require_unhooked(ctx, "check_admin_referer")?;
     if !verify_nonce(ctx, request, &nonce_action)? {
         let referer = request
-            .request("_wp_http_referer")
+            .request_slashed("_wp_http_referer")
             .filter(|v| !v.is_empty())
             .map(|v| unslash(&v))
             .or_else(|| ctx.http_referer.clone());
@@ -166,7 +173,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Res
     }
     let referer = wp_get_referer(ctx, request)?;
     let original = match request
-        .request("_wp_original_http_referer")
+        .request_slashed("_wp_original_http_referer")
         .filter(|v| !v.is_empty())
     {
         Some(value) => validated(ctx, unslash(&value))?,

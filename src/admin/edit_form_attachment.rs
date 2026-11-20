@@ -1164,7 +1164,7 @@ pub(crate) fn edit_post(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let field_of = |name: &str| request.request(name).map(|v| unslash(&v));
+    let field_of = |name: &str| request.request_slashed(name).map(|v| unslash(&v));
     // check_admin_referer( 'update-post_' . $post_id ).
     let nonce = field_of("_wpnonce").unwrap_or_default();
     if !super::media_ajax::verify_nonce(ctx, &nonce, &format!("update-post_{id}"))? {
