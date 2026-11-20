@@ -249,6 +249,41 @@ PSEUDO_STYLES = {
     },
 }
 
+VARIATION_STATE_CONTENT = (
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"className":"is-style-outline"} -->'
+    '<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button">Go</a></div>'
+    '<!-- /wp:button --></div><!-- /wp:buttons -->'
+    '<!-- wp:quote {"className":"is-style-plain"} --><blockquote class="wp-block-quote is-style-plain">'
+    '<!-- wp:paragraph --><p>Said <a href="/">here</a></p><!-- /wp:paragraph --></blockquote><!-- /wp:quote -->'
+)
+VARIATION_STATE_STYLES = {
+    'blocks': {
+        'core/button': {
+            'variations': {
+                'outline': {
+                    'color': {'text': '#101010'},
+                    ':hover': {'color': {'background': '#202020', 'text': '#fefefe'},
+                               'border': {'color': '#212121', 'width': '1px', 'style': 'solid'}},
+                    ':focus': {'color': {'text': '#303030'}},
+                    '@mobile': {'color': {'background': '#404040'}, 'css': 'outline:2px dashed blue',
+                                ':hover': {'color': {'text': '#505050'}}},
+                    '@tablet': {'border': {'radius': '9px'}, ':active': {'color': {'background': '#606060'}}},
+                },
+            },
+        },
+        'core/quote': {
+            'variations': {
+                'plain': {
+                    'color': {'background': '#707070'},
+                    '@tablet': {'typography': {'fontSize': '13px'},
+                                'elements': {'link': {'color': {'text': '#808080'},
+                                                      ':hover': {'color': {'text': '#909090'}}}}},
+                },
+            },
+        },
+    },
+}
+
 VISIBILITY_CONTENT = (
     '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"tablet":false,"mobile":false,"desktop":true}}}} -->'
     '<p class="lead">Hidden on small screens</p><!-- /wp:paragraph -->'
@@ -434,6 +469,15 @@ SAVES = [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': PSEUDO_STYLES}),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': PSEUDO_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > block style variation states: :hover/:focus pseudo states and
+    # @mobile/@tablet breakpoints inside a variation (base, feature, pseudo,
+    # custom CSS and nested element rules in media queries).
+    ('save-variation-states', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': VARIATION_STATE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VARIATION_STATE_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
     ('save-site-identity', [
