@@ -1,7 +1,6 @@
 //! blocks/latest-posts.php::render_block_core_latest_posts.
 //!
-//! Featured images for posts that have a thumbnail and the `full_post`
-//! content mode refuse explicitly; every other branch is ported.
+//! Featured images for posts that have a thumbnail refuse explicitly.
 use crate::blocks::{escape_html, escaped, wrapper};
 use crate::{ThemeContext, ThemeError};
 use std::sync::Arc;
@@ -167,11 +166,6 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     if matches!(attrs.get(&key("categories")), Some(Value::String(_))) {
         return unsupported("latest-posts string categories");
     }
-    if truthy(&attrs, &["displayPostContent"])
-        && matches!(attrs.get(&key("displayPostContentRadio")), Some(Value::String(s)) if s == b"full_post")
-    {
-        return unsupported("latest-posts full post content");
-    }
     let excerpt_length = get(&attrs, "excerptLength");
     let length = match &excerpt_length {
         Value::Int(n) => *n,
@@ -336,7 +330,33 @@ fn items<C: ThemeContext>(
             out.extend(excerpt);
             out.extend(b"</div>");
         }
+        if truthy(attrs, &["displayPostContent"])
+            && matches!(attrs.get(&key("displayPostContentRadio")), Some(Value::String(s)) if s == b"full_post")
+        {
+            let body = full_content(ctx, post)?;
+            out.extend(b"<div class=\"wp-block-latest-posts__post-full-content\">");
+            out.extend(content::replace(&body, b"]]>", b"]]&gt;"));
+            out.extend(b"</div>");
+        }
         out.extend(b"</li>\n");
     }
     Ok(out)
+}
+
+fn full_content<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
+    if content::post_password_required(ctx, post) {
+        return Ok(b"This content is password protected.".to_vec());
+    }
+    let id = post_id(post);
+    if ctx.theme_state().rendering_latest_posts.contains(&id) {
+        return Ok(Vec::new());
+    }
+    ctx.theme_state().rendering_latest_posts.push(id);
+    let result = content::apply_block_content_filters(
+        ctx,
+        &content::field(post, "post_content"),
+        b"latest-posts",
+    );
+    ctx.theme_state().rendering_latest_posts.pop();
+    Ok(result?)
 }
