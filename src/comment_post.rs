@@ -1226,6 +1226,16 @@ fn update_comment_count(ctx: &mut Ctx, post_id: i64) -> Result<()> {
     Ok(())
 }
 
+/// prepare_item_for_database's comment_author_IP without `author_ip`:
+/// REMOTE_ADDR when rest_is_ip_address accepts it, else 127.0.0.1.
+fn rest_remote_ip(ctx: &Ctx) -> Vec<u8> {
+    ctx.request_ip
+        .clone()
+        .filter(|ip| ip.parse::<std::net::IpAddr>().is_ok())
+        .unwrap_or_else(|| "127.0.0.1".into())
+        .into_bytes()
+}
+
 /// WP_REST_Comments_Controller::create_item's write: wp_allow_comment on
 /// the unslashed comment, then wp_filter_comment( wp_slash( ... ) ) and
 /// wp_insert_comment. No comment_post action runs, so no notification.
@@ -1234,13 +1244,10 @@ pub(crate) fn insert_rest_comment(
     comment: &wprs_rest::NewRestComment,
 ) -> Result<wprs_rest::CommentInsert> {
     require_unhooked(ctx, OBJECT_HOOKS)?;
-    // REMOTE_ADDR when rest_is_ip_address accepts it, else 127.0.0.1.
-    let ip = ctx
-        .request_ip
-        .clone()
-        .filter(|ip| ip.parse::<std::net::IpAddr>().is_ok())
-        .unwrap_or_else(|| "127.0.0.1".into())
-        .into_bytes();
+    let ip = match &comment.ip {
+        Some(ip) => ip.clone(),
+        None => rest_remote_ip(ctx),
+    };
     let date = match &comment.date {
         Some(date) => date.clone(),
         None => wprs_theme::date::current_time_mysql(ctx, false)
@@ -1315,13 +1322,14 @@ pub(crate) fn update_rest_comment(
     // wp_update_comment adds wp_filter_kses when the comment's author lacks it.
     let kses = !can(ctx, b"unfiltered_html", &[])?
         || !user_can(ctx, stored_user, b"unfiltered_html", &[]).map_err(|e| e.to_string())?;
-    let ip = ctx
-        .request_ip
+    let ip = match &update.ip {
+        Some(ip) => ip.clone(),
+        None => rest_remote_ip(ctx),
+    };
+    let agent = update
+        .agent
         .clone()
-        .filter(|ip| ip.parse::<std::net::IpAddr>().is_ok())
-        .unwrap_or_else(|| "127.0.0.1".into())
-        .into_bytes();
-    let agent = ctx.user_agent.clone().filter(|a| !a.is_empty());
+        .or_else(|| ctx.user_agent.clone().filter(|a| !a.is_empty()));
     // array_merge( wp_slash( $comment ), wp_slash( $prepared_args ) ).
     let slashed = |v: Vec<u8>| addslashes(&v);
     let data = CommentData {

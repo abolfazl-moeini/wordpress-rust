@@ -150,6 +150,10 @@ pub trait RestContext:
     fn request_body(&self) -> (&[u8], Option<&[u8]>) {
         (&[], None)
     }
+    /// `$_SERVER['REMOTE_ADDR']`.
+    fn remote_addr(&self) -> Option<Vec<u8>> {
+        None
+    }
     /// A request header by lower-case name (`$_SERVER['HTTP_*']`).
     fn request_header(&self, _name: &str) -> Option<Vec<u8>> {
         None
@@ -219,6 +223,10 @@ pub struct RestCommentUpdate {
     pub parent: Option<i64>,
     /// comment_date (wp_update_comment recomputes the GMT date from it).
     pub date: Option<Vec<u8>>,
+    /// A moderator's `author_ip` (else REMOTE_ADDR or 127.0.0.1).
+    pub ip: Option<Vec<u8>>,
+    /// The sanitized `author_user_agent` (else the User-Agent header).
+    pub agent: Option<Vec<u8>>,
 }
 
 /// A REST comment ready for wp_allow_comment (unslashed values).
@@ -232,6 +240,8 @@ pub struct NewRestComment {
     pub url: Vec<u8>,
     pub content: Vec<u8>,
     pub agent: Vec<u8>,
+    /// A moderator's `author_ip` (else REMOTE_ADDR or 127.0.0.1).
+    pub ip: Option<Vec<u8>>,
     /// comment_date when the request set one (else the current local time).
     pub date: Option<Vec<u8>>,
     pub date_gmt: Vec<u8>,

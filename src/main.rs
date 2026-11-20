@@ -2261,6 +2261,9 @@ impl wprs_rest::RestContext for Ctx {
     fn request_body(&self) -> (&[u8], Option<&[u8]>) {
         (&self.rest_body.0, self.rest_body.1.as_deref())
     }
+    fn remote_addr(&self) -> Option<Vec<u8>> {
+        self.request_ip.clone().map(String::into_bytes)
+    }
     fn request_header(&self, name: &str) -> Option<Vec<u8>> {
         self.request_headers
             .iter()

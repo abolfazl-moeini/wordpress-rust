@@ -1196,5 +1196,16 @@ foreach ([
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// REST comment author_ip and author_user_agent.
+foreach ([
+    'rest-comment-create-admin-ip-agent' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'With IP', 'author_ip' => '10.1.2.3', 'author_user_agent' => ' Agent <b>X</b> 1.0 '], $logged_in_cookie, 1],
+    'rest-comment-create-admin-agent-zero' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Zero agent', 'author_user_agent' => '0'], $logged_in_cookie, 1],
+    'rest-comment-create-subscriber-other-ip' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Other IP', 'author_ip' => '10.1.2.3'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-subscriber-own-ip' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Own IP', 'author_ip' => '127.0.0.1', 'author_user_agent' => 'Subscriber agent'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-update-ip-agent' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['author_ip' => '192.168.0.9', 'author_user_agent' => 'Updated <i>agent</i>'], $logged_in_cookie, 1],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

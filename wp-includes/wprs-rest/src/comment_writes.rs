@@ -1,7 +1,8 @@
 //! WP_REST_Comments_Controller::create_item_permissions_check, create_item
 //! and update_item for ordinary comments: `post`, `parent`, `content`,
-//! `author`, `author_name`, `author_email`, `author_url` and `status`.
-//! Notes, `author_ip`, `author_user_agent`, dates and `meta` refuse, as do
+//! `author`, `author_name`, `author_email`, `author_url`, `author_ip`,
+//! `author_user_agent`, `date`, `date_gmt` and `status`. Notes and `meta`
+//! refuse, as do
 //! password-protected posts and arguments that would fail validation.
 use crate::{
     CommentInsert, NewRestComment, Outcome, RestContext, RestError, RestErrorResponse,
@@ -23,7 +24,7 @@ fn arg<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
 
 /// The ported arguments; anything else this controller reads refuses.
 fn check_args(args: &PhpArray) -> Result<(), RestError> {
-    for name in ["id", "author_ip", "author_user_agent", "meta", "password"] {
+    for name in ["id", "meta", "password"] {
         if arg(args, name).is_some() {
             return unsupported(format!("REST comment creation with `{name}`"));
         }
@@ -38,6 +39,8 @@ fn check_args(args: &PhpArray) -> Result<(), RestError> {
         "author_name",
         "author_email",
         "author_url",
+        "author_ip",
+        "author_user_agent",
         "status",
     ] {
         match arg(args, name) {
@@ -45,6 +48,7 @@ fn check_args(args: &PhpArray) -> Result<(), RestError> {
             Some(_) => return unsupported(format!("REST comment `{name}` outside strings")),
         }
     }
+    ip_arg(args)?;
     for name in ["post", "parent", "author"] {
         int_arg(args, name)?;
     }
@@ -105,6 +109,36 @@ fn dates_arg<C: RestContext>(
         }
     }
     Ok(None)
+}
+
+/// `author_ip`, whose schema format is `ip`. Dotted-quad IPv4 addresses
+/// pass rest_is_ip_address; other values refuse rather than mirror its
+/// IPv6 checker or the rest_invalid_param details.
+fn ip_arg(args: &PhpArray) -> Result<Option<Vec<u8>>, RestError> {
+    let Some(Value::String(ip)) = arg(args, "author_ip") else {
+        return Ok(None);
+    };
+    let ipv4 = std::str::from_utf8(ip)
+        .ok()
+        .is_some_and(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok());
+    if !ipv4 {
+        return unsupported("REST comment author_ip values other than IPv4 addresses");
+    }
+    Ok(Some(ip.clone()))
+}
+
+/// `author_user_agent` through its sanitize_text_field callback; an empty()
+/// result falls back to the User-Agent header.
+fn agent_arg<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Result<Option<Vec<u8>>, RestError> {
+    let Some(Value::String(agent)) = arg(args, "author_user_agent") else {
+        return Ok(None);
+    };
+    match wprs_formatting::text::sanitize_text_field(ctx, Value::String(agent.clone())) {
+        Ok(Value::String(agent)) if !agent.is_empty() && agent != b"0" => Ok(Some(agent)),
+        Ok(Value::String(_)) => Ok(None),
+        Ok(_) => unsupported("non-string sanitize_text_field result"),
+        Err(e) => unsupported(format!("author_user_agent sanitization: {e:?}")),
+    }
 }
 
 /// `author_name` through its sanitize_text_field callback.
@@ -185,6 +219,11 @@ pub(crate) fn create_permission<C: RestContext>(
             "Sorry, you are not allowed to edit 'author' for comments.",
         ),
         (
+            "author_ip",
+            "rest_comment_invalid_author_ip",
+            "Sorry, you are not allowed to edit 'author_ip' for comments.",
+        ),
+        (
             "status",
             "rest_comment_invalid_status",
             "Sorry, you are not allowed to edit 'status' for comments.",
@@ -192,7 +231,17 @@ pub(crate) fn create_permission<C: RestContext>(
     ] {
         let forbidden = arg(args, name).is_some()
             && !moderator
-            && (name != "author" || int_arg(args, "author")? != user);
+            && match name {
+                "author" => int_arg(args, "author")? != user,
+                // empty( $_SERVER['REMOTE_ADDR'] ) or a different string.
+                "author_ip" => {
+                    let remote = ctx.remote_addr().unwrap_or_default();
+                    remote.is_empty()
+                        || remote == b"0"
+                        || ip_arg(args)?.is_some_and(|ip| ip != remote)
+                }
+                _ => true,
+            };
         if forbidden {
             return Ok(Err(RestErrorResponse {
                 code,
@@ -297,6 +346,12 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     }
     if let Some(name) = name_arg(ctx, args)? {
         comment.author = name;
+    }
+    if crate::can(ctx, b"moderate_comments", &[])? {
+        comment.ip = ip_arg(args)?;
+    }
+    if let Some(agent) = agent_arg(ctx, args)? {
+        comment.agent = agent;
     }
     if let Some(email) = email_arg(ctx, args)? {
         comment.email = email;
@@ -414,14 +469,7 @@ pub(crate) fn update<C: RestContext>(
     matched: &crate::Matched,
     args: &PhpArray,
 ) -> Outcome {
-    for name in [
-        "author_ip",
-        "author_user_agent",
-        "meta",
-        "post",
-        "password",
-        "type",
-    ] {
+    for name in ["meta", "post", "password", "type"] {
         if arg(args, name).is_some() {
             return unsupported(format!("REST comment updates with `{name}`"));
         }
@@ -432,6 +480,8 @@ pub(crate) fn update<C: RestContext>(
         "author_name",
         "author_email",
         "author_url",
+        "author_ip",
+        "author_user_agent",
         "status",
     ] {
         match arg(args, name) {
@@ -439,6 +489,7 @@ pub(crate) fn update<C: RestContext>(
             Some(_) => return unsupported(format!("REST comment `{name}` outside strings")),
         }
     }
+    ip_arg(args)?;
     for hook in [
         "rest_preprocess_comment",
         "allow_empty_comment",
@@ -475,6 +526,10 @@ pub(crate) fn update<C: RestContext>(
     if let Some(name) = name_arg(ctx, args)? {
         update.author = Some(name);
     }
+    if crate::can(ctx, b"moderate_comments", &[])? {
+        update.ip = ip_arg(args)?;
+    }
+    update.agent = agent_arg(ctx, args)?;
     if let Some(email) = email_arg(ctx, args)? {
         update.email = Some(email);
     }
