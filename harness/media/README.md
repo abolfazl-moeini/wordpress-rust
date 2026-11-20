@@ -11,3 +11,7 @@ made with ffmpeg 7 (lavfi colour source, libx264, `-movflags +faststart
 The `-aac-` clips add an AAC audio track (`-c:a aac`, `-flags:a +bitexact`):
 64x48-aac-mono (1 s, 10 fps, 64 kb/s) and 320x240-aac-stereo (2 s, 10 fps,
 128 kb/s, 48 kHz).
+
+The `-tail` clips keep ffmpeg's default layout (moov after mdat, no
+faststart; same flags otherwise plus `-flags:v +bitexact`): 64x48-tail (1 s,
+5 fps, red) and 96x64-tail (2 s, 10 fps, blue).

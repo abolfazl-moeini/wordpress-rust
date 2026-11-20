@@ -2432,7 +2432,10 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     let names: Vec<&[u8]> = top.iter().map(|(k, _)| k.as_slice()).collect();
     let layout_ok = matches!(
         names.as_slice(),
-        [b"ftyp", b"moov", b"mdat"] | [b"ftyp", b"moov", b"free", b"mdat"]
+        [b"ftyp", b"moov", b"mdat"]
+            | [b"ftyp", b"moov", b"free", b"mdat"]
+            | [b"ftyp", b"mdat", b"moov"]
+            | [b"ftyp", b"free", b"mdat", b"moov"]
     );
     if !layout_ok {
         return unsupported("MP4 files with other top-level layouts");
@@ -2487,7 +2490,10 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     let playtime = f64::from(duration) / f64::from(time_scale);
     // ( avdataend - avdataoffset ) * 8 / playtime_seconds; with an audio
     // track the video's share is what the audio bitrate leaves.
-    let bitrate = mdat.len() as f64 * 8.0 / playtime;
+    // getID3 takes the data from the media data atom's payload to the end of
+    // the file, so a movie atom after it counts too.
+    let mdat_start = (mdat.as_ptr() as usize).saturating_sub(data.as_ptr() as usize);
+    let bitrate = data.len().saturating_sub(mdat_start) as f64 * 8.0 / playtime;
     let video_bitrate = match &audio {
         None => bitrate as i64,
         Some(a) if bitrate > f64::from(a.bitrate) => (bitrate - f64::from(a.bitrate)) as i64,
