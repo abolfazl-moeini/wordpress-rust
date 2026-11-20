@@ -904,29 +904,7 @@ pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) 
     let Some(Value::Array(meta)) = args.get(&Key::from_bytes(b"meta".to_vec())) else {
         return unsupported("REST user updates without a meta object");
     };
-    if meta
-        .iter()
-        .any(|(k, _)| *k != Key::from_bytes(b"persisted_preferences".to_vec()))
-    {
-        return unsupported("REST user meta updates other than persisted preferences");
-    }
-    let preferences = match meta.get(&Key::from_bytes(b"persisted_preferences".to_vec())) {
-        None => None,
-        Some(Value::Array(p)) => Some(p.clone()),
-        Some(_) => return unsupported("persisted preferences outside objects"),
-    };
-    if let Some(preferences) = &preferences {
-        match preferences.get(&Key::from_bytes(b"_modified".to_vec())) {
-            None => {}
-            Some(Value::String(date)) if is_rest_date(date) => {
-                // rest_sanitize_value_from_schema: date-time is sanitize_text_field.
-                if !date.iter().all(|c| c.is_ascii_graphic()) {
-                    return unsupported("persisted preference dates sanitize_text_field changes");
-                }
-            }
-            Some(_) => return unsupported("persisted preference dates the schema rejects"),
-        }
-    }
+    let preferences = persisted_preferences(meta)?;
     for hook in [
         "rest_insert_user",
         "rest_after_insert_user",
@@ -947,38 +925,93 @@ pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) 
     };
     update_user_noop(ctx, &user)?;
     if let Some(preferences) = preferences {
-        let key = format!("{prefix}persisted_preferences");
-        let value = Value::Array(preferences);
-        let stored = ctx.query_column(&format!(
-            "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id"
-        ))?;
-        let same = stored.len() == 1 && wprs_php::storage::decode_stored(&stored[0]) == value;
-        if !same {
-            require_unhooked(ctx, &format!("sanitize_user_meta_{key}"))?;
-            // register_meta()'s default auth callback (__return_true) sits on
-            // auth_user_meta_{key}; map_meta_cap( 'edit_user_meta' ) applies it.
-            if !crate::can(
-                ctx,
-                b"edit_user_meta",
-                &[Value::Int(id), text(key.as_bytes())],
-            )? {
-                return Ok(Err(RestErrorResponse {
-                    code: "rest_cannot_update",
-                    message: "Sorry, you are not allowed to edit the persisted_preferences custom field.",
-                    status: crate::auth_required_code(ctx),
-                }));
-            }
-            wprs_model::meta::update(
-                ctx,
-                wprs_model::meta::MetaType::User,
-                id as u64,
-                key.as_bytes(),
-                value,
-            )
-            .map_err(|e| RestError::Unsupported(format!("user meta update: {e:?}")))?;
+        if let Some(error) = write_persisted_preferences(ctx, id, preferences)? {
+            return Ok(Err(error));
         }
     } else {
         return unsupported("deleting persisted preferences");
     }
     Ok(Ok(prepare_item_edit(ctx, &user)?))
+}
+
+/// Checks the `meta` object of a user write: only `persisted_preferences` (the
+/// one registered user meta) is ported, as an object with an optional
+/// `_modified` date. `Ok(None)` is a `meta` object without it.
+pub(crate) fn persisted_preferences(meta: &PhpArray) -> Result<Option<PhpArray>, RestError> {
+    if meta
+        .iter()
+        .any(|(k, _)| *k != Key::from_bytes(b"persisted_preferences".to_vec()))
+    {
+        return Err(RestError::Unsupported(
+            "REST user meta updates other than persisted preferences".into(),
+        ));
+    }
+    let preferences = match meta.get(&Key::from_bytes(b"persisted_preferences".to_vec())) {
+        None => None,
+        Some(Value::Array(p)) => Some(p.clone()),
+        Some(_) => {
+            return Err(RestError::Unsupported(
+                "persisted preferences outside objects".into(),
+            ));
+        }
+    };
+    if let Some(preferences) = &preferences {
+        match preferences.get(&Key::from_bytes(b"_modified".to_vec())) {
+            None => {}
+            Some(Value::String(date)) if is_rest_date(date) => {
+                // rest_sanitize_value_from_schema: date-time is sanitize_text_field.
+                if !date.iter().all(|c| c.is_ascii_graphic()) {
+                    return Err(RestError::Unsupported(
+                        "persisted preference dates sanitize_text_field changes".into(),
+                    ));
+                }
+            }
+            Some(_) => {
+                return Err(RestError::Unsupported(
+                    "persisted preference dates the schema rejects".into(),
+                ));
+            }
+        }
+    }
+    Ok(preferences)
+}
+
+/// WP_REST_Meta_Fields::update_value() for `persisted_preferences`.
+pub(crate) fn write_persisted_preferences<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    preferences: PhpArray,
+) -> Result<Option<RestErrorResponse>, RestError> {
+    let prefix = ctx.table_prefix();
+    let key = format!("{prefix}persisted_preferences");
+    let value = Value::Array(preferences);
+    let stored = ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id"
+    ))?;
+    if stored.len() == 1 && wprs_php::storage::decode_stored(&stored[0]) == value {
+        return Ok(None);
+    }
+    require_unhooked(ctx, &format!("sanitize_user_meta_{key}"))?;
+    // register_meta()'s default auth callback (__return_true) sits on
+    // auth_user_meta_{key}; map_meta_cap( 'edit_user_meta' ) applies it.
+    if !crate::can(
+        ctx,
+        b"edit_user_meta",
+        &[Value::Int(id), text(key.as_bytes())],
+    )? {
+        return Ok(Some(RestErrorResponse {
+            code: "rest_cannot_update",
+            message: "Sorry, you are not allowed to edit the persisted_preferences custom field.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    wprs_model::meta::update(
+        ctx,
+        wprs_model::meta::MetaType::User,
+        id as u64,
+        key.as_bytes(),
+        value,
+    )
+    .map_err(|e| RestError::Unsupported(format!("user meta update: {e:?}")))?;
+    Ok(None)
 }

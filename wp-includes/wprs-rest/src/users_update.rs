@@ -189,11 +189,15 @@ pub(crate) fn update_for<C: RestContext>(ctx: &mut C, id: i64, args: &PhpArray) 
         email_changed,
         field("locale"),
     )?;
-    if let Some(Value::Array(meta)) = args.get(&key("meta"))
-        && !meta.is_empty()
-    {
-        return unsupported("REST user meta updates");
-    }
+    let preferences = match args.get(&key("meta")) {
+        Some(Value::Array(meta)) if !meta.is_empty() => {
+            match crate::users::persisted_preferences(meta)? {
+                Some(preferences) => Some(preferences),
+                None => return unsupported("deleting persisted preferences"),
+            }
+        }
+        _ => None,
+    };
     for hook in [
         "rest_pre_insert_user",
         "rest_insert_user",
@@ -228,6 +232,11 @@ pub(crate) fn update_for<C: RestContext>(ctx: &mut C, id: i64, args: &PhpArray) 
     send_notices(ctx, notices, field("email"))?;
     for role in assigned_roles {
         add_role(ctx, id as u64, &role).map_err(format_error)?;
+    }
+    if let Some(preferences) = preferences
+        && let Some(error) = crate::users::write_persisted_preferences(ctx, id, preferences)?
+    {
+        return Ok(Err(error));
     }
     let prefix = ctx.table_prefix();
     let user = ctx

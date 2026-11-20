@@ -27,6 +27,11 @@ UPDATES = {
     'update-password': ({'password': 'New-only password 2027!'}, ['author', 'editor']),
     'update-credentials': ({'password': "It's a new one 2027!", 'email': 'Rest_Editor_Both@example.test',
                             'slug': 'rest-editor-both', 'name': 'Both Changed'}, ['author', 'editor']),
+    'update-preferences': ({'meta': {'persisted_preferences': {
+        '_modified': '2026-11-20T10:00:00.000Z', 'core': {'editorMode': 'text', 'fixedToolbar': True}}}},
+        ['author', 'editor']),
+    'update-preferences-profile': ({'first_name': 'Pref', 'meta': {'persisted_preferences': {
+        'core/edit-post': {'welcomeGuide': False}}}}, ['author', 'editor']),
     # PUT /wp/v2/users/me as the administrator.
     'update-me-profile': ({
         'name': 'Admin "Co" <b>Boss</b>', 'first_name': 'Ad & Co', 'last_name': "O'Min",
@@ -57,6 +62,8 @@ PROGRAMS = {
     'no-roles': ({'roles': []}, []),
     # wp_insert_user() hashes the wp_slash()ed password: quotes count (REST refuses backslashes).
     'password-quotes': ({'password': 'It\'s a "tricky" pass 2026!'}, ['subscriber']),
+    'preferences': ({'meta': {'persisted_preferences': {'_modified': '2026-11-20T10:00:00.000Z',
+                                                        'core': {'fixedToolbar': True}}}}, ['subscriber']),
     'profile-and-roles': ({
         'slug': 'admin', 'first_name': 'Jo & Co', 'last_name': "D'Arcy",
         'nickname': '  <b>JD</b>  ', 'description': '<b>Bio</b><script>text</script>',
