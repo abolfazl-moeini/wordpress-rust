@@ -819,6 +819,7 @@ fn flex_gap(gap: &Json, fallback: &Json) -> Result<String, ThemeError> {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn grid_styles(
     styles: &mut StyleStore,
     selector: &str,
