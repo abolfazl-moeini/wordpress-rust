@@ -563,6 +563,16 @@ pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>)
     }
     let head = crate::script_modules::head(ctx)?;
     let mut foot = crate::script_modules::footer(ctx)?;
+    foot.extend(script_module_data(ctx)?);
+    if ctx.theme_state().lightbox_overlay {
+        foot.extend(crate::lightbox::overlay(ctx)?);
+    }
+    Ok((head, foot))
+}
+
+/// print_script_module_data (wp_footer, priority 10).
+pub(crate) fn script_module_data<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let mut foot = Vec::new();
     // print_script_module_data: script_module_data_{$id} for every queued
     // or imported module; only the interactivity data is ported.
     let queue = ctx.theme_state().script_modules.clone();
@@ -595,10 +605,7 @@ pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>)
             foot.extend(b"\n</script>\n");
         }
     }
-    if ctx.theme_state().lightbox_overlay {
-        foot.extend(crate::lightbox::overlay(ctx)?);
-    }
-    Ok((head, foot))
+    Ok(foot)
 }
 
 /// _print_emoji_detection_script.

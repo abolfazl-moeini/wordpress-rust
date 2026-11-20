@@ -395,6 +395,67 @@ pub fn register_defaults<C: ThemeContext + 'static>(ctx: &mut C) {
         10,
         hoist_late_printed_styles,
     );
+    // block-supports/duotone.php: add_action( 'wp_footer', [ 'WP_Duotone',
+    // 'output_footer_assets' ], 10 ), registered ahead of the theme's hooks.
+    add(
+        ctx,
+        "wp_footer",
+        "WP_Duotone::output_footer_assets",
+        10,
+        duotone_footer_assets,
+    );
+    // wp-settings.php: add_action( 'after_setup_theme', [ wp_script_modules(),
+    // 'add_hooks' ] ), ahead of the theme's own after_setup_theme callbacks.
+    add(
+        ctx,
+        "after_setup_theme",
+        "WP_Script_Modules::add_hooks",
+        10,
+        add_script_module_hooks,
+    );
+}
+
+/// WP_Script_Modules::add_hooks() for a classic theme: the import map,
+/// enqueued modules, preloads and module data, all at wp_footer priority 10
+/// and registered after the theme's functions.php hooks (one callback here;
+/// the a11y callback is refused by the printing code when it would print).
+fn add_script_module_hooks<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
+    add(
+        ctx,
+        "wp_footer",
+        "wprs_script_modules_footer",
+        10,
+        script_modules_footer,
+    );
+    Ok(())
+}
+
+/// WP_Duotone::output_footer_assets() for a classic theme: the SVG filter
+/// definitions, then the block filter CSS as the core-block-supports-duotone
+/// style, which prints with the late styles.
+fn duotone_footer_assets<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let css = crate::duotone::block_stylesheet(ctx);
+    let svg = crate::duotone::output_footer_assets(ctx)?;
+    echo(ctx, svg);
+    if css.is_empty() {
+        return Ok(());
+    }
+    let handle = "core-block-supports-duotone";
+    wp_register_style(ctx, handle, None, &[], None, "all");
+    wp_add_inline_style(ctx, handle, &css);
+    enqueue_style(ctx, handle)
+}
+
+/// print_import_map, print_enqueued_script_modules,
+/// print_script_module_preloads and print_script_module_data.
+fn script_modules_footer<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    if ctx.theme_state().script_modules.is_empty() {
+        return Ok(());
+    }
+    let mut out = crate::script_modules::classic_footer(ctx)?;
+    out.extend(page::script_module_data(ctx)?);
+    echo(ctx, out);
+    Ok(())
 }
 
 fn main_query<C: ThemeContext>(ctx: &mut C) -> Result<WpQuery, ThemeError> {
@@ -1325,9 +1386,38 @@ fn enqueue_stored_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError>
     Ok(())
 }
 
+/// wp_render_block_style_variation_support_styles() registers the
+/// block-style-variation-styles handle while blocks render, after
+/// wp_enqueue_block_style_variation_styles() (wp_enqueue_scripts, priority 1)
+/// queued it: WP_Styles keeps the queued handle and prints it with the late
+/// styles once registered. It sits first in the queue, ahead of every handle
+/// enqueued at a later priority.
+fn enqueue_block_style_variation_styles<C: ThemeContext>(ctx: &mut C) {
+    let variations = ctx.theme_state().variation_styles.clone();
+    const HANDLE: &str = "block-style-variation-styles";
+    if variations.is_empty()
+        || assets(ctx)
+            .styles
+            .registered
+            .iter()
+            .any(|s| s.handle == HANDLE)
+    {
+        return;
+    }
+    let mut style = Styles::inline_only(HANDLE);
+    style.deps = vec!["wp-block-library".into(), "global-styles".into()];
+    style.after = variations;
+    let styles = &mut assets(ctx).styles;
+    styles.register(style);
+    if !styles.queue.iter().any(|h| h == HANDLE) {
+        styles.queue.insert(0, HANDLE.into());
+    }
+}
+
 /// The block style handles block rendering enqueued (WP_Block::render's
 /// wp_enqueue_style() calls), added to the classic queue.
 fn sync_block_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    enqueue_block_style_variation_styles(ctx);
     let site = page::site_url(ctx, "")?;
     for handle in ctx.render_state().enqueued_styles.clone() {
         if assets(ctx).styles.queue.contains(&handle) {
