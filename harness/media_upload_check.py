@@ -937,6 +937,30 @@ def programs(data):
                                                                                ('TPE1', 'Café', 2), ('TCON', ' Jazz ', 1)])
                                                 + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                    ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        # Genre references: "(n)" and bare numbers looked up in getID3's
+        # ID3v1 table (R&B through wp_kses_post), "((" unescaped.
+        ('async-mp3-id3v2-genre-refs', [async_upload(data, 'genres.mp3', id3v2_tag([('TIT2', 'Refs', 0), ('TCON', '(14)Eurodisco', 0)])
+                                                     + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-genre-refs', [raw('genres.mp3', id3v2_tag([('TCON', '(55)((I think...)', 3)], version=4)
+                                                     + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                       get('/wp/v2/media/{last}&context=edit')]),
+        # Every named text frame becomes metadata (length aside), unnamed
+        # ones are ignored, and a 2.4 recording time supplies the year.
+        ('raw-mp3-id3v24-text-frames', [raw('frames.mp3', id3v2_tag([('TIT2', 'Frames', 3), ('TPE2', 'The Ensemble', 3),
+                                                                      ('TCOM', 'A. Composer', 3), ('TPOS', '1/2', 3),
+                                                                      ('TQQQ', 'unnamed', 3), ('TLEN', '1000', 3),
+                                                                      ('TDRC', '2021-05-01', 3), ('TBPM', '120', 3)], version=4)
+                                                    + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        get('/wp/v2/media/{last}&context=edit')]),
+        # COMM frames: the first non-empty comment text, whatever its
+        # description, is the comment.
+        ('async-mp3-id3v2-comment', [async_upload(data, 'comment.mp3', id3v2_tag([('TIT2', 'Commented', 0),
+                                                                                   ('COMM', 'engdesc\x000', 0),
+                                                                                   ('COMM', 'eng\x00Recorded live, 2024.', 0),
+                                                                                   ('COMM', 'engother\x00Second', 0)])
+                                                  + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                     ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

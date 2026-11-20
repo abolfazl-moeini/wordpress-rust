@@ -96,12 +96,62 @@ fn playtime_string(seconds: f64) -> String {
 /// The text frames this port reads from an ID3v2 tag, with getID3's
 /// comment names.
 const TEXT_FRAMES: &[(&[u8; 4], &str)] = &[
-    (b"TIT2", "title"),
-    (b"TPE1", "artist"),
     (b"TALB", "album"),
-    (b"TYER", "year"),
-    (b"TRCK", "track_number"),
+    (b"TBPM", "bpm"),
+    (b"TCMP", "part_of_a_compilation"),
+    (b"TCOM", "composer"),
     (b"TCON", "genre"),
+    (b"TCOP", "copyright_message"),
+    (b"TDAT", "date"),
+    (b"TDEN", "encoding_time"),
+    (b"TDLY", "playlist_delay"),
+    (b"TDOR", "original_release_time"),
+    (b"TDRC", "recording_time"),
+    (b"TDRL", "release_time"),
+    (b"TDTG", "tagging_time"),
+    (b"TENC", "encoded_by"),
+    (b"TEXT", "lyricist"),
+    (b"TFLT", "file_type"),
+    (b"TIME", "time"),
+    (b"TIPL", "involved_people_list"),
+    (b"TIT1", "content_group_description"),
+    (b"TIT2", "title"),
+    (b"TIT3", "subtitle"),
+    (b"TKEY", "initial_key"),
+    (b"TLAN", "language"),
+    (b"TLEN", "length"),
+    (b"TMCL", "musician_credits_list"),
+    (b"TMED", "media_type"),
+    (b"TMOO", "mood"),
+    (b"TOAL", "original_album"),
+    (b"TOFN", "original_filename"),
+    (b"TOLY", "original_lyricist"),
+    (b"TOPE", "original_artist"),
+    (b"TORY", "original_year"),
+    (b"TOWN", "file_owner"),
+    (b"TPE1", "artist"),
+    (b"TPE2", "band"),
+    (b"TPE3", "conductor"),
+    (b"TPE4", "remixer"),
+    (b"TPOS", "part_of_a_set"),
+    (b"TPRO", "produced_notice"),
+    (b"TPUB", "publisher"),
+    (b"TRCK", "track_number"),
+    (b"TRDA", "recording_dates"),
+    (b"TRSN", "internet_radio_station_name"),
+    (b"TRSO", "internet_radio_station_owner"),
+    (b"TSIZ", "size"),
+    (b"TSO2", "album_artist_sort_order"),
+    (b"TSOA", "album_sort_order"),
+    (b"TSOC", "composer_sort_order"),
+    (b"TSOP", "performer_sort_order"),
+    (b"TSOT", "title_sort_order"),
+    (b"TSRC", "isrc"),
+    (b"TSSE", "encoder_settings"),
+    (b"TSST", "set_subtitle"),
+    (b"TYER", "year"),
+    (b"TFEA", "featured_artist"),
+    (b"TSTU", "recording_studio"),
 ];
 
 /// getID3's module.tag.id3v2 for an ID3v2.3/2.4 tag without flags or an
@@ -160,16 +210,39 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
         let Some(frame) = body.get(at + 10..at + 10 + length) else {
             return unsupported("truncated ID3v2 frames");
         };
+        if id == b"COMM" {
+            if let Some(text) = comment_text(version, frame)?
+                && !comments.iter().any(|(n, _)| *n == "comment")
+            {
+                if text.contains(['<', '&', '>']) {
+                    return unsupported("ID3v2 comments with markup");
+                }
+                comments.push(("comment", text));
+            }
+            at += 10 + length;
+            continue;
+        }
         let Some((_, name)) = TEXT_FRAMES.iter().find(|(fid, _)| fid.as_slice() == id) else {
-            return unsupported("ID3v2 frames other than the common text frames");
+            if id[0] == b'T'
+                && id != b"TXXX"
+                && id[1..]
+                    .iter()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+            {
+                // A text frame without a FrameNameShortLookup() name adds
+                // no comment.
+                at += 10 + length;
+                continue;
+            }
+            return unsupported("ID3v2 frames other than text frames");
         };
         let Some((&encoding, text)) = frame.split_first() else {
             return unsupported("empty ID3v2 text frames");
         };
         for value in text_values(encoding, text)? {
             // wp_kses_post() leaves other text as it is.
-            if value.contains(['<', '&', '>']) || (*name == "genre" && value.contains('(')) {
-                return unsupported("ID3v2 text with genre references or markup");
+            if value.contains(['<', '&', '>']) {
+                return unsupported("ID3v2 text with markup");
             }
             if *name == "genre" {
                 genres.extend(parse_genre(version, &value)?);
@@ -203,13 +276,287 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
     if let Some(total) = total {
         comments.push(("totaltracks", total));
     }
+    // A missing year comes from the first four digits of recording_time.
+    if !comments.iter().any(|(n, _)| *n == "year")
+        && let Some((_, time)) = comments.iter().find(|(n, _)| *n == "recording_time")
+    {
+        let time = time.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']);
+        if time.len() >= 4 && time.as_bytes()[..4].iter().all(u8::is_ascii_digit) {
+            let year = time[..4].to_string();
+            comments.push(("year", year));
+        }
+    }
     Ok((10 + size, comments))
 }
 
-/// getid3_id3v2::ParseID3v2GenreString for one TCON value without
-/// parentheses: ID3v2.3's "/" and ";" separators (keeping the slashed
-/// genre names it lists), trimmed, falsy elements dropped. Numeric genre
-/// references refuse.
+/// getid3_id3v1::ArrayOfGenres( true ): the ID3v1 genres with SCMPX's
+/// extensions (240-254), by number.
+const GENRES: [Option<&str>; 256] = [
+    Some("Blues"),
+    Some("Classic Rock"),
+    Some("Country"),
+    Some("Dance"),
+    Some("Disco"),
+    Some("Funk"),
+    Some("Grunge"),
+    Some("Hip-Hop"),
+    Some("Jazz"),
+    Some("Metal"),
+    Some("New Age"),
+    Some("Oldies"),
+    Some("Other"),
+    Some("Pop"),
+    Some("R&B"),
+    Some("Rap"),
+    Some("Reggae"),
+    Some("Rock"),
+    Some("Techno"),
+    Some("Industrial"),
+    Some("Alternative"),
+    Some("Ska"),
+    Some("Death Metal"),
+    Some("Pranks"),
+    Some("Soundtrack"),
+    Some("Euro-Techno"),
+    Some("Ambient"),
+    Some("Trip-Hop"),
+    Some("Vocal"),
+    Some("Jazz+Funk"),
+    Some("Fusion"),
+    Some("Trance"),
+    Some("Classical"),
+    Some("Instrumental"),
+    Some("Acid"),
+    Some("House"),
+    Some("Game"),
+    Some("Sound Clip"),
+    Some("Gospel"),
+    Some("Noise"),
+    Some("Alt. Rock"),
+    Some("Bass"),
+    Some("Soul"),
+    Some("Punk"),
+    Some("Space"),
+    Some("Meditative"),
+    Some("Instrumental Pop"),
+    Some("Instrumental Rock"),
+    Some("Ethnic"),
+    Some("Gothic"),
+    Some("Darkwave"),
+    Some("Techno-Industrial"),
+    Some("Electronic"),
+    Some("Pop-Folk"),
+    Some("Eurodance"),
+    Some("Dream"),
+    Some("Southern Rock"),
+    Some("Comedy"),
+    Some("Cult"),
+    Some("Gangsta Rap"),
+    Some("Top 40"),
+    Some("Christian Rap"),
+    Some("Pop/Funk"),
+    Some("Jungle"),
+    Some("Native American"),
+    Some("Cabaret"),
+    Some("New Wave"),
+    Some("Psychedelic"),
+    Some("Rave"),
+    Some("Showtunes"),
+    Some("Trailer"),
+    Some("Lo-Fi"),
+    Some("Tribal"),
+    Some("Acid Punk"),
+    Some("Acid Jazz"),
+    Some("Polka"),
+    Some("Retro"),
+    Some("Musical"),
+    Some("Rock & Roll"),
+    Some("Hard Rock"),
+    Some("Folk"),
+    Some("Folk/Rock"),
+    Some("National Folk"),
+    Some("Swing"),
+    Some("Fast-Fusion"),
+    Some("Bebob"),
+    Some("Latin"),
+    Some("Revival"),
+    Some("Celtic"),
+    Some("Bluegrass"),
+    Some("Avantgarde"),
+    Some("Gothic Rock"),
+    Some("Progressive Rock"),
+    Some("Psychedelic Rock"),
+    Some("Symphonic Rock"),
+    Some("Slow Rock"),
+    Some("Big Band"),
+    Some("Chorus"),
+    Some("Easy Listening"),
+    Some("Acoustic"),
+    Some("Humour"),
+    Some("Speech"),
+    Some("Chanson"),
+    Some("Opera"),
+    Some("Chamber Music"),
+    Some("Sonata"),
+    Some("Symphony"),
+    Some("Booty Bass"),
+    Some("Primus"),
+    Some("Porn Groove"),
+    Some("Satire"),
+    Some("Slow Jam"),
+    Some("Club"),
+    Some("Tango"),
+    Some("Samba"),
+    Some("Folklore"),
+    Some("Ballad"),
+    Some("Power Ballad"),
+    Some("Rhythmic Soul"),
+    Some("Freestyle"),
+    Some("Duet"),
+    Some("Punk Rock"),
+    Some("Drum Solo"),
+    Some("A Cappella"),
+    Some("Euro-House"),
+    Some("Dance Hall"),
+    Some("Goa"),
+    Some("Drum & Bass"),
+    Some("Club-House"),
+    Some("Hardcore"),
+    Some("Terror"),
+    Some("Indie"),
+    Some("BritPop"),
+    Some("Negerpunk"),
+    Some("Polsk Punk"),
+    Some("Beat"),
+    Some("Christian Gangsta Rap"),
+    Some("Heavy Metal"),
+    Some("Black Metal"),
+    Some("Crossover"),
+    Some("Contemporary Christian"),
+    Some("Christian Rock"),
+    Some("Merengue"),
+    Some("Salsa"),
+    Some("Thrash Metal"),
+    Some("Anime"),
+    Some("JPop"),
+    Some("Synthpop"),
+    Some("Abstract"),
+    Some("Art Rock"),
+    Some("Baroque"),
+    Some("Bhangra"),
+    Some("Big Beat"),
+    Some("Breakbeat"),
+    Some("Chillout"),
+    Some("Downtempo"),
+    Some("Dub"),
+    Some("EBM"),
+    Some("Eclectic"),
+    Some("Electro"),
+    Some("Electroclash"),
+    Some("Emo"),
+    Some("Experimental"),
+    Some("Garage"),
+    Some("Global"),
+    Some("IDM"),
+    Some("Illbient"),
+    Some("Industro-Goth"),
+    Some("Jam Band"),
+    Some("Krautrock"),
+    Some("Leftfield"),
+    Some("Lounge"),
+    Some("Math Rock"),
+    Some("New Romantic"),
+    Some("Nu-Breakz"),
+    Some("Post-Punk"),
+    Some("Post-Rock"),
+    Some("Psytrance"),
+    Some("Shoegaze"),
+    Some("Space Rock"),
+    Some("Trop Rock"),
+    Some("World Music"),
+    Some("Neoclassical"),
+    Some("Audiobook"),
+    Some("Audio Theatre"),
+    Some("Neue Deutsche Welle"),
+    Some("Podcast"),
+    Some("Indie-Rock"),
+    Some("G-Funk"),
+    Some("Dubstep"),
+    Some("Garage Rock"),
+    Some("Psybient"),
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    Some("Sacred"),
+    Some("Northern Europe"),
+    Some("Irish & Scottish"),
+    Some("Scotland"),
+    Some("Ethnic Europe"),
+    Some("Enka"),
+    Some("Children's Song"),
+    Some("Japanese Sky"),
+    Some("Japanese Heavy Rock"),
+    Some("Japanese Doom Rock"),
+    Some("Japanese J-POP"),
+    Some("Japanese Seiyu"),
+    Some("Japanese Ambient Techno"),
+    Some("Japanese Moemoe"),
+    Some("Japanese Tokusatsu"),
+    Some("Unknown"),
+];
+
+/// getid3_id3v2::ParseID3v2GenreString for one TCON value: ID3v2.3's "/"
+/// and ";" separators (keeping the slashed genre names it lists), "(n)"
+/// references when no separator was found, trimmed, falsy elements
+/// dropped, one to three digits looked up with
+/// getid3_id3v1::LookupGenreName() and "((" unescaped. A number with no
+/// genre (LookupGenreName() false) refuses. The names are what
+/// wp_kses_post() makes of them ("R&amp;B").
 fn parse_genre(version: u8, value: &str) -> Result<Vec<String>, MediaError> {
     let mut genre = value.to_string();
     if version == 3 {
@@ -221,6 +568,9 @@ fn parse_genre(version: u8, value: &str) -> Result<Vec<String>, MediaError> {
         }
         genre = genre.replace(';', "\0");
     }
+    if !genre.contains('\0') {
+        genre = genre_references(&genre);
+    }
     let mut out = Vec::new();
     for element in genre.split('\0') {
         let element = element.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']);
@@ -228,11 +578,44 @@ fn parse_genre(version: u8, value: &str) -> Result<Vec<String>, MediaError> {
             continue;
         }
         if element.len() <= 3 && element.bytes().all(|b| b.is_ascii_digit()) {
-            return unsupported("numeric ID3v2 genre references");
+            let id: usize = element.parse().unwrap_or(usize::MAX);
+            match GENRES.get(id).copied().flatten() {
+                Some(name) => out.push(name.replace('&', "&amp;")),
+                None => return unsupported("ID3v2 genre numbers without a genre"),
+            }
+        } else {
+            out.push(element.replace("((", "("));
         }
-        out.push(element.to_string());
     }
     Ok(out)
+}
+
+/// preg_replace( '#\(([0-9]{1,3})\)#', '$1' . "\x00", $genre ).
+fn genre_references(genre: &str) -> String {
+    let bytes = genre.as_bytes();
+    let mut out = String::new();
+    let mut at = 0;
+    let mut copied = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'(' {
+            let digits = bytes[at + 1..]
+                .iter()
+                .take(3)
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            if digits > 0 && bytes.get(at + 1 + digits) == Some(&b')') {
+                out.push_str(&genre[copied..at]);
+                out.push_str(&genre[at + 1..at + 1 + digits]);
+                out.push('\0');
+                at += digits + 2;
+                copied = at;
+                continue;
+            }
+        }
+        at += 1;
+    }
+    out.push_str(&genre[copied..]);
+    out
 }
 
 /// str_ireplace( $search, $replace, $subject ) for an ASCII search string.
@@ -248,6 +631,53 @@ fn replace_ascii_ci(subject: &str, search: &str, replace: &str) -> String {
     }
     out.push_str(&subject[at..]);
     out
+}
+
+/// getID3's COMM branch: the text after the language and the
+/// terminated description (with its "strpos() fooled" step), the
+/// terminator removed and converted as a whole; None when getID3 adds no
+/// comment (a frame under 5 bytes, empty or "0" text). The description
+/// only keys the list, so the first comment is the first frame's text.
+fn comment_text(version: u8, frame: &[u8]) -> Result<Option<String>, MediaError> {
+    if frame.len() < 5 {
+        return Ok(None);
+    }
+    let encoding = frame[0];
+    if encoding > 3 || (version == 3 && encoding > 1) {
+        return unsupported("ID3v2 comments with invalid text encodings");
+    }
+    let terminator: &[u8] = if matches!(encoding, 1 | 2) {
+        &[0, 0]
+    } else {
+        &[0]
+    };
+    let Some(found) = frame[4..]
+        .windows(terminator.len())
+        .position(|w| w == terminator)
+    else {
+        return unsupported("ID3v2 comments without a description terminator");
+    };
+    let mut end = 4 + found;
+    if frame.get(end + terminator.len()) == Some(&0) {
+        end += 1;
+    }
+    let text = frame.get(end + terminator.len()..).unwrap_or_default();
+    let text = text.strip_suffix(terminator).unwrap_or(text);
+    if text.is_empty() || text == b"0" {
+        return Ok(None);
+    }
+    let value = match encoding {
+        0 => text.iter().map(|b| char::from(*b)).collect::<String>(),
+        3 => match std::str::from_utf8(text) {
+            Ok(t) => t.to_string(),
+            Err(_) => return unsupported("invalid UTF-8 ID3v2 comments"),
+        },
+        _ => utf16(encoding, text)?,
+    };
+    if value.contains('\0') {
+        return unsupported("ID3v2 comments with nulls");
+    }
+    Ok(Some(value))
 }
 
 /// getID3 module.tag.id3v2 for a T??? frame body after its encoding byte:
@@ -404,9 +834,15 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
         ),
     ];
     // wp_add_id3_tag_data(): the id3v2 comments (first value of each).
+    // Every list is non-empty; `length` is skipped and an existing key keeps
+    // its place.
     for (name, value) in comments {
-        if !value.is_empty() && value != "0" {
-            out.push((name, AudioValue::Text(value)));
+        if name == "length" {
+            continue;
+        }
+        match out.iter_mut().find(|(n, _)| *n == name) {
+            Some(slot) => slot.1 = AudioValue::Text(value),
+            None => out.push((name, AudioValue::Text(value))),
         }
     }
     Ok(out)
@@ -677,7 +1113,68 @@ mod tests {
             ["rock", "Pop/Funk"]
         );
         assert_eq!(parse_genre(4, "A/B").unwrap(), ["A/B"]);
-        assert!(parse_genre(3, "17").is_err());
+        assert_eq!(parse_genre(3, "17").unwrap(), ["Rock"]);
+        assert_eq!(
+            parse_genre(3, "(14)Eurodisco").unwrap(),
+            ["R&amp;B", "Eurodisco"]
+        );
+        assert_eq!(
+            parse_genre(4, "(51)(39)").unwrap(),
+            ["Techno-Industrial", "Noise"]
+        );
+        assert_eq!(
+            parse_genre(3, "(55)((I think...)").unwrap(),
+            ["Dream", "(I think...)"]
+        );
+        assert_eq!(parse_genre(3, "(17)/Pop").unwrap(), ["(17)", "Pop"]);
+        assert!(parse_genre(3, "200").is_err());
         assert!(audio_tags(&tag(3, &[(b"TIT2", vec![1, 0xff, 0xfe, 0x00, 0xd8])])).is_err());
+    }
+
+    #[test]
+    fn other_text_frames() {
+        let latin = |t: &str| [&[0u8][..], t.as_bytes()].concat();
+        let data = tag(
+            4,
+            &[
+                (b"TPE2", latin("Band")),
+                (b"TQQQ", latin("ignored")),
+                (b"TLEN", latin("1000")),
+                (b"TDRC", latin(" 2021-05-01")),
+            ],
+        );
+        assert_eq!(
+            audio_tags(&data).unwrap(),
+            vec![
+                ("band", "Band".to_string()),
+                ("length", "1000".to_string()),
+                ("recording_time", " 2021-05-01".to_string()),
+                ("year", "2021".to_string()),
+            ]
+        );
+        assert!(audio_tags(&tag(4, &[(b"TXXX", latin("x"))])).is_err());
+    }
+
+    #[test]
+    fn comment_frames() {
+        let comm = |enc: u8, rest: &[u8]| [&[enc][..], b"eng", rest].concat();
+        let utf16 = [
+            &[0xffu8, 0xfe, 0, 0][..],
+            &[0xff, 0xfe, b'H', 0, b'i', 0, 0, 0],
+        ]
+        .concat();
+        let data = tag(
+            3,
+            &[
+                (b"COMM", comm(0, b"desc\x000")),
+                (b"COMM", comm(1, &utf16)),
+                (b"COMM", comm(0, b"\x00later")),
+            ],
+        );
+        assert_eq!(
+            audio_tags(&data).unwrap(),
+            vec![("comment", "Hi".to_string())]
+        );
+        assert_eq!(comment_text(3, b"\x00en").unwrap(), None);
     }
 }
