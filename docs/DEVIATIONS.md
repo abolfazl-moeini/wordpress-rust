@@ -315,3 +315,14 @@ the term object it prints depends on unordered query results. wprs answers
 501 for such an export. The harness compares the all-content export after
 splitting the fixture's shared rows off (`harness/admin_core_check.py`,
 `unshared_terms`).
+
+## Asset paths that are not files
+
+The reference web server hands any path that is not a file to index.php, so
+`/wp-includes/js/none.js` or `/wp-content/../wprs.toml` get WordPress's
+canonical redirect (`.../none.js/`) or its 404 page. wprs routes such paths
+(missing files, directories, dot-segment paths) to the front controller.
+A file that exists but is not public (sources, `.php`, theme.json) still
+answers an empty 404. `harness/assets_check.py` therefore accepts a 404 or a
+301 (not followed) for its "private or missing asset" paths; it used to
+require 404 and followed redirects to the reference host.
