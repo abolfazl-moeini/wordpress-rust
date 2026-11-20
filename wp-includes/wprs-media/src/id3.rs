@@ -976,7 +976,8 @@ fn closest_standard_bitrate(bitrate: i64) -> i64 {
 /// GuessEncoderOptions()'s KnownEncoderValues: (abrbitrate_minbitrate or
 /// None for '**', vbr_quality, vbr_method, noise_shaping, stereo_mode,
 /// ath_type, lowpass) to preset.
-const KNOWN_ENCODER_VALUES: &[(Option<u8>, i64, u8, u8, u8, u8, i64, &str)] = &[
+type KnownEncoder = (Option<u8>, i64, u8, u8, u8, u8, i64, &'static str);
+const KNOWN_ENCODER_VALUES: &[KnownEncoder] = &[
     (Some(0xff), 58, 1, 1, 3, 2, 20500, "--alt-preset insane"),
     (Some(0xff), 58, 1, 1, 3, 2, 20600, "--alt-preset insane"),
     (Some(0xff), 57, 1, 1, 3, 4, 20500, "--alt-preset insane"),
@@ -1168,9 +1169,8 @@ fn lame_encoder_options(l: &Lame, mode: &str, bitrate: f64, sample_rate: i64) ->
         }
     }
     let resample = format!(" --resample {sample_rate}");
-    if sample_rate == 44100 && l.source_freq != 1 {
-        options.push_str(&resample);
-    } else if sample_rate == 48000 && l.source_freq != 2 {
+    if (sample_rate == 44100 && l.source_freq != 1) || (sample_rate == 48000 && l.source_freq != 2)
+    {
         options.push_str(&resample);
     } else if sample_rate < 44100 && l.source_freq != 0 {
         let parts: Vec<&str> = options.splitn(4, ' ').collect();
