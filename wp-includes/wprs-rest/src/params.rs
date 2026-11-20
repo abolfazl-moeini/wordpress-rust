@@ -850,7 +850,7 @@ pub(crate) fn validate<C: crate::RestContext>(
     route: &str,
     get: &PhpArray,
 ) -> Result<Result<Query, RestResponse>, RestError> {
-    for special in ["_envelope", "_jsonp", "_method", "_wpnonce", "_pretty"] {
+    for special in ["_method", "_pretty"] {
         if get.get(&key(special)).is_some() {
             return unsupported(format!("REST query parameter {special}"));
         }

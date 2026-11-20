@@ -2228,10 +2228,11 @@ pub fn serve<C: RestContext + 'static>(
         return unsupported("post-password and commenter cookies on REST requests");
     }
     let jsonp_enabled = apply_filters(ctx, "rest_jsonp_enabled", Value::Bool(true), &[]).to_bool();
-    let _ = jsonp_enabled;
-    if get.get(&Key::from_bytes(b"_jsonp".to_vec())).is_some() {
-        return unsupported("REST query parameter _jsonp");
-    }
+    // $_GET['_jsonp'] is a callback only when truthy.
+    let jsonp_callback: Option<Value> = get
+        .get(&Key::from_bytes(b"_jsonp".to_vec()))
+        .filter(|callback| callback.to_bool())
+        .cloned();
     // HTTP method override for clients that can't use PUT/PATCH/DELETE:
     // $_GET['_method'] first, then X-HTTP-Method-Override
     // (WP_REST_Request::set_method upper-cases it).
@@ -2262,11 +2263,16 @@ pub fn serve<C: RestContext + 'static>(
         wprs_options::get(ctx, "blog_charset", None)?,
         "blog_charset",
     )?;
+    let content_type = if jsonp_callback.is_some() && jsonp_enabled {
+        "application/javascript"
+    } else {
+        "application/json"
+    };
     send_header(
         &mut headers,
         "Content-Type",
         format!(
-            "application/json; charset={}",
+            "{content_type}; charset={}",
             String::from_utf8_lossy(&charset)
         ),
     );
@@ -2276,6 +2282,33 @@ pub fn serve<C: RestContext + 'static>(
     }
     send_header(&mut headers, "X-Content-Type-Options", "nosniff".into());
     require_unhooked(ctx, "rest_enabled")?;
+    if let Some(callback) = &jsonp_callback {
+        // wp_check_jsonp_callback: a string of word characters and dots.
+        let failure = if !jsonp_enabled {
+            Some((
+                "rest_callback_disabled",
+                "JSONP support is disabled on this site.",
+            ))
+        } else if !matches!(callback, Value::String(c)
+            if c.iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.')))
+        {
+            Some(("rest_callback_invalid", "Invalid JSONP callback function."))
+        } else {
+            None
+        };
+        if let Some((code, message)) = failure {
+            // json_error(): status 400 and an echoed {code, message}.
+            let body = json::encode(&assoc(vec![
+                ("code", text(code.as_bytes())),
+                ("message", text(message.as_bytes())),
+            ]))?;
+            return Ok(Response {
+                status: 400,
+                headers,
+                body,
+            });
+        }
+    }
     let request = Value::Object {
         class: "WP_REST_Request".into(),
         properties: PhpArray::new(),
@@ -2316,7 +2349,13 @@ pub fn serve<C: RestContext + 'static>(
     let mut logged_in = auth.user_id != 0;
     let mut force_nocache = false;
     let mut auth_error = None;
-    match ctx.wp_nonce_header().map(<[u8]>::to_vec) {
+    // rest_cookie_check_errors: $_REQUEST['_wpnonce'] before X-WP-Nonce.
+    let nonce = match get.get(&Key::from_bytes(b"_wpnonce".to_vec())) {
+        Some(Value::String(nonce)) => Some(nonce.clone()),
+        Some(_) => return unsupported("non-string _wpnonce"),
+        None => ctx.wp_nonce_header().map(<[u8]>::to_vec),
+    };
+    match nonce {
         None => logged_in = false,
         Some(nonce) => {
             let action = text(b"wp_rest");
@@ -2361,6 +2400,32 @@ pub fn serve<C: RestContext + 'static>(
     // (a no-op without `_fields`).
     require_unhooked(ctx, "rest_post_dispatch")?;
     send_allow_header(ctx, &route, &method, get, None, &mut result)?;
+    let enveloped = get.get(&Key::from_bytes(b"_envelope".to_vec())).is_some();
+    if enveloped {
+        if route == oembed::EMBED.as_bytes() {
+            return unsupported("REST _envelope on the oEmbed route");
+        }
+        // envelope_response, then rest_ensure_response: a fresh 200
+        // response whose data is the envelope and which has no headers.
+        require_unhooked(ctx, "rest_envelope_response")?;
+        let envelope_status = result.status;
+        let mut envelope_headers = PhpArray::new();
+        for (name, value) in &result.headers {
+            // The collections pass (int) totals to WP_REST_Response::header.
+            let value = match (name.as_str(), value.parse::<i64>()) {
+                ("X-WP-Total" | "X-WP-TotalPages", Ok(n)) => Value::Int(n),
+                _ => text(value.as_bytes()),
+            };
+            envelope_headers.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        }
+        let body = response_to_data(ctx, get, result)?;
+        result = RestResponse::new(assoc(vec![
+            ("body", body),
+            ("status", Value::Int(i64::from(envelope_status))),
+            ("headers", Value::Array(envelope_headers)),
+        ]));
+        result.links_checked = true;
+    }
     for (name, value) in &result.headers {
         if name == "Set-Cookie" {
             // PHP's setcookie() queues one header per cookie: a handler joins
@@ -2440,7 +2505,12 @@ pub fn serve<C: RestContext + 'static>(
             body: Vec::new(),
         });
     }
-    let data = response_to_data(ctx, get, result)?;
+    let data = if enveloped {
+        // The envelope has no links and `_fields` already applied.
+        result.data
+    } else {
+        response_to_data(ctx, get, result)?
+    };
     // _oembed_rest_pre_serve_request: the oEmbed route's XML format.
     if route == oembed::EMBED.as_bytes()
         && method == "GET"
@@ -2464,7 +2534,16 @@ pub fn serve<C: RestContext + 'static>(
         });
     }
     require_unhooked(ctx, "rest_pre_echo_response")?;
-    let body = json::encode(&data)?;
+    let mut body = json::encode(&data)?;
+    if let Some(Value::String(callback)) = &jsonp_callback {
+        // Prepend '/**/' to mitigate possible JSONP Flash attacks.
+        let mut wrapped = b"/**/".to_vec();
+        wrapped.extend_from_slice(callback);
+        wrapped.push(b'(');
+        wrapped.append(&mut body);
+        wrapped.push(b')');
+        body = wrapped;
+    }
     Ok(Response {
         status,
         headers,

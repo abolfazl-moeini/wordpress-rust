@@ -2112,8 +2112,12 @@ impl wprs_blocks::render::RenderContext for Ctx {
         block: &wprs_blocks::Block,
         content: &[u8],
     ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
-        wprs_theme::blocks::render(self, block, content)
-            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+        // WP_Block::render restores global $post after a render_callback.
+        let global_post = wprs_feeds::FeedContext::feed_state(self).post.clone();
+        let rendered = wprs_theme::blocks::render(self, block, content)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()));
+        wprs_feeds::FeedContext::feed_state(self).post = global_post;
+        rendered
     }
 
     fn theme_block_bindings_source(
