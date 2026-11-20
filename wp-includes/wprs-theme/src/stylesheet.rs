@@ -1086,6 +1086,9 @@ struct StyleNode {
     variations: Vec<VariationNode>,
     /// The unscoped block selector (`css` in the PHP node metadata).
     css: String,
+    /// The block's duotone selector (`duotone` in the PHP node metadata):
+    /// set on block, pseudo and custom-state nodes, not on responsive ones.
+    duotone: Option<String>,
 }
 
 /// A get_block_nodes `variations` entry.
@@ -1119,6 +1122,7 @@ fn style_nodes_with(
         selectors: Value::Null,
         media_query: None,
         variations: Vec::new(),
+        duotone: None,
     };
     if styles["elements"].is_object() {
         for (element, selector) in c["ELEMENTS"].as_object().unwrap() {
@@ -1171,6 +1175,9 @@ fn style_nodes_with(
             }
         }
         let meta = block_meta(name);
+        let duotone = duotone_selector(name, &meta.selector)
+            .as_str()
+            .map(str::to_owned);
         let mut variations = Vec::new();
         if let Some(registered) = registered
             && let Some(names) = block["variations"].as_object()
@@ -1204,6 +1211,7 @@ fn style_nodes_with(
             media_query: None,
             variations: variations.clone(),
             css: meta.selector.clone(),
+            duotone: duotone.clone(),
         });
         // Responsive block nodes: one per breakpoint that has styles, right
         // after the base node (.block{} then @media{.block{}}).
@@ -1232,6 +1240,7 @@ fn style_nodes_with(
                 media_query: Some(query.clone()),
                 variations: variations.clone(),
                 css: meta.selector.clone(),
+                duotone: None,
             });
         }
         // Pseudo selector nodes (.block:hover{} then @media{.block:hover{}}),
@@ -1251,6 +1260,8 @@ fn style_nodes_with(
                 selector: selector.clone(),
                 name: Some(name.clone()),
                 selectors: selectors.clone(),
+                // Only the default pseudo node carries the duotone selector.
+                duotone: media_query.is_none().then(|| duotone.clone()).flatten(),
                 media_query,
                 variations: variations.clone(),
                 css: selector.clone(),
@@ -1291,6 +1302,7 @@ fn style_nodes_with(
                 selectors: meta.selectors.clone(),
                 media_query: None,
                 variations: variations.clone(),
+                duotone: duotone.clone(),
             };
             nodes.push(state_node(
                 vec!["styles", "blocks", name, state],
@@ -1431,11 +1443,18 @@ fn styles_for_node(meta: &StyleNode, data: &Value) -> Result<String, ThemeError>
         }
         _ => compute_style_properties(&node, data)?,
     };
-    if declarations.iter().any(|(n, _)| n == "filter") {
-        return Err(ThemeError::Unsupported(
-            "duotone filter declarations".into(),
-        ));
-    }
+    // 'filter' declarations use the duotone selector; an 'unset' filter
+    // (the site editor clearing a theme filter) renders nothing.
+    let mut declarations_duotone = Vec::new();
+    declarations.retain(|(name, value)| {
+        if name != "filter" {
+            return true;
+        }
+        if value != "unset" {
+            declarations_duotone.push((name.clone(), value.clone()));
+        }
+        false
+    });
     if selector == ".wp-block-separator" {
         let background = declarations
             .iter()
@@ -1462,6 +1481,11 @@ fn styles_for_node(meta: &StyleNode, data: &Value) -> Result<String, ThemeError>
         format!(":root :where({selector})")
     };
     let mut rules = owned_ruleset(&general, &declarations);
+    if let Some(duotone) = &meta.duotone
+        && !declarations_duotone.is_empty()
+    {
+        rules.push_str(&owned_ruleset(duotone, &declarations_duotone));
+    }
     if let Some(name) = &meta.name {
         rules.push_str(&block_layout_styles(name, selector, &node, data)?);
     }
@@ -2089,6 +2113,16 @@ fn duotone_selector(name: &str, root: &str) -> Value {
         }
         _ => Value::Null,
     }
+}
+
+/// get_styles_block_nodes() entries with a duotone selector, as
+/// (block name, node path).
+pub(crate) fn duotone_block_nodes(data: &Value) -> Result<Vec<(String, Vec<String>)>, ThemeError> {
+    Ok(style_nodes(data)?
+        .into_iter()
+        .filter(|node| node.duotone.as_deref().is_some_and(|d| !d.is_empty() && d != "0"))
+        .filter_map(|node| node.name.map(|name| (name, node.path)))
+        .collect())
 }
 
 /// wp_add_global_styles_for_blocks' transient cache entries: for each

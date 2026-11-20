@@ -130,7 +130,8 @@ pub struct ThemeState {
     pub(crate) rendering_latest_posts: Vec<i64>,
     pub rendering_patterns: Vec<String>,
     pub rendering_parts: Vec<String>,
-    pub duotone_enabled: Option<bool>,
+    /// WP_Duotone::$global_styles_block_names (block name, preset slug).
+    pub duotone_block_names: Option<std::sync::Arc<Vec<(String, String)>>>,
     pub global_data: Option<std::sync::Arc<serde_json::Value>>,
     pub layout_styles: layout::StyleStore,
     pub navigation_names: Vec<(Vec<u8>, usize)>,

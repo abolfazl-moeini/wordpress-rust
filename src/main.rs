@@ -2042,8 +2042,11 @@ impl wprs_blocks::render::RenderContext for Ctx {
         wprs_theme::layout::navigation_container(self, block, content)
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
-    fn global_duotone_enabled(&mut self) -> Result<Option<bool>, wprs_blocks::render::RenderError> {
-        wprs_theme::global_styles::duotone_enabled(self)
+    fn global_duotone_enabled(
+        &mut self,
+        block_name: &[u8],
+    ) -> Result<Option<bool>, wprs_blocks::render::RenderError> {
+        wprs_theme::global_styles::has_global_duotone(self, &String::from_utf8_lossy(block_name))
             .map(Some)
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }

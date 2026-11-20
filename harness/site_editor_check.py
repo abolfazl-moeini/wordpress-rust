@@ -306,6 +306,21 @@ BUTTON_WIDTH_STYLES = {
         'core/paragraph': {'typography': {'textIndent': '2em', 'fontSize': '15px'}},
     },
 }
+# Styles > block duotone filters that are not presets: 'unset' renders no
+# rule, other values go to the block's duotone selector (not the general
+# selector), and blocks outside the preset map render untouched.
+DUOTONE_STYLES = {
+    'blocks': {
+        'core/image': {'filter': {'duotone': 'unset'}, 'color': {'background': '#eeeeee'}},
+        'core/cover': {'filter': {'duotone': 'grayscale(1)'}},
+        'core/post-featured-image': {'filter': {'duotone': 'url(#wp-duotone-custom)'}, 'border': {'radius': '4px'}},
+    },
+}
+DUOTONE_CONTENT = (
+    '<!-- wp:image --><figure class="wp-block-image"><img src="https://example.com/a.jpg" alt=""/></figure>'
+    '<!-- /wp:image -->'
+)
+
 BUTTON_WIDTH_CONTENT = (
     '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button -->'
     '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button">One</a></div><!-- /wp:button -->'
@@ -519,6 +534,14 @@ SAVES = [
          {'id': '{gs}', 'settings': BUTTON_WIDTH_SETTINGS, 'styles': BUTTON_WIDTH_STYLES}),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': BUTTON_WIDTH_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > block duotone filters with non-preset values: the stylesheet
+    # moves them to each block's duotone selector and drops 'unset'.
+    ('save-duotone-filters', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': DUOTONE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
     ('save-site-identity', [
