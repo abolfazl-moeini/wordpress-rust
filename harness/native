@@ -124,7 +124,15 @@ def wp(*args, check_missing=False, **kwargs):
         # `wp option get` exits 1 for an absent option; report that as None.
         result = subprocess.run([str(x) for x in command], text=True, capture_output=True)
         return result.stdout.strip() if result.returncode == 0 else None
-    return run(command, **kwargs)
+    # WPRS_WP_TIMING=<file> appends "start seconds command" per call, to
+    # profile where a slow check script spends its time.
+    started = time.time()
+    try:
+        return run(command, **kwargs)
+    finally:
+        if os.environ.get('WPRS_WP_TIMING'):
+            with open(os.environ['WPRS_WP_TIMING'], 'a') as log:
+                log.write('%.3f %.3f %s\n' % (started, time.time() - started, ' '.join(str(a) for a in args)[:150]))
 
 
 def health_marker():

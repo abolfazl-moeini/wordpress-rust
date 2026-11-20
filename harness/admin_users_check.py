@@ -418,6 +418,9 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
     setup_state = local / f'{name}-setup-checkpoint.json'
     admin_payload = local / f'{name}-admin-private.json'
     state = local / f'{name}-state-check.json'
+    # The next program's fixture transfer, run in the previous program's
+    # compare+restore chain when the next program has no setup step.
+    ready = local / f'{name}-ready-check.json'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
@@ -429,8 +432,8 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
         native.wp('eval-file', str(root / 'harness/php/chain.php'),
                   *(json.dumps([str(part) for part in step]) for step in steps))
 
-    def checked(mode):
-        result = json.loads(state.read_text())
+    def checked(mode, path=state):
+        result = json.loads(path.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError(f'{name} screen fixture transfer differs (' + current[0] + ')')
         return result
@@ -516,9 +519,22 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
             # (role, path) GETs sent to both servers once the program's own
             # request is answered; their differences are reported too) and
             # 'before_compare' (a step run before the state comparison).
-            for case, role, method, path, form, *extra in (PROGRAMS if WRITE_SUITE in suites else []):
+            def program_options(program):
+                extra = program[5:]
+                return extra[0] if extra and isinstance(extra[0], dict) else {'setup': extra[0] if extra else None}
+
+            def needs_setup(program):
+                return program[0] in SETUP or bool(program_options(program).get('setup'))
+
+            write_programs = PROGRAMS if WRITE_SUITE in suites else []
+            # True once the previous program's chain has restored the setup
+            # state and transferred it: the transfer this program would run
+            # first, with nothing in between (it has no setup step).
+            transferred = False
+            for index, (case, role, method, path, form, *extra) in enumerate(write_programs):
                 current[0] = case
-                options = extra[0] if extra and isinstance(extra[0], dict) else {'setup': extra[0] if extra else None}
+                options = program_options(write_programs[index])
+                following = index + 1 < len(write_programs) and not needs_setup(write_programs[index + 1])
                 for _attempt in range(3):
                     prepare_program_checkpoint()
                     restored = False
@@ -527,7 +543,11 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                             native.wp('eval', SETUP[case])
                         if options.get('setup'):
                             options['setup'](native, users)
-                        snapshot('transfer')
+                        if transferred:
+                            transferred = False
+                            checked('transfer', ready)
+                        else:
+                            snapshot('transfer')
                         headers = {'Cookie': users[role]['cookie']}
                         for name, value in options.get('headers', {}).items():
                             headers[name] = resolve(value, nonces)
@@ -554,8 +574,12 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                         if stable:
                             errors += problems
                             errors += program_mail(native, root, local, case)
-                            chain([snapshot_php, 'compare', state], [checkpoint_php, 'restore', program_checkpoint])
+                            steps = [[snapshot_php, 'compare', state], [checkpoint_php, 'restore', program_checkpoint]]
+                            if following:
+                                steps.append([snapshot_php, 'transfer', ready])
+                            chain(*steps)
                             restored = True
+                            transferred = following
                             after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
@@ -583,6 +607,7 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
             admin_payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
             setup_state.unlink(missing_ok=True)
+            ready.unlink(missing_ok=True)
             pristine.unlink(missing_ok=True)
     out = []
     if WRITE_SUITE in suites:
