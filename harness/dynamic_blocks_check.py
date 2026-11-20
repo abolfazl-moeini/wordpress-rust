@@ -97,6 +97,25 @@ BLOCKS = {
         '<!-- wp:group {"style":{"@mobile":{"spacing":{"blockGap":"0"}},"@tablet":{"spacing":{"blockGap":"calc(1px)"}}},"layout":{"type":"grid","columnCount":3,"minimumColumnWidth":"10rem"}} --><div class="wp-block-group"><p>a</p></div><!-- /wp:group -->',
         '<!-- wp:group {"style":{"@mobile":{"spacing":{"blockGap":"5px"}}},"layout":{"type":"grid","columnCount":2}} --><div class="wp-block-group"><p>a</p></div><!-- /wp:group -->',
     ],
+    # Viewport (@mobile/@tablet) container layout overrides (wp_get_layout_style viewport_overrides).
+    'layout-viewport': [
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"contentSize":"300px"}}},"layout":{"type":"constrained","contentSize":"600px","wideSize":"900px"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"contentSize":null}},"@tablet":{"layout":{"wideSize":""}}},"layout":{"type":"constrained","contentSize":"600px","wideSize":"900px"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@tablet":{"layout":{"justifyContent":"left"}}},"layout":{"type":"constrained","contentSize":"600px"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"justifyContent":"right","wideSize":"500px"}}},"layout":{"type":"constrained"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"spacing":{"padding":{"left":"1px"}},"@mobile":{"layout":{"contentSize":"20rem"},"spacing":{"blockGap":"2px"}}},"layout":{"type":"constrained"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"orientation":"vertical"}}},"layout":{"type":"flex","justifyContent":"space-between","verticalAlignment":"center"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"flexWrap":"nowrap","justifyContent":"right"}},"@tablet":{"layout":{"verticalAlignment":"stretch"}}},"layout":{"type":"flex"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"justifyContent":"stretch"}}},"layout":{"type":"flex","orientation":"vertical"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"orientation":"horizontal","flexWrap":"wrap"}}},"layout":{"type":"flex","orientation":"vertical","flexWrap":"nowrap"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"columnCount":1}},"@tablet":{"layout":{"columnCount":2,"rowCount":3}}},"layout":{"type":"grid","minimumColumnWidth":"12rem"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"minimumColumnWidth":"8rem"}}},"layout":{"type":"grid","columnCount":3}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"autoFit":true},"spacing":{"blockGap":"1rem"}}},"layout":{"type":"grid","columnCount":3,"minimumColumnWidth":"10rem"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"columnCount":null,"minimumColumnWidth":null}}},"layout":{"type":"grid","columnCount":4}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":{"type":"flex"}}},"layout":{"type":"default"}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:group {"style":{"@mobile":{"layout":[]},"@tablet":{"layout":{"contentSize":"10px"}}},"layout":{"inherit":true}} --><div class="wp-block-group"><p>a</p><p>b</p></div><!-- /wp:group -->',
+        '<!-- wp:columns {"style":{"@mobile":{"layout":{"orientation":"vertical"}}}} --><div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column"><p>a</p></div><!-- /wp:column --></div><!-- /wp:columns -->',
+    ],
     'video': [
         '<!-- wp:video {"id":%s} --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"%s></video></figure><!-- /wp:video -->' % (id, extra)
         for id, extra in [('90101', ''), ('90101', ' style="max-width:100%"'), ('"90101"', ''), ('90102', ''), ('90103', ''),
@@ -136,6 +155,7 @@ PATHS = {
     'block': ['/', '/?p=1', '/?page_id=2'],
     'media-text': ['/', '/?p=1', '/?p=999'],
     'gallery': ['/', '/?p=1'],
+    'layout-viewport': ['/'],
     'video': ['/'],
     'image': ['/'],
     'navigation-overlay-close': ['/'],

@@ -278,16 +278,18 @@ pub fn states<C: ThemeContext>(
         .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
     let style = attr(&block, &["style"])?;
     for (breakpoint, _) in VIEWPORT_MEDIA_QUERIES {
-        // A viewport style of only spacing.blockGap compiles to no state
-        // declarations; wp_render_layout_support_flag() emits its gap.
+        // A viewport style of only layout and spacing.blockGap compiles to
+        // no state declarations (wp_normalize_state_style_for_css_output()
+        // drops layout); wp_render_layout_support_flag() emits both.
         let only_block_gap = |value: &Json| {
             value.as_object().is_some_and(|viewport| {
                 viewport.iter().all(|(key, spacing)| {
-                    key == "spacing"
-                        && (spacing.as_array().is_some_and(Vec::is_empty)
-                            || spacing
-                                .as_object()
-                                .is_some_and(|spacing| spacing.keys().all(|key| key == "blockGap")))
+                    key == "layout"
+                        || key == "spacing"
+                            && (spacing.as_array().is_some_and(Vec::is_empty)
+                                || spacing.as_object().is_some_and(|spacing| {
+                                    spacing.keys().all(|key| key == "blockGap")
+                                }))
                 })
             })
         };
@@ -327,7 +329,16 @@ pub fn render<C: ThemeContext>(
     }
     for breakpoint in ["@mobile", "@tablet"] {
         let style = attr(&block, &["style", breakpoint])?;
-        if style.get("layout").is_some()
+        // Viewport child layouts (wp_get_child_layout_style_rules with
+        // viewport overrides) are not ported yet.
+        let layout = &style["layout"];
+        if !(layout.is_null()
+            || layout.as_array().is_some_and(Vec::is_empty)
+            || layout.as_object().is_some_and(|layout| {
+                !layout
+                    .keys()
+                    .any(|key| CHILD_LAYOUT_KEYS.contains(&key.as_str()))
+            }))
             || !(style["spacing"].is_null()
                 || style["spacing"].is_object()
                 || style["spacing"].as_array().is_some_and(Vec::is_empty))
@@ -513,20 +524,27 @@ pub fn render<C: ThemeContext>(
         fallback.clone(),
         spacing.clone(),
     ];
-    // Viewport (`@mobile`/`@tablet`) blockGap values under the default
-    // breakpoints: isset( $viewport_style['spacing']['blockGap'] ).
-    let mut viewport_gaps = Vec::new();
+    // Viewport (`@mobile`/`@tablet`) container layout and blockGap
+    // overrides under the default breakpoints.
+    let mut viewports = Vec::new();
     for (breakpoint, media_query) in VIEWPORT_MEDIA_QUERIES {
-        let value = attr(&block, &["style", breakpoint, "spacing", "blockGap"])?;
-        if value.is_null() {
+        let style = attr(&block, &["style", breakpoint])?;
+        if !(style.is_object() || style.is_array()) {
             continue;
         }
-        let value = sanitize_gap(value);
-        let mut entry = Map::new();
-        entry.insert("breakpoint".into(), Json::String(breakpoint.into()));
-        entry.insert("blockGap".into(), value.clone());
-        input.push(Json::Object(entry));
-        viewport_gaps.push((media_query, value));
+        let container = viewport_container(&style)?;
+        if !container.is_empty() {
+            input.push(serde_json::json!({"breakpoint": breakpoint, "layout": container}));
+        }
+        let viewport_gap = Some(&style["spacing"]["blockGap"])
+            .filter(|value| !value.is_null())
+            .map(|value| sanitize_gap(value.clone()));
+        if let Some(value) = &viewport_gap {
+            input.push(serde_json::json!({"breakpoint": breakpoint, "blockGap": value}));
+        }
+        if !container.is_empty() || viewport_gap.is_some() {
+            viewports.push((media_query, container, viewport_gap));
+        }
     }
     let input = Json::Array(input);
     let input = serde_json::to_string(&input)
@@ -540,192 +558,36 @@ pub fn render<C: ThemeContext>(
     );
     let selector = format!(".{container}");
     let mut styles = StyleStore::default();
-    match kind {
-        "default" => {
-            if has_gap && !skip_gap {
-                add_gap(&mut styles, &selector, &gap)?;
-            }
-        }
-        "constrained" => {
-            let justify = string(&used, "justifyContent", "center");
-            let content_size = used
-                .get("contentSize")
-                .filter(|value| value.as_str().is_some_and(|value| !value.is_empty()));
-            let wide_size = used
-                .get("wideSize")
-                .filter(|value| value.as_str().is_some_and(|value| !value.is_empty()));
-            if content_size.is_some() || wide_size.is_some() {
-                let content_size =
-                    css_value(content_size.or(wide_size).expect("one constrained size"))?;
-                let wide_size = css_value(
-                    wide_size
-                        .or(used.get("contentSize"))
-                        .expect("one constrained size"),
-                )?;
-                styles.add(
-                    format!(
-                        "{selector} > :where(:not(.alignleft):not(.alignright):not(.alignfull))"
-                    ),
-                    vec![
-                        ("max-width".into(), content_size),
-                        (
-                            "margin-left".into(),
-                            if justify == "left" {
-                                "0 !important"
-                            } else {
-                                "auto !important"
-                            }
-                            .into(),
-                        ),
-                        (
-                            "margin-right".into(),
-                            if justify == "right" {
-                                "0 !important"
-                            } else {
-                                "auto !important"
-                            }
-                            .into(),
-                        ),
-                    ],
-                );
-                styles.add(
-                    format!("{selector} > .alignwide"),
-                    vec![("max-width".into(), wide_size)],
-                );
-                styles.add(
-                    format!("{selector} .alignfull"),
-                    vec![("max-width".into(), "none".into())],
-                );
-            } else if matches!(justify, "left" | "right") {
-                styles.add(
-                    format!(
-                        "{selector} > :where(:not(.alignleft):not(.alignright):not(.alignfull))"
-                    ),
-                    vec![(format!("margin-{justify}"), "0 !important".into())],
-                );
-            }
-            let padding = &spacing["padding"];
-            for side in ["right", "left"] {
-                let value = if padding.is_object() {
-                    padding.get(side)
-                } else if padding.is_null() {
-                    None
-                } else {
-                    Some(padding)
-                };
-                if let Some(value) = value {
-                    let mut value = css_value(value)?;
-                    if value == "0" {
-                        value = "0px".into();
-                    }
-                    styles.add(
-                        format!("{selector} > .alignfull"),
-                        vec![(format!("margin-{side}"), format!("calc({value} * -1)"))],
-                    );
-                }
-            }
-            if has_gap && !skip_gap {
-                add_gap(&mut styles, &selector, &gap)?;
-            }
-        }
-        "flex" => {
-            let mut declarations = Vec::new();
-            if used["flexWrap"] == "nowrap" {
-                declarations.push(("flex-wrap".into(), "nowrap".into()));
-            }
-            if has_gap && !gap.is_null() && !skip_gap {
-                declarations.push(("gap".into(), flex_gap(&gap, &fallback)?));
-            }
-            let vertical = string(&used, "orientation", "horizontal") != "horizontal";
-            if vertical {
-                declarations.push(("flex-direction".into(), "column".into()));
-            }
-            let justify = string(&used, "justifyContent", "");
-            let align = string(&used, "verticalAlignment", "");
-            let justify_value = match justify {
-                "left" => Some("flex-start"),
-                "right" => Some("flex-end"),
-                "center" => Some("center"),
-                "space-between" if !vertical => Some("space-between"),
-                "stretch" if vertical => Some("stretch"),
-                _ => None,
-            };
-            if let Some(value) = justify_value {
-                declarations.push((
-                    if vertical {
-                        "align-items"
-                    } else {
-                        "justify-content"
-                    }
-                    .into(),
-                    value.into(),
-                ));
-            } else if vertical && justify.is_empty() {
-                declarations.push(("align-items".into(), "flex-start".into()));
-            }
-            let align_value = match align {
-                "top" => Some("flex-start"),
-                "bottom" => Some("flex-end"),
-                "center" => Some("center"),
-                "stretch" if !vertical => Some("stretch"),
-                "space-between" if vertical => Some("space-between"),
-                _ => None,
-            };
-            if let Some(value) = align_value {
-                declarations.push((
-                    if vertical {
-                        "justify-content"
-                    } else {
-                        "align-items"
-                    }
-                    .into(),
-                    value.into(),
-                ));
-            }
-            styles.add(selector.clone(), declarations);
-        }
-        "grid" => grid_styles(
-            &mut styles,
-            &selector,
-            &used,
-            has_gap,
-            skip_gap,
-            &gap,
-            &fallback,
-            false,
-        )?,
-        _ => unreachable!(),
-    }
-    // wp_get_layout_style with empty viewport_overrides and
-    // has_block_gap_override: only the gap rules, in the media query.
-    for (media_query, viewport_gap) in viewport_gaps {
+    layout_style(
+        &mut styles,
+        &selector,
+        kind,
+        &used,
+        None,
+        has_gap,
+        &gap,
+        skip_gap,
+        &fallback,
+        &spacing,
+        false,
+    )?;
+    // The responsive container styles share the base selector, each in its
+    // breakpoint's media query.
+    for (media_query, container, viewport_gap) in viewports {
         let mut viewport = StyleStore::default();
-        match kind {
-            "default" | "constrained" => {
-                if has_gap && !skip_gap {
-                    add_gap(&mut viewport, &selector, &viewport_gap)?;
-                }
-            }
-            "flex" => {
-                if has_gap && !viewport_gap.is_null() && !skip_gap {
-                    viewport.add(
-                        selector.clone(),
-                        vec![("gap".into(), flex_gap(&viewport_gap, &fallback)?)],
-                    );
-                }
-            }
-            "grid" => grid_styles(
-                &mut viewport,
-                &selector,
-                &used,
-                has_gap,
-                skip_gap,
-                &viewport_gap,
-                &fallback,
-                true,
-            )?,
-            _ => unreachable!(),
-        }
+        layout_style(
+            &mut viewport,
+            &selector,
+            kind,
+            &used,
+            Some(&container),
+            has_gap,
+            viewport_gap.as_ref().unwrap_or(&gap),
+            skip_gap,
+            &fallback,
+            &spacing,
+            viewport_gap.is_some(),
+        )?;
         for rule in viewport.0 {
             styles.add_grouped(rule.selector, media_query.to_string(), rule.declarations);
         }
@@ -788,8 +650,6 @@ fn is_empty(value: Option<&Json>) -> bool {
     }
 }
 
-/// The `grid` branch of layout.php::wp_get_layout_style without viewport
-/// overrides.
 /// The flex layout `gap` declaration: top and left of an object gap
 /// (falling back per side), or the single value.
 fn flex_gap(gap: &Json, fallback: &Json) -> Result<String, ThemeError> {
@@ -819,16 +679,239 @@ fn flex_gap(gap: &Json, fallback: &Json) -> Result<String, ThemeError> {
     })
 }
 
+/// The child-layout keys wp_get_layout_child_values() keeps and
+/// wp_get_layout_container_values() drops.
+const CHILD_LAYOUT_KEYS: [&str; 6] = [
+    "selfStretch",
+    "flexSize",
+    "columnStart",
+    "columnSpan",
+    "rowStart",
+    "rowSpan",
+];
+
+/// layout.php::wp_get_layout_style. `overrides` is the viewport container
+/// layout (`$options['viewport_overrides']`), `None` for the base styles;
+/// `gap_override` is `$options['has_block_gap_override']`.
+#[allow(clippy::too_many_arguments)]
+fn layout_style(
+    styles: &mut StyleStore,
+    selector: &str,
+    kind: &str,
+    base: &Json,
+    overrides: Option<&Map<String, Json>>,
+    has_gap: bool,
+    gap: &Json,
+    skip_gap: bool,
+    fallback: &Json,
+    spacing: &Json,
+    gap_override: bool,
+) -> Result<(), ThemeError> {
+    // array_replace( $base_layout, $viewport_overrides ).
+    let mut merged = base.as_object().cloned().unwrap_or_default();
+    for (key, value) in overrides.into_iter().flatten() {
+        merged.insert(key.clone(), value.clone());
+    }
+    let layout = Json::Object(merged);
+    let output_gap = overrides.is_none() || gap_override;
+    let has = |property: &str| overrides.is_some_and(|values| values.contains_key(property));
+    let truthy = |property: &str| Some(&layout[property]).filter(|value| !is_empty(Some(value)));
+    match kind {
+        "default" => {
+            if has_gap && output_gap && !skip_gap {
+                add_gap(styles, selector, gap)?;
+            }
+        }
+        "constrained" => {
+            let content_size = truthy("contentSize");
+            let wide_size = truthy("wideSize");
+            let justify = string(&layout, "justifyContent", "center");
+            let has_justify = has("justifyContent");
+            let has_content = has("contentSize");
+            let has_wide = has("wideSize");
+            let output_sizes = overrides.is_none() || has_content || has_wide;
+            let resetting = overrides.is_some()
+                && ((has_content && content_size.is_none()) || (has_wide && wide_size.is_none()));
+            let margin_left = if justify == "left" {
+                "0 !important"
+            } else {
+                "auto !important"
+            };
+            let margin_right = if justify == "right" {
+                "0 !important"
+            } else {
+                "auto !important"
+            };
+            let inner =
+                format!("{selector} > :where(:not(.alignleft):not(.alignright):not(.alignfull))");
+            if output_sizes && (content_size.is_some() || wide_size.is_some() || resetting) {
+                // A cleared viewport size resets to the global layout variable.
+                let all_max = match (content_size, wide_size) {
+                    (Some(size), _) => css_value(size)?,
+                    (None, Some(size)) if !has_content => css_value(size)?,
+                    _ => "var(--wp--style--global--content-size, none)".into(),
+                };
+                let wide_max = match (wide_size, content_size) {
+                    (Some(size), _) => css_value(size)?,
+                    (None, Some(size)) if !has_wide => css_value(size)?,
+                    _ => "var(--wp--style--global--wide-size, none)".into(),
+                };
+                let mut declarations = vec![("max-width".to_string(), all_max)];
+                if overrides.is_none() || has_justify {
+                    declarations.push(("margin-left".into(), margin_left.into()));
+                    declarations.push(("margin-right".into(), margin_right.into()));
+                }
+                styles.add(inner.clone(), declarations);
+                styles.add(
+                    format!("{selector} > .alignwide"),
+                    vec![("max-width".into(), wide_max)],
+                );
+                styles.add(
+                    format!("{selector} .alignfull"),
+                    vec![("max-width".into(), "none".into())],
+                );
+            }
+            if overrides.is_none() {
+                let padding = &spacing["padding"];
+                for side in ["right", "left"] {
+                    let value = if padding.is_object() {
+                        padding.get(side)
+                    } else if padding.is_null() {
+                        None
+                    } else {
+                        Some(padding)
+                    };
+                    if let Some(value) = value {
+                        let mut value = css_value(value)?;
+                        if value == "0" {
+                            value = "0px".into();
+                        }
+                        styles.add(
+                            format!("{selector} > .alignfull"),
+                            vec![(format!("margin-{side}"), format!("calc({value} * -1)"))],
+                        );
+                    }
+                }
+            }
+            if has_justify && !output_sizes {
+                styles.add(
+                    inner,
+                    vec![
+                        ("margin-left".into(), margin_left.into()),
+                        ("margin-right".into(), margin_right.into()),
+                    ],
+                );
+            } else if overrides.is_none() && matches!(justify, "left" | "right") {
+                styles.add(
+                    inner,
+                    vec![(format!("margin-{justify}"), "0 !important".into())],
+                );
+            }
+            if has_gap && output_gap && !skip_gap {
+                add_gap(styles, selector, gap)?;
+            }
+        }
+        "flex" => {
+            let vertical = string(&layout, "orientation", "horizontal") != "horizontal";
+            let output_wrap = overrides.is_none() || has("flexWrap");
+            let output_orientation = overrides.is_none() || has("orientation");
+            let output_justify = overrides.is_none() || has("justifyContent") || has("orientation");
+            let output_align =
+                overrides.is_none() || has("verticalAlignment") || has("orientation");
+            let mut declarations = Vec::new();
+            if output_wrap && layout["flexWrap"] == "nowrap" {
+                declarations.push(("flex-wrap".into(), "nowrap".into()));
+            }
+            if has_gap && output_gap && !gap.is_null() && !skip_gap {
+                declarations.push(("gap".into(), flex_gap(gap, fallback)?));
+            }
+            let justify = string(&layout, "justifyContent", "");
+            let align = string(&layout, "verticalAlignment", "");
+            let justify_value = match justify {
+                "left" => Some("flex-start"),
+                "right" => Some("flex-end"),
+                "center" => Some("center"),
+                "space-between" if !vertical => Some("space-between"),
+                "stretch" if vertical => Some("stretch"),
+                _ => None,
+            };
+            let align_value = match align {
+                "top" => Some("flex-start"),
+                "bottom" => Some("flex-end"),
+                "center" => Some("center"),
+                "stretch" if !vertical => Some("stretch"),
+                "space-between" if vertical => Some("space-between"),
+                _ => None,
+            };
+            if vertical {
+                if output_orientation {
+                    declarations.push(("flex-direction".into(), "column".into()));
+                }
+                if output_justify {
+                    declarations.push((
+                        "align-items".into(),
+                        justify_value.unwrap_or("flex-start").into(),
+                    ));
+                }
+                if let (true, Some(value)) = (output_align, align_value) {
+                    declarations.push(("justify-content".into(), value.into()));
+                }
+            } else {
+                if let (true, Some(value)) = (output_justify, justify_value) {
+                    declarations.push(("justify-content".into(), value.into()));
+                }
+                if let (true, Some(value)) = (output_align, align_value) {
+                    declarations.push(("align-items".into(), value.into()));
+                }
+            }
+            styles.add(selector.to_string(), declarations);
+        }
+        "grid" => grid_styles(
+            styles,
+            selector,
+            base,
+            &layout,
+            overrides,
+            has_gap,
+            skip_gap,
+            gap,
+            fallback,
+            gap_override,
+        )?,
+        _ => unreachable!(),
+    }
+    Ok(())
+}
+
+/// wp_get_layout_container_values() of a viewport style's layout.
+fn viewport_container(style: &Json) -> Result<Map<String, Json>, ThemeError> {
+    match &style["layout"] {
+        Json::Object(layout) => Ok(layout
+            .iter()
+            .filter(|(key, _)| !CHILD_LAYOUT_KEYS.contains(&key.as_str()))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect()),
+        Json::Array(values) if !values.is_empty() => {
+            Err(ThemeError::Unsupported("list viewport layout".into()))
+        }
+        _ => Ok(Map::new()),
+    }
+}
+
+/// The `grid` branch of layout.php::wp_get_layout_style; `layout` is the
+/// base layout with the viewport overrides applied.
 #[allow(clippy::too_many_arguments)]
 fn grid_styles(
     styles: &mut StyleStore,
     selector: &str,
+    base: &Json,
     layout: &Json,
+    overrides: Option<&Map<String, Json>>,
     has_gap: bool,
     skip_gap: bool,
     gap: &Json,
     fallback: &Json,
-    viewport: bool,
+    gap_override: bool,
 ) -> Result<(), ThemeError> {
     let fallback_side = |side: &str| -> Json {
         match fallback {
@@ -895,21 +978,29 @@ fn grid_styles(
         };
         format!("repeat({placement}, minmax(min({minimum}, 100%), 1fr))")
     };
-    // A viewport gap override only re-emits columns that use the gap; the
-    // base layout already carries the container type, so it is not repeated.
-    if !viewport {
+    let has = |property: &str| overrides.is_some_and(|values| values.contains_key(property));
+    let uses_gap = !is_empty(column_count) && !is_empty(minimum);
+    let output_columns = overrides.is_none()
+        || has("minimumColumnWidth")
+        || has("columnCount")
+        || has("autoFit")
+        || (gap_override && uses_gap);
+    let output_rows = (overrides.is_none() || has("rowCount"))
+        && !is_empty(column_count)
+        && !is_empty(layout.get("rowCount"));
+    if output_columns {
         let mut declarations = vec![("grid-template-columns".to_string(), columns)];
-        if is_empty(column_count) || !is_empty(minimum) {
+        let base_count = base.get("columnCount");
+        let base_has_container_type =
+            is_empty(base_count) || !is_empty(base.get("minimumColumnWidth"));
+        if (is_empty(column_count) || !is_empty(minimum))
+            && (overrides.is_none() || !base_has_container_type)
+        {
             declarations.push(("container-type".into(), "inline-size".into()));
         }
         styles.add(selector.to_string(), declarations);
-    } else if !is_empty(column_count) && !is_empty(minimum) {
-        styles.add(
-            selector.to_string(),
-            vec![("grid-template-columns".to_string(), columns)],
-        );
     }
-    if !viewport && !is_empty(column_count) && !is_empty(layout.get("rowCount")) {
+    if output_rows {
         let rows = php_string(&layout["rowCount"])?;
         styles.add(
             selector.to_string(),
@@ -920,6 +1011,7 @@ fn grid_styles(
         );
     }
     if has_gap
+        && (overrides.is_none() || gap_override)
         && !skip_gap
         && let Some(gap) = gap_value
     {
