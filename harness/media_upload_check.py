@@ -1166,6 +1166,28 @@ def programs(data):
                                              version=4)
                                               + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                           get('/wp/v2/media/{last}&context=edit')]),
+        # USER, USLT, MCDI and LINK add comments (terms_of_use, unsynchronised_lyric,
+        # music_cd_identifier, linked_information); WordPress mends "yright notice.".
+        ('async-mp3-id3v23-terms-lyrics-frames', [async_upload(data, 'terms.mp3', id3v2_raw_tag([
+                                                     ('TIT2', b'\x00Terms'),
+                                                     ('USER', b'\x00engyright notice. All rights reserved'),
+                                                     ('USLT', b'\x00engverse\x00la la la\nsecond line'),
+                                                     ('MCDI', b'CDTOC-123'),
+                                                     ('LINK', b'TALBhttp://example.com/album\x00extra'),
+                                                     ('TALB', b'\x00Album')])
+                                                     + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                                 ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-terms-lyrics-frames', [raw('terms24.mp3', id3v2_raw_tag([
+                                                   ('TIT2', b'\x03Terms 2.4'),
+                                                   ('USER', b'\x01eng\xff\xfeT\x00e\x00r\x00m\x00s\x00\x00\x00'),
+                                                   ('USER', b'\x03engsecond'),
+                                                   ('USLT', b'\x03eng\x00caf\xc3\xa9 lyrics\x00'),
+                                                   ('MCDI', b'0'),
+                                                   ('LINK', b'TIT2\x00none'),
+                                                   ('LINK', b'TPE1http://example.com/artist')],
+                                                  version=4)
+                                                   + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                               get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

@@ -375,6 +375,22 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
             at += 10 + length;
             continue;
         }
+        if let Some((name, value)) = lyric_terms_or_link(version, id, frame)? {
+            if value.contains(['<', '&', '>']) {
+                return unsupported("ID3v2 text with markup");
+            }
+            if !comments.iter().any(|(n, _)| *n == name) {
+                comments.push((name, value));
+            }
+            at += 10 + length;
+            continue;
+        }
+        if matches!(id, b"USLT" | b"USER" | b"MCDI" | b"LINK") {
+            // A frame of these types that adds no comment (empty or "0"
+            // text, no URL) has been parsed without a warning.
+            at += 10 + length;
+            continue;
+        }
         if matches!(id, b"PRIV" | b"TXXX" | b"WXXX") || id[0] == b'W' {
             // PRIV and unnamed URL frames add no comment; a TXXX/WXXX/URL
             // frame with no value (link_or_user_text() None) adds none.
@@ -937,6 +953,95 @@ fn comment_text(version: u8, frame: &[u8]) -> Result<Option<String>, MediaError>
         return unsupported("ID3v2 comments with nulls");
     }
     Ok(Some(value))
+}
+
+/// getID3's USLT, USER, MCDI and LINK branches (ID3v2.3+): the comment a
+/// frame adds as (name, value), None when it adds none or is another frame.
+/// USLT keeps its text after the terminated description under
+/// "unsynchronised_lyric" (the COMM rules); USER its text after the
+/// language under "terms_of_use" (WordPress mends a leading "yright
+/// notice."); MCDI its binary data under "music_cd_identifier" (only
+/// printable ASCII is accepted, binary data refuses); LINK its URL after the
+/// four byte frame id under "linked_information". Malformed frames refuse.
+fn lyric_terms_or_link(
+    version: u8,
+    id: &[u8],
+    frame: &[u8],
+) -> Result<Option<(&'static str, String)>, MediaError> {
+    match id {
+        b"USLT" => Ok(comment_text(version, frame)?.map(|t| ("unsynchronised_lyric", t))),
+        b"USER" => {
+            let Some(&encoding) = frame.first() else {
+                return unsupported("empty ID3v2 USER frames");
+            };
+            if encoding > 3 || (version == 3 && encoding > 1) {
+                return unsupported("ID3v2 USER frames with invalid text encodings");
+            }
+            let terminator: &[u8] = if matches!(encoding, 1 | 2) {
+                &[0, 0]
+            } else {
+                &[0]
+            };
+            let text = frame.get(4..).unwrap_or_default();
+            let text = text.strip_suffix(terminator).unwrap_or(text);
+            if text.is_empty() || text == b"0" {
+                return Ok(None);
+            }
+            let value = match encoding {
+                0 => text.iter().map(|b| char::from(*b)).collect::<String>(),
+                3 => match std::str::from_utf8(text) {
+                    Ok(t) => t.to_string(),
+                    Err(_) => return unsupported("invalid UTF-8 ID3v2 USER text"),
+                },
+                _ => utf16(encoding, text)?,
+            };
+            if value.contains('\0') {
+                return unsupported("ID3v2 USER text with nulls");
+            }
+            let value = match value.strip_prefix("yright notice.") {
+                Some(rest) => format!("Copyright notice.{rest}"),
+                None => value,
+            };
+            Ok(Some(("terms_of_use", value)))
+        }
+        b"MCDI" => {
+            // An empty frame is read as padding (a getID3 warning): refuse.
+            if frame.is_empty() {
+                return unsupported("empty ID3v2 MCDI frames");
+            }
+            if frame == b"0" {
+                return Ok(None);
+            }
+            if !frame.iter().all(|b| (0x20..0x7f).contains(b)) {
+                return unsupported("binary ID3v2 MCDI frames");
+            }
+            Ok(Some((
+                "music_cd_identifier",
+                frame.iter().map(|b| char::from(*b)).collect(),
+            )))
+        }
+        b"LINK" => {
+            // Frame id, URL, NUL, extra data. A frame shorter than the id
+            // makes strpos() raise an error and refuses. Without a NUL,
+            // substr() gets a false length (-4): the URL is the text after
+            // the id minus its last four bytes.
+            let Some(rest) = frame.get(4..) else {
+                return unsupported("ID3v2 LINK frames shorter than their frame id");
+            };
+            let url = match rest.iter().position(|b| *b == 0) {
+                Some(found) => &rest[..found],
+                None => &rest[..rest.len().saturating_sub(4)],
+            };
+            if url.is_empty() || url == b"0" {
+                return Ok(None);
+            }
+            Ok(Some((
+                "linked_information",
+                url.iter().map(|b| char::from(*b)).collect(),
+            )))
+        }
+        _ => Ok(None),
+    }
 }
 
 /// URL frames with a FrameNameShortLookup() name, and the TXXX/WXXX frames.
@@ -2097,6 +2202,107 @@ mod tests {
             ]
         );
         assert!(audio_tags(&tag(4, &[(b"TXXX", latin("x"))])).is_err());
+    }
+
+    #[test]
+    fn lyric_terms_and_link_frames() {
+        // Probed against the pinned getID3 (module.tag.id3v2.php).
+        let u16 = |t: &str| {
+            let mut v = vec![0xff, 0xfe];
+            for c in t.encode_utf16() {
+                v.extend_from_slice(&c.to_le_bytes());
+            }
+            v
+        };
+        for version in [3u8, 4] {
+            let tags = |frames: &[(&[u8; 4], Vec<u8>)]| audio_tags(&tag(version, frames));
+            let one = |id: &'static [u8; 4], data: &[u8], name: &'static str, value: &str| {
+                assert_eq!(
+                    tags(&[(id, data.to_vec())]).unwrap(),
+                    vec![(name, value.to_string())],
+                    "{}",
+                    String::from_utf8_lossy(id)
+                );
+            };
+            let none = |id: &'static [u8; 4], data: &[u8]| {
+                assert!(tags(&[(id, data.to_vec())]).unwrap().is_empty());
+            };
+            one(b"USER", b"\0engDo not copy", "terms_of_use", "Do not copy");
+            one(b"USER", b"\0engTerms\0", "terms_of_use", "Terms");
+            one(b"USER", b"\0eng\xe9", "terms_of_use", "\u{e9}");
+            one(
+                b"USER",
+                &[b"\x01eng".to_vec(), u16("H\u{e9}llo"), vec![0, 0]].concat(),
+                "terms_of_use",
+                "H\u{e9}llo",
+            );
+            one(
+                b"USER",
+                b"\0engyright notice. all",
+                "terms_of_use",
+                "Copyright notice. all",
+            );
+            none(b"USER", b"\0eng");
+            none(b"USER", b"\0en");
+            none(b"USER", b"\0eng0");
+            assert!(tags(&[(b"USER", vec![])]).is_err());
+            assert!(tags(&[(b"USER", b"\x09engx".to_vec())]).is_err());
+            // The first non-empty frame is the one WordPress keeps.
+            assert_eq!(
+                tags(&[
+                    (b"USER", b"\0eng".to_vec()),
+                    (b"USER", b"\0engsecond".to_vec()),
+                    (b"USER", b"\0engthird".to_vec()),
+                ])
+                .unwrap(),
+                vec![("terms_of_use", "second".to_string())]
+            );
+            one(
+                b"USLT",
+                b"\0engdesc\0la la la",
+                "unsynchronised_lyric",
+                "la la la",
+            );
+            one(b"USLT", b"\0eng\0la la", "unsynchronised_lyric", "la la");
+            // Markup characters refuse (wp_kses_post could change them).
+            assert!(tags(&[(b"USLT", b"\0eng\0a & b".to_vec())]).is_err());
+            none(b"USLT", b"\0eng\0");
+            none(b"USLT", b"\0en");
+            assert!(tags(&[(b"USLT", b"\0engabc".to_vec())]).is_err());
+            one(b"MCDI", b"CDTOC123", "music_cd_identifier", "CDTOC123");
+            none(b"MCDI", b"0");
+            assert!(tags(&[(b"MCDI", vec![])]).is_err());
+            assert!(tags(&[(b"MCDI", vec![0, 1, 2, 3])]).is_err());
+            one(
+                b"LINK",
+                b"TIT2http://example.com/x\0extra",
+                "linked_information",
+                "http://example.com/x",
+            );
+            one(b"LINK", b"TIT2h\xe9\0", "linked_information", "h\u{e9}");
+            one(b"LINK", b"TIT2http://a", "linked_information", "http");
+            none(b"LINK", b"TIT2\0extra");
+            none(b"LINK", b"TIT20\0");
+            none(b"LINK", b"TIT2");
+            assert!(tags(&[(b"LINK", b"TIT".to_vec())]).is_err());
+            assert_eq!(
+                tags(&[
+                    (b"TIT2", b"\0Song".to_vec()),
+                    (b"USER", b"\0engTerms".to_vec()),
+                    (b"USLT", b"\0eng\0lyr".to_vec()),
+                    (b"MCDI", b"ABC".to_vec()),
+                    (b"LINK", b"TALBhttp://u\0".to_vec()),
+                ])
+                .unwrap(),
+                vec![
+                    ("title", "Song".to_string()),
+                    ("terms_of_use", "Terms".to_string()),
+                    ("unsynchronised_lyric", "lyr".to_string()),
+                    ("music_cd_identifier", "ABC".to_string()),
+                    ("linked_information", "http://u".to_string()),
+                ]
+            );
+        }
     }
 
     #[test]
