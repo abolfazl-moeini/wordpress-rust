@@ -144,6 +144,11 @@ BLOCKS = {
         '<!-- wp:image {"id":12,"style":{"@mobile":{"border":{"radius":"9px","width":"1px"},"dimensions":{"aspectRatio":"1"},"shadow":"var:preset|shadow|natural"}}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/12.jpg" alt="" class="wp-image-12"/></figure><!-- /wp:image -->',
         '<!-- wp:table {"style":{"@tablet":{"spacing":{"margin":{"top":"5px"}},"color":{"background":"#ffffff"},"border":{"style":"dashed","color":"#123"}}}} --><figure class="wp-block-table"><table><tbody><tr><td>a</td></tr></tbody></table></figure><!-- /wp:table -->',
         '<!-- wp:heading {"style":{"@tablet":[],"@mobile":{"layout":{"columnSpan":1}}}} --><h2 class="wp-block-heading">a</h2><!-- /wp:heading -->',
+        '<!-- wp:group {"style":{"@mobile":{"color":{"text":"#111"},"elements":{"link":{"color":{"text":"#ff0000"},":hover":{"color":{"text":"#00ff00"}},":focus":[]},"heading":{"typography":{"fontSize":"20px"}}}}}} --><div class="wp-block-group"><h2>a</h2><a href="#">b</a></div><!-- /wp:group -->',
+        '<!-- wp:paragraph {"style":{"@tablet":{"elements":{"button":{"border":{"color":"red"}},"caption":{"color":{"background":"#fff"}},"bogus":{"color":{"text":"red"}},"cite":[],"h3":{":hover":{"color":{"text":"red"}}}}}}} --><p>a</p><!-- /wp:paragraph -->',
+        '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"style":{"@mobile":{"elements":{"link":{":visited":{"color":{"text":"purple"}}},"textInput":{"spacing":{"padding":{"top":"2px"}}}},":hover":{"color":{"text":"#123456"}}}}} --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Go</a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+        '<!-- wp:heading {"style":{"@mobile":{"elements":{"h2":{"color":{"text":"red"}},"link":{"typography":{"textAlign":"right"}}}}}} --><h2 class="wp-block-heading">a</h2><!-- /wp:heading -->',
+        '<!-- wp:image {"id":12,"style":{"@tablet":{"elements":{"caption":{"typography":{"fontStyle":"italic"}}}}}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/12.jpg" alt="" class="wp-image-12"/></figure><!-- /wp:image -->',
     ],
     'video': [
         '<!-- wp:video {"id":%s} --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"%s></video></figure><!-- /wp:video -->' % (id, extra)

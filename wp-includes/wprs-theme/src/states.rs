@@ -2,9 +2,8 @@
 //! responsive (`@mobile`/`@tablet`) styles, stored in the block-supports
 //! style store under a `wp-states-<hash>` class.
 //!
-//! Responsive `elements` styles (wp_get_block_state_element_selectors) and
-//! custom `settings.viewport` breakpoints are not ported and refuse.
-use crate::{ThemeContext, ThemeError, global_styles, style_engine};
+//! Custom `settings.viewport` breakpoints are not ported and refuse.
+use crate::{ThemeContext, ThemeError, global_styles, style_engine, theme_json};
 use md5::{Digest, Md5};
 use serde_json::{Map, Value as Json};
 use wprs_blocks::registry::{self, BlockType};
@@ -397,6 +396,102 @@ fn unique_class(block_name: &str, rules: &[Rule]) -> Result<String, ThemeError> 
     Ok(format!("wp-states-{}", &hash[..8]))
 }
 
+/// wp_get_block_css_selector( $block_type ) for the `root` target.
+fn root_selector(block_type: &BlockType) -> String {
+    if let Some(Json::String(root)) = block_type.selectors.get("root") {
+        return root.clone();
+    }
+    if let Some(Value::String(selector)) = block_type.supports.get(&key("__experimentalSelector")) {
+        return String::from_utf8_lossy(selector).into_owned();
+    }
+    format!(
+        ".wp-block-{}",
+        block_type.name.replace("core/", "").replace('/', "-")
+    )
+}
+
+/// wp_get_block_state_element_selectors.
+fn element_selectors(root_selector: &str) -> Vec<(String, String)> {
+    if php_trim(root_selector).is_empty() {
+        return Vec::new();
+    }
+    let block_selectors = split_selector_list(root_selector);
+    let mut out = Vec::new();
+    let Some(elements) = theme_json::constants()["ELEMENTS"].as_object() else {
+        return out;
+    };
+    for (name, element_selector) in elements {
+        let Some(element_selector) = element_selector.as_str() else {
+            continue;
+        };
+        let mut selectors = Vec::new();
+        for block_selector in &block_selectors {
+            let block_selector = php_trim(block_selector);
+            if block_selector.is_empty() {
+                continue;
+            }
+            if block_selector == element_selector {
+                selectors = vec![element_selector.to_string()];
+                break;
+            }
+            if !element_selector.contains(',') {
+                selectors.push(format!("{block_selector} {element_selector}"));
+                continue;
+            }
+            let prepended: Vec<String> = split_selector_list(element_selector)
+                .iter()
+                .map(|selector| format!("{block_selector} {selector}"))
+                .collect();
+            selectors.push(prepended.join(","));
+        }
+        if !selectors.is_empty() {
+            out.push((name.clone(), selectors.join(",")));
+        }
+    }
+    out
+}
+
+/// The responsive `elements` branch of wp_render_block_states_support.
+fn element_rules(
+    rules: &mut Vec<Rule>,
+    elements: &PhpArray,
+    block_type: &BlockType,
+    media_query: &'static str,
+) -> Result<(), ThemeError> {
+    let selectors = element_selectors(&root_selector(block_type));
+    let pseudo_constants = &theme_json::constants()["VALID_ELEMENT_PSEUDO_SELECTORS"];
+    for (element_name, element_style) in elements.iter() {
+        let Some(element_style) = non_empty_array(Some(element_style)) else {
+            continue;
+        };
+        let element_name = match element_name {
+            Key::String(name) => String::from_utf8_lossy(name).into_owned(),
+            Key::Int(index) => index.to_string(),
+        };
+        let Some((_, selector)) = selectors
+            .iter()
+            .find(|(name, selector)| *name == element_name && !selector.is_empty())
+        else {
+            continue;
+        };
+        let element_pseudo: Vec<&str> = pseudo_constants[element_name.as_str()]
+            .as_array()
+            .map(|states| states.iter().filter_map(Json::as_str).collect())
+            .unwrap_or_default();
+        let mut root = element_style.clone();
+        for state in &element_pseudo {
+            root.remove(&key(state));
+        }
+        add_rule(rules, "", Some(selector), &root, Some(media_query))?;
+        for state in &element_pseudo {
+            if let Some(state_style) = non_empty_array(element_style.get(&key(state))) {
+                add_rule(rules, state, Some(selector), state_style, Some(media_query))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// wp_render_block_states_support, called by the render_block filter once
 /// the block has a non-empty style attribute and a registered type.
 pub fn render<C: ThemeContext>(
@@ -447,8 +542,8 @@ pub fn render<C: ThemeContext>(
         if !root.is_empty() {
             state_rules(&mut rules, "", &root, block_type, Some(media_query))?;
         }
-        if non_empty_array(viewport.get(&key("elements"))).is_some() {
-            return unsupported("responsive state element styles");
+        if let Some(elements) = non_empty_array(viewport.get(&key("elements"))) {
+            element_rules(&mut rules, elements, block_type, media_query)?;
         }
         for state in pseudo {
             if let Some(state_style) = non_empty_array(viewport.get(&key(state))) {
@@ -510,6 +605,33 @@ mod tests {
         );
         assert_eq!(build_selector(".c", Some("[data-x] a"), ""), ".c a");
         assert_eq!(build_selector(".c", Some(":is(a,b)"), ""), ".c");
+    }
+
+    #[test]
+    fn prefixes_element_selectors() {
+        let selectors = element_selectors(".wp-block-group");
+        let get = |name: &str| {
+            selectors
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, s)| s.clone())
+        };
+        assert_eq!(
+            get("link").as_deref(),
+            Some(".wp-block-group a:where(:not(.wp-element-button))")
+        );
+        assert_eq!(
+            get("button").as_deref(),
+            Some(".wp-block-group .wp-element-button,.wp-block-group  .wp-block-button__link")
+        );
+        assert_eq!(
+            element_selectors("h1")
+                .iter()
+                .find(|(n, _)| n == "h1")
+                .map(|(_, s)| s.as_str()),
+            Some("h1")
+        );
+        assert!(element_selectors("  ").is_empty());
     }
 
     #[test]
