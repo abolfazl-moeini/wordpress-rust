@@ -676,6 +676,24 @@ PROGRAMS = [
     ('plugin-activate-bad-nonce-referer-backslash', 'administrator', 'GET',
      '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
      '&_wp_http_referer=%2Fwp-admin%2Fplugins.php%3Fs%3Da%5Cb%5C%5Cc', None),
+    ('plugin-activate-bad-nonce-referer-other-host', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=http%3A%2F%2Fexample.org%2Fwp-admin%2Fplugins.php', None),
+    ('plugin-activate-bad-nonce-referer-protocol-relative', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=%2F%2Fexample.org%2Fplugins.php', None),
+    ('plugin-activate-bad-nonce-referer-relative', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=plugins.php%3Fs%3Dabc', None),
+    ('plugin-activate-bad-nonce-referer-scheme', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=javascript%3Aalert(1)', None),
+    ('plugin-activate-bad-nonce-referer-updated', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=%2Fwp-admin%2Fplugins.php%3Fupdated%3D1%26s%3Dx', None),
+    ('plugin-activate-bad-nonce-referer-chars', 'administrator', 'GET',
+     '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce=0123456789'
+     '&_wp_http_referer=%2Fwp-admin%2Fplugins.php%3Fs%3Da%20b%7Bc%7D%23frag', None),
     ('plugin-deactivate', 'administrator', 'GET',
      '/wp-admin/plugins.php?action=deactivate&plugin=nope.php&plugin_status=inactive&paged=2'
      '&_wpnonce={nonce:deactivatenope}', None),

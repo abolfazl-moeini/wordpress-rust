@@ -52,35 +52,7 @@ pub(crate) fn validated(ctx: &mut Ctx, referer: Vec<u8>) -> Result<Option<Vec<u8
     if referer.is_empty() {
         return Ok(None);
     }
-    // wp_sanitize_redirect( trim( $location ) ).
-    let Some(referer) = crate::login::validate_redirect_sanitized(&referer) else {
-        return unsupported("comment.php referers with multibyte characters");
-    };
-    if referer.is_empty() {
-        return Ok(None);
-    }
-    let home = super::page::option_bytes(ctx, "home")?;
-    let origin_end = home
-        .iter()
-        .enumerate()
-        .skip(8)
-        .find(|(_, b)| **b == b'/')
-        .map_or(home.len(), |(at, _)| at);
-    let origin = home[..origin_end].to_vec();
-    let path = if referer.starts_with(b"/") && !referer.starts_with(b"//") {
-        &referer[..]
-    } else if referer.starts_with(&origin) && referer[origin.len()..].starts_with(b"/") {
-        &referer[origin.len()..]
-    } else {
-        return unsupported("comment.php referers outside the site");
-    };
-    if !path
-        .iter()
-        .all(|b| b.is_ascii_alphanumeric() || b"/._-?=&%#".contains(b))
-    {
-        return unsupported("comment.php referers with unusual characters");
-    }
-    Ok(Some(referer))
+    Ok(crate::login_post::wp_validate_redirect(ctx, &referer)?.filter(|r| !r.is_empty()))
 }
 
 /// wp_get_referer(): `_wp_http_referer`, else the Referer header, unless it

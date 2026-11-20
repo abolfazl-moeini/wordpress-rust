@@ -1002,29 +1002,12 @@ pub(crate) fn wp_get_referer(ctx: &mut Ctx) -> Result<Option<String>> {
     if referer.is_empty() || referer == uri || referer == format!("{home}{uri}") {
         return Ok(None);
     }
-    let host_of = |url: &str| -> Option<String> {
-        let rest = url
-            .strip_prefix("http://")
-            .or_else(|| url.strip_prefix("https://"))?;
-        let authority = rest.split(['/', '?', '#']).next()?;
-        if authority.contains('@') || authority.is_empty() {
-            return None;
-        }
-        Some(authority.split(':').next()?.to_ascii_lowercase())
-    };
-    // wp_validate_redirect(): wp_sanitize_redirect() first.
-    let Some(sanitized) = crate::login::validate_redirect_sanitized(referer.as_bytes()) else {
-        return unsupported("referers with multibyte characters");
-    };
-    if sanitized.is_empty() {
-        return Ok(None);
-    }
-    let referer = lossy(&sanitized);
-    match (host_of(&referer), host_of(&home)) {
-        (Some(r), Some(h)) if r == h => Ok(Some(referer)),
-        (Some(_), Some(_)) => Ok(None),
-        _ => unsupported("relative or unusual referers"),
-    }
+    // wp_validate_redirect( $ref, false ).
+    Ok(
+        crate::login_post::wp_validate_redirect(ctx, referer.as_bytes())?
+            .filter(|r| !r.is_empty())
+            .map(|r| lossy(&r)),
+    )
 }
 
 /// wp_delete_post_revision() of an autosave: wp_delete_post() for a

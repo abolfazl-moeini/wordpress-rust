@@ -291,6 +291,29 @@ pub(crate) fn safe_redirect(ctx: &mut Ctx, input: &[u8], admin: &[u8]) -> Result
         url = [b"http:".as_slice(), &url].concat();
     }
     login::sanitized_redirect(&url)?;
+    Ok(validate_sanitized(ctx, url, Some(fallback))?.unwrap_or_default())
+}
+
+/// wp_validate_redirect( $location, false ) for an admin referer:
+/// wp_sanitize_redirect() first (multibyte input is not ported), None when
+/// the location is rejected.
+pub(crate) fn wp_validate_redirect(ctx: &mut Ctx, location: &[u8]) -> Result<Option<Vec<u8>>> {
+    let Some(mut url) = login::validate_redirect_sanitized(location) else {
+        return crate::admin::unsupported("redirect locations with multibyte characters");
+    };
+    if url.starts_with(b"//") {
+        url = [b"http:".as_slice(), &url].concat();
+    }
+    validate_sanitized(ctx, url, None)
+}
+
+/// The rest of wp_validate_redirect() once the location is sanitized and
+/// trimmed: None (or the fallback) when it is rejected.
+fn validate_sanitized(
+    ctx: &mut Ctx,
+    mut url: Vec<u8>,
+    fallback: Option<Vec<u8>>,
+) -> Result<Option<Vec<u8>>> {
     let test = url.split(|b| *b == b'?').next().unwrap_or_default();
     let parts = wprs_formatting::url_parse::wp_parse_url(test, -1);
     let Value::Array(parts) = parts else {
@@ -352,7 +375,7 @@ pub(crate) fn safe_redirect(ctx: &mut Ctx, input: &[u8], admin: &[u8]) -> Result
             return Ok(fallback);
         }
     }
-    Ok(url)
+    Ok(Some(url))
 }
 
 pub fn issue(

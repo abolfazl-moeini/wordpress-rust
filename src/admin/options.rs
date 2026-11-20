@@ -490,29 +490,14 @@ pub(crate) fn nonce_ays_referer(ctx: &Ctx, request: &Request) -> Option<Vec<u8>>
 }
 
 /// wp_get_referer() for an admin-relative referer.
-fn wp_get_referer(ctx: &Ctx, referer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>> {
+fn wp_get_referer(ctx: &mut Ctx, referer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>> {
     let Some(referer) = referer else {
         return Ok(None);
     };
     if referer == ctx.request_uri {
         return Ok(None);
     }
-    let Some(referer) = crate::login::validate_redirect_sanitized(&referer) else {
-        return unsupported("referers with multibyte characters");
-    };
-    if referer.is_empty() {
-        return Ok(None);
-    }
-    // wp_validate_redirect() keeps a root-relative path as it is.
-    if !referer.starts_with(b"/")
-        || referer.starts_with(b"//")
-        || !referer
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || b"/._-?=&".contains(b))
-    {
-        return unsupported("referers other than plain site paths");
-    }
-    Ok(Some(referer))
+    Ok(crate::login_post::wp_validate_redirect(ctx, &referer)?.filter(|r| !r.is_empty()))
 }
 
 /// wp_verify_nonce( $_REQUEST['_wpnonce'], $action ) for the current user.
@@ -554,10 +539,18 @@ pub(crate) fn verify_nonce_field(
 pub(crate) fn nonce_ays(ctx: &mut Ctx, admin: &Admin, referer: Option<&[u8]>) -> Result<Response> {
     let mut html = String::from("The link you followed has expired.");
     if let Some(referer) = wp_get_referer(ctx, referer.map(<[u8]>::to_vec))? {
-        if referer.windows(7).any(|w| w == b"updated") {
-            return unsupported("referers with an updated argument");
-        }
-        let url = super::page::esc_url(ctx, &referer)?;
+        // remove_query_arg( 'updated', wp_get_referer() ), then
+        // wp_validate_redirect( sanitize_url( ... ) ) with the '' fallback.
+        let removed = super::terms::remove_args(ctx, &["updated"], &referer)?;
+        let sanitized =
+            match wprs_formatting::url::sanitize_url(ctx, Value::String(removed), Value::Null) {
+                Ok(Value::String(v)) => v,
+                Ok(_) => return unsupported("non-string sanitize_url results"),
+                Err(e) => return Err(e.to_string()),
+            };
+        let validated =
+            crate::login_post::wp_validate_redirect(ctx, &sanitized)?.unwrap_or_default();
+        let url = super::page::esc_url(ctx, &validated)?;
         html.push_str(&format!("</p><p><a href=\"{url}\">Please try again.</a>"));
     }
     super::screens::die(ctx, admin, &html, Some("An error occurred."), 403)
