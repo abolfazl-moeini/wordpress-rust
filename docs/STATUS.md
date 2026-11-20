@@ -57,7 +57,7 @@ capabilities) and M5 (REST reads).
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
 - Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
   text and COMM frames in any encoding, genre references, Xing/Info VBR headers
-  with or without a LAME tag (3.90+), TXXX/WXXX/URL/PRIV/UFID/PCNT/POPM/RBUF/POSS/ENCR/GRID/SEEK/AENC/OWNE/COMR/SIGN/ASPI frames, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+  with or without a LAME tag (3.90+), TXXX/WXXX/URL/PRIV/UFID/PCNT/POPM/RBUF/POSS/ENCR/GRID/SEEK/AENC/OWNE/COMR/SIGN/ASPI/ETCO/SYTC/MLLT/RGAD frames, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
   media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
   oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 246
   programs). Refused: local-URL oEmbeds, cover art and other non-text ID3 frames (APIC, ...),

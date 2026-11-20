@@ -345,6 +345,30 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
             at += 10 + length;
             continue;
         }
+        if matches!(id, b"ETCO" | b"SYTC" | b"MLLT" | b"RGAD")
+            || (matches!(id, b"SEEK" | b"SIGN" | b"ASPI") && version == 3)
+        {
+            // Event timing codes, synchronised tempo codes, the MPEG location
+            // lookup table and replay gain frames (and, in 2.3, the 2.4-only
+            // seek, signature and audio seek point frames, which getID3 does
+            // not parse) keep their values in the frame array and add no
+            // comment. Empty frames (a getID3 warning) and an MLLT that stops
+            // inside its ten byte header, or has deviation data but no bit
+            // widths for it, refuse.
+            let well_formed = match id {
+                b"MLLT" => {
+                    frame.len() >= 10 && (frame.len() == 10 || frame[8] != 0 || frame[9] != 0)
+                }
+                _ => !frame.is_empty(),
+            };
+            if !well_formed {
+                return unsupported(
+                    "malformed ID3v2 ETCO, SYTC, MLLT, RGAD, SEEK, SIGN or ASPI frames",
+                );
+            }
+            at += 10 + length;
+            continue;
+        }
         let Some((_, name)) = TEXT_FRAMES.iter().find(|(fid, _)| fid.as_slice() == id) else {
             if id[0] == b'T'
                 && id != b"TXXX"
@@ -2097,7 +2121,7 @@ mod tests {
         assert!(audio_tags(&tag(3, &[(b"POSS", b"\x02".to_vec())])).is_err());
         assert!(audio_tags(&tag(3, &[(b"GRID", b"owner".to_vec())])).is_err());
         assert!(audio_tags(&tag(3, &[(b"ENCR", b"owner\0".to_vec())])).is_err());
-        assert!(audio_tags(&tag(3, &[(b"SEEK", b"\0\0\0\x01".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"SEEK", b"\0\0\0\x01".to_vec())])).is_ok());
         assert!(audio_tags(&tag(4, &[(b"SEEK", b"\0\0".to_vec())])).is_err());
         assert!(audio_tags(&tag(4, &[(b"SEEK", b"\0\0\x10\0".to_vec())])).is_ok());
         // AENC, OWNE, COMR and (2.4) SIGN and ASPI add nothing; short ones refuse.
@@ -2136,7 +2160,7 @@ mod tests {
             ))
             .is_err()
         );
-        assert!(audio_tags(&tag(3, &[(b"SIGN", b"\x05sig".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"SIGN", b"\x05sig".to_vec())])).is_ok());
         assert!(audio_tags(&tag(4, &[(b"SIGN", b"\x05sig".to_vec())])).is_ok());
         assert!(audio_tags(&tag(4, &[(b"SIGN", Vec::new())])).is_err());
         let aspi = |points: u8, bits: u8, tail: &[u8]| {
@@ -2149,7 +2173,44 @@ mod tests {
         assert!(audio_tags(&tag(4, &[(b"ASPI", aspi(3, 8, &[1]))])).is_err());
         assert!(audio_tags(&tag(4, &[(b"ASPI", aspi(0, 8, &[]))])).is_ok());
         assert!(audio_tags(&tag(4, &[(b"ASPI", aspi(1, 0, &[]))])).is_err());
-        assert!(audio_tags(&tag(3, &[(b"ASPI", aspi(3, 8, &[1, 2, 3]))])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"ASPI", aspi(3, 8, &[1, 2, 3]))])).is_ok());
+        // 2.3 ignores SEEK, SIGN and ASPI: any non-empty body is fine.
+        assert!(audio_tags(&tag(3, &[(b"SEEK", b"\0".to_vec())])).is_ok());
+        assert!(audio_tags(&tag(3, &[(b"ASPI", b"\xff".to_vec())])).is_ok());
+        assert!(audio_tags(&tag(3, &[(b"SEEK", Vec::new())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"ASPI", Vec::new())])).is_err());
+        // ETCO, SYTC, MLLT and RGAD add nothing; empty frames refuse.
+        let t4 = |version: u8, frames: &[(&[u8; 4], &[u8])]| {
+            let frames: Vec<(&[u8; 4], Vec<u8>)> =
+                frames.iter().map(|(i, d)| (*i, d.to_vec())).collect();
+            audio_tags(&tag(version, &frames)).unwrap()
+        };
+        let mllt = |bits: [u8; 2], tail: &[u8]| {
+            let mut f = vec![0, 0x10, 0, 0, 4, 0, 0, 3, bits[0], bits[1]];
+            f.extend_from_slice(tail);
+            f
+        };
+        for version in [3, 4] {
+            assert_eq!(
+                t4(
+                    version,
+                    &[
+                        (b"ETCO", b"\x02\x01\0\0\x03\xe8\x02\0\0\x07\xd0"),
+                        (b"SYTC", b"\x02\x78\0\0\0\0\xff\x10\0\0\x03\xe8"),
+                        (b"RGAD", b"\x3f\x80\0\0\x20\x32\x40\x1e"),
+                        (b"TIT2", b"\0U")
+                    ]
+                ),
+                vec![s("title", "U")]
+            );
+            assert!(audio_tags(&tag(version, &[(b"MLLT", mllt([8, 8], &[1, 2, 3, 4]))])).is_ok());
+            assert!(audio_tags(&tag(version, &[(b"MLLT", mllt([0, 0], &[]))])).is_ok());
+            assert!(audio_tags(&tag(version, &[(b"MLLT", mllt([0, 0], &[1, 2]))])).is_err());
+            assert!(audio_tags(&tag(version, &[(b"MLLT", vec![0, 0x10, 0, 0])])).is_err());
+            for id in [b"ETCO", b"SYTC", b"RGAD"] {
+                assert!(audio_tags(&tag(version, &[(id, Vec::new())])).is_err());
+            }
+        }
         // Markup and a missing description terminator refuse.
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0k\0a<b".to_vec())])).is_err());
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0nodesc".to_vec())])).is_err());
