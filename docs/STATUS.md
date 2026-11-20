@@ -105,13 +105,14 @@ Updated: 2026-11-20 (front-end merge, script modules, interactivity and feeds).
 
 ## Larger fixture families
 
-- `unit` (theme unit test data plus generated content, 11 settings variants,
+- `unit` (theme unit test data plus generated content, 12 settings variants,
   sampled corpus) and `scale` (10,000 posts, 50,000 comments, 2,000 terms);
   `WPRS_FAMILY=unit ./harness/run quick`, details in `harness/README.md`.
   Their baselines are proposals until the owner accepts them.
-- Latest unit run (2026-11-20, classic branch): 7,062 of 8,376 HTTP cases
-  pass (theme-2021 671 of 698), all fixture transfers pass. Last scale run (2026-11-16): all
-  1,608 HTTP cases fail with 501; transfer passes.
+- Front-end merge (2026-11-20) passed 148 focused cases and 7,370 of 8,376
+  unit HTTP cases (theme-2021 690/698). All 12 fixture transfers matched.
+  Unit exits 1 with 1,006 differences and no accepted baseline. The last
+  scale run (2026-11-16) matched transfer and returned 501 for 1,608 HTTP cases.
 
 ## In progress
 
