@@ -407,7 +407,7 @@ pub(crate) async fn entry(front: Arc<Front>, request: Request) -> axum::response
         .map_or_else(|| path.clone(), |p| p.as_str().to_string())
         .into_bytes();
     if let Some(response) =
-        crate::assets::serve(&setup.asset_root, &method, &path, &query, etag.as_deref())
+        crate::assets::serve_assets_only(&setup.asset_root, &method, &path, &query, etag.as_deref())
     {
         return response;
     }

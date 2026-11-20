@@ -142,9 +142,16 @@ pub(crate) fn int(value: Option<&Value>) -> i64 {
 pub(crate) fn absint(value: Option<&Value>) -> i64 {
     int(value).unsigned_abs().min(i64::MAX as u64) as i64
 }
+/// SQL text for query values. wpdb::query() refuses a statement holding
+/// invalid UTF-8 (strip_invalid_text_from_query changes it) and get_results()
+/// then returns null. Escaped SQL never holds a raw NUL, so a NUL marks such a
+/// statement and `wprs_db::Database::query_rows`/`query_column` answer it with
+/// no rows.
 pub(crate) fn sql_text(bytes: &[u8]) -> Result<String, QueryError> {
-    String::from_utf8(bytes.to_vec())
-        .map_err(|_| QueryError::Unsupported("non-UTF-8 query SQL values"))
+    Ok(match String::from_utf8(bytes.to_vec()) {
+        Ok(text) => text,
+        Err(_) => String::from("\0"),
+    })
 }
 /// wpdb::prepare('%s') quoting.
 pub(crate) fn quote(bytes: &[u8]) -> Result<String, QueryError> {

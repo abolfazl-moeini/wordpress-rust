@@ -203,15 +203,55 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
                     .get(&Key::from_bytes(name.as_bytes().to_vec()))
                     .is_some()
             };
-            if has("failure") {
-                // The frame includes the plugin file with display_errors on.
-                return unsupported("the plugin reactivation failure frame");
-            }
-            if has("success") {
+            if has("failure") || has("success") {
+                // The failure frame includes the plugin file with display_errors
+                // on. A file that is not there prints the two include()
+                // warnings (update.php line 101); an installed plugin would run
+                // its code, which wprs cannot do.
+                let mut warnings = String::new();
+                if has("failure") {
+                    let root = crate::login::INSTALL_ROOT
+                        .get()
+                        .cloned()
+                        .unwrap_or_default();
+                    let safe = !slug.is_empty()
+                        && !slug.starts_with('/')
+                        && !slug.split('/').any(|part| part == ".." || part == ".")
+                        && slug
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b));
+                    if !safe {
+                        return unsupported(
+                            "the plugin reactivation failure frame for odd plugin names",
+                        );
+                    }
+                    let file = root.join("wp-content/plugins").join(&slug);
+                    if std::fs::symlink_metadata(&file).is_ok() {
+                        return unsupported(
+                            "the plugin reactivation failure frame of installed plugins",
+                        );
+                    }
+                    let file = file.to_string_lossy().into_owned();
+                    let script = root
+                        .join("wp-admin/update.php")
+                        .to_string_lossy()
+                        .into_owned();
+                    warnings = format!(
+                        "<br />\n<b>Warning</b>:  include({file}): Failed to open stream: No such file or directory in <b>{script}</b> on line <b>101</b><br />\n<br />\n<b>Warning</b>:  include(): Failed opening '{file}' for inclusion (include_path='.:') in <b>{script}</b> on line <b>101</b><br />\n"
+                    );
+                }
                 admin.drop_admin_bar(ctx);
                 admin.enqueue_script("wp-a11y")?;
                 let mut body = page::iframe_header(ctx, &mut admin, "Plugin Reactivation")?;
-                body.extend_from_slice(b"<p>Plugin reactivated successfully.</p>");
+                if has("success") {
+                    body.extend_from_slice(b"<p>Plugin reactivated successfully.</p>");
+                }
+                if has("failure") {
+                    body.extend_from_slice(
+                        b"<p>Plugin failed to reactivate due to a fatal error.</p>",
+                    );
+                    body.extend_from_slice(warnings.as_bytes());
+                }
                 body.extend(page::iframe_footer(ctx, &mut admin)?);
                 let headers = page::response_headers(ctx, &admin)?;
                 return Ok(Response {
@@ -327,11 +367,222 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             crate::login::redirect(ctx, headers, location, 302)
         }
         "update-selected" | "update-selected-themes" => {
-            unsupported("bulk update frames (iframe_header and the bulk upgrader skins)")
+            bulk_update(ctx, &mut admin, &request, action == "update-selected")
         }
         other => {
             require_unhooked(ctx, &format!("update-custom_{other}"))?;
             empty(ctx, &admin)
         }
     }
+}
+
+/// update.php `update-selected` / `update-selected-themes`: the bulk
+/// upgrader in an iframe. Only items without a stored update offer are
+/// reachable (the skin reports each as up to date); an offered item would
+/// download a package, which wprs cannot unpack (SPEC §6.21).
+fn bulk_update(
+    ctx: &mut Ctx,
+    admin: &mut super::page::Admin,
+    request: &Request,
+    plugins: bool,
+) -> Result<Response> {
+    let (cap, message, nonce_action, param) = if plugins {
+        (
+            "update_plugins",
+            "Sorry, you are not allowed to update plugins for this site.",
+            "bulk-update-plugins",
+            "plugins",
+        )
+    } else {
+        (
+            "update_themes",
+            "Sorry, you are not allowed to update themes for this site.",
+            "bulk-update-themes",
+            "themes",
+        )
+    };
+    if !admin.can(ctx, cap)? {
+        return super::screens::die(ctx, admin, message, None, 500);
+    }
+    if let Some(page) =
+        super::terms::check_admin_referer(ctx, admin, request, nonce_action, "_wpnonce")?
+    {
+        return Ok(page);
+    }
+    let mut items: Vec<Vec<u8>> = Vec::new();
+    if let Some(value) = request
+        .get
+        .get(&Key::from_bytes(param.as_bytes().to_vec()))
+        .cloned()
+    {
+        // explode( ',', stripslashes( $_GET[...] ) ), the request is already
+        // slashed by wp_magic_quotes().
+        match value {
+            Value::String(s) => {
+                let raw = super::options::unslash(&s);
+                items.extend(raw.split(|&b| b == b',').map(<[u8]>::to_vec));
+            }
+            _ => return unsupported("array bulk update arguments"),
+        }
+    } else if let Some(value) = request.post.get(&Key::from_bytes(b"checked".to_vec())) {
+        match value {
+            Value::Array(list) => {
+                for (_, v) in list.iter() {
+                    match v {
+                        Value::String(s) => items.push(super::options::unslash(s)),
+                        _ => return unsupported("non-string bulk update arguments"),
+                    }
+                }
+            }
+            _ => return unsupported("scalar bulk update arguments"),
+        }
+    }
+    let items: Vec<Vec<u8>> = items
+        .iter()
+        .map(|i| wprs_php::functions::urldecode(i))
+        .collect();
+    for hook in [
+        "update_bulk_plugins_complete_actions",
+        "update_bulk_theme_complete_actions",
+        "upgrader_process_complete",
+        "upgrader_pre_download",
+        "plugins_update_check_locales",
+        "themes_update_check_locales",
+        "wp_delete_temp_updater_backups",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if plugins && !items.is_empty() {
+        // get_plugin_data() of the named files, and their offers.
+        return unsupported("bulk updates naming plugins");
+    }
+    let transient = if plugins {
+        "update_plugins"
+    } else {
+        "update_themes"
+    };
+    // WP_Upgrader::init(): schedule_temp_backup_cleanup().
+    if super::cron::next_scheduled(ctx, "wp_delete_temp_updater_backups")?.is_none() {
+        super::cron::schedule_event_at(ctx, 0, "weekly", "wp_delete_temp_updater_backups")?;
+    }
+    let stored = wprs_options::site_transients::get(ctx, transient).map_err(|e| e.to_string())?;
+    let offers = super::themes::stored_object(&stored).and_then(|(_, p)| {
+        match p.get(&Key::from_bytes(b"response".to_vec())) {
+            Some(Value::Array(r)) => Some(r.clone()),
+            _ => None,
+        }
+    });
+    let mut names = Vec::new();
+    for item in &items {
+        if offers
+            .as_ref()
+            .is_some_and(|r| r.get(&Key::from_bytes(item.clone())).is_some())
+        {
+            return unsupported("bulk updates of items with a stored offer");
+        }
+        // Theme_Upgrader::theme_info() of a theme that is not installed is
+        // false, and the skin's display() call is a fatal error.
+        let Some(theme) = super::themes::named_theme(ctx, item)? else {
+            return unsupported("bulk updates naming themes that are not installed");
+        };
+        names.push(super::themes::theme_data(ctx, theme)?.name);
+    }
+    admin.drop_admin_bar(ctx);
+    admin.enqueue_script("wp-a11y")?;
+    admin.enqueue_script("updates")?;
+    super::themes::update_settings(ctx, admin)?;
+    let mut body = page::iframe_header(ctx, admin, "")?;
+    // Bulk_Upgrader_Skin::bulk_header().
+    body.extend_from_slice(
+        b"<p>The update process is starting. This process may take a while on some hosts, so please be patient.</p>\n",
+    );
+    let count = items.len();
+    for (index, name) in names.iter().enumerate() {
+        let n = index + 1;
+        // before(), feedback( 'up_to_date' ) and after() of a result that is
+        // a success: the plugin skin's result is the string 'up_to_date'.
+        body.extend(format!(
+            "<h2>Updating Theme {name} ({n}/{count}) <span class=\"spinner waiting-{n}\"></span></h2><script>jQuery('.waiting-{n}').css(\"display\", \"inline-block\");</script><div class=\"update-messages hide-if-js\" id=\"progress-{n}\"><p>The theme is at the latest version.<br />\n</p></div><div class=\"updated js-update-details\" data-update-details=\"progress-{n}\"><p>{name} updated successfully. <button type=\"button\" class=\"hide-if-no-js button-link js-update-details-toggle\" aria-expanded=\"false\">More details.<span class=\"dashicons dashicons-arrow-down\" aria-hidden=\"true\"></span></button></p></div><script>jQuery('.waiting-{n}').hide();</script>"
+        ).into_bytes());
+        // decrement_update_count( 'theme' ): IFRAME_REQUEST.
+        body.extend_from_slice(
+            b"<script>\n\t\t\t\t\tif ( window.postMessage && JSON ) {\n\t\t\t\t\t\twindow.parent.postMessage(\n\t\t\t\t\t\t\tJSON.stringify( {\n\t\t\t\t\t\t\t\taction: \"decrementUpdateCount\",\n\t\t\t\t\t\t\t\tupgradeType: \"theme\"\n\t\t\t\t\t\t\t} ),\n\t\t\t\t\t\t\twindow.location.protocol + \"//\" + window.location.hostname\n\t\t\t\t\t\t\t\t+ ( \"\" !== window.location.port ? \":\" + window.location.port : \"\" )\n\t\t\t\t\t\t);\n\t\t\t\t\t}\n\t\t\t\t</script>",
+        );
+    }
+    // wp_clean_plugins_cache() / wp_clean_themes_cache().
+    wprs_options::site_transients::delete(ctx, transient).map_err(|e| e.to_string())?;
+    if !plugins {
+        // search_theme_directories( true ), then WP_Theme::cache_delete() of
+        // every theme, which drops its pattern file cache.
+        for theme in super::themes::installed(ctx)? {
+            super::theme_switch::delete_pattern_cache(ctx, theme.stylesheet)?;
+        }
+    }
+    // upgrader_process_complete: wp_version_check(), wp_update_plugins(),
+    // wp_update_themes() and the language pack upgrader (nothing to do).
+    super::screens::wp_version_check(ctx, false)?;
+    super::themes::offline_update_check(ctx, "update_plugins", 0, &[])?;
+    let checked: Vec<(String, String)> = super::themes::installed(ctx)?
+        .iter()
+        .map(|t| {
+            (
+                t.stylesheet.to_string(),
+                super::themes::file_header(t, "Version"),
+            )
+        })
+        .collect();
+    super::themes::offline_update_check(ctx, "update_themes", 0, &checked)?;
+    // bulk_footer().
+    body.extend_from_slice(b"<p>All updates have been completed.</p>\n");
+    let mut actions = Vec::new();
+    let (page_file, label, show) = if plugins {
+        (
+            "plugins.php",
+            "Go to Plugins page",
+            admin.can(ctx, "activate_plugins")?,
+        )
+    } else {
+        (
+            "themes.php",
+            "Go to Themes page",
+            admin.can(ctx, "switch_themes")? || admin.can(ctx, "edit_theme_options")?,
+        )
+    };
+    require_unhooked(ctx, "self_admin_url")?;
+    if show {
+        let url = crate::login::admin_url(ctx, page_file, "admin")?;
+        actions.push(format!(
+            "<a href=\"{}\" target=\"_parent\">{label}</a>",
+            String::from_utf8_lossy(&url)
+        ));
+    }
+    let url = crate::login::admin_url(ctx, "update-core.php", "admin")?;
+    actions.push(format!(
+        "<a href=\"{}\" target=\"_parent\">Go to WordPress Updates page</a>",
+        String::from_utf8_lossy(&url)
+    ));
+    body.extend(format!("<p>{}</p>\n", actions.join(" | ")).into_bytes());
+    // auto_plugin_theme_update_emails: the entries of updated items go.
+    let mut past = match super::page::option(ctx, "auto_plugin_theme_update_emails")? {
+        Value::Bool(false) | Value::Null => wprs_php::PhpArray::new(),
+        Value::Array(a) => a,
+        _ => return unsupported("non-array auto_plugin_theme_update_emails"),
+    };
+    for item in &items {
+        past.remove(&Key::from_bytes(item.clone()));
+    }
+    wprs_options::update(
+        ctx,
+        "auto_plugin_theme_update_emails",
+        Value::Array(past),
+        &Value::Null,
+    )
+    .map_err(|e| e.to_string())?;
+    body.extend(page::iframe_footer(ctx, admin)?);
+    let headers = page::response_headers(ctx, admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
 }

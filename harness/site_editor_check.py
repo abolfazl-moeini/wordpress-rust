@@ -542,6 +542,34 @@ BINDINGS = [
     ('GET', '/?page_id={bound}', None),
 ]
 
+# core/post-data values: the page's date and permalink spliced into rich
+# text and button attributes (WP_Block::replace_html), and passed to
+# render_block_core_post_date as `datetime`. The page has a fixed date; a
+# bound post date whose field the source does not know renders nothing,
+# while one bound without `args` still takes the legacy branch.
+DATA_BOUND_CONTENT = (
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-data","args":{"field":"date"}}}}} -->\n'
+    '<p>Bound date</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-data","args":{"key":"date"}}}}} -->\n'
+    '<p>Bound by key</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:heading {"metadata":{"bindings":{"content":{"source":"core/post-data","args":{"field":"link"}}}}} -->\n'
+    '<h2 class="wp-block-heading">Bound link</h2>\n<!-- /wp:heading -->\n\n'
+    '<!-- wp:buttons -->\n<div class="wp-block-buttons"><!-- wp:button {"metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"link"}},"text":{"source":"core/post-data","args":{"field":"date"}}}}} -->\n'
+    '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://example.com/">Read more</a></div>\n'
+    '<!-- /wp:button --></div>\n<!-- /wp:buttons -->\n\n'
+    '<!-- wp:post-date {"format":"Y-m-d H:i","metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"date"}}}}} /-->\n\n'
+    '<!-- wp:post-date {"metadata":{"bindings":{"datetime":{"source":"core/post-data","args":{"field":"title"}}}}} /-->\n\n'
+    '<!-- wp:post-date {"isLink":true,"metadata":{"bindings":{"datetime":{"source":"core/post-data"}}}} /-->\n\n'
+    '<!-- wp:post-date /-->'
+)
+DATA_BINDINGS = [
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Data bound page', 'slug': 'wprs-data-bound-page', 'status': 'publish',
+      'date': '2024-03-05T10:20:30', 'content': DATA_BOUND_CONTENT}),
+    ('GET', '/?rest_route=/wp/v2/pages/{databound}&context=edit', None),
+    ('GET', '/?page_id={databound}', None),
+]
+
 # Pattern overrides: a synced pattern whose named blocks bind every
 # supported attribute (`__default`), placed on a page by a core/block whose
 # `content` overrides some of them. WP_Block::replace_html splices the values
@@ -667,6 +695,7 @@ PLACEHOLDERS = {
     '{font3}': 'echo (int) get_page_by_path( "wprs-mono", OBJECT, "wp_font_family" )->ID;',
     '{bound}': 'echo (int) ( get_page_by_path( "wprs-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{card}': 'echo (int) ( get_page_by_path( "wprs-card-page", OBJECT, "page" )->ID ?? 0 );',
+    '{databound}': 'echo (int) ( get_page_by_path( "wprs-data-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
 
@@ -772,6 +801,7 @@ def site_editor_requests():
     out.append(('administrator:preferences-screens', 'administrator', 'STEPS', '', PREFERENCE_SCREENS, 'site-editor'))
     out.append(('administrator:block-bindings', 'administrator', 'STEPS', '', BINDINGS, 'site-editor'))
     out.append(('administrator:pattern-overrides', 'administrator', 'STEPS', '', PATTERN_OVERRIDES, 'site-editor'))
+    out.append(('administrator:post-data-bindings', 'administrator', 'STEPS', '', DATA_BINDINGS, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),
