@@ -49,6 +49,7 @@ mod redirect;
 mod reusable_block;
 pub mod script_modules;
 mod search;
+mod site_logo;
 pub mod style_engine;
 mod styles;
 pub mod stylesheet;

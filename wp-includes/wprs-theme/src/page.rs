@@ -1199,6 +1199,9 @@ pub(crate) fn body_classes<C: ThemeContext>(
             classes.push(b"wp-embed-responsive".to_vec());
         }
     } else {
+        if crate::classic::mods::has_custom_logo(ctx)? {
+            classes.push(b"wp-custom-logo".to_vec());
+        }
         classes.push(b"wp-embed-responsive".to_vec());
     }
     let mut page = paged(main, "page");

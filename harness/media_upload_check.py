@@ -757,6 +757,32 @@ def programs(data):
                            f'[gallery include="{ids["next_upload"]},{ids["next_upload"] + 1}" orderby="title" order="ASC" itemtag="div"]\n\n'
                            f'[gallery ids="{ids["next_upload"]},{ids["next_upload"] + 1}" orderby="menu_order" order="x"]'}),
             page('/?p=' + str(ids['next_upload'] + 2))]),
+        # The site-logo block: the site_logo option as the custom logo, the
+        # width attribute resizing the image (srcset follows), isLink false
+        # removing the anchor, and _blank adding target and aria-label.
+        ('front-site-logo-block', [
+            {**raw('logo.png', image['png-800x600'], 'image/png')},
+            json_step('POST', '/wp/v2/settings', {'site_logo': ids['next_upload']}),
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Site logo block', 'status': 'publish',
+                'content': '<!-- wp:site-logo /-->\n\n'
+                           '<!-- wp:site-logo {"width":100} /-->\n\n'
+                           '<!-- wp:site-logo {"isLink":false} /-->\n\n'
+                           '<!-- wp:site-logo {"width":333.5,"isLink":true,"linkTarget":"_blank","align":"wide"} /-->\n\n'
+                           '<!-- wp:site-logo {"width":0,"isLink":false,"className":"x"} /-->'}),
+            page('/?p=' + str(ids['next_upload'] + 1))]),
+        # A logo with alt text (kept instead of the site title), and the
+        # same post once the option is cleared (no logo: empty output).
+        ('front-site-logo-alt', [
+            {**raw('logo.png', image['png-800x600'], 'image/png')},
+            json_step('POST', f'/wp/v2/media/{ids["next_upload"]}', {'alt_text': 'Harbour "logo"'}),
+            json_step('POST', '/wp/v2/settings', {'site_logo': ids['next_upload']}),
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Site logo alt', 'status': 'publish',
+                'content': '<!-- wp:site-logo {"width":40} /-->\n\nafter'}),
+            page('/?p=' + str(ids['next_upload'] + 1)),
+            json_step('POST', '/wp/v2/settings', {'site_logo': 999999}),
+            page('/?p=' + str(ids['next_upload'] + 1))]),
         # GET /wp/v2/media collection filters: media_type, mime_type and the
         # search that also matches file names (parent=0 leaves out att-self,
         # whose parent cycle is a PHP fatal error).
