@@ -161,6 +161,18 @@ def id3v1_tag(title=b'', artist=b'', album=b'', year=b'', comment=b'', genre=0, 
             + year.ljust(4, b'\0') + comment + bytes([genre]))
 
 
+def ape_tag(items, header=True):
+    """An APEv2 tag: optional header, items (key, value) and footer."""
+    body = b''.join(len(v).to_bytes(4, 'little') + bytes(4) + k + b'\0' + v for k, v in items)
+    size = (len(body) + 32).to_bytes(4, 'little')
+    count = len(items).to_bytes(4, 'little')
+
+    def edge(flags):
+        return b'APETAGEX' + (2000).to_bytes(4, 'little') + size + count + flags.to_bytes(4, 'little') + bytes(8)
+    top = 0x80000000 if header else 0
+    return (edge(top | 0x20000000) if header else b'') + body + edge(top | 0x40000000)
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -1269,6 +1281,21 @@ def programs(data):
         ('raw-mp3-vbri-no-bytes', [raw('vbrinobytes.mp3', mp3_vbri([b'\x90\x00', b'\xb0\x00'] * 10, quality=0, nbytes=0),
                                        'audio/mpeg'),
                                    get('/wp/v2/media/{last}&context=edit')]),
+        # APEv2 tags at the end of the file (with and without a header, with
+        # an ID3v1 tag behind): WordPress reads none of their items, but the
+        # tag ends the audio data.
+        ('raw-mp3-ape-header', [raw('apehdr.mp3', mp3_frames(b'\x90\x00', 38)
+                                    + ape_tag([(b'Title', b'Hello'), (b'Artist', b'Me')]), 'audio/mpeg'),
+                                get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-ape-footer-only-id3v1', [raw('apev1.mp3', mp3_frames(b'\x90\x00', 38)
+                                               + ape_tag([(b'Title', b'Hello')], header=False)
+                                               + id3v1_tag(b'From v1', b'Artist', b'', b'2001', b'Hi', 17, track=2),
+                                               'audio/mpeg'),
+                                           get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-ape-xing-id3v2', [async_upload(data, 'apexing.mp3', id3v2_tag([('TIT2', 'APE Xing', 0)])
+                                                   + mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00'] * 10)
+                                                   + ape_tag([(b'replaygain_track_gain', b'-6.50 dB')]), 'audio/mpeg'),
+                                     ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

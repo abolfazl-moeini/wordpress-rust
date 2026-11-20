@@ -1322,6 +1322,46 @@ fn id3v1_raw(full: &[u8], v2_end: usize) -> Result<Option<(Tags, bool)>, MediaEr
     Ok(Some((out, invalid.get())))
 }
 
+/// getid3_apetag::Analyze(): an APEv2 tag whose footer ends the file (or sits
+/// just before the ID3v1 tag) ends the audio data; WordPress reads none of its
+/// items, only the audio data's length changes. `data` is the audio after the
+/// ID3v1 tag was dropped. Anything else refuses: the footer probe is made at
+/// `len - 160` whether or not an ID3v1 tag is there, a tag with no ID3v1
+/// behind it that shows "TAG" at `len - 128` (getID3 ignores that false
+/// ID3v1), APEv1 tags, sizes beyond the file, and a Lyrics3 tag before it.
+fn strip_ape_tag<'a>(data: &'a [u8], full: &[u8], has_v1: bool) -> Result<&'a [u8], MediaError> {
+    let at_v1 = full.len() >= 160 && &full[full.len() - 160..full.len() - 152] == b"APETAGEX";
+    let at_end = &full[full.len() - 32..full.len() - 24] == b"APETAGEX";
+    if !at_v1 && !at_end {
+        return Ok(data);
+    }
+    if at_v1 && !has_v1 {
+        return unsupported("APE tags before bytes that are not an ID3v1 tag");
+    }
+    if !at_v1 && has_v1 {
+        return unsupported("APE tags inside what looks like an ID3v1 tag");
+    }
+    let footer = &data[data.len().saturating_sub(32)..];
+    if footer.len() < 32 || &footer[..8] != b"APETAGEX" {
+        return unsupported("APE tags that overlap the ID3v2 tag");
+    }
+    let le = |at: usize| u32::from_le_bytes(footer[at..at + 4].try_into().unwrap());
+    if le(8) < 2000 {
+        return unsupported("APEv1 tags");
+    }
+    let size = le(12) as usize;
+    let header = le(20) & 0x8000_0000 != 0;
+    let total = if header { size + 32 } else { size };
+    if size < 32 || total > data.len() {
+        return unsupported("APE tags with an impossible size");
+    }
+    let audio = &data[..data.len() - total];
+    if audio.ends_with(b"LYRICSEND") || audio.ends_with(b"LYRICS200") {
+        return unsupported("Lyrics3 tags before an APE tag");
+    }
+    Ok(audio)
+}
+
 /// LAMEvbrMethodLookup(): the method's name, or None for ids getID3 maps to "".
 fn lame_method(id: u8) -> Option<&'static str> {
     Some(match id {
@@ -1789,6 +1829,7 @@ fn read_audio_metadata_inner(
     } else {
         data
     };
+    let data = strip_ape_tag(data, full, v1.is_some())?;
     let comments = match v1 {
         Some(tags) if comments.is_empty() => tags,
         _ => comments,
@@ -2462,6 +2503,61 @@ mod tests {
         // A byte count that includes the tag no longer matches the audio data.
         let stream = xing_stream(b"Xing", &[0x90, 0xb0], 3, Some(0));
         assert!(read_audio_metadata(&[stream, tag].concat()).is_err());
+    }
+
+    /// An APEv2 tag (optionally with a header) around a few items.
+    fn ape_tag(header: bool, version: u32) -> Vec<u8> {
+        let item = |k: &[u8], v: &[u8]| {
+            [&(v.len() as u32).to_le_bytes()[..], &[0; 4], k, &[0], v].concat()
+        };
+        let body = [item(b"Title", b"Hello"), item(b"Artist", b"Me")].concat();
+        let size = (body.len() + 32) as u32;
+        let edge = |flags: u32| {
+            [
+                b"APETAGEX".as_slice(),
+                &version.to_le_bytes(),
+                &size.to_le_bytes(),
+                &2u32.to_le_bytes(),
+                &flags.to_le_bytes(),
+                &[0; 8],
+            ]
+            .concat()
+        };
+        let top = if header { 0x8000_0000 } else { 0 };
+        let head = if header {
+            edge(top | 0x2000_0000)
+        } else {
+            Vec::new()
+        };
+        [head, body, edge(top | 0x4000_0000)].concat()
+    }
+
+    #[test]
+    fn ape_tags_end_the_audio_data() {
+        let frames = [&[0xff, 0xfb, 0x90, 0x00][..], &[0; 413]]
+            .concat()
+            .repeat(38);
+        let plain = read_audio_metadata(&frames).unwrap();
+        let size = plain.iter().position(|(n, _)| *n == "filesize").unwrap();
+        let v1 = v1_tag([b"Title", b"", b"", b"", b""], 17, None);
+        for header in [true, false] {
+            let ape = ape_tag(header, 2000);
+            let tagged = read_audio_metadata(&[frames.clone(), ape.clone()].concat()).unwrap();
+            let mut expected = plain.clone();
+            expected[size].1 = AudioValue::Int((frames.len() + ape.len()) as i64);
+            assert_eq!(tagged, expected, "header {header}");
+            // An ID3v1 tag behind it adds its comments.
+            let both =
+                read_audio_metadata(&[frames.clone(), ape.clone(), v1.clone()].concat()).unwrap();
+            assert_eq!(both.len(), expected.len() + 6, "header {header}");
+            assert_eq!(both[..size], expected[..size]);
+        }
+        // APEv1 tags and tags bigger than the file refuse.
+        assert!(read_audio_metadata(&[frames.clone(), ape_tag(true, 1000)].concat()).is_err());
+        let mut big = ape_tag(false, 2000);
+        let n = big.len();
+        big[n - 20..n - 16].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(read_audio_metadata(&[frames, big].concat()).is_err());
     }
 
     fn tag(version: u8, frames: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
