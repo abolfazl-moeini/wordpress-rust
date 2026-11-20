@@ -1065,7 +1065,21 @@ fn custom_header_background_just_in_time<C: ThemeContext + 'static>(
     ctx: &mut C,
 ) -> Result<(), ThemeError> {
     if super::supports::current_theme_supports(ctx, "custom-header", &[])? {
-        return unsupported("custom headers");
+        let mut jit = wprs_php::PhpArray::new();
+        jit.insert(
+            wprs_php::Key::from_bytes(b"__jit".to_vec()),
+            Value::Bool(true),
+        );
+        super::supports::add_theme_support(ctx, "custom-header", vec![Value::Array(jit)])?;
+        let callback = super::supports::get_theme_support(
+            ctx,
+            "custom-header",
+            &[Value::String(b"wp-head-callback".to_vec())],
+        );
+        // add_action( 'wp_head', $args[0]['wp-head-callback'] ) for a theme's own callback.
+        if callback.to_bool() {
+            return unsupported("custom-header wp-head-callback");
+        }
     }
     if super::supports::current_theme_supports(ctx, "custom-background", &[])? {
         let mut jit = wprs_php::PhpArray::new();

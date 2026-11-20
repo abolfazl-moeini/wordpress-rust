@@ -428,7 +428,13 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             appearance.push(background);
         }
         if current_theme_supports(ctx, "custom-header", &[])? {
-            return unsupported("the toolbar's custom header link");
+            let mut header = Item::new(
+                "header",
+                "Header",
+                &format!("{admin}themes.php?page=custom-header"),
+            );
+            header.class = "hide-if-customize".into();
+            appearance.push(header);
         }
     }
     let (site_title_html, site_class) = site_icon_title(ctx, &blog)?;
