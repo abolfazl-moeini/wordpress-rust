@@ -721,6 +721,32 @@ PATTERN_OVERRIDES = [
     ('GET', '/?page_id={card}', None),
 ]
 
+# Image pattern overrides: core/image binds id, url, title, alt and caption.
+# url/title/alt reach the img through the tag processor (src with esc_url),
+# caption through replace_rich_text into the figcaption, and a bound id makes
+# render_block_core_image rewrite the mismatched wp-image-N class. The second
+# image has no override, so it keeps its markup.
+IMAGE_SYNCED_CONTENT = (
+    '<!-- wp:image {"id":5,"sizeSlug":"large","metadata":{"name":"Photo","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<figure class="wp-block-image size-large"><img src="https://example.com/old.jpg" alt="Old alt" class="wp-image-5 extra wp-image-7"/>'
+    '<figcaption class="wp-element-caption">Old caption</figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image {"id":9,"metadata":{"name":"Plain","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<figure class="wp-block-image"><img src="https://example.com/plain.jpg" alt="" class="wp-image-9"/>'
+    '<figcaption class="wp-element-caption">Plain caption</figcaption></figure>\n<!-- /wp:image -->'
+)
+IMAGE_OVERRIDES = {
+    'Photo': {'id': 42, 'url': 'https://example.org/new.jpg?a=1&b=<2>', 'alt': 'New "alt" & more',
+              'title': 'A title', 'caption': 'New <em>caption</em><script>x()</script>'},
+}
+IMAGE_PATTERN_OVERRIDES = [
+    ('POST', '/?rest_route=/wp/v2/blocks&_locale=user',
+     {'title': 'Overridable image', 'content': IMAGE_SYNCED_CONTENT, 'status': 'publish'}),
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Image page', 'slug': 'wprs-image-card-page', 'status': 'publish',
+      'content': '<!-- wp:block {"ref":{syncedimage},"content":' + serialized_attributes(IMAGE_OVERRIDES) + '} /-->'}),
+    ('GET', '/?page_id={imagecard}', None),
+]
+
 # The editors after a preferences save: the screens inline the stored
 # preferences (wp_json_encode with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES).
 PREFERENCE_SCREENS = [
@@ -801,6 +827,7 @@ PLACEHOLDERS = {
     '{metabound}': 'echo (int) ( get_page_by_path( "wprs-meta-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{termbound}': 'echo (int) ( get_page_by_path( "wprs-term-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{navbound}': 'echo (int) ( get_page_by_path( "wprs-nav-bound-page", OBJECT, "page" )->ID ?? 0 );',
+    '{imagecard}': 'echo (int) ( get_page_by_path( "wprs-image-card-page", OBJECT, "page" )->ID ?? 0 );',
     '{formatstandard}': 'echo (int) ( get_page_by_path( "wprs-format-bound-standard", OBJECT, "post" )->ID ?? 0 );',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
@@ -809,6 +836,7 @@ PLACEHOLDERS = {
 # inside post content), resolved on the reference like PLACEHOLDERS.
 INLINE_PLACEHOLDERS = {
     '{synced}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Overridable card", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{syncedimage}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Overridable image", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
 }
 
 
@@ -912,6 +940,7 @@ def site_editor_requests():
     out.append(('administrator:term-data-bindings', 'administrator', 'STEPS', '', TERM_BINDINGS, 'site-editor'))
     out.append(('administrator:navigation-bindings', 'administrator', 'STEPS', '', NAV_BINDINGS, 'site-editor'))
     out.append(('administrator:format-bindings', 'administrator', 'STEPS', '', FORMAT_BINDINGS, 'site-editor'))
+    out.append(('administrator:image-pattern-overrides', 'administrator', 'STEPS', '', IMAGE_PATTERN_OVERRIDES, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),

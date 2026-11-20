@@ -932,8 +932,34 @@ pub fn render<C: ThemeContext>(
                 Some(wprs_html::tag_processor::Attribute::True) => {}
                 _ => return Ok(Some(Vec::new())),
             }
-            if attribute(block, &["metadata", "bindings", "id"]).is_some() {
-                return unsupported("image id bindings");
+            // $has_id_binding: a bound id replaces a mismatched wp-image-N
+            // class (preg_replace( '/wp-image-(\d+)/', "wp-image-$id" )).
+            let id_binding = attribute(block, &["metadata", "bindings", "id"])
+                .is_some_and(|v| !matches!(v, Value::Null));
+            match attribute(block, &["id"]) {
+                Some(id) if id_binding && !matches!(id, Value::Null) => {
+                    let id = match id {
+                        Value::Int(id) => id.to_string().into_bytes(),
+                        Value::String(id) if !id.contains(&b'$') && !id.contains(&b'\\') => {
+                            id.clone()
+                        }
+                        _ => return unsupported("non-integer bound image ids"),
+                    };
+                    let mut class = b"wp-image-".to_vec();
+                    class.extend_from_slice(&id);
+                    if let Some(wprs_html::tag_processor::Attribute::Value(classes)) =
+                        processor.get_attribute(b"class")
+                        && !classes.windows(class.len()).any(|w| w == class.as_slice())
+                    {
+                        processor.set_attribute(
+                            b"class",
+                            wprs_html::tag_processor::AttributeValue::Text(replace_wp_image_ids(
+                                &classes, &class,
+                            )),
+                        );
+                    }
+                }
+                _ => {}
             }
             // The gallery's render_block_data hook adds `data-id` to its images.
             match attribute(block, &["data-id"]) {
@@ -1987,4 +2013,28 @@ fn rss_blocked_fetch<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>
         b"</div></div>",
     ]
     .concat())
+}
+
+/// preg_replace( '/wp-image-(\d+)/', $replacement, $subject ): every
+/// `wp-image-` followed by ASCII digits, left to right.
+fn replace_wp_image_ids(subject: &[u8], replacement: &[u8]) -> Vec<u8> {
+    const PREFIX: &[u8] = b"wp-image-";
+    let mut out = Vec::with_capacity(subject.len());
+    let mut at = 0;
+    while at < subject.len() {
+        if subject[at..].starts_with(PREFIX) {
+            let digits = subject[at + PREFIX.len()..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            if digits > 0 {
+                out.extend_from_slice(replacement);
+                at += PREFIX.len() + digits;
+                continue;
+            }
+        }
+        out.push(subject[at]);
+        at += 1;
+    }
+    out
 }

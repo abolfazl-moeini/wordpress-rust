@@ -189,14 +189,17 @@ pub(crate) fn process<C: RenderContext>(
         };
         // The render callbacks of the static-markup blocks read no bound
         // attribute, so the value only reaches the markup through
-        // replace_html; render_block_core_post_date reads `datetime` and the
-        // navigation link and submenu callbacks read `url`.
+        // replace_html; render_block_core_post_date reads `datetime`, the
+        // navigation link and submenu callbacks read `url` and
+        // render_block_core_image reads `id` (the wp-image class) and
+        // `caption` (the empty figcaption check).
         if !matches!(
             (block_type.name, *attribute),
             (
                 "core/paragraph" | "core/heading" | "core/list-item",
                 "content"
             ) | ("core/button", "text" | "url" | "linkTarget" | "rel")
+                | ("core/image", "id" | "url" | "title" | "alt" | "caption")
                 | ("core/post-date", "datetime")
                 | ("core/navigation-link" | "core/navigation-submenu", "url")
         ) {
@@ -418,6 +421,10 @@ fn html_source(block_name: &str, attribute: &str) -> Option<HtmlSource> {
         ("core/button", "url") => HtmlSource::Attribute("a", "href"),
         ("core/button", "linkTarget") => HtmlSource::Attribute("a", "target"),
         ("core/button", "rel") => HtmlSource::Attribute("a", "rel"),
+        ("core/image", "url") => HtmlSource::Attribute("img", "src"),
+        ("core/image", "title") => HtmlSource::Attribute("img", "title"),
+        ("core/image", "alt") => HtmlSource::Attribute("img", "alt"),
+        ("core/image", "caption") => HtmlSource::RichText("figcaption"),
         _ => return None,
     })
 }

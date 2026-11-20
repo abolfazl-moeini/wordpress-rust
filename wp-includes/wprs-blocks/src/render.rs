@@ -554,12 +554,18 @@ fn render_inner<C: RenderContext>(
         computed = Some(crate::bindings::process(ctx, block_type, attrs, &context)?);
         let computed = computed.as_ref().expect("just set");
         // The expanded metadata only reaches $this->attributes, which a
-        // static block's markup never reads, nor do the render callbacks of
-        // core/paragraph, core/heading and core/button.
+        // static block's markup never reads; of the dynamic blocks, the
+        // core/paragraph, core/heading and core/button callbacks read no
+        // bindings and render_block_core_image reads the expanded `id`
+        // binding.
         if computed.metadata.is_some()
             && dynamic
             && block_type.is_some_and(|t| {
-                t.dynamic && !matches!(t.name, "core/paragraph" | "core/heading" | "core/button")
+                t.dynamic
+                    && !matches!(
+                        t.name,
+                        "core/paragraph" | "core/heading" | "core/button" | "core/image"
+                    )
             })
         {
             return unsupported(
@@ -647,21 +653,24 @@ fn render_rest<C: RenderContext>(
             content = updated;
         }
     }
-    let computed_values = computed.map(|c| c.values);
     if dynamic
         && let Some(t) = block_type
         && t.dynamic
     {
-        // WP_Block::render merges the computed attributes into
-        // $this->attributes, which the render callback receives.
+        // WP_Block::render merges the computed attributes (the expanded
+        // `metadata` first, then the values) into $this->attributes, which
+        // the render callback receives.
         let merged;
-        let block = match computed_values.as_deref() {
-            Some(values) if !values.is_empty() => {
+        let block = match computed.as_ref() {
+            Some(computed) if !computed.is_empty() => {
                 let mut attrs = match &block.attrs {
                     Value::Array(attrs) => attrs.clone(),
                     _ => PhpArray::new(),
                 };
-                for (attribute, value) in values {
+                if let Some(metadata) = &computed.metadata {
+                    attrs.insert(key("metadata"), metadata.clone());
+                }
+                for (attribute, value) in &computed.values {
                     attrs.insert(key(attribute), value.clone());
                 }
                 let mut copy = block.clone();
