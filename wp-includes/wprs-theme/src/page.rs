@@ -538,49 +538,149 @@ pub(crate) fn feed_links_extra<C: ThemeContext>(
     Ok(out)
 }
 
-/// The script modules the rendered blocks enqueued (navigation view only).
+/// The core script modules rendered blocks enqueue, as
+/// wp_default_script_modules() registers them from the shipped asset data
+/// of WordPress 7.1.4: (id, file, version, fetchpriority, in_footer,
+/// client-navigation support). Each imports @wordpress/interactivity.
+const MODULES: [(&str, &str, &str, &str, bool, bool); 4] = [
+    (
+        "@wordpress/block-library/image/view",
+        "block-library/image/view.min.js",
+        "25f29e3c6cc00370914b",
+        "low",
+        true,
+        true,
+    ),
+    (
+        "@wordpress/block-library/navigation/view",
+        "block-library/navigation/view.min.js",
+        "1bf28ded04f9f188bdcb",
+        "low",
+        true,
+        true,
+    ),
+    (
+        "@wordpress/block-library/accordion/view",
+        "block-library/accordion/view.min.js",
+        "2bfb90e7aee6b5300a7c",
+        "low",
+        true,
+        true,
+    ),
+    (
+        "@wordpress/block-editor/utils/fit-text-frontend",
+        "block-editor/utils/fit-text-frontend.min.js",
+        "f465b12ad4eba72e96bb",
+        "auto",
+        false,
+        false,
+    ),
+];
+
+/// WP_Script_Modules::$priorities index.
+fn priority_index(priority: &str) -> usize {
+    match priority {
+        "low" => 0,
+        "auto" => 1,
+        _ => 2,
+    }
+}
+
+/// The script module output of a block theme: wp_head's import map, head
+/// modules and preloads; wp_footer's remaining modules and module data.
 pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
-    if !ctx.theme_state().navigation_module {
+    let enqueued = ctx.theme_state().view_modules.clone();
+    if enqueued.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
     for hook in [
         "script_module_loader_src",
-        "script_module_data_@wordpress/block-library/navigation/view",
+        "script_module_data_@wordpress/interactivity",
         "wp_script_attributes",
         "wp_inline_script_attributes",
     ] {
         require_unhooked(ctx, hook)?;
     }
-    // Versions from the shipped *.asset.php data of WordPress 7.1.4.
+    let mut queue = Vec::new();
+    for id in enqueued {
+        let Some(module) = MODULES.iter().find(|m| m.0 == id) else {
+            return Err(ThemeError::Unsupported(format!("the {id} script module")));
+        };
+        require_unhooked(ctx, &format!("script_module_data_{id}"))?;
+        queue.push(*module);
+    }
     let interactivity = site_url(
         ctx,
         "wp-includes/js/dist/script-modules/interactivity/index.min.js?ver=6a43cba92ed701f32cd9",
-    )?;
-    let view = site_url(
-        ctx,
-        "wp-includes/js/dist/script-modules/block-library/navigation/view.min.js?ver=1bf28ded04f9f188bdcb",
     )?;
     let imports = serde_json::json!({"imports": {"@wordpress/interactivity": String::from_utf8_lossy(&interactivity)}});
     let mut head = Vec::new();
     head.extend(b"<script id=\"wp-importmap\" type=\"importmap\">\n");
     head.extend(serde_json::to_string(&imports).unwrap().as_bytes());
     head.extend(b"\n</script>\n");
+    // print_script_module: no queued module depends on another, so each
+    // prints its own fetchpriority (attributes in sorted order).
+    let tag = |ctx: &mut C, module: &(&str, &str, &str, &str, bool, bool)| {
+        let url = site_url(
+            ctx,
+            &format!(
+                "wp-includes/js/dist/script-modules/{}?ver={}",
+                module.1, module.2
+            ),
+        )?;
+        let src = esc_url(ctx, &url)?;
+        let mut out = b"<script ".to_vec();
+        if module.5 {
+            out.extend(b"data-wp-router-options=\"{&quot;loadOnClientNavigation&quot;:true}\" ");
+        }
+        if module.3 != "auto" {
+            out.extend(format!("fetchpriority=\"{}\" ", module.3).as_bytes());
+        }
+        out.extend(format!("id=\"{}-js-module\" src=\"", module.0).as_bytes());
+        out.extend(&src);
+        out.extend(b"\" type=\"module\"></script>\n");
+        Ok::<_, ThemeError>(out)
+    };
+    // print_head_enqueued_script_modules: modules not printed in the footer.
+    for module in queue.iter().filter(|m| !m.4) {
+        head.extend(tag(ctx, module)?);
+    }
+    // print_script_module_preloads: @wordpress/interactivity (registered
+    // low) at the highest priority of its enqueued dependents.
+    let highest = queue.iter().map(|m| priority_index(m.3)).max().unwrap_or(0);
     let preload = esc_url(ctx, &interactivity)?;
-    head.extend(
-        [
-            b"<link rel=\"modulepreload\" href=\"".as_slice(),
-            &preload,
-            b"\" id=\"@wordpress/interactivity-js-modulepreload\" fetchpriority=\"low\">\n",
-        ]
-        .concat(),
-    );
-    let src = esc_url(ctx, &view)?;
-    let foot = [
-        b"<script data-wp-router-options=\"{&quot;loadOnClientNavigation&quot;:true}\" fetchpriority=\"low\" id=\"@wordpress/block-library/navigation/view-js-module\" src=\"".as_slice(),
-        &src,
-        b"\" type=\"module\"></script>\n",
-    ]
-    .concat();
+    head.extend(b"<link rel=\"modulepreload\" href=\"");
+    head.extend(&preload);
+    head.extend(b"\" id=\"@wordpress/interactivity-js-modulepreload\"");
+    match highest {
+        0 => head.extend(b" fetchpriority=\"low\""),
+        1 => head.extend(b" data-wp-fetchpriority=\"low\""),
+        _ => head.extend(b" fetchpriority=\"high\" data-wp-fetchpriority=\"low\""),
+    }
+    head.extend(b">\n");
+    let mut foot = Vec::new();
+    for module in queue.iter().filter(|m| m.4) {
+        foot.extend(tag(ctx, module)?);
+    }
+    // print_script_module_data: the filtered data, when not empty.
+    if let Some(data) = crate::interactivity::script_module_data(ctx)
+        && data.as_object().is_some_and(|d| !d.is_empty())
+    {
+        // JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE |
+        // JSON_UNESCAPED_LINE_TERMINATORS (a UTF-8 blog charset).
+        let json = serde_json::to_string(&data)
+            .unwrap()
+            .replace('<', "\\u003C")
+            .replace('>', "\\u003E");
+        foot.extend(b"<script id=\"wp-script-module-data-@wordpress/interactivity\" type=\"application/json\">\n");
+        foot.extend(json.as_bytes());
+        foot.extend(b"\n</script>\n");
+    }
+    // block_core_image_print_lightbox_overlay, added to wp_footer while
+    // rendering (after the script module hooks at the same priority).
+    if ctx.theme_state().lightbox_overlay {
+        foot.extend(crate::lightbox::overlay(ctx)?);
+    }
     Ok((head, foot))
 }
 

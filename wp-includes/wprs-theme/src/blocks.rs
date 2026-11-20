@@ -250,6 +250,8 @@ pub fn render<C: ThemeContext>(
         Some(b"core/block") => crate::reusable_block::render(ctx, block)?,
         Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
         Some(b"core/gallery") => crate::gallery::render(ctx, block, inner)?,
+        Some(b"core/accordion") => crate::accordion::render(ctx, block, inner)?,
+        Some(b"core/accordion-item") => crate::accordion::item(ctx, block, inner)?,
         Some(b"core/video") => crate::video::render(ctx, block, inner)?,
         Some(b"core/navigation-overlay-close") => crate::overlay_close::close(ctx, block)?,
         Some(b"core/icon") => crate::overlay_close::icon(ctx, block)?,
@@ -526,7 +528,7 @@ pub fn render<C: ThemeContext>(
             }
             if interactive {
                 html = crate::navigation::add_directives_to_submenu(html, visibility == b"hover");
-                ctx.theme_state().navigation_module = true;
+                crate::enqueue_view_module(ctx, "@wordpress/block-library/navigation/view");
             }
             let name = string(block, "ariaLabel").unwrap_or_default();
             let names = &mut ctx.theme_state().navigation_names;
@@ -714,9 +716,13 @@ pub fn render<C: ThemeContext>(
             match attribute(block, &["lightbox"]) {
                 Some(Value::Array(settings)) => {
                     let enabled = settings.get(&wprs_php::Key::from_bytes(b"enabled".to_vec()));
-                    if matches!(enabled, Some(Value::Bool(true))) && !linked {
-                        return unsupported("image lightbox rendering");
+                    // add_filter / remove_filter( 'render_block_core/image',
+                    // 'block_core_image_render_lightbox', 15 ).
+                    let lightbox = matches!(enabled, Some(Value::Bool(true))) && !linked;
+                    if lightbox {
+                        crate::enqueue_view_module(ctx, "@wordpress/block-library/image/view");
                     }
+                    ctx.theme_state().lightbox_filter = lightbox;
                 }
                 Some(Value::Null) | None => {
                     let data = crate::global_styles::data(ctx)?;
@@ -726,6 +732,7 @@ pub fn render<C: ThemeContext>(
                     {
                         return unsupported("theme image lightbox settings");
                     }
+                    ctx.theme_state().lightbox_filter = false;
                 }
                 Some(_) => return unsupported("non-array image lightbox attributes"),
             }

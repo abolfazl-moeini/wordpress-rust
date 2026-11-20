@@ -4,6 +4,7 @@
 //! no PHP files are loaded. Authenticated pages use the request cookie session.
 extern crate self as wprs_theme;
 
+mod accordion;
 pub mod admin_bar;
 mod archives;
 mod assets;
@@ -28,9 +29,11 @@ mod footnotes;
 mod gallery;
 pub mod gallery_shortcode;
 pub mod global_styles;
+pub mod interactivity;
 mod latest_comments;
 mod latest_posts;
 pub mod layout;
+pub mod lightbox;
 mod media_text;
 mod navigation;
 mod navigation_items;
@@ -134,7 +137,16 @@ pub struct ThemeState {
     pub categories_block_id: usize,
     /// wp_unique_prefixed_id() counters, keyed by prefix.
     pub prefixed_ids: Vec<(String, usize)>,
-    pub navigation_module: bool,
+    /// Script module IDs in wp_enqueue_script_module() order.
+    pub view_modules: Vec<&'static str>,
+    /// block_core_image_render_lightbox is on `render_block_core/image`.
+    pub lightbox_filter: bool,
+    /// block_core_image_print_lightbox_overlay is on wp_footer.
+    pub lightbox_overlay: bool,
+    /// The last uniqid() value, in microseconds.
+    pub last_uniqid: u64,
+    /// The WP_Interactivity_API state store of the request.
+    pub interactivity: interactivity::InteractivityState,
     /// Inline CSS for the block-style-variation-styles handle, in order.
     pub variation_styles: Vec<String>,
     /// Request cache of the merged theme.json raw data.
@@ -201,6 +213,14 @@ pub trait ThemeContext:
     }
 }
 
+/// wp_enqueue_script_module( $id ) for a core module (page::MODULES).
+pub(crate) fn enqueue_view_module<C: ThemeContext>(ctx: &mut C, name: &'static str) {
+    let modules = &mut ctx.theme_state().view_modules;
+    if !modules.contains(&name) {
+        modules.push(name);
+    }
+}
+
 /// The wp_get_current_commenter() array.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Commenter {
@@ -214,7 +234,40 @@ pub fn process_interactivity<C: ThemeContext>(
     block: &wprs_blocks::Block,
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    navigation::process(ctx, block, content)
+    // core/navigation keeps its own processor (its markup carries no
+    // server state); the general one handles every other namespace.
+    let mut tags = wprs_html::tag_processor::TagProcessor::new(content);
+    let (mut navigation, mut other) = (false, false);
+    while tags.next_tag(None) {
+        if let Some(wprs_html::tag_processor::Attribute::Value(ns)) =
+            tags.get_attribute(b"data-wp-interactive")
+        {
+            if ns == b"core/navigation" {
+                navigation = true;
+            } else {
+                other = true;
+            }
+        }
+    }
+    match (navigation, other) {
+        (true, false) => navigation::process(ctx, block, content),
+        (true, true) => Err(ThemeError::Unsupported(
+            "core/navigation directives inside another interactive block".into(),
+        )),
+        _ => {
+            if !wprs_hooks::apply_filters(
+                ctx,
+                "interactivity_process_directives",
+                Value::Bool(true),
+                &[],
+            )
+            .to_bool()
+            {
+                return Ok(Some(content.to_vec()));
+            }
+            interactivity::process_directives(ctx, content).map(Some)
+        }
+    }
 }
 
 /// The priority-10 template_redirect callbacks that can end the request with

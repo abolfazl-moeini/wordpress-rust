@@ -154,6 +154,17 @@ Upload error notice ids (integrator decision 2026-11-20, owner delegated):
   on every request; the prefixes, the rest of the notice and the script must
   match exactly.
 
+Image lightbox ids (owner delegated 2026-11-20):
+
+- In `editor:*` flow steps whose body renders an image lightbox
+  (`wp-lightbox-container`), each 13-hex-digit id found after `data-wp-key="`
+  or in the `imageId` context is replaced, on both sides, by
+  `<uniqid-N>` numbered by first appearance, everywhere it occurs (the
+  context, the key and the `core/image` state metadata).
+  block_core_image_render_lightbox names images with PHP's uniqid(), a
+  microsecond wall-clock value; the number of ids, their order, the markup,
+  the state and the footer overlay must match exactly.
+
 Captured mail (owner-approved 2026-11-18):
 
 - Suites that trigger `wp_mail` compare every captured message: the reference

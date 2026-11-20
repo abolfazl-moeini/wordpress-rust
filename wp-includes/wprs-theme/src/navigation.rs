@@ -333,7 +333,7 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
 					</div>
 				</div>"#
     );
-    ctx.theme_state().navigation_module = true;
+    crate::enqueue_view_module(ctx, "@wordpress/block-library/navigation/view");
     Ok(wrap("nav", &attrs, overlay.as_bytes()))
 }
 

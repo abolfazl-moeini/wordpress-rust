@@ -1954,6 +1954,19 @@ impl wprs_theme::ThemeContext for Ctx {
     }
 }
 impl wprs_blocks::render::RenderContext for Ctx {
+    fn image_lightbox(
+        &mut self,
+        block: &wprs_blocks::Block,
+        content: &[u8],
+    ) -> Result<Option<Vec<u8>>, wprs_blocks::render::RenderError> {
+        let context = wprs_blocks::render::RenderContext::render_state(self)
+            .context
+            .clone();
+        wprs_theme::lightbox::render(self, block, content, &context)
+            .map(Some)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn process_interactivity(
         &mut self,
         block: &wprs_blocks::Block,
