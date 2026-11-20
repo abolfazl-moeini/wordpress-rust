@@ -11,9 +11,11 @@ disposable fixture databases; the checkpoint restore and full transfer run in
 finally.
 
 utils' userSettings localization embeds time(), and nonces depend on the
-nonce tick, so each pair of requests starts together just after a second
-boundary and runs concurrently. Nothing is normalized beyond the shared
-comparator: a pair that straddles a second fails.
+nonce tick, so each pair of requests runs concurrently on one fixed second
+(harness/fixed_clock.py; without the shim, just after a second boundary).
+Read-only screens may share a second; form posts each get a later one.
+Nothing is normalized beyond the shared comparator: a pair that straddles a
+second fails.
 """
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -22,6 +24,7 @@ import re
 import subprocess
 import time
 
+import fixed_clock
 import instance
 import mail_capture
 from compare import differences, normalized
@@ -185,7 +188,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             raise RuntimeError('Admin screen fixture transfer differs')
         with (local / 'admin-screens-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Admin screen target exited; inspect admin-screens-server.log')
@@ -204,7 +208,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         if selected is not None and selected != case_id:
                             continue
                         headers = {'Cookie': users[role]['cookie'], 'User-Agent': 'wprs-harness-admin'}
-                        time.sleep(1.02 - time.time() % 1)
+                        fixed_clock.step(distinct=False)
                         reference, actual = pool.map(lambda origin: fetch(origin, path, headers),
                                                      [instance.reference_base(), base])
                         diffs = differences(normalized(reference), normalized(actual))
@@ -233,7 +237,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             if selected is not None and selected != case_id:
                                 continue
                             headers = {'Cookie': users[role]['cookie'], 'User-Agent': 'wprs-harness-admin'}
-                            time.sleep(1.02 - time.time() % 1)
+                            fixed_clock.step(distinct=False)
                             reference, actual = pool.map(lambda origin: fetch(origin, path, headers),
                                                          [instance.reference_base(), base])
                             diffs = differences(normalized(reference), normalized(actual))
@@ -268,7 +272,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             headers = {'Cookie': users[role]['cookie'], 'User-Agent': 'wprs-harness-admin',
                                        'Content-Type': 'application/x-www-form-urlencoded'}
                             mail_capture.reset()
-                            time.sleep(1.02 - time.time() % 1)
+                            fixed_clock.step()
                             reference, actual = pool.map(
                                 lambda origin: fetch(origin, '/wp-admin/options.php', headers, 'POST', body),
                                 [instance.reference_base(), base])
@@ -284,7 +288,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             if selected is not None and selected != case_id:
                                 continue
                             headers = {'Cookie': users[role]['cookie'], 'User-Agent': 'wprs-harness-admin'}
-                            time.sleep(1.02 - time.time() % 1)
+                            fixed_clock.step(distinct=False)
                             reference, actual = pool.map(lambda origin: fetch(origin, path, headers),
                                                          [instance.reference_base(), base])
                             diffs = differences(normalized(reference), normalized(actual))
@@ -308,7 +312,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         path = path.replace('{hash}', hashes.get('reference') or 'missing').replace(
                             '{nonce}', users[role]['nonces']['dismiss-new-admin-email'])
                         mail_capture.reset()
-                        time.sleep(1.02 - time.time() % 1)
+                        fixed_clock.step()
                         reference, actual = pool.map(lambda origin: fetch(origin, path, headers, method, body),
                                                      [instance.reference_base(), base])
                         diffs = differences(normalized(reference), normalized(actual))

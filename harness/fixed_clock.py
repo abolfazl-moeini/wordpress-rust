@@ -8,7 +8,8 @@ wall clock from one 32-byte record in the instance directory:
 
 step() sets base to the current whole second and slows the clock by DIVISOR,
 so the two servers stamp the same second however long a step takes. It waits
-for a second boundary only when the previous step began in the same second.
+for a second boundary only when the previous step began in the same second,
+and not at all for a step that writes nothing dated (distinct=False).
 release() returns to the real clock.
 
 When the shim cannot be built or the reference server was not started with
@@ -141,11 +142,12 @@ def _base():
         return RECORD.unpack(handle.read(RECORD.size))[1]
 
 
-def step():
+def step(distinct=True):
     """Start a comparison step: both servers read the same whole second, and
     a later step than any before it (as waiting for a second boundary did:
-    MySQL orders rows with equal dates arbitrarily). The clock never runs
-    ahead of real time."""
+    MySQL orders rows with equal dates arbitrarily). distinct=False lets a
+    step that writes nothing dated share the previous step's second instead
+    of waiting for the next one. The clock never runs ahead of real time."""
     global _stepped
     if not active():
         time.sleep(1.05 - time.time() % 1)
@@ -153,7 +155,7 @@ def step():
     now = time.time_ns()
     second = 1_000_000_000
     previous = _base()
-    if now - now % second <= previous:
+    if distinct and now - now % second <= previous:
         time.sleep((previous + second - now) / second)
         now = max(time.time_ns(), previous + second)
     _write(now - now % second, now, DIVISOR)
