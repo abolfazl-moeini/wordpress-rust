@@ -438,6 +438,10 @@ pub(crate) fn dropdown_categories_by<C: ThemeContext>(
     Ok(output)
 }
 
+/// render_block_core_categories' static $block_id.
+#[derive(Debug, Default)]
+struct BlockId(usize);
+
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     default_locale(ctx)?;
     require_unhooked(
@@ -450,8 +454,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
             "wp_dropdown_cats",
         ],
     )?;
-    ctx.theme_state().categories_block_id += 1;
-    let block_id = ctx.theme_state().categories_block_id;
+    let block_id = {
+        let state = ctx.theme_state().features.get_mut::<BlockId>();
+        state.0 += 1;
+        state.0
+    };
     let attrs = attributes(block)?;
     let taxonomy = match get(&attrs, "taxonomy") {
         Value::String(s) => String::from_utf8_lossy(&s).into_owned(),

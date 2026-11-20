@@ -421,20 +421,30 @@ fn items<C: ThemeContext>(
     Ok(out)
 }
 
+/// The latest-posts block's post IDs whose full content is rendering.
+#[derive(Debug, Default)]
+struct Rendering(Vec<i64>);
+
 fn full_content<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
     if content::post_password_required(ctx, post) {
         return Ok(b"This content is password protected.".to_vec());
     }
     let id = post_id(post);
-    if ctx.theme_state().rendering_latest_posts.contains(&id) {
+    if ctx
+        .theme_state()
+        .features
+        .get_mut::<Rendering>()
+        .0
+        .contains(&id)
+    {
         return Ok(Vec::new());
     }
-    ctx.theme_state().rendering_latest_posts.push(id);
+    ctx.theme_state().features.get_mut::<Rendering>().0.push(id);
     let result = content::apply_block_content_filters(
         ctx,
         &content::field(post, "post_content"),
         b"latest-posts",
     );
-    ctx.theme_state().rendering_latest_posts.pop();
+    ctx.theme_state().features.get_mut::<Rendering>().0.pop();
     Ok(result?)
 }

@@ -11,6 +11,11 @@ fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
 }
 
+/// block_core_page_list_build_css_colors overlay classes from the
+/// enclosing navigation block's context.
+#[derive(Debug, Default)]
+struct OverlayClasses(Vec<u8>);
+
 pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     if attribute(block, &["parentPageID"]).is_some_and(Value::to_bool) {
         return unsupported("page-list parent subtree");
@@ -49,7 +54,11 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     let show_icons = inside_navigation
         && crate::navigation_items::context(ctx, "showSubmenuIcon").is_some_and(|v| v.to_bool());
     let overlay_classes = if inside_navigation {
-        ctx.theme_state().navigation_overlay_classes.clone()
+        ctx.theme_state()
+            .features
+            .get_mut::<OverlayClasses>()
+            .0
+            .clone()
     } else {
         Vec::new()
     };
@@ -167,13 +176,13 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
         overlay.push([b"has-".as_slice(), &slug(color)?, b"-background-color"].concat());
     }
     let previous = std::mem::replace(
-        &mut ctx.theme_state().navigation_overlay_classes,
+        &mut ctx.theme_state().features.get_mut::<OverlayClasses>().0,
         overlay.join(&b' '),
     );
     ctx.theme_state().inside_navigation += 1;
     let result = render_children(ctx, block, &children);
     ctx.theme_state().inside_navigation -= 1;
-    ctx.theme_state().navigation_overlay_classes = previous;
+    ctx.theme_state().features.get_mut::<OverlayClasses>().0 = previous;
     let rendered = result?;
     // block_core_navigation_build_css_font_sizes classes come first.
     let mut classes = match attribute(block, &["fontSize"]) {

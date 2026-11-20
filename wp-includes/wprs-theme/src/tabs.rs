@@ -178,6 +178,10 @@ pub fn tab_list<C: ThemeContext>(
     Ok(p.get_updated_html())
 }
 
+/// block_core_tab_panel_render's static $tab_counters.
+#[derive(Debug, Default)]
+struct TabCounters(Vec<(Vec<u8>, i64)>);
+
 /// block_core_tab_panel_render, with its static $tab_counters.
 pub fn tab_panel<C: ThemeContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>, ThemeError> {
     let tabs_id = match context(ctx, "core/tabs-id") {
@@ -185,7 +189,7 @@ pub fn tab_panel<C: ThemeContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>
         Some(Value::String(s)) => s,
         Some(_) => return unsupported("non-string tabs id"),
     };
-    let counters = &mut ctx.theme_state().tab_counters;
+    let counters = &mut ctx.theme_state().features.get_mut::<TabCounters>().0;
     let index = match counters.iter_mut().find(|(id, _)| *id == tabs_id) {
         Some((_, n)) => {
             *n += 1;

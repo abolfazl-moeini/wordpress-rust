@@ -380,14 +380,20 @@ fn sidebars_widgets_global<C: RestContext>(ctx: &mut C) -> Result<PhpArray, Rest
     }
 }
 
+/// WP_REST_Sidebars_Controller's $widgets_retrieved: retrieve_widgets() ran
+/// for this request.
+#[derive(Debug, Default)]
+struct WidgetsRetrieved(bool);
+
 /// retrieve_widgets(): reconcile the stored widget assignments with the
 /// registered sidebars and widgets, saving them (update_option() writes
 /// only a changed value).
 pub(crate) fn retrieve_widgets<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
-    if ctx.theme_state().widgets_retrieved {
+    let retrieved = &mut ctx.theme_state().features.get_mut::<WidgetsRetrieved>().0;
+    if *retrieved {
         return Ok(());
     }
-    ctx.theme_state().widgets_retrieved = true;
+    *retrieved = true;
     let registered: Vec<Vec<u8>> = registered_sidebars(ctx)?
         .into_iter()
         .map(|(id, _)| id)

@@ -524,7 +524,13 @@ fn privacy_text_change_check(ctx: &mut Ctx) -> Result<()> {
     let text = wprs_admin::upgrade::privacy_policy_text(&home);
     // $new: core's section (added at priority 1), then the theme's.
     let mut new: Vec<(Vec<u8>, Vec<u8>)> = vec![(b"WordPress".to_vec(), text)];
-    new.extend(ctx.theme.privacy_policy_content.clone());
+    if let Some(added) = ctx
+        .theme
+        .features
+        .get::<wprs_theme::classic::PrivacyPolicyContent>()
+    {
+        new.extend(added.0.clone());
+    }
     // $old without removed entries, reduced to plugin_name and policy_text.
     let key = |k: &str| wprs_php::Key::from_bytes(k.as_bytes().to_vec());
     let mut current = Vec::new();

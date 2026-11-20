@@ -1593,7 +1593,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     }
     // wp_footer priority 0: wp_underscore_playlist_templates (added by
     // wp_playlist_scripts while the content rendered).
-    if ctx.theme_state().playlist_templates {
+    if crate::playlist_shortcode::templates_loaded(ctx) {
         foot.extend(crate::playlist_shortcode::TEMPLATES.as_bytes());
     }
     // wp_footer priority 10, registered before the script-module hooks.

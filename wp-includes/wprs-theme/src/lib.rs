@@ -67,6 +67,8 @@ pub mod variations;
 mod video;
 mod widgets;
 
+use std::any::{Any, TypeId};
+use std::collections::HashMap;
 use std::fmt;
 use wprs_feeds::{FeedContext, Response};
 use wprs_php::Value;
@@ -125,7 +127,6 @@ pub struct ThemeState {
     /// The User-Agent matches /Macintosh|Mac OS X|Mac_PowerPC/i.
     pub apple_os: bool,
     pub rendering_content: Vec<i64>,
-    pub(crate) rendering_latest_posts: Vec<i64>,
     pub rendering_patterns: Vec<String>,
     pub rendering_parts: Vec<String>,
     pub duotone_enabled: Option<bool>,
@@ -133,14 +134,7 @@ pub struct ThemeState {
     pub layout_styles: layout::StyleStore,
     pub navigation_names: Vec<(Vec<u8>, usize)>,
     pub inside_navigation: usize,
-    /// block_core_page_list_build_css_colors overlay classes from the
-    /// enclosing navigation block's context.
-    pub navigation_overlay_classes: Vec<u8>,
     pub unique_id: usize,
-    /// block_core_tab_panel_render's static $tab_counters.
-    pub tab_counters: Vec<(Vec<u8>, i64)>,
-    /// render_block_core_categories' static $block_id.
-    pub categories_block_id: usize,
     /// wp_unique_prefixed_id() counters, keyed by prefix.
     pub prefixed_ids: Vec<(String, usize)>,
     /// WP_Script_Modules::$queue.
@@ -161,21 +155,49 @@ pub struct ThemeState {
     pub comments: comments::CommentState,
     /// wp_enqueue_script() requests from rendered blocks, in order.
     pub enqueued_scripts: Vec<String>,
-    /// render_block_core_block's static $seen_refs.
-    pub seen_block_refs: Vec<i64>,
     /// WP_Duotone's static filter and CSS state.
     pub duotone: duotone::DuotoneState,
     /// Classic-style theme state (output buffers, included templates, supports).
     pub classic: classic::ClassicState,
-    /// wp_playlist_shortcode's static $is_loaded: wp_playlist_scripts ran,
-    /// so wp_footer prints wp_underscore_playlist_templates.
-    pub playlist_templates: bool,
-    /// WP_REST_Sidebars_Controller's $widgets_retrieved: retrieve_widgets()
-    /// ran for this request.
-    pub widgets_retrieved: bool,
-    /// WP_Privacy_Policy_Content::$policy_content beyond core's own section:
-    /// (plugin_name, policy_text) added by wp_add_privacy_policy_content().
-    pub privacy_policy_content: Vec<(Vec<u8>, Vec<u8>)>,
+    /// Request state owned by one feature module (see [`StateMap`]).
+    pub features: StateMap,
+}
+
+/// Request state owned by one feature module, keyed by its type.
+///
+/// A feature that needs per-request state (a PHP static or global) declares
+/// `#[derive(Debug, Default)] struct FooState` in its own module and reaches
+/// it with `ctx.theme_state().features.get_mut::<FooState>()`, instead of
+/// adding a field to [`ThemeState`]: every branch appending a field there
+/// conflicted with every other one. The state starts at `Default` on first
+/// use, as a fresh `ThemeState` field would.
+#[derive(Default)]
+pub struct StateMap(HashMap<TypeId, Box<dyn Any + Send>>);
+
+impl StateMap {
+    /// The state of type `T`, if a module has created it this request.
+    pub fn get<T: Any>(&self) -> Option<&T> {
+        self.0
+            .get(&TypeId::of::<T>())
+            .and_then(|state| state.downcast_ref())
+    }
+
+    /// The state of type `T`, created with `T::default()` on first use.
+    pub fn get_mut<T: Any + Send + Default>(&mut self) -> &mut T {
+        self.0
+            .entry(TypeId::of::<T>())
+            .or_insert_with(|| Box::new(T::default()))
+            .downcast_mut()
+            .expect("a StateMap entry holds the type of its key")
+    }
+}
+
+impl fmt::Debug for StateMap {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StateMap")
+            .field("len", &self.0.len())
+            .finish_non_exhaustive()
+    }
 }
 pub trait ThemeContext:
     FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext
