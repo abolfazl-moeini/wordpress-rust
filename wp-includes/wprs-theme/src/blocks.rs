@@ -7,6 +7,10 @@ use wprs_hooks::apply_filters;
 use wprs_php::Value;
 use wprs_query::wp_query::post_id;
 
+mod renderers;
+pub(crate) use renderers::Renderer;
+pub use renderers::names as renderer_names;
+
 fn unsupported<T>(part: impl Into<String>) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
 }
@@ -394,23 +398,13 @@ pub fn render<C: ThemeContext>(
     block: &Block,
     inner: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
+    // Blocks whose module registers its render callback (see renderers.rs).
+    if let Some(name) = block.name.as_deref()
+        && let Some(callback) = renderers::find::<C>(name)
+    {
+        return callback(ctx, block, inner).map(Some);
+    }
     let result = match block.name.as_deref() {
-        Some(b"core/post-terms") => crate::terms::render(ctx, block)?,
-        Some(b"core/button") => crate::button::render(block, inner)?,
-        Some(b"core/cover") => crate::button::cover(block, inner)?,
-        Some(b"core/list") => crate::button::list(inner),
-        Some(b"core/post-excerpt") => crate::excerpt::render(ctx, block)?,
-        Some(b"core/latest-posts") => crate::latest_posts::render(ctx, block)?,
-        Some(b"core/archives") => crate::archives::render(ctx, block)?,
-        Some(b"core/calendar") => crate::calendar::render(ctx, block)?,
-        Some(b"core/categories") => crate::categories::render(ctx, block)?,
-        Some(b"core/tag-cloud") => crate::tag_cloud::render(ctx, block)?,
-        Some(b"core/latest-comments") => crate::latest_comments::render(ctx, block)?,
-        Some(b"core/term-name") => crate::term_blocks::name(ctx, block)?,
-        Some(b"core/term-count") => crate::term_blocks::count(ctx, block)?,
-        Some(b"core/query-total") => crate::query_loop::query_total(ctx, block)?,
-        Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
-        Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
         // render_block_core_rss for an empty feed URL (fetch_feed('') has no
         // items), this site's own URL, and uncached feeds of other hosts while
         // WP_HTTP_BLOCK_EXTERNAL blocks the fetch.
@@ -435,9 +429,6 @@ pub fn render<C: ThemeContext>(
                 rss_blocked_fetch(ctx, &raw)?
             }
         }
-        Some(b"core/tabs") => crate::tabs::tabs(ctx, block, inner)?,
-        Some(b"core/tab-list") => crate::tabs::tab_list(ctx, block, inner)?,
-        Some(b"core/tab-panel") => crate::tabs::tab_panel(ctx, inner)?,
         // render_block_core_legacy_widget without an id or idBase.
         Some(b"core/legacy-widget") => {
             if attribute(block, &["id"]).is_some_and(|v| !matches!(v, Value::Null))
@@ -485,16 +476,6 @@ pub fn render<C: ThemeContext>(
             }
             Vec::new()
         }
-        Some(b"core/breadcrumbs") => crate::breadcrumbs::render(ctx, block)?,
-        Some(b"core/block") => crate::reusable_block::render(ctx, block)?,
-        Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
-        Some(b"core/gallery") => crate::gallery::render(ctx, block, inner)?,
-        Some(b"core/accordion") => crate::accordion::render(ctx, block, inner)?,
-        Some(b"core/accordion-item") => crate::accordion::item(ctx, block, inner)?,
-        Some(b"core/video") => crate::video::render(ctx, block, inner)?,
-        Some(b"core/navigation-overlay-close") => crate::overlay_close::close(ctx, block)?,
-        Some(b"core/icon") => crate::overlay_close::icon(ctx, block)?,
-        Some(b"core/term-template") => crate::term_template::render(ctx, block)?,
         Some(b"core/file") => {
             use wprs_html::tag_processor::{Attribute, AttributeValue, Query, TagProcessor};
 
@@ -538,32 +519,6 @@ pub fn render<C: ThemeContext>(
         // later in the_content.
         Some(b"core/shortcode") => wprs_formatting::autop::wpautop(inner, true)
             .map_err(|e| ThemeError::Unsupported(format!("wpautop: {e:?}")))?,
-        Some(b"core/query") => crate::query_loop::query(ctx, block, inner)?,
-        Some(b"core/query-title") => crate::query_loop::query_title(ctx, block)?,
-        Some(b"core/term-description") => crate::query_loop::term_description(ctx, block)?,
-        Some(b"core/post-template") => crate::query_loop::post_template(ctx, block)?,
-        Some(b"core/query-no-results") => crate::query_loop::no_results(ctx, block, inner)?,
-        Some(b"core/query-pagination") => crate::query_loop::pagination(ctx, block, inner)?,
-        Some(
-            b"core/query-pagination-previous"
-            | b"core/query-pagination-next"
-            | b"core/query-pagination-numbers",
-        ) => crate::query_loop::pagination_link(ctx, block)?,
-        Some(b"core/page-list") => crate::navigation::page_list(ctx, block)?,
-        Some(b"core/comments" | b"core/post-comments") => crate::comments::comments(ctx, block)?,
-        Some(b"core/comments-title") => crate::comments::title(ctx, block)?,
-        Some(b"core/comment-template") => crate::comments::template(ctx, block)?,
-        Some(b"core/avatar") => crate::comments::avatar(ctx, block)?,
-        Some(b"core/comment-date") => crate::comments::date(ctx, block)?,
-        Some(b"core/comment-author-name") => crate::comments::author_name(ctx, block)?,
-        Some(b"core/comment-content") => crate::comments::comment_content(ctx, block)?,
-        Some(b"core/comment-edit-link") => crate::comments::edit_link(ctx, block)?,
-        Some(b"core/comment-reply-link") => crate::comments::reply(ctx, block)?,
-        Some(b"core/comments-pagination") => crate::comments::pagination(ctx, block, inner)?,
-        Some(b"core/comments-pagination-previous") => crate::comments::previous(ctx, block)?,
-        Some(b"core/comments-pagination-next") => crate::comments::next(ctx, block)?,
-        Some(b"core/comments-pagination-numbers") => crate::comments::numbers(ctx, block)?,
-        Some(b"core/post-comments-form") => crate::comments::form(ctx, block)?,
         Some(b"core/site-logo") => {
             // get_theme_mod() reads the mods of get_stylesheet(), bundled
             // or classic.
@@ -595,9 +550,6 @@ pub fn render<C: ThemeContext>(
             }
             return Ok(Some(Vec::new()));
         }
-        Some(b"core/home-link") => crate::navigation_items::home(ctx, block)?,
-        Some(b"core/navigation-submenu") => crate::navigation_items::submenu(ctx, block, inner)?,
-        Some(b"core/social-link") => crate::navigation_items::social(ctx, block)?,
         Some(b"core/navigation-link") => {
             if !crate::navigation_items::should_render(ctx, block)? {
                 return Ok(Some(Vec::new()));
@@ -908,8 +860,6 @@ pub fn render<C: ThemeContext>(
                 &content::replace(&result?, b"]]>", b"]]&gt;"),
             )
         }
-        Some(b"core/search") => crate::search::render(ctx, block)?,
-        Some(b"core/post-navigation-link") => crate::post_navigation::render(ctx, block)?,
         Some(b"core/image") => {
             // render_block_core_image.
             if !inner.windows(4).any(|w| w.eq_ignore_ascii_case(b"<img")) {

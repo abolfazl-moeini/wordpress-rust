@@ -166,6 +166,10 @@ module, never as a new arm, field or branch in a central file:
   its `validators()`. Write arguments the handler validates itself: a
   `HANDLER_VALIDATED_ARGS` list in the module, named once in the table in
   `wprs-rest/src/handlers.rs`. A new module adds one line to `handlers::all`.
+- Dynamic block render callback (wprs-theme): the block module's
+  `renderers()` (`blocks::Renderer::new`); a new module adds one line to
+  `blocks/renderers.rs` `all`. Do not add arms to the `match` in
+  `blocks::render`: its inline arms move out into modules.
 - wp-admin screen: a `SCREENS` table in the screen's module
   (`admin::routes::Screen`); a new module adds one line to `routes::TABLES`.
   wp-admin files served before the admin bootstrap: `src/admin/pre_admin.rs`
@@ -187,8 +191,8 @@ module, never as a new arm, field or branch in a central file:
 - A new request context: `Ctx::new` or `Ctx::booted`, then set only the
   fields that differ. Do not spell out every field.
 
-`VECTORS`, the admin screen tables, `ENTRY_POINTS` and pre_admin `ENTRIES`
-have unit tests for duplicate keys, and REST lookups `debug_assert!` that one
+`VECTORS`, the admin screen tables, `ENTRY_POINTS`, pre_admin `ENTRIES` and
+the block `renderers()` tables have unit tests for duplicate keys, and REST lookups `debug_assert!` that one
 entry matches. A new table gets one of these checks too.
 
 ## Notes and status

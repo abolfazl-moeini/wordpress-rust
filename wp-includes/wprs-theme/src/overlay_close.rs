@@ -65,3 +65,14 @@ pub fn icon<C: ThemeContext>(_ctx: &mut C, block: &Block) -> Result<Vec<u8>, The
         Some(_) => unsupported("icon block icons (wp_get_icon)"),
     }
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![
+        Renderer::new(b"core/navigation-overlay-close", |ctx, block, _| {
+            close(ctx, block)
+        }),
+        Renderer::new(b"core/icon", |ctx, block, _| icon(ctx, block)),
+    ]
+}

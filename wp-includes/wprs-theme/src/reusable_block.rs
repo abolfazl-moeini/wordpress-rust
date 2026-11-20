@@ -79,3 +79,11 @@ fn render_pattern<C: ThemeContext>(
     wprs_blocks::render::render_static(ctx, &instance)
         .map_err(|error| ThemeError::Unsupported(error.to_string()))
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![Renderer::new(b"core/block", |ctx, block, _| {
+        render(ctx, block)
+    })]
+}

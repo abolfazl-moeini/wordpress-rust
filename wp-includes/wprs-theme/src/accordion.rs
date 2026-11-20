@@ -109,3 +109,12 @@ pub fn item<C: ThemeContext>(
     }
     Ok(content)
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![
+        Renderer::new(b"core/accordion", render),
+        Renderer::new(b"core/accordion-item", item),
+    ]
+}

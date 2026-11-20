@@ -119,3 +119,12 @@ pub fn count<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, The
     let attributes = wrapper(ctx, block, b"")?;
     Ok(wrap("div", &attributes, count.as_bytes()))
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![
+        Renderer::new(b"core/term-name", |ctx, block, _| name(ctx, block)),
+        Renderer::new(b"core/term-count", |ctx, block, _| count(ctx, block)),
+    ]
+}

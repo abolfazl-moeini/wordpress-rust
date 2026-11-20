@@ -186,3 +186,9 @@ fn registry_get(array: &PhpArray, path: &[&str]) -> Value {
         .cloned()
         .unwrap_or(Value::Null)
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![Renderer::new(b"core/gallery", render)]
+}

@@ -725,3 +725,11 @@ fn has_submenus<C: ThemeContext>(ctx: &mut C, children: &[Block]) -> Result<bool
     }
     Ok(false)
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![Renderer::new(b"core/page-list", |ctx, block, _| {
+        page_list(ctx, block)
+    })]
+}

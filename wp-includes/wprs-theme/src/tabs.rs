@@ -222,3 +222,13 @@ pub fn tab_panel<C: ThemeContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>
     p.set_attribute(b"data-wp-bind--hidden", text(b"!state.isActiveTab"));
     Ok(p.get_updated_html())
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![
+        Renderer::new(b"core/tabs", tabs),
+        Renderer::new(b"core/tab-list", tab_list),
+        Renderer::new(b"core/tab-panel", |ctx, _, inner| tab_panel(ctx, inner)),
+    ]
+}

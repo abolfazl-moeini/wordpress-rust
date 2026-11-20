@@ -55,3 +55,18 @@ impl wprs_theme::ThemeContext for Ctx {
             .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// blocks::render takes the first table entry for a block name, so a
+    /// second module registering the same block would never render.
+    #[test]
+    fn block_renderer_names_are_unique() {
+        let mut names = wprs_theme::blocks::renderer_names::<crate::Ctx>();
+        let count = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), count, "duplicate block in a renderers() table");
+        assert!(names.iter().all(|n| n.starts_with(b"core/")));
+    }
+}
