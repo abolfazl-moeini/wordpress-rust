@@ -628,7 +628,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             .collect(),
         None => "all".to_string(),
     };
-    let s_raw = text(request.request_value("s"), "s")?;
+    let s_raw = text(request.request_value_slashed("s"), "s")?;
     if let Some(s) = &s_raw {
         // $_SERVER['REQUEST_URI'] = add_query_arg( 's', wp_unslash( $s ) ).
         let uri = ctx.request_uri.clone();
@@ -915,7 +915,7 @@ fn display(
     let head = list_table::column_headers(ctx, &COLUMNS, hidden, "name", &sort, 1)?;
     let foot = list_table::column_headers(ctx, &COLUMNS, hidden, "name", &sort, 2)?;
     let colspan = list_table::column_count(&COLUMNS, hidden);
-    let s = request.request_value("s");
+    let s = request.request_value_slashed("s");
     let no_items = match s {
         Some(Value::String(s)) if !s.is_empty() && s != b"0" => {
             let shown = esc_html(ctx, &wprs_php::functions::urldecode(&unslash(&s)))?;

@@ -38,6 +38,8 @@ SCREENS = [
     ('plugins-editor', 'editor', '/wp-admin/plugins.php'),
     ('plugins-active', 'administrator', '/wp-admin/plugins.php?plugin_status=active'),
     ('plugins-search', 'administrator', '/wp-admin/plugins.php?s=hello'),
+    ('plugins-search-backslash', 'administrator', '/wp-admin/plugins.php?s=a%5Cb%5C%5Cc'),
+    ('plugins-search-quotes', 'administrator', '/wp-admin/plugins.php?s=it%27s%20%22q%22%5C%27'),
     ('plugins-activated', 'administrator', '/wp-admin/plugins.php?activate=true'),
     ('plugins-deactivated-multi', 'administrator', '/wp-admin/plugins.php?deactivate-multi=true'),
     ('plugins-error', 'administrator', '/wp-admin/plugins.php?error=true&charsout=0&plugin=hello.php'),
