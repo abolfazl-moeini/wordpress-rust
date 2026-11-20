@@ -2120,7 +2120,11 @@ fn duotone_selector(name: &str, root: &str) -> Value {
 pub(crate) fn duotone_block_nodes(data: &Value) -> Result<Vec<(String, Vec<String>)>, ThemeError> {
     Ok(style_nodes(data)?
         .into_iter()
-        .filter(|node| node.duotone.as_deref().is_some_and(|d| !d.is_empty() && d != "0"))
+        .filter(|node| {
+            node.duotone
+                .as_deref()
+                .is_some_and(|d| !d.is_empty() && d != "0")
+        })
         .filter_map(|node| node.name.map(|name| (name, node.path)))
         .collect())
 }

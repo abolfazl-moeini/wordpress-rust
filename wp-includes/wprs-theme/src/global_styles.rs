@@ -87,7 +87,9 @@ pub fn duotone_block_names<C: ThemeContext>(
 /// Whether render_duotone_support's $has_global_styles_duotone holds for
 /// the block.
 pub fn has_global_duotone<C: ThemeContext>(ctx: &mut C, block: &str) -> Result<bool, ThemeError> {
-    Ok(duotone_block_names(ctx)?.iter().any(|(name, _)| name == block))
+    Ok(duotone_block_names(ctx)?
+        .iter()
+        .any(|(name, _)| name == block))
 }
 
 pub fn root_padding_aware<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
