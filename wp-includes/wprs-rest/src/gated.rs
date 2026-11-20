@@ -223,7 +223,6 @@ pub(crate) fn edit_context(route: &str) -> bool {
 pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
     Some(match route {
         "/wp-block-editor/v1/export" => &[],
-        "/oembed/1.0/proxy" => &["url", "format", "maxwidth", "maxheight", "discover"],
         r if r.starts_with("/wp/v2/widget-types/")
             && (r.ends_with("/encode") || r.ends_with("/render")) =>
         {

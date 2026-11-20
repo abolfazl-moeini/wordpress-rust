@@ -75,6 +75,9 @@ enum Arg {
     /// An argument registered without a type or validation callback
     /// (the index routes' `context` and `namespace`): any string.
     Free,
+    /// An argument whose only callback is a total sanitizer (absint): no
+    /// value is ever invalid.
+    Ignored,
     Unported,
 }
 use Arg::{Context, Enum, Int, IntArray, PostId, PostIds, Search, Unported};
@@ -90,6 +93,15 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         args
     };
     Some(match route {
+        // url and format have a type but no callbacks (sanitize stage);
+        // maxwidth and maxheight only sanitize through absint.
+        "/oembed/1.0/proxy" => vec![
+            ("url", Arg::Text),
+            ("format", Enum(&["json", "xml"])),
+            ("maxwidth", Arg::Ignored),
+            ("maxheight", Arg::Ignored),
+            ("discover", Arg::Bool),
+        ],
         "/wp/v2/block-types" => vec![("context", Context), ("namespace", Arg::Text)],
         r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)"# => vec![("context", Context)],
         r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)/(?P<name>[a-zA-Z0-9_-]+)"# => {
@@ -1437,6 +1449,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                 }
                 _ => return unsupported(format!("non-string {name} on {route}")),
             },
+            Arg::Ignored => {}
             Arg::Free => match value {
                 Value::String(s) => query.strings.push((name, s.clone())),
                 _ => return unsupported(format!("non-string {name} on {route}")),
@@ -1715,6 +1728,7 @@ fn is_sanitize_stage(route: &str, name: &str) -> bool {
     matches!(
         (route, name),
         ("/wp/v2/block-types", "namespace")
+            | ("/oembed/1.0/proxy", "url" | "format" | "discover")
             | ("/wp/v2/icons", "collection")
             | ("/wp/v2/plugins", "status")
             | ("/wp/v2/block-directory/search", "term")
