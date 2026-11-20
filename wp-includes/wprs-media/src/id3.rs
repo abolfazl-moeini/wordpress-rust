@@ -2,8 +2,9 @@
 //! (wp-includes/ID3) for the one shape this port reads: a constant-bitrate
 //! MPEG-1 Layer III stream whose frames all carry the same header, have no
 //! padding or CRC, and tile the rest of the file, after an optional ID3v2
-//! tag of common text frames (id3v2()). Anything else (other ID3v2 frames,
-//! ID3v1/APE/Lyrics tags, Xing/Info/VBRI/LAME headers, free format, other
+//! tag of common text frames (id3v2()), or one led by a Xing/Info header (no
+//! LAME tag) whose frames may differ in bitrate. Anything else (other ID3v2
+//! frames, ID3v1/APE/Lyrics tags, VBRI/LAME headers, free format, other
 //! layers or versions, variable frames) refuses; so does the minimal MP4
 //! shape read_video_metadata() reads.
 use crate::MediaError;
@@ -784,21 +785,34 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     }
     let header = data.get(..4).unwrap_or_default();
     let first = frame(header)?;
-    if first.length == 0 || !data.len().is_multiple_of(first.length) {
-        return unsupported("streams whose frames do not tile the file");
-    }
-    for chunk in data.chunks(first.length) {
-        if chunk[..4] != data[..4] {
-            return unsupported("streams with differing frame headers");
-        }
-    }
     // The Xing/Info or VBRI header follows the side information.
     let side_info = if first.channels == 1 { 17 } else { 32 };
-    for (offset, tags) in [(4 + side_info, ["Xing", "Info"]), (36, ["VBRI", "VBRI"])] {
-        let marker = data.get(offset..offset + 4).unwrap_or_default();
-        if tags.iter().any(|t| t.as_bytes() == marker) {
-            return unsupported("VBR headers");
+    let marker = data.get(4 + side_info..8 + side_info).unwrap_or_default();
+    let xing = marker == b"Xing" || marker == b"Info";
+    if data.get(36..40) == Some(b"VBRI") {
+        return unsupported("VBR headers");
+    }
+    // The frames' bitrates in stream order; without a Xing/Info header
+    // they must all match the first frame's header exactly.
+    let mut bitrates = Vec::new();
+    let mut at = 0;
+    while at < data.len() {
+        let head = data.get(at..at + 4).unwrap_or_default();
+        let this = frame(head)?;
+        let same = if xing {
+            // Only the bitrate and the mode extension may differ.
+            head[2] & 0x0f == header[2] & 0x0f && head[3] & !0x30 == header[3] & !0x30
+        } else {
+            head == header
+        };
+        if !same {
+            return unsupported("streams with differing frame headers");
         }
+        at += this.length;
+        bitrates.push(this.bitrate);
+    }
+    if at != data.len() {
+        return unsupported("streams whose frames do not tile the file");
     }
     if data
         .windows(4)
@@ -807,22 +821,88 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     {
         return unsupported("tags and encoder headers");
     }
-    let bitrate = first.bitrate;
-    // ( avdataend - avdataoffset ) * 8 / bitrate.
-    let playtime = (data.len() as f64) * 8.0 / bitrate as f64;
-    let compression_ratio = bitrate as f64 / (first.channels * first.sample_rate * 16) as f64;
+    let compression = |bitrate: f64| bitrate / (first.channels * first.sample_rate * 16) as f64;
+    let (bitrate_mode, encoder_options, playtime, compression_ratio);
+    let mut bitrate_value = AudioValue::Int(first.bitrate);
+    if xing {
+        let at = 4 + side_info;
+        let flags = u32::from_be_bytes(data[at + 4..at + 8].try_into().unwrap());
+        let mut fields = at + 8;
+        let mut word = |present: bool| -> Result<Option<u32>, MediaError> {
+            if !present {
+                return Ok(None);
+            }
+            let bytes = data
+                .get(fields..fields + 4)
+                .filter(|_| fields + 4 <= first.length);
+            fields += 4;
+            match bytes {
+                Some(b) => Ok(Some(u32::from_be_bytes(b.try_into().unwrap()))),
+                None => unsupported("truncated Xing headers"),
+            }
+        };
+        let frames = word(flags & 1 != 0)?;
+        let bytes = word(flags & 2 != 0)?;
+        let frames = match frames {
+            Some(n) if n > 0 => f64::from(n),
+            _ => return unsupported("Xing headers without a frame count"),
+        };
+        if bytes.is_some_and(|n| n == 0 || n as usize != data.len()) {
+            return unsupported("Xing headers whose byte count differs from the stream");
+        }
+        // $used_filesize / VBR_frames, the MPEG audio portion being the whole
+        // stream after the ID3v2 tag.
+        let frame_length = (bytes.map_or(data.len(), |n| n as usize) as f64) / frames;
+        let channels = first.channels as f64;
+        let mut value = frame_length * first.sample_rate as f64 * (2.0 / channels) / 144.0;
+        let mut mode = "vbr";
+        if let Some(n) = bytes {
+            // VBR_bitrate: ( bytes / frames * 8 ) * ( sample_rate / 1152 ).
+            let vbr = (f64::from(n) / frames) * 8.0 * (first.sample_rate as f64 / 1152.0);
+            if vbr > 0.0 {
+                value = vbr;
+            }
+            // RecursiveFrameScanning(): a stream whose next 50 frames all
+            // have one bitrate within 1% of the header's is treated as CBR.
+            let mut seen: Vec<i64> = bitrates.iter().skip(1).take(50).copied().collect();
+            seen.dedup();
+            seen.sort_unstable();
+            seen.dedup();
+            if let [only] = seen[..] {
+                let deviation = (vbr - only as f64).abs() / only as f64;
+                if vbr > 0.0 && deviation < 0.01 {
+                    mode = "cbr";
+                }
+            }
+        }
+        bitrate_mode = mode;
+        encoder_options = if mode == "cbr" {
+            format!("CBR{}", (value / 1000.0).round() as i64)
+        } else {
+            "VBR".to_string()
+        };
+        // The header frame is not part of the original encoding.
+        let audio = (data.len() as i64 - frame_length.floor() as i64) as f64;
+        playtime = audio * 8.0 / value;
+        compression_ratio = compression(value);
+        bitrate_value = AudioValue::Float(value);
+    } else {
+        let bitrate = first.bitrate as f64;
+        bitrate_mode = "cbr";
+        encoder_options = format!("CBR{}", (bitrate / 1000.0).ceil() as i64);
+        // ( avdataend - avdataoffset ) * 8 / bitrate.
+        playtime = (data.len() as f64) * 8.0 / bitrate;
+        compression_ratio = compression(bitrate);
+    }
     let mut out = vec![
         ("dataformat", AudioValue::Text("mp3".into())),
         ("channels", AudioValue::Int(first.channels)),
         ("sample_rate", AudioValue::Int(first.sample_rate)),
-        ("bitrate", AudioValue::Int(bitrate)),
+        ("bitrate", bitrate_value),
         ("channelmode", AudioValue::Text(first.channelmode.into())),
-        ("bitrate_mode", AudioValue::Text("cbr".into())),
+        ("bitrate_mode", AudioValue::Text(bitrate_mode.into())),
         ("lossless", AudioValue::Bool(false)),
-        (
-            "encoder_options",
-            AudioValue::Text(format!("CBR{}", (bitrate as f64 / 1000.0).ceil() as i64)),
-        ),
+        ("encoder_options", AudioValue::Text(encoder_options)),
         ("compression_ratio", AudioValue::Float(compression_ratio)),
         ("fileformat", AudioValue::Text("mp3".into())),
         ("filesize", AudioValue::Int(full.len() as i64)),
@@ -1057,6 +1137,63 @@ mod tests {
         assert!(read_audio_metadata(&data[..data.len() - 1]).is_err());
         let short = read_audio_metadata(&data[..144]).unwrap();
         assert_eq!(short, vec![("filesize", AudioValue::Int(144))]);
+    }
+
+    /// An MPEG-1 stereo stream led by a header frame carrying `tag`.
+    fn xing_stream(tag: &[u8; 4], rates: &[u8], flags: u32, bytes: Option<u32>) -> Vec<u8> {
+        let length = |b: u8| {
+            144 * [
+                0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+            ][usize::from(b)]
+                * 1000
+                / 44100
+        };
+        let mut first = vec![0xff, 0xfb, 0x90, 0x00];
+        first.extend([0; 32]);
+        first.extend(tag);
+        first.extend(flags.to_be_bytes());
+        let frames = rates.len() as u32 + 1;
+        let total = length(9) + rates.iter().map(|r| length(r >> 4)).sum::<usize>();
+        first.extend(frames.to_be_bytes());
+        first.extend(bytes.unwrap_or(total as u32).to_be_bytes());
+        first.resize(length(9), 0);
+        let mut data = first;
+        for r in rates {
+            let mut f = vec![0xff, 0xfb, *r, 0x00];
+            f.resize(length(r >> 4), 0);
+            data.extend(f);
+        }
+        data
+    }
+
+    #[test]
+    fn xing_streams() {
+        // Values from getID3 itself.
+        let vbr = xing_stream(b"Xing", &[0x90, 0xb0, 0x50, 0xa0].repeat(10), 3, None);
+        assert_eq!(vbr.len(), 18147);
+        let meta = read_audio_metadata(&vbr).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(135549.23780487807)));
+        assert_eq!(meta[5], ("bitrate_mode", AudioValue::Text("vbr".into())));
+        assert_eq!(meta[7], ("encoder_options", AudioValue::Text("VBR".into())));
+        assert_eq!(
+            meta[8],
+            ("compression_ratio", AudioValue::Float(0.09605246443089432))
+        );
+        assert_eq!(meta[12], ("length", AudioValue::Int(1)));
+        let cbr = xing_stream(b"Info", &[0x90; 38], 3, None);
+        let meta = read_audio_metadata(&cbr).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(127706.25)));
+        assert_eq!(meta[5], ("bitrate_mode", AudioValue::Text("cbr".into())));
+        assert_eq!(
+            meta[7],
+            ("encoder_options", AudioValue::Text("CBR128".into()))
+        );
+        // No byte count, and a count that differs from the stream.
+        let bare = xing_stream(b"Xing", &[0x90, 0xb0].repeat(10), 1, None);
+        let meta = read_audio_metadata(&bare).unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Float(158185.41666666666)));
+        assert!(read_audio_metadata(&xing_stream(b"Xing", &[0x90, 0xb0], 3, Some(5))).is_err());
+        assert!(read_audio_metadata(&xing_stream(b"Xing", &[0x90, 0xb0], 0, None)).is_err());
     }
 
     fn tag(version: u8, frames: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {

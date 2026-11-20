@@ -97,6 +97,23 @@ def mp3_frames(header, count):
     return (b'\xff\xfb' + header + bytes(length - 4)) * count
 
 
+def mp3_xing(tag, headers, flags=3, first=b'\x90\x00', mono=False):
+    """An MPEG-1 Layer III stream led by a Xing/Info header frame (no LAME
+    tag) over frames whose two header bytes are given one by one."""
+    bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
+    rates = [44100, 48000, 32000]
+
+    def length(h):
+        return 144 * bitrates[h[0] >> 4] * 1000 // rates[(h[0] >> 2) & 3]
+    body = b''.join(b'\xff\xfb' + h + bytes(length(h) - 4) for h in headers)
+    head = b'\xff\xfb' + first + bytes(17 if mono else 32) + tag + flags.to_bytes(4, 'big')
+    if flags & 1:
+        head += (len(headers) + 1).to_bytes(4, 'big')
+    if flags & 2:
+        head += (length(first) + len(body)).to_bytes(4, 'big')
+    return head + bytes(length(first) - len(head)) + body
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -961,6 +978,21 @@ def programs(data):
                                                                                    ('COMM', 'engother\x00Second', 0)])
                                                   + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                      ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        # Xing/Info header frames without a LAME tag: bitrate and length come
+        # from the header's frame and byte counts, and a stream whose frames
+        # share one bitrate within 1% of that is CBR.
+        ('raw-mp3-xing-vbr', [raw('vbr.mp3', mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00', b'\x50\x00', b'\xa0\x00'] * 10),
+                                  'audio/mpeg'),
+                              get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-info-cbr-id3', [async_upload(data, 'info.mp3', id3v2_tag([('TIT2', 'Info CBR', 0)])
+                                                 + mp3_xing(b'Info', [b'\x90\x00'] * 38), 'audio/mpeg'),
+                                    ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-xing-no-bytes', [raw('nobytes.mp3', id3v2_tag([('TIT2', 'No bytes', 0)])
+                                       + mp3_xing(b'Xing', [b'\x90\x00', b'\xb0\x00'] * 10, flags=1), 'audio/mpeg'),
+                                   get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-xing-mono-vbr', [raw('monovbr.mp3', mp3_xing(b'Xing', [b'\x54\xc0', b'\x74\xc0', b'\x34\xc0'] * 12,
+                                                              first=b'\x54\xc0', mono=True), 'audio/mpeg'),
+                                   get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
