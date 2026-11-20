@@ -104,8 +104,10 @@ capabilities) and M5 (REST reads).
   deviation). Classic menu to navigation conversion waits on nav menu items.
 - Block and site editors under all three bundled block themes (TT5, TT4,
   TT3): per-theme block definitions, block styles, pattern categories and
-  post templates (`site-editor:administrator:theme-*`). Next: re-measure M6
-  (docs/M6-E2E.md) with TT4 active; block bindings in site-editor.php.
+  post templates (`site-editor:administrator:theme-*`). Block bindings:
+  process_block_bindings and the null paths of the four core sources render
+  bound blocks as written; source values (replace_html) still refuse. Next:
+  re-measure M6 (docs/M6-E2E.md) with TT4 active.
 - Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
