@@ -885,42 +885,8 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
     }
     // has_valid_params and sanitize_params run before the permission check.
     let mut validation_args = get.clone();
-    if method != "GET" {
-        for name in [
-            "id",
-            "title",
-            "content",
-            "excerpt",
-            "status",
-            "slug",
-            "date",
-            "date_gmt",
-            "password",
-            "author",
-            "sticky",
-            "categories",
-            "tags",
-            "wp_pattern_category",
-            "meta",
-            "featured_media",
-            "format",
-            "template",
-            "parent",
-            "menu_order",
-            "comment_status",
-            "ping_status",
-            "force",
-        ] {
-            validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
-        }
-        if routes::ROUTES[matched.index]
-            .0
-            .starts_with("/wp/v2/comments")
-        {
-            for name in comment_writes::HANDLER_VALIDATED_ARGS {
-                validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
-            }
-        }
+    for name in handlers::handler_validated_args(routes::ROUTES[matched.index].0, method) {
+        validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
     }
     let query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)? {
         Ok(query) => query,

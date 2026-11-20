@@ -20,6 +20,35 @@ use wprs_query::Row;
 
 const ZERO_DATE: &[u8] = b"0000-00-00 00:00:00";
 
+/// The post write arguments validated by their handlers, not as the
+/// collection's GET filters of the same names. Dispatch leaves them out of
+/// the generic parameter validation of every write, whatever its route.
+pub(crate) const HANDLER_VALIDATED_ARGS: [&str; 23] = [
+    "id",
+    "title",
+    "content",
+    "excerpt",
+    "status",
+    "slug",
+    "date",
+    "date_gmt",
+    "password",
+    "author",
+    "sticky",
+    "categories",
+    "tags",
+    "wp_pattern_category",
+    "meta",
+    "featured_media",
+    "format",
+    "template",
+    "parent",
+    "menu_order",
+    "comment_status",
+    "ping_status",
+    "force",
+];
+
 /// `$post_type->cap->{$name}_posts`.
 fn cap(ty: &posts::PostType, name: &str) -> Vec<u8> {
     match wprs_auth::capabilities::post_type(ty.name.as_bytes())

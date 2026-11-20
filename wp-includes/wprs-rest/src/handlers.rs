@@ -23,6 +23,9 @@
 //! generic collection parameters (required arguments, validate_callbacks)
 //! are listed in each module's `validators()`. They run before the
 //! permission callback, and also for a batch request's validation pass.
+//!
+//! Write arguments a handler validates itself, which the generic parameter
+//! validation of a write must skip, are listed in [`HANDLER_VALIDATED_ARGS`].
 
 use crate::media_writes::{Multipart, UploadedFile};
 use crate::{
@@ -346,4 +349,27 @@ pub(crate) fn find_validator<C: RestContext>(
         "two REST argument checks for {method} {route}"
     );
     first.map(|v| v.callback)
+}
+
+/// Write arguments validated by their handlers rather than by the generic
+/// parameter validation: (route prefix, names). The empty prefix matches
+/// every route.
+const HANDLER_VALIDATED_ARGS: &[(&str, &[&str])] = &[
+    ("", &crate::post_save::HANDLER_VALIDATED_ARGS),
+    (
+        "/wp/v2/comments",
+        &crate::comment_writes::HANDLER_VALIDATED_ARGS,
+    ),
+];
+
+/// The arguments the generic parameter validation of `method` on `route`
+/// leaves to the handler: none for GET.
+pub(crate) fn handler_validated_args(
+    route: &str,
+    method: &str,
+) -> impl Iterator<Item = &'static str> {
+    HANDLER_VALIDATED_ARGS
+        .iter()
+        .filter(move |(prefix, _)| method != "GET" && route.starts_with(prefix))
+        .flat_map(|(_, names)| names.iter().copied())
 }
