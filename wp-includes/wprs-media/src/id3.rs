@@ -156,6 +156,94 @@ const TEXT_FRAMES: &[(&[u8; 4], &str)] = &[
     (b"TSTU", "recording_studio"),
 ];
 
+/// Whether an RVA2, EQU2, RVAD, EQUA or RVRB frame is one getID3 parses
+/// without a warning or PHP error (or one it ignores in this tag version).
+fn volume_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
+    match (id, version) {
+        (b"RVA2" | b"EQU2", 4) | (b"RVAD" | b"EQUA", 3) | (b"RVRB", _) => {}
+        _ => return !frame.is_empty(),
+    }
+    // Bytes of one value of `bits` bits, when getID3 reads sensible widths.
+    let width = |bits: u8| Some(usize::from(bits).div_ceil(8)).filter(|n| (1..=8).contains(n));
+    match id {
+        b"RVA2" => {
+            // Identification text, NUL, then 5 byte channels (type, 16-bit
+            // adjustment, 1-4 peak bits, one peak byte).
+            let Some(nul) = frame.iter().position(|b| *b == 0) else {
+                return false;
+            };
+            let rest = &frame[nul + 1..];
+            rest.len().is_multiple_of(5) && rest.chunks(5).all(|c| (1..=4).contains(&c[3]))
+        }
+        b"EQU2" => {
+            // Interpolation method, identification text, NUL and no points.
+            frame.len() >= 2 && frame[1..].iter().position(|b| *b == 0) == Some(frame.len() - 2)
+        }
+        b"RVAD" => {
+            let Some(bytes) = frame.get(1).copied().and_then(width) else {
+                return false;
+            };
+            // Right/left volume change and peak, then optionally the rear
+            // pair, centre and bass (each a change and a peak).
+            let tail = frame.len() - 2;
+            frame.len() >= 2 && [4, 8, 10, 12].iter().any(|n| tail == n * bytes)
+        }
+        b"EQUA" => {
+            let Some(bytes) = frame.first().copied().and_then(width) else {
+                return false;
+            };
+            (frame.len() - 1).is_multiple_of(2 + bytes)
+        }
+        // RVRB.
+        _ => frame.len() >= 12,
+    }
+}
+
+/// Whether a GEOB, SYLT or CHAP frame is one getID3 parses without a PHP
+/// error or a text conversion (the frames add no comment either way).
+fn object_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
+    let Some(&encoding) = frame.first() else {
+        return false;
+    };
+    match id {
+        b"CHAP" => {
+            // Element ID, then four 4-byte times and offsets. Embedded
+            // sub-frames (text conversions) refuse.
+            let element = frame.iter().position(|b| *b == 0).unwrap_or(frame.len());
+            element + 1 + 16 >= frame.len()
+        }
+        b"SYLT" => encoding <= if version == 4 { 3 } else { 1 },
+        _ => {
+            // GEOB: MIME type, file name and description, each ended by the
+            // encoding's terminator. A missing terminator makes getID3
+            // increment a boolean (a PHP deprecation), so it refuses.
+            if encoding > if version == 4 { 3 } else { 1 } {
+                return false;
+            }
+            let width = if matches!(encoding, 1 | 2) { 2 } else { 1 };
+            let find = |from: usize| -> Option<usize> {
+                let rest = frame.get(from..)?;
+                (0..rest.len())
+                    .find(|i| {
+                        rest[*i..].len() >= width && rest[*i..*i + width].iter().all(|b| *b == 0)
+                    })
+                    .map(|i| from + i)
+            };
+            let Some(mime) = frame.get(1..).and_then(|r| r.iter().position(|b| *b == 0)) else {
+                return false;
+            };
+            let Some(mut end) = find(mime + 2) else {
+                return false;
+            };
+            // strpos() is fooled by the second byte of a Unicode character.
+            if frame.get(end + width) == Some(&0) {
+                end += 1;
+            }
+            find(end + width).is_some()
+        }
+    }
+}
+
 /// Whether an AENC, OWNE, COMR, SIGN or ASPI frame holds every fixed field
 /// getID3 reads (so that it reads nothing past the end of the frame).
 fn registration_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
@@ -365,6 +453,30 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
                 return unsupported(
                     "malformed ID3v2 ETCO, SYTC, MLLT, RGAD, SEEK, SIGN or ASPI frames",
                 );
+            }
+            at += 10 + length;
+            continue;
+        }
+        if matches!(id, b"GEOB" | b"SYLT" | b"CHAP") {
+            // General encapsulated object, synchronised lyrics and chapter
+            // frames (without embedded sub-frames) keep their values in the
+            // frame array and add no comment. A frame getID3 parses with a
+            // PHP deprecation, a warning, or a sub-frame conversion refuses.
+            if !object_frame_ok(version, id, frame) {
+                return unsupported("malformed ID3v2 GEOB, SYLT or CHAP frames");
+            }
+            at += 10 + length;
+            continue;
+        }
+        if matches!(id, b"RVA2" | b"EQU2" | b"RVAD" | b"EQUA" | b"RVRB") {
+            // Volume adjustment, equalisation and reverb frames keep their
+            // values in the frame array and add no comment. getID3 parses
+            // RVA2/EQU2 only in 2.4 and RVAD/EQUA only in 2.3 (elsewhere they
+            // are ignored). A frame that does not hold exactly the fields the
+            // pinned parser reads refuses, as does an EQU2 with adjustment
+            // points (PHP 8 raises an error assigning into the frame string).
+            if !volume_frame_ok(version, id, frame) {
+                return unsupported("malformed ID3v2 RVA2, EQU2, RVAD, EQUA or RVRB frames");
             }
             at += 10 + length;
             continue;
@@ -2211,6 +2323,90 @@ mod tests {
                 assert!(audio_tags(&tag(version, &[(id, Vec::new())])).is_err());
             }
         }
+        // Volume adjustment, equalisation and reverb frames add no comments.
+        let ok = |version: u8, id: &[u8; 4], data: &[u8]| {
+            audio_tags(&tag(version, &[(id, data.to_vec())])).is_ok()
+        };
+        assert!(ok(4, b"RVA2", b"track\0\x01\0\x10\x04\x0f"));
+        assert!(ok(4, b"RVA2", b"a\0\x01\0\x10\x01\x0f\x02\xff\xf0\x04\x0a"));
+        assert!(ok(4, b"RVA2", b"a\0"));
+        assert!(!ok(4, b"RVA2", b"abc"));
+        assert!(!ok(4, b"RVA2", b"a\0\x01\0\x10\x08\x0f"));
+        assert!(!ok(4, b"RVA2", b"a\0\x01\0\x10\x00\x0f"));
+        assert!(!ok(4, b"RVA2", b"a\0\x01\0\x10\x01\x0f\x01"));
+        assert!(ok(3, b"RVA2", b"track\0\x01\0\x10\x04\x0f"));
+        assert!(!ok(3, b"RVA2", b""));
+        assert!(ok(3, b"RVAD", b"\x03\x08\x10\x20\x30\x40"));
+        assert!(ok(3, b"RVAD", b"\x03\x10\0\x10\0\x20\0\x30\0\x40"));
+        assert!(ok(3, b"RVAD", b"\x0f\x08\x10\x20\x30\x40\x50\x60\x70\x80"));
+        assert!(ok(
+            3,
+            b"RVAD",
+            b"\x3f\x08\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c"
+        ));
+        assert!(!ok(3, b"RVAD", b"\x03\x08\x10\x20"));
+        assert!(!ok(3, b"RVAD", b"\x03\x00"));
+        assert!(!ok(3, b"RVAD", b"\x03"));
+        assert!(ok(4, b"RVAD", b"\x03\x08\x10\x20\x30\x40"));
+        assert!(ok(4, b"EQU2", b"\x01eq\0"));
+        assert!(!ok(4, b"EQU2", b"\0eq\0\0\x64\0\x10\x01\xc8\xff\xf0"));
+        assert!(!ok(4, b"EQU2", b"\x01eq\0\0"));
+        assert!(!ok(4, b"EQU2", b"\x01eq"));
+        assert!(ok(3, b"EQU2", b"\0eq\0\0\x64\0\x10"));
+        assert!(ok(3, b"EQUA", b"\x08\x80\x64\x10\x01\xc8\x20"));
+        assert!(ok(3, b"EQUA", b"\x10\x80\x64\0\x10\x01\xc8\0\x20"));
+        assert!(ok(3, b"EQUA", b"\x08"));
+        assert!(!ok(3, b"EQUA", b"\x08\x80\x64\x10\x01"));
+        assert!(!ok(3, b"EQUA", b"\0\x80\x64\x01\xc8"));
+        assert!(!ok(3, b"EQUA", b""));
+        assert!(ok(4, b"EQUA", b"\x08\x80\x64\x10"));
+        for version in [3, 4] {
+            assert!(ok(
+                version,
+                b"RVRB",
+                b"\0\x10\0\x20\x01\x02\x03\x04\x05\x06\x07\x08"
+            ));
+            assert!(!ok(version, b"RVRB", b"\0\x10\0\x20\x01"));
+        }
+        // GEOB, SYLT and CHAP (without sub-frames) add no comments.
+        let ok = |version: u8, id: &[u8; 4], data: &[u8]| {
+            audio_tags(&tag(version, &[(id, data.to_vec())])).is_ok()
+        };
+        for version in [3, 4] {
+            assert!(ok(version, b"GEOB", b"\0text/plain\0a.txt\0desc\0DATA"));
+            assert!(ok(version, b"GEOB", b"\0x\0\0\0\0DATA"));
+            assert!(ok(
+                version,
+                b"GEOB",
+                b"\x01x\0\xff\xfea\0\0\0\xff\xfeb\0\0DATA"
+            ));
+            assert!(!ok(version, b"GEOB", b"\0x\0f\0"));
+            assert!(!ok(version, b"GEOB", b"\0x\0f"));
+            assert!(!ok(version, b"GEOB", b"\0\0\0\0"));
+            assert!(!ok(version, b"GEOB", b"\x01x\0a\0\0"));
+            assert!(!ok(version, b"GEOB", b"\x09x\0f\0d\0z"));
+            assert!(!ok(version, b"GEOB", b""));
+            assert!(ok(version, b"SYLT", b"\0eng\x02\x01d\0hi\0\0\0\x03\xe8"));
+            assert!(ok(version, b"SYLT", b"\0eng"));
+            assert!(!ok(version, b"SYLT", b"\x09eng\x02\x01d\0hi\0"));
+            assert!(!ok(version, b"SYLT", b""));
+            assert!(ok(
+                version,
+                b"CHAP",
+                &[b"ch1\0".as_slice(), &[0; 16]].concat()
+            ));
+            assert!(ok(version, b"CHAP", b"ch1"));
+            assert!(!ok(
+                version,
+                b"CHAP",
+                &[b"ch1\0".as_slice(), &[0; 17]].concat()
+            ));
+            assert!(!ok(version, b"CHAP", b""));
+        }
+        assert!(ok(4, b"GEOB", b"\x02x\0\0a\0\0\0b\0\0xyz"));
+        assert!(!ok(3, b"GEOB", b"\x02x\0\0a\0\0\0b\0\0xyz"));
+        assert!(ok(4, b"SYLT", b"\x03eng\x02\x01d\0hi\0"));
+        assert!(!ok(3, b"SYLT", b"\x03eng\x02\x01d\0hi\0"));
         // Markup and a missing description terminator refuse.
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0k\0a<b".to_vec())])).is_err());
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0nodesc".to_vec())])).is_err());
