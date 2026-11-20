@@ -25,6 +25,7 @@ pub use cron::wp_cron;
 mod cron_core_hooks;
 mod discovery;
 mod font_families;
+mod gated;
 mod global_styles;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
@@ -880,7 +881,10 @@ fn permission<C: RestContext>(
         ("/wp/v2/comments", "POST") => comment_writes::anonymous_create_permission(ctx),
         // WP_REST_Server's batch route registers no permission_callback.
         ("/batch/v1", "POST") => Ok(Ok(())),
-        _ => unsupported(format!("REST route {method} {route}")),
+        _ => match gated::permission(ctx, route, method)? {
+            Some(check) => Ok(check),
+            None => unsupported(format!("REST route {method} {route}")),
+        },
     }
 }
 
@@ -1448,6 +1452,44 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
                 assoc(vec![
                     ("status", Value::Int(400)),
                     ("params", list(vec![text(b"url")])),
+                ]),
+            ),
+        ]));
+        response.status = 400;
+        response.matched_route = Some(matched.index);
+        return Ok(Some(response));
+    }
+    if let missing @ [_, ..] = gated::required_args(route_pattern, method)
+        && let missing = missing
+            .iter()
+            .filter(|name| {
+                get.get(&Key::from_bytes(name.as_bytes().to_vec()))
+                    .is_none()
+            })
+            .collect::<Vec<_>>()
+        && !missing.is_empty()
+    {
+        // WP_REST_Request::has_valid_params: required arguments come first.
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"rest_missing_callback_param")),
+            (
+                "message",
+                text(
+                    format!(
+                        "Missing parameter(s): {}",
+                        missing.iter().map(|m| **m).collect::<Vec<_>>().join(", ")
+                    )
+                    .as_bytes(),
+                ),
+            ),
+            (
+                "data",
+                assoc(vec![
+                    ("status", Value::Int(400)),
+                    (
+                        "params",
+                        list(missing.iter().map(|m| text(m.as_bytes())).collect()),
+                    ),
                 ]),
             ),
         ]));

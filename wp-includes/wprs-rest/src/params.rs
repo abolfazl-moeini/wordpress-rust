@@ -115,6 +115,9 @@ const PER_PAGE: (&str, Arg) = (
 fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let unported =
         |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
+    if let Some(names) = crate::gated::unported_args(route) {
+        return Some(unported(names));
+    }
     if route == crate::oembed::EMBED {
         // url (required, format uri), format (json/xml), maxwidth (absint).
         return Some(vec![
