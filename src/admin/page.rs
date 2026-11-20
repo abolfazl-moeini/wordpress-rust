@@ -795,7 +795,7 @@ pub(crate) fn count_moderated(ctx: &mut Ctx, prefix: &str) -> Result<i64> {
     require_unhooked(ctx, "wp_count_comments")?;
     let rows = ctx
         .query_column(&format!(
-            "SELECT COUNT(*) FROM {prefix}comments WHERE comment_approved = '0'"
+            "SELECT COUNT(*) FROM {prefix}comments WHERE comment_approved = '0' AND comment_type != 'note'"
         ))
         .map_err(|e| e.to_string())?;
     Ok(rows.first().map_or(0, |n| text(n).to_int()))

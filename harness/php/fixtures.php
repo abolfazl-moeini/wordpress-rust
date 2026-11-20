@@ -1245,5 +1245,48 @@ foreach ([
     $add($case, $base . '/?rest_route=/wp/v2/comments');
     $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// Comment collection filters and a thread on the private post in the editor.
+$private_note = get_comments(['post_id' => $ids['private'], 'type' => 'note', 'parent' => 0, 'meta_key' => 'wprs_fixture_note', 'number' => 1, 'fields' => 'ids']);
+if (!$private_note) {
+    $private_note = wp_insert_comment([
+        'comment_post_ID' => $ids['private'],
+        'comment_type' => 'note',
+        'comment_content' => 'Editorial note',
+        'comment_approved' => '1',
+        'comment_date' => '2024-03-04 12:00:00',
+        'comment_date_gmt' => '2024-03-04 04:00:00',
+        'user_id' => 1,
+    ]);
+    add_comment_meta($private_note, 'wprs_fixture_note', '1');
+    wp_insert_comment([
+        'comment_post_ID' => $ids['private'],
+        'comment_type' => 'note',
+        'comment_parent' => $private_note,
+        'comment_content' => 'Pending reply',
+        'comment_approved' => '0',
+        'comment_date' => '2024-03-05 12:00:00',
+        'comment_date_gmt' => '2024-03-05 04:00:00',
+        'user_id' => $editor_id,
+    ]);
+} else {
+    $private_note = (int)$private_note[0];
+}
+foreach ([
+    'rest-comments-list-admin-edit' => ['&context=edit&status=hold&post=' . $ids['published'], $logged_in_cookie, 1],
+    'rest-comments-list-admin-email' => ['&author_email=reader0%40example.test', $logged_in_cookie, 1],
+    'rest-comments-list-admin-author' => ['&type=all&status=all&post=' . $ids['private'] . '&author=1', $logged_in_cookie, 1],
+    'rest-comments-list-admin-author-exclude' => ['&type=all&status=all&post=' . $ids['private'] . '&author_exclude=1,' . $editor_id, $logged_in_cookie, 1],
+    'rest-comments-list-admin-ping' => ['&type=pings&status=hold&post=' . $ids['private'], $logged_in_cookie, 1],
+    'rest-comments-list-admin-notes' => ['&type=note&status=all&context=edit&post=' . $ids['private'], $logged_in_cookie, 1],
+    'rest-comments-list-admin-notes-page' => ['&type=note&status=all&context=edit&post=' . $ids['private'] . '&per_page=1&page=2', $logged_in_cookie, 1],
+    'rest-comments-list-editor-note-reply' => ['&type=note&status=all&parent=' . $private_note, $editor_cookie, $editor_id],
+    'rest-comments-list-author-note-forbidden' => ['&type=note&status=all&context=edit&post=' . $ids['private'], $author_cookie, $author_id],
+    'rest-comments-list-subscriber-email-forbidden' => ['&author_email=reader0%40example.test', $subscriber_cookie, $subscriber->ID],
+    'rest-comments-list-admin-negative-offset' => ['&offset=-1&per_page=2&_fields=id', $logged_in_cookie, 1],
+    'rest-comments-list-admin-negative-post' => ['&post=-' . $ids['published'] . '&_fields=id', $logged_in_cookie, 1],
+] as $case => [$query, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/comments' . $query);
+    $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

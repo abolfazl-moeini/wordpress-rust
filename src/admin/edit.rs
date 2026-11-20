@@ -2232,7 +2232,7 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
                 .map(|(p, _)| wprs_query::wp_query::post_id(p).to_string())
                 .collect();
             let p = ctx.table_prefix();
-            ctx.query_rows(&format!("SELECT comment_post_ID, COUNT(comment_ID) as num_comments FROM {p}comments WHERE comment_post_ID IN ( '{}' ) AND comment_approved = '0' GROUP BY comment_post_ID", ids.join("','")))
+            ctx.query_rows(&format!("SELECT comment_post_ID, COUNT(comment_ID) as num_comments FROM {p}comments WHERE comment_post_ID IN ( '{}' ) AND comment_approved = '0' AND comment_type != 'note' GROUP BY comment_post_ID", ids.join("','")))
                 .map_err(|e| e.to_string())?
         };
         let local =
